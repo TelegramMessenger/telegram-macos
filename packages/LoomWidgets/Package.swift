@@ -27,7 +27,6 @@ let package = Package(
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomWidgets"),
@@ -35,6 +34,7 @@ let package = Package(
             name: "LoomWidgetsTests",
             dependencies: [
                 "LoomWidgets",
+                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomAssetServer", package: "Loom"),
