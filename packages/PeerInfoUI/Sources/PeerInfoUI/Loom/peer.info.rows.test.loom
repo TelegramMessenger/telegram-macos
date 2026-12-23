@@ -19,6 +19,10 @@ test "profile row controls use the Swift fixture positions" {
     expect(element("more:background:r2").frame.y - element("value:r2").frame.y == 34)
     expect(element("more:shadow:r2").frame.x - element("r2").frame.x == 270)
     expect(element("more:shadow:r2").frame.y - element("value:r2").frame.y == 31)
+    set(data: [...data, "rows": [[...data.rows[0], "button": "", "qr": false]]])
+    expect(element("value:r0").exists && !element("copy:r0").exists && !element("qr:r0").exists)
+    set(data: [...data, "rows": [[...data.rows[0], "qr": true]]])
+    expect(element("qr:r0").exists && !element("copy:r0").exists)
 }
 
 test "profile map and pin retain measured placement" {
@@ -61,6 +65,10 @@ test "profile actions keep the measured accessory positions" {
     expect(element("permissionSwitch:r4").frame.y - element("r4").frame.y == 8)
     tap("r2")
     expectCall("ui.request", args: [["rowPress", 2, "row", nil]], count: 1)
+    set(data: [...data, "rows": [[...data.rows[2], "check": nil]]])
+    expect(element("r2").exists && !element("check:r2").exists)
+    tap("r2")
+    expectCall("ui.request", args: [["rowPress", 2, "row", nil]], count: 2)
 }
 
 test "business hours keeps the chevron attachment" {
