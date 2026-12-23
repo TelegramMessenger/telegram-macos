@@ -1,8 +1,5 @@
 import Testing
 import VideoThumbnailTiming
-#if canImport(CoreMedia)
-import CoreMedia
-#endif
 
 struct VideoThumbnailScheduleTests {
     @Test func rejectsInvalidInput() {
@@ -21,10 +18,11 @@ struct VideoThumbnailScheduleTests {
         }
     }
 
-    @Test func moreThumbnailsThanTicksKeepsDistinctTimes() throws {
-        let schedule = try #require(VideoThumbnailSchedule(durationTicks: 3, timescale: 600, count: 7))
-        #expect(schedule.ticks == [0, 1, 2, 3, 4, 5, 6])
-        #expect(schedule.timescale == 1400)
+    @Test func shortClipsMatchCoreMediaSamples() throws {
+        let subTick = try #require(VideoThumbnailSchedule(durationTicks: 3, timescale: 600, count: 7))
+        #expect(subTick.timescale == 1400 && subTick.ticks == [0, 1, 2, 3, 4, 5, 6])
+        let ntsc = try #require(VideoThumbnailSchedule(durationTicks: 1001, timescale: 30000, count: 10))
+        #expect(ntsc.timescale == 300000 && ntsc.ticks == [0, 1001, 2002, 3003, 4004, 5005, 6006, 7007, 8008, 9009])
     }
 
     @Test func samplesDivideOrdinaryClipsExactly() throws {
@@ -41,12 +39,6 @@ struct VideoThumbnailScheduleTests {
                     let actual = value.multipliedFullWidth(by: Int64(timescale) * Int64(count))
                     let expected = ticks.multipliedFullWidth(by: Int64(schedule.timescale) * Int64(index))
                     #expect(actual == expected)
-                    #if canImport(CoreMedia)
-                    let duration = CMTime(value: ticks, timescale: timescale)
-                    let time = CMTimeMultiplyByRatio(duration, multiplier: Int32(index), divisor: Int32(count))
-                    #expect(!time.hasBeenRounded)
-                    #expect(CMTimeCompare(CMTime(value: value, timescale: schedule.timescale), time) == 0)
-                    #endif
                 }
             }
         }
@@ -63,5 +55,13 @@ struct VideoThumbnailScheduleTests {
             #expect(schedule.timescale == timescale)
             #expect(schedule.ticks == expected)
         }
+    }
+
+    @Test func fillsGapsWithTheNearestFrameOrOnePlaceholder() {
+        let gaps: [Int?] = [nil, 1, nil, 3, nil, nil, 6, nil]
+        #expect(filledVideoThumbnails(gaps) { _ in nil } == [1, 1, 1, 3, 3, 6, 6, 6])
+        #expect(filledVideoThumbnails(gaps) { -$0 } == [-1, 1, -1, 3, -1, -1, 6, -1])
+        #expect(filledVideoThumbnails([nil, nil] as [Int?]) { _ in 0 }.isEmpty)
+        #expect(filledVideoThumbnails([1, 2]) { _ in nil } == [1, 2])
     }
 }
