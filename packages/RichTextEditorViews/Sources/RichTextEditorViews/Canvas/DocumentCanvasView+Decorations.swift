@@ -31,7 +31,7 @@ extension DocumentCanvasSession {
         let background = contextualBackgrounds ?? DocumentBlockBackgroundInk()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             background.prepare(quotes: quotes, code: code, size: bounds.size,
-                               accent: mapper.appearance.codeAccent ?? mapper.appearance.linkColor,
+                               accent: (mapper.appearance.codeAccent ?? mapper.appearance.linkColor).cgColor,
                                dark: mapper.appearance.isDark)
         }
         contextualBackgrounds = background
