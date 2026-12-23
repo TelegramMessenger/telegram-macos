@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 12721 | Legend | 320 | 55 | 3431 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 10303 | Legend | 281 | 72 | 1309 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 10328 | Legend | 282 | 72 | 1309 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 9042 | Legend | 640 | 47 | 67 |
 | 4 | [@idkemty](https://github.com/idkemty) | 8800 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4502 | Legend | 76 | 27 | 2133 |
@@ -147,24 +147,24 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 110 | [@Saidkamron123](https://github.com/Saidkamron123) | 53 | Contributor | 2 | 0 | – |
 | 111 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 112 | [@DemidPT](https://github.com/DemidPT) | 50 | Contributor | 1 | 1 | – |
-| 113 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 114 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 43 | Newcomer | 4 | 0 | 3 |
-| 115 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
-| 116 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
-| 117 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
-| 118 | [@githuber632](https://github.com/githuber632) | 31 | Newcomer | 8 | 0 | – |
-| 119 | [@maximlafe](https://github.com/maximlafe) | 31 | Newcomer | 2 | 0 | 3 |
-| 120 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 31 | Newcomer | 2 | 0 | 3 |
-| 121 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 122 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
-| 123 | [@kellodori1](https://github.com/kellodori1) | 29 | Newcomer | 3 | 0 | 6 |
-| 124 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
-| 125 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
-| 126 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
-| 127 | [@aaaa24](https://github.com/aaaa24) | 26 | Newcomer | 4 | 0 | – |
-| 128 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 129 | [@korolevpavel](https://github.com/korolevpavel) | 25 | Newcomer | 1 | 0 | – |
-| 130 | [@bozzhik](https://github.com/bozzhik) | 25 | Newcomer | 1 | 0 | – |
+| 113 | [@bozzhik](https://github.com/bozzhik) | 50 | Contributor | 2 | 0 | – |
+| 114 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
+| 115 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 43 | Newcomer | 4 | 0 | 3 |
+| 116 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
+| 117 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
+| 118 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
+| 119 | [@githuber632](https://github.com/githuber632) | 31 | Newcomer | 8 | 0 | – |
+| 120 | [@maximlafe](https://github.com/maximlafe) | 31 | Newcomer | 2 | 0 | 3 |
+| 121 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 31 | Newcomer | 2 | 0 | 3 |
+| 122 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
+| 123 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
+| 124 | [@kellodori1](https://github.com/kellodori1) | 29 | Newcomer | 3 | 0 | 6 |
+| 125 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
+| 126 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
+| 127 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
+| 128 | [@aaaa24](https://github.com/aaaa24) | 26 | Newcomer | 4 | 0 | – |
+| 129 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 130 | [@korolevpavel](https://github.com/korolevpavel) | 25 | Newcomer | 1 | 0 | – |
 | 131 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 25 | Newcomer | 1 | 0 | – |
 | 132 | [@voropaevv](https://github.com/voropaevv) | 25 | Newcomer | 1 | 0 | – |
 | 133 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
