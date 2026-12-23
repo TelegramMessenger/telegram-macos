@@ -48,28 +48,32 @@ private struct LinuxMemoryStall {
 private struct LinuxMemoryFiles {
     let read: (String) -> Data?
 
-    var previousGroup: String?
+    var previousDirectory: String?
     var previousEvents: [Substring: UInt64] = [:]
 
     mutating func poll(_ shortages: PlatformMemoryShortages) {
-        let group = self.group
+        let (group, legacy) = groups
         let system = [stall("/proc/pressure/memory"), group == "/" ? stall("/sys/fs/cgroup/memory.pressure") : nil].compactMap { $0 }
-        let directory = group.flatMap { $0 == "/" ? nil : "/sys/fs/cgroup\($0)" }
-        let app = directory.flatMap { stall($0 + "/memory.pressure") }
+        let unified = group.flatMap { $0 == "/" ? nil : "/sys/fs/cgroup\($0)" }
+        let app = unified.flatMap { stall($0 + "/memory.pressure") }
+        let directory = legacy.map { "/sys/fs/cgroup/memory\($0)" } ?? unified
         var events: [Substring: UInt64] = [:]
         if let directory {
-            for line in lines(directory + "/memory.events.local") {
-                let pair = line.split(separator: " ")
+            if legacy != nil, let count = lines(directory + "/memory.failcnt").first {
+                events["failcnt"] = UInt64(count)
+            }
+            for line in lines(directory + (legacy == nil ? "/memory.events.local" : "/memory.oom_control")) {
+                let pair = line.split(whereSeparator: \.isWhitespace)
                 if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
             }
         }
         func increased(_ key: Substring) -> Bool {
-            guard group == previousGroup, let old = previousEvents[key], let new = events[key] else { return false }
+            guard directory == previousDirectory, let old = previousEvents[key], let new = events[key] else { return false }
             return new > old
         }
-        let critical = increased("oom") || increased("oom_kill")
-        let warning = increased("high") || increased("max")
-        previousGroup = group
+        let critical = events["under_oom"] == 1 || increased("oom") || increased("oom_kill")
+        let warning = increased("failcnt") || increased("high") || increased("max")
+        previousDirectory = directory
         previousEvents = events
         guard app != nil || !system.isEmpty || !events.isEmpty else { return }
         let systemLevel = isMostlyAvailable ? nil : system.compactMap(\.level).max()
@@ -77,10 +81,15 @@ private struct LinuxMemoryFiles {
         shortages.report([systemLevel, app?.level, event].compactMap { $0 }.max())
     }
 
-    private var group: String? {
-        guard let line = lines("/proc/self/cgroup").first(where: { $0.hasPrefix("0::/") }) else { return nil }
-        let path = line.dropFirst(3)
-        return path.split(separator: "/").contains("..") ? nil : String(path)
+    private var groups: (unified: String?, memory: String?) {
+        var unified: String?, memory: String?
+        for line in lines("/proc/self/cgroup") {
+            let fields = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3, fields[2].hasPrefix("/"), !fields[2].split(separator: "/").contains("..") else { continue }
+            if fields[0] == "0", fields[1].isEmpty { unified = String(fields[2]) }
+            if fields[1].split(separator: ",").contains("memory"), fields[2] != "/" { memory = String(fields[2]) }
+        }
+        return (unified, memory)
     }
 
     private var isMostlyAvailable: Bool {
