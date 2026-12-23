@@ -1,10 +1,11 @@
 import Foundation
+import ModelPreviewMessages
 import PlatformServices
 
 public enum ModelPreviewFormat {
     public static let sceneKitExtensions: Set<String> = ["usdz", "usd", "usda", "usdc"]
     public static let modelIOExtensions: Set<String> = ["obj", "stl", "ply"]
-    public static let gltfExtensions: Set<String> = ["gltf", "glb"]
+    public static let gltfExtensions = ModelPreviewTrust.portableFormats
 
     public static var supportedExtensions: Set<String> {
         return sceneKitExtensions.union(modelIOExtensions)

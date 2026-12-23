@@ -14,28 +14,49 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
 ]
 
+let services = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+#if os(Linux) || os(Windows)
+let isolation: [Target.Dependency] = [.product(name: "IsolatedProcess", package: "PlatformIsolation")]
+#else
+let isolation: [Target.Dependency] = []
+#endif
+
 let package = Package(
     name: "ModelPreviewUI",
     platforms: [.macOS(.v10_13)],
-    products: portableOnly ? [] : [
+    products: [
+        .library(name: "ModelPreviewMessages", targets: ["ModelPreviewMessages"]),
+    ] + (portableOnly ? [] : [
         .library(name: "ModelPreviewUI", targets: ["ModelPreviewUI", "ModelPreviewCore"]),
         .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
         .library(name: "ModelPreviewImport", targets: ["ModelPreviewImport"]),
-    ],
-    dependencies: portableOnly ? [] : [
-        .package(name: "BoundedInflate", path: "../BoundedInflate"),
+    ]),
+    dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+    ] + (portableOnly ? [] : [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
-        .package(name: "PlatformMac", path: "../PlatformMac"), .package(name: "PlatformServices", path: "../PlatformServices"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+    ] + deps.map { .package(name: $0.0, path: $0.1) }),
     targets: [
         .target(name: "ModelPreviewPolicy"),
+        .target(name: "ModelPreviewMessages", dependencies: [
+            "ModelPreviewPolicy", services, .product(name: "LoomModelPayload", package: "Loom"),
+        ]),
+        .target(name: "ModelPreviewGLTF", dependencies: [
+            "ModelPreviewMessages", services, .product(name: "LoomGLTF", package: "Loom"),
+        ]),
+        .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
+            "ModelPreviewMessages", "ModelPreviewGLTF", "ModelPreviewPolicy", services, .product(name: "Loom3D", package: "Loom"),
+        ] + isolation),
         .testTarget(name: "ModelPreviewPolicyTests", dependencies: ["ModelPreviewPolicy"]),
     ] + (portableOnly ? [] : [
         .target(
             name: "ModelPreviewCore",
             dependencies: [
                 "ModelPreviewPolicy",
+                "ModelPreviewMessages",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomModelPayload", package: "Loom"),
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
@@ -50,7 +71,7 @@ let package = Package(
                 .product(name: "PlatformModelMac", package: "PlatformMac"),
                 .product(name: "PlatformRasterMac", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "LoomGLTF", package: "Loom"),
+                "ModelPreviewGLTF",
                 .product(name: "LoomWireBytes", package: "Loom"),
             ],
             path: "Sources/ModelPreviewImport",
@@ -83,3 +104,11 @@ let package = Package(
             exclude: ["Fixtures"]),
     ])
 )
+
+#if os(Linux) || os(Windows)
+package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
+package.products.append(.executable(name: "ModelPreviewService", targets: ["ModelPreviewService"]))
+package.targets.append(.executableTarget(name: "ModelPreviewService", dependencies: [
+    "ModelPreviewMessages", "ModelPreviewGLTF", services,
+] + isolation))
+#endif

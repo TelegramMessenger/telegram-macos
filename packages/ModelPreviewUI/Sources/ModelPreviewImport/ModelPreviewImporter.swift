@@ -2,15 +2,9 @@ import Foundation
 import SceneKit
 import SceneKit.ModelIO
 import ModelPreviewCore
-import LoomGLTF
+import ModelPreviewGLTF
 
-enum ModelPreviewImportError: Error {
-    case unsupportedFormat
-    case tooLarge
-    case emptyModel
-    case tooComplex
-    case failed
-}
+typealias ModelPreviewImportError = ModelPreviewGLTF.Failure
 
 enum ModelPreviewImporter {
 
@@ -110,18 +104,7 @@ enum ModelPreviewImporter {
     }
 
     static func importGLTF(data: Data, limits: ModelPreviewLimits) throws -> ModelPreviewPayload {
-        do {
-            return try GLTFImporter.payload(from: data, options: GLTFImportOptions(limits: limits))
-        } catch let error as GLTFError {
-            switch error {
-            case .notGLTF, .unsupported:
-                throw ModelPreviewImportError.unsupportedFormat
-            case .limitExceeded:
-                throw ModelPreviewImportError.tooComplex
-            case .malformed:
-                throw ModelPreviewImportError.failed
-            }
-        }
+        try ModelPreviewGLTF.payload(data: data, limits: limits)
     }
 
     private static func prepare(_ object: MDLObject) {
