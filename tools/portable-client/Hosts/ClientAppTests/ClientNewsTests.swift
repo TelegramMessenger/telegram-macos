@@ -317,6 +317,61 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertNil(run.app.screens["news"])
     }
 
+    func testSwitchingToCompactKeepsThePostReachedByScrolling() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        run.size = CGSize(width: 960, height: 360)
+        try run.tap("news-open")
+        let news = try XCTUnwrap(run.app.screens["news"])
+        let first = try waitForPost(run, news)
+        try run.tap("readerMode")
+        try run.settle("compact posts") { self.posts(news).first?.fields?["mode"] == "compact" }
+        try run.tap("news_post_block_\(first.asInt ?? -1)")
+        try run.settle("opened post") { self.posts(news).first?.fields?["mode"] == "expanded" }
+        let second = try XCTUnwrap(posts(news).dropFirst().first?.fields?["key"]?.asInt)
+        let id = "news_post_block_\(second)"
+        let initial = try XCTUnwrap(run.area(id))
+        news.scroll(CGPoint(x: 290, y: 180), dx: 0, dy: -170, precise: true)
+        run.draw(3)
+        let scrolled = try XCTUnwrap(run.area(id))
+        XCTAssertLessThan(scrolled.minY, initial.minY)
+        XCTAssertTrue(try XCTUnwrap(run.area("feed0")).intersects(scrolled))
+        try run.tap("readerMode")
+        try run.settle("compact at second post") { self.posts(news).first?.fields?["mode"] == "compact" }
+        let list = try XCTUnwrap(run.element("feed0"))
+        XCTAssertGreaterThan(list.maxScrollOffset, 0)
+        XCTAssertGreaterThan(list.scrollOffset.y, 0)
+        let compact = try XCTUnwrap(run.area(id))
+        XCTAssertTrue(try XCTUnwrap(run.area("feed0")).intersects(compact))
+    }
+
+    func testChoosingARecipientInSearchOrContactsWhileReadingNewsUsesTheSharedText() throws {
+        for search in [true, false] {
+            let run = try SampleApp(self, opensSettings: false)
+            let window = try XCTUnwrap(run.app.window)
+            run.app.visit("tg://msg_url?url=https%3A%2F%2Fexample.org")
+            try run.settle("shared text") { window.value("sharing") == "https://example.org" }
+            try run.tap("news-open")
+            _ = try waitForPost(run, XCTUnwrap(run.app.screens["news"]))
+            let mira = SamplePeers.id(2)
+            if search {
+                try run.tap("search")
+                try run.settle("search") { run.shows("search-tabs") }
+                run.type("mira")
+                try run.settle("search match") { run.texts().contains("Mira Lindqvist") }
+                XCTAssertEqual(run.app.screens["search"]?.emitted?("open", [.string("peer.\(mira.toInt64())")]), true)
+            } else {
+                try run.tap("contacts-open")
+                let id = String(mira.toInt64())
+                try run.settle("contact") { run.shows(id) }
+                try run.tap(id)
+            }
+            try run.settle("recipient") { run.history?.peerId == mira }
+            XCTAssertEqual(window.value("draft"), "https://example.org")
+            XCTAssertEqual(window.value("sharing"), "")
+            XCTAssertNil(run.app.screens["news"])
+        }
+    }
+
     func testReaderSearchClearsWithoutLosingTheOriginalFeed() throws {
         let run = try SampleApp(self, opensSettings: false)
         try run.tap("news-open")
