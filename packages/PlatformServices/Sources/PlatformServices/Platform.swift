@@ -194,7 +194,13 @@ public final class PlatformBlockObservation: PlatformObservation {
 
 public extension NotificationCenter {
     func observe(_ names: [Notification.Name], object: AnyObject? = nil, _ handler: @escaping () -> Void) -> PlatformObservation {
-        let tokens = names.map { addObserver(forName: $0, object: object, queue: nil) { _ in handler() } }
+        let isLimited = object != nil
+        let tokens = names.map {
+            addObserver(forName: $0, object: nil, queue: nil) { [weak object] notification in
+                guard !isLimited || object.map({ $0 === notification.object as AnyObject }) == true else { return }
+                handler()
+            }
+        }
         return PlatformBlockObservation { for token in tokens { self.removeObserver(token) } }
     }
 }
