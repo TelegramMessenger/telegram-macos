@@ -78,7 +78,7 @@ component Title(r, size, show, alpha) {
         }
     }.frame(width: r[2], height: r[3]).margin(leading: r[0], top: r[1]).opacity(alpha)
         .animation(duration: motion, curve: curve).pressScale(1.03).pressOpacity(1)
-        .onTap { emit("title") }.id("header-title").hidden(alpha <= 0)
+        .onTap { emit("title") }.id("header-title")
         .accessibility(title.text, role: alpha <= 0 ? "none" : showsStatus ? "buttonWithChildren" : "button")
 }
 
@@ -172,7 +172,7 @@ ZStack(alignment: .topLeading) {
         let searchSlot = p.oneRow ? [field[0] + 4, field[1] + inner, max(0, field[2] - 8 - reserve - lock), 30] : field
         Slot(name: "chatlist.header.search", r: searchSlot, value: p.search ? (p.oneRow ? 2 : p.contacts ? 3 : 1) : 0).id("header-search")
     }
-    if p.forumTitle && facts.forum && progress < 1 {
+    if p.forumTitle && facts.forum {
         ForumHeader(r: f.forum, alpha: 1 - progress, inset: p.full ? f.forumInset : nil)
     }
     ZStack(alignment: .topLeading) {
@@ -191,7 +191,7 @@ ZStack(alignment: .topLeading) {
         }
         if p.back {
             let alpha = p.fixedBack ? 1 : 1 - progress
-            if alpha > 0 {
+            if !(p.titled && alpha <= 0) {
                 HeaderButton(kind: "back", r: lowered(f.back, p.inlineBack && !p.topicBar ? shift : 0), alpha: alpha, minimised: p.mini)
             }
         }
@@ -207,10 +207,10 @@ ZStack(alignment: .topLeading) {
         if p.title {
             Title(r: [titleX, heading.y, heading.show ? withStatus : size[0], 20], size: size, show: heading.show, alpha: progress)
         }
-        if (p.compose ?? "") != "" && (p.inlineCompose || progress > 0) {
+        if (p.compose ?? "") != "" {
             HeaderButton(kind: p.compose, r: lowered(f.compose, p.inlineCompose ? shift : 0), alpha: p.inlineCompose ? 1 : progress, menu: true)
         }
-        if p.proxy && progress > 0 && !(p.oneRow && p.searching) {
+        if p.proxy && !(p.oneRow && p.searching) {
             HeaderButton(kind: "proxy", r: p.oneRow ? lowered(f.proxy, shift) : f.proxy, alpha: progress)
         }
         Separator().frame(width: w, height: 1).margin(top: height - 1).opacity(p.border ? 1 : 0)
