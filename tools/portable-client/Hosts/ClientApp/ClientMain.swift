@@ -159,6 +159,7 @@ final class ClientMain {
             case .topics:
                 self.leaveSearch()
                 self.pages.leaveSettings()
+                self.pages.leaveContacts()
                 self.chats?.enter(.forum(peerId))
             }
         }))
@@ -189,6 +190,7 @@ final class ClientMain {
                 history = made
                 app.place(made.screen, "history")
                 chats?.select(place)
+                pages.location.set(.single(["peer": .string(String(place.peerId.toInt64())), "thread": .bool(place.threadId != nil)]))
                 showFiles()
             } catch {
                 Log.warn("\(error)")
@@ -631,6 +633,7 @@ extension ClientMain {
         history?.type(false)
         history = nil
         chats?.select(nil)
+        pages.location.set(.single([:]))
         app.show(["chat": .null])
     }
 }

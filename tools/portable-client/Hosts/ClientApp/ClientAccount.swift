@@ -25,6 +25,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let content = Promise<ContentSettingsConfiguration?>(nil)
     private let rules: ClientPrivacyRules
     private let passwords: any LoomPasswordRequests
+    private lazy var contacts = ClientContacts(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
@@ -74,6 +75,7 @@ final class ClientAccount: LoomAppDataBackend {
         case let .peer(id): return Int64(id).map { people([PeerId($0)]) |> map { $0.asList?.first ?? .null } }
         case .me, .profile, .chat, .usernames, .checkUsername, .checkPublicName, .visibility: return editing.read(fields)
         case .settingsDestination: return pages?.destination.get()
+        case .location: return pages?.location.get()
         case .privacyState: return privacyState()
         case .privacyRule: return rules.value
         case .sessions: return sample ? .single(ClientSample.sessions) : sessions.state |> map(environment.list)
@@ -90,7 +92,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return categories.read(fields)
+        default: return contacts.read(fields) ?? categories.read(fields)
         }
     }
 
@@ -233,6 +235,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
+        if contacts.write(request.fields, call) { return }
         switch request.fields {
         case let .openSettingsHelp(kind, _):
             pages?.help(kind)

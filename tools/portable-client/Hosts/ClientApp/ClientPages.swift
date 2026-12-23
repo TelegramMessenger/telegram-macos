@@ -8,7 +8,7 @@ import TelegramCore
 final class ClientPages {
     private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
                                              "settings.notificationsound"]
-    private static let sheets = ["sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
+    private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
@@ -16,6 +16,7 @@ final class ClientPages {
     private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications"]
 
     let destination = Promise<Value>(.null)
+    let location = Promise<Value>([:])
     private unowned let app: ClientApp
     let account: ClientAccount
     let labels: ClientLabels
@@ -52,6 +53,21 @@ final class ClientPages {
         avatars.setAccounts([])
         app.place(nil, "settings")
         app.show(["settings": false])
+    }
+
+    private func showContacts() {
+        guard let list = make("contacts.list", ["visible": true, "openOnPress": true], background: "card") else { return }
+        list.settled = { [weak self, weak list] in
+            if let data = list?.value("data").fields, data["ready"] == true { self?.app.show(["contacts": ["empty": .bool(data["items"]?.asList?.isEmpty == true)]]) }
+            return false
+        }
+        app.place(list, "contacts")
+        app.show(["contacts": ["empty": false]])
+    }
+
+    func leaveContacts() {
+        app.place(nil, "contacts")
+        app.show(["contacts": .null])
     }
 
     func section(_ id: String) {
@@ -156,6 +172,9 @@ final class ClientPages {
         case "settings": showSettings()
         case "pageAction" where action == nil: if stack.last?.screen.value("canSave") == true { _ = stack.last?.screen.send("done") }
         case "settingsClosed": leaveSettings()
+        case "contacts": showContacts()
+        case "contactsClosed": leaveContacts()
+        case "contactAdd": show("contacts.add", [:])
         case "pageClosed": back()
         case "pageAction": act()
         case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
@@ -225,10 +244,10 @@ final class ClientPages {
         showTitle()
     }
 
-    func make(_ id: String, _ state: [String: Value] = [:], backend: (any LoomAppDataBackend)? = nil, extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
+    func make(_ id: String, _ state: [String: Value] = [:], background: String? = nil, backend: (any LoomAppDataBackend)? = nil, extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
         do {
             let account = backend ?? account
-            let made = try app.screen(id, state: state, backend: { _ in account }) { [weak self] in
+            let made = try app.screen(id, background: background, state: state, backend: { _ in account }) { [weak self] in
                 self?.install($0, id)
                 extend($0)
             }
@@ -258,6 +277,8 @@ final class ClientPages {
         libraries.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments)) }
         libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
         libraries.implementAction("app.closeModal") { [weak self] _, _ in self?.closeModal() }
+        libraries.implementAction("ui.closeModals") { [weak self] _, _ in self?.clear() }
+        libraries.implementAction("navigate.chat") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.chat(PeerId(id)) } }
         libraries.implementAction("navigate.back") { [weak self] _, _ in self?.back() }
         libraries.implementAction("navigate.peer") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.profile(PeerId(id)) } }
         libraries.implementSource("peers.get") { [weak self] arguments, _, emit in
@@ -279,7 +300,7 @@ final class ClientPages {
 
     private func show(_ id: String, _ state: [String: Value]) {
         guard let button = Self.sheets[id] else { return unavailable() }
-        if let made = make(id, state) { show(made, button: button) }
+        if let made = make(id, state) { show(made, button: button, focus: ["firstName"]) }
     }
 
     func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], _ done: @escaping (Value) -> Void = { _ in }) {
@@ -303,7 +324,7 @@ final class ClientPages {
 
     private func showModal() {
         guard let (made, title, key, _) = modal else { return }
-        let button = made.value("primaryButton").fields, heading = made.value("heading").fields?["text"]?.asString
+        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
                             "loading": button?["loading"] ?? false]])
     }

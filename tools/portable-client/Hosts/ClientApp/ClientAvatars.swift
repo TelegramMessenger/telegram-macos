@@ -43,6 +43,10 @@ final class ClientAvatars {
             screen?.symbol(name == Self.saved ? "theme:Icon_SearchSaved" : "client.archive", canvas, rect)
             return true
         }
+        if let (mark, isSelected) = mark(name) {
+            if let screen { draw(mark, isSelected, canvas, rect, on: screen) }
+            return true
+        }
         let key = name.components(separatedBy: ":letters:")[0]
         guard let peer = accounts[key]?.peer ?? peers[key] else { return false }
         if let photo = photo(peer, pictures: accounts[key]?.pictures ?? pictures, edge: Double(rect.width) * Screen.scale) {
@@ -55,6 +59,27 @@ final class ClientAvatars {
             canvas.text(letters, x: Double(rect.minX), y: Double(rect.midY) - Double(letters.size.height) / 2, width: Double(rect.width), align: .center)
         }
         return true
+    }
+
+    func mark(_ name: String) -> (name: String, isSelected: Bool)? {
+        let parts = name.split(separator: ":"), isSelected = parts.last == "selected"
+        guard parts.count > 1, parts[0] == "peerStatus", let peer = peers["peer:" + parts[1]] else { return nil }
+        return (peer.isScam ? "Mark.Scam" : peer.isFake ? "Mark.Fake" : (peer.isVerified ? "icon.peerVerified" : "icon.peerPremium") + (isSelected ? "Active" : ""), isSelected)
+    }
+
+    private func draw(_ mark: String, _ isSelected: Bool, _ canvas: Canvas, _ rect: CGRect, on screen: Screen) {
+        if mark.hasPrefix("icon."), case let .vector(vector, icon)? = screen.images.art(mark) {
+            let palette = screen.type.palette
+            if let plate = icon.base {
+                let inset = rect.width * CGFloat(plate.inset / plate.side), disc = rect.insetBy(dx: inset, dy: inset)
+                canvas.fill(disc, Radii(Double(disc.width) / 2), palette.ink(plate.color))
+            }
+            return canvas.vector(vector, rect, current: screen.ink("accent"), tint: palette.ink(icon.tint.flatMap { ColorRef(string: $0) }))
+        }
+        let ink = screen.ink(isSelected ? "accentText" : "red")
+        let label = screen.type.line(labels.text(mark), Face(family: Palette.system, size: 9, weight: 600), ink)
+        canvas.fill(rect, Radii(3), nil, border: 1, borderInk: ink)
+        canvas.text(label, x: Double(rect.minX), y: Double(rect.midY) - Double(label.size.height) / 2, width: Double(rect.width), align: .center)
     }
 
     static func colors(_ id: PeerId) -> (top: String, bottom: String) {
