@@ -195,6 +195,20 @@ int32_t isolated_probe_signal(int32_t process) {
     return kill(process, 0) == 0 || fcntl(0, F_SETOWN, process) == 0 ? 0 : errno;
 }
 int32_t isolated_probe_windows(const char *name) { return -1; }
+
+#ifdef __linux__
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+
+int32_t isolated_probe_filter(void) {
+    struct sock_filter allow = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    struct sock_fprog program = { 1, &allow };
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return errno;
+    return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) ? errno : 0;
+}
+#endif
 #endif
 
 int32_t isolated_probe_listen(void) {
