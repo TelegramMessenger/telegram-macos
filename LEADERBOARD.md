@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 13 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 14 | [@Alkury](https://github.com/Alkury) | 1317 | Legend | 46 | 6 | 108 |
-| 15 | [@lincoln-study](https://github.com/lincoln-study) | 1189 | Legend | 24 | 13 | 50 |
+| 15 | [@lincoln-study](https://github.com/lincoln-study) | 1264 | Legend | 25 | 14 | 50 |
 | 16 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
 | 17 | [@scarexx](https://github.com/scarexx) | 1084 | Legend | 26 | 11 | 154 |
 | 18 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
