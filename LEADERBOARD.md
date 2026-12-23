@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 7005 | Legend | 324 | 58 | 3431 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6303 | Legend | 320 | 79 | 1309 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 6341 | Legend | 321 | 79 | 1309 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 5270 | Legend | 646 | 52 | 67 |
 | 4 | [@idkemty](https://github.com/idkemty) | 5045 | Legend | 384 | 30 | 319 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3491 | Legend | 76 | 27 | 2133 |
