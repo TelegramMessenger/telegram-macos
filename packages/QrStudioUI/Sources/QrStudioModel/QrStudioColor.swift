@@ -1,17 +1,17 @@
 import Foundation
 
-struct QrStudioColor: Equatable {
-    var r, g, b: CGFloat
+package struct QrStudioColor: Equatable {
+    package var r, g, b: CGFloat
 
-    init(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) {
+    package init(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) {
         self.r = r; self.g = g; self.b = b
     }
 
-    init(rgb: UInt32) {
+    package init(rgb: UInt32) {
         self.init(CGFloat((rgb >> 16) & 0xff) / 255, CGFloat((rgb >> 8) & 0xff) / 255, CGFloat(rgb & 0xff) / 255)
     }
 
-    init(h: CGFloat, s: CGFloat, l: CGFloat) {
+    package init(h: CGFloat, s: CGFloat, l: CGFloat) {
         guard s > 0 else { self.init(l, l, l); return }
         let q = l < 0.5 ? l * (1 + s) : l + s - l * s
         let p = 2 * l - q
@@ -25,7 +25,7 @@ struct QrStudioColor: Equatable {
         self.init(channel(h + 1 / 3), channel(h), channel(h - 1 / 3))
     }
 
-    static func mix(_ x: QrStudioColor, _ y: QrStudioColor, _ t: CGFloat) -> QrStudioColor {
+    package static func mix(_ x: QrStudioColor, _ y: QrStudioColor, _ t: CGFloat) -> QrStudioColor {
         QrStudioColor(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t)
     }
 
@@ -33,7 +33,7 @@ struct QrStudioColor: Equatable {
         c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
 
-    var hsl: (h: CGFloat, s: CGFloat, l: CGFloat) {
+    package var hsl: (h: CGFloat, s: CGFloat, l: CGFloat) {
         let mx = max(r, g, b), mn = min(r, g, b), l = (mx + mn) / 2
         guard mx > mn else { return (0, 0, l) }
         let d = mx - mn
@@ -42,11 +42,11 @@ struct QrStudioColor: Equatable {
         return (h / 6, s, l)
     }
 
-    var luminance: CGFloat {
+    package var luminance: CGFloat {
         0.2126 * Self.linear(r) + 0.7152 * Self.linear(g) + 0.0722 * Self.linear(b)
     }
 
-    var ink: QrStudioColor {
+    package var ink: QrStudioColor {
         let (L0, a0, b0) = oklab
         let chroma = (a0 * a0 + b0 * b0).squareRoot()
         let hue = atan2(b0, a0)
@@ -61,7 +61,7 @@ struct QrStudioColor: Equatable {
         return at((lo + hi) / 2)
     }
 
-    var oklab: (CGFloat, CGFloat, CGFloat) {
+    package var oklab: (CGFloat, CGFloat, CGFloat) {
         let lr = Self.linear(r), lg = Self.linear(g), lb = Self.linear(b)
         let l = cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
         let m = cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
@@ -80,7 +80,7 @@ struct QrStudioColor: Equatable {
                 -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
     }
 
-    init(oklab L: CGFloat, _ a: CGFloat, _ b: CGFloat) {
+    package init(oklab L: CGFloat, _ a: CGFloat, _ b: CGFloat) {
         func gamma(_ c: CGFloat) -> CGFloat {
             let x = min(max(c, 0), 1)
             return x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
@@ -89,11 +89,11 @@ struct QrStudioColor: Equatable {
         self.init(gamma(lr), gamma(lg), gamma(lb))
     }
 
-    init(lightness L: CGFloat, chroma: CGFloat, hue: CGFloat) {
+    package init(lightness L: CGFloat, chroma: CGFloat, hue: CGFloat) {
         self.init(oklab: L, chroma * cos(hue), chroma * sin(hue))
     }
 
-    static func maxChroma(_ L: CGFloat, _ hue: CGFloat) -> CGFloat {
+    package static func maxChroma(_ L: CGFloat, _ hue: CGFloat) -> CGFloat {
         var lo: CGFloat = 0, hi: CGFloat = 0.45
         let e: CGFloat = 1e-4
         for _ in 0 ..< 20 {
@@ -104,36 +104,47 @@ struct QrStudioColor: Equatable {
         return lo
     }
 
-    static func mixLab(_ x: QrStudioColor, _ y: QrStudioColor, _ t: CGFloat) -> QrStudioColor {
+    package static func mixLab(_ x: QrStudioColor, _ y: QrStudioColor, _ t: CGFloat) -> QrStudioColor {
         let p = x.oklab, q = y.oklab
         return QrStudioColor(oklab: p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t, p.2 + (q.2 - p.2) * t)
     }
 
-    static func ink(center: QrStudioColor, edge: QrStudioColor) -> QrStudioColor {
+    package static func ink(center: QrStudioColor, edge: QrStudioColor) -> QrStudioColor {
         mixLab(center, edge, 0.72).ink
     }
 
-    var pastel: QrStudioColor {
+    package var pastel: QrStudioColor {
         let (h, s, _) = hsl
         return QrStudioColor(h: h, s: min(s, 0.8), l: 0.8)
     }
 
-    var rgb: UInt32 {
+    package var rgb: UInt32 {
         func channel(_ v: CGFloat) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
         return (channel(r) << 16) | (channel(g) << 8) | channel(b)
     }
+
+    package var hex: String { String(format: "#%06x", self.rgb) }
 }
 
-enum QrStudioPaletteId: Hashable {
+package enum QrStudioPaletteId: Hashable {
     case color(Int32)
     case backdrop(Int32)
+
+    package init?(key: String) {
+        guard let value = Int32(key.dropFirst(2)) else { return nil }
+        switch key.prefix(2) {
+        case "b:": self = .backdrop(value)
+        case "c:": self = .color(value)
+        default: return nil
+        }
+    }
 }
 
-struct QrStudioPalette: Equatable {
-    let id: QrStudioPaletteId?
-    let name: String
-    let colors: [QrStudioColor]
-    let ink: QrStudioColor
+package struct QrStudioPalette: Equatable {
+    package let id: QrStudioPaletteId?
+    package let name: String
+    package let colors: [QrStudioColor]
+    package let ink: QrStudioColor
 
     private static func build(id: QrStudioPaletteId, name: String, center: QrStudioColor, edge: QrStudioColor, pattern: QrStudioColor, text: QrStudioColor, ink: QrStudioColor) -> QrStudioPalette {
         let mix = QrStudioColor.mix
@@ -146,22 +157,22 @@ struct QrStudioPalette: Equatable {
         ], ink: ink)
     }
 
-    static func profile(id: Int32, center: UInt32, edge: UInt32) -> QrStudioPalette {
+    package static func profile(id: Int32, center: UInt32, edge: UInt32) -> QrStudioPalette {
         let c = QrStudioColor(rgb: center), e = QrStudioColor(rgb: edge)
         return build(id: .color(id), name: "profile-\(id)-\(c.rgb)-\(e.rgb)", center: c, edge: e, pattern: QrStudioColor.mix(e, QrStudioColor(0, 0, 0), 0.45), text: QrStudioColor(1, 1, 1), ink: QrStudioColor.ink(center: c, edge: e))
     }
 
-    static func backdrop(id: Int32, center: UInt32, edge: UInt32, pattern: UInt32, text: UInt32) -> QrStudioPalette {
+    package static func backdrop(id: Int32, center: UInt32, edge: UInt32, pattern: UInt32, text: UInt32) -> QrStudioPalette {
         let c = QrStudioColor(rgb: center), e = QrStudioColor(rgb: edge)
         let ink = id == blackBackdropId ? QrStudioColor(0.02, 0.02, 0.025) : QrStudioColor.ink(center: c, edge: e)
         return build(id: .backdrop(id), name: "backdrop-\(id)-\(c.rgb)-\(e.rgb)", center: c, edge: e, pattern: QrStudioColor(rgb: pattern), text: QrStudioColor(rgb: text), ink: ink)
     }
 
-    static let blackBackdropId: Int32 = 0
-    static let fallback = QrStudioPalette.backdrop(id: blackBackdropId, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
+    package static let blackBackdropId: Int32 = 0
+    package static let fallback = QrStudioPalette.backdrop(id: blackBackdropId, center: 0x363738, edge: 0x0e0f0f, pattern: 0x6c6868, text: 0x8c8f91)
 }
 
-func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int, circularMask: Bool) -> [UInt8] {
+package func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int, circularMask: Bool) -> [UInt8] {
     guard colors.count == 9, width > 1, height > 1 else { return [] }
     var pixels = [UInt8](repeating: circularMask ? 0 : 255, count: width * height * 4)
     let radius = CGFloat(width) / 2.0
@@ -201,6 +212,6 @@ func qrStudioMeshPixels(colors: [QrStudioColor], width: Int, height: Int, circul
     return pixels
 }
 
-func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
+package func qrStudioSwatchPixels(colors: [QrStudioColor], side: Int) -> [UInt8] {
     qrStudioMeshPixels(colors: colors, width: side, height: side, circularMask: true)
 }

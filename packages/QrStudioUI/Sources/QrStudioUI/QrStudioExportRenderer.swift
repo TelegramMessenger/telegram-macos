@@ -101,7 +101,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
             place(item, key: "sticker-\(index)-\(group)", image: stickers[index].image(group: group, at: 0.0, motion: motion))
         }
     case let .gift(inner, outer, symbol, model, items):
-        fill = qrStudioHex(outer)
+        fill = outer.hex
         images["backdrop"] = qrStudioGiftDisc(inner: inner, outer: outer)
         backdrop = qrStudioGiftDiscRect(center: QrStudioExportLayout.map(CGPoint(x: scene.screenSize.width * 0.5, y: scene.screenSize.height * 0.5), screenCard: scene.screenCard, card: card), scale: k)
         if let symbol {

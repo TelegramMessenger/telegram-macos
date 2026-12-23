@@ -62,6 +62,7 @@
   "LoomAppsCore -> LoomStore": "Frames the helper pipe with the bounded LoomStore value codec",
   "ChatListUI -> LoomTelegramAPI": "Uses the shared inline preview builder, frame measurements and media cache for dialog rows",
   "PreviewSenderUI -> LoomTelegramAPI": "Hosts native caption input, file editing and delivery for shared attachment drafts",
+  "QrStudioModel -> LoomGeometry": "Shared geometry types keep the QR Studio model free of CoreGraphics imports",
   "QrStudioUI -> LoomTelegramAPI": "Hosts native artwork and export for the shared card surface",
   "EntertainmentUI -> LoomTelegramAPI": "Binds media scrolling, preview and drag events to the shared media viewport",
   "LoomAppsCore -> LoomTelegramAPI": "Checks a Loom app's telegram.* calls against the read and write permission model",

@@ -54,6 +54,7 @@ SUITES = [
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "platform": "linux"},
     {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": [], "platform": "linux"},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": [], "platform": "linux"},
+    {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
