@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 645 | Legend | 29 | 2 | 108 |
-| 15 | [@Asofwar](https://github.com/Asofwar) | 574 | Core | 16 | 0 | 218 |
+| 15 | [@Asofwar](https://github.com/Asofwar) | 577 | Core | 17 | 0 | 218 |
 | 16 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
 | 18 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 495 | Core | 7 | 3 | 311 |
