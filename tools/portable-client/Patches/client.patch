@@ -121,7 +121,25 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          guard name.contains("avatar") || name.contains("photo") || name.contains("peer") else {
              if name.hasPrefix("icon.") { return }
-@@ -486,12 +497,38 @@
+@@ -372,6 +383,8 @@
+ 
+     static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
+ 
++    static func takesColor(_ name: String) -> Bool { name.hasPrefix("lottie:") && name.split(separator: ":").dropFirst(2).contains { $0 == "menu" || $0 == "tint" } }
++
+     private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
+         let name = Self.source(e)
+         if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
+@@ -386,7 +399,7 @@
+             return
+         }
+         let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
+-        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint)) {
++        if !c.image(id, rect, picture: Self.placed(size, in: rect, mode: e.style.contentMode.isEmpty ? "fill" : e.style.contentMode), radii, time: time, tint: palette.ink(e.style.tint ?? (Self.takesColor(name) ? e.style.foreground : nil))) {
+             placeholder(name, c, rect, radii)
+         }
+         if loom_image_duration(id) > 0 { again(1.0 / 60) }
+@@ -486,12 +499,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -166,7 +184,7 @@
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -499,7 +536,7 @@
+@@ -499,7 +538,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
@@ -210,6 +228,15 @@
      private let mock: Mock
      private let environment: Environment
      private let type: Typesetter
+@@ -18,7 +19,7 @@
+     private var background: Ink
+     private var updates: [String: Value]
+     private var known: [ObjectIdentifier: Element] = [:]
+-    private var size: CGSize
++    private(set) var size: CGSize
+     private var pointer: CGPoint?
+     private var hoverTarget: Element?
+     var files: [String] = []
 @@ -26,6 +27,7 @@
      private var pressStart = CGPoint.zero
      private(set) var pressedAt = CGPoint.zero
@@ -368,17 +395,35 @@
      private func slide(_ e: Element, _ p: CGPoint) {
          guard !e.style.disabled else { return }
          guard let local = window(e).inverse?.apply(p) else { return }
-@@ -757,6 +809,10 @@
-     }
+@@ -758,6 +810,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
-+
+ 
 +    func portrait(_ title: String, _ canvas: Canvas, _ rect: CGRect) { painter.portrait(title, canvas, rect) }
 +
 +    func symbol(_ name: String, _ canvas: Canvas, _ rect: CGRect) { painter.symbol(name, canvas, rect, side: Double(rect.width) * 0.45) }
- 
++
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
+     }
+@@ -930,6 +986,8 @@
+ 
+     var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
+ 
++    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
++
+     func show(_ values: [String: Value]) {
+         updates.merge(values) { $1 }
+         loom_host_redraw()
+@@ -973,7 +1031,7 @@
+         switch name {
+         case "enter":
+             if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
+-            if let action = e.style.onTap {
++            if let action = e.style.onTap, !extending || !Field.multiline(e) {
+                 if !isBusy(e) { runtime.perform(action: action, on: e, arguments: [.string(edit.text)], directInput: true) }
+                 return
+             }
 --- a/Sources/ClientApp/Desktop/Theme.swift
 +++ b/Sources/ClientApp/Desktop/Theme.swift
 @@ -138,6 +138,8 @@
@@ -410,7 +455,24 @@
  }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -88,6 +88,8 @@
+@@ -6,6 +6,7 @@
+     static var steps: [Options.Step] = []
+     static var ahead = 0.0
+     static var back: (() -> Bool)?
++    static var taken: ((String) -> Bool)?
+     static var draw: ((Double) -> Void)?
+     static var pause: ((Double) -> Void)?
+ 
+@@ -55,7 +56,7 @@
+ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
+     if kind == 0, Int(code) < Screen.keys.count {
+         let name = Screen.keys[Int(code)]
+-        if name == "escape", Desktop.screen?.editing != true, Desktop.back?() == true { return }
++        if Desktop.screen?.composing != true, (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
+         Desktop.screen?.key(name, modifiers: modifiers)
+     }
+ }
+@@ -88,6 +89,8 @@
      }
      switch step {
      case let .click(x, y): press(x, y, false)
