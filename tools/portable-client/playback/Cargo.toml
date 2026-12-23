@@ -10,6 +10,7 @@ name = "client_playback"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+client-vp9 = { path = "vp9" }
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["gif"] }
 openh264 = "0.9"
@@ -25,5 +26,8 @@ codegen-units = 1
 
 [profile.dev]
 opt-level = 2
+
+[profile.dev.package.opus-decoder]
+overflow-checks = false
 
 [workspace]

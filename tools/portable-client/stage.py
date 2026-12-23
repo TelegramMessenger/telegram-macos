@@ -40,11 +40,13 @@ TREES = {
     "Sources/LeanMimalloc": IOS / "third-party/lean-runtime/mimalloc",
     "Sources/LeanRuntime": IOS / "third-party/lean-runtime/lean",
     "engine": IOS / "third-party/mtproto-engine",
+    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
 }
 
 FILES = {
     "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
+    "libvpx/LICENSE": IOS / "third-party/libvpx/libvpx/LICENSE",
 }
 
 PACKAGES = REPO / "packages"
@@ -322,7 +324,7 @@ def build_app(base, cache):
     write(media / "media.json", json.dumps(names, indent=1))
     sample, clips = output / "assets/sample", HERE / "playback/tests/media"
     for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
-                         "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
+                         "sticker.webm": clips / "sticker.webm", "emoji.webm": clips / "emoji.webm", "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
                          "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "notes.txt": REPO / "LICENSE", "music.mp3": clips / "tone.mp3"}.items():
         copy(source, sample / name)
 
