@@ -77,7 +77,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 41 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 42 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 43 | [@savvax](https://github.com/savvax) | 169 | Regular | 8 | 0 | 87 |
+| 43 | [@savvax](https://github.com/savvax) | 172 | Regular | 8 | 0 | 90 |
 | 44 | [@Zeosp](https://github.com/Zeosp) | 168 | Regular | 8 | 2 | 50 |
 | 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 168 | Regular | 7 | 1 | 9 |
 | 46 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
