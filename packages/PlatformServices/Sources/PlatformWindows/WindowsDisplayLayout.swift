@@ -14,7 +14,7 @@ public struct WindowsDisplayLayout: Equatable {
         self.monitors = monitors
         screens = monitors.indices.map { index in
             let monitor = monitors[index]
-            func frame(_ rect: WindowsRect) -> CGRect { Self.frame(rect, on: monitor, origin: origins[index], primaryHeight: height) }
+            func frame(_ rect: WindowsRect) -> CGRect { Self.frame(rect, on: monitor, origin: origins[index], topY: height) }
             return PlatformScreen(displayID: ids[index], frame: frame(monitor.bounds), visibleFrame: frame(monitor.workArea),
                                   backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond)
         }
@@ -28,11 +28,8 @@ public struct WindowsDisplayLayout: Equatable {
     /// The logical frame of a window, measured from the screen it overlaps most.
     public func frame(of window: WindowsRect) -> CGRect? {
         index(for: window).map { index in
-            let monitor = monitors[index]
             let screen = screens[index].frame
-            let x = screen.minX + CGFloat(window.left - monitor.bounds.left) / monitor.scale
-            let y = screen.maxY - CGFloat(window.bottom - monitor.bounds.top) / monitor.scale
-            return CGRect(x: x, y: y, width: CGFloat(window.width) / monitor.scale, height: CGFloat(window.height) / monitor.scale)
+            return Self.frame(window, on: monitors[index], origin: CGPoint(x: screen.minX, y: 0), topY: screen.maxY)
         }
     }
 
@@ -68,10 +65,9 @@ public struct WindowsDisplayLayout: Equatable {
         return ids
     }
 
-    private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, primaryHeight: CGFloat) -> CGRect {
-        let y = origin.y + CGFloat(rect.bottom - monitor.bounds.top) / monitor.scale
-        return CGRect(x: origin.x + CGFloat(rect.left - monitor.bounds.left) / monitor.scale, y: primaryHeight - y,
-                      width: CGFloat(rect.width) / monitor.scale, height: CGFloat(rect.height) / monitor.scale)
+    private static func frame(_ rect: WindowsRect, on monitor: WindowsMonitor, origin: CGPoint, topY: CGFloat) -> CGRect {
+        PlatformScreen.logicalFrame(left: CGFloat(rect.left - monitor.bounds.left), bottom: CGFloat(rect.bottom - monitor.bounds.top),
+                                    width: CGFloat(rect.width), height: CGFloat(rect.height), topY: topY, origin: origin, scale: monitor.scale)
     }
 
     /// Top-left corners in logical pixels with y down. Each monitor keeps touching the neighbor it was reached from.

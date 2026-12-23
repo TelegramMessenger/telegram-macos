@@ -7,9 +7,12 @@ public protocol WindowsDisplaySource: AnyObject {
 }
 
 public final class WindowsScreens: PlatformScreens {
+    private final class Delivery {}
+
     private let source: WindowsDisplaySource
     private let lock = NSLock()
     private var layout: WindowsDisplayLayout
+    private var currentDelivery = Delivery()
     private var observers: [UInt64: () -> Void] = [:]
     private var nextObserverID: UInt64 = 1
     private var sourceObservation: PlatformObservation?
@@ -27,17 +30,9 @@ public final class WindowsScreens: PlatformScreens {
         sourceObservation?.cancel()
     }
 
-    public var main: PlatformScreen? {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screens.first
-    }
+    public var main: PlatformScreen? { all.first }
 
-    public var all: [PlatformScreen] {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screens
-    }
+    public var all: [PlatformScreen] { lock.withLock { layout.screens } }
 
     public func currentLayout() -> WindowsDisplayLayout {
         lock.lock()
@@ -72,17 +67,16 @@ public final class WindowsScreens: PlatformScreens {
 
     public func refresh() {
         let updated = WindowsDisplayLayout(source.currentMonitors())
-        let handlers: [() -> Void]
-        lock.lock()
-        guard updated != layout else {
-            lock.unlock()
-            return
+        let (delivery, snapshot): (Delivery, [UInt64: () -> Void]) = lock.withLock {
+            guard updated != layout else { return (currentDelivery, [:]) }
+            layout = updated
+            currentDelivery = Delivery()
+            return (currentDelivery, observers)
         }
-        layout = updated
-        handlers = Array(observers.values)
-        lock.unlock()
-        for handler in handlers {
-            handler()
+        for (id, handler) in snapshot {
+            let (current, active) = lock.withLock { (currentDelivery === delivery, observers[id] != nil) }
+            guard current else { return }
+            if active { handler() }
         }
     }
 
