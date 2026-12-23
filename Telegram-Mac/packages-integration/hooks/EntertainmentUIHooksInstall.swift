@@ -90,9 +90,9 @@ func presentStickerImageEditor(context: any AccountContextProtocol, window: Wind
 }
 
 func installEntertainmentUIHooks() {
-    var hooks = EntertainmentUIHooks(launchSendFlight: { chatInteraction, view, rect, sourceLayer, mediaId in
-        guard let flight = (chatInteraction as? ChatInteraction)?.mediaSendFlight,
-              let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: sourceLayer, isOwnLayer: sourceLayer === view.layer, capture: view.snapshotBitmap(in: rect)?.cgImage) else { return }
+    var hooks = EntertainmentUIHooks(launchSendFlight: { chatInteraction, host, rect, sourceLayer, mediaId in
+        guard let flight = (chatInteraction as? ChatInteraction)?.mediaSendFlight, let view = host.appKitView,
+              let source = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: sourceLayer?.appKitLayer, isOwnLayer: sourceLayer === view.layer, capture: view.snapshotBitmap(in: rect)?.cgImage) else { return }
         flight.launch(source, mediaId: mediaId)
     })
     hooks.appendPackEmojiWithContext = { interaction, text, analyticsContext in

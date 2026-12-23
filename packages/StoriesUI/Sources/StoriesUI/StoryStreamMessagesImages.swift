@@ -1,5 +1,5 @@
 import Colors
-import Cocoa
+import Foundation
 import Postbox
 import TelegramContext
 import InlineStickerLayer
@@ -152,29 +152,8 @@ final class StoryStreamOwnImages: LoomImageSource {
             return nil
         }
         let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.color)
-        return StoryStreamStickerMedia(layer, context: context)
-    }
-}
-
-private final class StoryStreamStickerMedia: LoomInlineMedia {
-    private let sticker: InlineStickerItemLayer
-    private weak var context: (any AccountContextProtocol)?
-
-    var layer: CALayer { sticker }
-
-    init(_ sticker: InlineStickerItemLayer, context: any AccountContextProtocol) {
-        self.sticker = sticker
-        self.context = context
-    }
-
-    func hosted(in view: NSView?) {
-        sticker.superview = view
-        if view == nil {
-            sticker.isPlayable = false
+        return LoomAnimatedEmoji(layer) { [weak context, weak layer] in
+            context?.isLite(.emoji) == false && layer?.superview?.hostWindow?.isKeyWindow == true
         }
-    }
-
-    func setPlayable(_ playable: Bool) {
-        sticker.isPlayable = playable && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
     }
 }

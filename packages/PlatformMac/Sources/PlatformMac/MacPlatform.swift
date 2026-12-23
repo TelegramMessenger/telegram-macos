@@ -95,6 +95,8 @@ extension NSView: @retroactive PlatformHost {
         case .leftMouseUp: mouseUp(with: event)
         case .scrollWheel: scrollWheel(with: event)
         case .pressure: pressureChange(with: event)
+        case .magnify: magnify(with: event)
+        case .smartMagnify: smartMagnify(with: event)
         default: break
         }
     }
