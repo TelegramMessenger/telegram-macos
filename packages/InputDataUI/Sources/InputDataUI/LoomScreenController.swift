@@ -1123,6 +1123,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         layoutContentSectionsBar(size)
         layoutSearchBand()
         navigationSession?.pageResized(size)
+        applyPageClip()
     }
     public var onContentHeight: ((CGFloat) -> Void)?
     public var onScroll: ((CGFloat, CGFloat) -> Void)?
@@ -1162,6 +1163,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if atEnd { _ = handle("scrollEnd") }
     }
     public var pageExternalScroll: ((PlatformInputEvent) -> Bool)?
+    public var pageClip: LoomPageClip? { didSet { if pageClip != oldValue { applyPageClip() } } }
+    var pageMask: SimpleLayer?
     private var pageWheeling = false
     private var pageScrollObservers: [Int: () -> Void] = [:]
     private var nextPageScrollObserver = 0

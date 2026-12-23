@@ -1,5 +1,5 @@
 import ImageDecodeXPC
-import CoreServices; import Foundation; import LoomCore
+import Foundation; import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import ObjcUtils
@@ -95,14 +95,11 @@ public func putToTemp(image: LoomPixelImage, compress: Bool = true, typeIdentifi
             }
         } else {
             
-            var utType = typeIdentifier.map { $0 as CFString } ?? image.utType ?? kUTTypeJPEG
+            var utType = typeIdentifier.map { $0 as CFString } ?? image.utType ?? ("public.jpeg" as CFString)
             if typeIdentifier != nil, image.bitmapInfo.contains(.floatComponents) {
-                utType = kUTTypeTIFF
+                utType = "public.tiff" as CFString
             }
-                        
-            //let ext = UTType(utType as String)?.preferredFilenameExtension ?? (utType as String).nsstring.pathExtension
-            
-            let ext = (UTTypeCopyPreferredTagWithClass(utType, kUTTagClassFilenameExtension)?.takeRetainedValue() as? String) ?? (utType as String).nsstring.pathExtension
+            let ext = imageFilenameExtension(for: utType as String, fallback: (utType as String).nsstring.pathExtension)
             
             let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
             let options = NSMutableDictionary()

@@ -1,10 +1,77 @@
 import Foundation; import LoomCore
 import FoundationUtils
-import CoreServices
 import ImageIO
 import TelegramUtils
 import ImageDecodeXPC
 import SwiftSignalKit
+
+func imageFilenameExtension(for typeIdentifier: String, fallback: String) -> String {
+    switch typeIdentifier.lowercased() {
+    case "public.jpeg": return "jpeg"
+    case "public.png": return "png"
+    case "public.heic": return "heic"
+    case "public.heif": return "heif"
+    case "public.heif-standard": return "heif"
+    case "public.tiff": return "tiff"
+    case "com.compuserve.gif": return "gif"
+    case "org.webmproject.webp": return "webp"
+    case "com.microsoft.bmp": return "bmp"
+    case "com.microsoft.ico": return "ico"
+    case "com.adobe.pdf": return "pdf"
+    case "public.svg-image": return "svg"
+    case "public.jpeg-2000": return "jp2"
+    case "com.apple.icns": return "icns"
+    case "public.avci": return "avci"
+    case "public.avif": return "avif"
+    case "com.adobe.photoshop-image": return "psd"
+    case "com.truevision.tga-image": return "tga"
+    case "com.ilm.openexr-image": return "exr"
+    case "com.adobe.raw-image": return "dng"
+    case "com.canon.cr2-raw-image": return "cr2"
+    case "com.sony.arw-raw-image": return "arw"
+    case "public.jpeg-xl": return "jxl"
+    case "public.heics": return "heics"
+    case "public.mpo-image": return "mpo"
+    case "public.radiance": return "pic"
+    case "public.pbm": return "pbm"
+    case "public.pvr": return "pvr"
+    case "com.sgi.sgi-image": return "sgi"
+    case "com.apple.pict": return "pict"
+    case "com.microsoft.dds": return "dds"
+    case "org.nema.dicom": return "dcm"
+    case "com.apple.atx": return "atx"
+    case "org.khronos.astc": return "astc"
+    case "org.khronos.ktx": return "ktx"
+    case "org.khronos.ktx2": return "ktx2"
+    case "com.canon.cr3-raw-image": return "cr3"
+    case "com.canon.crw-raw-image": return "crw"
+    case "com.canon.tif-raw-image": return "tif"
+    case "com.nikon.raw-image": return "nef"
+    case "com.nikon.nrw-raw-image": return "nrw"
+    case "com.nikon.nefx-raw-image": return "nefx"
+    case "com.sony.raw-image": return "srf"
+    case "com.sony.sr2-raw-image": return "sr2"
+    case "com.sony.axr-raw-image": return "axr"
+    case "com.fuji.raw-image": return "raf"
+    case "com.panasonic.raw-image": return "raw"
+    case "com.panasonic.rw2-raw-image": return "rw2"
+    case "com.leica.raw-image": return "raw"
+    case "com.leica.rwl-raw-image": return "rwl"
+    case "com.olympus.sr-raw-image": return "orf"
+    case "com.olympus.or-raw-image": return "orf"
+    case "com.pentax.raw-image": return "pef"
+    case "com.samsung.raw-image": return "srw"
+    case "com.epson.raw-image": return "erf"
+    case "com.kodak.raw-image": return "dcr"
+    case "com.konicaminolta.raw-image": return "mrw"
+    case "com.phaseone.raw-image": return "iiq"
+    case "com.leafamerica.raw-image": return "mos"
+    case "com.hasselblad.fff-raw-image": return "fff"
+    case "com.hasselblad.3fr-raw-image": return "3fr"
+    case "com.dxo.raw-image": return "dxo"
+    default: return fallback
+    }
+}
 
 public func isolatedImageSignal(_ url: URL) -> Signal<LoomPixelImage?, NoError> {
     return Signal { subscriber in
@@ -56,7 +123,7 @@ public func putToTemp(imageData: Data, compress: Bool = true, typeIdentifier: St
             output = nil
         }
         if let output {
-            let ext = (UTTypeCopyPreferredTagWithClass(output.type as CFString, kUTTagClassFilenameExtension)?.takeRetainedValue() as String?) ?? "jpeg"
+            let ext = imageFilenameExtension(for: output.type, fallback: "jpeg")
             let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
             if (try? output.data.write(to: URL(fileURLWithPath: path))) != nil {
                 subscriber.putNext(path)

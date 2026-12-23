@@ -7,7 +7,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 
-public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
+public final class NewsPaneSession<Context: AccountContextProtocol> {
     private let context: Context
     private let keyWindow = MetaDisposable()
     public private(set) lazy var controller: LoomScreenHost = {
@@ -77,7 +77,6 @@ public final class NewsPaneSession<Context: AccountContextProtocol>: NSObject {
     init(_ context: Context, service: any NewsFeedService) {
         self.context = context
         model = NewsFeedModel(context: context, service: service)
-        super.init()
     }
 
     deinit { keyWindow.dispose() }

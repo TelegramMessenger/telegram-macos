@@ -79,6 +79,9 @@ public struct PlatformStatusMenuItem: Equatable {
 
 public protocol PlatformApplication: AnyObject {
     func restrictImageFormats(to types: [String]) -> Bool
+    var readableImageTypes: [String] { get }
+    func typeIdentifier(forFileExtension fileExtension: String) -> String?
+    func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool
     var isRunning: Bool { get }
     var isRightToLeft: Bool { get }
     var delegate: AnyObject? { get set }

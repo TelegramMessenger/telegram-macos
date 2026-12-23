@@ -86,6 +86,9 @@ struct WindowsSessionState {
         if areDisplaysAsleep != previous.areDisplaysAsleep {
             emitted.append(areDisplaysAsleep ? .screensDidSleep : .screensDidWake)
         }
+        if isLocked != previous.isLocked {
+            emitted.append(isLocked ? .screenDidLock : .screenDidUnlock)
+        }
         if isAvailable != previous.isAvailable {
             emitted.append(isAvailable ? .sessionDidBecomeActive : .sessionDidResignActive)
         }

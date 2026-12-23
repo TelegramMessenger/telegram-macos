@@ -165,6 +165,17 @@ final class MacApplication: PlatformApplication, PlatformInput {
         return CGImageSourceSetAllowableTypes(types as CFArray) == noErr
     }
 
+    private static let imageTypes = CGImageSourceCopyTypeIdentifiers() as? [String] ?? []
+    var readableImageTypes: [String] { MacApplication.imageTypes }
+
+    func typeIdentifier(forFileExtension fileExtension: String) -> String? {
+        UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, fileExtension as CFString, nil)?.takeRetainedValue() as String?
+    }
+
+    func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool {
+        UTTypeConformsTo(type as CFString, parent as CFString)
+    }
+
     var isRightToLeft: Bool { application?.userInterfaceLayoutDirection == .rightToLeft }
     var delegate: AnyObject? {
         get { application?.delegate }

@@ -84,6 +84,6 @@ final class WalletCardDiamond: LoomNativeSnapshotControl {
             return diamond.updateRefractionSource(nil)
         }
         let rect = snapshot.rect.offsetBy(dx: -view.bounds.midX, dy: -view.bounds.midY)
-        diamond.updateRefractionSource(InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
+        diamond.updateRefractionSource(.init(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
     }
 }

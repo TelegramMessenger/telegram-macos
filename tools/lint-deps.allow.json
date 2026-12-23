@@ -186,7 +186,6 @@
   "HotKey -> small package": "Key names in plain Swift without dependencies, so they build and are tested on Linux; GroupCallScreenUI, which uses them, still needs AppKit",
   "NeuralActivityViews -> small package": "CPU particle raster built at -O even in Debug and shared by chat rows, the chat header, the assistant and Dictator; merging it into a caller would drop that setting or make Dictator link a UI package",
   "AIAssistantUI -> NeuralActivityViews": "Hosts the neural activity and mosaic surfaces as Loom layers for the sidebar, the floating bubble and the duck chat bubble",
-  "RadialDust -> PlatformServices": "Read the main display height and Reduce Motion",
   "WidgetRenderCore -> BoundedInflateNative": "The widget service inflates payloads on macOS with the bounded system zlib, as before",
   "WidgetRenderCore -> BoundedInflate": "A Linux helper inflates widget payloads with the memory-safe Swift decoder",
   "WidgetRenderXPC -> PlatformServices": "Use the display scale and refresh rate for remote surfaces",

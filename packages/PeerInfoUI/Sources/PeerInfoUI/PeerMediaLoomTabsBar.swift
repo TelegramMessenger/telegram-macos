@@ -12,7 +12,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     private static let horizontalInset: CGFloat = 30
     static let contentTabsInset: CGFloat = 12
     static let tabsHeight: CGFloat = 40
-    private static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
+    static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
     private let showsTabs: Bool
     private let library: PeerMediaTabState
     private weak var host: LoomSectionsBar?

@@ -88,22 +88,6 @@ func peerMediaProfileHasArchive(isProfileIntended: Bool, isOwnPeer: Bool, isThre
     isProfileIntended && isOwnPeer && !isThread
 }
 
-struct PeerMediaProfilePageLayout {
-    static var cornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
-    let headerOverflow: CGFloat?
-    let tabsHeight: CGFloat
-
-    var topInset: CGFloat {
-        headerOverflow.map { $0 + tabsHeight } ?? 0
-    }
-
-    func maskTop(scrollOffset: CGFloat, blurEnabled: Bool) -> CGFloat? {
-        guard headerOverflow != nil else { return nil }
-        let minimumTop = blurEnabled ? -Self.cornerRadius : topInset
-        return max(minimumTop, -scrollOffset)
-    }
-}
-
 func peerMediaVisibleTabModes(_ tabs: [(tag: PeerMediaCollectionMode, exists: Bool, hasLoaded: Bool)]) -> [PeerMediaCollectionMode] {
     tabs.filter { $0.exists }.map { $0.tag }
 }
