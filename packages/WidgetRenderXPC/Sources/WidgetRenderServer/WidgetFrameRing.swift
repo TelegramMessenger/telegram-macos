@@ -1,5 +1,4 @@
 import BoundedMemory
-import CoreVideo
 import IOSurface
 import Metal
 import QuartzCore
@@ -66,7 +65,7 @@ final class WidgetFrameRing {
             .width: width,
             .height: height,
             .bytesPerElement: 4,
-            .pixelFormat: kCVPixelFormatType_32BGRA,
+            .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat,
         ]), let allocation = WidgetSurfaceAllocation(surface) else {
             return nil
         }

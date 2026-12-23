@@ -1,13 +1,12 @@
 import Foundation
-import QuartzCore
 import LoomCore
 import LoomUI
 import NeuralActivityViews
 
-final class AIAssistantActivityLayer: LoomHostedLayer {
+final class AIAssistantActivityLayer: LoomLayerProvider {
     private let activity: ChatNeuralActivitySurface?
     private let mosaic: ChatNeuralMosaicSurface?
-    let layer: CALayer
+    let nativeContent: LoomHostLayer
     let playsMedia = true
     let playsInBackgroundWindow = true
 
@@ -16,12 +15,12 @@ final class AIAssistantActivityLayer: LoomHostedLayer {
             let mosaic = ChatNeuralMosaicSurface(image: image)
             self.mosaic = mosaic
             self.activity = nil
-            self.layer = mosaic.layer
+            self.nativeContent = mosaic.layer
         } else {
             let activity = ChatNeuralActivitySurface()
             self.activity = activity
             self.mosaic = nil
-            self.layer = activity.layer
+            self.nativeContent = activity.layer
         }
     }
 
