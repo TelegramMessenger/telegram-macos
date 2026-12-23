@@ -120,11 +120,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 83 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 112 | Contributor | 7 | 0 | 6 |
 | 84 | [@fizicore](https://github.com/fizicore) | 110 | Contributor | 4 | 1 | 51 |
 | 85 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 106 | Contributor | 5 | 1 | – |
-| 86 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
-| 87 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
-| 88 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 89 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
-| 90 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 78 | Contributor | 2 | 1 | 3 |
+| 86 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 103 | Contributor | 3 | 1 | 3 |
+| 87 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
+| 88 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
+| 89 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 90 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 91 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 92 | [@lickovan2](https://github.com/lickovan2) | 75 | Contributor | 2 | 1 | – |
 | 93 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
