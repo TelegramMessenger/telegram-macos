@@ -51,4 +51,20 @@ final class BoxBlurTests: XCTestCase {
         }
         XCTAssertEqual(boxBlurPass(pixels, width: 1, height: 1, rowBytes: 4, boxSize: 1_000_001), pixels)
     }
+
+    func testReciprocalBoundaryAndIdentityKernel() {
+        let pixels: [UInt8] = (0 ..< 80).map { (i: Int) in UInt8((i * 53 + 17) & 0xFF) }
+        XCTAssertEqual(boxBlurPass(pixels, width: 4, height: 4, rowBytes: 20, boxSize: 1), pixels)
+        let divisor = UInt64(255 * 255)
+        let round = divisor / 2
+        let recip = ((UInt64(1) << 40) + divisor - 1) / divisor
+        for sample in [UInt64(0), 1, 127, 128, 254, 255] {
+            for offset in [UInt64(0), round, divisor - 1] where sample * divisor + offset <= 255 * divisor {
+                let sum = sample * divisor + offset
+                XCTAssertEqual(UInt8(((sum + round) * recip) >> 40), UInt8((sum + round) / divisor))
+            }
+        }
+        XCTAssertNotNil(boxBlurPass(pixels, width: 4, height: 4, rowBytes: 20, boxSize: 255))
+        XCTAssertNotNil(boxBlurPass(pixels, width: 4, height: 4, rowBytes: 20, boxSize: 257))
+    }
 }

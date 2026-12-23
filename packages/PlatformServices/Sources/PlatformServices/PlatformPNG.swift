@@ -69,9 +69,16 @@ private extension Array where Element == UInt8 {
 
     mutating func appendChunk(_ type: String, _ body: [UInt8]) {
         appendWord(UInt32(body.count))
-        let tagged = Array(type.utf8) + body
-        append(contentsOf: tagged)
-        let crc = tagged.reduce(UInt32.max) { PlatformPNG.crcTable[Int(($0 ^ UInt32($1)) & 0xFF)] ^ ($0 >> 8) }
+        reserveCapacity(count + type.utf8.count + body.count + 4)
+        var crc = UInt32.max
+        for byte in type.utf8 {
+            append(byte)
+            crc = PlatformPNG.crcTable[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+        }
+        append(contentsOf: body)
+        for byte in body {
+            crc = PlatformPNG.crcTable[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
+        }
         appendWord(~crc)
     }
 }
