@@ -52,6 +52,7 @@ final class ClientMedia {
     let pictures: ClientPictures
     let downloads: Downloads
     private(set) var player: ClientPlayer?
+    var protected: Set<PeerId> = []
     var changed: (() -> Void)?
     var advanced: (() -> Void)?
     private let account: Account
@@ -78,11 +79,13 @@ final class ClientMedia {
     func item(_ message: Message) -> ClientItem? {
         guard var item = message.media.lazy.compactMap({ self.item($0, message) }).first ?? lone(message) else { return nil }
         (item.message, item.row) = (message.id, String(message.stableId))
-        item.isGuarded = message.isCopyProtected() || message.containsSecretMedia
+        item.isGuarded = isProtected(message) || message.containsSecretMedia
         item.isConsumed = message.attributes.lazy.compactMap { $0 as? ConsumableContentMessageAttribute }.first?.consumed ?? true
         items[item.key] = item
         return item
     }
+
+    func isProtected(_ message: Message) -> Bool { message.isCopyProtected() || protected.contains(message.id.peerId) }
 
     func source(_ item: ClientItem) -> DownloadSource? {
         item.isGuarded ? nil : item.original.map { DownloadSource($0.resource, name: item.fileName, fetch: $0.fetch(account.postbox.mediaBox)) }

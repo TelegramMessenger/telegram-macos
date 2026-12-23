@@ -237,3 +237,12 @@ final class RemoteWidgetView: NSView {
         }
     }
 }
+
+enum WidgetSurfaceColor {
+    static let sRGB: CFPropertyList? = CGColorSpace(name: CGColorSpace.sRGB)?.copyPropertyList()
+
+    static func adopt(_ surface: IOSurface) {
+        surface.removeAllAttachments()
+        if let sRGB { surface.setAttachment(sRGB, forKey: kIOSurfaceColorSpace as String) }
+    }
+}

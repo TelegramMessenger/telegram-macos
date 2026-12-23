@@ -46,6 +46,8 @@ let package = Package(
             name: "RichTextEditorViewsTests",
             dependencies: [
                 "RichTextEditorViews",
+                .product(name: "PlatformMac", package: "PlatformMac"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"),

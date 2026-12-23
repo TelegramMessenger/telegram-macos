@@ -44,6 +44,22 @@ final class LottiePlayerStateTests: XCTestCase {
         )
     }
 
+    func testFrameLayerFollowsTheCurrentAnimation() throws {
+        let player = LottieLayerPlayer(frame: CGRect(x: 4, y: 6, width: 32, height: 32))
+        let animation = makeAnimation(id: "first")
+        player.set(animation)
+        let first = try XCTUnwrap(player.frameLayer)
+        XCTAssertEqual(first.frame, player.layer.bounds)
+        player.set(animation)
+        XCTAssertTrue(player.frameLayer === first)
+        player.set(makeAnimation(id: "second"), saveContext: true)
+        let second = try XCTUnwrap(player.frameLayer)
+        XCTAssertFalse(second === first)
+        XCTAssertTrue(second.superlayer === player.layer)
+        player.set(nil)
+        XCTAssertNil(player.frameLayer)
+    }
+
     func testReplacingAnimationWithoutSaveContextDoesNotEmitStaleStoppedState() {
         let view = LottiePlayerView(frame: NSMakeRect(0, 0, 32, 32))
         let animA = makeAnimation(id: "replace-a")

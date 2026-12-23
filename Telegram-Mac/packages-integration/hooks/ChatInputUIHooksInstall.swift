@@ -86,7 +86,7 @@ func installChatInputUIHooks() {
                 }
                 return
             }
-            let tokens = highlighted.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color.nsColor) }
+            let tokens = highlighted.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) }
             DispatchQueue.main.async {
                 completion(tokens)
             }

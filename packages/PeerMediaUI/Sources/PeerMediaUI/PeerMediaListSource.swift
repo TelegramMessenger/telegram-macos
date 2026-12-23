@@ -440,7 +440,8 @@ final class PeerMediaListSource {
 }
 
 final class PeerMediaInstantVideoLayer: LoomHostedLayer {
-    let layer: CALayer = AVPlayerLayer()
+    let layer = LoomLayerHostSlot(plane: .content, name: "peerMediaInstantVideo").layer
+    private let playerLayer = AVPlayerLayer()
     var playsMedia: Bool { true }
     private let player = AVQueuePlayer()
     private let looper: AVPlayerLooper
@@ -455,15 +456,15 @@ final class PeerMediaInstantVideoLayer: LoomHostedLayer {
         self.host = host
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: URL(fileURLWithPath: path)))
         player.isMuted = true
-        if let playerLayer = layer as? AVPlayerLayer {
-            playerLayer.player = player
-            playerLayer.videoGravity = .resizeAspectFill
-        }
+        playerLayer.player = player
+        playerLayer.videoGravity = .resizeAspectFill
         layer.cornerRadius = 20
         layer.masksToBounds = true
+        layer.addSublayer(playerLayer)
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        if playerLayer.frame.size != size { playerLayer.frame = CGRect(origin: .zero, size: size) }
         self.element = element
         updateWindowObservers()
         refresh()

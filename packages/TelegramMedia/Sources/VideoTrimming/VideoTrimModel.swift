@@ -93,6 +93,19 @@ public struct VideoTrimModel: Equatable {
         return max(1, width)
     }
 
+    func thumbnailRequest(displaySize: CGSize, scale: CGFloat) -> (size: CGSize, pixels: CGSize, count: Int)? {
+        let width = stripWidth
+        let limit: CGFloat = 64
+        guard width.isFinite, width > 1, displaySize.width.isFinite, displaySize.height.isFinite,
+              displaySize.width > 0, displaySize.height > 0 else { return nil }
+        let aspect = max(0.5, displaySize.width / displaySize.height)
+        let size = CGSize(width: ceil(max(Self.stripHeight * aspect, width / limit)), height: Self.stripHeight)
+        let pixels = CGSize(width: size.width * scale, height: size.height * scale)
+        guard pixels.width > 0, pixels.width <= 4096, pixels.height > 0, pixels.height <= 4096,
+              let count = Int(exactly: ceil(width / size.width)), count > 0, count <= Int(limit) else { return nil }
+        return (size, pixels, count)
+    }
+
     public var stripRect: CGRect {
         let stripHeight = isCollapsedTrack ? max(0, height - VideoTrimModel.collapsedInset) : VideoTrimModel.stripHeight
         return CGRect(x: 0, y: floor((height - stripHeight) / 2), width: stripWidth, height: stripHeight)
