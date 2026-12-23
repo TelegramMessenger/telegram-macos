@@ -232,16 +232,27 @@ final class ClientMain {
         let draft = drafts[peerId] ?? Draft()
         if let id = draft.edit {
             guard !text.isEmpty, let message = history.message(id) else { return app.show(["draft": .string(text)]) }
-            let entities = Self.carried(message.textEntitiesAttribute?.entities ?? [], from: message.text, to: text)
-            let _ = (engine.messages.requestEditMessage(messageId: id, text: text, media: .keep, entities: entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: entities), richText: nil, inlineStickers: [:])
+            let carried = Self.carried(message.textEntitiesAttribute?.entities ?? [], from: message.text, to: text)
+            let formatted = ClientFormatting.parse(text, existing: carried)
+            let _ = (engine.messages.requestEditMessage(messageId: id, text: formatted.text, media: .keep, entities: formatted.entities.isEmpty ? nil : TextEntitiesMessageAttribute(entities: formatted.entities), richText: nil, inlineStickers: [:])
                 |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
         } else {
-            if let obstacle = obstacle(text, peerId) {
+            let formatted = ClientFormatting.parse(text)
+            if let obstacle = obstacle(formatted.text, peerId) {
                 app.show(["draft": .string(text)])
                 return app.ask(ClientDialog(text: obstacle, single: true)) { _ in }
             }
             guard let files = attachments.take(peerId) else { return app.show(["draft": .string(text)]) }
-            if !files.isEmpty { history.send(Attachments.messages(files, caption: text, reply: draft.reply)) } else if !text.isEmpty { history.send(text, reply: draft.reply) }
+            if !files.isEmpty {
+                history.send(Attachments.messages(files, caption: formatted.text, entities: formatted.entities, reply: draft.reply))
+            } else if !formatted.text.isEmpty {
+                let parts = ClientFormatting.split(formatted)
+                if header.isSlow, parts.count + draft.forward.count > 1 {
+                    app.show(["draft": .string(text)])
+                    return app.ask(ClientDialog(text: labels.text("SlowMode.TooLong.Error"), single: true)) { _ in }
+                }
+                history.send(parts, reply: draft.reply)
+            }
             if !draft.forward.isEmpty { history.forward(draft.forward) }
         }
         drafts[peerId] = nil

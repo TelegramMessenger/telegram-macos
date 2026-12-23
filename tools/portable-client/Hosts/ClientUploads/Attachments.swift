@@ -114,10 +114,11 @@ public final class Attachments {
         return ready
     }
 
-    public static func messages(_ attachments: [Attachment], caption: String, reply: MessageId?) -> [EnqueueMessage] {
+    public static func messages(_ attachments: [Attachment], caption: String, entities: [MessageTextEntity] = [], reply: MessageId?) -> [EnqueueMessage] {
         attachments.enumerated().map { index, made in
             let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
-            return .message(text: index == 0 ? caption : "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: made.media), threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil,
+            let attributes: [MessageAttribute] = index == 0 && !entities.isEmpty ? [TextEntitiesMessageAttribute(entities: entities)] : []
+            return .message(text: index == 0 ? caption : "", attributes: attributes, inlineStickers: [:], mediaReference: .standalone(media: made.media), threadId: nil, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil,
                             correlationId: nil, bubbleUpEmojiOrStickersets: [])
         }
     }
