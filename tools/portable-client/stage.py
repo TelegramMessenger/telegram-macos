@@ -10,7 +10,7 @@ from pathlib import Path
 
 import files
 from files import extended, read, write
-from generated import generated_sources
+from generated import generated_sources, source_stamp
 from package import check_paths
 
 HERE = Path(__file__).resolve().parent
@@ -183,14 +183,17 @@ def generated_api(cache):
         run(*build, stdout=subprocess.DEVNULL)
     scheme = read(SUB / "TelegramApi/swift_scheme.tl")
     output = cache / "api"
-    stamp = cache / "api.scheme"
-    if not stamp.exists() or read(stamp) != scheme:
+    stamp = cache / "api.stamp"
+    if not stamp.is_file() or stamp.read_text() != source_stamp(scheme, output):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
         output.mkdir(parents=True)
         source = cache / "swift_scheme.tl"
         write(source, scheme)
         run(program, source, output, stdout=subprocess.DEVNULL)
+        if not any(path.stat().st_size for path in output.glob("*.swift")):
+            sys.exit("SwiftTL did not generate the TelegramApi sources")
+        write(source, source_stamp(scheme, output))
         files.rename(source, stamp)
     return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 

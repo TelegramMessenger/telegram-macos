@@ -268,23 +268,46 @@ class CredentialTests(unittest.TestCase):
 
 
 class SchemeTests(FolderTests):
-    def test_generator_gets_unix_newlines_and_runs_once_per_scheme(self):
-        scheme = self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\r\nb = B;\r\n")
-        seen = []
+    def setUp(self):
+        super().setUp()
+        self.seen = []
+        (self.root / "cache/generator").mkdir(parents=True)
 
+    def generate(self, emit=True):
         def run(*command, **options):
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
             if command[0] != "swift":
-                seen.append(command[1].read_bytes())
-            return None
+                self.seen.append(command[1].read_bytes())
+                if emit:
+                    (command[2] / "Api.swift").write_bytes(b"api")
+                    (command[2] / "Api1.swift").write_bytes(b"types")
 
-        (self.root / "cache/generator").mkdir(parents=True)
         with patch.object(stage, "SUB", self.root / "sources"), patch.object(stage, "run", run):
-            for data in (b"a = A;\r\nb = B;\r\n", b"a = A;\nb = B;\n", b"c = C;\n"):
-                scheme.write_bytes(data)
-                stage.generated_api(self.root / "cache")
-        self.assertEqual(seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+            return stage.generated_api(self.root / "cache")[0]
+
+    def test_generator_gets_unix_newlines_and_runs_once_per_scheme(self):
+        for data in (b"a = A;\r\nb = B;\r\n", b"a = A;\nb = B;\n", b"c = C;\n"):
+            self.put("sources/TelegramApi/swift_scheme.tl", data)
+            self.generate()
+        self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+    def test_generator_without_output_is_retried(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL"):
+            self.generate(emit=False)
+        self.assertEqual((self.generate() / "Api.swift").read_bytes(), b"api")
+
+    def test_api_is_regenerated_when_cached_sources_are_missing_or_empty(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        for path in (output / "Api.swift", output):
+            with self.subTest(path):
+                files.remove(path)
+                self.assertEqual(files.listed(self.generate()), {"Api.swift", "Api1.swift"})
+        for contents in (b"", b"ap"):
+            self.put("cache/api/Api.swift", contents)
+            self.assertEqual((self.generate() / "Api.swift").read_bytes(), b"api")
 
 
 class ToolTests(FolderTests):
@@ -308,6 +331,36 @@ class ToolTests(FolderTests):
 
 
 class GeneratedTests(FolderTests):
+    def test_missing_outputs_invalidate_the_generated_sources_cache(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        names = ("SyncCore/src/Core.c", "SyncCore/src/Other.c", "SyncCore/include/Core.h", "TelegramCore/SyncCoreBindings.swift", "Postbox/SyncIndexBindings.swift")
+
+        def generate(output):
+            for name in names:
+                (output / name).parent.mkdir(parents=True, exist_ok=True)
+                (output / name).write_bytes(b"core")
+
+        def flat(models, cache, output):
+            (output / "Model_generated.swift").write_bytes(b"flat")
+
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            generated.generated_sources(self.root, cache)
+            core.assert_called_once()
+            expected = {*names, "FlatSerialization/Model_generated.swift"}
+            for name in ("FlatSerialization", *names, "."):
+                with self.subTest(name):
+                    files.remove(output / name)
+                    generated.generated_sources(self.root, cache)
+                    self.assertEqual(files.listed(output), expected)
+            for name in sorted(expected):
+                with self.subTest(empty=name):
+                    self.put(f"cache/generated/{name}")
+                    generated.generated_sources(self.root, cache)
+                    self.assertTrue((output / name).read_bytes())
+
     def test_inputs_are_the_same_with_either_newline(self):
         self.put("unix/a.lean", b"a\nb\n")
         self.put("windows/a.lean", b"a\r\nb\r\n")
