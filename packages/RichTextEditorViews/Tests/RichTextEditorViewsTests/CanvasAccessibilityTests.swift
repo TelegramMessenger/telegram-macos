@@ -1,18 +1,11 @@
+import Foundation
 import XCTest
-import AppKit
 @testable import RichTextEditorViews
-import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasAccessibilityTests: XCTestCase {
     private func canvas(_ texts: [String]) -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setBlocks(texts.enumerated().map { index, text in
-            .paragraph(ParagraphBlock(id: BlockID("p\(index)"), runs: [TextRun(text: text)]))
-        }, width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
-        v.layoutSubtreeIfNeeded()
-        return v
+        makeCanvas(texts.enumerated().map { index, text in para("p\(index)", text) }, height: 400)
     }
 
     func testCanvasIsATextAreaWithTheDocumentText() {
@@ -35,6 +28,19 @@ final class CanvasAccessibilityTests: XCTestCase {
         v.view.setAccessibilitySelectedTextRange(NSRange(location: 2, length: 0))
         XCTAssertEqual(v.view.accessibilitySelectedTextRange(), NSRange(location: 2, length: 0))
         XCTAssertEqual(v.view.accessibilityInsertionPointLineNumber(), 0)
+    }
+
+    func testSelectionAfterEmojiUsesUTF16Offsets() {
+        let first = "A😀", second = "B🚀"
+        let v = canvas([first, second])
+        let range = NSRange(location: first.utf16.count + 1, length: second.utf16.count)
+        v.view.setAccessibilitySelectedTextRange(range)
+        XCTAssertEqual(v.view.selectedRange(), NSRange(location: v.boxes[1].textStart, length: second.utf16.count))
+        XCTAssertEqual(v.view.accessibilitySelectedTextRange(), range)
+        XCTAssertEqual(v.view.accessibilitySelectedText(), second)
+        XCTAssertEqual(v.view.accessibilityLine(for: range.location - 1), 0)
+        XCTAssertEqual(v.view.accessibilityLine(for: range.location), 1)
+        XCTAssertEqual(v.view.accessibilityRange(forLine: 1), range)
     }
 
     func testLinesFollowParagraphs() {

@@ -1,7 +1,6 @@
+import Foundation
 import XCTest
-import AppKit
 @testable import RichTextEditorViews
-import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasTextInputClientTests: AppKitTestCase {
@@ -10,29 +9,25 @@ final class CanvasTextInputClientTests: AppKitTestCase {
         let a = v.boxes[0].textStart + 1
         let b = v.boxes[1].textStart + 2
         v.selectedGlobalRange = (a, b)
-        let r = v.view.selectedRange()
-        XCTAssertEqual(r.location, min(a, b))
-        XCTAssertEqual(r.length, abs(b - a))
+        XCTAssertEqual(v.view.selectedRange(), NSRange(a..<b))
     }
 
     func test_selectedRange_collapsedHasZeroLength() {
         let v = twoParagraphCanvas()
         let p = v.boxes[0].textStart + 3
         v.selectedGlobalRange = (p, p)
-        let r = v.view.selectedRange()
-        XCTAssertEqual(r.location, p)
-        XCTAssertEqual(r.length, 0)
+        XCTAssertEqual(v.view.selectedRange(), NSRange(location: p, length: 0))
     }
 
     func test_attributedSubstring_returnsTextForGlobalRange() {
         let v = twoParagraphCanvas()
         let lo = v.boxes[0].textStart + 4
         let hi = v.boxes[1].textStart + 1
-        var actual = NSRange(location: 0, length: 0)
-        let s = v.view.attributedSubstring(forProposedRange: NSRange(location: lo, length: hi - lo),
-                                      actualRange: &actual)
+        let proposed = NSRange(lo..<hi)
+        var actual = NSRange()
+        let s = v.view.attributedSubstring(forProposedRange: proposed, actualRange: &actual)
         XCTAssertEqual(s?.string, "aB")
-        XCTAssertEqual(actual, NSRange(location: lo, length: hi - lo))
+        XCTAssertEqual(actual, proposed)
     }
 
     func test_attributedSubstring_clampsOutOfRange() {
@@ -50,10 +45,9 @@ final class CanvasTextInputClientTests: AppKitTestCase {
 
         let pos = v.boxes[1].textStart + 2
         let caret = v.caretRect(forGlobal: pos)
-        let viewPoint = NSPoint(x: caret.midX, y: caret.midY)
+        let viewPoint = CGPoint(x: caret.midX, y: caret.midY)
         let screenPoint = w.convertPoint(toScreen: v.view.convert(viewPoint, to: nil))
-        let back = v.view.characterIndex(for: screenPoint)
-        XCTAssertEqual(back, pos, accuracy: 1)
+        XCTAssertEqual(v.view.characterIndex(for: screenPoint), pos, accuracy: 1)
     }
 
     func test_firstRect_isInScreenCoordinates() {
