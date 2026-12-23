@@ -23,7 +23,7 @@ public struct WindowsLinkHandler {
         guard let program, !registry.hasPackageIdentity else { return }
         let id = "org.telegram.LinkHandler", progID = id + "." + scheme
         let capabilities = "Software\\\(id)\\Capabilities"
-        let command = "\"\(program)\" \"%1\""
+        let command = "\"\(program)\" -- \"%1\""
         func classKey(_ name: String) -> String { "Software\\Classes\\" + name }
         func commandKey(_ name: String) -> String { classKey(name) + "\\shell\\open\\command" }
         func description(_ name: String) -> [Entry] {

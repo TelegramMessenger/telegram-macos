@@ -48,7 +48,7 @@ enum ClientRoute: Equatable {
         case let .peer(_, id, message, _): return .chat(.peer(id), message: message)
         case let .joinchat(_, hash): return !hash.isEmpty && hash.allSatisfy { isPlain($0) || $0 == "-" } ? .invite(hash) : .rejected
         case let .socks(_, server): return (1 ... 65535).contains(server.port) && isHost(server.host) ? .proxy(server) : .rejected
-        case .nothing: return .rejected
+        case .nothing, .unsupportedScheme(_, ""): return .rejected
         case .external: return web.map(ClientRoute.web) ?? .rejected
         default: return web.map(ClientRoute.web) ?? .unsupported
         }

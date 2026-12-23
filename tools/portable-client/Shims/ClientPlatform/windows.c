@@ -2,10 +2,12 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <appmodel.h>
 #include <dpapi.h>
 #include <fcntl.h>
 #include <io.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -209,6 +211,25 @@ void client_theme_watch(void (*changed)(void)) {
     if (thread != NULL) {
         CloseHandle(thread);
     }
+}
+
+bool client_is_packaged(void) {
+    UINT32 length = 0;
+    return GetCurrentPackageFullName(&length, NULL) != APPMODEL_ERROR_NO_PACKAGE;
+}
+
+int32_t client_registry_read(const uint16_t *key, const uint16_t *name, uint16_t *value, int32_t capacity) {
+    DWORD size = (DWORD)capacity * sizeof(*value);
+    LSTATUS status = RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, NULL, value, &size);
+    return status == ERROR_SUCCESS ? (int32_t)wcslen(value) : status == ERROR_MORE_DATA ? 0 : -1;
+}
+
+bool client_registry_write(const uint16_t *key, const uint16_t *name, const uint16_t *value) {
+    return RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ, value, (DWORD)((wcslen(value) + 1) * sizeof(*value))) == ERROR_SUCCESS;
+}
+
+void client_associations_changed(void) {
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
 }
 
 #endif
