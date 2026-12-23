@@ -697,9 +697,10 @@ final class WebappBrowserPageEntry {
             session.setLoadingState(data.unique, .loading)
         }
         let manager = session.makeLinkManager(for: data.unique)
+        let store = { [account = session.account, data = data.data] in account.store(data) }
         switch data.data {
         case let .tonsite(url):
-            finish(WebsitePage(context: context, url: url, browser: manager))
+            finish(WebsitePage(context: context, url: url, browser: manager, store: store))
         case let .instantView(url, webPage, anchor):
             finish(InstantViewPage(webPage: webPage, context: context, url: url, anchor: anchor, browser: manager).map { WebpageModalPage(controller: $0.screen, page: $0) })
         case let .game(url, _, messageId):
@@ -709,7 +710,7 @@ final class WebappBrowserPageEntry {
                 session.setLoadingState(data.unique, .error(.generic))
                 return
             }
-            let signal = makeWebViewController(context: context, result: pending.2, data: data.data, unique: data.unique, analyticsOrigin: analyticsOrigin, makeLinkManager: { [weak session] in
+            let signal = makeWebViewController(context: context, result: pending.2, data: data.data, unique: data.unique, store: store, analyticsOrigin: analyticsOrigin, makeLinkManager: { [weak session] in
                 session?.makeLinkManager(for: $0)
             }) |> deliverOnMainQueue
             disposable.set(analyticsOrigin.preserving(signal).startStrict(next: { [weak self] result in
@@ -741,7 +742,7 @@ final class WebappBrowserPageEntry {
     }
 }
 
-private func makeWebViewController(context: any AccountContextProtocol, result: Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>, data: BrowserTabData.Data, unique: BrowserTabData.Unique, analyticsOrigin: BrowserAnalyticsOrigin, makeLinkManager: @escaping (BrowserTabData.Unique) -> BrowserLinkManager?) -> Signal<WebpageModalPage, RequestWebViewError> {
+private func makeWebViewController(context: any AccountContextProtocol, result: Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>, data: BrowserTabData.Data, unique: BrowserTabData.Unique, store: @escaping () -> PlatformWebStore, analyticsOrigin: BrowserAnalyticsOrigin, makeLinkManager: @escaping (BrowserTabData.Unique) -> BrowserLinkManager?) -> Signal<WebpageModalPage, RequestWebViewError> {
     guard let bot = data.peer?._asPeer() else { return .fail(.generic) }
     let canBeAttach = bot.botInfo?.flags.contains(.canBeAddedToAttachMenu) ?? false
 
@@ -763,7 +764,7 @@ private func makeWebViewController(context: any AccountContextProtocol, result: 
             let thumbFile = (canBeAttach ? attach?.icons[.macOSAnimated] : nil) ?? BrowserHooks.shared.folderBotThumbFile()
             let hasSettings = attach?.flags.contains(.hasSettings) ?? false
             if let entry = analyticsMiniAppEntry(data) { Analytics.shared.send(AnalyticsEvents.botMiniAppOpen(entry: entry)) }
-            guard let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: makeLinkManager(unique), settings: settings) else {
+            guard let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: makeLinkManager(unique), settings: settings, store: store) else {
                 subscriber.putError(.generic)
                 return
             }

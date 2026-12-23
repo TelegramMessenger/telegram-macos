@@ -1,0 +1,29 @@
+import BrowserFind
+import LoomCore
+import LoomUI
+import PlatformServices
+
+final class WebPageSlot: LoomHostedControl {
+    private let updated: (Element, LoomTheme, Bool) -> Void
+
+    init?(_ view: PlatformWebView, updated: @escaping (Element, LoomTheme, Bool) -> Void) {
+        guard let host = view.host as? LoomHost else { return nil }
+        self.updated = updated
+        super.init(host)
+    }
+
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) { updated(element, theme, animated) }
+}
+
+final class WebPageFindTarget: BrowserPageFindTarget {
+    private let view: () -> PlatformWebView?
+
+    init(_ view: @escaping () -> PlatformWebView?) { self.view = view }
+
+    var isPageFindAvailable: Bool { view()?.canFind == true }
+
+    func find(_ query: String, backwards: Bool, completion: @escaping (Bool) -> Void) {
+        guard let view = view() else { return completion(false) }
+        view.find(query, backwards: backwards, completion: completion)
+    }
+}

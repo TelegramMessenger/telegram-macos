@@ -71,6 +71,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"),
             ],
             path: "Tests/WebAppUITests"),
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),

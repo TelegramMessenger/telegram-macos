@@ -1696,10 +1696,10 @@ private func aiAssistantMiniAppContext(_ app: MiniAppAgentInfo) -> String {
 }
 
 private func aiAssistantMiniAppTarget(_ _: any AccountContextProtocol, _ window: NSWindow, _ point: NSPoint) -> AIFloatingWindowTarget? {
-    guard let shown = MiniAppAgentBridge.shown(in: window) else {
+    guard let shown = MiniAppAgentBridge.shown(in: window), let view = (shown.host as? LoomHost)?.appKitView else {
         return nil
     }
-    let rect = shown.view.convert(shown.view.bounds, to: nil)
+    let rect = view.convert(view.bounds, to: nil)
     guard rect.contains(point) else {
         return nil
     }
@@ -1714,7 +1714,7 @@ private func aiAssistantMiniAppTarget(_ _: any AccountContextProtocol, _ window:
     default: (place, bot) = (L.localAgent.hooksInstallMiniApp, app.bot)
     }
     let kind = bot.map { L.localAgent.hooksInstallMiniAppBot($0) } ?? place
-    return AIFloatingWindowTarget(key: key, peer: nil, title: app.title, place: place, rect: rect.insetBy(dx: 6, dy: 6), view: shown.view, cornerRadius: 12, attach: { contents in
+    return AIFloatingWindowTarget(key: key, peer: nil, title: app.title, place: place, rect: rect.insetBy(dx: 6, dy: 6), view: view, cornerRadius: 12, attach: { contents in
         contents.attachment = AIAssistantAttachment(key: key, title: app.title, context: {
             return MiniAppAgentBridge.list().first(where: { $0.id == id }).map(aiAssistantMiniAppContext)
         }, commands: [

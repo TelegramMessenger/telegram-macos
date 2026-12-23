@@ -139,6 +139,10 @@ struct Value {
     static func string(_ value: String) -> Value { Value(asInt: nil, asString: value) }
     static let null = Value(asInt: nil, asString: nil)
 }
+struct PlatformWebRequest {
+    let url: URL
+    init(_ url: URL) { self.url = url }
+}
 final class NavigationWebView {
     var actions: [String] = []
     func reload() { actions.append("reload") }
@@ -146,7 +150,7 @@ final class NavigationWebView {
     func goBack() { actions.append("back") }
     func goForward() { actions.append("forward") }
     func go(to item: String) { actions.append(item) }
-    func load(_ request: URLRequest) { actions.append(request.url!.absoluteString) }
+    func load(_ request: PlatformWebRequest) { actions.append(request.url.absoluteString) }
 }
 struct BrowserHooks {
     static let shared = BrowserHooks()

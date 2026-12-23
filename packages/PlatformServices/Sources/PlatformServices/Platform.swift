@@ -28,6 +28,7 @@ public protocol PlatformServicing: AnyObject {
     var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
+    func pngData(_ nativeImage: AnyObject) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
     func distanceString(meters: Double) -> String
@@ -48,6 +49,7 @@ public protocol PlatformServicing: AnyObject {
 public extension PlatformServicing {
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
