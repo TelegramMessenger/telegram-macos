@@ -18,6 +18,7 @@ final class ClientProxies: LoomAppDataBackend {
     private var pages: [(screen: Screen, server: ProxyServerSettings?)] = []
     private var known: [String: ProxyServerSettings] = [:]
     private var ids: [ProxyServerSettings: String] = [:]
+    private var plan = ClientProxyPlan()
     private var mistake = ""
     private var link = ""
 
@@ -86,8 +87,9 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     private func present() {
-        guard let page = pages.last?.screen else { return }
-        let title = page.value("barTitle").asString.flatMap { $0.isEmpty ? nil : $0 } ?? page.title, notice = mistake.isEmpty ? "" : app.strings.localized(mistake)
+        guard let (page, edited) = pages.last else { return }
+        let title = page.value("barTitle").asString.flatMap { $0.isEmpty ? nil : $0 } ?? page.title, server = pages.count > 1 ? edited : plan.settings.effectiveActiveServer
+        let notice = mistake.isEmpty ? server.flatMap { server in plan.failure(of: server)?.text(server, app.strings) } ?? "" : app.strings.localized(mistake)
         app.place(page, "modal")
         app.show(["modal": ["title": .string(app.strings.localized(title)), "button": .string(pages.count > 1 ? app.strings.localized("Navigation.Done") : ""), "destructive": false, "loading": false, "notice": .string(notice)]])
     }
@@ -153,6 +155,8 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     private func update(_ plan: ClientProxyPlan) {
+        self.plan = plan
+        present()
         servers.set(.single(["saved": .list(plan.settings.servers.map { record($0, plan) }), "active": plan.settings.effectiveActiveServer.map { record($0, plan) } ?? .null]))
     }
 

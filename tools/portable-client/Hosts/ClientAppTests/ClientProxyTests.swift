@@ -164,8 +164,58 @@ final class ClientProxyTests: XCTestCase {
         XCTAssertEqual(last.results, [socks: .works(0.25)])
     }
 
+    func testTheServerInUseIsAskedAgainUntilItConnects() {
+        let waits = ConnectionStatus.connecting(proxyAddress: nil, proxyHasConnectionIssues: true)
+        var plan = ClientProxyPlan()
+        XCTAssertEqual(plan.retry(), [], "nothing is in use")
+        _ = plan.update(settings([socks, relay], active: relay), waits)
+        XCTAssertEqual(plan.retry(), [], "the first answer is still on its way")
+        plan.finish(relay, .fails(.silent))
+        XCTAssertEqual(plan.retry(), [relay])
+        XCTAssertEqual(plan.retry(), [])
+        XCTAssertEqual(plan.failure(of: relay), .silent, "the reason stays until the next answer")
+        plan.finish(relay, .fails(.certificate))
+        XCTAssertEqual(plan.failure(of: relay), .certificate)
+        plan.finish(socks, .fails(.login))
+        XCTAssertEqual(plan.failure(of: socks), .login, "a server that is not in use keeps its reason too")
+        _ = plan.update(settings([socks, relay], active: relay), .online(proxyAddress: nil))
+        XCTAssertNil(plan.failure(of: relay), "a connection says more than an old answer")
+        XCTAssertEqual(plan.retry(), [])
+        XCTAssertEqual(plan.failure(of: socks), .login)
+        XCTAssertNil(plan.failure(of: plain), "a server that was never asked")
+        XCTAssertNil(plan.failure(of: nil))
+    }
+
+    func testTheWatchAsksAgainUntilTheConnectionIsThere() {
+        let connection = ValuePromise(ConnectionStatus.connecting(proxyAddress: nil, proxyHasConnectionIssues: true)), again = expectation(description: "asked again")
+        var count = 0
+        let watch = ClientProxyWatch(.single(settings([relay], active: relay)), connection.get(), every: 0.02, check: { _ in
+            count += 1
+            if count == 3 { again.fulfill() }
+            return .single(.fails(.silent))
+        }, changed: { _ in })
+        wait(for: [again], timeout: 20)
+        connection.set(.online(proxyAddress: nil))
+        let last = count
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertLessThanOrEqual(count, last + 1, "one more question for the ping, then silence")
+        withExtendedLifetime(watch) {}
+    }
+
     private func strings() throws -> Environment {
         try Environment(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized)
+    }
+
+    func testEveryFailureNamesTheServerAndNoCredentials() throws {
+        let strings = try strings()
+        for server in servers {
+            let texts = ClientProxyFailure.allCases.map { $0.text(server, strings) }
+            XCTAssertEqual(Set(texts).count, ClientProxyFailure.allCases.count)
+            for text in texts {
+                XCTAssertTrue(text.contains(server.host), text)
+                for credential in ["us+er", "p&ss", "000102", "AAEC"] { XCTAssertFalse(text.contains(credential), text) }
+            }
+        }
     }
 
     func testEveryWrongFieldHasAText() throws {

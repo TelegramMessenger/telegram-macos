@@ -7,6 +7,10 @@ import WebProxyTransport
 
 enum ClientProxyFailure: Int32, CaseIterable {
     case name = 1, unreachable, silent, certificate, secure, login, secret, answer, lost, telegram
+
+    func text(_ server: ProxyServerSettings, _ strings: Environment) -> String {
+        strings.formatted("ProxySettings.Error.\(String(describing: self).capitalized)", [.string(server.webProxyAddress ?? server.host)]) ?? ""
+    }
 }
 
 enum ClientProxyResult: Equatable {
@@ -41,6 +45,16 @@ struct ClientProxyPlan {
         return due
     }
 
+    mutating func retry() -> Set<ProxyServerSettings> {
+        guard let active = settings.effectiveActiveServer, !isConnected, running.insert(active).inserted else { return [] }
+        return [active]
+    }
+
+    func failure(of server: ProxyServerSettings?) -> ClientProxyFailure? {
+        guard let server, case let .fails(failure)? = results[server], server != settings.effectiveActiveServer || !isConnected else { return nil }
+        return failure
+    }
+
     mutating func finish(_ server: ProxyServerSettings, _ result: ClientProxyResult) {
         if running.remove(server) != nil { results[server] = result }
     }
@@ -54,16 +68,23 @@ final class ClientProxyWatch {
     private let changed: (ClientProxyPlan) -> Void
     private let facts = MetaDisposable()
     private var checks: [ProxyServerSettings: Disposable] = [:]
+    private var pulse: SwiftSignalKit.Timer?
 
-    init(_ settings: Signal<ProxySettings, NoError>, _ connection: Signal<ConnectionStatus, NoError>, check: @escaping Check, changed: @escaping (ClientProxyPlan) -> Void) {
+    init(_ settings: Signal<ProxySettings, NoError>, _ connection: Signal<ConnectionStatus, NoError>, every pause: Double = 5, check: @escaping Check, changed: @escaping (ClientProxyPlan) -> Void) {
         (self.check, self.changed) = (check, changed)
         facts.set((combineLatest(settings, connection) |> deliverOnMainQueue).start(next: { [weak self] settings, connection in
             guard let self else { return }
             self.run(self.plan.update(settings, connection))
         }))
+        pulse = SwiftSignalKit.Timer(timeout: pause, repeat: true, completion: { [weak self] in
+            guard let self else { return }
+            self.run(self.plan.retry())
+        }, queue: .mainQueue())
+        pulse?.start()
     }
 
     deinit {
+        pulse?.invalidate()
         facts.dispose()
         checks.values.forEach { $0.dispose() }
     }
