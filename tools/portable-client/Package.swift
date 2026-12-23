@@ -224,14 +224,15 @@ let package = Package(
             path: "Sources/MediaPlaybackHelper",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        module("AlbumGeometry"),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
-        module("ClientUploads", ["ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
+        module("ClientUploads", ["AlbumGeometry", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
         .testTarget(name: "ClientUploadsTests", dependencies: ["ClientUploads", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"], path: "Sources/ClientUploadsTests", swiftSettings: portable),
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices",
             ],
             path: "Sources/ClientApp",

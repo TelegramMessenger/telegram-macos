@@ -7,7 +7,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings")]
+    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("history", "history")]
     private static let logs: URL = {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-logs")
         try? FileManager.default.removeItem(at: folder)
@@ -63,12 +63,13 @@ final class SampleApp {
             if element.style.id == name { ids = ids ?? element } else if element.kind == .text ? element.style.text == name : element.style.image == name { shown = shown ?? element }
         }
         guard let found = ids ?? shown else { return nil }
-        var center = CGPoint(x: found.frame.midX, y: found.frame.midY), parent = found.layoutParent
+        var pose = Painter.pose(found), parent = found.parent
         while let outer = parent {
-            center = CGPoint(x: center.x + outer.frame.minX - outer.scrollOffset.x, y: center.y + outer.frame.minY - outer.scrollOffset.y)
-            parent = outer.layoutParent
+            if outer.kind.isScroll { pose = pose.then(.translation(-Double(outer.scrollOffset.x), -Double(outer.scrollOffset.y))) }
+            if !outer.kind.isTransparent { pose = pose.then(Painter.pose(outer)) }
+            parent = outer.parent
         }
-        return (found, center)
+        return (found, pose.apply(CGPoint(x: found.frame.width / 2, y: found.frame.height / 2)))
     }
 
     private func find(_ name: String) -> (element: Element, center: CGPoint)? {

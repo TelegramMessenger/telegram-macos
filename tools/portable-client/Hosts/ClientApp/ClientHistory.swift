@@ -1,3 +1,4 @@
+import AlbumGeometry
 import CLoomHost
 import Foundation
 import LoomCore
@@ -91,9 +92,19 @@ final class ClientHistory {
                 if let item = self?.message(key).flatMap(media.item) { self?.control(item, name == "chatAudio" ? nil : arguments) }
                 return true
             }
-            guard name == "drawnRow" else { return false }
-            guard let self, arguments[1].asString == "menu", let message = self.message(key) else { return true }
-            self.delegate?.history(self, menu: message)
+            guard name == "drawnRow", let self else { return false }
+            let target: MessageId?
+            switch arguments[1].asString {
+            case "action":
+                guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }),
+                      row.photos.indices.contains(index) else { return true }
+                target = row.photos[index].id
+            case "menu":
+                let hit = self.row(at: self.screen.pressedAt)
+                target = hit.flatMap { $0.row.key == key ? $0.row.photo(at: $0.local) : nil } ?? self.messages[key]
+            default: return true
+            }
+            if let message = target.flatMap(self.message) { self.delegate?.history(self, menu: message) }
             return true
         }
         screen.opened = { [weak self] in self?.visit($0) }
@@ -222,7 +233,7 @@ final class ClientHistory {
     }
 
     private func advance() {
-        let rings = rows.compactMap(\.upload).map(media.uploads.share)
+        let rings = rows.flatMap(\.uploads).map(media.uploads.share)
         if rings != self.rings { layout() }
         self.rings = rings
         var live: [ClientItem] = rows.compactMap(\.file)
@@ -243,30 +254,47 @@ final class ClientHistory {
         guard width > 0 else { return }
         let bubbles = bubble
         var made: [ClientRow] = [], day = -1, marked = unread == nil
+        var interactions: [String: Value] = [:]
         messages = [:]
-        for (index, entry) in entries.enumerated() {
+        func append(_ index: Int, album: ClientAlbum? = nil) {
+            let entry = album?.caption ?? entries[index], end = index + (album?.items.count ?? 1)
             let message = entry.message, date = Date(timeIntervalSince1970: Double(message.timestamp))
             let start = Int(Calendar.current.startOfDay(for: date).timeIntervalSince1970) / 3600
             if start != day {
                 day = start
                 made.append(bubbles.service(labels.heading(message.timestamp), key: 5_000_000_000 + start, kind: "date"))
             }
-            if !marked, let unread, entry.index > unread, message.effectivelyIncoming(account.peerId) {
+            if !marked, let unread, entries[end - 1].index > unread, message.effectivelyIncoming(account.peerId) {
                 marked = true
                 made.append(bubbles.unread(key: Self.unreadKey))
             }
-            messages[Int(message.stableId)] = message.id
+            let key = Int(entries[index].message.stableId)
+            messages[key] = message.id
+            if let album {
+                let photo = labels.text("Chat.List.Photo")
+                let actions = album.items.indices.map { Value.string("\(photo) \($0 + 1)") }
+                interactions[String(key)] = ["al": .string(labels.photoCount(actions.count)), "av": .string(message.text),
+                                             "aa": .list(actions), "ah": "", "dx": 0, "dd": 0]
+            }
             if let text = labels.service(message) {
-                made.append(bubbles.service(text, key: Int(message.stableId), kind: "action"))
+                made.append(bubbles.service(text, key: key, kind: "action"))
             } else {
-                made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil, next: index + 1 < entries.count ? entries[index + 1].message : nil))
+                made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
+                                        next: end < entries.count ? entries[end].message : nil, album: album))
+            }
+        }
+        for range in ChatAlbumGrid.batches(entries, joined: bubbles.inAlbum) {
+            if let album = ClientAlbum(entries[range], media: media) {
+                append(range.lowerBound, album: album)
+            } else {
+                for index in range { append(index) }
             }
         }
         rows = made
         media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
         cache.trim(Set(made.map(\.key)))
-        screen.show(["rows": .list(shown)])
+        screen.show(["rows": .list(shown), "ix": .record(LoomRecord(interactions))])
     }
 
     private static let unreadKey = 4_999_999_999
@@ -312,7 +340,8 @@ final class ClientHistory {
             self.goal = nil
             return place(Self.unreadKey, 0.15)
         case let .message(id):
-            guard let key = message(id).map({ Int($0.stableId) }) else {
+            let album = rows.first { $0.photos.contains { $0.id == id } }
+            guard let key = album?.key ?? message(id).map({ Int($0.stableId) }) else {
                 if !loading { self.goal = nil }
                 return false
             }
@@ -326,7 +355,7 @@ final class ClientHistory {
         for row in rows {
             y += row.height.rounded(.up)
             if y > list.frame.height + 8 { break }
-            last = messages[row.key] ?? last
+            last = row.photos.last?.id ?? messages[row.key] ?? last
         }
         if let last, let index = entries.last(where: { $0.message.id == last })?.index { markRead(index) }
         guard !loading else { return }
