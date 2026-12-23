@@ -167,7 +167,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 588,
+  "drawing_total": 590,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -264,7 +264,6 @@
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaLoomProfileScroll.swift": {"types": 1},
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftGlass.swift": {"types": 6},
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftOrbitDriver.swift": {"types": 6},
-    "packages/PeerMediaUI/Sources/PeerMediaUI/PeerMediaListSource.swift": {"types": 1},
     "packages/PlatformServices/Sources/PlatformServices/CoreGraphicsValues.swift": {"CoreGraphics": 1},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioAppearanceReveal.swift": {"QuartzCore": 1, "types": 7},
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift": {"QuartzCore": 1, "types": 10},
