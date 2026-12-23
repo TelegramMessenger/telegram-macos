@@ -22,6 +22,11 @@ final class ClientMain {
             }
         }
 
+        mutating func write(_ text: String) {
+            let whole = composed.string.isEmpty ? text : composed.string + "\n" + text, end = whole.utf16.count
+            composed = Updated_ChatTextInputState(string: whole, attributes: composed.attributes, selectionRange: end ..< end)
+        }
+
         var forwarding: Bool { edit == nil && !forward.isEmpty }
 
         mutating func closeQuote() {
@@ -43,6 +48,9 @@ final class ClientMain {
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
+    private var sharing: String?
+    private var parameter: String?
+    private var isStarted = false
     private var pendingTasks: ClientTodo.Pending = .init()
     private var limits = EngineConfiguration.UserLimits.defaultValue
     private let attachments: Attachments
@@ -231,7 +239,7 @@ final class ClientMain {
     private var place: PeerAndThreadId? { history?.place }
     private var peerId: PeerId? { place?.peerId }
 
-    func follow(_ target: ClientRoute.Target, message: Int32?) {
+    func follow(_ target: ClientRoute.Target, message: Int32?, action: ClientRoute.Action? = nil) {
         let found: Signal<EnginePeer?, NoError>, missing: String
         switch target {
         case let .peer(id): (found, missing) = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), "Alert.PrivateChannel.AccessError")
@@ -245,9 +253,39 @@ final class ClientMain {
         }
         resolving.set((found |> deliverOnMainQueue).start(next: { [weak self] peer in
             guard let peer else { return self?.notice(missing) ?? () }
-            guard let message else { return self?.open(peer.id) ?? () }
-            self?.reveal(MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: message))
+            guard let message else { return self?.open(peer.id, action: action) ?? () }
+            self?.reveal(MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: message), action: action)
         }))
+    }
+
+    func share(_ text: String) {
+        leaveSearch()
+        pages.leaveSettings()
+        carry([], text: text)
+    }
+
+    private func carry(_ messages: [MessageId], preview: String = "", text: String? = nil) {
+        (forwarding, sharing) = (messages, text)
+        app.show(["forwarding": .string(Self.line(preview)), "sharing": .string(Self.line(text ?? ""))])
+    }
+
+    private static func line(_ text: String) -> String { text.replacingOccurrences(of: "\n", with: " ") }
+
+    private var offersStart: Bool {
+        guard let place, header.isBot, header.writable, place.threadId == nil else { return false }
+        return parameter != nil || header.isEmpty && !isStarted
+    }
+
+    private func startBot() {
+        guard let peerId, offersStart else { return }
+        let start = engine.messages.requestStartBot(botPeerId: peerId, payload: app.sample ? nil : parameter), privacy = engine.privacy
+        (parameter, isStarted) = (nil, true)
+        showHeader()
+        app.focus("draft")
+        let _ = (account.postbox.transaction { ($0.getPeerCachedData(peerId: peerId) as? CachedUserData)?.isBlocked == true } |> mapToSignal { isBlocked -> Signal<Never, NoError> in
+            let start = start |> ignoreValues
+            return isBlocked ? privacy.requestUpdatePeerIsBlocked(peerId: peerId, isBlocked: false) |> ignoreValues |> then(start) : start
+        }).start()
     }
 
     func join(_ hash: String) {
@@ -278,13 +316,14 @@ final class ClientMain {
         showDraft()
     }
 
-    func open(_ peerId: PeerId, message: Message? = nil) {
+    func open(_ peerId: PeerId, message: Message? = nil, action: ClientRoute.Action? = nil) {
         guard let chats else { return }
         routing.set((chats.topics.route(peerId, message) |> deliverOnMainQueue).start(next: { [weak self] route in
             guard let self else { return }
             switch route {
-            case let .chat(place): self.open(place, message: message?.id)
+            case let .chat(place): self.open(place, message: message?.id, action: action)
             case .topics:
+                if case let .write(text) = action { self.carry([], text: text) }
                 self.leaveSearch()
                 self.pages.leaveSettings()
                 self.pages.leaveContacts()
@@ -293,23 +332,30 @@ final class ClientMain {
         }))
     }
 
-    private func reveal(_ id: MessageId) {
+    private func reveal(_ id: MessageId, action: ClientRoute.Action? = nil) {
         routing.set((account.postbox.transaction { $0.getMessage(id) } |> deliverOnMainQueue).start(next: { [weak self] message in
-            guard let message else { self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id); return }
-            self?.open(id.peerId, message: message)
+            guard let message else { self?.open(PeerAndThreadId(peerId: id.peerId, threadId: nil), message: id, action: action); return }
+            self?.open(id.peerId, message: message, action: action)
         }))
     }
 
-    func open(_ place: PeerAndThreadId, message: MessageId? = nil) {
+    func open(_ place: PeerAndThreadId, message: MessageId? = nil, action: ClientRoute.Action? = nil) {
         routing.set(nil)
         if !forwarding.isEmpty {
             drafts[place, default: Draft()].forward = forwarding
             drafts[place]?.edit = nil
-            forwarding = []
-            app.show(["forwarding": ""])
+        }
+        if let sharing { drafts[place, default: Draft()].write(sharing) }
+        if sharing != nil || !forwarding.isEmpty { carry([]) }
+        parameter = nil
+        switch action {
+        case let .write(text): drafts[place, default: Draft()].write(text)
+        case let .start(value): parameter = value
+        case nil: break
         }
         pages.clear()
         if self.place != place {
+            isStarted = false
             history?.type(false)
             media.stop()
             do {
@@ -326,6 +372,7 @@ final class ClientMain {
             }
         }
         showDraft()
+        showHeader()
         if let message { history?.reveal(message) }
         app.focus("draft")
     }
@@ -373,7 +420,7 @@ final class ClientMain {
     private static let thumbnail = "client-attached:"
 
     private func attach(_ files: [URL]? = nil) {
-        guard let place, header.writable, header.attachable, !header.isClosed else { return }
+        guard let place, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
         if let files { return attachments.add(files, to: place, asPhotos: true) }
         let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
@@ -417,9 +464,8 @@ final class ClientMain {
             history?.type(!value.isEmpty)
         case "quoteClosed":
             draft { $0.closeQuote() }
-        case "forwardClosed":
-            forwarding = []
-            app.show(["forwarding": ""])
+        case "forwardClosed": carry([])
+        case "startBot": startBot()
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
@@ -501,8 +547,14 @@ extension ClientMain: ClientHistoryDelegate {
     func history(_ history: ClientHistory, header: ClientChatHeader) {
         guard self.history == nil || self.history === history else { return }
         self.header = header
+        if !header.isEmpty { isStarted = false }
+        showHeader()
+    }
+
+    private func showHeader() {
+        guard let place else { return }
         app.show(["chat": ["title": .string(header.title), "status": .string(header.status), "typing": .string(header.typing), "writable": .bool(header.writable), "attachable": .bool(header.attachable), "muted": .bool(header.muted),
-                           "closed": .bool(header.isClosed), "forum": .string(history.place.threadId == nil ? "" : String(history.peerId.toInt64()))]])
+                           "closed": .bool(header.isClosed), "start": .bool(offersStart), "forum": .string(place.threadId == nil ? "" : String(place.peerId.toInt64()))]])
     }
 
     func history(_ history: ClientHistory, open peerId: PeerId) { open(peerId) }
@@ -575,9 +627,8 @@ extension ClientMain: ClientHistoryDelegate {
             let action = ClientMenus.name($0)
             if action == "forward" {
                 guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
-                self.forwarding = forward
                 let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
-                self.app.show(["forwarding": .string(preview.replacingOccurrences(of: "\n", with: " "))])
+                self.carry(forward, preview: preview)
                 return
             }
             guard action == "saveAllPhotos" else { return self.perform(action, message) }

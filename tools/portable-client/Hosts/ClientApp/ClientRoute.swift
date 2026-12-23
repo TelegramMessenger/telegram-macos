@@ -10,7 +10,25 @@ enum ClientRoute: Equatable {
         case phone(String)
     }
 
-    case chat(Target, message: Int32?)
+    enum Action: Equatable {
+        case start(String)
+        case write(String)
+
+        init?(_ action: ParsedChatLinkAction?) {
+            switch action {
+            case let .start(parameter, _):
+                guard (1 ... 64).contains(parameter.utf8.count), parameter.allSatisfy({ isPlain($0) || $0 == "-" }) else { return nil }
+                self = .start(parameter)
+            case let .inputText(text, _):
+                guard let text = ClientRoute.draft(text) else { return nil }
+                self = .write(text)
+            default: return nil
+            }
+        }
+    }
+
+    case chat(Target, message: Int32?, action: Action? = nil)
+    case share(String)
     case invite(String)
     case proxy(ProxyServerSettings)
     case web(URL)
@@ -42,7 +60,8 @@ enum ClientRoute: Equatable {
 
     private static func telegram(_ link: String, web: URL?) -> ClientRoute {
         switch parseInAppLink(link as NSString, options: InAppLinkParsingOptions(hasContext: true, hasOpenInfo: true, hasApplyProxy: true)) {
-        case let .followResolvedName(_, name, message, _, _): return place(name, message)
+        case let .followResolvedName(_, name, message, _, action): return place(name, message, Action(action))
+        case let .shareUrl(_, url, text): return url.hasPrefix("@") ? .rejected : draft([url, text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")).map(ClientRoute.share) ?? .rejected
         case let .comments(_, name, thread, _): return place(name, thread)
         case let .topic(_, name, topic, message): return place(name, message ?? topic)
         case let .peer(_, id, message, _): return .chat(.peer(id), message: message)
@@ -54,15 +73,20 @@ enum ClientRoute: Equatable {
         }
     }
 
-    private static func place(_ name: String, _ message: Int32?) -> ClientRoute {
+    private static func place(_ name: String, _ message: Int32?, _ action: Action? = nil) -> ClientRoute {
         let message = message.flatMap { $0 > 0 ? $0 : nil }
         if name.hasPrefix(privateTelegramPeerPrefix) {
             guard let id = Int64(name.dropFirst(privateTelegramPeerPrefix.count)), id > 0, id < 1 << 52 else { return .rejected }
-            return .chat(.peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id))), message: message)
+            return .chat(.peer(PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id))), message: message, action: action)
         }
         let name = name.hasPrefix("+") ? String(name.dropFirst()) : name
         guard (3 ... 32).contains(name.count), name.allSatisfy(isPlain), !commands.contains(name.lowercased()) else { return .rejected }
-        return .chat(name.allSatisfy(\.isNumber) ? .phone(name) : .name(name), message: message)
+        return .chat(name.allSatisfy(\.isNumber) ? .phone(name) : .name(name), message: message, action: action)
+    }
+
+    private static func draft(_ text: String) -> String? {
+        let shown = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0 == "\n" || $0.properties.generalCategory != .control })).trimmingCharacters(in: .whitespacesAndNewlines)
+        return shown.isEmpty ? nil : shown.hasPrefix("@") ? " " + shown : shown
     }
 
     private static func isPlain(_ character: Character) -> Bool { character.isASCII && (character.isLetter || character.isNumber || character == "_") }

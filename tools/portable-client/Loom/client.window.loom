@@ -14,6 +14,7 @@ state quote = nil
 state attached = []
 state attachedLast = ""
 state forwarding = ""
+state sharing = ""
 state searching = false
 state folders = false
 state contacts = nil
@@ -37,6 +38,7 @@ func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator ==
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
 func covered() = menu != nil || dialog != nil || modal != nil || drawer || settingsLayer
 func forwards() = quote != nil && quote.forward == true
+func carried() = sharing != "" ? sharing : forwarding
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
 
@@ -74,7 +76,7 @@ on escape() {
         emit("settingsClosed")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
-    } else if forwarding != "" {
+    } else if carried() != "" {
         emit("forwardClosed")
     } else if searching {
         leaveSearch()
@@ -164,8 +166,8 @@ ZStack(alignment: .topLeading) {
     } else if stage == "main" {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                if forwarding != "" {
-                    QuoteLine(title: l10n("Message.Context.Forward"), text: forwarding, icon: "theme:Icon_MessageActionPanelForward:accent") {
+                if carried() != "" {
+                    QuoteLine(title: l10n(sharing != "" ? "Modal.Share" : "Message.Context.Forward"), text: carried(), icon: "theme:Icon_MessageActionPanelForward:accent") {
                         IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).cornerRadius(12, curve: "circular").hoverColor("track").accessibility(l10n("Alert.Cancel"), role: "button").id("forward-close")
                             .onTap { emit("forwardClosed") }
                     }.id("forwarding")
@@ -297,6 +299,10 @@ ZStack(alignment: .topLeading) {
                         ZStack {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
+                    } else if chat.start == true {
+                        ZStack {
+                            TintedLabel(text: l10n("Chat.Input.StartBot"), font: 13, ink: "accent", weight: "medium")
+                        }.frame(height: 52).fillWidth().accessibility(l10n("Chat.Input.StartBot"), role: "button").id("chat-start").onTap { emit("startBot") }
                     } else {
                     if count(files()) > 0 { AttachedFiles().id("attached") }
                     HStack(spacing: 10, alignment: .bottom) {

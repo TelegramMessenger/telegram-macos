@@ -190,7 +190,7 @@ final class ClientApp {
         picked = nil
         levels.removeAll()
         window?.show(skinChromeState.merging([
-            "stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
+            "stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
             "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
             "settings": false, "settingsLayer": false, "drawer": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null,
         ]) { $1 })
@@ -239,9 +239,10 @@ final class ClientApp {
         case let .web(url): if !Platform.current.workspace.open(url) { loom_host_open_url(url.absoluteString) }
         case _ where proxies == nil: waiting.append(route)
         case let .proxy(server): proxies?.offer(server)
-        case let .chat(target, message) where main != nil: main?.follow(target, message: message)
+        case let .chat(target, message, action) where main != nil: main?.follow(target, message: message, action: action)
+        case let .share(text) where main != nil: main?.share(text)
         case let .invite(hash) where main != nil: main?.join(hash)
-        case .chat, .invite: waiting.append(route)
+        case .chat, .invite, .share: waiting.append(route)
         case .unsupported: refuse()
         case .rejected: ask(ClientDialog(text: strings.localized("InAppLinks.InvalidWalletLink"), single: true)) { _ in }
         }

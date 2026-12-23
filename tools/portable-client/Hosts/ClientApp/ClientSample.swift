@@ -13,6 +13,7 @@ enum ClientSample {
         user(10, "Lee Sample", phone: "15550100125", username: "leesample"),
     ]
     static let people = [user(2, "Mira Lindqvist", phone: "15550100145", username: "mira", online: true, photo: portrait), user(3, "Tomas Berg"), user(4, "Ada Park"), user(5, "Noor Haddad", online: true), user(6, "Oskar Holm")]
+    static let bot = user(8, "Kite Helper", username: "kite_helper_bot", isBot: true).peer
     private static let talks: [(peer: Int, unread: Int32, lines: [(author: Int, minutes: Int32, text: String)])] = [
         (0, 0, [(0, 190, "Morning! Did the Windows build come up?"), (-1, 186, "Yes. This list and this chat are the same documents the Mac app shows."), (-1, 185, "The text comes from the real message database."),
                 (0, 60, "Show me a longer message then, so I can see how the lines break and where the time goes when there is no room beside the last line."), (-1, 58, "Like this one 🙂"), (0, 12, "Looks right to me")]),
@@ -105,10 +106,10 @@ enum ClientSample {
         transaction.replaceItemCollections(namespace: pack.namespace, itemCollections: [(pack, info, [item])])
     }
 
-    static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil) -> (peer: TelegramUser, online: Bool) {
+    static func user(_ id: Int64, _ name: String, phone: String? = nil, username: String? = nil, online: Bool = false, photo: Int64? = nil, isBot: Bool = false) -> (peer: TelegramUser, online: Bool) {
         let parts = name.split(separator: " ", maxSplits: 1).map(String.init)
         return (TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), firstName: parts[0], lastName: parts[1], username: username,
-                             phone: phone, photo: photo.map { [image($0, PixelDimensions(width: 160, height: 160))] } ?? [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
+                             phone: phone, photo: photo.map { [image($0, PixelDimensions(width: 160, height: 160))] } ?? [], botInfo: isBot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil,
                              profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil), online)
     }
 
@@ -162,7 +163,7 @@ enum ClientSample {
         let now = Int32(Date().timeIntervalSince1970)
         let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7)), title: "Design Review", photo: [], participantCount: 6, role: .member,
                                   membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: now - 900_000, version: 1)
-        transaction.updatePeersInternal([own.peer, group, news] + people.map(\.peer)) { $1 }
+        transaction.updatePeersInternal([own.peer, group, news, bot] + people.map(\.peer)) { $1 }
         transaction.updateCurrentPeerNotificationSettings(exceptions.settings)
         let members = CachedGroupParticipants(participants: [.creator(id: people[0].peer.id, rank: nil), .admin(id: people[2].peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil)]
             + ([own] + [people[1], people[3], people[4]]).map { .member(id: $0.peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil) }, version: 1)
@@ -173,7 +174,7 @@ enum ClientSample {
         let presences = [own] + people
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : seen[$0.peer.id.id._internalGetInt64Value()].map { .present(until: now - $0) } ?? .recently(isHidden: false), lastActivity: $0.online ? now : now - 3_600)) }), merge: { $1 })
         transaction.replaceContactPeerIds(Set(people.map(\.peer.id)))
-        for (name, id) in [("mira", people[0].peer.id), ("cloud_diary_sample", ClientSampleChannels.diary.id)] {
+        for (name, id) in [("mira", people[0].peer.id), ("cloud_diary_sample", ClientSampleChannels.diary.id), ("kite_helper_bot", bot.id)] {
             let place = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: name))
             if let entry = CodableEntry(CachedResolvedByNamePeer(peerId: id, timestamp: now)) { transaction.putItemCacheEntry(id: place, entry: entry) }
         }
@@ -200,6 +201,7 @@ enum ClientSample {
             if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count, accountId: own.peer.id) }
             keep(stored, in: peer, last: id, unread: talk.unread, transaction)
         }
+        keep([], in: bot.id, last: 0, transaction)
         ClientSampleChannels.fill(transaction, now: now)
         sort(transaction, now, own: own.peer.id)
     }

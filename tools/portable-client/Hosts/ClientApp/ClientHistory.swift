@@ -17,6 +17,8 @@ struct ClientChatHeader {
     var isSlow = false
     var muted = false
     var isClosed = false
+    var isBot = false
+    var isEmpty = false
 }
 
 protocol ClientHistoryDelegate: AnyObject {
@@ -139,6 +141,7 @@ final class ClientHistory {
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
             self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat
+            self?.header.isBot = (peerViewMainPeer(view) as? TelegramUser)?.botInfo != nil
             self?.header.photosBanned = Self.isBanned(peerViewMainPeer(view), .banSendPhotos)
             self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
@@ -382,6 +385,11 @@ final class ClientHistory {
         cache.trim(Set(made.map(\.key)))
         details = interactions
         screen.show(["rows": .list(shown), "ix": lit()])
+        let isEmpty = !loading && made.isEmpty
+        if header.isEmpty != isEmpty {
+            header.isEmpty = isEmpty
+            present()
+        }
     }
 
     private func lit() -> Value {

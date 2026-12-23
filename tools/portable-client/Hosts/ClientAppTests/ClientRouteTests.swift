@@ -32,6 +32,31 @@ final class ClientRouteTests: XCTestCase {
         ])
     }
 
+    func testChatLinksCarryAStartParameterOrADraft() {
+        let start = ClientRoute.Action.start("Ab_c-1")
+        check([
+            ("tg://resolve?domain=kite_helper_bot&start=Ab_c-1", .chat(.name("kite_helper_bot"), message: nil, action: start)),
+            ("https://t.me/kite_helper_bot?start=Ab_c-1", .chat(.name("kite_helper_bot"), message: nil, action: start)),
+            ("https://t.me/kite_helper_bot?start", .chat(.name("kite_helper_bot"), message: nil)),
+            ("https://t.me/kite_helper_bot?start=a%20b", .chat(.name("kite_helper_bot"), message: nil)),
+            ("https://t.me/kite_helper_bot?start=" + String(repeating: "a", count: 65), .chat(.name("kite_helper_bot"), message: nil)),
+            ("tg://resolve?domain=mira&text=See%20you%0Aat%20seven", .chat(.name("mira"), message: nil, action: .write("See you\nat seven"))),
+            ("https://t.me/mira?text=%40gif%20cat", .chat(.name("mira"), message: nil, action: .write(" @gif cat"))),
+            ("https://t.me/mira?text=a%00b%1Bc", .chat(.name("mira"), message: nil, action: .write("abc"))),
+            ("https://t.me/mira?text=%20%0A", .chat(.name("mira"), message: nil)),
+            ("https://t.me/+15550100145?text=Hi", .chat(.phone("15550100145"), message: nil, action: .write("Hi"))),
+        ])
+    }
+
+    func testShareLinksKeepTheAddressAndTheText() {
+        for link in ["https://t.me/share/url?url=https%3A%2F%2Fexample.org%2Fa&text=Read+this", "tg://msg_url?url=https%3A%2F%2Fexample.org%2Fa&text=Read+this"] { check([(link, .share("https://example.org/a\nRead this"))]) }
+        check([
+            ("https://t.me/share/url?url=https://example.org", .share("https://example.org")),
+            ("tg://msg_url?url=%40gif%20cat", .rejected),
+            ("tg://msg_url?url=", .rejected),
+        ])
+    }
+
     func testInviteLinksKeepTheirHash() {
         check(["tg://join?invite=AbC_d-1", "https://t.me/+AbC_d-1", "https://telegram.dog/joinchat/AbC_d-1"].map { ($0, .invite("AbC_d-1")) })
     }
