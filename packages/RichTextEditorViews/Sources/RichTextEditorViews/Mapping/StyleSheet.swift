@@ -40,20 +40,6 @@ public struct StyleSheet {
         }
         return result
     }
-
-    static var quoteButtonInk: CGColor { NSColor.systemBlue.cgColor }
-    static var quoteButtonFill: CGColor { NSColor.systemBlue.withAlphaComponent(0.15).cgColor }
-
-    var bodyLineHeight: CGFloat {
-        let font = self.font(for: .body, attributes: .plain)
-        return font.ascender - font.descender + font.leading
-    }
-
-    func quotePreviewAttributes(foreground: NSColor) -> [NSAttributedString.Key: Any] {
-        let paragraph = paragraphStyle(for: .body, attributes: .default).mutableCopy() as! NSMutableParagraphStyle
-        paragraph.lineBreakMode = .byTruncatingTail
-        return [.font: font(for: .body, attributes: .plain), .foregroundColor: foreground, .paragraphStyle: paragraph]
-    }
 }
 @available(macOS 12, *)
 extension ParagraphStyleName {

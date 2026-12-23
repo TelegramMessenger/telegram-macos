@@ -72,6 +72,11 @@ public struct EditorAppearance: Equatable {
         self.buttonSuccess = buttonSuccess
     }
 
+    func unlinkedForeground(for ref: TextNodeRef) -> NSColor {
+        if case .caption = ref { return secondaryForeground }
+        return defaultForeground
+    }
+
     func resolvedButtonColors(color: ButtonColor?, isDisabled: Bool, isLink: Bool = false,
                               isBlockPill: Bool = false) -> (fill: NSColor, label: NSColor) {
         let palette: EditorButtonPalette<NSColor>
