@@ -293,3 +293,130 @@ fn refuses_damaged_input() {
     assert!(answer(&request(4, 9999, &[])).is_none());
     assert!(open(&vec![0; BLOCK + 5], 90, 64).is_none());
 }
+
+fn decode_all_audio(data: &[u8], id: u64, from: u64, chunk_frames: u32) -> (u64, u64, usize, Vec<u8>) {
+    let (mut at, mut first_start, mut pcm) = (from, None, Vec::new());
+    let (mut rate, mut channels);
+    loop {
+        let reply = ask(data, id, request(5, id, &[&at.to_le_bytes(), &chunk_frames.to_le_bytes()])).unwrap();
+        let start = word(&reply, 0);
+        first_start.get_or_insert(start);
+        let ended = word(&reply, 1) == 1;
+        rate = word(&reply, 2);
+        channels = word(&reply, 3) as usize;
+        let payload = &reply[32..];
+        assert_eq!(payload.len() % (channels * 2), 0);
+        pcm.extend_from_slice(payload);
+        at = start + (payload.len() / (channels * 2)) as u64 * 1_000_000 / rate;
+        if ended {
+            break;
+        }
+    }
+    (first_start.unwrap(), rate, channels, pcm)
+}
+
+#[test]
+fn sticker_renderer_reuse_is_exact_across_batches_seeks_and_loops() {
+    let cases: &[(&[u8], u64, u32)] = &[
+        (include_bytes!("../../../../Resources/tgs/birthday_cake.tgs"), 1001, 128),
+        (include_bytes!("../../../../Resources/lottie/dice_roll.tgs"), 1002, 128),
+        (include_bytes!("../../../../Resources/tgs/duck_empty.tgs"), 1003, 96),
+    ];
+    for &(data, id, edge) in cases {
+        let info = open(data, id, edge).unwrap();
+        let frame_bytes = (info[0] * info[1] * 4) as usize;
+        let (mut starts, mut pixels, mut from) = (Vec::<u64>::new(), Vec::new(), 0u64);
+        loop {
+            let (ended, batch_starts, batch_pixels) = frames(data, id, from, 4).unwrap();
+            assert_eq!(batch_pixels.len(), batch_starts.len() * frame_bytes);
+            starts.extend(&batch_starts);
+            pixels.extend_from_slice(&batch_pixels);
+            if ended {
+                break;
+            }
+            from = *starts.last().unwrap() + 1;
+        }
+        assert!(starts.len() >= 10);
+        let mid = starts.len() / 2;
+        let (_, seek_starts, seek_pixels) = frames(data, id, starts[mid], 2).unwrap();
+        assert_eq!(seek_starts, starts[mid..mid + 2]);
+        assert_eq!(seek_pixels, pixels[mid * frame_bytes..(mid + 2) * frame_bytes]);
+        let (_, back_starts, back_pixels) = frames(data, id, starts[1], 3).unwrap();
+        assert_eq!(back_starts, starts[1..4]);
+        assert_eq!(back_pixels, pixels[frame_bytes..4 * frame_bytes]);
+        let (mut loop_starts, mut loop_pixels, mut loop_from) = (Vec::<u64>::new(), Vec::new(), 0u64);
+        loop {
+            let (ended, batch_starts, batch_pixels) = frames(data, id, loop_from, 7).unwrap();
+            loop_starts.extend(&batch_starts);
+            loop_pixels.extend_from_slice(&batch_pixels);
+            if ended {
+                break;
+            }
+            loop_from = *loop_starts.last().unwrap() + 1;
+        }
+        assert_eq!(loop_starts, starts);
+        assert_eq!(loop_pixels, pixels);
+        let (ended, empty_starts, empty_pixels) = frames(data, id, u64::MAX / 2, 4).unwrap();
+        assert_eq!((ended, empty_starts.is_empty(), empty_pixels.is_empty()), (true, true, true));
+        assert_eq!(answer(&request(6, id, &[])), Some(0u64.to_le_bytes().to_vec()));
+    }
+}
+
+#[test]
+fn gif_native_and_downscaled_playback_matches_slices_and_seeks() {
+    let data = include_bytes!("media/count.gif");
+    for (id, edge, expected_size) in [(1010, 32, (32, 24)), (1011, 20, (20, 15))] {
+        let info = open(data, id, edge).unwrap();
+        assert_eq!((info[0], info[1], info[3]), (expected_size.0, expected_size.1, 0));
+        let frame_bytes = (info[0] * info[1] * 4) as usize;
+        let (ended_all, starts_all, pixels_all) = frames(data, id, 0, 32).unwrap();
+        assert!(ended_all);
+        assert_eq!(starts_all.len(), 10);
+        assert_eq!(pixels_all.len(), 10 * frame_bytes);
+        let (mut starts_chunked, mut pixels_chunked, mut from) = (Vec::<u64>::new(), Vec::new(), 0u64);
+        loop {
+            let (ended, batch_starts, batch_pixels) = frames(data, id, from, 3).unwrap();
+            starts_chunked.extend(&batch_starts);
+            pixels_chunked.extend_from_slice(&batch_pixels);
+            if ended {
+                break;
+            }
+            from = *starts_chunked.last().unwrap() + 1;
+        }
+        assert_eq!(starts_chunked, starts_all);
+        assert_eq!(pixels_chunked, pixels_all);
+        let (_, seek_starts, seek_pixels) = frames(data, id, starts_all[5], 2).unwrap();
+        assert_eq!(seek_starts, starts_all[5..7]);
+        assert_eq!(seek_pixels, pixels_all[5 * frame_bytes..7 * frame_bytes]);
+        let (ended_past, past_starts, past_pixels) = frames(data, id, 99_999_999, 4).unwrap();
+        assert_eq!((ended_past, past_starts.is_empty(), past_pixels.is_empty()), (true, true, true));
+        assert_eq!(answer(&request(6, id, &[])), Some(0u64.to_le_bytes().to_vec()));
+    }
+}
+
+#[test]
+fn audio_chunking_cursor_and_seeks_match_across_chunk_sizes() {
+    let fixtures: &[(&[u8], u64, u64)] = &[
+        (include_bytes!("media/voice.ogg"), 1020, 1_500_000),
+        (include_bytes!("media/tone.mp3"), 1021, 500_000),
+        (include_bytes!("media/tone.mp4"), 1022, 2_000_000),
+    ];
+    for &(data, id, seek_us) in fixtures {
+        let info = open(data, id, 160).unwrap();
+        assert_eq!(info[3], 1);
+        let (s_large, r_large, c_large, pcm_large) = decode_all_audio(data, id, 0, 9600);
+        let (s_med, r_med, c_med, pcm_med) = decode_all_audio(data, id, 0, 960);
+        let (s_small, r_small, c_small, pcm_small) = decode_all_audio(data, id, 0, 317);
+        assert_eq!((s_large, r_large, c_large), (s_med, r_med, c_med));
+        assert_eq!((s_large, r_large, c_large), (s_small, r_small, c_small));
+        assert_eq!(pcm_large, pcm_med);
+        assert_eq!(pcm_large, pcm_small);
+        assert!(!pcm_large.is_empty());
+        let (sk_a, _, _, pcm_sk_a) = decode_all_audio(data, id, seek_us, 4800);
+        let (sk_b, _, _, pcm_sk_b) = decode_all_audio(data, id, seek_us, 257);
+        assert_eq!(sk_a, sk_b);
+        assert_eq!(pcm_sk_a, pcm_sk_b);
+        assert!(!pcm_sk_a.is_empty());
+        assert_eq!(answer(&request(6, id, &[])), Some(0u64.to_le_bytes().to_vec()));
+    }
+}

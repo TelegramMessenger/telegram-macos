@@ -1,4 +1,5 @@
 use crate::{
+    put, start_reply,
     store::{Reader, Store},
     video::micros,
 };
@@ -16,6 +17,7 @@ use symphonia::core::{
 const OPUS_RATE: u32 = 48_000;
 const OPUS_FRAME: usize = 5760;
 const MAX_SAMPLE: u64 = 1 << 20;
+const COMPACT_THRESHOLD: usize = 4096;
 
 impl MediaSource for Reader {
     fn is_seekable(&self) -> bool {
@@ -33,8 +35,8 @@ enum Input {
 }
 
 enum Coder {
-    Plain(Box<dyn AudioDecoder>),
-    Opus(Box<OpusDecoder>, usize),
+    Plain(Box<dyn AudioDecoder>, Vec<i16>),
+    Opus(Box<OpusDecoder>, usize, Vec<i16>),
 }
 
 pub struct Audio {
@@ -43,21 +45,14 @@ pub struct Audio {
     pub duration: u64,
     position: Option<u64>,
     pending: Vec<i16>,
+    offset: usize,
     rate: u32,
     channels: usize,
     ended: bool,
 }
 
-pub struct Chunk {
-    pub start: u64,
-    pub rate: u32,
-    pub channels: usize,
-    pub pcm: Vec<i16>,
-    pub ended: bool,
-}
-
 pub enum Step {
-    Chunk(Chunk),
+    Reply(Vec<u8>),
     Missing,
 }
 
@@ -72,7 +67,7 @@ impl Audio {
             params.for_codec(well_known::CODEC_ID_AAC).with_extra_data(Box::new(bits.to_be_bytes()));
             let Ok(coder) = symphonia::default::get_codecs().make_audio_decoder(&params, &Default::default()) else { continue };
             let duration = track.samples.last().map_or(0, |last| micros(last.decode_timestamp.saturating_add_unsigned(last.duration), last.timescale));
-            return Some(Self::new(Input::Samples { samples: track.samples.clone(), next: 0 }, Coder::Plain(coder), duration));
+            return Some(Self::new(Input::Samples { samples: track.samples.clone(), next: 0 }, Coder::Plain(coder, Vec::new()), duration));
         }
         None
     }
@@ -85,9 +80,9 @@ impl Audio {
         let base = track.time_base?;
         let coder = if params.codec == well_known::CODEC_ID_OPUS {
             let channels = params.channels.as_ref().map_or(1, |channels| channels.count()).clamp(1, 2);
-            Coder::Opus(Box::new(OpusDecoder::new(OPUS_RATE, channels).ok()?), channels)
+            Coder::Opus(Box::new(OpusDecoder::new(OPUS_RATE, channels).ok()?), channels, vec![0; OPUS_FRAME * channels])
         } else {
-            Coder::Plain(symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?)
+            Coder::Plain(symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?, Vec::new())
         };
         let length = track.duration.or(track.num_frames.map(Duration::new)).and_then(|duration| base.calc_duration(duration));
         let id = track.id;
@@ -95,16 +90,21 @@ impl Audio {
     }
 
     fn new(input: Input, coder: Coder, duration: u64) -> Self {
-        Self { input, coder, duration, position: Some(0), pending: Vec::new(), rate: OPUS_RATE, channels: 1, ended: false }
+        Self { input, coder, duration, position: Some(0), pending: Vec::new(), offset: 0, rate: OPUS_RATE, channels: 1, ended: false }
+    }
+
+    fn available(&self) -> usize {
+        self.pending.len() - self.offset
     }
 
     fn seek(&mut self, time: u64) -> bool {
         self.pending.clear();
+        self.offset = 0;
         self.position = None;
         self.ended = false;
         match &mut self.coder {
-            Coder::Plain(decoder) => decoder.reset(),
-            Coder::Opus(decoder, _) => decoder.reset(),
+            Coder::Plain(decoder, _) => decoder.reset(),
+            Coder::Opus(decoder, _, _) => decoder.reset(),
         }
         match &mut self.input {
             Input::Samples { samples, next } => {
@@ -139,7 +139,7 @@ impl Audio {
         }
     }
 
-    pub fn chunk(&mut self, store: &Store, from: u64, frames: usize) -> Step {
+    pub fn write_chunk(&mut self, store: &Store, from: u64, frames: usize) -> Step {
         let near = self.position.is_some_and(|position| position.abs_diff(from) < 2000);
         let mut skip = None;
         if !near {
@@ -148,14 +148,14 @@ impl Audio {
             }
             skip = Some(from);
         }
-        while self.pending.len() < frames * self.channels && !self.ended {
+        while self.available() < frames * self.channels && !self.ended {
             let (time, packet) = match self.packet(store) {
                 Ok(Some(found)) => found,
                 Ok(None) => {
                     self.ended = true;
                     break;
                 }
-                Err(()) if self.pending.is_empty() => {
+                Err(()) if self.available() == 0 => {
                     if skip.is_some() {
                         self.position = None;
                     }
@@ -163,47 +163,80 @@ impl Audio {
                 }
                 Err(()) => break,
             };
-            let mut pcm = self.decode(&packet);
-            if let Some(target) = skip.take() {
-                let early = (target.saturating_sub(time) as usize * self.rate as usize / 1_000_000).min(pcm.len() / self.channels);
-                if early * self.channels == pcm.len() {
-                    skip = Some(target);
-                    continue;
-                }
-                pcm.drain(..early * self.channels);
-                self.position = Some(time.max(target));
-            }
-            self.pending.append(&mut pcm);
+            self.decode_packet(&packet, time, &mut skip);
         }
         let start = self.position.unwrap_or(from);
-        let count = self.pending.len().min(frames * self.channels);
-        let pcm: Vec<i16> = self.pending.drain(..count).collect();
+        let count = self.available().min(frames * self.channels);
+        let remaining = self.available() - count;
+        let ended = self.ended && remaining == 0;
         self.position = Some(start + (count / self.channels) as u64 * 1_000_000 / u64::from(self.rate));
-        Step::Chunk(Chunk { start, rate: self.rate, channels: self.channels, pcm, ended: self.ended && self.pending.is_empty() })
+        let mut out = start_reply(32 + count * 2);
+        put(&mut out, start);
+        put(&mut out, ended.into());
+        put(&mut out, self.rate.into());
+        put(&mut out, self.channels as u64);
+        out.extend(self.pending[self.offset..self.offset + count].iter().flat_map(|sample| sample.to_le_bytes()));
+        self.offset += count;
+        if remaining == 0 {
+            self.pending.clear();
+            self.offset = 0;
+        } else if self.offset >= COMPACT_THRESHOLD && self.offset >= remaining {
+            self.pending.copy_within(self.offset.., 0);
+            self.pending.truncate(remaining);
+            self.offset = 0;
+        }
+        Step::Reply(out)
     }
 
-    fn decode(&mut self, packet: &Packet) -> Vec<i16> {
+    fn decode_packet(&mut self, packet: &Packet, time: u64, skip: &mut Option<u64>) {
         match &mut self.coder {
-            Coder::Opus(decoder, channels) => {
-                let mut pcm = vec![0; OPUS_FRAME * *channels];
-                let count = decoder.decode(&packet.data, &mut pcm, false).unwrap_or(0);
-                pcm.truncate(count * *channels);
+            Coder::Opus(decoder, channels, scratch) => {
+                let ch = *channels;
+                let count = decoder.decode(&packet.data, scratch, false).unwrap_or(0);
                 let trimmed = (packet.trim_start.get() as usize).min(count);
-                pcm.drain(..trimmed * *channels);
-                (self.rate, self.channels) = (OPUS_RATE, *channels);
-                pcm
+                (self.rate, self.channels) = (OPUS_RATE, ch);
+                append_decoded(&mut self.pending, &mut self.position, self.rate, ch, &scratch[trimmed * ch..count * ch], time, skip);
             }
-            Coder::Plain(decoder) => {
-                let Ok(buffer) = decoder.decode(packet) else { return Vec::new() };
-                let (rate, channels) = (buffer.spec().rate(), buffer.spec().channels().count());
-                if rate == 0 || channels == 0 {
-                    return Vec::new();
+            Coder::Plain(decoder, scratch) => {
+                let Ok(buffer) = decoder.decode(packet) else { return };
+                let (rate, raw_channels) = (buffer.spec().rate(), buffer.spec().channels().count());
+                if rate == 0 || raw_channels == 0 {
+                    return;
                 }
-                let mut all: Vec<i16> = Vec::new();
-                buffer.copy_to_vec_interleaved(&mut all);
-                (self.rate, self.channels) = (rate, channels.min(2));
-                if channels <= 2 { all } else { all.chunks_exact(channels).flat_map(|frame| [frame[0], frame[1]]).collect() }
+                let out_channels = raw_channels.min(2);
+                (self.rate, self.channels) = (rate, out_channels);
+                if raw_channels <= 2 && skip.is_none() {
+                    let count = buffer.samples_interleaved();
+                    let old_len = self.pending.len();
+                    self.pending.resize(old_len + count, 0);
+                    buffer.copy_to_slice_interleaved(&mut self.pending[old_len..]);
+                    return;
+                }
+                buffer.copy_to_vec_interleaved(scratch);
+                if raw_channels > 2 {
+                    let frame_count = scratch.len() / raw_channels;
+                    for index in 0..frame_count {
+                        scratch[index * 2] = scratch[index * raw_channels];
+                        scratch[index * 2 + 1] = scratch[index * raw_channels + 1];
+                    }
+                    scratch.truncate(frame_count * 2);
+                }
+                append_decoded(&mut self.pending, &mut self.position, self.rate, out_channels, scratch, time, skip);
             }
         }
+    }
+}
+
+fn append_decoded(pending: &mut Vec<i16>, position: &mut Option<u64>, rate: u32, channels: usize, samples: &[i16], time: u64, skip: &mut Option<u64>) {
+    if let Some(target) = skip.take() {
+        let early = (target.saturating_sub(time) as usize * rate as usize / 1_000_000).min(samples.len() / channels);
+        if early * channels == samples.len() {
+            *skip = Some(target);
+            return;
+        }
+        *position = Some(time.max(target));
+        pending.extend_from_slice(&samples[early * channels..]);
+    } else {
+        pending.extend_from_slice(samples);
     }
 }
