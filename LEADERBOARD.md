@@ -41,8 +41,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1950 | Legend | 26 | 11 | 1219 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 700 | Legend | 14 | 3 | 357 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 831 | Legend | 15 | 4 | 438 |
+| 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@akamevsworld](https://github.com/akamevsworld) | 680 | Legend | 23 | 0 | 348 |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 585 | Core | 45 | 1 | 165 |
@@ -55,9 +55,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
 | 19 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 20 | [@Alkury](https://github.com/Alkury) | 305 | Core | 18 | 2 | 6 |
-| 21 | [@atvrd](https://github.com/atvrd) | 281 | Regular | 23 | 0 | 18 |
-| 22 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 23 | [@zetgame123](https://github.com/zetgame123) | 247 | Regular | 20 | 1 | 69 |
+| 21 | [@zetgame123](https://github.com/zetgame123) | 297 | Regular | 21 | 2 | 69 |
+| 22 | [@atvrd](https://github.com/atvrd) | 281 | Regular | 23 | 0 | 18 |
+| 23 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 24 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 25 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 26 | [@set-night](https://github.com/set-night) | 209 | Regular | 14 | 0 | – |
@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
 | 63 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 64 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
-| 65 | [@savvax](https://github.com/savvax) | 55 | Contributor | 3 | 0 | 39 |
+| 65 | [@savvax](https://github.com/savvax) | 58 | Contributor | 3 | 0 | 42 |
 | 66 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 67 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 68 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
