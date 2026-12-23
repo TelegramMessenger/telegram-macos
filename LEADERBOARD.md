@@ -49,14 +49,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 14 | [@vedma1337](https://github.com/vedma1337) | 493 | Core | 28 | 1 | 50 |
-| 15 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
-| 16 | [@Alkury](https://github.com/Alkury) | 452 | Core | 23 | 2 | 43 |
+| 15 | [@Alkury](https://github.com/Alkury) | 477 | Core | 24 | 2 | 43 |
+| 16 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 19 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 20 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 21 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
-| 22 | [@atvrd](https://github.com/atvrd) | 349 | Core | 26 | 1 | 30 |
+| 22 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 23 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 24 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 25 | [@v0id-core](https://github.com/v0id-core) | 280 | Regular | 17 | 0 | 10 |
