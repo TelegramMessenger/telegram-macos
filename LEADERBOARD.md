@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 34 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 35 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
-| 36 | [@TheStalin1](https://github.com/TheStalin1) | 424 | Core | 56 | 1 | 36 |
+| 36 | [@TheStalin1](https://github.com/TheStalin1) | 427 | Core | 56 | 1 | 39 |
 | 37 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 38 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 39 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 397 | Core | 11 | 1 | 71 |
