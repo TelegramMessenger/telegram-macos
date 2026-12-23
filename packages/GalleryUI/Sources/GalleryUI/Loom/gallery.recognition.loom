@@ -149,7 +149,7 @@ func codeChip(code, area) {
 }
 
 func codes(value, area) =
-    value == nil || value.barcodes == nil ? [] : map(value.barcodes, code => [
+    value == nil || value.barcodes == nil ? [] : map(slice(value.barcodes, 0, 20), code => [
         "corners": codeCorners(code, area), "bounds": codeBounds(codeCorners(code, area)), "chip": codeChip(code, area)
     ])
 
@@ -255,7 +255,9 @@ ZStack(alignment: .topLeading) {
             }
         }
     }
-    .frame(width: area.width, height: area.height)
+    .fillWidth().fillHeight()
+    .geometry($size)
+    .hidden(recognition == nil && selection == nil && translation == nil && subject == nil && !progressShown)
     .dragThreshold(1)
     .onDrag { dragSelection(began, ended, x + dx, y + dy) }
     .id("selectionLayer")
@@ -264,14 +266,14 @@ ZStack(alignment: .topLeading) {
         ProgressMeter(variant: .highlight).frame(width: floor(area.width * progress * 2) / 2, height: 2)
             .animation(duration: 0.2, curve: "linear").id("progressLine")
     }
-    .frame(width: area.width, height: area.height)
+    .fillWidth().fillHeight()
     .opacity(progressShown ? 1 : 0)
     .animation(duration: 0.2, curve: "easeOut")
     .hitThrough()
     .id("progress")
 
     if interactive() {
-        for part, i in slice(parts, 0, 20) key i {
+        for part, i in parts key i {
             let zone = codeArea(part.bounds)
             Spacer().frame(width: zone[2] + 64, height: zone[3] + 64).offset(x: zone[0] - 32, y: zone[1] - 32)
                 .onHover { hover = hovering ? "near-\(i)" : nil }.id("codeNear-\(i)")
@@ -283,7 +285,7 @@ ZStack(alignment: .topLeading) {
         }
     }
 
-    for part, i in slice(parts, 0, 20) key i {
+    for part, i in parts key i {
         let zone = codeArea(part.bounds)
         LiveTextCodeOutline(path: framed(codeOutline(part.corners, part.bounds), area))
             .frame(width: area.width, height: area.height)
@@ -301,7 +303,7 @@ ZStack(alignment: .topLeading) {
             .id("codeArea-\(i)")
     }
 
-    for part, i in slice(parts, 0, 20) key i {
+    for part, i in parts key i {
         if interactive() && near(i) {
             let chip = part.chip
             LiveTextCodeChip(text: chip.label, textWidth: chip.labelWidth)
@@ -377,7 +379,6 @@ ZStack(alignment: .topLeading) {
     }
 }
 .fillWidth().fillHeight()
-.geometry($size)
 .hitThrough(!interactive())
 .layoutDirection(.leftToRight)
 .accessibility("", role: "none")

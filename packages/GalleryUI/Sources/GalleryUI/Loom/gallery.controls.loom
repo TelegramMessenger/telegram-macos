@@ -117,11 +117,12 @@ func mediaTitle(entry, index, total) {
 }
 
 func authorPeer() = data.author.id != nil && person.id == data.author.id ? person : nil
-func author() {
-    let peer = authorPeer()
-    let title = peer.title ?? ""
-    return ["heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3, "name": shortName(title), "title": title, "avatar": peer.avatar ?? "", "date": peer == nil ? "" : authorDate(data.author)]
-}
+func authorTitle() = authorPeer().title ?? ""
+func author() = [
+    "heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3,
+    "name": shortName(authorTitle()), "title": authorTitle(), "avatar": authorPeer().avatar ?? "",
+    "date": authorPeer() == nil ? "" : authorDate(data.author)
+]
 func tools() = ["zoom": shown.zoom, "zoomIn": canZoomIn(), "zoomOut": canZoomOut(), "rotate": shown.rotate, "save": shown.fastSave, "share": canShare(), "more": !ad()]
 
 func actionRow(id, title, icon) = ["id": id, "title": title, "icon": icon]
@@ -243,9 +244,11 @@ component Thumbs() {
                 if count(strip.items) > 1 {
                     for item in strip.items key item.id {
                         MediaStripThumb(selected: item.id == strip.selectedKey) {
-                            Picture(name: item.hasImage ? "media:" + item.id : "").frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
-                                .offset(x: item.id == strip.selectedKey ? 0 : -20)
-                                .animation(strip.animated ? "snappy" : 0)
+                            if item.hasImage {
+                                Picture(name: "media:" + item.id).frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
+                                    .offset(x: item.id == strip.selectedKey ? 0 : -20)
+                                    .animation(strip.animated ? "snappy" : 0)
+                            }
                             if item.id == strip.selectedKey {
                                 Spacer().frame(width: 80, height: 80).id("selection.\(strip.revision)")
                             }
@@ -253,7 +256,7 @@ component Thumbs() {
                         .id(item.id).pressOpacity(1).transition(.fade)
                         .animation(strip.animated ? "snappy" : 0)
                         .onTap { ui.publish(["select": item.id]) }
-                        Spacer().frame(width: 4, height: 80)
+                        .margin(trailing: 4)
                     }
                 }
             }.fillWidth().frame(height: 80).layoutDirection(.leftToRight)

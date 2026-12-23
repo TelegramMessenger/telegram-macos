@@ -1,5 +1,4 @@
 import ColorPalette
-import CoreGraphics
 import Foundation
 import InputDataUI
 import LoomAppKit; import LoomCore
@@ -38,7 +37,7 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
         var swatches: [Value] = []
         for index in 0 ..< 7 {
             let pair = dayClassicPalette.peerColors(index)
-            let colors = [pair.top, pair.bottom].map { Self.deviceRGB($0.cgColor) }
+            let colors = [pair.top, pair.bottom].compactMap { Int(LoomColorHex.clampedSRGB($0, prefixed: false).prefix(6), radix: 16) }
             swatches.append(.record(["id": .string("g\(index)"), "colors": .list(colors.map { .int($0) })]))
         }
         self.gradientSwatches = .list(swatches)
@@ -133,13 +132,6 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
             fields["preview"] = preview
         }
         pickerChanged[kind]?(.record(fields))
-    }
-
-    private static func deviceRGB(_ color: CGColor) -> Int {
-        let rgb = color.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil) ?? color
-        guard let components = rgb.components, components.count >= 3 else { return 0 }
-        let component: (CGFloat) -> Int = { Int(max(0, min(255, ($0 * 255).rounded()))) }
-        return (component(components[0]) << 16) | (component(components[1]) << 8) | component(components[2])
     }
 
     func set(_ still: LoomRecord) {
