@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -299,6 +300,72 @@ class IconTests(unittest.TestCase):
         icon = stage.ICONS["icon.chatNavigation.scroller"]
         self.assertEqual(icon["tint"], "palette.text")
         self.assertIn(b"M9.5 16l9 9 9-9", stage.drawing(icon["file"]).read_bytes())
+
+
+class EngineTests(FolderTests):
+    def stage(self, *names, arguments=("--engine",), recorded=b""):
+        def build(base, cache):
+            for name in names:
+                (base / name).parent.mkdir(parents=True, exist_ok=True)
+                (base / name).write_bytes(NUMBERS)
+
+        with patch.object(stage, "PATCH", self.put("client.patch", recorded)), patch.object(stage, "build_engine", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", *arguments, str(self.root / "out")]), contextlib.redirect_stdout(io.StringIO()) as printed:
+            stage.main()
+        return printed.getvalue().strip()
+
+    def test_engine_is_a_package_at_the_top_of_the_folder(self):
+        names = {".cargo/config.toml", "Sources/TelegramCore/a.swift", "engine/crates/a.rs", "native/src/lib.rs"}
+        for name in ("cache/generated.stamp", "tree/Package.swift", "notes.txt"):
+            self.put(f"out/{name}", b"mine")
+        self.assertEqual(self.stage(*names, "Sources/TelegramCore/old.swift"), str((self.root / "out").resolve()))
+        self.put("out/.build/debug/a.o", b"built")
+        self.put("out/native/target/release/a.a", b"built")
+        self.stage(*names)
+        self.assertEqual(files.listed(self.root / "out"), {*names, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
+        self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
+        self.assertEqual(files.read(self.root / "out/Package.swift"), stage.engine_manifest(["TelegramCore"]))
+
+    def test_folder_with_another_package_is_refused_untouched(self):
+        for name, data in (("Package.swift", b"let package = Package(name: \"Mine\")\n"), ("Package.swift", files.read(stage.HERE / "Package.swift").encode()), ("Sources/main.swift", b"mine")):
+            with self.subTest(name=name, data=data):
+                self.put(f"out/{name}", data)
+                with self.assertRaisesRegex(SystemExit, "choose another folder"):
+                    self.stage(".cargo/config.toml", "Sources/a.swift", "engine/a.rs", "native/a.rs")
+                self.assertEqual({name: (self.root / "out" / name).read_bytes() for name in files.listed(self.root / "out")}, {name: data})
+                files.remove(self.root / "out")
+
+    def test_engine_takes_only_its_part_of_the_patch(self):
+        engine = SECTION.replace(b"one.swift", b"Sources/Postbox/one.swift")
+        added = files.difference(self.root, "Sources/Postbox/new/two.swift", None, b"b\n")
+        client = SECTION.replace(b"one.swift", b"Sources/ClientApp/one.swift") + SECTION.replace(b"one.swift", b"host/gpui/one.swift")
+        self.stage(".cargo/config.toml", "Sources/Postbox/one.swift", "engine/crates/a.rs", "native/a.rs", recorded=engine + added + client)
+        self.assertEqual((self.root / "out/Sources/Postbox/one.swift").read_bytes(), CHANGED)
+        self.assertEqual((self.root / "out/Sources/Postbox/new/two.swift").read_bytes(), b"b\n")
+        self.assertFalse((self.root / "out/host").exists() or (self.root / "out/Sources/ClientApp").exists())
+        with self.assertRaisesRegex(SystemExit, "does not apply to Sources/Postbox/one.swift"):
+            self.stage(".cargo/config.toml", "Sources/Postbox/other.swift", "engine/crates/a.rs", "native/a.rs", recorded=engine)
+
+    def test_engine_and_save_exclude_each_other(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.stage(arguments=("--engine", "--save"))
+
+    def test_manifest_has_every_engine_module_the_packages_take(self):
+        shims = {shim.name for shim in (stage.HERE / "Shims").iterdir() if shim.is_dir()} - stage.CLIENT_SHIMS
+        modules = shims | set(stage.SWIFT_SOURCES) | {Path(name).name for name in stage.TREES if name.startswith("Sources/")} | {"FlatSerialization", "LeanSyncCoreC", "TelegramApi"}
+        text = stage.engine_manifest(modules)
+        self.assertEqual(set(re.findall(r'"(\w+)"', text.partition(stage.ENGINE_MODULES)[2].partition("]")[0])), modules)
+        targets = set(re.findall(r'^        (?:module\(|\.target\(\s*name: )"(\w+)"', text, re.M))
+        self.assertEqual(modules - targets, set())
+        needed = {name for module, names in re.findall(r'^        module\("(\w+)", \[(.*?)\]', text, re.M | re.S) if module in modules for name in re.findall(r'"(\w+)"', names)}
+        self.assertEqual(needed - modules, set())
+        self.assertIn(f'let servicesPackage = "{(stage.PACKAGES / "PlatformServices").resolve().as_posix()}"\n', text)
+        for package in ("FoundationUtils", "InAppSettings", "Localization", "SharedCore", "TelegramMediaResources", "ThemeSettings"):
+            manifest = files.read(stage.PACKAGES / package / "Package.swift")
+            listed = re.search(r"let engineModules = \[(.*?)\]", manifest, re.S)
+            used = set(re.findall(r'name: "(\w+)", package: (?:portableOnly \? )?"TelegramEngine"', manifest)) | set(re.findall(r'"(\w+)"', listed.group(1) if listed else ""))
+            with self.subTest(package):
+                self.assertTrue(used)
+                self.assertEqual(used - modules, set())
 
 
 class CredentialTests(unittest.TestCase):

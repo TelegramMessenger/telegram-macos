@@ -57,6 +57,30 @@ python -B package.py C:\client\Telegram-windows-x64 --smoke
 
 Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Windows fails on paths with accents or non-Latin letters, so the checkout, `<folder>` and `TEMP` must not have any. If Git can't check out a submodule, run `git config --global core.longpaths true`.
 
+## Engine for the repository's packages
+
+`stage.py --engine <folder>` stages only the engine: Postbox, TelegramCore, SwiftSignalKit, TelegramApi, the modules and shims they need and the sources of the Rust library. The folder is a Swift package of its own. The packages `FoundationUtils`, `Localization`, `InAppSettings`, `ThemeSettings`, `TelegramMediaResources` and `SharedCore` take these modules from it on Linux and Windows when `TELEGRAM_ENGINE` holds the folder's absolute path:
+
+```sh
+git submodule update --init -- submodules/telegram-ios
+git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine
+python3 -B tools/portable-client/stage.py --engine <folder>
+export TELEGRAM_ENGINE=<folder>
+swift build --package-path packages/SharedCore
+swift build --package-path packages/Localization
+swift build --package-path packages/InAppSettings
+swift test --package-path packages/FoundationUtils --filter FoundationUtilsTests
+```
+
+In PowerShell set it with `$env:TELEGRAM_ENGINE = "<folder>"`. A public checkout gets `submodules/telegram-ios` as described in [Build](#build).
+
+- Without the variable the packages stop with a message that names it. Only `FoundationUtils` still builds then, without `FileDownloadSignal.swift` and `ResourcesQueue.swift`, so its parser tests need no engine.
+- Building a package needs no Rust. A program or test that links Postbox or TelegramCore also needs `cargo build --release --manifest-path native/Cargo.toml` first, run inside the folder because of its `.cargo/config.toml`, and ALSA on Linux. `CLIENT_NATIVE_LIBRARY` names another folder for that library.
+- The engine takes `PlatformServices` from this checkout's `packages`, so each checkout needs an engine folder of its own.
+- Run the command again after the submodule or this folder changed. It updates the engine and keeps `<folder>/cache` and the builds. It refuses a folder that already holds another package. The patch is applied to the engine's files only, and `--save` works only with a full tree.
+- On macOS the packages use the submodules and ignore the variable. `LOOM_PORTABLE=1 swift package describe` shows the Linux and Windows graph there.
+- The image `swift:6.4.4-noble` has no Python: run `apt-get update && apt-get install -y python3` in it first, and `git config --global --add safe.directory '*'` if the checkout belongs to another user.
+
 ## Package
 
 `python3 package.py <new folder>` in the tree does all of this in release mode, collects a folder that runs on a machine without Swift and packs it beside that folder. A release build takes 5 to 25 minutes, most of it in the generated API module.
@@ -111,7 +135,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 
 | Path | What it is |
 |---|---|
-| `stage.py` | Copies the sources, renames POSIX calls to the portable layer, generates the pure-Swift API and applies the patch |
+| `stage.py` | Copies the sources, renames POSIX calls to the portable layer, generates the pure-Swift API and applies the patch. `--engine` does this for the engine alone |
 | `files.py` | Copying, mirroring, unpacking and patching with the same result on every system |
 | `generated.py` | Makes the sources that are not in Git with flatc and Lean |
 | `package.py` | Builds in release mode, packs and checks the package |

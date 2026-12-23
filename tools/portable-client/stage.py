@@ -40,14 +40,22 @@ TREES = {
     "Sources/LeanMimalloc": IOS / "third-party/lean-runtime/mimalloc",
     "Sources/LeanRuntime": IOS / "third-party/lean-runtime/lean",
     "engine": IOS / "third-party/mtproto-engine",
-    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
 }
 
 FILES = {
     "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
-    "libvpx/LICENSE": IOS / "third-party/libvpx/libvpx/LICENSE",
 }
+
+CLIENT_SHIMS = {"ClientPlatform"}
+CLIENT = {
+    **{name: HERE / name for name in ("package.py", "playback")},
+    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "LICENSE vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
+    **{f"Sources/{name}": HERE / "Shims" / name for name in sorted(CLIENT_SHIMS)},
+}
+ENGINE_PARTS = (".cargo", "Sources", "engine", "native")
+ENGINE_MODULES = "let engineModules: Set<String> = ["
+SERVICES_PACKAGE = 'let servicesPackage = "'
 
 PACKAGES = REPO / "packages"
 PORTABLE = {
@@ -284,10 +292,8 @@ def credentials(text, environment):
     return values
 
 
-def build_base(base, cache):
-    for name in ("Package.swift", "package.py"):
-        copy(HERE / name, base / name)
-    for name in (".cargo", "native", "playback"):
+def build_engine(base, cache):
+    for name in (".cargo", "native"):
         copy(HERE / name, base / name)
     for name, source in SWIFT_SOURCES.items():
         copy(source, base / "Sources" / name)
@@ -309,14 +315,8 @@ def build_base(base, cache):
     for name in DROPPED:
         (base / name).unlink()
     for shim in sorted((HERE / "Shims").iterdir()):
-        if shim.is_dir():
+        if shim.is_dir() and shim.name not in CLIENT_SHIMS:
             copy(shim, base / "Sources" / shim.name)
-    for host in sorted((HERE / "Hosts").glob("*")):
-        copy(host, base / "Sources" / host.name)
-    build_app(base, cache)
-    configuration = next(text for text in map(read, (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift")) if "apiHash" in text)
-    identifier, secret = credentials(configuration, os.environ)
-    write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
     for module in [*SWIFT_SOURCES, "FlatSerialization", "TelegramApi"]:
         for path in (base / "Sources" / module).rglob("*.swift"):
             text = read(path)
@@ -339,6 +339,19 @@ def app_colors(themes):
         if isinstance(theme, dict):
             theme["colors"] = {**keys, **theme["colors"]}
     write(themes, json.dumps(found, indent=1))
+
+
+def build_base(base, cache):
+    build_engine(base, cache)
+    copy(HERE / "Package.swift", base / "Package.swift")
+    for name, source in CLIENT.items():
+        copy(source, base / name)
+    for host in sorted((HERE / "Hosts").glob("*")):
+        copy(host, base / "Sources" / host.name)
+    build_app(base, cache)
+    configuration = next(text for text in map(read, (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift")) if "apiHash" in text)
+    identifier, secret = credentials(configuration, os.environ)
+    write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
 
 
 def loom_source(cache):
@@ -443,10 +456,12 @@ def save(pristine, tree):
     print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
 
 
-def patch(base, pristine=None):
+def patch(base, pristine=None, engine=False):
     changes = {}
     for name, section in files.sections(PATCH.read_bytes()).items() if PATCH.exists() else ():
         path = extended(base / name)
+        if engine and not extended(base.joinpath(*Path(name).parts[:2])).exists():
+            continue
         try:
             changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)
         except ValueError as error:
@@ -461,10 +476,41 @@ def patch(base, pristine=None):
             path.unlink(missing_ok=True)
 
 
+def stage_client(scratch, output, cache):
+    build_base(scratch, cache)
+    patch(scratch, output / "base")
+    files.mirror(scratch, output / "tree", kept=files.BUILT)
+    return output / "tree"
+
+
+def engine_manifest(modules):
+    before, start, after = read(HERE / "Package.swift").partition(ENGINE_MODULES)
+    after = after.replace(SERVICES_PACKAGE, SERVICES_PACKAGE + (PACKAGES / "PlatformServices").resolve().as_posix(), 1)
+    return before + start + ", ".join(f'"{name}"' for name in sorted(modules)) + after
+
+
+def check_engine_folder(output):
+    manifest = extended(output / "Package.swift")
+    taken = [name for name in ("Package.swift", *ENGINE_PARTS) if os.path.lexists(extended(output / name))]
+    if taken and not (manifest.is_file() and f'{ENGINE_MODULES}"' in read(manifest)):
+        sys.exit(f"{output} holds {taken[0]}, which is not from an earlier --engine: choose another folder")
+
+
+def stage_engine(scratch, output, cache):
+    build_engine(scratch, cache)
+    patch(scratch, engine=True)
+    write(output / "Package.swift", engine_manifest(os.listdir(scratch / "Sources")))
+    for name in ENGINE_PARTS:
+        files.mirror(scratch / name, output / name, kept=files.BUILT)
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description="Stage the portable Telegram client sources")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--save", action="store_true", help="record edits made in the staged tree as Patches/client.patch")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--save", action="store_true", help="record edits made in the staged tree as Patches/client.patch")
+    modes.add_argument("--engine", action="store_true", help="stage only the engine as a Swift package, for TELEGRAM_ENGINE")
     options = parser.parse_args()
     output = options.output.resolve()
     tree = output / "tree"
@@ -479,14 +525,14 @@ def main():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint} and open a new terminal")
     check_paths(REPO, output, tempfile.gettempdir())
+    if options.engine:
+        check_engine_folder(output)
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
-        build_base(base, cache)
-        patch(base, pristine)
-        files.mirror(base, tree, kept=files.BUILT)
-    print(tree)
+        staged = (stage_engine if options.engine else stage_client)(base, output, cache)
+    print(staged)
 
 
 if __name__ == "__main__":
