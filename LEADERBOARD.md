@@ -68,8 +68,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 513 | Core | 16 | 1 | 77 |
 | 32 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
 | 33 | [@v0id-core](https://github.com/v0id-core) | 501 | Core | 25 | 3 | 16 |
-| 34 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
-| 35 | [@TheStalin1](https://github.com/TheStalin1) | 458 | Core | 57 | 1 | 45 |
+| 34 | [@TheStalin1](https://github.com/TheStalin1) | 483 | Core | 58 | 1 | 45 |
+| 35 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
 | 36 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
 | 37 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 38 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
