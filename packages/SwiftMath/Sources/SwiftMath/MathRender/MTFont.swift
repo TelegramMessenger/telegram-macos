@@ -14,13 +14,14 @@ public final class MTFont {
     let typeface: PlatformFormulaFont
     /** The size of this font in points. */
     public let fontSize:CGFloat
-    let rawMathTable: NSDictionary
+    private let rawMathTable: MTMathTableData
     private(set) var mathTable: MTFontMathTable?
 
     private static let latinModernURL = fontBundle.url(forResource: "latinmodern-math", withExtension: "otf")
-    private static let latinModernMathTable = fontBundle.url(forResource: "latinmodern-math", withExtension: "plist").flatMap { NSDictionary(contentsOf: $0) }
+    private static let latinModernMathTable = fontBundle.url(forResource: "latinmodern-math", withExtension: "plist")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap(MTMathTableData.decode)
 
-    private init(typeface: PlatformFormulaFont, size: CGFloat, rawMathTable: NSDictionary) {
+    private init(typeface: PlatformFormulaFont, size: CGFloat, rawMathTable: MTMathTableData) {
         self.typeface = typeface
         self.fontSize = size
         self.rawMathTable = rawMathTable
@@ -29,7 +30,6 @@ public final class MTFont {
 
     convenience init?(fonts: PlatformFormulaFonts, size: CGFloat) {
         guard let url = MTFont.latinModernURL, let rawMathTable = MTFont.latinModernMathTable, let typeface = fonts.font(contentsOf: url) else { return nil }
-        precondition(rawMathTable["version"] as? String == "1.3", "Invalid version of math table plist")
         self.init(typeface: typeface, size: size, rawMathTable: rawMathTable)
     }
     
