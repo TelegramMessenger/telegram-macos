@@ -50,6 +50,13 @@ test "free slots read from the raw status boost this peer" {
     expectCall("boosts.boost", args: ["-1000042", 3], count: 1)
 }
 
+test "the next level adds as many custom reactions as its number" {
+    set(facts: ["peer": ["id": "10", "group": false, "creator": true], "target": ["kind": "reactions", "amount": 0], "infoOnly": true], status: ["level": 0, "count": 0, "floor": 0, "next": 1, "slots": []])
+    expect(indexOf(infoText(), "Your channel needs to reach **Level 1** to add 1 custom emoji as reactions.") == 0)
+    set(status: ["level": 2, "count": 5, "floor": 4, "next": 6, "slots": []])
+    expect(indexOf(infoText(), "Your channel needs to reach **Level 3** to add 3 custom emoji as reactions.") == 0)
+}
+
 test "a group reads its own boost levels and a channel reads the channel ones" {
     expectCall("account.config", args: ["channel_profile_bg_icon_level_min"])
     set(facts: [...facts, "peer": [...facts.peer, "group": true]])
