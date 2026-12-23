@@ -223,17 +223,18 @@
      }
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -3,9 +3,6 @@
+@@ -3,10 +3,6 @@
  import LoomCompiler
  import LoomCore
  import LoomCoreAnimation
 -#if os(Linux) || os(Windows)
+-import Loom3D
 -import LoomAudio
 -#endif
  
  final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
      struct Fixture {
-@@ -124,7 +121,7 @@
+@@ -125,7 +121,7 @@
      var wantedShakes: [String: Bool] = [:]
      private weak var leaving: Field?
      var nested: [String: Screen] = [:]
@@ -242,12 +243,13 @@
      private(set) weak var hostElement: Element?
      private var layoutOriginAtPaint = CGPoint.zero
      private var hoveredChild: Screen?
-@@ -154,10 +151,14 @@
+@@ -155,11 +151,14 @@
      var submitted: ((String, String) -> Void)?
      var returned: (() -> Void)?
      var opened: ((String) -> Void)?
 -    #if os(Linux) || os(Windows)
 -    private(set) lazy var sound = LoomAudioPlugin.applies(to: document) ? LoomAudioPlugin(view: self) : nil
+-    private(set) lazy var scenes = SceneDriver3D.applies(to: document) ? Scenes(self) : nil
 -    #endif
      var resized: ((CGSize) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
@@ -260,7 +262,7 @@
      let title: String
      let initialSize: CGSize
      private(set) var fixtureSteps: [Options.Step] = []
-@@ -167,8 +168,8 @@
+@@ -169,8 +168,8 @@
      static func compile(_ url: URL, prelude: Prelude, source text: String? = nil, registry: LoomLibraries? = nil) throws -> Document {
          let source = try text ?? String(contentsOf: url, encoding: .utf8)
          let file = url.standardizedFileURL.resolvingSymlinksInPath()
@@ -271,7 +273,7 @@
                                          resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: LoomScreenBuild.moduleRoot(from: folder)), sourceID: file.path)
      }
  
-@@ -178,16 +179,12 @@
+@@ -180,16 +179,12 @@
          let prelude = try Prelude.cached(options.prelude)
          self.fixture = fixture
          let scenario = try fixture?.scenario ?? Scenario(options.mock, name: options.scenario)
@@ -292,7 +294,7 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -214,6 +211,24 @@
+@@ -216,6 +211,24 @@
          dress(nil)
      }
  
@@ -317,7 +319,7 @@
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
          options = nil
          theme = try Palette(file: nil, name: "Day")
-@@ -255,8 +270,19 @@
+@@ -257,8 +270,19 @@
          loom_host_redraw()
      }
  
@@ -337,7 +339,7 @@
      private static func palette(_ options: Options, mockTheme: String?) throws -> Palette {
          if SystemTheme.isDark, let dark = try? Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme, systemIsDark: true)) { return dark }
          return try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: mockTheme))
-@@ -364,6 +390,8 @@
+@@ -366,6 +390,8 @@
          let resumingFrames = frameRoot !== rootScreen || number &- frameNumber > 1
          frameRoot = rootScreen
          frameNumber = number
@@ -346,7 +348,7 @@
          if size != self.size || !shown { resized?(size) }
          if size != self.size {
              painter.hostMenu?.fit(in: size)
-@@ -451,6 +479,7 @@
+@@ -453,6 +479,7 @@
              for (id, silent) in wanted { shake(id, silent: silent) }
              root = session.layout(in: size)
          }
@@ -354,17 +356,96 @@
          if startSlides(at: time) { root = session.layout(in: size) }
          checkReorder()
          if let e = focused, !LoomFocusTraversal.isVisible(e, in: runtime, forTab: false) { focused = nil }
-@@ -529,9 +558,6 @@
+@@ -505,12 +532,6 @@
+         let embeds = nested
+         nested = [:]
+         painter.settleToggles()
+-        #if os(Linux) || os(Windows)
+-        if let scenes {
+-            scenes.sync()
+-            painter.scene = { [unowned self] in scenes.paint($0, $1, $2, $3, turn: painter.turn, visible: $4) }
+-        }
+-        #endif
+         let wake = painter.paint(root, size: size, background: paintsBackground ? background : .clear, on: canvas)
+         if parent == nil { closeStaleMenu() }
+         if parent == nil, painter.hostMenu == nil, let tip = tooltip { painter.paint(tooltip: tip.text, at: tip.at, in: size, on: canvas) }
+@@ -538,10 +559,6 @@
              loom_host_shield(showsGuarded)
              describe()
          }
 -        #if os(Linux) || os(Windows)
 -        sound?.didRender()
+-        scenes?.finish(turn: painter.turn)
 -        #endif
          for e in painter.fireTimers { for event in FireTimer.of(e).events(e, at: painter.wall()) { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [.string(event.rawValue)]) } } }
          for (e, event) in painter.mediaPlayers.takeEvents() { if let action = e.style.onChange { runtime.perform(action: action, on: e, arguments: [event]) } }
          for then in overlayEffects.takeFinished() { then() }
-@@ -1487,6 +1513,7 @@
+@@ -803,9 +820,6 @@
+         hoverScrub(p)
+         tooltips.aim(at: tooltipHit.flatMap { !isBusy($0.element) ? $0.element : nil }, p)
+         painter.hovered = top?.element
+-        #if os(Linux) || os(Windows)
+-        scenes?.hover(p)
+-        #endif
+         if let top, [.chart, .pieChart].contains(top.element.kind) { painter.chartPointer = top.local }
+         let found = hoverHit.flatMap { !isBusy($0.element) ? $0 : nil }
+         hoverLooks(at: p)
+@@ -946,9 +960,6 @@
+             if let e = painter.swipes.open?.element, let local = swipePoint(e, p) { painter.swipes.aim(local) }
+             return
+         }
+-        #if os(Linux) || os(Windows)
+-        if held { scenes?.drag(to: p) } else { scenes?.cancelPress() }
+-        #endif
+         if held { pressedPoint = p }
+         if held, painter.tabs?.drag(self, to: p) == true { return loom_host_redraw() }
+         if held { legendPress?.move(to: p) }
+@@ -1200,9 +1211,6 @@
+     }
+
+     func settlePress() {
+-        #if os(Linux) || os(Windows)
+-        scenes?.cancelPress()
+-        #endif
+         cancelLongPress()
+         cancelGlass()
+         painter.pressed = nil
+@@ -1282,9 +1290,6 @@
+         #if os(macOS)
+         if modifiers & 2 != 0 { return menu(p) }
+         #endif
+-        #if os(Linux) || os(Windows)
+-        let takenByScene = modifiers & 2 == 0 && scenes?.press(at: p) == true
+-        #endif
+         cancelLongPress()
+         travel = nil
+         buttonPressCancelled = false
+@@ -1296,14 +1301,6 @@
+         pressedPoint = p
+         pressStart = p
+         if let held = gesture?.last { drop(at: held, modifiers: modifiers) }
+-        #if os(Linux) || os(Windows)
+-        if takenByScene {
+-            buttonPressCancelled = true
+-            pressedSpoiler = nil
+-            resign()
+-            return grab(at: p)
+-        }
+-        #endif
+         let control = hit(p, Self.takesPressFirst)
+         if control == nil, painter.tabs?.press(self, at: p) == true {
+             press(at: p)
+@@ -1487,9 +1484,6 @@
+         let toggle = painter.toggleDrag?.element
+         if button == 0, releaseGlass(p, modifiers: modifiers) { return loom_host_redraw() }
+         guard button == 0 else { return loom_host_redraw() }
+-        #if os(Linux) || os(Windows)
+-        scenes?.release(at: p)
+-        #endif
+         if let e = drag, e.kind == .colorPicker {
+             drag = nil
+             return change(e, .string(ColorPicker.of(e).hex))
+@@ -1534,6 +1528,7 @@
              if hit.clears, over.clears { return remove(hit.token, from: e) }
              return keepsFocus ? () : choose(hit.token.part, of: e)
          }
@@ -372,7 +453,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .segments {
              let picked = painter.releaseTitles(e, at: window(e).inverse?.apply(p))
-@@ -1609,6 +1636,8 @@
+@@ -1656,6 +1651,8 @@
          runtime.perform(action: action, on: e, arguments: [.bool(pressed), .double(Double(local.x)), .double(Double(local.y))], directInput: true)
      }
  
@@ -381,7 +462,7 @@
      func currentValue(_ style: ElementStyle) -> Double {
          guard let slot = style.binding, runtime.slots.indices.contains(Int(slot)) else { return style.value }
          return runtime.slots[Int(slot)].asDouble ?? 0
-@@ -1963,8 +1992,9 @@
+@@ -2010,8 +2007,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -393,7 +474,7 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -2476,9 +2506,41 @@
+@@ -2523,9 +2521,41 @@
          return field.element?.kind == .searchField && !LoomSearchFieldReplacement(text, range: selection, fieldIsEmpty: edit.text.isEmpty).isAccepted
      }
  
@@ -435,7 +516,7 @@
          if field.element?.kind == .codeField {
              let digits = Self.accepted(field.edit.text, to: field)
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -2815,6 +2877,7 @@
+@@ -2862,6 +2892,7 @@
  
      private func publish() {
          if let entry = painter.timeEntry { return loom_host_field(entry.session, "", true, 0, 0, .max, .max, 0, 0, 0, 0) }
@@ -443,7 +524,44 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map { Field.secret($0) || KeyEntry.holds($0) } ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -3172,6 +3235,7 @@
+@@ -2891,9 +2922,6 @@
+         }
+         if let owner = owner(session), owner !== self { return owner.edit(kind, session: session, range: range, text: text, selected: selected) }
+         if kind == 0, painter.timeEntry?.session == session { return type(text) }
+-        #if os(Linux) || os(Windows)
+-        if kind == 0, text.count == 1, typeIntoScene(text.lowercased(), isRepeat: isRepeat) { return loom_host_redraw() }
+-        #endif
+         guard let field = painter.field, field.session == session, let e = field.element else { return }
+         guard !Field.secret(e) || kind == 0 || kind == 4 else { return }
+         tooltips.dismiss()
+@@ -2921,16 +2949,6 @@
+         }
+     }
+
+-    #if os(Linux) || os(Windows)
+-    private func typeIntoScene(_ letter: String, isRepeat: Bool) -> Bool {
+-        guard painter.field == nil, !keepsShortcuts else { return false }
+-        if let child = keyboardChild, child.typeIntoScene(letter, isRepeat: isRepeat) { return true }
+-        guard let scenes, scenes.takesKeys else { return false }
+-        _ = scenes.key(letter, isRepeat: isRepeat)
+-        return true
+-    }
+-    #endif
+-
+     func caret(_ session: UInt32, _ range: Range<Int>) -> CGRect? {
+         if let owner = owner(session), owner !== self { return owner.caret(session, range) }
+         guard let field = painter.field, field.session == session, let e = field.element else { return nil }
+@@ -3198,9 +3216,6 @@
+         hideTooltips()
+         loom_host_redraw()
+         passed = false
+-        #if os(Linux) || os(Windows)
+-        if let scenes, scenes.takesKeys { return scenes.key(name, isRepeat: modifiers & 32 != 0) }
+-        #endif
+         return runtime.handle("key", [.string(name), Self.modifiers(modifiers), .bool(modifiers & 32 != 0)]) && !passed
+     }
+
+@@ -3236,6 +3251,7 @@
          if name == "tab" { return tab(back: extending) }
          if operate(name) { return }
          guard let field = painter.field, let e = field.element else { return page(name, back: extending) }
@@ -2353,24 +2471,29 @@
  use safer_ffi::{prelude::*, slice};
  
  pub const HANDLE: u64 = u64::MAX;
-@@ -28,10 +29,19 @@
+@@ -29,14 +30,23 @@
      if !sides.contains(&width) || !sides.contains(&height) || rgba.len() != width as usize * height as usize * 4 {
          return false;
      }
-+    show(id, width, height, swap_red_blue(&rgba))
++    show(id, width, height, swap_red_blue(&rgba), rgba.len() > SHARED_MIN_BYTES)
 +}
 +
 +#[ffi_export]
 +pub fn loom_image_push_video(id: u32, frame: LoomVideoFrame, planes: Option<slice::Ref<'_, u8>>) -> bool {
-+    planes.and_then(|planes| frame.bgra(&planes)).is_some_and(|(width, height, bgra)| show(id, width, height, bgra))
++    planes.and_then(|planes| frame.bgra(&planes)).is_some_and(|(width, height, bgra)| show(id, width, height, bgra, false))
 +}
 +
-+fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>) -> bool {
++fn show(id: u32, width: u32, height: u32, bgra: Vec<u8>, share: bool) -> bool {
      STORE.with_borrow_mut(|s| {
          let Some(media) = hosted(&mut s.items, id) else { return false };
+         let Some(ticket) = s.last_ticket.checked_add(1) else { return false };
+-        let Some(pixels) = Pixmap::from_bgra(width, height, swap_red_blue(&rgba)) else { return false };
++        let Some(pixels) = Pixmap::from_bgra(width, height, bgra) else { return false };
+         s.last_ticket = ticket;
+         media.host_ticket = ticket;
          media.size = (width, height);
--        media.pixels = Pixmap::from_bgra(width, height, swap_red_blue(&rgba));
-+        media.pixels = Pixmap::from_bgra(width, height, bgra);
+-        media.pixels = Some(if media.tick == 0 && rgba.len() > SHARED_MIN_BYTES { s.still_images.intern(pixels) } else { pixels });
++        media.pixels = Some(if media.tick == 0 && share { s.still_images.intern(pixels) } else { pixels });
          media.tick += 1;
          media.reduced = None;
          media.reducing = false;
