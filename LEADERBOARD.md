@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 14 | [@Alkury](https://github.com/Alkury) | 505 | Core | 25 | 2 | 46 |
-| 15 | [@vedma1337](https://github.com/vedma1337) | 493 | Core | 28 | 1 | 50 |
+| 14 | [@Alkury](https://github.com/Alkury) | 508 | Core | 25 | 2 | 49 |
+| 15 | [@vedma1337](https://github.com/vedma1337) | 496 | Core | 29 | 1 | 50 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
