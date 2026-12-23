@@ -75,7 +75,7 @@ APP = {
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
     **{f"Composer/{name}.swift": PACKAGES / f"InputView/Sources/InputView/{name}.swift" for name in "ChatTextInputFormat ChatTextInputState ChatTextInputValues ComposerMarkdownScanner UpdatedChatTextInputState Portable/DateExtraction Portable/TextInputAttributes".split()},
     **{f"Composer/{name}.swift": PACKAGES / f"Strings/Sources/IdentifiedEquatable/{name}.swift" for name in ("ValueComparable", "ValueEquatable")},
-    **{f"Folders/{name}.swift": PACKAGES / f"TelegramCoreBackend/Sources/TelegramCoreBackend/{name}.swift" for name in ("LoomAppDataFolders", "LoomTelegramReadVisibility")},
+    **{f"Folders/{name}.swift": PACKAGES / f"TelegramCoreBackend/Sources/TelegramCoreBackend/{name}.swift" for name in ("LoomAppDataFolders", "LoomAppDataFolderSharing", "LoomTelegramReadVisibility")},
     **{f"Folders/{name}.swift": PACKAGES / f"InAppSettings/Sources/InAppSettings/{name}.swift" for name in ("ApplicationSpecificPreferencesKeys", "ChatListFoldersSettings")},
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Folders/ChatListFilterBadgeCounts.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/ChatListFilterBadgeCounts.swift",
@@ -91,6 +91,8 @@ DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service")},
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
+    **{f"folder.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("sharelink", "sharing")},
+    "input.text": "packages/InputDataUI/Sources/InputDataUI/Loom",
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
@@ -115,6 +117,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          **{f"client.folder.{name}": {"file": f"Icon_Filter{name}.svg"} for name in "PrivateChats NonContacts LargeGroups Channels Bots Muted Read Archive".split()},
          **{f"theme:Icon_Sidebar_{name}:grayIcon": {"file": f"Icon_Sidebar_{name}.svg", "tint": "grayIcon"} for name in sorted(file.stem.removeprefix("Icon_Sidebar_") for file in (PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons").glob("Icon_Sidebar_*.svg"))},
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
+         **{f"icon.folderShare{name}": {"file": "Icon_InviteViaLink.svg", "plate": f"circle:{color}:0:35", "tint": "accentText"} for name, color in {"Link": "accent", "RevokedLink": "palette.redUI"}.items()},
          "theme:Icon_Pip_Close:white": {"file": "Icon_Pip_Close.svg", "tint": "#ffffff"},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"},
@@ -133,7 +136,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "symbol:plus:20:accent": {"file": "Icon_Notification_Add.svg", "tint": "palette.accent"},
          "symbol:square.and.arrow.down:20:accent": {"file": "Icon_MediaDownload.svg", "tint": "palette.accent"}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
-              **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "chiken_born")},
+              **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "share_folder", "chiken_born")},
               **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
               **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))}}
 

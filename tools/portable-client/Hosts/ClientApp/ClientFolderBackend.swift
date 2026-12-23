@@ -5,8 +5,12 @@ import SwiftSignalKit
 import TelegramCore
 
 struct LoomAppDataAccountHooks {
-    var foldersHost: () -> FoldersHost?
-    var storeFolder: (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError>
+    var foldersHost: () -> FoldersHost? = { nil }
+    var storeFolder: (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError> = { _, _ in .complete() }
+    var folderSharing: (TelegramEngine) -> any LoomFolderSharingRequests
+    var sharedFolder: (LoomCall) -> SharedFolder? = { _ in nil }
+    var folderLink: (LoomCall) -> FolderLink? = { _ in nil }
+    let avatarName: (PeerId) -> String = { "peer:\($0.toInt64())" }
     let visibility: Signal<LoomTelegramReadVisibility, NoError> = .single(LoomTelegramReadVisibility(hiddenPeerIds: [], isPrivate: false, isVisible: { _ in true }))
     let entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value = { entities, _ in ClientFolderTitle.records(entities) }
     let textEntities: (String, Value) -> [MessageTextEntity] = ClientFolderTitle.entities
@@ -18,12 +22,37 @@ final class LoomAppDataAccountBackend {
     let foldersStore = LoomAppDataFoldersStore()
 
     init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
+
+    func complete<T, E>(_ call: LoomCall, _ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> String = { _ in "failed" }, completed: @escaping () -> Value = { .null }) {
+        call.waiveTimeout()
+        call.onCancel((signal |> deliverOnMainQueue).start(next: { call.reply(value($0)) }, error: { call.fail(.string(error($0))) }, completed: { call.reply(completed()) }).dispose)
+    }
 }
 
-enum LoomAppDataRecords {
+struct LoomAppDataRecords {
+    let accountPeerId: PeerId
+    let avatarName: (PeerId) -> String
+    let entityRecords: ([MessageTextEntity], [MediaId: Media]) -> Value
+
+    static func peerId(_ value: Value) -> PeerId? { value.asString.flatMap(peerId) }
+
     static func peerId(_ value: String) -> PeerId? {
         guard let packed = Int64(value), (0 ..< (1 << 59)).contains(packed) else { return nil }
         return PeerId(packed)
+    }
+
+    func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, enrich: (inout LoomRecord) -> Void) -> Value {
+        var kind = "group"
+        switch peer {
+        case let .user(user): kind = user.botInfo == nil ? "user" : "bot"
+        case let .channel(channel): if case .broadcast = channel.info { kind = "channel" }
+        case .legacyGroup: break
+        case .community: kind = "community"
+        case .secretChat: kind = "secret"
+        }
+        var fields: LoomRecord = ["id": .peerKey(peer.id), "avatar": .string(avatarName(peer.id)), "title": .string(loomPeerDisplayName(peer._asPeer())), "kind": .string(kind), "isSelf": .bool(peer.id == accountPeerId)]
+        enrich(&fields)
+        return .record(fields)
     }
 }
 

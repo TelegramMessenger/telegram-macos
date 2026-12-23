@@ -11,7 +11,7 @@ final class ClientPages {
     private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerEdit", "headerLogout"],
-        ClientFolderSettings.list: ["edit", "addChats", "delete"],
+        ClientFolderSettings.list: ["edit", "addChats", "share", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
     private static let sections = ["general": "settings.general", "notifications": "settings.notifications", "privacy": "settings.privacy", "data": "settings.data_storage", "sessions": "settings.sessions", "appearance": "settings.appearance", "skin": "settings.skins", "language": "settings.language", "stickers": "stickers.installed", "filters": ClientFolderSettings.list, "power": "settings.litemode", "shortcuts": "settings.shortcuts"]
@@ -25,6 +25,7 @@ final class ClientPages {
     var chat: (PeerId) -> Void = { _ in }
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
+    var folder: (Int32) -> Void = { _ in }
     var emoji: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
     private struct Page {
         let id: String
@@ -36,7 +37,8 @@ final class ClientPages {
     }
 
     private var stack: [Page] = []
-    private var modal: (screen: Screen, title: String, button: String?, size: CGSize, done: (Value) -> Void)?
+    private var modals: [(screen: Screen, title: String, button: String?, size: CGSize, done: (Value) -> Void)] = []
+    private var modal: (screen: Screen, title: String, button: String?, size: CGSize, done: (Value) -> Void)? { modals.last }
     private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
@@ -194,9 +196,9 @@ final class ClientPages {
     func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
 
     func closeModal() {
-        modal = nil
-        app.place(nil, "modal")
-        app.show(["modal": .null])
+        _ = modals.popLast()
+        app.place(modal?.screen, "modal")
+        modal == nil ? app.show(["modal": .null]) : showModal()
     }
 
     func handle(_ name: String) -> Bool {
@@ -314,7 +316,7 @@ final class ClientPages {
             })
             return { disposable.dispose() }
         }
-        libraries.implementAction("ui.done") { [weak self] arguments, _ in self?.finish(arguments.first ?? .null) }
+        libraries.implementAction("ui.done") { [weak self] arguments, call in self?.finish(arguments.first ?? .null, call.origin as? Screen) }
         libraries.implementAction("ui.pickPeer") { [weak self] arguments, call in
             func values(_ index: Int) -> [String] { arguments.indices.contains(index) ? arguments[index].asList?.compactMap(\.asString) ?? [] : [] }
             self?.pick(ClientPicker.Request(title: text(arguments, 1), kinds: Set(values(2)), excluded: Set(values(3).compactMap(Int64.init).map { PeerId($0) }))) { ids, peers in
@@ -352,8 +354,8 @@ final class ClientPages {
         if let made = make(id, state) { show(made, button: button, focus: ["firstName"]) }
     }
 
-    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), _ done: @escaping (Value) -> Void = { _ in }) {
-        (modal, self.focus) = ((made, title, button, size, done), focus)
+    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), isAbove: Bool = false, _ done: @escaping (Value) -> Void = { _ in }) {
+        (modals, self.focus) = ((isAbove ? modals : []) + [(made, title, button, size, done)], focus)
         made.settled = { [weak self, weak made] in
             guard let self, let made, self.modal?.screen === made else { return false }
             if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
@@ -365,16 +367,18 @@ final class ClientPages {
         showModal()
     }
 
-    private func finish(_ value: Value) {
-        guard let done = modal?.done else { return back() }
+    private func finish(_ value: Value, _ screen: Screen?) {
+        guard let index = modals.lastIndex(where: { $0.screen === screen }) ?? modals.indices.last else { return back() }
+        let done = modals[index].done
+        modals.removeSubrange((index + 1)...)
         closeModal()
         done(value)
     }
 
     private func showModal() {
         guard let (made, title, key, size, _) = modal else { return }
-        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString
+        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["modalTitle", "promptTitle"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
-                            "loading": button?["loading"] ?? false, "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
+                            "loading": button?["loading"] ?? false, "enabled": .bool((button?["enabled"] ?? made.value("valid")) != false), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
     }
 }
