@@ -46,7 +46,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1392 | Legend | 36 | 7 | 621 |
 | 10 | [@set-night](https://github.com/set-night) | 983 | Legend | 30 | 4 | 334 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 829 | Legend | 57 | 1 | 243 |
-| 12 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 799 | Legend | 37 | 4 | 449 |
+| 12 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 802 | Legend | 38 | 4 | 449 |
 | 13 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 705 | Legend | 32 | 2 | 108 |
 | 15 | [@Asofwar](https://github.com/Asofwar) | 658 | Legend | 19 | 1 | 224 |
@@ -71,9 +71,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 34 | [@savvax](https://github.com/savvax) | 250 | Regular | 10 | 1 | 93 |
 | 35 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 36 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 37 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 38 | [@waitmyhomie](https://github.com/waitmyhomie) | 191 | Regular | 6 | 1 | 31 |
-| 39 | [@ludislav](https://github.com/ludislav) | 183 | Regular | 11 | 0 | 18 |
+| 37 | [@ludislav](https://github.com/ludislav) | 208 | Regular | 12 | 0 | 18 |
+| 38 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 39 | [@waitmyhomie](https://github.com/waitmyhomie) | 191 | Regular | 6 | 1 | 31 |
 | 40 | [@Jevga22](https://github.com/Jevga22) | 181 | Regular | 10 | 2 | 57 |
 | 41 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 42 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
