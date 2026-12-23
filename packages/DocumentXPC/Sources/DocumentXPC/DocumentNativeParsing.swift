@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import DocumentRecords
 
 public enum DocumentNativeKind: Int32 {
@@ -85,9 +84,9 @@ public struct DocumentPhone: Codable {
 
 public extension DocumentClient {
     @discardableResult
-    internal func parseNativeValue<Value>(data: Data, kind: DocumentNativeKind, image: CGImage? = nil, decode: @escaping (Data) -> Value?, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
+    internal func parseNativeValue<Value>(data: Data, kind: DocumentNativeKind, decode: @escaping (Data) -> Value?, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
         var value: Value?
-        return parseNative(data: data, kind: kind.rawValue, image: image, validate: { data in
+        return parseNative(data: data, kind: kind.rawValue, validate: { data in
             value = decode(data)
             return value != nil
         }) { data in
