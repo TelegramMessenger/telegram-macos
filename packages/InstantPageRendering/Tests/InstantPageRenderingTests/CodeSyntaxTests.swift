@@ -5,6 +5,18 @@ import CodeHighlightXPC
 @testable import InstantPageRendering
 
 final class CodeSyntaxTests: XCTestCase {
+    func testHighlightCompletionMatchesTheDisplayedLanguageLabel() {
+        let code = "let answer = 42"
+        func key(_ language: String) -> InstantPageCodeHighlightKey { InstantPageCodeHighlightKey(code: code, language: language) }
+        for (label, grammar) in [("C++", "cpp"), ("C#", "csharp"), ("F#", "fsharp")] {
+            let completionKeys: Set = [key(grammar), key("diff-" + grammar)]
+            XCTAssertTrue(completionKeys.contains(key(label)))
+            XCTAssertTrue(completionKeys.contains(key("DiFf-" + label)))
+            XCTAssertNotEqual(key(label), key("diff-" + label))
+        }
+        XCTAssertEqual(key(" Unknown ").language, "unknown")
+    }
+
     func testChatPaletteKeepsItsTokenAliases() {
         let font = NSFont.systemFont(ofSize: 13)
         let theme = SyntaxterTheme(
