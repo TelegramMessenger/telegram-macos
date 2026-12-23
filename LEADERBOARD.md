@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@set-night](https://github.com/set-night) | 1584 | Legend | 45 | 9 | 334 |
 | 12 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 13 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 14 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
-| 15 | [@Alkury](https://github.com/Alkury) | 1129 | Legend | 43 | 4 | 108 |
+| 14 | [@Alkury](https://github.com/Alkury) | 1204 | Legend | 44 | 5 | 108 |
+| 15 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
 | 17 | [@lincoln-study](https://github.com/lincoln-study) | 1039 | Legend | 22 | 11 | 50 |
 | 18 | [@scarexx](https://github.com/scarexx) | 1024 | Legend | 24 | 10 | 154 |
