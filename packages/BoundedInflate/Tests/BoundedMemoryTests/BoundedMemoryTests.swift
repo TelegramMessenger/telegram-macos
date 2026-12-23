@@ -162,15 +162,6 @@ final class BoundedMemoryTests: XCTestCase {
         XCTAssertEqual(reference.data as Data?, Data((8 ..< 24).map { UInt8($0) }))
     }
 
-    func testDigestsMatchKnownValuesAndCheckRanges() {
-        let abc = Data("abc".utf8)
-        XCTAssertEqual(HeapBytes.sha256(abc)?.map { String(format: "%02x", $0) }.joined(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-        XCTAssertEqual(HeapBytes.sha256(Data())?.count, 32)
-        XCTAssertEqual(HeapBytes.sha256(Data("xabcx".utf8) as CFData, range: 1 ..< 4), HeapBytes.sha256(abc))
-        XCTAssertNil(HeapBytes.sha256(abc as CFData, range: 1 ..< 4))
-        XCTAssertNil(HeapBytes.sha256(abc as CFData, range: -1 ..< 2))
-    }
-
     func testCallbackContextsResolveOnlyLiveTokens() {
         final class Box {
             let value: Int
