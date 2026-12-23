@@ -1,27 +1,22 @@
-import AVFoundation
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
-import TelegramMediaImages
 
-public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, quality: String = AVAssetExportPresetMediumQuality, signal: @escaping (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
-    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-    guard let prepared = prepareEditedAvatarVideo(asset),
-          canStartAvatarVideo(duration: prepared.composition.duration.seconds),
-          let composition = editedAvatarVideoComposition(track: prepared.track, duration: prepared.composition.duration),
-          let contentSize = context.window.contentView?.bounds.size else {
+public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, signal: @escaping (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
+    guard let video = EditedAvatarVideo(path: path), let contentSize = context.window.contentView?.bounds.size else {
         signal(.single(.error))
         return
     }
     let size = CGSize(width: max(1, contentSize.width - 20), height: max(1, contentSize.height - 20))
-    let session = VideoAvatarSession(asset: prepared.composition, track: prepared.track, holder: asset, composition: composition, quality: quality, confirm: confirm)
+    let session = VideoAvatarSession(video: video, confirm: confirm)
     guard let modal = LoomScreens.modal("avatar.video", context: context, state: [
         "windowWidth": .double(size.width), "windowHeight": .double(size.height), "backingScale": .double(context.window.backingScaleFactor),
-        "renderWidth": .double(composition.renderSize.width), "renderHeight": .double(composition.renderSize.height),
-        "videoDuration": .double(prepared.composition.duration.seconds), "caption": .string(caption)
+        "renderWidth": .double(video.renderSize.width), "renderHeight": .double(video.renderSize.height),
+        "videoDuration": .double(video.duration), "caption": .string(caption)
     ], native: ["session": session], onResult: session.complete) else {
         signal(.single(.error))
         return
@@ -30,200 +25,124 @@ public func selectVideoAvatar(context: any AccountContextProtocol, path: String,
     signal(session.result.get())
 }
 
-private struct VideoAvatarCrop: Equatable {
-    let rect: CGRect
-    let size: CGSize
-
-    init?(_ value: Value, size: Value) {
-        guard case let .record(crop) = value, case let .record(bounds) = size,
-              let x = crop["x"]?.asDouble, let y = crop["y"]?.asDouble, let side = crop["side"]?.asDouble,
-              let width = bounds["width"]?.asDouble, let height = bounds["height"]?.asDouble,
-              [x, y, side, width, height].allSatisfy(\.isFinite), side > 0, width > 0, height > 0 else { return nil }
-        self.rect = CGRect(x: x, y: y, width: side, height: side)
-        self.size = CGSize(width: width, height: height)
+extension Value: VideoAvatarArgument {
+    func field(_ name: String) -> Value? {
+        guard case let .record(fields) = self else { return nil }
+        return fields[name]
     }
 }
 
 private final class VideoAvatarSession: LoomScreenLibrary {
-    let player: AVPlayer
     let result = Promise<VideoAvatarGeneratorState>()
     let images = VideoAvatarLoomImages()
     weak var screen: LoomScreenController?
-    private let item: AVPlayerItem
-    private let asset: AVComposition
-    private let track: AVAssetTrack
-    private let holder: AVAsset
-    private let quality: String
+    private let video: EditedAvatarVideo
     private let confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?
     private let thumbnailDisposable = MetaDisposable()
     private let previewDisposable = MetaDisposable()
-    private var crop: VideoAvatarCrop?
-    private var thumbnailGeneration = 0
-    private var thumbnailRevision = 0
-    private var previewGeneration = 0
-    private var playbackGeneration = 0
-    private var timeObserver: Any?
-    private var endObserver: NSObjectProtocol?
+    private var requests = VideoAvatarRequests()
     private var pendingExport: (request: Int, signal: Promise<VideoAvatarGeneratorState>)?
 
-    init(asset: AVComposition, track: AVAssetTrack, holder: AVAsset, composition: AVVideoComposition, quality: String, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) {
-        self.asset = asset
-        self.track = track
-        self.holder = holder
-        self.quality = quality
+    init(video: EditedAvatarVideo, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) {
+        self.video = video
         self.confirm = confirm
-        item = AVPlayerItem(asset: asset)
-        item.videoComposition = composition
-        player = AVPlayer(playerItem: item)
     }
 
     deinit {
-        stopPlayback()
+        video.stop()
         thumbnailDisposable.dispose()
         previewDisposable.dispose()
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.libraries = LoomTelegramLibraries.requests { command, args, call in
-            self.handle(command, args: args, call: call)
+            VideoAvatarCommand(command, args: args).map { self.handle($0, reply: call.send) }
             call.reply(.null)
         }
-        screen.layers = { [player] element in
-            guard element.style.image == "videoAvatar:player" else { return nil }
-            let layer = AVPlayerLayer(player: player)
-            layer.videoGravity = .resizeAspectFill
-            return VideoAvatarMediaLayer(layer)
+        screen.layers = { [video] element in
+            element.style.image == "videoAvatar:player" ? video.playerLayer() : nil
         }
         screen.images = images
     }
 
     func attach(_ screen: LoomScreenController) { self.screen = screen }
 
-    func handle(_ command: String, args: [Value], call: LoomCall) {
+    private func handle(_ command: VideoAvatarCommand, reply: @escaping (String, [Value]) -> Void) {
         switch command {
-        case "playback":
-            guard args.count >= 4, let start = args[0].asDouble, let end = args[1].asDouble, let position = args[2].asDouble else { return }
-            playback(start: start, end: end, position: position, playing: args[3].isTruthy)
-        case "thumbnails":
-            guard args.count >= 4, let crop = VideoAvatarCrop(args[0], size: args[1]), let count = args[2].asInt, let tile = args[3].asDouble, tile > 0 else { return }
+        case let .playback(trim, position, playing):
+            playback(trim, position: position, playing: playing)
+        case let .thumbnails(crop, count, tile):
             thumbnails(crop: crop, count: count, tile: tile)
-        case "preview":
-            guard args.count >= 8, let request = args[0].asInt, let crop = VideoAvatarCrop(args[2], size: args[3]), let start = args[4].asDouble, let end = args[5].asDouble, let small = args[6].asDouble, small > 0 else { return }
-            preview(request: request, frame: args[1].asDouble, crop: crop, start: start, end: end, small: small, animated: args[7].isTruthy, reply: call.send)
-        case "export":
-            guard args.count >= 6, let request = args[0].asInt, let crop = VideoAvatarCrop(args[1], size: args[2]), let start = args[3].asDouble, let end = args[4].asDouble else { return }
-            export(request: request, crop: crop, start: start, end: end, frame: args[5].asDouble, reply: call.send)
-        case "stop":
-            stop()
-        default:
-            break
+        case let .preview(request, frame, crop, trim, small, animated):
+            preview(frame: frame, crop: crop, trim: trim, small: small, animated: animated) { answer in
+                reply(answer.event.name, [.int(request), .bool(answer.event.flag)])
+            }
+        case let .export(request, crop, trim, frame):
+            export(request: request, crop: crop, trim: trim, frame: frame) { reply("exportApproved", [.int(request)]) }
+        case .stop:
+            video.stop()
+            requests.stop()
+            thumbnailDisposable.set(nil)
+            previewDisposable.set(nil)
         }
     }
 
-    private func playback(start: Double, end: Double, position: Double, playing: Bool) {
-        let duration = asset.duration.seconds
-        guard let range = EditedAvatarVideoRange(duration: duration, leftTrim: start, rightTrim: end, keyFrame: position) else { return }
-        stopPlayback()
-        item.forwardPlaybackEndTime = CMTimeRangeGetEnd(range.timeRange)
-        player.seek(to: range.thumbnailTime, toleranceBefore: .zero, toleranceAfter: .zero)
-        screen?.set("playhead", .double(range.thumbnailTime.seconds / duration))
+    private func playback(_ trim: VideoAvatarTrim, position: Double, playing: Bool) {
+        guard let time = video.seek(to: position, in: trim) else { return }
+        let request = requests.begin(.playback)
+        screen?.set("playhead", .double(time / video.duration))
         guard playing else { return }
-        let generation = playbackGeneration
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.032, preferredTimescale: 1_000_000_000), queue: .main) { [weak self] time in
-            guard let self, self.playbackGeneration == generation, time.isNumeric, time.seconds.isFinite else { return }
-            self.screen?.set("playhead", .double(min(end, max(start, time.seconds / duration))))
-        }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            guard let self, self.playbackGeneration == generation else { return }
-            self.playback(start: start, end: end, position: start, playing: true)
-        }
-        player.play()
-    }
-
-    private func stop() {
-        stopPlayback()
-        thumbnailGeneration += 1
-        previewGeneration += 1
-        thumbnailDisposable.set(nil)
-        previewDisposable.set(nil)
-        crop = nil
-    }
-
-    private func stopPlayback() {
-        playbackGeneration += 1
-        player.pause()
-        if let timeObserver {
-            player.removeTimeObserver(timeObserver)
-            self.timeObserver = nil
-        }
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
-        }
-    }
-
-    private func composition(_ crop: VideoAvatarCrop) -> AVVideoComposition? {
-        editedAvatarVideoComposition(track: track, duration: asset.duration, selection: crop.rect, viewSize: crop.size)
+        video.play(progress: { [weak self] seconds in
+            guard let self, self.requests.isLatest(request, .playback), let playhead = trim.playhead(at: seconds, duration: self.video.duration) else { return }
+            self.screen?.set("playhead", .double(playhead))
+        }, ended: { [weak self] in
+            guard let self, self.requests.isLatest(request, .playback) else { return }
+            self.playback(trim, position: trim.start, playing: true)
+        })
     }
 
     private func thumbnails(crop: VideoAvatarCrop, count: Int, tile: Double) {
-        guard self.crop != crop, let composition = composition(crop), count > 0 else { return }
-        self.crop = crop
-        thumbnailGeneration += 1
-        let generation = thumbnailGeneration
-        let request = generateVideoScrubberThumbs(for: asset, composition: composition, size: CGSize(width: tile, height: tile), count: count, gradually: true, blur: true)
-            |> delay(0.2, queue: .concurrentDefaultQueue())
-            |> deliverOnMainQueue
-        thumbnailDisposable.set(request.start(next: { [weak self] frames, _ in
-            guard let self, self.thumbnailGeneration == generation else { return }
-            self.images.thumbnails = frames
-            self.thumbnailRevision += 1
-            self.screen?.set("filmstrip", .record(["revision": .int(self.thumbnailRevision), "count": .int(frames.count)]))
+        guard requests.needsThumbnails(for: crop), let frames = video.thumbnails(crop: crop, count: count, tile: tile) else { return }
+        let request = requests.beginThumbnails(for: crop)
+        thumbnailDisposable.set((frames |> delay(0.2, queue: .concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] frames, _ in
+            guard let self, self.requests.isLatest(request, .thumbnails) else { return }
+            self.images.store.thumbnails = frames
+            self.screen?.set("filmstrip", .record(["revision": .int(self.requests.nextRevision()), "count": .int(frames.count)]))
         }))
     }
 
-    private func preview(request: Int, frame: Double?, crop: VideoAvatarCrop, start: Double, end: Double, small: Double, animated: Bool, reply: @escaping (String, [Value]) -> Void) {
-        previewGeneration += 1
-        let generation = previewGeneration
+    private func preview(frame: Double?, crop: VideoAvatarCrop, trim: VideoAvatarTrim, small: Double, animated: Bool, reply: @escaping (VideoAvatarPreviewReply) -> Void) {
+        let request = requests.begin(.preview)
         previewDisposable.set(nil)
         guard let frame else {
-            images.cover = nil
-            images.coverSmall = nil
+            images.store.cover = nil
+            images.store.coverSmall = nil
             return
         }
-        guard let composition = composition(crop), let range = EditedAvatarVideoRange(duration: asset.duration.seconds, leftTrim: start, rightTrim: end, keyFrame: frame) else {
-            reply("previewDone", [.int(request), .bool(false)])
+        guard let covers = video.preview(at: frame, in: trim, crop: crop, small: small) else {
+            reply(.done(success: false))
             return
         }
-        let signal = generateVideoAvatarPreview(for: asset, composition: composition, highSize: crop.rect.size, lowSize: CGSize(width: small, height: small), at: range.thumbnailTime.seconds)
-            |> take(1)
-            |> deliverOnMainQueue
         var received = false
-        previewDisposable.set(signal.start(next: { [weak self] high, low in
+        previewDisposable.set((covers |> take(1) |> deliverOnMainQueue).start(next: { [weak self] high, low in
             received = true
-            guard let self, self.previewGeneration == generation else { return }
-            guard let high, let low else {
-                reply("previewDone", [.int(request), .bool(false)])
-                return
+            guard let self, self.requests.isLatest(request, .preview) else { return }
+            if let high, let low {
+                self.images.store.cover = high
+                self.images.store.coverSmall = low
             }
-            self.images.cover = high
-            self.images.coverSmall = low
-            reply("previewReady", [.int(request), .bool(animated)])
-            if !animated {
-                reply("previewDone", [.int(request), .bool(true)])
-            }
+            VideoAvatarPreviewReply.received(images: high != nil && low != nil, animated: animated).forEach(reply)
         }, completed: { [weak self] in
-            guard !received, self?.previewGeneration == generation else { return }
-            reply("previewDone", [.int(request), .bool(false)])
+            guard !received, self?.requests.isLatest(request, .preview) == true else { return }
+            reply(.done(success: false))
         }))
     }
 
-    private func export(request: Int, crop: VideoAvatarCrop, start: Double, end: Double, frame: Double?, reply: @escaping (String, [Value]) -> Void) {
-        guard let composition = composition(crop), EditedAvatarVideoRange(duration: asset.duration.seconds, leftTrim: start, rightTrim: end, keyFrame: frame) != nil else { return }
+    private func export(request: Int, crop: VideoAvatarCrop, trim: VideoAvatarTrim, frame: Double?, approve: @escaping () -> Void) {
+        guard let states = video.export(crop: crop, trim: trim, frame: frame) else { return }
         let export = Promise<VideoAvatarGeneratorState>()
-        export.set(generateEditedAvatarVideo(asset, composition: composition, quality: quality, leftTrim: start, rightTrim: end, keyFrame: frame))
+        export.set(states)
         pendingExport = (request, export)
-        let approve = { reply("exportApproved", [.int(request)]) }
         guard let confirm else {
             approve()
             return
@@ -244,32 +163,12 @@ private final class VideoAvatarSession: LoomScreenLibrary {
 }
 
 private final class VideoAvatarLoomImages: LoomImageSource {
-    var thumbnails: [CGImage] = []
-    var cover: CGImage?
-    var coverSmall: CGImage?
+    var store = VideoAvatarImages<LoomPixelImage>()
 
-    func handles(_ name: String) -> Bool { name.hasPrefix("videoAvatar:") }
+    func handles(_ name: String) -> Bool { VideoAvatarImages<LoomPixelImage>.handles(name) }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        let parts = name.split(separator: ":")
-        guard parts.count > 1 else { return nil }
-        let image: CGImage?
-        switch parts[1] {
-        case "cover": image = cover
-        case "coverSmall": image = coverSmall
-        case "thumb":
-            image = parts.count > 2 ? Int(parts[2]).flatMap { thumbnails.indices.contains($0) ? thumbnails[$0] : nil } : nil
-        default: image = nil
-        }
-        update(image, parts[1] == "thumb")
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        if let found = store.image(named: name) { update(found.image, found.animated) }
         return nil
     }
-}
-
-private final class VideoAvatarMediaLayer: LoomHostedLayer {
-    let layer: CALayer
-
-    init(_ layer: CALayer) { self.layer = layer }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 }

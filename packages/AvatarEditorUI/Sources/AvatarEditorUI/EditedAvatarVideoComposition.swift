@@ -1,5 +1,9 @@
 import Foundation
 import AVFoundation
+import LoomAppKit
+import LoomCore
+import SwiftSignalKit
+import TelegramMediaImages
 
 struct EditedAvatarVideoGeometry {
     let size: CGSize
@@ -65,5 +69,88 @@ func prepareEditedAvatarVideo(_ asset: AVAsset) -> (composition: AVMutableCompos
         return (composition, track)
     } catch {
         return nil
+    }
+}
+
+final class EditedAvatarVideo {
+    let duration: Double
+    let renderSize: CGSize
+    private let holder: AVAsset
+    private let asset: AVComposition
+    private let track: AVAssetTrack
+    private let item: AVPlayerItem
+    private let player: AVPlayer
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+
+    init?(path: String) {
+        let holder = AVURLAsset(url: URL(fileURLWithPath: path))
+        guard let prepared = prepareEditedAvatarVideo(holder),
+              canStartAvatarVideo(duration: prepared.composition.duration.seconds),
+              let composition = editedAvatarVideoComposition(track: prepared.track, duration: prepared.composition.duration) else { return nil }
+        self.holder = holder
+        asset = prepared.composition
+        track = prepared.track
+        duration = prepared.composition.duration.seconds
+        renderSize = composition.renderSize
+        item = AVPlayerItem(asset: prepared.composition)
+        item.videoComposition = composition
+        player = AVPlayer(playerItem: item)
+    }
+
+    func playerLayer() -> LoomSizedLayer {
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspectFill
+        return LoomSizedLayer(layer: layer) { _ in }
+    }
+
+    func seek(to position: Double, in trim: VideoAvatarTrim) -> Double? {
+        guard let range = range(trim, keyFrame: position) else { return nil }
+        stop()
+        item.forwardPlaybackEndTime = CMTimeRangeGetEnd(range.timeRange)
+        player.seek(to: range.thumbnailTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        return range.thumbnailTime.seconds
+    }
+
+    func play(progress: @escaping (Double) -> Void, ended: @escaping () -> Void) {
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.032, preferredTimescale: 1_000_000_000), queue: .main) { time in
+            if time.isNumeric { progress(time.seconds) }
+        }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { _ in ended() }
+        player.play()
+    }
+
+    func stop() {
+        player.pause()
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+    }
+
+    func thumbnails(crop: VideoAvatarCrop, count: Int, tile: Double) -> Signal<([LoomPixelImage], Bool), NoError>? {
+        composition(crop).map { generateVideoScrubberThumbs(for: asset, composition: $0, size: CGSize(width: tile, height: tile), count: count, gradually: true, blur: true) }
+    }
+
+    func preview(at frame: Double, in trim: VideoAvatarTrim, crop: VideoAvatarCrop, small: Double) -> Signal<(LoomPixelImage?, LoomPixelImage?), NoError>? {
+        guard let composition = composition(crop), let range = range(trim, keyFrame: frame) else { return nil }
+        return generateVideoAvatarPreview(for: asset, composition: composition, highSize: crop.rect.size, lowSize: CGSize(width: small, height: small), at: range.thumbnailTime.seconds)
+    }
+
+    func export(crop: VideoAvatarCrop, trim: VideoAvatarTrim, frame: Double?) -> Signal<VideoAvatarGeneratorState, NoError>? {
+        guard let composition = composition(crop), range(trim, keyFrame: frame) != nil else { return nil }
+        return generateEditedAvatarVideo(asset, composition: composition, quality: AVAssetExportPresetMediumQuality, leftTrim: trim.start, rightTrim: trim.end, keyFrame: frame)
+    }
+
+    private func composition(_ crop: VideoAvatarCrop) -> AVVideoComposition? {
+        editedAvatarVideoComposition(track: track, duration: asset.duration, selection: crop.rect, viewSize: crop.size)
+    }
+
+    private func range(_ trim: VideoAvatarTrim, keyFrame: Double?) -> EditedAvatarVideoRange? {
+        EditedAvatarVideoRange(duration: duration, leftTrim: trim.start, rightTrim: trim.end, keyFrame: keyFrame)
     }
 }
