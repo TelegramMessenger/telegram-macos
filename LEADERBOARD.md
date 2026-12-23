@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3952 | Legend | 47 | 14 | 2744 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4127 | Legend | 47 | 14 | 2919 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -68,12 +68,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 32 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
 | 33 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 34 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 35 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
-| 36 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
-| 37 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
-| 38 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 39 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 168 | Regular | 6 | 0 | 18 |
+| 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 193 | Regular | 7 | 0 | 18 |
+| 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
+| 36 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
+| 37 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
+| 38 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
+| 39 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
 | 40 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
 | 41 | [@Zeosp](https://github.com/Zeosp) | 165 | Regular | 7 | 2 | 50 |
 | 42 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
