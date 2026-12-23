@@ -101,11 +101,7 @@ private func markdownPassesPreflight(text: String, limits: MarkdownSafetyLimits)
         }
 
         if let fenceMarker = markdownFenceMarker(in: line) {
-            if activeFence == fenceMarker {
-                activeFence = nil
-            } else {
-                activeFence = fenceMarker
-            }
+            activeFence = activeFence == fenceMarker ? nil : fenceMarker
             continue
         }
 
@@ -221,11 +217,7 @@ private func markdownPreparedSource(text: String, limits: MarkdownSafetyLimits) 
         let (content, _) = markdownLineContentAndEnding(line)
 
         if let fenceMarker = markdownFenceMarker(in: content) {
-            if activeFence == fenceMarker {
-                activeFence = nil
-            } else {
-                activeFence = fenceMarker
-            }
+            activeFence = activeFence == fenceMarker ? nil : fenceMarker
             result.append(contentsOf: line)
             lineIndex += 1
             continue
@@ -311,13 +303,7 @@ private func markdownAcceptedFormulaDescriptor(
     totalFormulaCharacters: inout Int,
     nextPlaceholderIndex: inout Int
 ) -> MarkdownFormulaDescriptor? {
-    let normalizedLatex: String
-    switch mode {
-    case .inline:
-        normalizedLatex = latex
-    case .block:
-        normalizedLatex = latex.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    let normalizedLatex = mode == .inline ? latex : latex.trimmingCharacters(in: .whitespacesAndNewlines)
 
     guard !normalizedLatex.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         return nil
@@ -449,11 +435,7 @@ private func markdownReplacingInlineFormulas(
             let delimiterEnd = markdownIndex(afterRepeating: "`", in: content, from: index)
             let delimiterLength = content.distance(from: index, to: delimiterEnd)
             result.append(contentsOf: content[index ..< delimiterEnd])
-            if activeCodeDelimiterLength == delimiterLength {
-                activeCodeDelimiterLength = nil
-            } else {
-                activeCodeDelimiterLength = delimiterLength
-            }
+            activeCodeDelimiterLength = activeCodeDelimiterLength == delimiterLength ? nil : delimiterLength
             index = delimiterEnd
             continue
         }
