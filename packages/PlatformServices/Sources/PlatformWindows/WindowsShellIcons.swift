@@ -25,8 +25,8 @@ private final class WindowsShellIcons: WindowsFileIconShell {
     private func withShellInfo<T>(_ item: WindowsIconItem, small: Bool = false,
                                   _ read: (HIMAGELIST, Int32) -> T?) -> T? {
         let initialized = CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue))
-        let changedMode = HRESULT(bitPattern: 0x80010106) // RPC_E_CHANGED_MODE
-        guard initialized >= 0 || initialized == changedMode else { return nil }
+        let rpcChangedMode = HRESULT(bitPattern: 0x80010106)
+        guard initialized >= 0 || initialized == rpcChangedMode else { return nil }
         defer { if initialized >= 0 { CoUninitialize() } }
         var flags = UINT(SHGFI_SYSICONINDEX)
         if small { flags |= UINT(SHGFI_SMALLICON) }
@@ -61,7 +61,6 @@ private final class WindowsShellIcons: WindowsFileIconShell {
     }
 
     func association(forExtension ext: String) -> WindowsIconAssociation? {
-        // The Shell can resolve an extension even when it exposes no ProgID.
         .registered(progID: query(ext, ASSOCSTR_PROGID, ASSOCF(ASSOCF_NONE)))
     }
 
@@ -117,7 +116,6 @@ private final class WindowsShellIcons: WindowsFileIconShell {
             memset(bits, Int32(background), count)
             return DrawIconEx(dc, 0, 0, icon, edge, edge, 0, nil, UINT(DI_NORMAL)) && GdiFlush()
         }
-        // Drawing on black and white also recovers alpha for icons with a monochrome mask.
         guard draw(0) else { return nil }
         var rgba = Data(bytes: bits, count: count)
         guard draw(255) else { return nil }

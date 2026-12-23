@@ -74,7 +74,6 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     public func activateFileViewerSelecting(_ urls: [URL]) {
-        // Windows can store both composed and decomposed names that Swift strings compare as equal.
         typealias PathKey = [UInt16]
         var folderOrder: [PathKey] = []
         var canonicalFolders: [PathKey: String] = [:]
