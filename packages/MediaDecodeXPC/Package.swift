@@ -18,6 +18,7 @@ let package = Package(
             "MediaDecodeService.swift", "MediaDecodeServiceActivity.swift", "MediaDecodeThumbnail.swift",
             "MediaDecodeTimingProbe.swift", "MediaDecodeWatchdog.swift"
         ]),
+        .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeServer"], exclude: [
             "MediaDecodeAdmissionTests.swift", "MediaDecodeAssetTests.swift", "MediaDecodeAudioTests.swift",
             "MediaDecodeBoardTests.swift", "MediaDecodeCancellationTests.swift", "MediaDecodeClientTests.swift",
