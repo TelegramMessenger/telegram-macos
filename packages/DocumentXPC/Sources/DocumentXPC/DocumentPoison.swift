@@ -3,7 +3,6 @@ import CommonCrypto
 import DocumentNative
 import DocumentRecords
 import Foundation
-import IOSurface
 
 struct DocumentIdentity {
     let request: Data
@@ -93,13 +92,10 @@ enum DocumentDigest {
         return result
     }
 
-    static func scratchBytes(_ image: CGImage) -> Int { IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4) * min(64, image.height) }
-
     static func pixels(_ image: CGImage, prefix: String) -> Data? {
-        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, image.width * 4)
-        guard DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: row) else { return nil }
+        guard let layout = DocumentPixelLayout(image) else { return nil }
         return digest(prefix: prefix) { hash in
-            image.visitStrips(of: min(64, image.height), in: CGColorSpaceCreateDeviceRGB()) { document_digest_data(&hash, $0) }
+            image.visitStrips(of: layout.stripRows, in: CGColorSpaceCreateDeviceRGB()) { document_digest_data(&hash, $0) }
         }
     }
 }

@@ -105,10 +105,16 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     private func text(_ url: URL) -> String? { (try? Data(contentsOf: url)).map { String(decoding: $0, as: UTF8.self) } }
     private func line(_ url: URL) -> String? { text(url)?.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var listedCameras: [LinuxDevice] {
+    private var listedCameras: [LinuxDevice] { cameraNodes.map(\.device) }
+
+    func videoNode(uniqueID: String) -> UInt32? {
+        cameraNodes.first { $0.device.id == uniqueID }?.number
+    }
+
+    private var cameraNodes: [(device: LinuxDevice, number: UInt32)] {
         let folder = root.appendingPathComponent("sys/class/video4linux")
         let nodes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).compactMap { name in
-            name.hasPrefix("video") ? Int(name.dropFirst(5)) : nil
+            name.hasPrefix("video") ? UInt32(name.dropFirst(5)) : nil
         }
         var known: Set<String> = []
         return nodes.sorted().compactMap { number in
@@ -120,7 +126,7 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
             guard known.insert(id).inserted else { return nil }
             let parts = written.components(separatedBy: ": ")
             let name = parts.count == 2 && parts[0].hasPrefix(parts[1]) ? parts[0] : written
-            return LinuxDevice(id: id, name: name.isEmpty ? "video\(number)" : name)
+            return (LinuxDevice(id: id, name: name.isEmpty ? "video\(number)" : name), number)
         }
     }
 

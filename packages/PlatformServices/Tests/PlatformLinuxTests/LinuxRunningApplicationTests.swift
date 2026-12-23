@@ -70,6 +70,26 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier)
     }
 
+    func testSnapApplicationsUseInstalledDesktopNames() {
+        let uuid = "4706fe54-7802-4808-aa7e-ae8b567239e0"
+        shell.messagesLocale = "fr_FR.UTF-8"
+        shell.files["/proc/42/cmdline"] = "/snap/chat-client/current/bin/chat\0"
+        shell.files["/system/applications/chat-client_chat-ui.desktop"] = "[Desktop Entry]\nName=Chat\nName[fr]=Discussion"
+        for unit in ["snap.chat-client.chat-ui-\(uuid).scope", "snap.chat-client.chat-ui.\(uuid).scope", "snap.chat-client.chat-ui.service"] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/app.slice/\(unit)\n"
+            let app = workspace.frontmostApplication
+            XCTAssertEqual(app?.bundleIdentifier, "chat-client_chat-ui", unit)
+            XCTAssertEqual(app?.localizedName, "Discussion", unit)
+        }
+        shell.files["/proc/42/cgroup"] = "0::/snap.chat-client_test.chat-ui-\(uuid).scope"
+        XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, "chat-client+test_chat-ui")
+        XCTAssertEqual(workspace.frontmostApplication?.localizedName, "chat")
+        for unit in ["snap.chat-client.hook.install-\(uuid).scope", "snap.chat-client.chat-ui.scope"] {
+            shell.files["/proc/42/cgroup"] = "0::/\(unit)"
+            XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier, unit)
+        }
+    }
+
     func testServiceUnitsNameTheApplication() {
         shell.files["/proc/42/cmdline"] = "/usr/bin/okular\0"
         for (unit, id) in [

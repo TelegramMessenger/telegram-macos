@@ -103,9 +103,20 @@ final class LinuxRunningApplication: PlatformRunningApplication {
     }
 
     private static func unitID(_ unit: Substring) -> String? {
-        guard unit.hasPrefix("app-"), let dot = unit.lastIndex(of: ".") else { return nil }
+        guard unit.hasPrefix("app-") || unit.hasPrefix("snap."), let dot = unit.lastIndex(of: ".") else { return nil }
         let isScope = unit[dot...] == ".scope"
         guard isScope || unit[dot...] == ".service" else { return nil }
+        if unit.hasPrefix("snap.") {
+            var tag = unit[..<dot].dropFirst(5)
+            if isScope {
+                let suffix = tag.suffix(37)
+                guard suffix.first == "-" || suffix.first == ".", UUID(uuidString: String(suffix.dropFirst())) != nil else { return nil }
+                tag = tag.dropLast(suffix.count)
+            }
+            let fields = tag.split(separator: ".", omittingEmptySubsequences: false)
+            guard fields.count == 2, fields.allSatisfy(isIDPart) else { return nil }
+            return fields[0].replacingOccurrences(of: "_", with: "+") + "_" + String(fields[1])
+        }
         let name = unit[..<dot].dropFirst(4)
         let parts = (isScope ? name : name.prefix { $0 != "@" }).split(separator: "-", omittingEmptySubsequences: false)
         let fields = isScope ? parts.dropLast() : parts[...]
@@ -113,11 +124,13 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         return identifier(rawID.replacingOccurrences(of: "\\x2d", with: "-"))
     }
 
+    private static func isIDPart(_ part: Substring) -> Bool {
+        !part.isEmpty && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    }
+
     private static func identifier(_ id: String) -> String? {
         let parts = id.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count >= 3, parts.allSatisfy({ part in
-            !part.isEmpty && part.first?.isNumber == false && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
-        }) else { return nil }
+        guard parts.count >= 3, parts.allSatisfy({ isIDPart($0) && $0.first?.isNumber == false }) else { return nil }
         return id
     }
 

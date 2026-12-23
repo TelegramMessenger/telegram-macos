@@ -113,6 +113,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `files.py` | Copying, mirroring, unpacking and patching with the same result on every system |
 | `generated.py` | Makes the sources that are not in Git with flatc and Lean |
 | `package.py` | Builds in release mode, packs and checks the package |
+| `calls.py`, `Calls/` | Builds tgcalls and WebRTC M159 with OpenSSL 3.5.10 as static libraries for Linux x64 and arm64, with clang 18 in release mode: 8 to 16 minutes with 32 jobs. [Calls/README.md](Calls/README.md) has the packages and every version and flag. The client doesn't link them yet |
 | `Patches/client.patch` | Edits to telegram-ios sources that Windows and Linux need |
 | `Shims/` | Portable replacements for Apple and ObjC modules |
 | `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers and sound output. `cargo test --manifest-path native/Cargo.toml` in the tree runs every kind of proxy against servers on the same machine |
