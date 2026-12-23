@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 27 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
 | 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
-| 29 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
-| 30 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
-| 31 | [@markovvii](https://github.com/markovvii) | 290 | Regular | 11 | 1 | 115 |
+| 29 | [@markovvii](https://github.com/markovvii) | 315 | Core | 12 | 1 | 115 |
+| 30 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
+| 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 32 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 33 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
