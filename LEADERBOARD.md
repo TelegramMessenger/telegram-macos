@@ -35,20 +35,20 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5139 | Legend | 264 | 14 | – |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5142 | Legend | 265 | 14 | – |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2072 | Legend | 57 | 21 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 651 | Legend | 11 | 3 | 390 |
-| 8 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 9 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
-| 11 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 12 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
-| 13 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
-| 14 | [@akamevsworld](https://github.com/akamevsworld) | 389 | Core | 14 | 0 | 201 |
+| 6 | [@akamevsworld](https://github.com/akamevsworld) | 987 | Legend | 14 | 0 | 799 |
+| 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 651 | Legend | 11 | 3 | 390 |
+| 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 10 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
+| 12 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 13 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
+| 14 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
 | 15 | [@TheStalin1](https://github.com/TheStalin1) | 326 | Core | 48 | 1 | 6 |
 | 16 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 17 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
