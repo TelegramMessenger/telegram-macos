@@ -54,10 +54,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
 | 18 | [@Zhelobov](https://github.com/Zhelobov) | 453 | Core | 20 | 6 | 9 |
 | 19 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 20 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
-| 21 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
-| 22 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
-| 23 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 353 | Core | 12 | 2 | 143 |
+| 20 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 403 | Core | 13 | 3 | 143 |
+| 21 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
+| 22 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
+| 23 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
 | 24 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 25 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
 | 26 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
