@@ -56,6 +56,18 @@ final class WindowsRunningApplicationTests: XCTestCase {
         XCTAssertEqual(workspace.runningApplication(processIdentifier: 100)?.bundleIdentifier, nil)
     }
 
+    func testReusedPIDDoesNotReplaceApplicationMetadata() throws {
+        shell.add(pid: 100, name: "Mail", appID: "Contoso.Mail", start: 7)
+        let mail = try XCTUnwrap(workspace.runningApplication(processIdentifier: 100))
+        shell.add(pid: 100, name: "Photos", appID: "Contoso.Photos", start: 8)
+        XCTAssertTrue(mail.isTerminated)
+        XCTAssertNil(mail.localizedName)
+        XCTAssertNil(mail.bundleIdentifier)
+        let photos = try XCTUnwrap(workspace.runningApplication(processIdentifier: 100))
+        XCTAssertEqual(photos.localizedName, "Photos")
+        XCTAssertEqual(photos.bundleIdentifier, "Contoso.Photos")
+    }
+
     func testTerminationRefreshesAfterTheProcessRestarts() throws {
         shell.add(pid: 42, name: "Chat", start: 7)
         shell.foreground = shell.window(handle: 9, pid: 42)
