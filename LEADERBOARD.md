@@ -89,9 +89,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 53 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 54 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
-| 55 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
-| 56 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
-| 57 | [@Breakdownx](https://github.com/Breakdownx) | 254 | Regular | 8 | 2 | 3 |
+| 55 | [@Breakdownx](https://github.com/Breakdownx) | 279 | Regular | 9 | 2 | 3 |
+| 56 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
+| 57 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
 | 58 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
 | 59 | [@egoritak](https://github.com/egoritak) | 250 | Regular | 6 | 3 | – |
 | 60 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
