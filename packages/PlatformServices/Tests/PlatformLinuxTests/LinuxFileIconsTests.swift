@@ -55,13 +55,15 @@ final class LinuxFileIconsTests: XCTestCase {
     func testTypesWithoutTheirOwnIconUseTheGenericIconOfTheMIMEDatabase() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         defer { try? FileManager.default.removeItem(atPath: root) }
-        for (name, icons) in [("own", "application/pdf:x-office-drawing\n"),
+        for (name, icons) in [(".local/share", "application/pdf:x-office-drawing\n"),
                               ("system", "application/pdf:x-office-document\nApplication/Zip:package-x-generic\napplication/x-bad:../icon\nbroken\n")] {
             try FileManager.default.createDirectory(atPath: "\(root)/\(name)/mime", withIntermediateDirectories: true)
             try Data(icons.utf8).write(to: URL(fileURLWithPath: "\(root)/\(name)/mime/generic-icons"))
         }
-        let generic = LinuxFileIcons.genericIcons(["XDG_DATA_HOME": root + "/own", "XDG_DATA_DIRS": "relative:\(root)/missing:\(root)/system"], home: "/none")
+        let dataDirs = "relative:\(root)/missing:\(root)/system"
+        let generic = LinuxFileIcons.genericIcons(["XDG_DATA_HOME": root + "/.local/share", "XDG_DATA_DIRS": dataDirs], home: "/none")
         XCTAssertEqual(generic, ["application/pdf": "x-office-drawing", "application/zip": "package-x-generic"])
+        XCTAssertEqual(LinuxFileIcons.genericIcons(["XDG_DATA_HOME": "local/share", "XDG_DATA_DIRS": dataDirs], home: root), generic)
         for name in ["package-x-generic", "x-office-drawing", "application-x-generic"] { theme.entries[name] = [LinuxThemeIcon(identifier: name, pixels: 32...32)] }
         theme.mime = "application/zip"
         XCTAssertEqual(image(.fileExtension("zip"), generic: generic), "package-x-generic")
