@@ -74,8 +74,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 38 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 39 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 40 | [@starsinc1708](https://github.com/starsinc1708) | 133 | Contributor | 42 | 0 | – |
-| 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 131 | Contributor | 4 | 2 | 3 |
+| 40 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 134 | Contributor | 5 | 2 | 3 |
+| 41 | [@starsinc1708](https://github.com/starsinc1708) | 133 | Contributor | 42 | 0 | – |
 | 42 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 44 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
@@ -118,11 +118,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 81 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 82 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
 | 83 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
-| 84 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
-| 85 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
-| 86 | [@sashcheka](https://github.com/sashcheka) | 18 | Newcomer | 5 | 0 | 3 |
-| 87 | [@apolovenckov](https://github.com/apolovenckov) | 18 | Newcomer | 6 | 0 | – |
-| 88 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 18 | Newcomer | 6 | 0 | – |
+| 84 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
+| 85 | [@BayDACK777](https://github.com/BayDACK777) | 20 | Newcomer | 2 | 0 | – |
+| 86 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
+| 87 | [@sashcheka](https://github.com/sashcheka) | 18 | Newcomer | 5 | 0 | 3 |
+| 88 | [@apolovenckov](https://github.com/apolovenckov) | 18 | Newcomer | 6 | 0 | – |
 | 89 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 90 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 91 | [@fizicore](https://github.com/fizicore) | 15 | Newcomer | 2 | 0 | 9 |
