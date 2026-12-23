@@ -227,9 +227,12 @@ def check_strings_encoding(change, report):
     if STRINGS_PATH not in change.paths():
         return
     try:
-        with open(os.path.join(ROOT, STRINGS_PATH), "rb") as handle:
-            data = handle.read()
-    except OSError:
+        if change.mode == "staged":
+            data = subprocess.run(["git", "-C", ROOT, "show", ":" + STRINGS_PATH], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+        else:
+            with open(os.path.join(ROOT, STRINGS_PATH), "rb") as handle:
+                data = handle.read()
+    except (OSError, subprocess.CalledProcessError):
         report.add("Localizable.strings is UTF-16", "FAIL", ["cannot read " + STRINGS_PATH])
         return
     problems = []

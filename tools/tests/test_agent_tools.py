@@ -170,6 +170,21 @@ class PrecommitTests(unittest.TestCase):
         change.entries[0]["status"] = "C"
         self.assertEqual(change.paths(include_deleted=True), [new])
 
+    def test_staged_strings_encoding_ignores_the_worktree_copy(self):
+        for staged, worktree, failed in (("utf-8", "utf-16", True), ("utf-16", "utf-8", False)):
+            with self.subTest(staged=staged), tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
+                subprocess.run(["git", "init", "-q", root], check=True)
+                strings = Path(root, tgprecommit.STRINGS_PATH)
+                strings.parent.mkdir(parents=True)
+                strings.write_bytes('"a" = "b";\n'.encode(staged))
+                subprocess.run(["git", "add", "--", tgprecommit.STRINGS_PATH], cwd=root, check=True)
+                strings.write_bytes('"a" = "b";\n'.encode(worktree))
+                change = mock.Mock(mode="staged")
+                change.paths.return_value = [tgprecommit.STRINGS_PATH]
+                report = SilentReport()
+                tgprecommit.check_strings_encoding(change, report)
+                self.assertEqual(report.failed, failed)
+
     def test_added_lines_preserve_leading_plus_signs(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
             subprocess.run(["git", "init", "-q", root], check=True)

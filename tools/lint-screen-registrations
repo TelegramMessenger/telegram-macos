@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CATALOG = "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 CALL = re.compile(r"\bLoomScreenRegistry\s*\.\s*register(?:Screen)?\b")
 HOST = re.compile(r'^meta host = "([^"]+)"', re.M)
-CLASS = re.compile(r"^(?:(?:public|open|final|@\w+(?:\([^)]*\))?)\s+)*(?:class|extension)\s+(\w+)[^{\n]*:\s*[^{\n]*\bLoomBoundLibrary\b", re.M)
+CLASS = re.compile(r"^(?:(?:public|package|internal|open|final|@\w+(?:\([^)]*\))?)\s+)*(?:class|extension)\s+(\w+)[\w.]*\s*(?:<[^{}\n]*>)?\s*:(?:(?!\bwhere\b)(?://[^\n]*\n|\([^()\n]*\)|[^{}()\x22/]))*?\bLoomBoundLibrary\b", re.M)
 POLICY = ("A Loom screen is known from its document (issue #939): `requires account, slot` in the header, its `state` slots as "
           "parameters, and libraries named by `binding` in TelegramLibraries.json. Nothing registers a screen in Swift.")
 
