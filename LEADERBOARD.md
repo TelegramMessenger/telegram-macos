@@ -37,12 +37,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2421 | Legend | 32 | 15 | 1462 |
+| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1373 | Legend | 22 | 7 | 796 |
-| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1281 | Legend | 34 | 4 | 626 |
+| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1306 | Legend | 35 | 4 | 626 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -77,8 +77,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 40 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 41 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 42 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
-| 43 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 44 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 144 | Contributor | 10 | 0 | 34 |
+| 43 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 147 | Contributor | 10 | 0 | 37 |
+| 44 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 45 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 46 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 47 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 137 | Contributor | 5 | 0 | 12 |
