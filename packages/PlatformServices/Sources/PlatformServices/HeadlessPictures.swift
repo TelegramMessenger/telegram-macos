@@ -12,12 +12,11 @@ private final class PictureSpace {
         case unchanged, toSRGB, toP3
 
         func apply(_ r: Float, _ g: Float, _ b: Float) -> Ink {
-            func clip(_ v: Float) -> Float { min(1, max(0, v)) }
             switch self {
             case .unchanged: return Ink(r, g, b, 1)
             case .toSRGB:
-                return Ink(clip(1.22494018 * r - 0.22494018 * g), clip(-0.04205695 * r + 1.04205695 * g),
-                           clip(-0.01963755 * r - 0.07863605 * g + 1.09827360 * b), 1)
+                return Ink(1.22494018 * r - 0.22494018 * g, -0.04205695 * r + 1.04205695 * g,
+                           -0.01963755 * r - 0.07863605 * g + 1.09827360 * b, 1)
             case .toP3:
                 return Ink(0.82246197 * r + 0.17753803 * g, 0.03319420 * r + 0.96680580 * g,
                            0.01708263 * r + 0.07239744 * g + 0.91051993 * b, 1)
@@ -59,7 +58,9 @@ private final class PictureSpace {
     }
 
     private static func encode(_ c: Float) -> Float {
-        c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
+        if c <= 0 { return 0 }
+        if c >= 1 { return 1 }
+        return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
     }
 
     static let decoded = (0...255).map { decode(Float($0) / 255) }

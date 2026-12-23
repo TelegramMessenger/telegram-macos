@@ -107,6 +107,17 @@ final class PortablePictureBlendTests: XCTestCase {
         }
     }
 
+    func testLinearBlendingKeepsWideGamutUntilTheOutput() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let foreground = pictures.color(PlatformColor(space: .displayP3, components: [1, 0, 0, 0.5]))
+        let background = pictures.color(PlatformColor(red: 0.5, green: 0.5, blue: 0.5))
+        let renderer = pictures.renderer(managesColor: true)
+        let blended = try XCTUnwrap(renderer.image(foreground.composited(over: background), in: bounds)?.pixels)
+        XCTAssertEqual(Array(blended.premultipliedRGBA), [221, 83, 88, 255])
+        let single = try XCTUnwrap(renderer.image(foreground, in: bounds)?.pixels)
+        XCTAssertEqual(Array(single.premultipliedRGBA), [128, 0, 0, 128])
+    }
+
     func testFractionalMaskKeepsTheOpaqueBackgroundOutsideTheCrop() throws {
         let frame = CGRect(x: 1.75, y: 1, width: 4, height: 5)
         let bounds = CGRect(x: 0, y: 0, width: 8, height: 7)
