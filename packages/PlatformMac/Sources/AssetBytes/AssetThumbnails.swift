@@ -29,13 +29,23 @@ public struct AssetThumbnails {
         return (time.value, time.timescale)
     }
 
-    public func generate(size: CGSize, ticks: [Int64], timescale: Int32, reply: @escaping (Int64, Int32, Int64, CGImage?) -> Void) -> () -> Void {
+    private func generator(size: CGSize) -> AVAssetImageGenerator {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = size
+        generator.videoComposition = composition
+        return generator
+    }
+
+    public func firstFrame(size: CGSize) -> CGImage? {
+        let time = CMTime(seconds: 0, preferredTimescale: asset.duration.timescale)
+        return try? generator(size: size).copyCGImage(at: time, actualTime: nil)
+    }
+
+    public func generate(size: CGSize, ticks: [Int64], timescale: Int32, reply: @escaping (Int64, Int32, Int64, CGImage?) -> Void) -> () -> Void {
+        let generator = generator(size: size)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        generator.videoComposition = composition
         let times = ticks.map { NSValue(time: CMTime(value: $0, timescale: timescale)) }
         generator.generateCGImagesAsynchronously(forTimes: times) { time, image, _, result, _ in
             if time.isNumeric { reply(time.value, time.timescale, time.epoch, result == .succeeded ? image : nil) }
