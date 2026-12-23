@@ -52,6 +52,7 @@ let package = Package(
         .testTarget(
             name: "SceneEffectsTests",
             dependencies: tests + [
+                .product(name: "LoomAppKit", package: "LoomAppKit"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
             ],
