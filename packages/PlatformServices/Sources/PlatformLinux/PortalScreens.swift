@@ -237,6 +237,7 @@ public final class LinuxScreens: PlatformScreens {
     }
 
     private func removeObserver(id: UInt64) {
-        _ = lock.withLock { observers.removeValue(forKey: id) }
+        let removed = lock.withLock { observers.removeValue(forKey: id) }
+        withExtendedLifetime(removed) {}
     }
 }
