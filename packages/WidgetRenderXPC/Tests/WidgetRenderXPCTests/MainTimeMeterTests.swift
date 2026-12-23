@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import WidgetSandbox
 import WidgetSandboxNova
@@ -300,7 +299,7 @@ final class MainTimeMeterTests: XCTestCase {
         let meter = try XCTUnwrap(host.mainMeter)
         var died = false
         renderer.onDied = { _ in died = true }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         for i in 0..<20 { meter.record(0.009, now: now + Double(i) * 0.1) }
         let worst = drainMainGap(0.5)
         XCTAssertTrue(meter.tripped)

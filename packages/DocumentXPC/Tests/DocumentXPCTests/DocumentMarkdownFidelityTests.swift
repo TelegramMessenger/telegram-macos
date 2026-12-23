@@ -6,6 +6,24 @@ import XCTest
 final class DocumentMarkdownFidelityTests: XCTestCase {
     private struct Part: Equatable { let text: String; let inline: UInt; let leaf: Int? }
 
+    private func prepared(_ source: String) throws -> [String] {
+        let value = try XCTUnwrap(DocumentParser.importPreparedMarkdown(data: Data(source.utf8)))
+        return [value.markdown.text] + value.formulas.map(\.latex).sorted()
+    }
+
+    func testPreparedMarkdownReadsWindowsLineEndings() throws {
+        for source in ["Hello world\n", "```\na $x$\n```\nend $z$\n", "$$\nx^2\n$$\n\ntext\n", String(repeating: String(repeating: "a", count: 50) + "\n", count: 700)] {
+            XCTAssertEqual(try prepared(source.replacingOccurrences(of: "\n", with: "\r\n")), try prepared(source))
+        }
+        XCTAssertEqual(try prepared("Hello world\r\n"), ["Hello world"])
+    }
+
+    func testPricesStayTextBesideFormulas() throws {
+        for source in ["Basic ($5) or Pro ($10)", "$5-$10", "$20,000 and $30,000"] { XCTAssertEqual(try prepared(source), [source]) }
+        XCTAssertEqual(try prepared("$5 and $x$-axis, ($y$)"), ["$5 and TGMDMATH0TGMD-axis, (TGMDMATH1TGMD)", "x", "y"])
+        XCTAssertEqual(try prepared("3$\\times$3 kernel"), ["3TGMDMATH0TGMD3 kernel", "\\times"])
+    }
+
     private func parse(_ source: String) -> DocumentMarkdownText? {
         guard let value = DocumentParser.importMarkdown(data: Data(source.utf8)) else { XCTFail(); return nil }
         XCTAssertTrue(value.isValid)
@@ -36,6 +54,7 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
             ("<div>Open <SCRIPT type=\"text/javascript\">alert(1)</Script > close</div>", [Part(text: "Open close", inline: 0, leaf: 0)]),
             ("Before\n\n<script>never closed\n\nstill script", [Part(text: "Before", inline: 0, leaf: 0)]),
             ("<p>a &amp; b &lt;c&gt; &#65;&#x42; &bogus; &#0; &nbsp;x</p>", [Part(text: "a & b <c> AB &bogus; &#0; \u{a0}x", inline: 0, leaf: 0)]),
+            ("<p>Fast &mdash; &laquo;simple&raquo; &copy; 2026 &middot; 5 &times; 4 &rarr; 20&hellip;</p>", [Part(text: "Fast — «simple» © 2026 · 5 × 4 → 20…", inline: 0, leaf: 0)]),
             ("<pre>\nlet  value = 1\n  return value\n</pre>", [Part(text: "let  value = 1\n  return value", inline: 0, leaf: 5)]),
             ("<p>emoji 👍🏽 &#x1F600;</p>", [Part(text: "emoji 👍🏽 😀", inline: 0, leaf: 0)]),
         ]

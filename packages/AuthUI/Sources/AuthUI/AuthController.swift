@@ -200,7 +200,7 @@ public final class AuthStepsHost {
             "name": .string(names.display),
             "sortName": .string(names.sort),
             "hidden": .bool(country.hidden),
-            "flag": .string(emojiFlagForISOCountryCode(country.id)),
+            "flag": .string(country.countryCodes.first?.code == "999" ? "🛰️" : emojiFlagForISOCountryCode(country.id)),
             "dialingCodes": .list(country.countryCodes.map { .string($0.code) }),
         ])
     }
