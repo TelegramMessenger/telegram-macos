@@ -1,6 +1,5 @@
 import XCTest
 import Colors
-import PlatformServices
 @testable import ColorPalette
 @testable import PlatformServices
 
@@ -54,10 +53,6 @@ final class PaletteGoldenTests: XCTestCase {
         return "\(Double(color.redComponent)) \(Double(color.greenComponent)) \(Double(color.blueComponent)) \(Double(color.alphaComponent))"
     }
 
-    static func namedColors(_ palette: ColorPalette) -> [(name: String, color: PlatformColor)] {
-        return palette.namedColors
-    }
-
     static func record(_ palette: ColorPalette, keys: [(name: String, path: KeyPath<ColorPalette, PlatformColor>)] = paletteGoldenKeys) -> String {
         var lines = ["meta \(palette.name) | dark \(palette.isDark) | tinted \(palette.tinted) | native \(palette.isNative) | parent \(palette.parent.rawValue) | wallpaper \(palette.wallpaper.toString) | copyright \(palette.copyright)"]
         for accent in palette.accentList {
@@ -83,7 +78,7 @@ final class PaletteGoldenTests: XCTestCase {
         for fill in [PlatformColor(rgb: 0xffffff), PlatformColor(rgb: 0x000000), PlatformColor(rgb: 0x2481cc), PlatformColor(rgb: 0xffd60a)] {
             lines.append("onFill \(describe(fill)) -> \(describe(palette.onFillColor(fill)))")
         }
-        for named in namedColors(palette) {
+        for named in palette.namedColors {
             lines.append("named \(named.name) \(describe(named.color))")
         }
         lines.append("toString")
@@ -218,7 +213,7 @@ final class PaletteGoldenTests: XCTestCase {
         for key in paletteGoldenKeys where !liveSystemKeys.contains(key.name) {
             lines.append("\(key.name) \(describe(palette[keyPath: key.path]))")
         }
-        lines.append("named \(namedColors(palette).map(\.name))")
+        lines.append("named \(palette.namedColors.map(\.name))")
         let outgoing = "bubbleBackground_outgoing = \(palette.bubbleBackground_outgoing.map { $0.hexString.lowercased() }.joined(separator: ","))"
         lines.append("toString")
         lines.append(palette.toString.replacingOccurrences(of: outgoing, with: "bubbleBackground_outgoing = <live>"))
@@ -239,15 +234,19 @@ final class PaletteGoldenTests: XCTestCase {
     func testTheLiveSystemPaletteFollowsTheSystemColors() {
         guard #available(macOS 10.14, *) else { return }
         let first = paletteGoldenKeys.map { Self.describe(systemPalette[keyPath: $0.path]) }
+        let snapshot = systemPalette.withUpdatedName(systemPalette.name)
+        let initialSelection = Self.describe(systemPalette.listSelectionBackground)
         assertLivePalette(follows: PlatformColor(red: 0.1, green: 0.2, blue: 0.9, alpha: 1))
         platform.accentColor = (1, 0.85, 0.3, 0.75)
         assertLivePalette(follows: PlatformColor(red: 1, green: 0.85, blue: 0.3, alpha: 0.75))
+        XCTAssertEqual(Self.describe(snapshot.listSelectionBackground), initialSelection)
         let accented = zip(paletteGoldenKeys, first).filter { Self.describe(systemPalette[keyPath: $0.path]) != $1 }.map(\.0)
         platform.accentColor = nil
         let stored = PaletteFile.builtin("system")
         for key in accented { XCTAssertEqual(Self.describe(systemPalette[keyPath: key.path]), Self.describe(stored[keyPath: key.path]), key.name) }
         XCTAssertEqual(accented.count, 15)
         XCTAssertEqual(systemPalette.bubbleBackground_outgoing, stored.bubbleBackground_outgoing)
+        XCTAssertEqual(Self.describe(systemPalette.listSelectionBackground), Self.describe(stored.listSelectionBackground))
     }
 
     private func assertLivePalette(follows accent: PlatformColor) {
@@ -285,29 +284,11 @@ final class PaletteGoldenTests: XCTestCase {
         XCTAssertEqual(palette.bubbleBackground_outgoing.map(Self.describe), [Self.describe(accent.darker(amount: 0.2))])
         XCTAssertEqual(Self.describe(palette.underSelectedColor), Self.describe(onAccent))
         XCTAssertEqual(Self.describe(palette.elevatedBackground), Self.describe(PlatformColor(0x282828).blended(withFraction: 0.06, of: text)))
+        XCTAssertEqual(Self.describe(palette.listSelectionBackground), Self.describe(accent.darker(amount: 0.2)))
         XCTAssertEqual(Self.describe(palette.listSelectionText), Self.describe(onAccent))
         XCTAssertEqual(Self.describe(palette.listSelectionGrayText), Self.describe(onAccent))
-        XCTAssertTrue(Self.namedColors(palette).isEmpty, "the live palette writes no colors to theme files or settings")
+        XCTAssertTrue(palette.namedColors.isEmpty, "the live palette writes no colors to theme files or settings")
         XCTAssertTrue(palette.toString.contains("bubbleBackground_outgoing = \(accent.darker(amount: 0.2).hexString.lowercased())\n"))
-    }
-
-    func testLiveListSelectionBackgroundTracksAccentAndFallsBack() {
-        guard #available(macOS 10.14, *) else { return }
-        let live = systemPalette
-        let first = PlatformColor(red: 0.1, green: 0.2, blue: 0.9, alpha: 1).darker(amount: 0.2)
-        let snapshot = live.withUpdatedName(live.name)
-        XCTAssertEqual(Self.describe(live.listSelectionBackground), Self.describe(first))
-        XCTAssertEqual(Self.describe(snapshot.listSelectionBackground), Self.describe(first))
-
-        platform.accentColor = (1, 0.85, 0.3, 0.75)
-        let second = PlatformColor(red: 1, green: 0.85, blue: 0.3, alpha: 0.75).darker(amount: 0.2)
-        XCTAssertNotEqual(Self.describe(first), Self.describe(second))
-        XCTAssertEqual(Self.describe(live.listSelectionBackground), Self.describe(second))
-        XCTAssertEqual(Self.describe(snapshot.listSelectionBackground), Self.describe(first))
-
-        platform.accentColor = nil
-        let stored = PaletteFile.builtin("system")
-        XCTAssertEqual(Self.describe(live.listSelectionBackground), Self.describe(stored.listSelectionBackground))
     }
 
     func testSystemSnapshotsCopyTheLiveColors() {
@@ -318,7 +299,7 @@ final class PaletteGoldenTests: XCTestCase {
             XCTAssertEqual(Self.describe(snapshot[keyPath: key.path]), Self.describe(live[keyPath: key.path]), key.name)
         }
         XCTAssertEqual(snapshot.bubbleBackground_outgoing.map(Self.describe), live.bubbleBackground_outgoing.map(Self.describe))
-        XCTAssertEqual(Self.namedColors(snapshot).count, paletteGoldenKeys.count + 3)
+        XCTAssertEqual(snapshot.namedColors.count, paletteGoldenKeys.count + 3)
         XCTAssertTrue(snapshot.withoutAccentColor() === live)
         for accent in Self.extraAccents {
             XCTAssertEqual(Self.record(live.withAccentColor(accent.color)), Self.record(snapshot.withAccentColor(accent.color)), accent.name)
