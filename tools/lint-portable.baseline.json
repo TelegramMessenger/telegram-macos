@@ -1,5 +1,5 @@
 {
-  "total": 117,
+  "total": 116,
   "packages": {
     "AIAssistantUI": 3,
     "AuthUI": 2,
@@ -24,7 +24,7 @@
     "RichTextEditorViews": 32,
     "StoriesUI": 2,
     "TelegramXPC": 1,
-    "WebAppUI": 8,
+    "WebAppUI": 7,
     "WidgetRenderXPC": 5
   },
   "files": {
@@ -136,7 +136,6 @@
     "packages/WebAppUI/Sources/WebAppUI/MiniAppAgentBridge.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/WebGameViewController.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/WebKitUnderPageBackground.swift": ["WebKit"],
-    "packages/WebAppUI/Sources/WebAppUI/WebappBrowserSession.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/WebpageModalSession.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/WebsiteController.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/WebsitePage.swift": ["WebKit"],
@@ -297,7 +296,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 238,
+  "objc_total": 237,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
@@ -346,7 +345,7 @@
     "TelegramUtils": 2,
     "TelegramXPC": 15,
     "WalletUI": 1,
-    "WebAppUI": 6,
+    "WebAppUI": 5,
     "WidgetRenderXPC": 10
   }
 }
