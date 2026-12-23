@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -93,7 +94,7 @@ class LintPortableTests(unittest.TestCase):
         self.assertIn("packages/Fresh/Sources/Fresh/Fresh.swift: UIKit", output)
         self.assertIn(FEATURE + ": IOKit", output)
         with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
-            self.assertEqual(json.load(handle), {"total": 1, "packages": {"Feature": 1}, "files": {FEATURE: ["Cocoa"]},
+            self.assertEqual(json.load(handle), {"frameworks": sorted(lint.FRAMEWORKS), "total": 1, "packages": {"Feature": 1}, "files": {FEATURE: ["Cocoa"]},
                                                  "drawing_total": 0, "drawing": {}, "objc_total": 0, "objc": {},
                                                  "apple_total": 0, "apple": {}})
 
@@ -108,6 +109,41 @@ class LintPortableTests(unittest.TestCase):
         code, output = self.run_lint("--update-baseline", "--accept-new")
         self.assertEqual(code, 1)
         self.assertIn("Feature 1 -> 2", output)
+
+    def test_media_gpu_and_device_frameworks_count_and_portable_modules_do_not(self):
+        self.write(FEATURE, "import AVFoundation\nimport struct IOSurface.IOSurfaceRef\nimport Metal\nimport XPC\nimport CoreFoundation\nimport ContentDigest\nimport SpeechCore\n")
+        self.assertEqual(lint.scan(self.root), {FEATURE: ["AVFoundation", "IOSurface", "Metal", "XPC"]})
+
+    def test_darwin_counts_unless_the_file_names_another_c_library(self):
+        self.write(FEATURE, "import Darwin\n// import Glibc\n")
+        self.assertEqual(lint.scan(self.root), {FEATURE: ["Darwin"]})
+        self.write(FEATURE, "#if canImport(Darwin)\nimport Darwin\n#else\nimport Glibc\n#endif\nimport Metal\n")
+        self.assertEqual(lint.scan(self.root), {FEATURE: ["Metal"]})
+
+    def test_accept_new_records_a_newly_counted_framework_once(self):
+        media, late = (f"packages/{name}/Sources/{name}/{name}.swift" for name in ("Media", "Late"))
+        known = tuple(name for name in lint.FRAMEWORKS if name not in ("AVFoundation", "Metal"))
+        with mock.patch.object(lint, "FRAMEWORKS", known), mock.patch.object(lint, "IMPORT", lint.import_pattern(known)):
+            self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+            self.write(media, "import AVFoundation\n")
+            self.write(FEATURE, SOURCE + "import Metal\n")
+            self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.assertEqual(self.run_lint("--ci")[0], 1)
+        self.run_lint("--update-baseline")
+        self.assertEqual(lint.load_baseline(self.root)[0], {FEATURE: ["AppKit", "Cocoa", "QuartzCore"]})
+        self.write(late, "import AVFoundation\nimport UIKit\n")
+        code, output = self.run_lint("--update-baseline", "--accept-new")
+        self.assertEqual(code, 1)
+        self.assertIn("Late 0 -> 1", output)
+        os.remove(os.path.join(self.root, late))
+        self.assertEqual(self.run_lint("--update-baseline", "--accept-new")[0], 0)
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.assertEqual(lint.load_baseline(self.root)[0], {FEATURE: ["AppKit", "Cocoa", "Metal", "QuartzCore"], media: ["AVFoundation"]})
+        self.write(late, "import AVFoundation\n")
+        for flags in ([], ["--accept-new"]):
+            self.run_lint("--update-baseline", *flags)
+            self.assertNotIn(late, lint.load_baseline(self.root)[0])
+        self.assertEqual(self.run_lint("--ci")[0], 1)
 
     def test_drawing_counts_graphics_imports_and_types_but_not_comments_or_images(self):
         self.write(FEATURE, "import Foundation; import CoreGraphics\n// CGContext\nlet a: CGContext, b: CTLine, c: CALayer, d: CGImage, e: CIImage\n")
@@ -188,7 +224,7 @@ class LintPortableTests(unittest.TestCase):
     def test_sees_accelerate_metal_metal_shaders_and_vision_but_not_longer_names(self):
         self.write(FEATURE, "import Metal\nimport MetalEngine\nimport MetalKit\nimport MetalPerformanceShaders\nimport Accelerate\n"
                             "import AccelerateKit\nimport Vision\nimport VisionKit\n")
-        self.assertEqual(lint.scan(self.root), {FEATURE: ["Accelerate", "Metal", "MetalKit", "MetalPerformanceShaders", "Vision"]})
+        self.assertEqual(lint.scan(self.root), {FEATURE: ["Accelerate", "Metal", "MetalKit", "MetalPerformanceShaders", "Vision", "VisionKit"]})
 
     def test_allowlist_is_subtracted_before_the_baseline(self):
         self.write(FEATURE, "import Metal\nimport Vision\n")

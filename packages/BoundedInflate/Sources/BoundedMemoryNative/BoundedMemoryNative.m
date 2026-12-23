@@ -1,6 +1,5 @@
 #import "BoundedMemoryNative.h"
 #import <Foundation/Foundation.h>
-#include <CommonCrypto/CommonDigest.h>
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -347,15 +346,6 @@ CFDataRef BMBytesCreateFromFile(int descriptor, size_t count, bool positional) {
         offset += (size_t)received;
     }
     return BMDataOwningMemory(memory, count);
-}
-
-CFDataRef BMBytesCreateSHA256(CFDataRef data, size_t offset, size_t count) {
-    if (count > UINT32_MAX) return NULL;
-    const uint8_t *bytes = BMDataBytes(data, offset, count);
-    if (!bytes) return NULL;
-    uint8_t digest[CC_SHA256_DIGEST_LENGTH];
-    CC_SHA256(bytes, (CC_LONG)count, digest);
-    return CFDataCreate(kCFAllocatorDefault, digest, CC_SHA256_DIGEST_LENGTH);
 }
 
 static void BMDataProviderRelease(void *info, const void *data, size_t size) {

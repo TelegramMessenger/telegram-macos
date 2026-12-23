@@ -1,7 +1,8 @@
 name: Isolated parsers on Linux
 
 # Runs untrusted pull request code: hosted runner, no secrets, read-only token,
-# no persisted credentials. The covered suites are listed in tools/test-linux-parsers.
+# no persisted credentials. The covered suites are listed in tools/test-linux-parsers,
+# the packages that build whole in tools/test-linux-packages.json.
 on:
   pull_request:
     branches: [loom]
@@ -12,6 +13,7 @@ on:
       - 'packages/ApiCredentials/**'
       - 'packages/AvatarEditorUI/**'
       - 'packages/BoundedInflate/**'
+      - 'packages/BroadcastPlayback/**'
       - 'packages/ChatCore/**'
       - 'packages/ChatDrawnRows/**'
       - 'packages/ChatExportUI/**'
@@ -43,12 +45,14 @@ on:
       - 'packages/NumberPluralization/**'
       - 'packages/PeerInfoUI/**'
       - 'packages/RichTextEditorViews/**'
+      - 'packages/RingBuffer/**'
       - 'packages/SettingsUI/**'
       - 'packages/StatisticsUI/**'
       - 'packages/Strings/**'
       - 'packages/Svg/**'
       - 'packages/SwiftMath/**'
       - 'packages/TelegramCallsCore/**'
+      - 'packages/TelegramIconsTheme/**'
       - 'packages/TelegramMedia/**'
       - 'packages/TelegramMediaImages/**'
       - 'packages/UniqueGiftRenderer/**'
@@ -65,11 +69,16 @@ on:
       - 'submodules/*'
       - 'tools/loom-bindings'
       - 'tools/loom_app_data.py'
+      - 'tools/test-linux-packages'
+      - 'tools/test-linux-packages.json'
       - 'tools/test-linux-parsers'
       - '.github/workflows/isolated-parsers-linux.yml'
 
 permissions:
   contents: read
+
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
 
 concurrency:
   group: isolated-parsers-linux-${{ github.event.number }}
@@ -83,8 +92,6 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     timeout-minutes: 20
-    env:
-      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,3 +111,18 @@ jobs:
         run: |
           docker pull --quiet "$SWIFT_IMAGE"
           tools/test-linux-parsers --shard ${{ matrix.shard }} --shards 4 --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build whole packages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --quiet --depth 1 origin "$BASE_SHA"
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-packages --base "$BASE_SHA" --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
