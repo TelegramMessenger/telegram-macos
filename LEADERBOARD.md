@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@akamevsworld](https://github.com/akamevsworld) | 1626 | Legend | 19 | 0 | 1372 |
+| 4 | [@akamevsworld](https://github.com/akamevsworld) | 1629 | Legend | 20 | 0 | 1372 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1484 | Legend | 20 | 7 | 973 |
@@ -98,10 +98,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@Zeosp](https://github.com/Zeosp) | 62 | Contributor | 5 | 1 | – |
 | 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 63 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
-| 64 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
-| 65 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
-| 66 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 67 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 50 | Contributor | 2 | 0 | – |
+| 64 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 53 | Contributor | 2 | 0 | 3 |
+| 65 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
+| 66 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
+| 67 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 68 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 69 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 70 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
