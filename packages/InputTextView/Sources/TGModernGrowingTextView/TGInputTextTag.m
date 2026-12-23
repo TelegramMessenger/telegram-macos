@@ -1,7 +1,5 @@
 #import "TGInputTextTag.h"
 
-#import <CoreText/CoreText.h>
-
 @implementation TGInputTextAttribute
 
 -(id)initWithName:(NSString *)name value:(id)value {
