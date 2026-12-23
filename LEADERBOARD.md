@@ -39,12 +39,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 1632 | Legend | 20 | 0 | 1375 |
-| 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1593 | Legend | 21 | 8 | 1032 |
+| 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1603 | Legend | 22 | 8 | 1032 |
 | 6 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 7 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 613 | Legend | 12 | 3 | 298 |
+| 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 841 | Legend | 12 | 3 | 526 |
+| 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 559 | Core | 43 | 1 | 174 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
