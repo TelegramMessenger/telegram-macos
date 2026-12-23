@@ -46,9 +46,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 12 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
-| 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 14 | [@Alkury](https://github.com/Alkury) | 508 | Core | 25 | 2 | 49 |
+| 12 | [@Alkury](https://github.com/Alkury) | 558 | Core | 25 | 2 | 99 |
+| 13 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
+| 14 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 499 | Core | 29 | 1 | 53 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
