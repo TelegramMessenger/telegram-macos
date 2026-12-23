@@ -7,71 +7,133 @@ public enum PlatformPNG {
         let scale = min(1, Double(side) / Double(max(image.width, image.height)))
         let width = max(1, Int((Double(image.width) * scale).rounded())), height = max(1, Int((Double(image.height) * scale).rounded()))
         guard let pixels = image.pixels(width: width, height: height, colorSpace: .sRGB) ?? image.pixels(width: width, height: height) else { return nil }
-        return encode(width: width, height: height, premultipliedRGBA: [UInt8](pixels.premultipliedRGBA))
+        return encode(width: width, height: height, pixels: pixels)
     }
 
     public static func encode(width: Int, height: Int, premultipliedRGBA pixels: [UInt8]) -> Data? {
-        guard width > 0, height > 0, width <= (16 << 20) / height, pixels.count == width * height * 4 else { return nil }
-        let rowBytes = width * 4
-        var raw = [UInt8]()
-        raw.reserveCapacity((rowBytes + 1) * height)
-        for row in 0 ..< height {
-            raw.append(0)
-            let start = row * rowBytes
-            for index in stride(from: start, to: start + rowBytes, by: 4) {
+        guard var encoder = Encoder(width: width, height: height, byteCount: pixels.count) else { return nil }
+        encoder.write(pixels)
+        return encoder.finish()
+    }
+
+    public static func encode(width: Int, height: Int, pixels: PlatformPixels) -> Data? {
+        let bytes = pixels.premultipliedRGBA
+        guard var encoder = Encoder(width: width, height: height, byteCount: bytes.count) else { return nil }
+        let bytesPerBatch = 16_384 * 4
+        for start in stride(from: bytes.startIndex, to: bytes.endIndex, by: bytesPerBatch) {
+            let length = min(bytesPerBatch, bytes.endIndex - start)
+            encoder.write(Array(bytes[start ..< start + length]))
+        }
+        return encoder.finish()
+    }
+
+    private struct Encoder {
+        private static let blockSize = Int(UInt16.max)
+        private static let crcTable: [(UInt32, UInt32, UInt32, UInt32)] = {
+            let single: [UInt32] = (0 ..< 256).map { index in
+                (0 ..< 8).reduce(UInt32(index)) { value, _ in value & 1 == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
+            }
+            func shift(_ value: UInt32) -> UInt32 { single[Int(value & 255)] ^ (value >> 8) }
+            return single.map { last in
+                let third = shift(last), second = shift(third)
+                return (shift(second), second, third, last)
+            }
+        }()
+
+        private let width: Int
+        private var column = 0
+        private var remaining: Int
+        private var block = [UInt8]()
+        private var file: Data
+        private var crc = UInt32.max
+        private var adlerLow: UInt64 = 1, adlerHigh: UInt64 = 0
+
+        init?(width: Int, height: Int, byteCount: Int) {
+            guard width > 0, height > 0, width <= (16 << 20) / height, byteCount == width * height * 4 else { return nil }
+            self.width = width
+            remaining = byteCount + height
+            let blocks = (remaining + Self.blockSize - 1) / Self.blockSize
+            let idatLength = 2 + blocks * 5 + remaining + 4
+            let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+            let header = bigEndianBytes(UInt32(width)) + bigEndianBytes(UInt32(height)) + [8, 6, 0, 0, 0]
+            file = Data(capacity: signature.count + 3 * 12 + header.count + idatLength)
+            file.append(contentsOf: signature)
+            beginChunk("IHDR", length: header.count)
+            append(header)
+            endChunk()
+            beginChunk("IDAT", length: idatLength)
+            append([0x78, 0x01])
+            block.reserveCapacity(min(Self.blockSize + 4, remaining))
+        }
+
+        mutating func write(_ pixels: [UInt8]) {
+            for index in stride(from: 0, to: pixels.count, by: 4) {
+                if column == 0 { block.append(0) }
                 let alpha = Int(pixels[index + 3])
                 for channel in 0 ..< 3 {
                     let value = Int(pixels[index + channel])
-                    raw.append(alpha == 0 ? 0 : alpha == 255 ? UInt8(value) : UInt8(min(255, (value * 255 + alpha / 2) / alpha)))
+                    block.append(alpha == 0 ? 0 : alpha == 255 ? UInt8(value) : UInt8(min(255, (value * 255 + alpha / 2) / alpha)))
                 }
-                raw.append(UInt8(alpha))
+                block.append(UInt8(alpha))
+                if block.count >= Self.blockSize { flushBlock() }
+                column += 1
+                if column == width { column = 0 }
             }
         }
-        var header = [UInt8]()
-        header.appendWord(UInt32(width))
-        header.appendWord(UInt32(height))
-        header += [8, 6, 0, 0, 0]
-        var file: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
-        file.appendChunk("IHDR", header)
-        file.appendChunk("IDAT", zlib(raw))
-        file.appendChunk("IEND", [])
-        return Data(file)
-    }
 
-    fileprivate static let crcTable: [UInt32] = (0 ..< 256).map { index in
-        (0 ..< 8).reduce(UInt32(index)) { value, _ in value & 1 == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
-    }
+        private mutating func flushBlock() {
+            let length = min(Self.blockSize, block.count)
+            remaining -= length
+            let low = UInt8(truncatingIfNeeded: length), high = UInt8(length >> 8)
+            append([remaining == 0 ? 1 : 0, low, high, ~low, ~high])
+            for byte in block.prefix(length) {
+                adlerLow += UInt64(byte)
+                adlerHigh += adlerLow
+            }
+            adlerLow %= 65521
+            adlerHigh %= 65521
+            append(block.prefix(length))
+            block.removeFirst(length)
+        }
 
-    private static func zlib(_ raw: [UInt8]) -> [UInt8] {
-        var output: [UInt8] = [0x78, 0x01]
-        output.reserveCapacity(raw.count + raw.count / 65535 * 5 + 16)
-        for start in stride(from: 0, to: raw.count, by: 65535) {
-            let end = min(raw.count, start + 65535), length = end - start
-            output.append(end == raw.count ? 1 : 0)
-            output += [UInt8(length & 0xFF), UInt8(length >> 8), UInt8(~length & 0xFF), UInt8((~length >> 8) & 0xFF)]
-            output += raw[start ..< end]
+        mutating func finish() -> Data {
+            if !block.isEmpty { flushBlock() }
+            append(bigEndianBytes(UInt32(adlerHigh << 16 | adlerLow)))
+            endChunk()
+            beginChunk("IEND", length: 0)
+            endChunk()
+            return file
         }
-        var a: UInt32 = 1, b: UInt32 = 0
-        for (index, byte) in raw.enumerated() {
-            a += UInt32(byte)
-            b += a
-            if index % 5552 == 5551 { (a, b) = (a % 65521, b % 65521) }
+
+        private mutating func beginChunk(_ type: String, length: Int) {
+            file.append(contentsOf: bigEndianBytes(UInt32(length)))
+            crc = .max
+            append(Array(type.utf8))
         }
-        output.appendWord(((b % 65521) << 16) | (a % 65521))
-        return output
+
+        private mutating func append<Bytes: RandomAccessCollection>(_ bytes: Bytes) where Bytes.Index == Int, Bytes.Element == UInt8 {
+            file.append(contentsOf: bytes)
+            let table = Self.crcTable
+            var index = bytes.startIndex
+            while index <= bytes.endIndex - 4 {
+                let first = table[Int(UInt8(truncatingIfNeeded: crc) ^ bytes[index])].0
+                let second = table[Int(UInt8(truncatingIfNeeded: crc >> 8) ^ bytes[index + 1])].1
+                let third = table[Int(UInt8(truncatingIfNeeded: crc >> 16) ^ bytes[index + 2])].2
+                let last = table[Int(UInt8(crc >> 24) ^ bytes[index + 3])].3
+                crc = first ^ second ^ third ^ last
+                index += 4
+            }
+            for byte in bytes[index...] {
+                crc = table[Int(UInt8(truncatingIfNeeded: crc) ^ byte)].3 ^ (crc >> 8)
+            }
+        }
+
+        private mutating func endChunk() {
+            file.append(contentsOf: bigEndianBytes(~crc))
+        }
     }
 }
 
-private extension Array where Element == UInt8 {
-    mutating func appendWord(_ value: UInt32) {
-        append(contentsOf: [UInt8(value >> 24), UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)])
-    }
-
-    mutating func appendChunk(_ type: String, _ body: [UInt8]) {
-        appendWord(UInt32(body.count))
-        let tagged = Array(type.utf8) + body
-        append(contentsOf: tagged)
-        let crc = tagged.reduce(UInt32.max) { PlatformPNG.crcTable[Int(($0 ^ UInt32($1)) & 0xFF)] ^ ($0 >> 8) }
-        appendWord(~crc)
-    }
+private func bigEndianBytes(_ value: UInt32) -> [UInt8] {
+    [UInt8(value >> 24), UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value)]
 }
