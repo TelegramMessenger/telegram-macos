@@ -14,6 +14,7 @@ final class ClientApp {
     let strings: Environment
     let events: ClientEvents
     let session: ClientSession
+    let presence: ClientPresence
     var sample: Bool { options.sample }
     var isWalking: Bool { options.walk > 0 }
     private let options: ClientOptions
@@ -35,12 +36,14 @@ final class ClientApp {
     private var theme: ClientTheme?
     private var waiting: [ClientRoute] = []
 
-    init(_ options: ClientOptions) throws {
+    init(_ options: ClientOptions, presence: ClientPresence? = nil) throws {
         self.options = options
+        self.presence = presence ?? ClientPresence(isUsed: options.rest.contains("--shot"))
         folder = try options.documents ?? Self.find()
         strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
         events = try ClientEvents(strings, folder: folder)
-        session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
+        session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample,
+                                    present: options.sample ? nil : self.presence.changes)
         let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
             Screen.theme = $0
             loom_host_redraw()
@@ -130,6 +133,7 @@ final class ClientApp {
 
     func run() throws -> Bool {
         guard let window else { return false }
+        if !options.rest.contains("--shot") { presence.follow() }
         return try Desktop.run(window, settings("client.window"))
     }
 

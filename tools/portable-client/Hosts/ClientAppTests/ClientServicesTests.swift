@@ -80,6 +80,22 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertFalse(Platform.current.workspace.open(try url("https://telegram.org/faq")))
         XCTAssertLessThan(Date().timeIntervalSince(started), 1)
     }
+
+    func testTheIdleTimeComesFromTheDesktop() {
+        let idle = LinuxIdleTime(isWaylandSession: true, mutter: { 4_200 }, screenSaver: { nil })
+        XCTAssertEqual(ClientServices.linux(portal: nil, notifications: nil, idle: idle).input.idleTime, 4.2)
+        XCTAssertTrue(ClientServices.isWaylandSession(["WAYLAND_DISPLAY": "wayland-0"]))
+        XCTAssertTrue(ClientServices.isWaylandSession(["XDG_SESSION_TYPE": "wayland"]))
+        XCTAssertFalse(ClientServices.isWaylandSession(["XDG_SESSION_TYPE": "x11", "WAYLAND_DISPLAY": "", "DISPLAY": ":0"]))
+    }
+
+    func testTheIdleTimeOfGNOMEComesOverTheSessionBus() throws {
+        let bus = try SessionBus()
+        setenv("DBUS_SESSION_BUS_ADDRESS", bus.address, 1)
+        defer { unsetenv("DBUS_SESSION_BUS_ADDRESS") }
+        ClientServices.install()
+        XCTAssertEqual(Platform.current.input.idleTime, 4.2)
+    }
     #elseif os(Windows)
     func testLinksAndFilesOpenThroughTheShellAfterInstall() throws {
         let shell = Shell()
@@ -122,10 +138,54 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertEqual(changes, 1)
         observation.cancel()
     }
+
+    func testTheIdleTimeComesFromTheSession() {
+        let idle = WindowsIdleTime(lastInput: { 1_000 }, ticks: { 5_200 })
+        XCTAssertEqual(ClientServices.windows(shell: Shell(), displays: Displays(), idle: idle).input.idleTime, 4.2)
+    }
     #endif
 }
 
 #if os(Linux)
+private final class SessionBus {
+    private static let monitor = """
+    from gi.repository import Gio, GLib
+    name, path = "org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core"
+    node = Gio.DBusNodeInfo.new_for_xml(f"<node><interface name='{name}'><method name='GetIdletime'><arg type='t' direction='out'/></method></interface></node>")
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    bus.register_object(path, node.interfaces[0], lambda *call: call[-1].return_value(GLib.Variant("(t)", (4200,))))
+    Gio.bus_own_name_on_connection(bus, name, Gio.BusNameOwnerFlags.NONE, lambda *_: print("ready", flush=True), None)
+    GLib.MainLoop().run()
+    """
+    private(set) var address = ""
+    private var running: [Process] = []
+
+    init() throws {
+        address = try start(["dbus-daemon", "--session", "--nofork", "--print-address"])
+        _ = try start(["python3", "-c", Self.monitor])
+    }
+
+    deinit {
+        for process in running {
+            process.terminate()
+            process.waitUntilExit()
+        }
+    }
+
+    private func start(_ command: [String]) throws -> String {
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = command
+        process.environment = ProcessInfo.processInfo.environment.merging(["DBUS_SESSION_BUS_ADDRESS": address]) { $1 }
+        (process.standardOutput, process.standardError) = (output, FileHandle.nullDevice)
+        try process.run()
+        running.append(process)
+        let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !line.isEmpty else { throw XCTSkip("\(command[0]) or a module of it is missing") }
+        return line
+    }
+}
+
 private final class Portal: PortalBus, PortalWorkspaceBus {
     let uniqueName = ":1.1"
     private(set) var opened: [String] = []

@@ -52,6 +52,7 @@ public final class ClientSession {
     private let root: String
     private let testing: Bool
     private let online: Bool
+    private let present: Signal<Bool, NoError>
     private let parameters: ValueBoxEncryptionParameters
     private let network: NetworkInitializationArguments
     private let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
@@ -65,7 +66,7 @@ public final class ClientSession {
     private var primary: AccountRecordId?
     private var authorizing: UnauthorizedAccount?
 
-    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true) throws {
+    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil) throws {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
         guard let parameters = try ClientStorageKey.load(root: root).parameters else {
             throw ClientSessionError("the storage key in \(root) is damaged")
@@ -73,6 +74,7 @@ public final class ClientSession {
         self.root = root
         self.testing = testing
         self.online = online
+        self.present = present ?? .single(online)
         self.parameters = parameters
         self.network = NetworkInitializationArguments(
             apiId: ClientCredentials.id,
@@ -256,7 +258,7 @@ public final class ClientSession {
                     account.network.shouldKeepConnection.set(.single(true))
                 }
             }
-            if online { account.shouldKeepOnlinePresence.set(.single(account === selected)) }
+            account.shouldKeepOnlinePresence.set(account === selected ? present : .single(false))
             let revoked = account.loggedOut |> filter { $0 } |> take(1) |> mapToSignal { [manager, online, id = account.id] _ in
                 logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: !online)
             }
