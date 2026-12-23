@@ -1,7 +1,6 @@
 import AppAnalytics
 import Cocoa
 import ColorPalette
-import CoreGraphics
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
