@@ -259,7 +259,7 @@ final class DeveloperSessionTests: DeveloperTestCase {
             let key = Curve25519.Signing.PrivateKey()
             let signed = try XCTUnwrap(session.export(to: folder.appendingPathComponent("signed.loomplugin"),
                                                       sign: { LoomPluginSignature(keyID: "dev", signature: try key.signature(for: $0)) },
-                                                      verifier: LoomPluginPackage.ed25519(keys: ["dev": key.publicKey])))
+                                                      verifier: LoomPluginPackage.ed25519(keys: ["dev": key.publicKey.rawRepresentation])))
             XCTAssertNotNil(signed.signer)
             XCTAssertEqual(signed.digest, export.digest)
         }

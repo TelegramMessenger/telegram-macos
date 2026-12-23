@@ -68,11 +68,11 @@ final class PluginArchiveTests: PluginArchiveTestCase {
         guard #available(macOS 10.15, *) else { return }
         let key = Curve25519.Signing.PrivateKey()
         let export = try LoomPluginArchive.export(files: files, sign: { LoomPluginSignature(keyID: "k", signature: try key.signature(for: $0)) },
-                                                  verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey]), compile: compile)
+                                                  verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey.rawRepresentation]), compile: compile)
         XCTAssertNotNil(export.signer)
         XCTAssertThrowsError(try LoomPluginPackage(archive: export.archive, compile: compile), "a signed package needs a trusted verifier")
         let other = Curve25519.Signing.PrivateKey()
         XCTAssertThrowsError(try LoomPluginArchive.export(files: files, sign: { LoomPluginSignature(keyID: "k", signature: try other.signature(for: $0)) },
-                                                          verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey]), compile: compile))
+                                                          verifier: LoomPluginPackage.ed25519(keys: ["k": key.publicKey.rawRepresentation]), compile: compile))
     }
 }

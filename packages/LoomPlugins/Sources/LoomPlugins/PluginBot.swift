@@ -3,9 +3,6 @@ import Foundation
 import LoomAssetClient
 import LoomAssetWire
 import LoomCore
-#if canImport(CryptoKit)
-import CryptoKit
-#endif
 
 public struct LoomPluginBotFailure: Error, Equatable {
     public enum Kind: String {
@@ -165,16 +162,6 @@ public enum LoomPluginBot {
     }
 
     static func hmacSHA256(key: [UInt8], message: [UInt8]) -> [UInt8] {
-        #if canImport(CryptoKit)
-        if #available(macOS 10.15, *) {
-            let code = HMAC<SHA256>.authenticationCode(for: Data(message), using: SymmetricKey(data: Data(key)))
-            return Array(code)
-        }
-        #endif
-        return portableHMACSHA256(key: key, message: message)
-    }
-
-    static func portableHMACSHA256(key: [UInt8], message: [UInt8]) -> [UInt8] {
         var block = key.count > 64 ? SHA256Digest.hash(key) : key
         block += [UInt8](repeating: 0, count: 64 - block.count)
         let inner = SHA256Digest.hash(block.map { $0 ^ 0x36 } + message)
