@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5000 | Legend | 58 | 21 | 3394 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5003 | Legend | 59 | 21 | 3394 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3264 | Legend | 36 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -155,14 +155,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 118 | [@Volodymyr4K](https://github.com/Volodymyr4K) | 6 | Newcomer | 2 | 0 | – |
 | 119 | [@expl9dE](https://github.com/expl9dE) | 6 | Newcomer | 1 | 0 | 3 |
 | 120 | [@govbss-spec](https://github.com/govbss-spec) | 6 | Newcomer | 1 | 0 | 3 |
-| 121 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
-| 122 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
-| 123 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
-| 124 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
-| 125 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
-| 126 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
-| 127 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
-| 128 | [@escloseeysss](https://github.com/escloseeysss) | 3 | Newcomer | 1 | 0 | – |
-| 129 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
-| 130 | [@0443n](https://github.com/0443n) | 3 | Newcomer | 1 | 0 | – |
-| 131 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 3 | Newcomer | 1 | 0 | – |
+| 121 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 6 | Newcomer | 1 | 0 | 3 |
+| 122 | [@escloseeysss](https://github.com/escloseeysss) | 6 | Newcomer | 2 | 0 | – |
+| 123 | [@sozdatel3](https://github.com/sozdatel3) | 3 | Newcomer | 1 | 0 | – |
+| 124 | [@sequoiatreeseed](https://github.com/sequoiatreeseed) | 3 | Newcomer | 1 | 0 | – |
+| 125 | [@EF-Code](https://github.com/EF-Code) | 3 | Newcomer | 1 | 0 | – |
+| 126 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
+| 127 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
+| 128 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
+| 129 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
+| 130 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
+| 131 | [@0443n](https://github.com/0443n) | 3 | Newcomer | 1 | 0 | – |
