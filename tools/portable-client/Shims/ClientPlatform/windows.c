@@ -7,6 +7,7 @@
 #include <io.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #include "ClientPlatform.h"
 
@@ -56,6 +57,41 @@ void client_output_prepare(void) {
         }
     }
     _set_thread_local_invalid_parameter_handler(previous);
+}
+
+typedef int32_t (*ZoneFinder)(const wchar_t *key, int32_t length, const char *region, wchar_t *name, int32_t capacity, int32_t *status);
+
+static const wchar_t *const missing_in_core_foundation[] = {
+    L"Etc/UTC", L"Asia/Qyzylorda", L"America/Whitehorse", L"Europe/Volgograd", L"America/Mazatlan"
+};
+
+static BOOL find_zone(const wchar_t *key, wchar_t *name, int32_t capacity) {
+    HMODULE library = GetModuleHandleW(L"_FoundationICU.dll");
+    ZoneFinder find = library == NULL ? NULL : (ZoneFinder)(void *)GetProcAddress(library, "ucal_getTimeZoneIDForWindowsID");
+    int32_t status = 0;
+    int32_t length = find == NULL ? 0 : find(key, -1, NULL, name, capacity, &status);
+    BOOL is_found = status <= 0 && length > 0 && length < capacity;
+    for (size_t index = 0; is_found && index < sizeof(missing_in_core_foundation) / sizeof(*missing_in_core_foundation); index++) {
+        is_found = wcscmp(name, missing_in_core_foundation[index]) != 0;
+    }
+    return is_found;
+}
+
+void client_time_zone_prepare(void (*read)(void)) {
+    DYNAMIC_TIME_ZONE_INFORMATION zone;
+    wchar_t name[64];
+    DWORD season = GetDynamicTimeZoneInformation(&zone);
+    if (season == TIME_ZONE_ID_INVALID || GetEnvironmentVariableW(L"TZ", NULL, 0) > 0) {
+        return;
+    }
+    BOOL is_fixed = zone.DynamicDaylightTimeDisabled && zone.StandardDate.wMonth == 0;
+    if (is_fixed || !(find_zone(zone.TimeZoneKeyName, name, 64) || find_zone(zone.StandardName, name, 64))) {
+        LONG behind = zone.Bias + (season == TIME_ZONE_ID_DAYLIGHT ? zone.DaylightBias : zone.StandardBias);
+        swprintf(name, 64, L"GMT%lc%02ld%02ld", behind > 0 ? L'-' : L'+', labs(behind) / 60, labs(behind) % 60);
+    }
+    SetEnvironmentVariableW(L"TZ", name);
+    read();
+    SetEnvironmentVariableW(L"TZ", NULL);
 }
 
 static int32_t take(BOOL done, DATA_BLOB output, uint8_t *result, int32_t capacity) {

@@ -1,3 +1,4 @@
+import ClientPlatform
 import Foundation
 import LoomCore
 import Postbox
@@ -18,6 +19,14 @@ final class ClientLabels {
         for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy"), (day, "MMMM d"), (year, "MMMM d, yyyy")] {
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = format
+        }
+    }
+
+    static func useSystemTimeZone() {
+        client_time_zone_prepare {
+            NSTimeZone.resetSystemTimeZone()
+            NSTimeZone.default = .current
+            _ = TimeZone.current
         }
     }
 
