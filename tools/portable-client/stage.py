@@ -120,6 +120,7 @@ COMMON_RENAMES = [
     (re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
     (re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
     (re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
+    (re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
 ]
 
 
