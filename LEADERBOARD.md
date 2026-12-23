@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 987 | Legend | 16 | 5 | 544 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 9 | [@akamevsworld](https://github.com/akamevsworld) | 705 | Legend | 23 | 0 | 373 |
+| 9 | [@akamevsworld](https://github.com/akamevsworld) | 730 | Legend | 24 | 0 | 373 |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 601 | Legend | 47 | 1 | 168 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
 | 19 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
 | 20 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
-| 21 | [@oviron](https://github.com/oviron) | 318 | Core | 22 | 3 | – |
+| 21 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 22 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
 | 23 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 24 | [@set-night](https://github.com/set-night) | 234 | Regular | 14 | 0 | 25 |
