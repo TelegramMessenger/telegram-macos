@@ -1,4 +1,3 @@
-import WebKit
 import InputDataUI
 import Foundation
 import LoomCore
@@ -88,7 +87,6 @@ final class InstantViewPage: NSObject, BrowserPage {
 }
 
 extension InstantViewPage: MiniAppAgentPage {
-    var agentWebView: WKWebView? { nil }
     var agentScreen: LoomScreenController? { screen }
     private var agentPage: BrowserInstantViewArticle? { session.currentArticle }
 

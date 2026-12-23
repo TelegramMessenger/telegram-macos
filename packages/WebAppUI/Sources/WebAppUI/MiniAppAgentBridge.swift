@@ -32,6 +32,7 @@ protocol MiniAppAgentPage: AnyObject {
 }
 
 extension MiniAppAgentPage {
+    var agentWebView: WKWebView? { nil }
     var agentScreen: LoomScreenController? { nil }
 
     var agentView: NSView? {
