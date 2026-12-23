@@ -64,7 +64,7 @@ PORTABLE = {
 LOOM_COMMIT = "dfecb2b4f14615c92c3f89aeea0068b0100ee5dc"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift"}
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
 DESKTOP_SYSTEMS = {"LinuxPortal": "Linux", "WindowsClipboard": "Windows"}
 
 APP = {
