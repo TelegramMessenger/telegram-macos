@@ -29,6 +29,7 @@ state searchReady = false
 state expandedLocation = nil
 state query = ""
 state pending = nil
+state requested = nil
 state selected = false
 state focusedUser = false
 state venueRows = []
@@ -40,6 +41,7 @@ state address = nil from locationPicker.address(addressLocation())
 func isStory() = destination == "story"
 func initialStoryPick() = isStory() && initialFocus != nil
 func pickKind() = pick == nil ? (initialStoryPick() ? "custom" : "user") : pick.kind
+func sendKind() = expanded() ? "user" : (pick?.kind ?? (initialFocus == nil ? "user" : "custom"))
 func pickedLocation() = pick == nil && initialStoryPick() ? [...initialFocus, "accuracy": 0.0] : pick.location
 func raised() = pinRaised ?? (initialFocus != nil)
 func expanded() = mode == "expanded"
@@ -125,7 +127,7 @@ on setPick(kind, location) {
         locateHidden = location == nil
     }
     if pending != nil {
-        emit("trySend")
+        if pending.kind == kind { emit("trySend") } else { pending = nil }
     }
 }
 
@@ -134,7 +136,7 @@ on setMode(next, location) {
     mode = next
     expandedLocation = location
     if pending != nil {
-        emit("trySend")
+        if pending.kind == sendKind() { emit("trySend") } else { pending = nil }
     }
 }
 
@@ -158,6 +160,8 @@ on mapEvent(event) {
         }
         if !raised() {
             emit("followUser")
+        } else if !expanded() && sendKind() == "user" {
+            emit("setPick", "user", userLocation)
         }
     } else if event.event == "drag" {
         pinRaised = true
@@ -203,8 +207,13 @@ on mapEvent(event) {
             }
         }
     } else if event.event == "close" {
-        ui.done(nil)
+        emit("close")
     }
+}
+
+on close() {
+    selected = true
+    ui.done(nil)
 }
 
 on toggleNearby() {
@@ -225,6 +234,8 @@ on sendCurrent() {
 
 on requestSend(venue) {
     if !selected {
+        pending = nil
+        requested = ["kind": sendKind(), "pin": sendKind() == "custom" ? pickedLocation() : nil]
         if isStory() {
             emit("confirmed", venue)
         } else {
@@ -234,14 +245,15 @@ on requestSend(venue) {
 }
 
 on confirmed(venue) {
-    if !selected {
-        pending = ["venue": venue]
+    let moved = requested?.pin != nil && !sameSpot(requested.pin, pickedLocation())
+    if !selected && (venue != nil || !moved && (requested?.kind ?? sendKind()) == sendKind()) {
+        pending = ["venue": venue, "kind": sendKind()]
         emit("trySend")
     }
 }
 
 on trySend() {
-    let venue = expanded() ? pending.venue : nil
+    let venue = pending.venue
     let location = selectedLocation()
     if !selected && (location != nil || venue != nil) {
         selected = true
