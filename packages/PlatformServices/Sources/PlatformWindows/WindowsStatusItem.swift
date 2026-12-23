@@ -188,15 +188,18 @@ public final class WindowsStatusItem: PlatformStatusItem {
 
     private func registerCurrent(initial: Bool) {
         lock.lock()
-        guard !removed, !available, !initial || registrationAttempt == 0 else {
+        guard !removed, !initial || registrationAttempt == 0 else {
             lock.unlock()
             return
         }
         registrationAttempt &+= 1
         let attempt = registrationAttempt
         activeAttempt = attempt
+        available = false
+        registered = nil
         let descriptor = descriptorLocked()
         lock.unlock()
+        if !initial { transport.remove(id: id) }
         transport.add(descriptor) { [weak self] accepted in
             self?.registrationReplied(accepted, attempt: attempt, descriptor: descriptor)
         }

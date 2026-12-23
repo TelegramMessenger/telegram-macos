@@ -43,6 +43,38 @@ final class WindowsStatusItemTests: XCTestCase {
         }
     }
 
+    private final class Explorer: WindowsTrayTransport {
+        private(set) var icon: WindowsTrayIconDescriptor?
+        private var replies: [() -> Void] = []
+        private var handler: ((WindowsTrayEvent) -> Void)?
+
+        func add(_ item: WindowsTrayIconDescriptor, reply: @escaping (Bool) -> Void) {
+            let accepted = icon == nil
+            if accepted { icon = item }
+            replies.append { reply(accepted) }
+        }
+
+        func modify(_ item: WindowsTrayIconDescriptor) {
+            if icon != nil { icon = item }
+        }
+
+        func remove(id: UInt32) { icon = nil }
+
+        func observe(_ handler: @escaping (WindowsTrayEvent) -> Void) -> PlatformObservation {
+            self.handler = handler
+            return PlatformBlockObservation {}
+        }
+
+        func createTaskbar(keepingIcon: Bool) {
+            if !keepingIcon { icon = nil }
+            handler?(.taskbarCreated)
+        }
+
+        func reply() {
+            while !replies.isEmpty { replies.removeFirst()() }
+        }
+    }
+
     private func sampleMenu() -> [PlatformStatusMenuItem] {
         [
             PlatformStatusMenuItem(id: "open", title: "Open"),
@@ -205,6 +237,19 @@ final class WindowsStatusItemTests: XCTestCase {
         XCTAssertFalse(item.isAvailable)
     }
 
+    func testEveryTaskbarMessageLeavesOneWorkingIcon() {
+        for (isRegistered, messages) in [(true, [false]), (true, [true]), (true, [false, true]), (false, [true])] {
+            let explorer = Explorer()
+            let item = WindowsStatusItem(transport: explorer, id: 1, title: "Telegram", tooltip: "before")
+            if isRegistered { explorer.reply() }
+            messages.forEach(explorer.createTaskbar)
+            item.setTooltip("after")
+            explorer.reply()
+            XCTAssertTrue(item.isAvailable)
+            XCTAssertEqual(explorer.icon?.tooltip, "after")
+        }
+    }
+
     func testTaskbarRestartReRegistersWithLatestPendingState() {
         let transport = Transport()
         let item = WindowsStatusItem(transport: transport, id: 1, title: "Telegram", icon: PlatformStatusIcon(name: "old"))
@@ -221,7 +266,8 @@ final class WindowsStatusItemTests: XCTestCase {
         transport.reply(at: 1, accepted: true)
         XCTAssertTrue(item.isAvailable)
         transport.send(.taskbarCreated)
-        XCTAssertEqual(transport.additions.count, 2)
+        XCTAssertEqual(transport.additions.count, 3)
+        XCTAssertFalse(item.isAvailable)
 
         transport.send(.shellLost)
         XCTAssertFalse(item.isAvailable)
@@ -229,8 +275,8 @@ final class WindowsStatusItemTests: XCTestCase {
         XCTAssertTrue(transport.modifications.isEmpty)
 
         transport.send(.taskbarCreated)
-        XCTAssertEqual(transport.additions.count, 3)
-        XCTAssertEqual(transport.additions[2].tooltip, "after restart")
+        XCTAssertEqual(transport.additions.count, 4)
+        XCTAssertEqual(transport.additions.last?.tooltip, "after restart")
     }
 
     func testStaleRegistrationRepliesAreIgnoredAcrossShellRestarts() {
