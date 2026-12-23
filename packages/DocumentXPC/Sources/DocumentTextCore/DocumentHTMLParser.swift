@@ -77,7 +77,7 @@ public enum DocumentHTMLParser {
                 space = false
                 wrote = true
             } else if whitespace.contains(scalar) {
-                space = wrote && text.last != "\n"
+                space = wrote
             } else {
                 if space {
                     text.append(" ")
