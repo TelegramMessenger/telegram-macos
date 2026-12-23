@@ -3,6 +3,8 @@ meta analytics = "ai.floating_highlight"
 meta acceptsFocus = false
 meta chrome = true
 
+import time
+
 state width = 124
 state height = 36
 state radius = 10
@@ -10,12 +12,25 @@ state bubble = nil
 state shown = false
 state hidden = false
 state armed = false
+state placed = false
 
 let glowInset = 18
 
 on appear() { shown = true }
 on arm() { armed = true }
-on hide() { hidden = true }
+on hide() {
+    placed = false
+    hidden = true
+    await time.sleep(250)
+    emit("hidden")
+}
+on follow(next, shape) {
+    placed = next.width != width || next.height != height
+    width = next.width
+    height = next.height
+    radius = next.radius
+    bubble = shape
+}
 
 func roundedOutline(w, h, r) {
     let c = min(r, min(w, h) / 2)
@@ -82,7 +97,7 @@ ZStack(alignment: .center) {
         }.id("line")
     }.frame(width: outerWidth, height: outerHeight)
         .scale(hidden ? 0.98 : (shown ? 1 : 0.97))
-        .animation(duration: hidden ? 0.22 : 0.3, curve: cubicBezier(0.2, 0.9, 0.3, 1))
+        .animation(duration: placed ? 0 : hidden ? 0.22 : 0.3, curve: cubicBezier(0.2, 0.9, 0.3, 1))
         .id("zoom")
 }.fillWidth().fillHeight()
     .opacity(shown && !hidden ? 1 : 0)

@@ -269,17 +269,19 @@ final class AIDuckFrost {
     }
 }
 
-final class AIDuckFrostImages: LoomImageSource {
-    private weak var frost: AIDuckFrost?
+final class AIDuckImages: LoomImageSource {
+    private let prefix: String
+    private let image: (String) -> CGImage?
     private let fallback: LoomImageSource?
 
-    init(frost: AIDuckFrost, fallback: LoomImageSource?) {
-        self.frost = frost
+    init(prefix: String, image: @escaping (String) -> CGImage?, fallback: LoomImageSource? = nil) {
+        self.prefix = prefix
+        self.image = image
         self.fallback = fallback
     }
 
     func handles(_ name: String) -> Bool {
-        return name.hasPrefix(AIDuckFrost.imagePrefix) || fallback?.handles(name) == true
+        return name.hasPrefix(prefix) || fallback?.handles(name) == true
     }
 
     func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
@@ -287,10 +289,10 @@ final class AIDuckFrostImages: LoomImageSource {
     }
 
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard name.hasPrefix(AIDuckFrost.imagePrefix) else {
+        guard name.hasPrefix(prefix) else {
             return fallback?.loadImage(name, size: size, scale: scale, update: update)
         }
-        update(frost?.image(named: name), false)
+        update(image(name), false)
         return nil
     }
 }
