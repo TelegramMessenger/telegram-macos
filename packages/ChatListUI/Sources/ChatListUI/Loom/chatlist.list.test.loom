@@ -205,6 +205,31 @@ test "community and story avatars keep separate targets from unread previews" {
     expectCall("app.activateRow", args: ["club", "open"], count: 0)
 }
 
+test "a reused chat row adds and clears its sender, live mark and unread preview" {
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "typing": "", "text": [["text": "First"]], "badge": "", "timer": "", "topicIcon": ""]
+    ]])
+    expect(contains(element("room").text, "First"))
+    expect(!element("folder-drag-mark-live-room").exists)
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "typing": "", "text": [["text": "Second"]], "senderName": "Alice", "topic": "",
+         "story": ["live": true, "total": 0, "badgeHeight": 16], "badge": "2", "canPreview": true, "timer": "", "topicIcon": ""]
+    ]])
+    expect(contains(element("room").text, "Alice"))
+    expect(contains(element("room").text, "2"))
+    expect(element("folder-drag-mark-live-room").exists)
+    tap("preview-room")
+    expectCall("app.activateRow", args: ["room", "preview"])
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "typing": "", "text": [["text": "Third"]], "badge": "", "timer": "", "topicIcon": ""]
+    ]])
+    expect(contains(element("room").text, "Third"))
+    expect(!contains(element("room").text, "Alice"))
+    expect(!contains(element("room").text, "2"))
+    expect(!element("folder-drag-mark-live-room").exists)
+    expect(!element("preview-room").exists)
+}
+
 test "compact skin rows preserve the open action" {
     set(tokens: ["chatRowHeight": 56])
     expect(element("chat-1").frame.height == 56)
