@@ -76,7 +76,7 @@ public final class ModelPreviewStore {
     private var failed = Set<String>()
     private lazy var renderer: SCNRenderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
 
-    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewServiceInterface.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20) {
+    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20) {
         self.remote = remote
         self.limits = limits
         self.retryTimeout = retryTimeout

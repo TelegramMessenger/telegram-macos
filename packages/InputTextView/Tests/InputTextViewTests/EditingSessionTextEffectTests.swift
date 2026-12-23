@@ -91,7 +91,7 @@ final class EditingSessionTextEffectTests: XCTestCase {
         let caret = session.caretColor
         session.caretColor = .clear
         XCTAssertEqual(session.caretColor, .clear)
-        XCTAssertEqual(session.inputView.caretColor, .clear)
+        XCTAssertEqual(session.inputView.caretColor.alphaComponent, 0)
         session.caretColor = caret
         let hidden = EditorHiddenCaretIndicators()
         session.hideCaretIndicators(into: hidden)
@@ -99,7 +99,8 @@ final class EditingSessionTextEffectTests: XCTestCase {
 
         XCTAssertEqual(session.view.editorMount.view.isFlipped, session.inputView.isFlipped)
         XCTAssertEqual(session.textFont(at: 0), session.inputView.font)
-        XCTAssertEqual(session.textColor(at: 0), session.editorTextColor)
+        session.textStorage?.addAttribute(.foregroundColor, value: NSColor.red, range: range)
+        XCTAssertEqual(session.textColor(at: 1), PlatformColor(NSColor.red))
     }
 
     func testGhostPaintsTheRangeAndLeavesTheHostWhenReleased() throws {

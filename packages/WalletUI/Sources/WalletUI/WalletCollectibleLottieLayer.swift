@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import LoomUI
 import LottiePlayer
@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramCore
 
 @available(macOS 10.15, *)
-final class WalletCollectibleLottieLayer: LoomHostedLayer {
+final class WalletCollectibleLottieLayer: LoomLayerProvider {
     private struct Shown: Equatable {
         let size: CGSize
         let scale: Int
@@ -22,7 +22,7 @@ final class WalletCollectibleLottieLayer: LoomHostedLayer {
     private var shown: Shown?
     private var visible = false
 
-    var layer: CALayer { playback.layer }
+    var nativeContent: LoomHostLayer { playback.layer }
     var playsMedia: Bool { true }
 
     init(context: any AccountContextProtocol, file: TelegramMediaWebFile, address: String, synchronous: Bool) {

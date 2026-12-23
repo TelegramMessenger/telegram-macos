@@ -37,6 +37,13 @@ final class MacFilePanels: PlatformFilePanels {
             }
         case .floating:
             panel.begin(completionHandler: finish)
+        case let .above(window):
+            let window = window as? NSWindow, level = window?.level
+            window?.level = .normal
+            panel.begin { response in
+                if let window, let level { window.level = level }
+                finish(response)
+            }
         case .modal:
             finish(panel.runModal())
         }
@@ -66,7 +73,7 @@ final class MacFilePanels: PlatformFilePanels {
         }
         panel.allowsMultipleSelection = request.allowsMultipleSelection
         MacFilePanels.apply(extensions: request.allowedFileExtensions, contentTypes: request.allowedContentTypeIdentifiers, to: panel)
-        MacFilePanels.configure(panel, directoryURL: request.directoryURL, message: request.message, prompt: request.prompt, appearanceName: request.appearanceName)
+        MacFilePanels.configure(panel, directoryURL: request.directoryURL, message: request.message, prompt: request.prompt, appearanceName: request.appearance?.nsAppearance.name.rawValue)
         let handle = MacPanel(panel)
         willPresent?(handle)
         MacFilePanels.present(panel, host: host) { response in

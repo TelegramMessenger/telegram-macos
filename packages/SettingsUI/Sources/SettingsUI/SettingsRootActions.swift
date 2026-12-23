@@ -203,7 +203,7 @@ extension SettingsRootLoom {
                 AppActions.perform(.settingsShowPremiumBoarding, context, (business ? .business : .settings, false, context.window, modalMorphSource(business ? "business" : "premium")))
             }
         case .gift:
-            AppActions.perform(.featureShowMultigift, context, ([], modalMorphSource("gift")))
+            AppActions.perform(.featureShowMultigift, context, ([], { [source = modalMorphSource("gift")] in source()?.appKitView }))
         case .stars:
             AppActions.perform(.settingsShowStarsList, context, (.stars, modalMorphSource("stars")))
         case .ton:

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import TelegramContext
 import TelegramTheme
@@ -7,8 +7,8 @@ import LoomUI
 
 final class AIFloatingPanelView {
     let sheets = View(frame: .zero)
-    let icon = CALayer()
-    let clip = CALayer()
+    let icon = SimpleLayer()
+    let clip = SimpleLayer()
     private var screen: LoomEmbeddedScreen!
     private var symbol: CGImage?
 

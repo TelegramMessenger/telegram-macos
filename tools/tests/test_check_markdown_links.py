@@ -19,6 +19,21 @@ def load_checker():
 
 
 class MarkdownLinkTests(unittest.TestCase):
+    def test_linked_images_and_their_outer_links_are_both_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.md"
+            (page.parent / "badge(v2).png").touch()
+            page.write_text("[![Download](missing.png)](https://example.org)\n"
+                            "[![Badge](badge(v2).png)](missing.md)\n"
+                            "[![Badge](<badge(v2).png>)](#ok)\n"
+                            "# OK\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, "-B", str(CHECKER), str(page)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("5 relative links: 2 broken", result.stdout)
+            self.assertIn(":1: missing.png (missing target)", result.stdout)
+            self.assertIn(":2: missing.md (missing target)", result.stdout)
+
     def test_data_attributes_do_not_hide_missing_anchors(self):
         with tempfile.TemporaryDirectory() as directory:
             page = Path(directory) / "index.md"

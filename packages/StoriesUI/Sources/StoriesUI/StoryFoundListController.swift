@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import AppAnalytics
 import FeatureNavigation
 import InputDataUI
@@ -101,11 +101,11 @@ private func storyVenue(_ coordinate: CLLocationCoordinate2D, screen: LoomScreen
     return requests
 }
 
-private final class StorySearchMap: NSObject, LoomNativeControl, MKMapViewDelegate {
+private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
     private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
     private let pin = MKPointAnnotation()
 
-    var view: NSView { map }
+    var nativeHost: LoomHost { map }
 
     init(coordinate: CLLocationCoordinate2D, appearance: NSAppearance?) {
         super.init()

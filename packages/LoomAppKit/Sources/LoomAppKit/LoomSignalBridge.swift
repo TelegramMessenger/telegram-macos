@@ -62,10 +62,23 @@ public typealias View = LoomHostView
 public extension View {
     var _window: Window? { super.window as? Window }
 }
+public extension LoomHost {
+    func observeFrame(_ changed: @escaping () -> Void) -> () -> Void {
+        let observer = NotificationCenter.default.addObserver(forName: View.frameDidChangeNotification, object: self, queue: nil) { _ in changed() }
+        return { NotificationCenter.default.removeObserver(observer) }
+    }
+}
+public extension LoomSearchField {
+    static func type(_ event: NSEvent, in target: LoomFocusTarget?) { if let input = target as? NSTextView, input.delegate is LoomSearchField { input.keyDown(with: event) } }
+}
 public extension LoomView {
     func scrollWheel(with event: PlatformInputEvent, scrolling element: Element) { if let event = event as? NSEvent { scrollWheel(with: event, scrolling: element) } }
-    func pagerWheel(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { pagerWheel($0) } == true }
+    @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { (event as? LoomInputEvent).map { pagerWheel($0) } == true }
 }
+public extension LoomSections {
+    func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleScrollEvent($0) } == true }
+}
+public protocol LoomPageFocusing: AnyObject { func firstResponder() -> NSResponder? }
 public extension LoomController {
     subscript<Key: LoomControllerAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
         get {
@@ -102,6 +115,18 @@ public extension LoomNavigationHost {
 }
 
 public extension Window {
+    func performDrag(_ event: PlatformInputEvent) { (event as? NSEvent).map(performDrag(with:)) }
+
+    static func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool {
+        let alert = NSAlert()
+        (alert.alertStyle, alert.messageText, alert.informativeText) = (.critical, title, text)
+        alert.addButton(withTitle: keep)
+        let button = alert.addButton(withTitle: destroy)
+        if #available(macOS 11.0, *) { button.hasDestructiveAction = true }
+        Platform.current.application.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     private static let loomBridgeInstalled: Void = {
         var bridge = LoomWindowBridge()
         bridge.inLiveSwiping = { ($0 as? Window)?.inLiveSwiping == true }

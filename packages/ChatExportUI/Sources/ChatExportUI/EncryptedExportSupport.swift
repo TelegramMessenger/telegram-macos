@@ -23,50 +23,29 @@ enum EncryptedExportResult {
     case exported(URL)
     case cancelled
     case exportFailed
-    case failed(String)
+    case failed(ExportFailure)
 }
 
-private func byteCountText(_ value: Int64) -> String {
-    return ByteCountFormatter.string(fromByteCount: max(0, value), countStyle: .file)
-}
+extension ExportFailure {
+    init(archive error: ExportArchiveError) {
+        switch error {
+        case let .insufficientSpace(required, available): self.init(.insufficientSpace, required: required, available: available)
+        case .lowDiskSpace: self.init(.lowDiskSpace)
+        case .cancelled: self.init(.cancelled)
+        case .notADirectory, .io(_, _, ENOENT): self.init(.folderUnavailable)
+        default: self.init(error.isDiskFull ? .diskFull : (error.isPermissionDenied ? .permissionDenied : .creation))
+        }
+    }
 
-func encryptedExportErrorText(_ error: ExportArchiveError) -> String {
-    switch error {
-    case let .insufficientSpace(required, available):
-        return L.encryptedExport.insufficientSpace(byteCountText(required), byteCountText(available))
-    case .lowDiskSpace:
-        return L.encryptedExport.lowDiskSpace
-    case .cancelled:
-        return L.encryptedExport.cancelled
-    default:
+    init(staging error: ExportArchiveError) {
         if error.isDiskFull {
-            return L.encryptedExport.diskFull
+            self.init(.stagingDiskFull)
+        } else if case .io(operation: "mkdir", _, _) = error {
+            self.init(.stagingFolder)
+        } else {
+            self.init(.stagingRead)
         }
-        if error.isPermissionDenied {
-            return L.encryptedExport.folderPermissionDenied
-        }
-        if case .notADirectory = error {
-            return L.encryptedExport.folderUnavailable
-        }
-        if case let .io(_, _, code) = error, code == ENOENT {
-            return L.encryptedExport.folderUnavailable
-        }
-        return L.encryptedExport.creationFailed
     }
-}
-
-func encryptedExportStagingErrorText(_ error: ExportArchiveError) -> String {
-    if error.isDiskFull {
-        return L.encryptedExport.preparationDiskFull
-    }
-    if case .io(operation: "mkdir", _, _) = error {
-        return L.encryptedExport.privateFolderFailed
-    }
-    return L.encryptedExport.readFailed
-}
-
-func encryptedExportMissingPasswordText() -> String {
-    return L.encryptedExport.passwordCreationFailed
 }
 
 func runEncryptedExport(destinationPath: String, folderName: String, password: String, cancelled: Atomic<Bool>, produce: (URL) -> Bool, progress: @escaping (Float) -> Void) -> EncryptedExportResult {
@@ -83,9 +62,9 @@ func runEncryptedExport(destinationPath: String, folderName: String, password: S
     case .exportFailed:
         return .exportFailed
     case let .stagingFailed(error):
-        return .failed(encryptedExportStagingErrorText(error))
+        return .failed(ExportFailure(staging: error))
     case let .failed(error):
-        return .failed(encryptedExportErrorText(error))
+        return .failed(ExportFailure(archive: error))
     }
 }
 

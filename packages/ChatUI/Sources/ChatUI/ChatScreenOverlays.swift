@@ -1,7 +1,7 @@
 import TelegramUtils
 import InputDataUI
 
-import LoomAppKit
+import Foundation; import PlatformServices
 import TelegramCore
 import Postbox
 import TelegramContext

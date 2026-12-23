@@ -35,16 +35,18 @@ SUITES = [
     {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
-    {"package": "PlatformServices", "suite": "PlatformServicesTests", "submodules": []},
-    {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
-    {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": [], "platform": "linux"},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
+    {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
+    {"package": "PlatformServices", "suite": "PlatformServicesTests", "submodules": []},
+    {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
+    {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
+    {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]

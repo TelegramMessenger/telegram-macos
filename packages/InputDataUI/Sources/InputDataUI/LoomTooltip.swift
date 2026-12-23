@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -53,7 +53,7 @@ public enum LoomTooltip {
         ] { loom.runtime.set(slot, value) }
         if loom.superview !== content { content.addSubview(loom) }
         else if unparks, content.subviews.last !== loom { content.addSubview(loom, positioned: .above, relativeTo: nil) }
-        tooltip.anchorRect = { [weak anchor, rect = region.rect] in anchor.flatMap { view in view.window.map { ($0, view.convert(rect, to: nil)) } } }
+        tooltip.anchorRect = { [weak anchor, rect = region.rect] in anchor.flatMap { view in (view.window as? Window).map { ($0, view.convert(rect, to: nil)) } } }
         tooltip.place(animated: reused)
         if unparks { loom.isHidden = false }
         if !reused { loom.runtime.set("shown", .bool(true)); loom.updateNow() }
@@ -91,7 +91,7 @@ private final class TooltipSession: NSObject {
     var openLink: ((Any) -> Void)?
     var pointsAtMouse = false
     var offset: CGFloat = 0
-    var anchorRect: (() -> (NSWindow, NSRect)?)?
+    var anchorRect: (() -> (Window, NSRect)?)?
     var isClosing: Bool { closing != nil }
     var isParked = false
     private var closing: DispatchWorkItem?
@@ -128,15 +128,7 @@ private final class TooltipSession: NSObject {
         loom.setFrameSize(size)
         loom.updateNow()
         let duration = placement["duration"]?.asDouble ?? 0
-        if animated, duration > 0 {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = duration
-                context.timingFunction = LoomDrawerMotion.named(placement["curve"]?.asString).enter
-                loom.animator().frame = frame
-            }
-        } else {
-            loom.frame = frame
-        }
+        LoomDrawerMotion.named(placement["curve"]?.asString, milliseconds: animated ? duration * 1000 : 0).move(loom, to: frame)
     }
 
     func watch(window: Window, reused: Bool) {

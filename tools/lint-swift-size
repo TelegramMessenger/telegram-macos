@@ -32,7 +32,11 @@ def measure(revision=None):
         command = ["git", "ls-tree", "-rz", "--name-only", revision]
     else:
         command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
-    listing = subprocess.run(command, capture_output=True, check=True).stdout
+    try:
+        listing = subprocess.run(command, capture_output=True, check=True).stdout
+    except (subprocess.CalledProcessError, OSError) as error:
+        print(f"error: cannot list repository files with git ({error})", file=sys.stderr)
+        sys.exit(1)
     units = {}
     for path in os.fsdecode(listing).split("\0"):
         if not path.endswith(".swift") or path.startswith(EXCLUDED):
@@ -42,8 +46,12 @@ def measure(revision=None):
         else:
             if not os.path.isfile(path) or os.path.islink(path):
                 continue
-            with open(path, "rb") as handle:
-                blob = handle.read()
+            try:
+                with open(path, "rb") as handle:
+                    blob = handle.read()
+            except OSError as error:
+                print(f"error: cannot read {path} ({error})", file=sys.stderr)
+                sys.exit(1)
         unit = unit_of(path)
         units[unit] = units.get(unit, 0) + blob.count(b"\n")
     return units
@@ -63,8 +71,12 @@ def main():
     parser.add_argument("--top", type=int, default=25, help="units to list")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"])
-    os.chdir(os.fsdecode(root.rstrip(b"\r\n")))
+    try:
+        root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"])
+        os.chdir(os.fsdecode(root.rstrip(b"\r\n")))
+    except (subprocess.CalledProcessError, OSError) as error:
+        print(f"error: not inside a git work tree with git installed ({error})", file=sys.stderr)
+        return 1
 
     units = measure()
     total = sum(units.values())

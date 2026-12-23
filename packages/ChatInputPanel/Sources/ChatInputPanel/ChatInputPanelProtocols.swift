@@ -46,7 +46,7 @@ public protocol ChatInputRichDraftPreview: AnyObject {
     var onSend: (() -> Void)? { get set }
     var onEditorHeightChange: (() -> Void)? { get set }
     var onEditorContentChange: (() -> Void)? { get set }
-    var editorResponder: PlatformResponder? { get }
+    var editorResponder: AnyObject? { get }
     var isInlineEditing: Bool { get }
     var richDraftVInset: CGFloat { get }
     func currentOutgoing() -> [RichTextOutgoingBlock]?

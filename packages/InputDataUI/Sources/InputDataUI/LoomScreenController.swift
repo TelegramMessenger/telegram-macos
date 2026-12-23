@@ -1,5 +1,5 @@
 import AppAnalytics; import PlatformServices
-import Cocoa
+import Foundation
 import ColorPalette
 import InAppSettings
 import LoomCore
@@ -461,7 +461,7 @@ public protocol LoomPageContent: AnyObject {
     func pageLoaded()
     func pageThemeChanged(_ theme: PresentationTheme)
 }
-public protocol LoomPageSession: LoomPageContent {
+public protocol LoomPageSession: LoomPageContent, LoomPageFocusing {
     var swipeBackUsesDistanceThreshold: Bool { get }
     var backTitle: String? { get }
     var pageTheme: PresentationTheme? { get }
@@ -469,7 +469,6 @@ public protocol LoomPageSession: LoomPageContent {
     func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, transition: ContainedViewLayoutTransition)
     func windowKeyChanged(_ active: Bool)
     func readyToDetach()
-    func firstResponder() -> NSResponder?
     func arrowKeyAction(forward: Bool) -> KeyHandlerResult
     func invokeNavigationBack() -> Bool
     func scrollup(force: Bool)
@@ -499,7 +498,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private static let live = NSHashTable<LoomScreenController>.weakObjects()
     public static var front: LoomScreenController? {
         let visible = LoomScreenController.visible
-        return visible.last { $0.loomView?.window === NSApp.keyWindow } ?? visible.last { $0.loomView?.window === NSApp.mainWindow } ?? visible.last
+        return visible.last { $0.loomView?.window?.isKeyWindow == true } ?? visible.last { $0.loomView?.window?.isMainWindow == true } ?? visible.last
     }
     public static var visible: [LoomScreenController] { live.allObjects.filter { $0.noticeLifetime == nil && $0.loomView?.window?.isVisible == true } }
     public var screenId: String? { source.id }
@@ -727,7 +726,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if boundState("backKeyPassThroughState")?.isTruthy == true || meta["backKeyPassThrough"]?.isTruthy == true || Self.editsText(in: window) { return .invokeNext }
         return super.backKeyAction()
     }
-    static func editsText(in window: NSWindow?) -> Bool { window?.hasEditableTextResponder == true }
+    static func editsText(in window: Window?) -> Bool { window?.hasEditableTextResponder == true }
     open override func escapeKeyAction() -> KeyHandlerResult {
         if popover != nil || (!isModalScreen && hostModal == nil), runKey("escape") { return .invoked }
         if let result = hostedEscape?(), result != .rejected { return result }
@@ -770,15 +769,15 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public static func owner(of view: PlatformHost) -> LoomScreenController? { live.allObjects.first { $0.loomView === view } }
     #if DEBUG
-    public static var initTrace: ((String, String, CFTimeInterval) -> Void)?
+    public static var initTrace: ((String, String, TimeInterval) -> Void)?
     #endif
     public init(_ source: LoomScreenSource, environment: LoomUIEnvironment, titleKey: String = "", state: [String: Value] = [:], hostTextRegistry: LoomHostText? = nil) throws {
         self.source = source
         #if DEBUG
-        var traceMark = CACurrentMediaTime()
+        var traceMark = ProcessInfo.processInfo.systemUptime
         let traceStep: (String) -> Void = { step in
             guard let trace = LoomScreenController.initTrace else { return }
-            let now = CACurrentMediaTime()
+            let now = ProcessInfo.processInfo.systemUptime
             trace(source.id ?? "-", step, now - traceMark)
             traceMark = now
         }
@@ -1162,7 +1161,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             ?? (y > lastScrollY && scroll.contentSize.height - y - scroll.frame.height <= scroll.frame.height)
         if atEnd { _ = handle("scrollEnd") }
     }
-    public var pageExternalScroll: ((NSEvent) -> Bool)?
+    public var pageExternalScroll: ((PlatformInputEvent) -> Bool)?
     private var pageWheeling = false
     private var pageScrollObservers: [Int: () -> Void] = [:]
     private var nextPageScrollObserver = 0
@@ -1229,9 +1228,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if changed { navigationBarContentDidChange() }
     }
     private var usesPageButton: Bool { !isModalScreen && doneTitleKey != nil && meta["done"] == nil && meta["presentation"]?.asString == "modal" }
-    private func done() { if !handle(usesPageButton ? "primary" : "done", directInput: usesPageButton && Platform.current.input.nativeEvent?.type == .leftMouseUp) { onEvent?("done", []) } }
+    private func done() { if !handle(usesPageButton ? "primary" : "done", directInput: usesPageButton && Platform.current.input.currentEvent?.kind == .mouseUp) { onEvent?("done", []) } }
     private var sendKeyPressed: Bool {
-        guard let event = Platform.current.input.nativeEvent, event.type == .keyDown else { return true }
+        guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return true }
         return FastSettings.checkSendingAbility(for: event)
     }
     open override func returnKeyAction() -> KeyHandlerResult {
@@ -1243,7 +1242,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             done()
             return .invoked
         }
-        if let loomView, let responder = window?.firstResponder, responder is NSText || responder is NSTextField, window?.hasFocus(in: loomView) == true {
+        if let loomView, window?.hasTextResponder == true, window?.hasFocus(in: loomView) == true {
             return .invokeNext
         }
         if loomView?.focusesCodeField == true { return .invokeNext }
@@ -1305,17 +1304,17 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let current = window?.firstResponder, current !== loomView, window?.hasFocus(in: loomView) == true { return current }
         return focusesOnOpen ? first : super.firstResponder()
     }
-    private func typeFocusResponder() -> NSResponder? {
+    private func typeFocusResponder() -> LoomFocusTarget? {
         guard let id = document.meta["typeFocus"]?.asString, let loomView, let target = loomView.textInputResponder(id: id) else { return nil }
         let current = window?.firstResponder
         return ownsResponder(current) && (Self.editsText(in: window) || Self.isVerticalArrowEvent) ? current : target
     }
-    private func ownsResponder(_ responder: NSResponder?) -> Bool {
+    private func ownsResponder(_ responder: LoomFocusTarget?) -> Bool {
         isLoaded() && (responder as? PlatformHost)?.isWithin(view) == true
     }
     private static var isVerticalArrowEvent: Bool {
-        guard let event = Platform.current.input.nativeEvent, event.type == .keyDown else { return false }
-        return event.keyCode == 126 || event.keyCode == 125
+        guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return false }
+        return event.keyPress == 126 || event.keyPress == 125
     }
     private func syncPublishedRuntime(_ runtime: LoomRuntime?) {
         LoomScreenController.runtimeLock.lock()
@@ -1376,11 +1375,10 @@ extension LoomScreenController {
         }
     }
     public func pageScrollWheel(with event: PlatformInputEvent) {
-        guard let event = event as? NSEvent else { return }
         guard !pageWheeling else { return }
         pageWheeling = true
         if let view = loomView, let scroll = pageScrollElement { view.scrollWheel(with: event, scrolling: scroll) }
-        else { loomView?.scrollWheel(with: event) }
+        else { loomView?.deliver(event) }
         pageWheeling = false
     }
     public func pageScroll(toY y: CGFloat) {

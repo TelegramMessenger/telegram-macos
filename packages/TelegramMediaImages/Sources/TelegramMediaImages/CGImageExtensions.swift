@@ -1,5 +1,4 @@
 import ImageIO
-import CoreServices
 import FoundationUtils
 import ObjcUtils
 
@@ -12,7 +11,7 @@ public extension CGImage {
         
         
         
-        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
+        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
             
                         
             let colorQuality: Float = 0.8

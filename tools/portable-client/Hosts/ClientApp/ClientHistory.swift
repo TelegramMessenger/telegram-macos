@@ -17,6 +17,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, open peerId: PeerId)
     func history(_ history: ClientHistory, menu message: Message)
+    func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
 }
@@ -49,11 +50,14 @@ final class ClientHistory {
     private var earlier: MessageIndex?
     private var later: MessageIndex?
     private var loading = true
+    private let isQuiet: Bool
+    var isLoading: Bool { loading }
+    var count: Int { rows.count }
     private var goal: Goal? = .unread
-    private var typing: Foundation.Timer?
+    private var typing: ClientTimer?
 
     init(_ app: ClientApp, account: Account, peerId: PeerId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
-        (self.media, self.avatars) = (media, avatars)
+        (self.media, self.avatars, isQuiet) = (media, avatars, app.isWalking)
         self.account = account
         self.peerId = peerId
         self.delegate = delegate
@@ -110,7 +114,6 @@ final class ClientHistory {
     }
 
     deinit {
-        typing?.invalidate()
         view.dispose()
         disposables.dispose()
     }
@@ -160,8 +163,7 @@ final class ClientHistory {
 
     func type(_ active: Bool) {
         guard peerId != account.peerId, active || typing != nil else { return }
-        typing?.invalidate()
-        typing = active ? Foundation.Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.type(false) } : nil
+        typing = active ? ClientTimer(4, repeats: false) { [weak self] in self?.type(false) } : nil
         account.updateLocalInputActivity(peerId: PeerActivitySpace(peerId: peerId, category: .global), activity: .typingText, isPresent: active)
     }
 
@@ -177,19 +179,25 @@ final class ClientHistory {
     private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars) }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
+        guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
         guard let scrub else { return media.toggle(item) }
         guard scrub.count > 2, scrub[2].isTruthy, let share = scrub[1].asDouble, let player = media.player, player.key == item.key, player.message == item.message else { return }
         player.seek(share)
     }
 
     private func advance() {
-        guard let player = media.player, let item = message(player.message).flatMap(media.item) else { return screen.show(["live": [:]]) }
-        guard item.kind != .video else {
-            let clock = "\(player.state) \(Int((player.duration - player.position).rounded()))"
-            if clock != self.clock { layout() }
-            return self.clock = clock
+        var live: [ClientItem] = rows.compactMap(\.file)
+        if let player = media.player, let item = message(player.message).flatMap(media.item) {
+            if item.kind == .video {
+                let clock = "\(player.state) \(labels.length(player.duration - player.position))"
+                if clock != self.clock { layout() }
+                self.clock = clock
+            } else {
+                live.append(item)
+            }
         }
-        screen.show(["live": .record(LoomRecord([item.row: bubble.live(item)]))])
+        let bubble = bubble
+        screen.show(["live": .record(LoomRecord(Dictionary(live.map { ($0.row, bubble.live($0)) }) { $1 }))])
     }
 
     private func layout() {
@@ -216,6 +224,7 @@ final class ClientHistory {
             }
         }
         rows = made
+        media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
         cache.trim(Set(made.map(\.key)))
         screen.show(["rows": .list(shown)])
@@ -226,6 +235,14 @@ final class ClientHistory {
     private lazy var list = screen.scroller
 
     private func top(_ list: Element) -> CGFloat { max(0, list.frame.height - rows.reduce(0) { $0 + $1.height.rounded(.up) }) - list.scrollOffset.y }
+
+    func climb() -> Bool {
+        guard earlier != nil, let list else { return false }
+        list.scrollOffset.y = 0
+        list.sticksToBottom = false
+        loom_host_redraw()
+        return true
+    }
 
     private func settle() -> Bool {
         guard let list, !rows.isEmpty, list.contentSize.height > 0 else { return false }
@@ -284,7 +301,7 @@ final class ClientHistory {
     }
 
     private func markRead(_ index: MessageIndex) {
-        guard let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
+        guard !isQuiet, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
         read = last
         let _ = engine.messages.applyMaxReadIndexInteractively(index: last).start()
     }
@@ -306,6 +323,7 @@ final class ClientHistory {
         case let .message(id): id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)
+        case let .press(item): delegate?.history(self, press: item)
         }
     }
 

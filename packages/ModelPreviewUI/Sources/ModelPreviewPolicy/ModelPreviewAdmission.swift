@@ -1,22 +1,9 @@
 import Foundation
 
-public enum ModelPreviewRemoteError: Error, Equatable {
-    case unavailable
-    case unreadable
-    case connection
-    case timeout
-    case service(String)
-    case invalidPayload
-    case busy
-    case quarantined
-    case cancelled
-}
-
 public final class ModelPreviewAdmission {
     public static let maximumRequests = 8
     public static let maximumReplyBytesPerRequest = 128 << 20
     public static let maximumReplyBytes = 256 << 20
-    public static let maximumErrorBytes = 4096
 
     private let lock = NSLock()
     private let maximumRequests: Int
@@ -40,7 +27,7 @@ public final class ModelPreviewAdmission {
     private func retainReply(_ bytes: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard bytes >= 0, bytes <= maximumReplyBytes - replyBytes else { return false }
+        guard bytes <= maximumReplyBytes - replyBytes else { return false }
         replyBytes += bytes
         return true
     }
@@ -55,7 +42,6 @@ public final class ModelPreviewAdmission {
     public final class Ticket {
         private let owner: ModelPreviewAdmission
         private let lock = NSLock()
-        private var replied = false
         private var released = false
         private var bytes = 0
 
@@ -63,31 +49,12 @@ public final class ModelPreviewAdmission {
             self.owner = owner
         }
 
-        package func reserveReply(bytes count: Int) -> Bool {
+        public func reserve(_ count: Int) -> Bool {
             lock.lock()
             defer { lock.unlock() }
-            guard !replied, !released, bytes == 0, owner.retainReply(count) else { return false }
+            guard !released, bytes == 0, count > 0, count <= ModelPreviewAdmission.maximumReplyBytesPerRequest, owner.retainReply(count) else { return false }
             bytes = count
             return true
-        }
-
-        public func reply(_ data: Data?, error: String?, maximumBytes: Int = ModelPreviewAdmission.maximumReplyBytesPerRequest) -> Result<Data, ModelPreviewRemoteError>? {
-            lock.lock()
-            defer { lock.unlock() }
-            guard !replied, !released else { return nil }
-            replied = true
-            guard (error?.utf8.count ?? 0) <= ModelPreviewAdmission.maximumErrorBytes else { return .failure(.invalidPayload) }
-            if let data = data {
-                guard data.count <= min(maximumBytes, ModelPreviewAdmission.maximumReplyBytesPerRequest) else { return .failure(.invalidPayload) }
-                if bytes == 0 {
-                    guard owner.retainReply(data.count) else { return .failure(.busy) }
-                    bytes = data.count
-                } else if data.count != bytes {
-                    return .failure(.invalidPayload)
-                }
-                return .success(data)
-            }
-            return error == "busy" ? .failure(.busy) : .failure(.service(error ?? ""))
         }
 
         public func finish() {

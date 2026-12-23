@@ -237,8 +237,8 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
             guard !manager._lockedValue.passcodeLock else {
                 return
             }
-            if let timestamp = userInfo["timestamp"] as? Int32, let _ = userInfo["accountId"] as? Int64, let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
-                bindings.applyMaxReadIndexInteractively(MessageIndex(id: messageId, timestamp: timestamp))
+            if let target = notificationReadTarget(userInfo), let account = manager.activeAccounts.accounts.first(where: { $0.0 == target.accountId })?.1 {
+                _ = TelegramEngine(account: account).messages.applyMaxReadIndexInteractively(index: target.index).start()
             }
         }
     }

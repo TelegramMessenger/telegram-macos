@@ -27,6 +27,20 @@ final class WindowsFileDialogTests: XCTestCase {
         }
     }
 
+    func testSaveNameFitsWindowsFileComponent() {
+        func suggestion(_ name: String, _ types: [String]? = nil) -> String? {
+            WindowsFileDialogRequest(save: PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: types), host: .modal).fileName
+        }
+        let stem = String(repeating: "😀", count: 125)
+        XCTAssertEqual(suggestion(stem + "a.PNG", ["png"]), stem + "a.PNG")
+        XCTAssertEqual(suggestion(stem + "😀b", ["png"]), stem + ".png")
+        XCTAssertEqual(suggestion(stem + "a    long"), stem + "a")
+        XCTAssertEqual(suggestion(stem + "ab👨‍👩‍👧‍👦.zip"), stem + "a.zip")
+        let suffix = String(repeating: "x", count: 251)
+        XCTAssertNil(suggestion("CONtent." + suffix))
+        XCTAssertNil(suggestion("a." + suffix + "xxx"))
+    }
+
     func testOpenAndSaveOptionsMatchWin32Flags() {
         let openSingle = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(), host: .modal)
         XCTAssertEqual(openSingle.mode, .open)

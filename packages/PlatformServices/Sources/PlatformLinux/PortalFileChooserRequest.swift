@@ -53,7 +53,8 @@ public struct PortalFileChooserRequest: Equatable {
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost, token: String) {
         var options = Self.options(host: host, token: token, folder: request.directoryURL, prompt: request.prompt)
         let extensions = Self.literalExtensions(request.allowedFileExtensions)
-        if let name = Self.fileName(request.nameFieldStringValue, extensions: extensions) {
+        if let candidate = Self.fileName(request.nameFieldStringValue, extensions: extensions),
+           let name = PlatformSavePanelRequest.ComponentLimit.linux.suggestion(candidate, extensions: extensions?.map(\.suffix) ?? []) {
             options["current_name"] = .string(name)
         }
         if let filter = Self.filter(extensions: extensions, contentTypes: nil) {
@@ -84,10 +85,9 @@ public struct PortalFileChooserRequest: Equatable {
 
     private static func options(host: PlatformPanelHost, token: String, folder: URL?, prompt: String?) -> [String: PortalOption] {
         var options: [String: PortalOption] = ["handle_token": .string(token)]
-        if case .floating = host {
-            options["modal"] = .flag(false)
-        } else {
-            options["modal"] = .flag(true)
+        switch host {
+        case .floating, .above: options["modal"] = .flag(false)
+        case .sheet, .modal: options["modal"] = .flag(true)
         }
         if let folder = folder, folder.isFileURL, ["", "localhost"].contains(folder.host?.lowercased() ?? ""),
            folder.user == nil, folder.password == nil, folder.port == nil, folder.query == nil, folder.fragment == nil,

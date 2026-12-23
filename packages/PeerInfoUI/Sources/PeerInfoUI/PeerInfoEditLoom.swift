@@ -1,5 +1,5 @@
+import Foundation
 import PlatformServices
-import Cocoa
 import HostedRows
 import InputDataUI
 import InputTextView
@@ -221,8 +221,8 @@ struct PeerInfoLoomEditEntry: PeerInfoEntry {
 
 struct PeerInfoEditFocusOrigin {
     private let window: ObjectIdentifier, responder: ObjectIdentifier?
-    init(_ window: NSWindow) { (self.window, self.responder) = (ObjectIdentifier(window), window.firstResponder.map(ObjectIdentifier.init)) }
-    func matches(_ window: NSWindow) -> Bool { self.window == ObjectIdentifier(window) && responder == window.firstResponder.map(ObjectIdentifier.init) }
+    init(_ window: LoomHostWindow) { (self.window, self.responder) = (ObjectIdentifier(window), window.focusTarget.map(ObjectIdentifier.init)) }
+    func matches(_ window: LoomHostWindow) -> Bool { self.window == ObjectIdentifier(window) && responder == window.focusTarget.map(ObjectIdentifier.init) }
 }
 
 final class PeerInfoEditSession {

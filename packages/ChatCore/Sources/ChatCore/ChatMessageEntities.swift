@@ -176,7 +176,7 @@ public enum ChatMessageEntities {
         let peer = message.forwardInfo.map { $0.author } ?? message.effectiveAuthor
         let messageId = message.forwardInfo.map { $0.sourceMessageId } ?? message.id
         guard let peer, let messageId, let code, peer.isChannel || peer.isSupergroup else { return "" }
-        let address = peer.addressName ?? "\(messageId.peerId.id)"
+        let address = peer.addressName ?? "c/\(messageId.peerId.id._internalGetInt64Value())"
         return context.meUrlDisplayPrefix + "\(address)/\(messageId.id)?t=\(Int(round(code)))"
     }
 
@@ -188,14 +188,14 @@ public enum ChatMessageEntities {
                                  spoilers: Bool = false, emoji: ChatTextSpans.EmojiSource? = nil, blocks: ChatTextSpans.Blocks? = nil,
                                  mediaDuration: Double? = nil, timecode: @escaping (Double?) -> Void = { _ in }) -> ChatTextSpans? {
         let isMonoforum = message.peers[message.id.peerId]?.isMonoForum == true
-        let (text, entities) = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
-        let generated = mediaDuration.flatMap { addLocallyGeneratedEntities(text, enabledTypes: [.timecode], entities: entities, mediaDuration: $0) } ?? []
+        let (text, original) = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
+        let entities = addLocallyGeneratedEntities(text, enabledTypes: [.timecode], entities: original, mediaDuration: mediaDuration) ?? original
         let resolve: (MessageTextEntityType, String) -> Any? = { type, text in
             linkValue(type, text: text, message: message, context: context, openInfo: openInfo, botCommand: botCommand, hashtag: hashtag,
                       applyProxy: applyProxy, openBank: openBank, openPhoneNumber: openPhoneNumber, openTonAddress: openTonAddress, confirm: true,
                       timecode: timecode)
         }
-        let shown = linkedEntities((entities + generated).filter { entity in
+        let shown = linkedEntities(entities.filter { entity in
             switch entity.type {
             case .BotCommand:
                 return !ignoreLinks && !isMonoforum

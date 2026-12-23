@@ -232,8 +232,8 @@ enum TelegramLoomPlugins {
         }
         let semaphore = DispatchSemaphore(value: 0)
         var outcome: Result<Data, ModelPreviewRemoteError> = .failure(.timeout)
-        let deadline = DispatchTime.now() + ModelPreviewServiceInterface.clientTimeout
-        _ = ModelPreviewRemote.shared.importPluginModel(path: tempURL.path, fileExtension: fileExtension, deadline: deadline) { result, finish in
+        let deadline = DispatchTime.now() + ModelPreviewRemote.clientTimeout
+        _ = ModelPreviewRemote.shared.importModel(path: tempURL.path, fileExtension: fileExtension, trust: .plugin, deadline: deadline) { result, finish in
             outcome = result
             finish()
             semaphore.signal()

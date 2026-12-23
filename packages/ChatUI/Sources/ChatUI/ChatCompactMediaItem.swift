@@ -12,7 +12,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import FoundationUtils; import Colors
 import InputView
 import Foundation
 
@@ -775,8 +775,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return chatMenuItems(for: target.message, entry: entry, textLayout: (text, nil), chatInteraction: chatInteraction, useGroupIfNeeded: target.useGroupIfNeeded)
     }
 
-    override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     private var accessibility: ChatMessageAccessibility {
         let status: ChatMessageAccessibility.Status
@@ -815,17 +815,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return super.accessibilityPerformPress()
     }
 
-    override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
-        guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            self?.view?.accessibilityPerformShowMenu() ?? false
-        }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
-            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
-                self?.historyRowActions.reply() ?? false
-            })
-        }
-        return actions
-    }
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
 
 }

@@ -1,11 +1,10 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InAppSettings
-import QuartzCore
 import Strings
 import TelegramContext
 import InputView
@@ -25,8 +24,8 @@ private func customEmojiAltText(_ file: TelegramMediaFile) -> String? {
     return nil
 }
 
-final class LoomAnimatedClueLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class LoomAnimatedClueLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     private let account: Account
     private let file: TelegramMediaFile
     private weak var hostView: PlatformHost? { didSet { sticker?.superview = hostView } }
@@ -41,7 +40,7 @@ final class LoomAnimatedClueLayer: LoomHostedLayer {
 
     var playsMedia: Bool { true }
 
-    func hosted(in view: NSView?) { hostView = view }
+    func attached(to view: LoomHost?) { hostView = view as? PlatformHost }
 
     func setPlayable(_ playable: Bool) {
         self.playable = playable

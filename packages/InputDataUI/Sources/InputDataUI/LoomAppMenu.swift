@@ -1,5 +1,5 @@
 import ColorPalette; import PlatformServices
-import Cocoa
+import Foundation
 import LoomAppKit; import Colors; import FoundationUtils
 import TelegramTheme
 import LoomCore
@@ -89,8 +89,12 @@ public final class LoomAppMenu {
         waitTimer?.invalidate()
     }
 
-    public static var activeWindow: NSWindow? {
+    public static var activeWindow: PlatformWindow? {
         shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first
+    }
+
+    public static func moveActive(by dy: CGFloat) {
+        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first.map { $0.setFrame($0.frame.offsetBy(dx: 0, dy: dy), display: true, animate: false) }
     }
 
     public func show(event: PlatformInputEvent, view: PlatformHost) {
@@ -155,9 +159,7 @@ public final class LoomAppMenu {
             return item.rowEvent(event, value: args.count > 2 ? LoomAppMenu.any(args[2]) : nil)
         }
         presenter.onLoadMore = { ($0 as? LoomMenuHost)?.loadMore?() }
-        presenter.announceAccessibility = { content in
-            DispatchQueue.main.async { [weak content] in if let content { NSAccessibility.post(element: content, notification: .layoutChanged) } }
-        }
+        presenter.announceAccessibility = { $0.announceLayoutChange() }
         let menu = self.menu
         self.presenter = presenter
         LoomAppMenu.shown.removeAll { $0 === self }
@@ -317,10 +319,10 @@ public final class LoomAppMenu {
         if let handler = item.handler {
             handlers[id] = { [item] in
                 guard item.isEnabled, !item.isHidden else { return }
-                if returnKey != nil, let event = Platform.current.input.nativeEvent, event.type == .keyDown,
-                   event.keyCode == 36 || event.keyCode == 76, !event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+                if returnKey != nil, let event = Platform.current.input.currentEvent, event.kind == .keyDown,
+                   event.keyPress == 36 || event.keyPress == 76, !event.modifiers.intersection([.command, .shift, .option, .control]).isEmpty {
                     let current = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask)
-                    guard current != nil, current == LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: event.modifierFlags) else { return }
+                    guard current != nil, current == LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: .init(rawValue: event.modifiers.rawValue)) else { return }
                 }
                 handler()
             }
@@ -458,7 +460,7 @@ extension LoomMenuPresenter {
             if let window {
                 let handle: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
                     guard let self, !self.isClosed else { return .rejected }
-                    (event as? NSEvent).map(self.handleKeyDown)
+                    self.handleKeyDown(event)
                     return .invoked
                 }
                 window.set(handler: handle, with: owner, for: .All, priority: .modal)

@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -34,7 +35,7 @@ public extension AppAction where Input == (Message, CGFloat, CGFloat, (MessageId
     static var newsMakePostContent: Self { .init("news.makePostContent") }
 }
 
-public extension AppAction where Input == ([Media], Message, Int, (Int) -> NSView?, (Int32) -> Void), Output == Void {
+public extension AppAction where Input == ([Media], Message, Int, (Int) -> LoomHost?, (Int32) -> Void), Output == Void {
     static var newsOpenGallery: Self { .init("news.openGallery") }
 }
 
@@ -47,7 +48,7 @@ public extension AppAction where Input == ([ContextReaction], (MessageReaction.R
 }
 
 public struct NewsReactionLanding {
-    public let window: NSWindow
+    public let window: PlatformWindow
     public let reaction: MessageReaction.Reaction
     public let icon: NSRect
     public let from: NSRect?

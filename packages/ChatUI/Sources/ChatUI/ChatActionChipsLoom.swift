@@ -1,5 +1,5 @@
-import Foundation
 import LoomAppKit
+import Foundation
 import PlatformServices
 import TelegramTheme
 import TelegramContext
@@ -218,7 +218,7 @@ final class ChatActionChipsLoom: NSObject {
         ]))
         guard value != last else { return }
         last = value
-        withoutLayerActions(unless: transition.isAnimated) { _ = screen.handle("update", [value]) }
+        Platform.current.compositor.batch(animated: transition.isAnimated) { _ = screen.handle("update", [value]) }
         transition = .immediate
     }
 

@@ -27,9 +27,11 @@ public final class IsolatedBackendChecks {
     public private(set) var failures: [String] = []
     private let backend: IsolatedBackend
     private let limits: IsolatedLimits
+    private let blamesCrashes: Bool
 
-    public init(_ backend: IsolatedBackend, startupTime: TimeInterval = 10) {
+    public init(_ backend: IsolatedBackend, startupTime: TimeInterval = 10, blamesCrashes: Bool = false) {
         self.backend = backend
+        self.blamesCrashes = blamesCrashes
         var limits = IsolatedLimits()
         limits.startupTime = startupTime
         self.limits = limits
@@ -210,7 +212,7 @@ public final class IsolatedBackendChecks {
         for index in 4..<6 { service.submit(.echo, payload: Data([UInt8(index)]), timeout: 20, priority: .user) { record.add((index, $0)) } }
         let results = record.wait(seconds: 25) { $0.count == 6 }
         for (index, result) in results {
-            expect(result == (index < 4 ? .failure(.connectionLost) : .success(Data([UInt8(index)]))), "concurrent crash: request \(index) \(result)")
+            expect(result == (index < 4 ? .failure(index == 3 && blamesCrashes ? .crashed : .connectionLost) : .success(Data([UInt8(index)]))), "concurrent crash: request \(index) \(result)")
         }
         expect(results.count == 6, "concurrent crash: \(results.count) completions")
     }

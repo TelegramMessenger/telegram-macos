@@ -73,7 +73,7 @@ public final class ChatThemeAssets: LoomScreenLibrary {
                 selected = item
                 preview((item?.0, (item?.1 ?? theme).withUpdatedChatMode(bubbled)))
             }, { [preview] in preview(nil) }, { [self] done in
-                if let wallpaper { ChatNavigationHooks.shared.showChatWallpaperSelector(context, wallpaper.wallpaper, peer, done, context.window) }
+                if let wallpaper { ChatNavigationHooks.shared.showChatWallpaperSelector(context, wallpaper.wallpaper, peer, done) }
             })
     }
 

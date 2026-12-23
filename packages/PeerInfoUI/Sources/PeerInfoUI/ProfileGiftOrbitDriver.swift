@@ -1,4 +1,4 @@
-import AppKit
+import LoomAppKit
 import FoundationUtils
 import InlineStickerLayer
 import InputDataUI
@@ -503,7 +503,7 @@ final class ProfileGiftOrbitDriver {
                 loom.updateNow()
             }
             hideAvatarRim()
-            group?.sublayerTransform = CATransform3DIdentity
+            group?.sublayerTransform = CATransform3D.identity
             musicLighting?(0, .zero, .silence, [])
             return
         }
@@ -517,7 +517,8 @@ final class ProfileGiftOrbitDriver {
         orbit.center = .zero
         orbit.avatarRadius = prepared.number("avatarRadius")
         if let group {
-            group.sublayerTransform = PeerInfoAvatarScale.transform(prepared.number("beatScale"), size: group.bounds.size, anchorPoint: group.anchorPoint)
+            let beat = PeerInfoAvatarScale.transform(prepared.number("beatScale"), size: group.bounds.size, anchorPoint: group.anchorPoint)
+            group.sublayerTransform = .init(m11: beat.a, m12: beat.b, m13: 0, m14: 0, m21: beat.c, m22: beat.d, m23: 0, m24: 0, m31: 0, m32: 0, m33: 1, m34: 0, m41: beat.tx, m42: beat.ty, m43: 0, m44: 1)
         }
         var orbitPulse = pulse
         orbitPulse.on *= Double(prepared.number("groove"))

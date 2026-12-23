@@ -99,6 +99,11 @@ extension MacApplication {
         return kinds.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .greatestFiniteMagnitude
     }
 
+    var hardwareClickOrKeyIdleTime: TimeInterval {
+        let kinds: [CGEventType] = [.leftMouseUp, .keyDown, .rightMouseUp, .otherMouseUp]
+        return kinds.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity
+    }
+
     var currentEvent: PlatformInputEvent? { NSApp?.currentEvent }
 
     func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {

@@ -18,7 +18,7 @@ import LoomCore
 import LoomUI
 
 public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
-    public let attachmentLayer: CALayer = SimpleLayer()
+    public let attachmentLayer = SimpleLayer()
     public let renderSize: CGSize
     public var fileId: Int64 { attachment.fileId }
 

@@ -227,7 +227,7 @@ final class ChatLoomHistoryServiceMount: HostedRowPreviewMount {
         let source = ChatLoomDrawnRowNative.rowMenuSources(entries, addition: item.menuAdditionView, side: item.menuSideView)
         menuRequest.set(source.start(next: { [weak self, weak item, weak window] items, top, side in
             guard let self, let item, let window, self.item === item, self.view.window === window, self.menuRevision == revision else { return }
-            self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side) { [weak self] in
+            self.view.showRowMenu(items, event: event, appearance: item.menuPresentation, top: top, side: side) { [weak self] in
                 guard let self, self.menuRevision == revision else { return }
                 self.menuRevision += 1
                 self.menuRequest.set(nil)

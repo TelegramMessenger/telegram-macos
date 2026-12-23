@@ -13,6 +13,7 @@ public protocol PlatformServicing: AnyObject {
     var filePanels: PlatformFilePanels { get }
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
+    var capturePermissions: PlatformCapturePermissions { get }
     var location: PlatformLocation { get }
     var userVerification: PlatformUserVerification { get }
     var application: PlatformApplication { get }
@@ -112,6 +113,7 @@ public final class PlatformBlockObservation: PlatformObservation {
 }
 
 public protocol PlatformWindow: AnyObject {
+    var frame: CGRect { get }
     var isKeyWindow: Bool { get }
     var canBecomeKey: Bool { get }
     var windowNumber: Int { get }
@@ -125,12 +127,7 @@ public protocol PlatformWindow: AnyObject {
     func convertFromScreen(_ rect: CGRect) -> CGRect
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
-    var isOccluded: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
-}
-
-public extension PlatformWindow {
-    var isOccluded: Bool { false }
 }
 
 public protocol PlatformHost: AnyObject {
@@ -150,4 +147,5 @@ public protocol PlatformHost: AnyObject {
     func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?)
     func removeFromSuperview()
     func deliver(_ event: PlatformInputEvent)
+    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation
 }

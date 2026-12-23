@@ -1,6 +1,6 @@
 import Foundation
 import HostedRows
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
 import TelegramContext
 import Postbox
@@ -12,18 +12,19 @@ import ChatModeTypes
 import TelegramUtils
 import InputDataUI
 
-func chatHasCoveringModal(_ window: Window) -> Bool {
+func chatHasCoveringModal(_ context: any AccountContextProtocol) -> Bool {
+    let window = context.window
     guard LoomModals.has(in: window) else { return false }
     return LoomModals.controllers(in: window).contains { modal in
         modal.isFullScreen || modal.isVisualEffectBackground || modal.background.alphaComponent > 0
     }
 }
 
-func chatCoveringModalSignal(_ window: Window) -> Signal<Bool, NoError> {
-    Signal { [weak window] subscriber in
-        let update: (Notification?) -> Void = { _ in subscriber.putNext(window.map(chatHasCoveringModal) ?? false) }
+func chatCoveringModalSignal(_ context: any AccountContextProtocol) -> Signal<Bool, NoError> {
+    Signal { [weak context] subscriber in
+        let update: (Notification?) -> Void = { _ in subscriber.putNext(context.map(chatHasCoveringModal) ?? false) }
         update(nil)
-        let observer = NotificationCenter.default.addObserver(forName: LoomModals.stackDidChange, object: window, queue: .main, using: update)
+        let observer = NotificationCenter.default.addObserver(forName: LoomModals.stackDidChange, object: context?.window, queue: .main, using: update)
         return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
     } |> distinctUntilChanged
 }
@@ -49,7 +50,7 @@ extension ChatController {
         guard mode != .preview else { return }
         let isLocked = ChatUIHooks.shared.appIsLocked() ?? .single(false)
         let hidesUnread = chatInteraction.hiddenChatsFloor == nil ? .single(false) : HiddenChatsContext.context(for: context.account).hasUnread(peerId: chatLocation.peerId)
-        let canRead = combineLatest(queue: .mainQueue(), isLocked, page.isKeyWindow.get(), chatCoveringModalSignal(context.window), hidesUnread)
+        let canRead = combineLatest(queue: .mainQueue(), isLocked, page.isKeyWindow.get(), chatCoveringModalSignal(context), hidesUnread)
             |> map { !$0 && $1 && !$2 && !$3 } |> distinctUntilChanged
         show(canRead) { chat, canRead in
             chat.interactiveReadEnabled = canRead
@@ -64,7 +65,7 @@ extension ChatController {
         guard let view = uiState.header.peer, historyView?.locationInput.chatLocation == location else { return }
         readMark.visible = newest ?? readMark.visible
         let keepsReadState = chatHistoryKeepsReadState(peer: view.peers[location.peerId], chatLocation: location)
-        guard let index = readMark.next(canRead: interactiveReadEnabled && !chatHasCoveringModal(context.window), keepsReadState: keepsReadState) else { return }
+        guard let index = readMark.next(canRead: interactiveReadEnabled && !chatHasCoveringModal(context), keepsReadState: keepsReadState) else { return }
         ChatUIHooks.shared.clearNotifies(location.peerId, index.id)
         context.applyMaxReadIndex(for: location, contextHolder: chatLocationContextHolder, messageIndex: index)
     }

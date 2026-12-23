@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import FoundationUtils
 import LoomCore
 import LoomUI
@@ -220,12 +219,12 @@ public final class CustomReactionEffect {
     }
 }
 
-private final class CustomReactionLottieLayer: LoomHostedLayer {
+private final class CustomReactionLottieLayer: LoomLayerProvider {
     private let player = LottieLayerPlayer(frame: .zero)
     private var animation: LottieAnimation?
     private var size: CGSize = .zero
 
-    var layer: CALayer {
+    var nativeContent: LoomHostLayer {
         return player.layer
     }
 
@@ -246,12 +245,12 @@ private final class CustomReactionLottieLayer: LoomHostedLayer {
     }
 }
 
-private final class CustomReactionEmojiLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
-    private let make: (CGSize) -> CALayer
-    private var sticker: CALayer?
+private final class CustomReactionEmojiLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
+    private let make: (CGSize) -> SimpleLayer
+    private var sticker: SimpleLayer?
 
-    init(_ make: @escaping (CGSize) -> CALayer) {
+    init(_ make: @escaping (CGSize) -> SimpleLayer) {
         self.make = make
     }
 

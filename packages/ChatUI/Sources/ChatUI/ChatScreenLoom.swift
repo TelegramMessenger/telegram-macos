@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import LoomAppKit
 import ChatHeaderPanels
 import TelegramContext
 import TelegramTheme
@@ -134,7 +133,7 @@ final class ChatScreenLoomHost {
     }
 
     private func apply(_ transition: ContainedViewLayoutTransition = .immediate) {
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             _ = view.handle("update", [Self.layoutValue(geometry), Self.wallpaperValue(wallpaper, geometry, average: average)] + Self.motion(transition))
         }
         ensureSlots()

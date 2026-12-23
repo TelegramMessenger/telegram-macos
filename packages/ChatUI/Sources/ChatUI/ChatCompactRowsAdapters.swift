@@ -1,4 +1,6 @@
-import ChatCompactRows; import LoomAppKit
+import InputDataUI
+import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices; import ChatCompactRows
 import ChatCore
 import ChatDrawnRows
 import Foundation
@@ -68,6 +70,10 @@ private let installChatCompactRowsHooksOnce: Void = {
     hooks.scrambleSymbols = ChatDictationTextEffect.symbols
     hooks.scrambleAllSymbols = ChatDictationTextEffect.allSymbols
     hooks.scrambleDuration = ChatDictationTextEffect.scrambleDuration
+    Window.routeFocusedEvent = ChatCompactLoomWidgetMount.focusedEventRoute
+    hooks.presentModal = { modal, window in
+        if let window = window as? Window { LoomScreens.present(modal, for: window) }
+    }
     hooks.symbolImage = { name, color, size, weight in
         symbolImage(name, color: color, size: size, weight: weight)
     }

@@ -1,4 +1,5 @@
-import LoomAppKit
+import Foundation
+import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -6,12 +7,13 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import PlatformServices; import FoundationUtils
+import PlatformServices
+import FoundationUtils
 import InputDataUI
 
 final class ChatLoomDrawnMediaDrag {
     private let load = MetaDisposable()
-    private lazy var session = DragSession(owner: self, leavesApp: true) { [weak self] _, _ in self?.cancel() }
+    private var session: AnyObject?
     private var dragging = false
     private var approvalPending = false
     private var approvedFile: (id: MediaResourceId, until: TimeInterval)?
@@ -74,7 +76,7 @@ final class ChatLoomDrawnMediaDrag {
             guard let self, self.dragging, let root, root.window === event.hostWindow, Platform.current.input.pressedMouseButtons & 1 != 0,
                   let path, let image = LoomModalMorph.controlImage(root, rect: frame) else { return }
             if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never { return }
-            self.session.begin(.file(path), from: root, event: event, frame: frame, image: image, size: frame.size)
+            self.session = ChatDrawnRowsHooks.shared.beginFileDrag(self, path, root, event, frame, image) { [weak self] in self?.cancel() }
         }))
         return true
     }

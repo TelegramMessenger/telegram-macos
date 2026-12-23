@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import MediaPlayerCore
 import Postbox
@@ -92,7 +92,7 @@ class MGalleryGIFItem: MGalleryItem {
     }
 
     override var status: Signal<MediaResourceStatus, NoError> { resourceFileStatus(media) }
-    override func singleView() -> NSView {
+    override func singleView() -> LoomHost {
         let slot = LoomLayerSlot(interactive: true)
         let container = MGalleryGIFContainerView()
         container.player.layerContentsRedrawPolicy = .duringViewResize

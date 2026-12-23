@@ -20,6 +20,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("LottiePlayer", "../LottiePlayer"),
+    ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
 ]

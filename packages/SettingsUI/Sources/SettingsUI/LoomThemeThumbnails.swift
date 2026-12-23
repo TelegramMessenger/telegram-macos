@@ -1,4 +1,4 @@
-import Foundation; import CoreGraphics
+import Foundation
 import TelegramCore
 import SwiftSignalKit
 import TelegramTheme
@@ -12,11 +12,11 @@ import LoomCore
 public final class LoomThemeThumbnails: LoomImageSource {
     private final class Load {
         let key: String
-        let update: (CGImage?, Bool) -> Void
+        let update: (LoomPixelImage?, Bool) -> Void
         let disposable = MetaDisposable()
         var hasImage = false
 
-        init(key: String, update: @escaping (CGImage?, Bool) -> Void) {
+        init(key: String, update: @escaping (LoomPixelImage?, Bool) -> Void) {
             self.key = key
             self.update = update
         }
@@ -70,7 +70,7 @@ public final class LoomThemeThumbnails: LoomImageSource {
 
     public func hasThumbnail(_ key: String) -> Bool {
         guard let source = themes[key] else { return false }
-        var image: CGImage?
+        var image: LoomPixelImage?
         _ = cachedThemeThumb(source: source, bubbled: bubbled, thumbSource: thumbSource).start(next: { image = $0?.image })
         return image != nil
     }
@@ -102,12 +102,12 @@ public final class LoomThemeThumbnails: LoomImageSource {
         !LoomThemeThumbnails.owns(name) && fallback?.appliesTransforms(name) == true
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard LoomThemeThumbnails.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update) }
         return loadImage(name, size: size, scale: scale, update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard LoomThemeThumbnails.owns(name) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
         let load = Load(key: String(name.dropFirst(LoomThemeThumbnails.prefix.count)), update: update)
         let id = ObjectIdentifier(load)
@@ -133,7 +133,7 @@ public final class LoomThemeThumbnails: LoomImageSource {
         case .local: false
         case .cloud: true
         }
-        var cached: CGImage?
+        var cached: LoomPixelImage?
         _ = cachedThemeThumb(source: source, bubbled: bubbled, thumbSource: thumbSource).start(next: { cached = $0?.image })
         if let cached = cached {
             load.hasImage = true

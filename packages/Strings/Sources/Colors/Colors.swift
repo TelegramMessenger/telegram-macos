@@ -23,8 +23,8 @@ public extension PlatformColor {
     init(white: CGFloat, alpha: CGFloat) { self.init(red: white, green: white, blue: white, alpha: alpha) }
 
     init?(hexString: String) {
-        guard let rgba = HexColorLiteral.rgba(hexString) else { return nil }
-        self.init(rgba >> 8, CGFloat(rgba & 0xff) / 255)
+        guard let color = HexColorLiteral.components(hexString) else { return nil }
+        self.init(color.rgb, CGFloat(color.alpha))
     }
 
     init(hue: CGFloat, saturation: CGFloat, brightness: CGFloat, alpha: CGFloat) {

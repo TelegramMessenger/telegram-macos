@@ -1,11 +1,11 @@
-import Cocoa
+import Foundation
 import HostedRows
 import InputDataUI
 import PlatformServices
 import LoomCore
 import LoomUI
 
-final class PeerInfoPageMediaPaneControl: LoomNativeControl {
+final class PeerInfoPageMediaPaneControl: LoomHostProvider {
     private let paneScreen: LoomScreenController
     private weak var page: PeerInfoLoomPage?
     private weak var block: (any PeerMediaProfileBlock)?
@@ -13,10 +13,10 @@ final class PeerInfoPageMediaPaneControl: LoomNativeControl {
     private var scrollingInner = false
     private weak var paneItem: HostedRowItem?
 
-    var view: NSView { paneScreen.view }
+    var nativeHost: LoomHost { paneScreen.view }
 
-    init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock, size: NSSize) {
-        block.profileBlockFrame = NSRect(origin: .zero, size: size)
+    init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock, size: CGSize) {
+        block.profileBlockFrame = CGRect(origin: .zero, size: size)
         block.headerOverflow = PeerInfoMediaLayout.pane().dimension("inset")
         paneScreen = block.profileBlockScreen
         self.page = page

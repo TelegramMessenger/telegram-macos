@@ -44,7 +44,7 @@ final class WalletHomeLoomMedia {
 }
 
 @available(macOS 10.15, *)
-final class TransferControl: LoomNativeAnimatedControl {
+final class TransferControl: LoomNativeAnimatedControl, LoomHostProvider {
     let diamond: InteractiveDiamondView
     var landed: (() -> Void)?
     private var values = ["width": 34.0, "speed": 2.0 * .pi / 26.0, "done": 0.0]
@@ -54,7 +54,7 @@ final class TransferControl: LoomNativeAnimatedControl {
         self.diamond = diamond
     }
 
-    private(set) lazy var view = diamond.slot.view
+    private(set) lazy var nativeHost: LoomHost = diamond.slot.view
     var followsAncestorMotion: Bool { true }
     var followsAncestorOpacity: Bool { true }
     var hitPolicy: LoomNativeHitPolicy { .none }

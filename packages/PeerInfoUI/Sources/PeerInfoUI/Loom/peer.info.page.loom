@@ -901,15 +901,16 @@ func pageHoursCard(card) = card.hoursIndex == nil ? card
     : [...card, "rows": map(card.rows, row => row.kind == "hours" ? pageHoursRow(row) : row)]
 
 component InfoCard(row, colored) {
-    let height = infoCardHeight(row.card)
+    let card = pageHoursCard(row.card)
+    let rows = infoRows(card)
+    let height = row.card.hoursIndex == nil ? reduce(rows, 0, (sum, r) => sum + r.height) : infoCardHeight(row.card)
     let part = all(row.card.rows, r => r.kind == "footer") ? "footer" : "section"
     ZStack(alignment: .topLeading) {
         ProfileSectionSurface(part: part, height: height, colored: colored)
         VStack(spacing: 0, justify: .start) {
-            let card = pageHoursCard(row.card)
             let animation = card.resizeAnimation
             let data = animation.requested ? [...card, "resizeDuration": animation.duration] : card
-            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], agentIcons: agentIcons, pending: rowPending)
+            InfoCardRows(pressedValue: $pressedValue, data: [...data, "phoneVisible": phoneVisible], rows: rows, agentIcons: agentIcons, pending: rowPending)
         }.frame(width: row.card.width).margin(leading: pageCardInset(row, row.card.width)).id(row.media + "/card")
     }.frame(height: height).fillWidth().id(row.media)
 }

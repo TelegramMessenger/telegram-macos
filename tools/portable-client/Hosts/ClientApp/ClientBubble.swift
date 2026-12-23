@@ -1,3 +1,4 @@
+import ClientDownloads
 import Foundation
 import LoomCore
 import Postbox
@@ -8,6 +9,7 @@ struct ClientRegion {
         case message(MessageId)
         case peer(PeerId)
         case play(ClientItem)
+        case press(ClientItem)
     }
 
     let frame: CGRect
@@ -19,6 +21,7 @@ struct ClientRow {
     let data: Value
     let height: CGFloat
     var regions: [ClientRegion] = []
+    var file: ClientItem?
 }
 
 struct ClientBubble {
@@ -34,7 +37,7 @@ struct ClientBubble {
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
-        if case let .preset(color)? = peer?.nameColor { index = Int(color.rawValue) }
+        if case let .preset(color)? = peer?.nameColor { index = abs(Int(color.rawValue)) }
         return "palette.groupPeerName" + names[index % names.count]
     }
 
@@ -91,9 +94,10 @@ struct ClientBubble {
 
         let item = media.item(message)
         if let item, item.isFloating { return floating(entry, item, left: left, avatar: grouped && !joined, bottom: joined ? 1 : Self.gap) }
-        let isPicture = item.map { !$0.isAudio } ?? false, itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
+        let isPicture = item.map { !$0.isCard } ?? false, itemTop = !isPicture ? top : parts.isEmpty && reply == nil ? 6 : top - 1
+        let card = item.flatMap { $0.kind == .file ? self.card($0, side: side, limit: limit) : nil }
         if let item {
-            wide = max(wide, isPicture ? item.size.width - 12 : item.size.width)
+            wide = max(wide, isPicture ? item.size.width - 12 : card?.width ?? item.size.width)
             top = itemTop + item.size.height + 6
         }
 
@@ -112,6 +116,7 @@ struct ClientBubble {
         let fits = !paragraphs.isEmpty && last + 12 + meta <= limit
         let over = isPicture && paragraphs.isEmpty
         for (paragraph, block) in zip(paragraphs, blocks) { wide = max(wide, block.size.width + (paragraph.kind == .plain ? 0 : 24)) }
+        if let card, paragraphs.isEmpty { wide = max(wide, card.line + 12 + meta) }
         let content = ceil(max(wide, fits ? last + 12 + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
 
         var boxes: [Value] = [], texts: [Value] = []
@@ -148,7 +153,13 @@ struct ClientBubble {
                 if over { data["pill"] = placed(CGRect(x: end - meta - shift - 6, y: metaY - 2, width: meta + 12, height: 18), ["r": 9, "blur": true]) }
                 if item.kind == .video { regions.append(ClientRegion(frame: place, action: .play(item))) }
             } else {
-                data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, CGRect(x: x, y: itemTop, width: item.size.width, height: 40), row: Int(message.stableId), incoming: incoming), "texts": .list(texts), "media": []]) { $1 }
+                let place = CGRect(x: x, y: itemTop, width: card == nil ? item.size.width : content, height: 40)
+                if let card {
+                    let frame = CGRect(x: x + 50, y: itemTop + 1, width: ceil(size(card.name).width), height: 18)
+                    texts.append(["k": "fn", "s": [card.name.value(card.name.text)], "x": number(frame.minX), "y": number(frame.minY)])
+                    regions.append(ClientRegion(frame: frame, action: .press(item)))
+                }
+                data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, card, place, row: Int(message.stableId), incoming: incoming), "texts": .list(texts), "media": []]) { $1 }
             }
         } else {
             data.merge(["blocks": .list(texts), "dx": number(end - meta + editWidth), "dy": number(metaY), "time": [stamp.value(stamp.text)]]) { $1 }
@@ -168,7 +179,7 @@ struct ClientBubble {
         if !parts.isEmpty { chrome["parts"] = .list(parts.map { ["x": number(x), "y": number($0.y), "s": [$0.run.value($0.run.text)]] }) }
         if grouped, !joined { portrait(message, bottom: frame.maxY, &chrome, &regions) }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
-        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions)
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, file: card == nil ? nil : item)
     }
 
     private func portrait(_ message: Message, bottom: CGFloat, _ chrome: inout [String: Value], _ regions: inout [ClientRegion]) {
@@ -184,8 +195,6 @@ struct ClientBubble {
         return !failed && !sending && read ? [state, mark("Icon_MessageCheckmark2", end - 11)] : [state]
     }
 
-    private func length(_ seconds: Double) -> String { labels.length(Int32(max(0, seconds.rounded()))) }
-
     private func cell(_ item: ClientItem, _ place: CGRect) -> Value {
         var fields: [String: Value] = ["k": .string(item.key), "img": .string(item.name), "ix": 0, "iy": 0, "iw": number(place.width), "ih": number(place.height), "tl": 12, "tr": 12, "bl": 12, "br": 12, "pc": false, "ps": "", "pp": 0]
         guard item.kind == .video || item.kind == .animation else { return placed(place, fields) }
@@ -193,28 +202,65 @@ struct ClientBubble {
         if item.kind == .video, player?.state != .playing {
             fields.merge(["ps": player?.state == .fetching ? "fetching" : "icon", "pp": 0.1, "pi": "client.play", "pb": "#00000080", "pd": number(side), "px": number((place.width - side) / 2), "py": number((place.height - side) / 2)]) { $1 }
         }
-        let text = item.kind == .animation ? "GIF" : length((player?.duration ?? item.duration) - (player?.position ?? 0)), width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width)
+        let text = item.kind == .animation ? "GIF" : labels.length((player?.duration ?? item.duration) - (player?.position ?? 0)), width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width)
         fields["acc"] = ["x": 6, "y": 6, "w": number(width + 14), "h": 18, "r": 9, "blur": true, "c": "#00000040|#00000080", "digits": [["k": "0", "t": .string(text), "x": 7, "y": 3]]]
         return placed(place, fields)
     }
 
-    private func audio(_ item: ClientItem, _ place: CGRect, row: Int, incoming: Bool) -> Value {
+    private struct Card {
+        let name: ClientRun
+        let download: [ClientRun]
+        let reveal: [ClientRun]
+        let line: CGFloat
+        let width: CGFloat
+    }
+
+    private func card(_ item: ClientItem, side: String, limit: CGFloat) -> Card {
+        let size = item.bytes > 0 ? labels.bytes(item.bytes) : ""
+        func action(_ key: String) -> [ClientRun] {
+            (size.isEmpty ? [] : [ClientRun(text: size + " - ", color: "palette.grayTextBubble_" + side)]) + [ClientRun(text: labels.text(key), link: "file", color: "palette.linkBubble_" + side)]
+        }
+        func width(_ runs: [ClientRun]) -> CGFloat { runs.reduce(0) { $0 + self.size($1).width } }
+        let name = shortened(ClientRun(text: DownloadName(item.fileName).text(), weight: "medium", color: "palette.textBubble_" + side), limit - 50)
+        let download = action("Messages.File.State.Remote"), reveal = action("AppDelegate.ShowFolder")
+        let line = 50 + max(width(download), width(reveal), width([ClientRun(text: size + " / " + size, color: "")]))
+        return Card(name: name, download: download, reveal: reveal, line: line, width: max(line, 50 + width([name])))
+    }
+
+    private func shortened(_ run: ClientRun, _ limit: CGFloat) -> ClientRun {
+        guard size(run).width > limit else { return run }
+        let tail = run.text.suffix(10)
+        var low = 0, high = run.text.count - tail.count, result = run
+        while low < high {
+            let middle = (low + high + 1) / 2
+            result.text = run.text.prefix(middle) + "…" + tail
+            if size(result).width > limit { high = middle - 1 } else { low = middle }
+        }
+        result.text = run.text.prefix(low) + "…" + tail
+        return result
+    }
+
+    private func audio(_ item: ClientItem, _ card: Card?, _ place: CGRect, row: Int, incoming: Bool) -> Value {
         let accent = incoming ? "palette.fileActivityBackgroundBubble_incoming" : "palette.fileActivityBackgroundBubble_outgoing", side = incoming ? "incoming" : "outgoing", wave = place.width - 50
         let gray = "palette.grayTextBubble_" + side, id = String(row)
         var fields: [String: Value] = ["id": .string(id), "g": .string(id), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": 40, "bs": 40, "dx": 50, "bg": .string(screen.hex(accent)),
                                        "fg": .string(screen.hex("palette.fileActivityForegroundBubble_" + side)), "cut": false, "l": live(item)]
         if item.kind == .music {
             fields.merge(["kind": "music", "ph": .string(ClientMedia.button + item.key), "mn": [ClientRun(text: item.title, weight: "medium", color: "palette.textBubble_" + side).value(item.title)], "nx": 50, "ny": 4, "dy": 22,
-                          "du": [ClientRun(text: item.performer, size: 12, color: gray).value(item.performer.isEmpty ? length(item.duration) : item.performer)]]) { $1 }
+                          "du": [ClientRun(text: item.performer, size: 12, color: gray).value(item.performer.isEmpty ? labels.length(item.duration) : item.performer)]]) { $1 }
+        } else if let card {
+            func spans(_ runs: [ClientRun]) -> Value { .list(runs.map { $0.value($0.text) }) }
+            fields.merge(["kind": "file", "thumb": false, "top": 0, "ax": 50, "ay": 20, "fd": spans(card.download), "ff": spans(card.reveal), "gc": .string(screen.hex(gray))]) { $1 }
         } else {
             let peaks = ClientItem.peaks(item.waveform)
             fields.merge(["kind": "voice", "wx": 50, "wy": 5, "ww": number(wave), "wh": 12, "wp": peaks.isEmpty ? .null : .list(peaks.map { .int($0) }), "wm": .int(peaks.max() ?? 1), "gc": .string(screen.hex(gray)), "wfc": .string(screen.hex(accent)),
-                          "du": [ClientRun(text: length(item.duration), color: gray).value(length(item.duration))], "dy": 21, "play": "client.play", "pause": "client.pause"]) { $1 }
+                          "du": [ClientRun(text: labels.length(item.duration), color: gray).value(labels.length(item.duration))], "dy": 21, "play": "client.play", "pause": "client.pause"]) { $1 }
         }
         return .record(LoomRecord(fields))
     }
 
     func live(_ item: ClientItem) -> Value {
+        if item.kind == .file { return transfer(item) }
         let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }, state = player?.state
         var fields: [String: Value] = ["g": .string(item.row), "transfer": ["state": state == .fetching ? "fetching" : "local", "progress": 0.1], "consumed": .bool(item.isConsumed)]
         if item.kind == .round { fields["duration"] = .double(item.duration) }
@@ -222,6 +268,18 @@ struct ClientBubble {
             fields["playback"] = ["state": .string(state == .fetching ? "none" : state?.rawValue ?? "none"), "progress": .double(player?.progress ?? 0), "time": .double(player?.position ?? 0), "width": number(item.size.width - 50), "scale": 2, "consumed": .bool(item.isConsumed)]
         }
         return .record(LoomRecord(fields))
+    }
+
+    private func transfer(_ item: ClientItem) -> Value {
+        let base: [String: Value] = ["g": .string(item.row), "ic": "client.file"]
+        guard let original = item.original, !item.isGuarded else { return .record(LoomRecord(base.merging(["st": "icon", "p": 0, "a": "text", "at": .string(labels.bytes(item.bytes))]) { $1 })) }
+        var name = "local", progress = 0.0
+        switch media.downloads.state(original.resource) {
+        case .local: break
+        case .remote: name = "remote"
+        case let .fetching(share): (name, progress) = ("fetching", share)
+        }
+        return .record(LoomRecord(base.merging(["transfer": ["state": .string(name), "progress": .double(progress)], "size": .double(Double(item.bytes))]) { $1 }))
     }
 
     private func floating(_ entry: MessageHistoryEntry, _ item: ClientItem, left: CGFloat, avatar: Bool, bottom: CGFloat) -> ClientRow {
@@ -232,7 +290,7 @@ struct ClientBubble {
         var regions: [ClientRegion] = [], chrome: [String: Value] = [:], data: [String: Value]
         if avatar { portrait(message, bottom: place.maxY, &chrome, &regions) }
         if item.kind == .round {
-            let time = labels.length(Int32(item.duration)), badge = ceil(size(ClientRun(text: time, size: 10, color: "#ffffff")).width) + (item.isConsumed ? 12 : 20)
+            let time = labels.length(item.duration), badge = ceil(size(ClientRun(text: time, size: 10, color: "#ffffff")).width) + (item.isConsumed ? 12 : 20)
             data = ["audio": ["kind": "round", "id": .string(item.row), "g": .string(item.row), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": number(place.height), "player": .string(item.name), "ring": "#00000000",
                               "rc": "#ffffff", "tbg": "#00000080", "tfg": "#ffffff", "mute": "client.muted", "muteW": 15, "muteH": 11, "muteSide": 26, "mx": number((place.width - 26) / 2), "my": number(place.height - 34), "px": number(incoming ? 6 : place.width - badge - 6),
                               "pph": 18, "pty": 0, "pbl": true, "l": live(item)],

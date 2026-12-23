@@ -224,10 +224,14 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
             let limit = min(screen.frame.width * 0.3, 250)
             let initialSize = videoSize.aspectFilled(NSMakeSize(limit, limit))
             updateSizeLimits(for: screen)
-            let origin = NSMakePoint(screen.frame.width - initialSize.width - 30, screen.frame.height - initialSize.height - 50)
+            let origin = pipOrigin(in: screen.frame, size: initialSize)
             setFrame(NSRect(origin: origin, size: initialSize), display: true, animate: true)
         }
     }
+}
+
+func pipOrigin(in screen: NSRect, size: NSSize) -> NSPoint {
+    return NSMakePoint(screen.maxX - size.width - 30, screen.maxY - size.height - 50)
 }
 
 private var window: ModernPictureInPictureVideoWindow?

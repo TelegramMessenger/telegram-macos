@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import LoomAppKit
 import FoundationUtils; import TelegramTheme
 import LoomUI
@@ -10,40 +10,36 @@ import InputDataUI
 import LoomCore
 
 private final class WalletPeerBalanceSource {
-    weak var view: NSView?
-    let frame: NSRect
+    weak var view: PlatformHost?
+    let frame: CGRect
     private weak var slotHost: LoomView?
     private var wasClipped: Bool?
-    private var contentTransforms: [(view: NSView, transform: CATransform3D)] = []
+    private var moveContent: ((CGFloat) -> Void)?
 
-    init?(view: NSView?) {
-        guard let view, view.window != nil, !view.bounds.isEmpty else { return nil }
+    init?(view: PlatformHost?) {
+        guard let view, view.hostWindow != nil, !view.bounds.isEmpty else { return nil }
         self.view = view
-        self.frame = view.convert(view.bounds, to: nil)
+        self.frame = view.rect(view.bounds, toHost: nil)
     }
 
     func lift(_ active: Bool) {
-        if active { slotHost = view?.superview as? LoomView }
+        if active { slotHost = view?.parentHost as? LoomView }
         slotHost?.handle("balanceSlot", [.bool(active)])
         if !active { slotHost = nil }
     }
 
     func hold() {
-        guard let view, let layer = view.layer, wasClipped == nil else { return }
+        guard let view = (view as? LoomHost)?.appKitView, let layer = view.layer, wasClipped == nil else { return }
         wasClipped = layer.masksToBounds
         layer.masksToBounds = true
-        contentTransforms = view.subviews.compactMap { content in
-            content.layer.map { (view: content, transform: $0.transform) }
-        }
+        let contents = view.subviews.compactMap(\.layer).map { ($0, $0.transform) }
+        moveContent = { offset in contents.forEach { layer, transform in (layer.transform, layer.transform.m42) = (transform, transform.m42 + offset) } }
     }
 
     func update(progress: CGFloat, dismissing: Bool) {
         guard let view, wasClipped != nil else { return }
         let lift = Self.smooth(progress / (dismissing ? 0.4 : 0.3))
-        let offset = (view.isFlipped ? -1.0 : 1.0) * view.bounds.height * lift
-        contentTransforms.forEach { content in
-            content.view.layer?.transform = CATransform3DConcat(content.transform, CATransform3DMakeTranslation(0, offset, 0))
-        }
+        moveContent?((view.isFlipped ? -1.0 : 1.0) * view.bounds.height * lift)
     }
 
     private static func smooth(_ value: CGFloat) -> CGFloat {
@@ -55,12 +51,10 @@ private final class WalletPeerBalanceSource {
         lift(false)
         guard let wasClipped else { return }
         withoutLayerActions {
-            contentTransforms.forEach { content in
-                content.view.layer?.transform = content.transform
-            }
-            view?.layer?.masksToBounds = wasClipped
+            moveContent?(0)
+            (view as? LoomHost)?.appKitView?.layer?.masksToBounds = wasClipped
         }
-        contentTransforms.removeAll()
+        moveContent = nil
         self.wasClipped = nil
     }
 }
@@ -118,8 +112,8 @@ private final class WalletPeerBalanceFlight {
 
     private func measureSource(initial: Bool) -> Bool {
         guard let view = modal?.view, let source = transitionSource, let sourceView = source.view,
-              let host = card.view, host.window != nil, sourceView.window === host.window else { return false }
-        sourceFrame = initial ? host.convert(source.frame, from: nil) : host.convert(sourceView.bounds, from: sourceView)
+              let host = card.view, host.window != nil, sourceView.hostWindow === host.window else { return false }
+        sourceFrame = initial ? host.convert(source.frame, from: nil) : host.rect(sourceView.bounds, fromHost: sourceView)
         let visible = host.convert(view.bounds, from: view)
         return !sourceFrame.isEmpty && !host.bounds.isEmpty && visible.intersects(sourceFrame)
     }
@@ -174,7 +168,7 @@ private final class WalletPeerBalanceFlight {
 }
 
 @available(macOS 10.15, *)
-public func showWalletPeerBalance(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, peer: Peer, morphSource: (() -> NSView?)? = nil, analyticsContext: AnalyticsContext) {
+public func showWalletPeerBalance(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, peer: Peer, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return }
     let card = WalletCardSession(account: context.account)
@@ -187,7 +181,7 @@ public func showWalletPeerBalance(context: any AccountContextProtocol, environme
     _ = controller.screen.hostObject("walletCard") { media }
     controller.screen.analyticsContext = origin
     controller.analyticsContext = origin
-    _ = WalletPeerBalanceFlight(controller, source: WalletPeerBalanceSource(view: morphSource?()), card: card)
+    _ = WalletPeerBalanceFlight(controller, source: WalletPeerBalanceSource(view: morphSource?()?.appKitView), card: card)
     let presentation = origin.beginPresentation()
     let onDeinit = controller.onDeinit
     controller.onDeinit = {

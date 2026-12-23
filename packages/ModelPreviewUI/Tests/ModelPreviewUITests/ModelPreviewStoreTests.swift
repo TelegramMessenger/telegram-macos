@@ -1,41 +1,39 @@
-import LoomPayloadTransport
 import XCTest
 import Cocoa
+import PlatformServices
 @testable import ModelPreviewCore
 @testable import ModelPreviewUI
 
 final class ModelPreviewStoreTests: XCTestCase {
-    private final class Service: NSObject, NSXPCListenerDelegate, ModelPreviewServiceProtocol {
-        let lock = NSLock()
-        var connections: [NSXPCConnection] = []
-        var held: (() -> Void)?
+    private final class Service {
+        private let lock = NSLock()
+        private var held: (() -> Void)?
         var paused = true
-        var error: String?
-        var imports = 0
-        let payload = ModelPreviewPayload(meshes: [ModelPreviewPayload.Mesh(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: [0, 1, 2], material: -1)], materials: [], textures: []).encoded()
+        var error: IsolatedFailureCode?
+        private var tickets: [ModelPreviewAdmission.Ticket] = []
+        private var imports = 0
+        private let helpers = HeadlessIsolatedHelpers()
+        private(set) lazy var remote: ModelPreviewRemote = {
+            let transport = IsolatedTransport(helper: .modelPreview, backend: helpers)
+            return ModelPreviewRemote(failurePolicy: ModelPreviewFailurePolicy(file: nil), service: { transport })
+        }()
 
-        func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-            lock.lock()
-            connections.append(connection)
-            lock.unlock()
-            connection.exportedInterface = ModelPreviewServiceInterface.make()
-            connection.exportedObject = self
-            connection.resume()
-            return true
+        var isBusy: Bool {
+            get { !tickets.isEmpty }
+            set { tickets = newValue ? (0 ..< ModelPreviewAdmission.maximumRequests).compactMap { _ in remote.admission.take() } : [] }
         }
 
-        func ping(reply: @escaping () -> Void) { reply() }
+        init() {
+            let payload = ModelPreviewPayload(meshes: [ModelPreviewPayload.Mesh(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: [0, 1, 2], material: -1)], materials: [], textures: []).encoded()
+            helpers.handle(IsolatedHelper.modelPreview.name) { [weak self] _, answer in
+                self?.arrive { error in answer(error.map { .failure($0) } ?? .reply(payload)) }
+            }
+        }
 
-        func readPayloadPage(_ request: String, index: Int32, reply: @escaping (Int32, Data?) -> Void) { reply(index, nil) }
-        func discardPayload(_ request: String) {}
-
-        @available(macOS 10.15, *)
-        func importModel(_ file: FileHandle, fileExtension: String, request: String, policy: Int32,
-                         reply: @escaping (Data?, String?) -> Void) {
-            file.closeFile()
+        private func arrive(_ answer: @escaping (IsolatedFailureCode?) -> Void) {
             lock.lock()
             imports += 1
-            let result = { [payload, error] in reply(error == nil ? LoomPayloadPages.inline(payload, request: request, kind: policy) : nil, error) }
+            let result = { [error] in answer(error) }
             if paused { held = result }
             let shouldReply = !paused
             lock.unlock()
@@ -56,15 +54,6 @@ final class ModelPreviewStoreTests: XCTestCase {
             defer { lock.unlock() }
             return imports
         }
-
-        func close() {
-            lock.lock()
-            let connections = connections
-            self.connections = []
-            held = nil
-            lock.unlock()
-            connections.forEach { $0.invalidate() }
-        }
     }
 
     private func pump(_ duration: TimeInterval, until condition: () -> Bool = { false }) {
@@ -77,13 +66,7 @@ final class ModelPreviewStoreTests: XCTestCase {
     func testNineConcurrentPreviewConsumersStayLoadingThenReceiveModels() throws {
         guard #available(macOS 15, *) else { return }
         let service = Service()
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        defer { service.close(); listener.invalidate() }
-        let remote = ModelPreviewRemote(serviceName: "preview-ui-test")
-        remote.makeConnection = { _ in NSXPCConnection(listenerEndpoint: listener.endpoint) }
-        let store = ModelPreviewStore(remote: remote)
+        let store = ModelPreviewStore(remote: service.remote)
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -114,13 +97,7 @@ final class ModelPreviewStoreTests: XCTestCase {
 
     private func withStore(timeout: TimeInterval = 30, modelCostLimit: Int = 256 << 20, _ run: (ModelPreviewStore, Service, URL) throws -> Void) throws {
         let service = Service()
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        defer { service.close(); listener.invalidate() }
-        let remote = ModelPreviewRemote(serviceName: "preview-ui-test")
-        remote.makeConnection = { _ in NSXPCConnection(listenerEndpoint: listener.endpoint) }
-        let store = ModelPreviewStore(remote: remote, retryTimeout: timeout, modelCostLimit: modelCostLimit)
+        let store = ModelPreviewStore(remote: service.remote, retryTimeout: timeout, modelCostLimit: modelCostLimit)
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -172,7 +149,7 @@ final class ModelPreviewStoreTests: XCTestCase {
     func testBusyDeadlineCompletesOnceWithoutNegativeCaching() throws {
         guard #available(macOS 15, *) else { return }
         try withStore(timeout: 0.2) { store, service, directory in
-            service.error = "busy"
+            service.isBusy = true
             service.paused = false
             let source = try source(directory, 0)
             var calls = 0
@@ -183,11 +160,8 @@ final class ModelPreviewStoreTests: XCTestCase {
             pump(1) { calls == 1 }
             XCTAssertEqual(calls, 1)
             XCTAssertEqual(loadingCount(store), 0)
-            XCTAssertGreaterThanOrEqual(service.count, 2)
-            XCTAssertLessThanOrEqual(service.count, 3)
-            service.lock.lock()
-            service.error = nil
-            service.lock.unlock()
+            XCTAssertEqual(service.count, 0)
+            service.isBusy = false
             store.loadModel(source) { model in
                 XCTAssertNotNil(model)
                 calls += 1
@@ -224,7 +198,7 @@ final class ModelPreviewStoreTests: XCTestCase {
     func testPermanentServiceFailureDoesNotRetryAndRemainsCached() throws {
         guard #available(macOS 15, *) else { return }
         try withStore { store, service, directory in
-            service.error = "invalid model"
+            service.error = .malformedInput
             service.paused = false
             let source = try source(directory, 0)
             var completed = 0
@@ -240,17 +214,15 @@ final class ModelPreviewStoreTests: XCTestCase {
     func testBusyRetryKeepsTheOriginalWholeOperationDeadline() throws {
         guard #available(macOS 15, *) else { return }
         try withStore(timeout: 0.3) { store, service, directory in
-            service.error = "busy"
+            service.isBusy = true
             service.paused = false
             let source = try source(directory, 0)
             var completed = 0
             store.loadModel(source) { model in XCTAssertNil(model); completed += 1 }
             pump(0.05)
-            XCTAssertEqual(service.count, 1)
-            service.lock.lock()
-            service.error = nil
+            XCTAssertEqual(service.count, 0)
             service.paused = true
-            service.lock.unlock()
+            service.isBusy = false
             pump(0.6) { completed == 1 }
             XCTAssertEqual(completed, 1)
             XCTAssertEqual(loadingCount(store), 0)
@@ -307,7 +279,7 @@ final class ModelPreviewStoreTests: XCTestCase {
     func testTransientFailureIsRetryableAndPermanentFailureIsFinal() throws {
         guard #available(macOS 15, *) else { return }
         try withStore(timeout: 0.2) { store, service, directory in
-            service.error = "busy"
+            service.isBusy = true
             service.paused = false
             let source = try source(directory, 0)
             let size = NSSize(width: 32, height: 32)
@@ -316,9 +288,8 @@ final class ModelPreviewStoreTests: XCTestCase {
             pump(1) { result != nil }
             XCTAssertEqual(result?.hasModel, false)
             XCTAssertEqual(result?.isFinal, false)
-            service.lock.lock()
-            service.error = "invalid model"
-            service.lock.unlock()
+            service.error = .malformedInput
+            service.isBusy = false
             result = nil
             store.renderPreview(source, size: size, scale: 1, isDark: false) { model, _, isFinal in result = (model != nil, isFinal) }
             pump(1) { result != nil }

@@ -1,9 +1,10 @@
+import LoomAppKit
 import PlatformServices
 import HostedRows
 import FoundationUtils
 import Postbox
 import ChatHistoryModel
-import LoomAppKit
+import Foundation
 import LoomCore
 import LoomUI
 

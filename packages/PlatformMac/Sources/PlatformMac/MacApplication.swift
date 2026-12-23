@@ -82,6 +82,18 @@ public extension PlatformStatusItem {
 }
 
 public extension PlatformApplication {
+    func registerNativeImage(named name: String, size: CGSize, draw: @escaping (Int) -> CGImage?) {
+        let image = NSImage(size: size, flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let transform = context.userSpaceToDeviceSpaceTransform
+            let scale = max(1, min(3, Int(hypot(transform.a, transform.b).rounded())))
+            guard let bitmap = draw(scale) else { return false }
+            context.draw(bitmap, in: rect)
+            return true
+        }
+        image.setName(name)
+    }
+
     var nativeMainMenu: NSMenu? {
         get { (self as? MacApplication)?.application?.mainMenu }
         set { (self as? MacApplication)?.application?.mainMenu = newValue }

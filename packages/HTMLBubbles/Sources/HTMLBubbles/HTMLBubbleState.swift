@@ -1407,7 +1407,7 @@ enum HTMLBubbleUserAction {
     static var inputAge: () -> TimeInterval = { secondsSinceUserInput }
 
     static var secondsSinceUserInput: TimeInterval {
-        return Platform.current.input.interactionIdleTime
+        return Platform.current.input.hardwareClickOrKeyIdleTime
     }
 
     static func allow(now: TimeInterval, sinceInput: TimeInterval = secondsSinceUserInput) -> Bool {

@@ -152,7 +152,7 @@
     "LoomUpdates": ["BoundedInflate", "LoomCore"],
     "LoomWidgets": ["Loom2D", "Loom3D", "LoomAssetClient", "LoomAssetWire", "LoomCompilerXPC", "LoomCore", "LoomUI"],
     "LottiePlayer": ["SharedCore"],
-    "LottieRenderServer": ["BoundedInflateNative", "BoundedMemory"],
+    "LottieRenderServer": ["BoundedInflateNative"],
     "MediaDecodeServer": ["BoundedMemory", "HLSPlayback"],
     "MediaDecodeXPC": ["BoundedMemory"],
     "MediaPlayerCore": ["LoomAppKit", "MediaDecodeXPC", "SharedCore", "TelegramMediaPlayer"],

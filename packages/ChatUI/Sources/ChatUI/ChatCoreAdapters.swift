@@ -73,7 +73,7 @@ private let installChatCoreHooksOnce: Void = {
         },
         dismissVoiceTranscription: { ( $0 as? ChatVoiceTranscription)?.dismiss(animated: false) },
         isVoiceTranscriptionActive: { ($0 as? ChatVoiceTranscription)?.isActive ?? false },
-        confirmLockdownDestructiveAction: { confirmLockdownDestructiveActionSignal(for: $0, scope: .extended, title: $1, information: $2, action: $3) }
+        confirmLockdownDestructiveAction: { confirmLockdownDestructiveActionSignal(for: $0.window, scope: .extended, title: $1, information: $2, action: $3) }
     )
 }()
 

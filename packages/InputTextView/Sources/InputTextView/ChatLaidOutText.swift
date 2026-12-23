@@ -1,11 +1,11 @@
 import Foundation
-import LoomAppKit
 import InlineStickerLayer
 import LoomUI; import PlatformServices; import FoundationUtils
 import InputView
 
 public protocol ChatLaidOutText: SelectableChatText {
-    var drawnLines: [TextLine] { get }
+    associatedtype DrawnLine: PlatformTextLine
+    var drawnLines: [DrawnLine] { get }
     var drawnOrigins: [CGPoint] { get }
     var drawnLineHeight: CGFloat { get }
 }
@@ -20,7 +20,7 @@ extension TelegramTextLayout: ChatLaidOutText {
     }
     public var layoutSize: NSSize { size }
     public var lastInk: PlatformColor? { value.color(at: value.length - 1) }
-    public var drawnLines: [TextLine] { lines.map(\.line) }
+    public var drawnLines: [some PlatformTextLine] { lines.map(\.line) }
     public var drawnLineHeight: CGFloat { shape.lineHeight }
     public var lineCount: Int { lines.count }
     public var lastLineMaxX: CGFloat { lines.last?.frame.maxX ?? 0 }
@@ -181,7 +181,7 @@ extension ChatLaidOutText {
     }
 }
 
-extension TextLine {
+extension PlatformTextLine {
     public func chatSelectionMetrics(range: NSRange, remaining: inout NSRange) -> (start: CGFloat, width: CGFloat, heightAdjustment: CGFloat)? {
         guard range.intersection(remaining) != nil else { return nil }
         let begin = remaining.location

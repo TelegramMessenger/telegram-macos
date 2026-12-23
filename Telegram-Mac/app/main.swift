@@ -2,6 +2,7 @@ import LoomAppKit
 import InputDataUI
 import ImageDecodeXPC
 import Cocoa
+import LoomAssetHelper
 import LoomCompilerXPC
 import LoomUI
 import DocumentXPC
@@ -74,6 +75,7 @@ if let groupURL = ApiEnvironment.legacyContainerURL {
 LoomView.scrollInverted = { System.isScrollInverted }
 LoomAgentDocs.install()
 LoomCompilerClient.install()
+IsolatedLoomAssets.install()
 #if DEBUG
 LoomDebugEditor.installLiveReload()
 #endif

@@ -323,7 +323,7 @@ component VideoSettingsIcon(rate, quality) {
     let speedText = speedBadge(rate)
     let qualityText = qualityBadge(quality)
     ZStack {
-        Icon(name: "icon.videoSettings", size: 24)
+        Icon(name: "theme:Icon_VideoSettings:white", size: 24)
         if speedText != "" {
             ZStack(alignment: .topLeading) {
                 VideoSettingsBadge(label: speedText, badgeId: "videoSpeedBadge")
@@ -421,11 +421,15 @@ on sliderScrub(id, phase, value) {
 }
 
 ZStack(alignment: .topLeading) {
-    let elapsedClock = measuredClock(currentTimeText())
-    let durationClock = measuredClock(durationText())
-    let durationWidth = durationClock.width > 33 ? 40 : 33
-    let progressX = isCompact() ? 32 + elapsedClock.width : 32 + data.volumeIconWidth
-    let progressWidth = max(0, controlsWidth() - progressX - 32 - durationWidth)
+    let panelVisible = !data.isPipMode && !controlsHidden
+    let elapsedLabel = panelVisible ? currentTimeText() : nil
+    let durationLabel = panelVisible ? durationText() : nil
+    let elapsedClock = panelVisible ? measuredClock(elapsedLabel) : nil
+    let durationClock = durationLabel == elapsedLabel ? elapsedClock : measuredClock(durationLabel)
+    let durationWidth = panelVisible && durationClock.width > 33 ? 40 : 33
+    let panelWidth = panelVisible ? controlsWidth() : 0
+    let progressX = panelVisible ? 32 + (isCompact() ? elapsedClock.width : data.volumeIconWidth) : 0
+    let progressWidth = max(0, panelWidth - progressX - 32 - durationWidth)
 
     if !data.isPipMode && !data.isPip && data.captionFrame != nil && (data.captionInset ?? 0) <= viewHeight * 0.6 {
         let cue = data.captionFrame
@@ -523,14 +527,14 @@ ZStack(alignment: .topLeading) {
         .id("adCard")
     }
 
-    let preview = data.previewFrame == nil ? nil : previewSize(data.previewFrame)
-    if !data.isPipMode && !controlsHidden && preview != nil && preview.w > 0 && preview.h > 0 {
+    let preview = panelVisible && data.previewFrame != nil ? previewSize(data.previewFrame) : nil
+    if preview != nil && preview.w > 0 && preview.h > 0 {
         SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(round(data.duration * data.previewFraction)), width: preview.w, height: preview.h)
         .margin(leading: previewX(progressX, progressWidth, preview.w), top: previewY(preview.h))
         .id("previewCard")
     }
 
-    if !data.isPipMode && !controlsHidden {
+    if panelVisible {
         MediaPlayerBar {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
@@ -569,7 +573,7 @@ ZStack(alignment: .topLeading) {
                     }
                 }
                 .justify(.center)
-                .frame(width: controlsWidth())
+                .frame(width: panelWidth)
                 .margin(top: 16)
             }
 
@@ -611,7 +615,7 @@ ZStack(alignment: .topLeading) {
                     }
                 }
                 .padding(trailing: data.isControlsLimited ? 48 : (data.isPip ? 16 : 8))
-                .frame(width: controlsWidth())
+                .frame(width: panelWidth)
                 .margin(top: data.isPip || data.isControlsLimited ? 16 : 13)
             }
 
@@ -625,7 +629,7 @@ ZStack(alignment: .topLeading) {
                     .padding(h: 4.5)
                     .frame(width: progressWidth, height: 12)
                     .disabled(!canPlay())
-                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(currentTimeText()) / \(durationText())")
+                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(elapsedLabel) / \(durationLabel)")
                     .margin(leading: progressX, top: progressY())
 
                 ZStack(alignment: .topLeading) {
@@ -637,13 +641,13 @@ ZStack(alignment: .topLeading) {
                 }
                 .frame(width: durationWidth, height: 13)
                 .clip()
-                .margin(leading: max(0, controlsWidth() - durationWidth - 16), top: progressY())
+                .margin(leading: max(0, panelWidth - durationWidth - 16), top: progressY())
                 .id("duration")
             }
-            .frame(width: controlsWidth())
+            .frame(width: panelWidth)
             .layoutDirection(.leftToRight)
         }
-        .frame(width: controlsWidth(), height: controlsHeight())
+        .frame(width: panelWidth, height: controlsHeight())
         .onDrag { emit("dragControls", dx, dy, ended) }
         .margin(leading: panelX(), top: panelY())
         .transition(reduceMotion ? "none" : "fade/0.2/linear|fade/0.2/linear")

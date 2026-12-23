@@ -1,8 +1,9 @@
+import LoomAppKit
 import PlatformServices
 import LoomTelegramAPI
 import ChatInputPanel
 import AppAnalytics
-import LoomAppKit; import Colors
+import Foundation; import Colors
 import SwiftSignalKit
 import TelegramCore
 import Postbox

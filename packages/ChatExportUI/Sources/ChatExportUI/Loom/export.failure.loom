@@ -1,0 +1,24 @@
+let failureKeys = [
+    "password": "EncryptedExport.PasswordCreationFailed",
+    "copyRestricted": "CopyRestricted.Chat",
+    "stagingDiskFull": "EncryptedExport.PreparationDiskFull",
+    "stagingFolder": "EncryptedExport.PrivateFolderFailed",
+    "stagingRead": "EncryptedExport.ReadFailed",
+    "lowDiskSpace": "EncryptedExport.LowDiskSpace",
+    "cancelled": "EncryptedExport.Cancelled",
+    "diskFull": "EncryptedExport.DiskFull",
+    "permissionDenied": "EncryptedExport.FolderPermissionDenied",
+    "folderUnavailable": "EncryptedExport.FolderUnavailable"
+]
+let failureTexts = [
+    "unverified": "Could not check this chat",
+    "folder": "Could not create export folder",
+    "history": "Could not load message history",
+    "pagination": "Message history pagination did not advance"
+]
+
+func failureText(failure) {
+    if failure.kind == "insufficientSpace" { return l10n("EncryptedExport.InsufficientSpace", formatFileSize(max(0, failure.required)), formatFileSize(max(0, failure.available))) }
+    if failure.kind == "files" { return "Could not write export files: \(failure.detail)" }
+    return failureTexts[failure.kind] ?? l10n(failureKeys[failure.kind] ?? "EncryptedExport.CreationFailed")
+}

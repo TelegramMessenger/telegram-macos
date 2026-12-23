@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -105,8 +105,8 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
 }
 
 @available(macOS 10.15, *)
-class WalletCollectibleModelHost: LoomHostedLayer {
-    let layer = CALayer()
+class WalletCollectibleModelHost: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     private let account: Account
     private var file: TelegramMediaFile?
     private var sticker: InlineStickerItemLayer?
@@ -123,7 +123,7 @@ class WalletCollectibleModelHost: LoomHostedLayer {
         self.preservesPlaybackOnResize = preservesPlaybackOnResize
     }
 
-    func hosted(in view: NSView?) { self.view = view }
+    func attached(to view: LoomHost?) { self.view = view as? PlatformHost }
 
     func set(_ file: TelegramMediaFile?) {
         guard file?.fileId != self.file?.fileId else { return }

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputView
 
 func rtfLinkIsSelfReferential(text: String, url: String) -> Bool {

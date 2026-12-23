@@ -12,7 +12,7 @@ test "chat progress shows a count or percentage and only reaches 100 on completi
 test "account progress reports the stage, chat count and unsuccessful exports" {
     expect(accountStatus([:]) == "Exporting Telegram Data")
     expect(accountStatus(["phase": "progress", "chatIndex": 2, "chatCount": 5]) == "Exporting Telegram Data — 2/5")
-    expect(accountStatus(["phase": "progress", "chatCount": 0, "stage": "Contacts"]) == "Exporting Telegram Data — Contacts")
+    expect(accountStatus(["phase": "progress", "chatCount": 0, "stage": "contacts"]) == "Exporting Telegram Data — Contacts list")
     expect(progressStatus(["phase": "encrypting", "fraction": 0.5], true) == "Encrypting… 50%")
     expect(accountStatus(["phase": "failed"]) == "Export failed")
     expect(accountStatus(["phase": "completed", "failed": []]) == "Chat history exported successfully.")

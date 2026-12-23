@@ -51,8 +51,7 @@ enum ImageDecodeClient {
 }
 final class LottieRenderPool {
     static var shared: LottieRenderPool?
-    static func install(serviceName: String, log: @escaping (String) -> Void) -> LottieRenderPool? { nil }
-    static func embeddedServiceName(bundle: Bundle) -> String { "synthetic" }
+    static func install(log: @escaping (String) -> Void) -> LottieRenderPool { LottieRenderPool() }
     func prewarm() {}
 }
 func setEnglishCatalogCopyDirectory(_ url: URL?) {}

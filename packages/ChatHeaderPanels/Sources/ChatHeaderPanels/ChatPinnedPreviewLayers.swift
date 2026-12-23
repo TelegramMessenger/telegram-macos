@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatHistoryModel
 import TelegramMedia
 import NeuralActivityViews
@@ -12,8 +12,8 @@ import TelegramTheme
 import TelegramCore
 import PlatformServices; import FoundationUtils; import Colors
 
-final class ChatPinnedGlyphLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
+final class ChatPinnedGlyphLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true
     private weak var item: ReplyLayerBinding?
     private weak var view: PlatformHost?
@@ -32,9 +32,9 @@ final class ChatPinnedGlyphLayer: LoomHostedLayer {
         layer.addSublayer(glyphs)
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
-        for sticker in stickers.values { sticker.superview = view }
+    func attached(to view: LoomHost?) {
+        self.view = view as? PlatformHost
+        for sticker in stickers.values { sticker.superview = view as? PlatformHost }
         updatePlayback()
     }
 
@@ -62,7 +62,7 @@ final class ChatPinnedGlyphLayer: LoomHostedLayer {
             } else {
                 layer = InlineStickerItemLayer(account: node.context.account, inlinePacksContext: node.context.inlinePacksContext,
                                                emoji: emoji, size: embedded.rect.size, textColor: color)
-                layer.superview = view
+                layer.superview = view as? PlatformHost
                 self.layer.addSublayer(layer)
             }
             layer.frame = embedded.rect
@@ -87,14 +87,14 @@ final class ChatPinnedGlyphLayer: LoomHostedLayer {
     }
 }
 
-final class ChatPinnedReplyThumbnailLayer: LoomHostedLayer {
+final class ChatPinnedReplyThumbnailLayer: LoomLayerProvider {
     private let image = LoomImageLoad()
     private let fetch = MetaDisposable()
     private weak var item: ReplyLayerBinding?
     private weak var message: Message?
     private var scale: CGFloat = 0
 
-    var layer: CALayer { image.layer }
+    var nativeContent: LoomHostLayer { image.layer }
 
     init(item: ReplyLayerBinding) {
         self.item = item
@@ -102,7 +102,7 @@ final class ChatPinnedReplyThumbnailLayer: LoomHostedLayer {
 
     deinit { fetch.dispose() }
 
-    func hosted(in view: NSView?) {
+    func attached(to view: LoomHost?) {
         image.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
@@ -122,12 +122,12 @@ final class ChatPinnedReplyThumbnailLayer: LoomHostedLayer {
     }
 }
 
-final class ActivitySurfaceHost: LoomHostedLayer {
+final class ActivitySurfaceHost: LoomLayerProvider {
     private let surface = ChatNeuralActivitySurface()
     private weak var root: LoomView?
     let playbackVisibleAncestorID: String?
     let playsMedia = true
-    var layer: CALayer { surface.layer }
+    var nativeContent: LoomHostLayer { surface.layer }
 
     init(_ root: LoomView?, ancestor: String) {
         self.root = root

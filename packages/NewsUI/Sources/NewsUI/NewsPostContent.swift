@@ -1,6 +1,6 @@
 import LoomCore
 import LoomUI
-import Cocoa
+import LoomAppKit; import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -20,8 +20,8 @@ public struct NewsNativePostContent {
     public let collapsedHeight: CGFloat?
     public let shortCollapsedHeight: CGFloat?
     public let shortCollapsedLineEnd: CGPoint?
-    public let makeView: () -> NSView
-    public var openLink: (NSView, NSPoint) -> Bool = { _, _ in false }
+    public let makeView: (() -> LoomHost)?
+    public var openLink: (PlatformHost, CGPoint) -> Bool = { _, _ in false }
     public var claimOwner: (AnyObject) -> AnyObject? = { _ in nil }
     public var timings = ""
     public var drawn: NewsDrawnPostBody?
@@ -29,7 +29,7 @@ public struct NewsNativePostContent {
     public var drawnPreview: NewsDrawnPostPreview?
     var previewRegistration: NewsDrawnPreviewRegistration?
 
-    public init(key: String, size: CGSize, textOrigin: CGPoint, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: @escaping () -> NSView = { NSView(frame: .zero) }) {
+    public init(key: String, size: CGSize, textOrigin: CGPoint, collapsedHeight: CGFloat?, shortCollapsedHeight: CGFloat? = nil, shortCollapsedLineEnd: CGPoint? = nil, makeView: (() -> LoomHost)? = nil) {
         self.key = key
         self.size = size
         self.textOrigin = textOrigin
@@ -385,9 +385,10 @@ struct NewsExpandedPostLayout {
     }
 }
 
-final class NewsPostSlotControl: LoomNativeControl {
+final class NewsPostSlotControl: LoomHostProvider {
     private let content: NewsNativePostContent
-    lazy var view = claim(content.makeView())
+    private let makeView: () -> LoomHost
+    lazy var nativeHost = claim(makeView())
     private var owner: AnyObject?
     private lazy var nativeFrame = view.frame
     private var viewport = CGRect.zero
@@ -395,11 +396,11 @@ final class NewsPostSlotControl: LoomNativeControl {
     var followsAncestorMotion: Bool { true }
     var drawsOutsideFrame: Bool { true }
 
-    init(_ content: NewsNativePostContent) {
-        self.content = content
+    init(_ content: NewsNativePostContent, makeView: @escaping () -> LoomHost) {
+        (self.content, self.makeView) = (content, makeView)
     }
 
-    private func claim<Made: AnyObject>(_ made: Made) -> Made {
+    private func claim(_ made: LoomHost) -> LoomHost {
         owner = content.claimOwner(made)
         return made
     }
@@ -409,7 +410,7 @@ final class NewsPostSlotControl: LoomNativeControl {
         return nativeFrame.offsetBy(dx: rect.minX, dy: rect.minY)
     }
 
-    func openLink(atWindowPoint point: NSPoint, in window: NSWindow) -> Bool {
+    func openLink(atWindowPoint point: CGPoint, in window: PlatformWindow) -> Bool {
         guard view.window === window, !view.isHiddenOrHasHiddenAncestor, let parent = view.superview else { return false }
         let location = parent.convert(point, from: nil)
         guard viewport.contains(location), let hit = view.hitTest(location) else { return false }

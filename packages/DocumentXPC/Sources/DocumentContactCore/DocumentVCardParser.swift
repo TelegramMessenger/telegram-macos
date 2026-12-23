@@ -31,7 +31,7 @@ public enum DocumentVCardParser {
             }
             bytes.append(byte)
         }
-        return String(validating: bytes, as: UTF8.self)
+        return String(bytes: bytes, encoding: .utf8)
     }
 
     static func unescape(_ value: String) -> String {

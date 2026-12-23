@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 
 private final class ChatBotConfirmation {
     private let context: AnalyticsContext

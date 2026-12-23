@@ -65,7 +65,18 @@ final class ClientLabels {
         return strings.formatted("Timer.Seconds", [.int(Int(seconds))]) ?? ""
     }
 
+    func bytes(_ size: Int64) -> String {
+        var value = Double(max(0, size)), units = ["B", "KB", "MB", "GB", "TB"][...]
+        while value >= 1024, units.count > 1 {
+            value /= 1024
+            units.removeFirst()
+        }
+        return String(format: value == value.rounded() ? "%.0f " : "%.1f ", value) + (units.first ?? "")
+    }
+
     func length(_ seconds: Int32) -> String { "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + String(seconds % 60) }
+
+    func length(_ seconds: Double) -> String { length(Int32(min(max(0, seconds.rounded()), 359_999))) }
 
     func service(_ message: Message) -> String? {
         guard let action = message.media.lazy.compactMap({ $0 as? TelegramMediaAction }).first else { return nil }
@@ -166,10 +177,10 @@ final class ClientLabels {
     func presence(_ presence: TelegramUserPresence?) -> String {
         switch presence?.status {
         case let .present(until):
-            let gone = Int32(Date().timeIntervalSince1970) - until
+            let gone = Int(Date().timeIntervalSince1970) - Int(until)
             if gone < 0 { return text("Peer.Status.online") }
             if gone < 60 { return text("Peer.Status.justNow") }
-            if gone < 3600 { return strings.formatted("Peer.Status.minAgo", [.int(Int(gone / 60))]) ?? "" }
+            if gone < 3600 { return strings.formatted("Peer.Status.minAgo", [.int(gone / 60)]) ?? "" }
             let at = date(until), day = Calendar.current.isDateInToday(at) ? text("Peer.Status.Today") : Calendar.current.isDateInYesterday(at) ? text("Peer.Status.Yesterday") : short.string(from: at)
             return text("Peer.Status.LastSeenAt", day, time.string(from: at))
         case .lastWeek: return text("Peer.Status.lastWeek")

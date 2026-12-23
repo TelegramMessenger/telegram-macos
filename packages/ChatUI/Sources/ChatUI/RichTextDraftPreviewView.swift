@@ -1,12 +1,11 @@
 import Foundation
-import LoomAppKit
+import PlatformServices
 import ChatInputPanel
 import TelegramCore
 import Postbox
 import InputDataUI
 import Localization
 import LoomCore
-import LoomAppKit
 import LoomUI
 import RichTextEditorCore
 import RichTextEditorViews
@@ -33,7 +32,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
-    var editorResponder: PlatformResponder? { nil }
+    var editorResponder: AnyObject? { nil }
     var isInlineEditing: Bool { false }
 
     init?() {
