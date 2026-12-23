@@ -20,8 +20,8 @@ final class CanvasMediaSelectionSurface {
     }
 
     private final class Native {
-        weak var view: NSView?
-        init(_ view: NSView) { self.view = view }
+        weak var view: LoomHost?
+        init(_ view: LoomHost) { self.view = view }
     }
 
     private enum Entry {
@@ -84,7 +84,7 @@ final class CanvasMediaSelectionSurface {
         for entry in entries.reversed() {
             switch entry {
             case let .native(native):
-                if let child = native.view, child.superview === view, let result = child.hitTest(point) { return .native(result) }
+                if let child = native.view?.appKitView, child.superview === view, let result = child.hitTest(point) { return .native(result) }
             case let .region(region):
                 if region.frame.contains(point) { return .region(region) }
             }
@@ -92,17 +92,17 @@ final class CanvasMediaSelectionSurface {
         return nil
     }
 
-    func addNative(_ child: NSView) {
+    func addNative(_ child: LoomHost) {
         entries.removeAll { entry in
             guard case let .native(native) = entry else { return false }
             return native.view == nil || native.view === child
         }
         entries.append(.native(Native(child)))
         needsProjectionOrder = true
-        view.addSubview(child, positioned: .above, relativeTo: nil)
+        if let child = child.appKitView { view.addSubview(child, positioned: .above, relativeTo: nil) }
     }
 
-    func removeNative(_ child: NSView) {
+    func removeNative(_ child: LoomHost) {
         entries.removeAll { entry in
             guard case let .native(native) = entry else { return false }
             return native.view == nil || native.view === child
@@ -198,7 +198,7 @@ final class CanvasMediaSelectionSurface {
         for entry in entries {
             switch entry {
             case let .native(native):
-                if let child = native.view?.layer, child.superlayer === parent { predecessor = child }
+                if let child = native.view?.appKitView?.layer, child.superlayer === parent { predecessor = child }
             case let .region(region):
                 guard let layer = painted[region.key] else { continue }
                 if layer.superlayer !== parent || needsProjectionOrder || reorder {
