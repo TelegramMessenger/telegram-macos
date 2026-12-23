@@ -613,6 +613,34 @@ fn decode_all_audio(data: &[u8], id: u64, from: u64, chunk_frames: u32) -> (u64,
     (first_start.unwrap(), rate, channels, pcm)
 }
 
+fn surround_wav(frame: [i16; 6]) -> Vec<u8> {
+    let sound = frame.map(i16::to_le_bytes).concat().repeat(4800);
+    let format = [&1u16.to_le_bytes()[..], &6u16.to_le_bytes(), &48_000u32.to_le_bytes(), &576_000u32.to_le_bytes(), &12u16.to_le_bytes(), &16u16.to_le_bytes()].concat();
+    let body = [b"WAVEfmt ", &16u32.to_le_bytes()[..], &format, b"data", &(sound.len() as u32).to_le_bytes(), &sound].concat();
+    [b"RIFF", &(body.len() as u32).to_le_bytes()[..], &body].concat()
+}
+
+#[test]
+fn surround_sound_is_mixed_into_two_channels() {
+    let cases = [
+        ([10_000, 0, 0, 0, 0, 0], [4142, 0]),
+        ([0, 10_000, 0, 0, 0, 0], [0, 4142]),
+        ([0, 0, 10_000, 0, 0, 0], [2929, 2929]),
+        ([0, 0, 0, 10_000, 0, 0], [0, 0]),
+        ([0, 0, 0, 0, 10_000, 0], [2929, 0]),
+        ([0, 0, 0, 0, 0, 10_000], [0, 2929]),
+        ([i16::MAX; 6], [i16::MAX; 2]),
+    ];
+    for (id, (frame, expected)) in (60..).zip(cases) {
+        let data = surround_wav(frame);
+        open(&data, id, 160).unwrap();
+        let (_, rate, channels, pcm) = decode_all_audio(&data, id, 0, 960);
+        assert_eq!((rate, channels, pcm.len()), (48_000, 2, 4800 * 4));
+        assert!(pcm.as_chunks::<4>().0.iter().all(|pair| *pair == expected.map(i16::to_le_bytes).concat()[..]), "{frame:?} became {:?}", &pcm[..4]);
+        answer(&request(6, id, &[])).unwrap();
+    }
+}
+
 #[test]
 fn sticker_renderer_reuse_is_exact_across_batches_seeks_and_loops() {
     let cases: &[(&[u8], u64, u32)] = &[
