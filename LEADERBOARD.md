@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3677 | Legend | 45 | 12 | 2569 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3727 | Legend | 46 | 13 | 2569 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -106,9 +106,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 70 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 71 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
-| 72 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 59 | Contributor | 3 | 0 | 28 |
-| 74 | [@Jevga22](https://github.com/Jevga22) | 57 | Contributor | 5 | 0 | 42 |
+| 72 | [@Jevga22](https://github.com/Jevga22) | 60 | Contributor | 5 | 0 | 45 |
+| 73 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
+| 74 | [@ZHURIk29](https://github.com/ZHURIk29) | 59 | Contributor | 3 | 0 | 28 |
 | 75 | [@Sspozi](https://github.com/Sspozi) | 56 | Contributor | 4 | 0 | – |
 | 76 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 77 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
