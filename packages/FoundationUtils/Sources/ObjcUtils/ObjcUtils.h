@@ -8,7 +8,6 @@
 @end
 
 NSArray<NSString *> *  __nonnull cut_long_message(NSString *message, int max_length);
-NSDictionary<NSString *, NSString *> * __nonnull audioTags(AVURLAsset *asset);
 
 double mappingRange(double x, double in_min, double in_max, double out_min, double out_max);
 

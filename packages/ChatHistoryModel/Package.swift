@@ -12,6 +12,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
@@ -27,6 +28,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "AssetBytes", package: "PlatformMac"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "SharedCore", package: "SharedCore"),

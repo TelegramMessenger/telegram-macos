@@ -89,6 +89,7 @@
  "packages/DocumentXPC:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/DocumentXPC:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatHeaderPanels:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/ChatHistoryModel:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatHistoryPosition:tests": "Regression tests for the reading position after a shorter window and a deleted group start",
  "packages/LoomCompilerXPC:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/LoomCompilerXPC:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",

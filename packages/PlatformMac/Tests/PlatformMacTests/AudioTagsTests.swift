@@ -1,6 +1,6 @@
+@testable import AssetBytes
 import AVFoundation
 import Foundation
-import ObjcUtils
 import XCTest
 
 private final class MetadataAsset: AVURLAsset {
@@ -34,21 +34,22 @@ final class AudioTagsTests: XCTestCase {
         return audioTags(MetadataAsset([(.iTunesMetadata, items)]))
     }
 
-    private func fixture(_ name: String) throws -> AVURLAsset {
-        let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "m4a", subdirectory: "Fixtures"))
-        return AVURLAsset(url: url)
+    private func fixture(_ name: String) -> AVURLAsset {
+        var packages = URL(fileURLWithPath: #filePath)
+        for _ in 0 ..< 4 { packages.deleteLastPathComponent() }
+        return AVURLAsset(url: packages.appendingPathComponent("FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a"))
     }
 
-    func testM4AArtistWithoutAlbumArtist() throws {
-        let asset = try fixture("artist-only")
+    func testM4AArtistWithoutAlbumArtist() {
+        let asset = fixture("artist-only")
         let identifiers = asset.metadata(forFormat: .iTunesMetadata).compactMap { $0.identifier }
         XCTAssertTrue(identifiers.contains(.iTunesMetadataArtist))
         XCTAssertFalse(identifiers.contains(.iTunesMetadataAlbumArtist))
         XCTAssertEqual(audioTags(asset), ["performer": "Test Artist", "title": "Metadata Test"])
     }
 
-    func testM4AArtistWithAlbumArtist() throws {
-        let asset = try fixture("artist-and-album-artist")
+    func testM4AArtistWithAlbumArtist() {
+        let asset = fixture("artist-and-album-artist")
         let identifiers = asset.metadata(forFormat: .iTunesMetadata).compactMap { $0.identifier }
         XCTAssertTrue(identifiers.contains(.iTunesMetadataArtist))
         XCTAssertTrue(identifiers.contains(.iTunesMetadataAlbumArtist))

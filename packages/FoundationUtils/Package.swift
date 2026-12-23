@@ -60,7 +60,7 @@ package = Package(
             name: "ObjcUtilsTests",
             dependencies: ["ObjcUtils"],
             path: "Tests/ObjcUtilsTests",
-            resources: [.copy("Fixtures")]),
+            exclude: ["Fixtures"]),
     ]
 )
 }
