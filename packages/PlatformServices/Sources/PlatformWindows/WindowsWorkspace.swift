@@ -193,21 +193,8 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     private static func normalizeWindowsPath(_ raw: String) -> String? {
-        guard !raw.isEmpty, raw.utf16.count < 32_768,
-              !raw.utf8.contains(where: { $0 < 32 }) else { return nil }
-        var path = raw
-        if path.hasPrefix("\\\\?\\") {
-            let remainder = String(path.dropFirst(4))
-            if remainder.count > 4, remainder.prefix(4).lowercased() == "unc\\" {
-                path = "\\\\" + remainder.dropFirst(4)
-            } else {
-                path = remainder
-            }
-        }
-        if path.count > 3, path.hasSuffix("\\") {
-            path.removeLast()
-        }
-        return WindowsFilePath.validWindowsPath(path) ? path : nil
+        guard let path = WindowsFilePath.normalizeReturnedPath(raw) else { return nil }
+        return path.count > 3 && path.hasSuffix("\\") ? String(path.dropLast()) : path
     }
 
     private static func isRecyclable(_ path: String) -> Bool {
@@ -230,19 +217,6 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     private static func fileURL(from rawPath: String) -> URL? {
-        guard let path = normalizeWindowsPath(rawPath) else { return nil }
-        var parts = URLComponents()
-        parts.scheme = "file"
-        let normalized = path.replacingOccurrences(of: "\\", with: "/")
-        if normalized.hasPrefix("//") {
-            let unc = normalized.dropFirst(2).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-            guard unc.count == 2, !unc[0].isEmpty, !unc[1].isEmpty else { return nil }
-            parts.host = String(unc[0])
-            parts.path = "/" + String(unc[1])
-        } else {
-            parts.host = ""
-            parts.path = "/" + normalized
-        }
-        return parts.url
+        normalizeWindowsPath(rawPath).flatMap { WindowsFilePath.fileURL(from: $0, isDirectory: false) }
     }
 }

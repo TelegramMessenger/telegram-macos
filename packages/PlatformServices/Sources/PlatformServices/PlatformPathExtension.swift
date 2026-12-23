@@ -2,62 +2,14 @@ import Foundation
 
 public extension String {
     var portablePathExtension: String {
-        let scalars = unicodeScalars
-        var end = scalars.endIndex
-        while end > scalars.startIndex {
-            let previous = scalars.index(before: end)
-            if scalars[previous] == "/" {
-                end = previous
-            } else {
-                break
-            }
-        }
-        guard end > scalars.startIndex else {
-            return ""
-        }
-        var componentStart = end
-        while componentStart > scalars.startIndex {
-            let previous = scalars.index(before: componentStart)
-            if scalars[previous] == "/" {
-                break
-            }
-            componentStart = previous
-        }
-        var lastDot: String.UnicodeScalarView.Index?
-        var index = componentStart
-        while index < end {
-            if scalars[index] == "." {
-                lastDot = index
-            }
-            index = scalars.index(after: index)
-        }
-        guard let dot = lastDot, dot != componentStart else {
-            return ""
-        }
-        let extensionStart = scalars.index(after: dot)
-        guard extensionStart < end else {
-            return ""
-        }
-        return String(scalars[extensionStart..<end])
+        guard let name = unicodeScalars.split(separator: "/").last, let dot = name.lastIndex(of: "."), dot != name.startIndex else { return "" }
+        return String(name[name.index(after: dot)...])
     }
 
     func portableAppendingPathExtension(_ ext: String) -> String? {
-        guard !ext.isEmpty, !ext.unicodeScalars.contains("/") else {
-            return nil
-        }
-        let scalars = unicodeScalars
-        var end = scalars.endIndex
-        while end > scalars.startIndex {
-            let previous = scalars.index(before: end)
-            if scalars[previous] == "/" {
-                end = previous
-            } else {
-                break
-            }
-        }
-        guard end > scalars.startIndex else {
-            return nil
-        }
-        return String(scalars[..<end]) + "." + ext
+        var path = unicodeScalars[...]
+        while path.last == "/" { path.removeLast() }
+        guard !path.isEmpty, !ext.isEmpty, !ext.unicodeScalars.contains("/") else { return nil }
+        return String(path) + "." + ext
     }
 }

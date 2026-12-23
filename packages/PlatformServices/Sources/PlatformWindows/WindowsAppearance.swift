@@ -102,22 +102,11 @@ public protocol WindowsSettingsSource: AnyObject {
 }
 
 public final class WindowsAppearanceCenter {
-    private enum Channel {
-        case appearance
-        case displayOptions
-    }
-
-    private struct Observer {
-        let channel: Channel
-        let handler: () -> Void
-    }
+    private enum Channel { case appearance, displayOptions }
 
     private let source: WindowsSettingsSource
     private let deliver: (@escaping () -> Void) -> Void
-    private let lock = NSLock()
-    private var state: WindowsAppearanceState
-    private var observers: [UInt64: Observer] = [:]
-    private var lastID: UInt64 = 0
+    private let observers = DesktopObservers<WindowsAppearanceState, Channel>(WindowsAppearanceState(WindowsSystemSettingsSnapshot()))
     private var observation: PlatformObservation?
 
     public init(
@@ -126,7 +115,6 @@ public final class WindowsAppearanceCenter {
     ) {
         self.source = source
         self.deliver = deliver
-        self.state = WindowsAppearanceState(WindowsSystemSettingsSnapshot())
         self.observation = source.observeChanges { [weak self] in
             self?.refresh()
         }
@@ -137,72 +125,22 @@ public final class WindowsAppearanceCenter {
         observation?.cancel()
     }
 
-    public var effectiveAppearance: PlatformAppearance {
-        lock.withLock { state.effectiveAppearance }
-    }
+    public var effectiveAppearance: PlatformAppearance { observers.read { $0.effectiveAppearance } }
+    public var accentColor: PlatformDeviceRGBA? { observers.read { $0.accentColor?.platformRGBA } }
+    public var reduceMotion: Bool { observers.read { $0.reduceMotion } }
+    public var reduceTransparency: Bool { observers.read { $0.reduceTransparency } }
 
-    public var accentColor: PlatformDeviceRGBA? {
-        lock.withLock { state.accentColor?.platformRGBA }
-    }
-
-    public var reduceMotion: Bool {
-        lock.withLock { state.reduceMotion }
-    }
-
-    public var reduceTransparency: Bool {
-        lock.withLock { state.reduceTransparency }
-    }
-
-    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation {
-        register(channel: .appearance, handler: handler)
-    }
-
-    public func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
-        register(channel: .displayOptions, handler: handler)
-    }
+    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { observers.observe(.appearance, handler) }
+    public func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation { observers.observe(.displayOptions, handler) }
 
     public func refresh() {
         let next = WindowsAppearanceState(source.currentSettings())
-        let ids: [UInt64] = lock.withLock {
+        let ids = observers.change { state -> [Channel] in
             let previous = state
-            guard next != previous else { return [] }
             state = next
-            let notifyAppearance = next.appearanceDiffers(from: previous)
-            let notifyDisplay = next.displayOptionsDiffer(from: previous)
-            return observers.compactMap { id, observer in
-                switch observer.channel {
-                case .appearance where notifyAppearance:
-                    return id
-                case .displayOptions where notifyDisplay:
-                    return id
-                default:
-                    return nil
-                }
-            }.sorted()
-        }
+            return (next.appearanceDiffers(from: previous) ? [.appearance] : []) + (next.displayOptionsDiffer(from: previous) ? [.displayOptions] : [])
+        }.sorted()
         guard !ids.isEmpty else { return }
-        deliver { [weak self] in
-            ids.forEach { self?.notify($0) }
-        }
-    }
-
-    private func register(channel: Channel, handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64 = lock.withLock {
-            lastID += 1
-            observers[lastID] = Observer(channel: channel, handler: handler)
-            return lastID
-        }
-        return PlatformBlockObservation { [weak self] in
-            self?.remove(id)
-        }
-    }
-
-    private func remove(_ id: UInt64) {
-        let removed = lock.withLock { observers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
-    }
-
-    private func notify(_ id: UInt64) {
-        lock.withLock { observers[id]?.handler }?()
+        deliver { [weak observers] in observers?.notify(ids) }
     }
 }
