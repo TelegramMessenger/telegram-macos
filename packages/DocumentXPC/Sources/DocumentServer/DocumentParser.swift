@@ -1,3 +1,4 @@
+import AppKit
 import Svg
 import PDFKit
 import Vision
