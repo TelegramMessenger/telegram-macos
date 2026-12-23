@@ -1,0 +1,10 @@
+{
+  "allow": [
+    {"path": "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift", "frameworks": ["Metal"], "reason": "call video surface: uploads the voip frame into the Metal texture the call document shows"},
+    {"path": "packages/CallVideoLayer/Sources/PrivateCallVideoLayer.swift", "frameworks": ["Metal"], "reason": "the private call's Metal shader library and pipelines that render the call video frame"},
+    {"path": "packages/DocumentXPC/", "frameworks": ["Vision"], "reason": "XPC parsing service: text recognition and subject lifting of document images; the app receives bounded results"},
+    {"path": "packages/SceneEffects/Sources/InteractiveDiamond/DiamondRenderer.swift", "frameworks": ["Metal"], "reason": "the diamond effect's Metal renderer: compiles its shader library and draws the gem the document shows"},
+    {"path": "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondLayer.swift", "frameworks": ["Metal"], "reason": "uploads the diamond refraction texture the Metal shader samples"},
+    {"path": "packages/WidgetRenderXPC/", "frameworks": ["Metal"], "reason": "XPC render service: draws widget frames on the GPU and hands the app bounded IOSurfaces"}
+  ]
+}
