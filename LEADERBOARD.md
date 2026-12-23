@@ -57,11 +57,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
 | 21 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 22 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
-| 23 | [@set-night](https://github.com/set-night) | 259 | Regular | 15 | 0 | 25 |
+| 23 | [@set-night](https://github.com/set-night) | 269 | Regular | 16 | 0 | 25 |
 | 24 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 25 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 26 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 203 | Regular | 33 | 1 | 6 |
+| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
 | 28 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 29 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
 | 30 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
