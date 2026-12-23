@@ -37,10 +37,41 @@ struct ClientRun {
 }
 
 struct ClientParagraph {
-    enum Kind: Equatable { case plain, quote, code }
+    enum Kind: Equatable { case plain, quote, code, preview }
 
     var kind = Kind.plain
     var runs: [ClientRun] = []
+
+    static func read(_ message: Message, side: String, allowsLinks: Bool) -> [ClientParagraph] {
+        let entities = message.textEntitiesAttribute?.entities ?? []
+        let shown = allowsLinks ? entities : entities.filter { entity in
+            if case .BotCommand = entity.type { return false }
+            return entity.isShownFromSuspiciousPeer
+        }
+        var paragraphs = read(message.text, shown, side: side)
+        guard allowsLinks, message.media.count == 1, let page = message.media.first as? TelegramMediaWebpage,
+              case let .Loaded(content) = page.content, message.adAttribute == nil, !message.containsSecretMedia,
+              let url = URL(string: content.url), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty, url.user == nil, !content.url.contains(where: \.isWhitespace) else { return paragraphs }
+
+        let attribute = message.webpagePreviewAttribute
+        let target = attribute?.isSafe == true ? content.url : ClientLink.masked + content.url
+        func line(_ value: String?, _ limit: Int) -> String? {
+            guard let value else { return nil }
+            let text = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if text.isEmpty { return nil }
+            return text.count > limit ? String(text.prefix(limit)) + "…" : text
+        }
+        let site = line(content.websiteName, 64) ?? host
+        let title = line(content.title, 128) ?? line(content.author, 128)
+        let body = line(content.text, 300)
+        let ink = "palette.textBubble_" + side
+        var runs = [ClientRun(text: site, weight: "medium", link: target, color: "palette.linkBubble_" + side)]
+        if let title, title != site { runs.append(ClientRun(text: "\n" + title, weight: "semibold", link: target, color: ink)) }
+        if let body, body != title, body != site { runs.append(ClientRun(text: "\n" + body, link: target, color: ink)) }
+        paragraphs.insert(ClientParagraph(kind: .preview, runs: runs), at: attribute?.leadingPreview == true ? 0 : paragraphs.count)
+        return paragraphs
+    }
 
     static func read(_ text: String, _ entities: [MessageTextEntity], side: String) -> [ClientParagraph] {
         let source = text as NSString, all = 0 ..< source.length

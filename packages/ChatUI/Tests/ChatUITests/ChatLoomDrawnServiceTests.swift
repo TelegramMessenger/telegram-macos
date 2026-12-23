@@ -1,11 +1,10 @@
-import AppKit
-import InlineStickerLayer
-import XCTest
-import LoomUI
-import TelegramTheme
+import Colors
+import Foundation
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import InlineStickerLayer
 import InputView
+import LoomCore; import LoomUI
+import XCTest
 @testable import ChatDrawnRows
 @testable import ChatUI
 
@@ -15,10 +14,10 @@ final class ChatLoomDrawnServiceTests: XCTestCase {
         UITestBootstrap.install()
     }
 
-    private func text(_ string: String, width: CGFloat = 300, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
-        var attributes: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white]
-        attributes.merge(extra) { _, added in added }
-        return TelegramTextLayout(NSAttributedString(string: string, attributes: attributes), width: width, alignment: .center)
+    private func text(_ string: String, decorate: (NSMutableAttributedString) -> Void = { _ in }) -> TelegramTextLayout {
+        let text = NSMutableAttributedString(attributedString: .initialize(string: string, color: .white, font: .systemFont(ofSize: 13)))
+        decorate(text)
+        return TelegramTextLayout(text, width: 300, alignment: .center)
     }
 
     func testServiceLayersArtworkTopicLineAndClippedInteractiveTexts() throws {
@@ -78,7 +77,7 @@ final class ChatLoomDrawnServiceTests: XCTestCase {
         DispatchQueue.global().async {
             defer { finished.fulfill() }
             for label in ["Unread Messages", "Nicht gelesene Nachrichten", "رسائل غير مقروءة"] {
-                let string = NSAttributedString(string: label, attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white])
+                let string = NSAttributedString.initialize(string: label, color: .white, font: .systemFont(ofSize: 13))
                 let expected = ChatLoomDrawnService.hostLayout(TelegramTextLayout(string, width: 400, lineLimit: 1, alignment: .center), paletteIdentity: 0, links: [])
                 let prepared = TextSystem.prepareSingleLine(string, maxWidth: 400)
                 XCTAssertEqual(prepared?.size, expected?.size)
@@ -87,11 +86,14 @@ final class ChatLoomDrawnServiceTests: XCTestCase {
         }
         wait(for: [finished], timeout: 5.0)
 
-        let linked = text("Alice pinned a message", extra: [.link: "tg://user?id=1"])
+        let linked = text("Alice pinned a message") { $0.add(link: "tg://user?id=1", for: $0.range, color: .white) }
         XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnService.hostLayout(linked, paletteIdentity: 7, links: ChatLoomTextBubble.links(linked, prefix: "s").ranges)).links.count, 1)
-        XCTAssertNotNil(ChatLoomDrawnService.hostLayout(text("clown", extra: [TextInputAttributes.embedded: "e"]), paletteIdentity: 7, links: []))
+        let embedded = text("clown") { $0.addAttribute(TextInputAttributes.embedded, value: "e", range: $0.range) }
+        XCTAssertNotNil(ChatLoomDrawnService.hostLayout(embedded, paletteIdentity: 7, links: []))
 
-        let styled = text("Struck and underlined", extra: [.strikethroughStyle: true, .underlineStyle: true])
+        var span = LoomCoreTextBackend.Label.Span("Struck and underlined", font: .systemFont(ofSize: 13), color: PlatformColor.white.cgColor, underline: true)
+        span.strikethrough = true
+        let styled = TelegramTextLayout(LoomCoreTextBackend.Label(spans: [span]).bridged, width: 300, alignment: .center)
         let service = try XCTUnwrap(ChatLoomDrawnService.hostLayout(styled, paletteIdentity: 7, links: []))
         let bubble = try XCTUnwrap(ChatLoomTextBubble.hostLayout(styled, drawingSize: styled.layoutSize, paletteIdentity: 7))
         XCTAssertEqual(service.fills.map(\.rect), bubble.fills.map(\.rect))

@@ -1,9 +1,10 @@
-import AppKit
+import Colors
+import Foundation
 import InlineStickerLayer
 import InputTextView
-import SwiftSignalKit
-import LoomAppKit; import Colors
 import InputView
+import LoomCore; import LoomUI
+import SwiftSignalKit
 import XCTest
 
 final class ChatTextLinkHoverTests: XCTestCase {
@@ -18,9 +19,9 @@ final class ChatTextLinkHoverTests: XCTestCase {
     }
 
     private func makeLabel() -> TelegramTextLayout {
-        let string = NSMutableAttributedString(string: "First link Next link", attributes: [.font: LoomFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black])
-        string.addAttribute(.link, value: "first", range: NSRange(location: 0, length: 10))
-        string.addAttribute(.link, value: "next", range: NSRange(location: 11, length: 9))
+        let string = NSMutableAttributedString(attributedString: .initialize(string: "First link Next link", color: .black, font: .systemFont(ofSize: 14)))
+        string.add(link: "first", for: NSRange(location: 0, length: 10), color: .black)
+        string.add(link: "next", for: NSRange(location: 11, length: 9), color: .black)
         let interactions = TextViewInteractions()
         interactions.longHoverOnLink = { [unowned self] link, _ in
             started.append(link as? String ?? "")
