@@ -56,7 +56,8 @@ final class InstantPageFormulaMedia: EngineCustomMedia {
     }
 
     func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment? {
-        guard let converted = textColor.cgColor.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil), let components = converted.components, components.count == 4 else { return nil }
+        let components = textColor.sRGB.components
+        guard components.count == 4 else { return nil }
         let color = DocumentFormulaColor(red: Double(components[0]), green: Double(components[1]), blue: Double(components[2]), alpha: Double(components[3]))
         guard let value = raster?.presentation(fontSize: Double(fontSize), color: color), let pixels = value.image.makeImage() else { return nil }
         let size = CGSize(width: value.width, height: value.height)
