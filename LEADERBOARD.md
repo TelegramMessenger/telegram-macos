@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 12604 | Legend | 315 | 55 | 3450 |
 | 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9628 | Legend | 262 | 64 | 1285 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 8876 | Legend | 637 | 45 | 61 |
-| 4 | [@idkemty](https://github.com/idkemty) | 8520 | Legend | 379 | 26 | 292 |
+| 4 | [@idkemty](https://github.com/idkemty) | 8544 | Legend | 380 | 26 | 313 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4492 | Legend | 75 | 27 | 2133 |
 | 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4156 | Legend | 117 | 36 | 452 |
 | 7 | [@Zhelobov](https://github.com/Zhelobov) | 3265 | Legend | 66 | 42 | 9 |
@@ -107,12 +107,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 70 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 71 | [@EF-Code](https://github.com/EF-Code) | 124 | Contributor | 7 | 0 | – |
 | 72 | [@sashcheka](https://github.com/sashcheka) | 119 | Contributor | 11 | 0 | 3 |
-| 73 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
-| 74 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 75 | [@Igor-bite](https://github.com/Igor-bite) | 113 | Contributor | 2 | 1 | – |
-| 76 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 112 | Contributor | 7 | 0 | 6 |
-| 77 | [@fizicore](https://github.com/fizicore) | 110 | Contributor | 4 | 1 | 51 |
-| 78 | [@govbss-spec](https://github.com/govbss-spec) | 109 | Contributor | 3 | 1 | 6 |
+| 73 | [@govbss-spec](https://github.com/govbss-spec) | 119 | Contributor | 4 | 1 | 6 |
+| 74 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
+| 75 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
+| 76 | [@Igor-bite](https://github.com/Igor-bite) | 113 | Contributor | 2 | 1 | – |
+| 77 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 112 | Contributor | 7 | 0 | 6 |
+| 78 | [@fizicore](https://github.com/fizicore) | 110 | Contributor | 4 | 1 | 51 |
 | 79 | [@le-sanzhar](https://github.com/le-sanzhar) | 103 | Contributor | 2 | 1 | 3 |
 | 80 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 81 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
