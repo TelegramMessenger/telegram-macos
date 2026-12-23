@@ -1,6 +1,7 @@
 import AppKit
-import LoomUI
 import XCTest
+@testable import LoomCore
+@testable import LoomUI
 
 func mountTestView(_ view: LoomView, windows: inout [NSWindow], sRGB: Bool = false) -> LoomView {
     let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)

@@ -322,13 +322,14 @@ final class BundledScreensTests: XCTestCase {
                 XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
                 continue
             }
+            #elseif os(macOS)
+            try LoomShaderBuild.embedLibrary(&compiled, file: url.path)
             #endif
             let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
             if !shaders.isEmpty {
                 let bundled = try Document(data: binary, limits: .bundled)
                 let library = try XCTUnwrap(bundled.meta["shaderLibrary"]?.text)
                 XCTAssertFalse(try XCTUnwrap(Data(base64Encoded: library)).isEmpty)
-                compiled.meta["shaderLibrary"] = .string(library)
             }
             XCTAssertEqual(binary, compiled.encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
             checked += 1

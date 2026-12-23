@@ -78,11 +78,11 @@ final class VoiceBlobTests: XCTestCase {
 
     func testBlobPathMatchesTheLegacySmoothCurveShape() {
         let points = [CGPoint(x: 0, y: 20), CGPoint(x: 14, y: 14), CGPoint(x: 20, y: 0), CGPoint(x: 14, y: -14), CGPoint(x: 0, y: -20), CGPoint(x: -14, y: -14), CGPoint(x: -20, y: 0), CGPoint(x: -14, y: 14)]
-        let path = VoiceBlobShape.path(points)
-        var elements = 0
-        path.applyWithBlock { _ in elements += 1 }
-        XCTAssertEqual(elements, 10)
-        XCTAssertEqual(path.boundingBoxOfPath.width, 40, accuracy: 1.5)
+        let outline = LoomVoiceBlobGeometry.outline(points)
+        XCTAssertEqual(outline.start, points[0])
+        XCTAssertEqual(outline.curves.map(\.end), Array(points.dropFirst()) + [outline.start])
+        let xs = outline.curves.flatMap { [$0.control1.x, $0.control2.x, $0.end.x] }
+        XCTAssertEqual(try XCTUnwrap(xs.max()) - XCTUnwrap(xs.min()), 40, accuracy: 1.5)
         XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0), 0, accuracy: 1e-6)
         XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(1), 1, accuracy: 1e-6)
         XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0.5), Double(CAMediaTimingFunction(name: .easeOut).value(at: 0.5)), accuracy: 1e-4)
