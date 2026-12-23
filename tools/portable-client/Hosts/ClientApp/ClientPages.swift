@@ -7,13 +7,14 @@ import TelegramCore
 
 final class ClientPages {
     private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
-                                             "settings.notificationsound"]
+                                             "settings.notificationsound", ClientFolderSettings.list]
     private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
+        ClientFolderSettings.list: ["edit", "addChats", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
-    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications"]
+    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications", "filters": ClientFolderSettings.list]
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
@@ -24,6 +25,7 @@ final class ClientPages {
     var chat: (PeerId) -> Void = { _ in }
     var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
+    var emoji: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
     private struct Page {
         let id: String
         let screen: Screen
@@ -34,7 +36,7 @@ final class ClientPages {
     }
 
     private var stack: [Page] = []
-    private var modal: (screen: Screen, title: String, button: String?, done: (Value) -> Void)?
+    private var modal: (screen: Screen, title: String, button: String?, size: CGSize, done: (Value) -> Void)?
     private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
@@ -147,9 +149,9 @@ final class ClientPages {
         while !stack.isEmpty { back() }
     }
 
-    func push(_ id: String, _ screen: Screen) {
+    func push(_ id: String, _ screen: Screen, title: String = "") {
         _ = stack.last?.screen.send("willDisappear")
-        push(Page(id: id, screen: screen))
+        push(Page(id: id, screen: screen, title: title))
         guard screen.value("bar") == .null, screen.value("canSave") != .null, let settled = screen.settled else { return }
         screen.settled = { [weak self, weak screen] in
             let isChanged = settled()
@@ -175,7 +177,7 @@ final class ClientPages {
         case "contacts": showContacts()
         case "contactsClosed": leaveContacts()
         case "contactAdd": show("contacts.add", [:])
-        case "pageClosed": back()
+        case "pageClosed": if stack.last?.screen.send("back") != true { back() }
         case "pageAction": act()
         case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
         case "modalPrimary": _ = modal?.screen.send("primary")
@@ -223,7 +225,7 @@ final class ClientPages {
     }
 
     private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
-        let bar = stack.last?.screen.value("bar"), button = bar?.asList?.first?.fields
+        let own = stack.last?.screen.value("bar") ?? .null, bar = own == .null ? stack.last?.screen.value("doneBar") : own, button = bar?.asList?.first?.fields
         guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
         return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
     }
@@ -251,7 +253,7 @@ final class ClientPages {
                 self?.install($0, id)
                 extend($0)
             }
-            avatars.attach(made)
+            made.draw { [weak self, weak made, avatars] in avatars.draw($0, $1, $2, on: made) || self?.emoji($0, $1, $2, made) == true }
             return made
         } catch {
             Log.warn("\(error)")
@@ -303,8 +305,8 @@ final class ClientPages {
         if let made = make(id, state) { show(made, button: button, focus: ["firstName"]) }
     }
 
-    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], _ done: @escaping (Value) -> Void = { _ in }) {
-        (modal, self.focus) = ((made, title, button, done), focus)
+    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], size: CGSize = CGSize(width: 440, height: 560), _ done: @escaping (Value) -> Void = { _ in }) {
+        (modal, self.focus) = ((made, title, button, size, done), focus)
         made.settled = { [weak self, weak made] in
             guard let self, let made, self.modal?.screen === made else { return false }
             if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
@@ -323,9 +325,9 @@ final class ClientPages {
     }
 
     private func showModal() {
-        guard let (made, title, key, _) = modal else { return }
+        guard let (made, title, key, size, _) = modal else { return }
         let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
-                            "loading": button?["loading"] ?? false]])
+                            "loading": button?["loading"] ?? false, "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
     }
 }

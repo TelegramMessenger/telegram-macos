@@ -8,6 +8,9 @@ final class ClientAvatars {
     static let saved = "chatList:saved"
     private static let colorNames = ["Red", "Orange", "Violet", "Green", "Cyan", "Blue", "Pink"]
 
+    private static let categories: [Int64: (icon: String, color: Int)] = [1 << 0: ("PrivateChats", 5), 1 << 1: ("NonContacts", 1), 1 << 2: ("LargeGroups", 2), 1 << 3: ("Channels", 0), 1 << 4: ("Bots", 6),
+                                                                          1 << 6: ("Read", 3), 1 << 7: ("Muted", 0), 1 << 8: ("Archive", 5)]
+
     private let labels: ClientLabels
     let pictures: ClientPictures
     private var peers: [String: Peer] = [:]
@@ -49,6 +52,7 @@ final class ClientAvatars {
         }
         let key = name.components(separatedBy: ":letters:")[0]
         guard let peer = accounts[key]?.peer ?? peers[key] else { return false }
+        if peer.id.namespace == Namespaces.Peer.Empty { return drawCategory(peer.id, canvas, rect, on: screen) }
         if let photo = photo(peer, pictures: accounts[key]?.pictures ?? pictures, edge: Double(rect.width) * Screen.scale) {
             photo.draw(canvas, rect, Radii(Double(rect.width) / 2))
         } else {
@@ -82,8 +86,18 @@ final class ClientAvatars {
         canvas.text(label, x: Double(rect.minX), y: Double(rect.midY) - Double(label.size.height) / 2, width: Double(rect.width), align: .center)
     }
 
-    static func colors(_ id: PeerId) -> (top: String, bottom: String) {
-        let name = "palette.peerAvatar" + colorNames[Int(abs(id.id._internalGetInt64Value() % 7))]
+    private func drawCategory(_ id: PeerId, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
+        guard let screen, let category = Self.categories[id.id._internalGetInt64Value()], case let .vector(vector, _)? = screen.images.art("client.folder." + category.icon) else { return false }
+        let colors = Self.colors(category.color), scale = rect.width / 45, size = CGSize(width: vector.size.width * scale, height: vector.size.height * scale)
+        canvas.fill(rect, Radii(Double(rect.width) / 2), nil, gradient: Gradient(stops: [(0, screen.ink(colors.top)), (1, screen.ink(colors.bottom))], angle: 180))
+        canvas.vector(vector, CGRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height), current: Ink(1, 1, 1), tint: Ink(1, 1, 1))
+        return true
+    }
+
+    static func colors(_ id: PeerId) -> (top: String, bottom: String) { colors(Int(abs(id.id._internalGetInt64Value() % 7))) }
+
+    static func colors(_ index: Int) -> (top: String, bottom: String) {
+        let name = "palette.peerAvatar" + colorNames[abs(index % 7)]
         return (name + "Top", name + "Bottom")
     }
 

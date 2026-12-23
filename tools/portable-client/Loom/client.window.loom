@@ -319,7 +319,7 @@ ZStack(alignment: .topLeading) {
                 if modal.button != "" {
                     DialogButton(title: modal.button, primary: true, destructive: modal.destructive).busy(modal.loading).margin(16).id("modal-primary").onTap { emit("modalPrimary") }
                 }
-            }.frame(width: 440, height: min(560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
+            }.frame(width: modal.width ?? 440, height: min(modal.height ?? 560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
         }.fillWidth().fillHeight()
     }
     if menu != nil {

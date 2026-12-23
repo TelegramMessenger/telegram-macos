@@ -153,7 +153,8 @@ final class ClientPrivacyRules {
     private func pick(_ list: String, _ title: String, _ pages: ClientPages, _ done: @escaping () -> Void) {
         guard let draft else { return }
         let old = draft.peers(list), postbox = account.postbox, category = draft.category(list)
-        let request = ClientPicker.Request(title: title, kinds: ["contacts", "bots", "groups"], isMultiple: true, category: category, isChosen: draft.isChosen(list), selected: entries(list).map(\.peer))
+        let choices = category.map { [ClientPicker.Choice(id: $0, title: labels.text($0 == "miniApps" ? "ChatList.Filter.MiniApps" : "ChatList.Filter.PremiumUsers"), avatar: "client." + $0)] } ?? []
+        let request = ClientPicker.Request(title: title, kinds: ["contacts", "bots", "groups"], isMultiple: true, choices: choices, chosen: draft.isChosen(list) ? Set(choices.map(\.id)) : [], selected: entries(list).map(\.peer))
         pages.pick(request) { [weak self] keys, _ in
             let merged = postbox.transaction { transaction in
                 keys.compactMap(Int64.init).map { PeerId($0) }.reduce(into: [PeerId: SelectivePrivacyPeer]()) { result, id in

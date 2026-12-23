@@ -233,6 +233,12 @@ final class ClientMedia {
         wanted = []
     }
 
+    func custom(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
+        guard let id = Int64(name.hasSuffix(":still") ? String(name.dropLast(6)) : name) else { return false }
+        custom(id, nil)
+        return draw(Self.emoji + String(id), canvas, rect, on: screen)
+    }
+
     static func emojiFallback(_ name: String, draw: (Int64) -> Bool) -> String? {
         let parts = name.dropFirst(emoji.count).split(separator: ":", maxSplits: 1)
         guard let first = parts.first, let id = Int64(first), !draw(id), parts.count == 2 else { return nil }
