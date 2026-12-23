@@ -1,5 +1,5 @@
 import Foundation
-import ImageIO
+import LoomAppKit
 
 public enum EditedImageExportResult: Equatable {
     case success(URL)
@@ -7,14 +7,10 @@ public enum EditedImageExportResult: Equatable {
 }
 
 func editImageExportToTemp(_ image: CGImage, directory: URL = URL(fileURLWithPath: NSTemporaryDirectory())) -> URL? {
-    let fileExtension = image.bitmapInfo.contains(.floatComponents) ? "tiff" : "jpeg"
-    let url = directory.appendingPathComponent("tg_image_\(UUID().uuidString).\(fileExtension)")
-    guard let destination = CGImageDestinationCreateWithURL(url as CFURL, "public.\(fileExtension)" as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.83] as CFDictionary)
-    guard CGImageDestinationFinalize(destination) else {
-        try? FileManager.default.removeItem(at: url)
-        return nil
-    }
+    let isFloat = image.bitmapInfo.contains(.floatComponents)
+    let url = directory.appendingPathComponent("tg_image_\(UUID().uuidString).\(isFloat ? "tiff" : "jpeg")")
+    guard let data = isFloat ? Platform.current.tiffData(image) : Platform.current.jpegData(image, quality: 0.83),
+          (try? data.write(to: url, options: .atomic)) != nil else { return nil }
     return url
 }
 
