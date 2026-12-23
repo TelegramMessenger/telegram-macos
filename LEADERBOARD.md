@@ -82,8 +82,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 46 | [@starsinc1708](https://github.com/starsinc1708) | 373 | Core | 53 | 0 | – |
 | 47 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
-| 48 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
-| 49 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
+| 48 | [@ZHURIk29](https://github.com/ZHURIk29) | 365 | Core | 10 | 3 | 31 |
+| 49 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 50 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 51 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 52 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
