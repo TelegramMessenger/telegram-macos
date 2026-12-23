@@ -286,7 +286,6 @@ final class ClientLabels {
                 case .videoMessage: return text("ServiceMessage.ExpiredVideoMessage")
                 }
             case is TelegramMediaMap: return text("Chat.List.Map")
-            case let poll as TelegramMediaPoll: return "📊 " + poll.text
             case is TelegramMediaContact: return text("Chat.List.Contact")
             case let poll as TelegramMediaPoll: return "📊 " + poll.text
             case let todo as TelegramMediaTodo: return "☑️ " + todo.text

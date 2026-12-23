@@ -17,6 +17,15 @@ final class ClientKeyboardTests: XCTestCase {
         XCTAssertEqual(ClientKeyboard.height(0), 0)
     }
 
+    func testAKeyboardStaysInItsTopic() {
+        let peer = SamplePeers.id(7, Namespaces.Peer.CloudChannel), markup = ReplyMarkupMessageAttribute(rows: [ReplyMarkupRow(buttons: [button("A")])], flags: [], placeholder: nil)
+        let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 5), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: 3, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [],
+                              localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [markup], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+        XCTAssertEqual(ClientKeyboard.latest([message], in: PeerAndThreadId(peerId: peer, threadId: 3))?.id, message.id)
+        XCTAssertNil(ClientKeyboard.latest([message], in: PeerAndThreadId(peerId: peer, threadId: 4)))
+        XCTAssertEqual(ClientKeyboard.latest([message], in: PeerAndThreadId(peerId: peer, threadId: nil))?.id, message.id)
+    }
+
     func testOnlySupportedActionsWork() {
         let data = MemoryBuffer(data: Data([1]))
         XCTAssertTrue(ClientKeyboard.works(.callback(requiresPassword: false, data: data)))

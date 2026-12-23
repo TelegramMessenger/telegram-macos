@@ -16,6 +16,10 @@ struct ClientKeyboard {
         let button: ReplyMarkupButton
     }
 
+    static func latest(_ messages: [Message], in place: PeerAndThreadId) -> Message? {
+        messages.first { $0.visibleButtonKeyboardMarkup != nil && (place.threadId == nil || $0.threadId == place.threadId) }
+    }
+
     static func inline(_ message: Message) -> [[ReplyMarkupButton]] {
         guard let markup = message.attributes.lazy.compactMap({ $0 as? ReplyMarkupMessageAttribute }).first, markup.flags.contains(.inline) else { return [] }
         return markup.rows.map(\.buttons).filter { !$0.isEmpty }

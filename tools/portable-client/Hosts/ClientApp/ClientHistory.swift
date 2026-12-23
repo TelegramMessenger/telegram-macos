@@ -258,7 +258,7 @@ final class ClientHistory {
         for id in votes.keys where message(id).map({ ClientPoll.voted($0) }) ?? true { votes[id] = nil }
         layout()
         advance()
-        if !view.isLoading { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
+        if !view.isLoading { delegate?.history(self, keyboard: ClientKeyboard.latest(view.topTaggedMessages, in: place)) }
         if isFirst { present() }
     }
 
