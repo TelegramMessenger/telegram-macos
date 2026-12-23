@@ -655,6 +655,21 @@ class TgdocsCommandTests(unittest.TestCase):
                     self.assertEqual(lines[0], path + ":1  (module Two; tgdocs module Two)")
                     self.assertIn("1> struct Example {}", lines[1])
 
+    def test_where_names_the_module_of_a_linked_package(self) -> None:
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as checkout:
+            Path(checkout, "Example.swift").write_text("struct Example {}\n", encoding="utf-8")
+            Path(root, "packages").mkdir()
+            try:
+                Path(root, "packages/Loom").symlink_to(checkout, target_is_directory=True)
+            except (OSError, NotImplementedError) as error:
+                self.skipTest(str(error))
+            data = {"modules": {"Loom": {"path": "packages/Loom"}}}
+            for path in ("packages/Loom/Example.swift", str(Path(root, "packages/Loom/Example.swift"))):
+                with self.subTest(path=path):
+                    lines = tgdocs_where.where(root, path, data)["sections"][0]["lines"]
+                    self.assertEqual(lines, [path + "  (module Loom; tgdocs module Loom)"])
+
     def test_where_keeps_unicode_paths_for_module_and_accessor_lookups(self):
         import tgdocs_where
         with tempfile.TemporaryDirectory() as root:
@@ -903,8 +918,9 @@ class TgdocsCommandTests(unittest.TestCase):
     def test_module_card_fields(self):
         card = self.run_json("module", "PeerInfoUI")
         self.assertIn("profile.groupsincommon", [screen["id"] for screen in card["screens"]])
-        self.assertIn("groupsInCommon", [library["name"] for library in card["libraries"]])
         self.assertTrue(card["tests"])
+        card = self.run_json("module", "TelegramMedia")
+        self.assertIn("videoTrim", [library["name"] for library in card["libraries"]])
         card = self.run_json("module", "FeatureScreensUI")
         self.assertTrue(any(hook["name"] == "BoostHooks" and hook["installed_at"] for hook in card["hooks"]))
 
