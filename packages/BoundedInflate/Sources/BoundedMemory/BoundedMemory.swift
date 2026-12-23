@@ -1,6 +1,5 @@
 @_exported import BoundedMemoryNative
 import Foundation
-import IOSurface
 
 public struct BoardWord: Equatable {
     public let surface: IOSurface

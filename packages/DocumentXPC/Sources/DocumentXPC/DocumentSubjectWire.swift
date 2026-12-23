@@ -1,5 +1,4 @@
 import BoundedMemory; import Foundation
-import IOSurface
 import DocumentRecords
 
 public struct DocumentLiftedSubject {

@@ -1,5 +1,4 @@
 import Foundation
-import IOSurface
 import BoundedMemory
 import ImageDecodeTransportNative
 @_exported import ImageDecodeValidation

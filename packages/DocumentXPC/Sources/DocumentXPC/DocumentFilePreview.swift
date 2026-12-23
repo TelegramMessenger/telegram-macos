@@ -1,4 +1,3 @@
-import Darwin
 import DocumentRecords
 import Foundation
 import ImageIO

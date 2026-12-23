@@ -1,5 +1,4 @@
 import Foundation
-import IOSurface
 import OCR
 import TGPassportMRZ
 import libphonenumber

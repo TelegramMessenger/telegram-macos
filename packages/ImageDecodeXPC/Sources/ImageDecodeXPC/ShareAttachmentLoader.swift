@@ -1,4 +1,3 @@
-import CoreServices
 import Foundation
 import ImageIO
 

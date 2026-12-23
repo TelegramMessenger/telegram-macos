@@ -1,6 +1,4 @@
 import Foundation
-import IOSurface
-import CommonCrypto
 import BoundedMemory
 import DocumentNative
 import DocumentMessages

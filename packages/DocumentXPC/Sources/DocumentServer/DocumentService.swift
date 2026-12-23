@@ -1,6 +1,5 @@
 import Foundation
 import IOSurface
-import Darwin
 import DocumentXPC
 import DocumentImportCore
 import ServiceSandbox

@@ -1,5 +1,4 @@
 import Foundation
-import IOSurface
 import ImageDecodeTransportNative
 
 public enum ImageDecodeOutcome {
