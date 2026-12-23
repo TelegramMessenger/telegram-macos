@@ -1,6 +1,5 @@
 import Foundation
-import IOSurface
-import IsolatedBulk
+import ImageDecodeValidation
 import PlatformServices
 
 public struct ImageDecodeReply {
@@ -17,9 +16,8 @@ public struct ImageDecodeReply {
     public var colorSpace: Data?
     public var namedColorSpace: Int?
     public var sourceBitsPerComponent: Int?
-    public var surface: IOSurface?
     public var pixels: Data?
-    private var carried: IsolatedBulkMessage?
+    var attachments = ImageDecodeAttachments()
 
     public init(width: Int, height: Int) {
         self.width = width
@@ -27,15 +25,14 @@ public struct ImageDecodeReply {
     }
 
     public init?(_ message: IsolatedMessage) {
-        guard let parts = IsolatedBulkMessage(message), parts.count <= ImageDecodeLimits.maximumOutputBytes, parts.surface == nil || parts.count == 0,
-              let reply = IsolatedReader.read(parts.head, { try ImageDecodeReply(&$0) }) else { return nil }
+        guard let (head, attachments) = ImageDecodeAttachments.read(message),
+              let reply = IsolatedReader.read(head, { try ImageDecodeReply(&$0) }) else { return nil }
         self = reply
-        surface = parts.surface
-        carried = parts.count > 0 ? parts : nil
+        self.attachments = attachments
     }
 
-    var pixelCount: Int? { pixels?.count ?? carried?.count }
-    func copyPixels() -> Data? { pixels ?? carried?.copyBytes() }
+    var pixelCount: Int? { pixels?.count ?? attachments.count }
+    func copyPixels() -> Data? { pixels ?? attachments.copyPixels() }
 
     public var message: IsolatedMessage {
         var head = IsolatedWriter()
@@ -45,9 +42,7 @@ public struct ImageDecodeReply {
         head.put(colorSpace) { $0.put($1) }
         for value in [namedColorSpace, sourceBitsPerComponent] { head.put(value) { $0.put(Int64($1)) } }
         head.put(property: properties)
-        var message = IsolatedMessage(head: head.data, bulk: pixels ?? Data())
-        if let surface { message.attachments.surfaces.append(surface) }
-        return message
+        return attachments.message(head: head.data, pixels: pixels)
     }
 
     private init(_ reader: inout IsolatedReader) throws {

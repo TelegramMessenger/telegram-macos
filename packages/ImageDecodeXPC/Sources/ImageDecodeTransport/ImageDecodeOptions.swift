@@ -1,5 +1,7 @@
 import Foundation
 import IOSurface
+import IsolatedBulk
+import PlatformServices
 import BoundedMemory
 import ImageDecodeTransportNative
 @_exported import ImageDecodeValidation
@@ -165,6 +167,34 @@ public struct ImageDecodeResult {
     }
 }
 
+struct ImageDecodeAttachments {
+    var surface: IOSurface?
+    private var carried: IsolatedBulkMessage?
+
+    static func read(_ message: IsolatedMessage) -> (Data, Self)? {
+        guard let parts = IsolatedBulkMessage(message),
+              ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: parts.surface != nil) else { return nil }
+        var attachments = Self()
+        attachments.surface = parts.surface
+        attachments.carried = parts.count > 0 ? parts : nil
+        return (parts.head, attachments)
+    }
+
+    var count: Int? { carried?.count }
+    func copyPixels() -> Data? { carried?.copyBytes() }
+
+    func message(head: Data, pixels: Data?) -> IsolatedMessage {
+        IsolatedMessage(head: head, bulk: pixels ?? Data(), surface: surface)
+    }
+}
+
+extension ImageDecodeReply {
+    public var surface: IOSurface? {
+        get { attachments.surface }
+        set { attachments.surface = newValue }
+    }
+}
+
 struct ImageDecodeLayout {
     let properties: [String: Any]
     let sourceColorSpace: ImageDecodeNamedColorSpace?
@@ -245,11 +275,9 @@ extension ImageDecodeLimits {
     }
 
     public static func validSurface(_ surface: IOSurface) -> Bool {
-        guard validOutput(width: surface.width, height: surface.height), surface.pixelFormat == 0x42475241, surface.bytesPerElement == 4, surface.planeCount == 0,
-              surface.bytesPerRow >= surface.width * 4, surface.bytesPerRow <= surface.width * 4 + 4096,
-              surface.bytesPerRow % 4 == 0, surface.allocationSize >= surface.bytesPerRow * surface.height,
-              surface.allocationSize <= maximumOutputBytes else { return false }
-        return true
+        validSurface(width: surface.width, height: surface.height, pixelFormat: surface.pixelFormat,
+                     bytesPerElement: surface.bytesPerElement, planeCount: surface.planeCount,
+                     rowBytes: surface.bytesPerRow, allocationSize: surface.allocationSize)
     }
 
     public static func image(surface: IOSurface, colorSpace: CGColorSpace = ImageDecodeLimits.colorSpace, opaque: Bool = false) -> CGImage? {
