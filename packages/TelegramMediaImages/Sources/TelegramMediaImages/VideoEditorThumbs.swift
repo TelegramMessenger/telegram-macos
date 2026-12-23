@@ -77,13 +77,3 @@ public extension VideoThumbnailSource {
         }
     }
 }
-
-public func generatePlatformVideoScrubberThumbs(asset: AnyObject, composition: AnyObject, size: CGSize, count: Int) -> Signal<([CGImage], Bool), NoError>? {
-    guard let asset = asset as? AVAsset, let composition = composition as? AVVideoComposition else { return nil }
-    return generateVideoScrubberThumbs(for: asset, composition: composition, size: size, count: count, gradually: true, blur: true)
-}
-
-public func generatePlatformVideoAvatarPreview(asset: AnyObject, composition: AnyObject, highSize: CGSize, lowSize: CGSize, seconds: Double) -> Signal<(CGImage?, CGImage?), NoError>? {
-    guard let asset = asset as? AVComposition, let composition = composition as? AVVideoComposition else { return nil }
-    return generateVideoAvatarPreview(for: asset, composition: composition, highSize: highSize, lowSize: lowSize, at: seconds)
-}
