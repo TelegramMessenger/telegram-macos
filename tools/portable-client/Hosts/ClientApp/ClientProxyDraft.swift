@@ -59,6 +59,16 @@ struct ClientProxyDraft {
         }
     }
 
+    static func mistake(_ field: String, _ kind: String) -> String {
+        switch (field, kind) {
+        case ("host", "web"): return "ProxySettings.Web.InvalidHost"
+        case ("host", _): return "ProxySettings.Error.Server"
+        case ("port", _): return "ProxySettings.Error.Port"
+        case (_, "web"): return "ProxySettings.Web.InvalidSecret"
+        default: return "ProxySettings.IncorrectSecret"
+        }
+    }
+
     func verdict(on saved: ProxyServerSettings?) -> Value {
         let isWeb = fields.kind == "web", address = isWeb && canonicalWebProxyAddress(host) != nil, key = isWeb ? parseWebProxySecret(secret) != nil : MTProxySecret.parse(secret) != nil
         return ["kind": .string(fields.kind), "host": .string(host), "port": .int(isWeb ? 443 : Int(fields.port) ?? 0), "changed": .bool(server?.link != saved?.link), "secretEmpty": .bool(secret.isEmpty),

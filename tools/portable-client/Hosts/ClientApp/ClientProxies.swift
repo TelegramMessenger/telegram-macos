@@ -18,6 +18,7 @@ final class ClientProxies: LoomAppDataBackend {
     private var pages: [(screen: Screen, server: ProxyServerSettings?)] = []
     private var known: [String: ProxyServerSettings] = [:]
     private var ids: [ProxyServerSettings: String] = [:]
+    private var mistake = ""
     private var link = ""
 
     init(_ app: ClientApp, network: Network) {
@@ -37,7 +38,7 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     func close() {
-        (watch, pages) = (nil, [])
+        (watch, pages, mistake) = (nil, [], "")
         app.place(nil, "modal")
         app.show(["modal": .null])
     }
@@ -53,6 +54,7 @@ final class ClientProxies: LoomAppDataBackend {
     }
 
     private func back() {
+        mistake = ""
         pages.removeLast()
         pages.isEmpty ? close() : present()
     }
@@ -62,6 +64,7 @@ final class ClientProxies: LoomAppDataBackend {
         do {
             let page = try app.screen(id, state: opened?.state ?? [:], backend: { [weak self] _ in self }) { [weak self] libraries in
                 libraries.implementAction("navigate.back") { _, _ in self?.back() }
+                libraries.implementAction("ui.shake") { arguments, _ in self?.point(at: arguments.first?.asString ?? "") }
                 libraries.implementAction("ui.alert") { arguments, _ in self?.app.ask(ClientDialog(text: arguments.first?.asString ?? "", single: true)) { _ in } }
             }
             page.setText("proxy.secret", opened?.secret ?? "")
@@ -75,11 +78,18 @@ final class ClientProxies: LoomAppDataBackend {
         }
     }
 
+    private func point(at field: String) {
+        guard mistake.isEmpty, let page = pages.last?.screen else { return }
+        mistake = ClientProxyDraft.mistake(field, page.value("kind").asString ?? "")
+        _ = page.focus(on: field)
+        present()
+    }
+
     private func present() {
         guard let page = pages.last?.screen else { return }
-        let title = page.value("barTitle").asString.flatMap { $0.isEmpty ? nil : $0 } ?? page.title
+        let title = page.value("barTitle").asString.flatMap { $0.isEmpty ? nil : $0 } ?? page.title, notice = mistake.isEmpty ? "" : app.strings.localized(mistake)
         app.place(page, "modal")
-        app.show(["modal": ["title": .string(app.strings.localized(title)), "button": .string(pages.count > 1 ? app.strings.localized("Navigation.Done") : ""), "destructive": false, "loading": false]])
+        app.show(["modal": ["title": .string(app.strings.localized(title)), "button": .string(pages.count > 1 ? app.strings.localized("Navigation.Done") : ""), "destructive": false, "loading": false, "notice": .string(notice)]])
     }
 
     func setting(_ key: String) -> LoomAppSetting? { nil }
@@ -99,6 +109,10 @@ final class ClientProxies: LoomAppDataBackend {
         case .proxyServers: return servers.get()
         case let .proxyPreview(kind, host, port, user, password, _):
             link = draft(LoomProxyFields(kind, host, port, user, password)).server?.link ?? ""
+            if !mistake.isEmpty {
+                mistake = ""
+                present()
+            }
             return .single(["qr": .string(link.isEmpty ? "" : "proxyCode")])
         default: return nil
         }
@@ -108,7 +122,10 @@ final class ClientProxies: LoomAppDataBackend {
         switch request.fields {
         case let .editProxy(id):
             if id.isEmpty || known[id] != nil { open("proxy.edit", known[id]) }
-        case let .checkProxy(event, kind, host, port, user, password): call.send(event, [draft(LoomProxyFields(kind, host, port, user, password)).verdict(on: pages.last?.server)])
+        case let .checkProxy(event, kind, host, port, user, password):
+            mistake = ""
+            call.send(event, [draft(LoomProxyFields(kind, host, port, user, password)).verdict(on: pages.last?.server)])
+            present()
         case .clearProxySecrets: for key in ["proxy.secret", "proxy.password"] { pages.last?.screen.setText(key, "") }
         case let .copyProxyLink(kind, host, port, user, password): _ = Screen.copy(draft(LoomProxyFields(kind, host, port, user, password)).server?.link ?? "")
         case .enableProxy: change(.enable)

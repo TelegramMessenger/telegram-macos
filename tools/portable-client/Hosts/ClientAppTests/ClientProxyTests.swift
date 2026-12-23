@@ -164,6 +164,20 @@ final class ClientProxyTests: XCTestCase {
         XCTAssertEqual(last.results, [socks: .works(0.25)])
     }
 
+    private func strings() throws -> Environment {
+        try Environment(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized)
+    }
+
+    func testEveryWrongFieldHasAText() throws {
+        let strings = try strings()
+        func text(_ field: String, _ kind: String) -> String? { strings.formatted(ClientProxyDraft.mistake(field, kind), []) }
+        for field in ["host", "port", "secret"] {
+            for kind in ["socks5", "mtp", "web"] { XCTAssertNotNil(text(field, kind), "\(field) \(kind)") }
+        }
+        XCTAssertEqual(Set([text("host", "mtp"), text("host", "web"), text("port", "mtp"), text("secret", "mtp"), text("secret", "web")]).count, 5)
+        XCTAssertEqual(text("host", "socks5"), text("host", "mtp"))
+    }
+
     func testAnAnswerOfTheNativeCheckKeepsItsReason() {
         func addresses(_ list: String...) -> MTDatacenterAddressSet { MTDatacenterAddressSet(addressList: list.map { MTDatacenterAddress(ip: $0, port: 443, preferForMedia: false, restrictToTcp: false, cdn: false, preferForProxy: false, secret: nil) }) }
         let datacenter = addresses("2001:67c:4e8:f002::a", "149.154.167.40")
