@@ -1,6 +1,5 @@
 import Foundation
 import LoomAppKit
-import simd
 
 final class AIDuckRig {
     static var reducesMotion: () -> Bool = { false }
