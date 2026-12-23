@@ -1,5 +1,5 @@
 {
-  "total": 113,
+  "total": 110,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,7 +8,7 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 73,
+    "appkit-import": 70,
     "appkit-value": 0,
     "cg-drawing": 40
   },
@@ -94,9 +94,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Mapping/StyleSheet.swift": {"appkit-import": 1},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/RichTextEditorView.swift": {"appkit-import": 1},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/SyntaxHighlighting.swift": {"appkit-import": 1},
-    "packages/SceneEffects/Sources/Confetti.swift": {"appkit-import": 1},
-    "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondLayer.swift": {"appkit-import": 1},
-    "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondView.swift": {"appkit-import": 1},
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": {"appkit-import": 1},
     "packages/TelegramMedia/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift": {"appkit-import": 1},
     "packages/TelegramMedia/Sources/TelegramMediaUtils/MediaRenderHooks.swift": {"cg-drawing": 2},

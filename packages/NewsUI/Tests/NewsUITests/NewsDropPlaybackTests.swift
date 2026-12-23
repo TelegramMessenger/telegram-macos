@@ -16,8 +16,27 @@ final class NewsDropPlaybackTests: XCTestCase {
         XCTAssertTrue(drop.update(visible: true))
         XCTAssertEqual(drop.current?.tint, 2)
         XCTAssertTrue(drop.update(visible: false))
-        XCTAssertNil(drop.current)
+        XCTAssertEqual(drop.current?.heldFrame, 0)
         XCTAssertFalse(drop.update(visible: false))
+        XCTAssertTrue(drop.update(visible: true))
+    }
+
+    func testPausedDropKeepsItsFrameUntilPlaybackResumes() {
+        var drop = NewsDropPlayback<Int>()
+        drop.configure(size: size, scale: 2, tint: 1)
+        XCTAssertFalse(drop.update(visible: false, frame: 179))
+        XCTAssertTrue(drop.update(visible: true))
+        XCTAssertTrue(drop.update(visible: false, frame: 31))
+        XCTAssertEqual(drop.current?.heldFrame, 31)
+        XCTAssertFalse(drop.update(visible: false, frame: 0))
+        drop.configure(size: size, scale: 1, tint: 2)
+        XCTAssertTrue(drop.update(visible: false))
+        XCTAssertEqual(drop.current?.heldFrame, 31)
+        XCTAssertEqual(drop.current?.tint, 2)
+        XCTAssertTrue(drop.update(visible: true))
+        XCTAssertNil(drop.current?.heldFrame)
+        drop.reset()
+        XCTAssertNil(drop.current)
         XCTAssertTrue(drop.update(visible: true))
     }
 

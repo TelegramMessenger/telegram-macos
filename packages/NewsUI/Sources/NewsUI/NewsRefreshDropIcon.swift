@@ -21,11 +21,11 @@ enum NewsRefreshDropMedia {
 
 private final class NewsRefreshDropLayer: LoomHostedArtwork {
     private let player = LottieLayerPlayer(frame: .zero)
-    private let policy: LottiePlayPolicy
+    private let popping: Bool
     private var playback = NewsDropPlayback<PlatformColor>()
 
     init(popping: Bool) {
-        policy = popping ? .loopAt(firstStart: 0, range: 0 ... 53) : .toEnd(from: 179)
+        self.popping = popping
         super.init(player.layer)
     }
 
@@ -36,11 +36,18 @@ private final class NewsRefreshDropLayer: LoomHostedArtwork {
     }
 
     override func playbackChanged() {
-        guard playback.update(visible: isPlayable) else { return }
+        let frame: Int32? = isPlayable ? nil : (player.currentFrame ?? (popping ? 0 : 179))
+        guard playback.update(visible: isPlayable, frame: frame) else { return }
         guard let request = playback.current, let data = LocalAnimatedSticker.news_drop.data else {
-            _ = playback.update(visible: false)
+            playback.reset()
             player.set(nil)
             return
+        }
+        let policy: LottiePlayPolicy
+        if let held = request.heldFrame {
+            policy = .media(loop: false, still: false, held: Int(held), from: nil, to: nil)
+        } else {
+            policy = popping ? .loopAt(firstStart: 0, range: 0 ... 53) : .toEnd(from: 179)
         }
         let colors = [LottieColor(keyPath: "", color: request.tint)]
         let key = LottieAnimationEntryKey(key: .bundle(LocalAnimatedSticker.news_drop.rawValue), size: request.size,

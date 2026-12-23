@@ -5,6 +5,7 @@ struct NewsDropPlayback<Tint: Equatable> {
         let size: CGSize
         let scale: Int
         let tint: Tint
+        var heldFrame: Int32?
     }
 
     private var configured: Request?
@@ -19,10 +20,16 @@ struct NewsDropPlayback<Tint: Equatable> {
         configured = Request(size: size, scale: max(1, backing), tint: tint)
     }
 
-    mutating func update(visible: Bool) -> Bool {
-        let next = visible ? configured : nil
+    mutating func update(visible: Bool, frame: Int32? = nil) -> Bool {
+        var next = configured
+        if !visible {
+            guard let current else { return false }
+            next?.heldFrame = current.heldFrame ?? frame ?? 0
+        }
         guard current != next else { return false }
         current = next
         return true
     }
+
+    mutating func reset() { current = nil }
 }
