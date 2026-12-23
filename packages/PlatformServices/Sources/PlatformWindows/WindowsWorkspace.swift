@@ -22,6 +22,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
     private let thumbnails: WindowsFileThumbnails?
     private let events: WindowsSessionEvents?
     private let processShell: WindowsProcessShell?
+    private let downloadMark: WindowsDownloadMark?
     private let base: PlatformWorkspace
     private let deliver: (@escaping () -> Void) -> Void
 
@@ -32,6 +33,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         fileIcons: WindowsFileIconShell? = WindowsWorkspace.systemFileIcons(),
         processShell: WindowsProcessShell? = nil,
         thumbnails: WindowsFileThumbnails? = nil,
+        downloadMark: WindowsDownloadMark? = .system,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
@@ -39,6 +41,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         self.thumbnails = thumbnails
         self.events = events
         self.processShell = processShell
+        self.downloadMark = downloadMark
         self.base = base
         self.deliver = deliver
     }
@@ -157,7 +160,11 @@ public final class WindowsWorkspace: PlatformWorkspace {
         return WindowsRunningApplication(processIdentifier: window.processIdentifier, shell: processShell, foreground: window)
     }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
-    public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
+    public func markDownloaded(_ file: URL) {
+        guard let downloadMark else { return base.markDownloaded(file) }
+        downloadMark.apply(to: file)
+    }
+
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? {
         if let bus = shell as? WindowsBrowserShell, Self.validExternalURI(from: url) != nil,

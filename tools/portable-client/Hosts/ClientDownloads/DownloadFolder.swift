@@ -6,7 +6,7 @@ public struct DownloadFolder {
 
     public init(_ url: URL) { self.url = url }
 
-    public func keep(_ source: String, as name: DownloadName) throws -> URL {
+    public func keep(_ source: String, as name: DownloadName, saved: (URL) -> Void = { _ in }) throws -> URL {
         let files = FileManager.default
         guard files.isReadableFile(atPath: source) else { throw CocoaError(.fileReadNoSuchFile) }
         try files.createDirectory(at: url, withIntermediateDirectories: true)
@@ -18,6 +18,7 @@ public struct DownloadFolder {
             }
             do {
                 try MediaBoxContent.copyItem(atPath: source, toPath: target.path)
+                saved(target)
                 return target
             } catch let error as CocoaError where error.code == .fileWriteFileExists {}
         }

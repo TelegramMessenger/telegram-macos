@@ -254,9 +254,9 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(failureError as? WindowsWorkspaceError, .recycleFailed)
     }
 
-    func testDownloadedFilesAreMarkedByTheBaseWorkspace() {
+    func testDownloadedFilesWithoutAMarkGoToTheBaseWorkspace() {
         let file = URL(fileURLWithPath: "/tmp/report #1.pdf")
-        workspace.markDownloaded(file)
+        WindowsWorkspace(shell: shell, base: base, downloadMark: nil).markDownloaded(file)
         XCTAssertEqual(base.downloaded, [file])
     }
 
