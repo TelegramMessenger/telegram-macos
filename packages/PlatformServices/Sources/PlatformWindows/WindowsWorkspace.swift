@@ -234,18 +234,6 @@ public final class WindowsWorkspace: PlatformWorkspace {
 
     private static func fileURL(from rawPath: String) -> URL? {
         guard let path = normalizeWindowsPath(rawPath) else { return nil }
-        var parts = URLComponents()
-        parts.scheme = "file"
-        let normalized = path.replacingOccurrences(of: "\\", with: "/")
-        if normalized.hasPrefix("//") {
-            let unc = normalized.dropFirst(2).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-            guard unc.count == 2, !unc[0].isEmpty, !unc[1].isEmpty else { return nil }
-            parts.host = String(unc[0])
-            parts.path = "/" + String(unc[1])
-        } else {
-            parts.host = ""
-            parts.path = "/" + normalized
-        }
-        return parts.url
+        return WindowsFilePath.fileURL(from: path, isDirectory: false)
     }
 }

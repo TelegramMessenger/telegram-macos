@@ -185,6 +185,23 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(shell.openedFolders, ["C:\\Users\\Alice", "D:\\Media"])
     }
 
+    func testRecyclePreservesLeadingCombiningMarksInDestinationURLs() throws {
+        let file = try XCTUnwrap(URL(string: "file:///C:/docs/a.txt"))
+        let cases = [
+            ("C:\\bin\\\u{301}a.txt", "file:///C:/bin/%CC%81a.txt"),
+            ("\\\\server\\\u{301}share\\a.txt", "file://server/%CC%81share/a.txt")
+        ]
+        for (destination, expected) in cases {
+            shell.recycleResult = .success(["C:\\docs\\a.txt": destination])
+            var result: URL?
+            workspace.recycle([file]) { moved, error in
+                XCTAssertNil(error)
+                result = moved[file]
+            }
+            XCTAssertEqual(result?.absoluteString, expected)
+        }
+    }
+
     func testRecycleValidatesInputsMapsResultsAndPropagatesErrors() throws {
         let file = try XCTUnwrap(URL(string: "file:///C:/Users/Alice/doc.txt"))
         let driveRoot = try XCTUnwrap(URL(string: "file:///C:/"))

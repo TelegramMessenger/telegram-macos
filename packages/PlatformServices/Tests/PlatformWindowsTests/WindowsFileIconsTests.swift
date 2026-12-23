@@ -44,6 +44,16 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertNil(workspace.iconImage(forFileExtension: "txt", pixelSize: size))
     }
 
+    func testIconCacheDistinguishesResourcePathSpellings() throws {
+        shell.value = "C:\\icons\\\u{e9}.dll,3"
+        let first = try XCTUnwrap(workspace.iconImage(forFileExtension: "pdf", pixelSize: size))
+        shell.value = "C:\\icons\\e\u{301}.dll,3"
+        let second = try XCTUnwrap(workspace.iconImage(forFileExtension: "pdf", pixelSize: size))
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(workspace.iconImage(forFileExtension: "pdf", pixelSize: size), second)
+        XCTAssertEqual(shell.sources.count, 2)
+    }
+
     func testInvalidInputsNeverReachShell() {
         for ext in ["", ".", "..txt", "a/b", "a\\b", "a:b", "a\0", "a b", String(repeating: "z", count: 256)] {
             XCTAssertNil(workspace.iconImage(forFileExtension: ext, pixelSize: size))

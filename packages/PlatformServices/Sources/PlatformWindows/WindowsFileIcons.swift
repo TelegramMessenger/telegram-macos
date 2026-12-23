@@ -18,6 +18,13 @@ public enum WindowsIconSource: Equatable {
     case systemIndex(Int32)
     case resource(path: String, index: Int32)
     case genericDocument
+
+    fileprivate func matchesCacheEntry(_ other: Self) -> Bool {
+        if case let .resource(path, index) = self, case let .resource(otherPath, otherIndex) = other {
+            return index == otherIndex && path.utf16.elementsEqual(otherPath.utf16)
+        }
+        return self == other
+    }
 }
 
 public enum WindowsIconAssociation {
@@ -103,7 +110,7 @@ final class WindowsFileIcons {
         let cached = last
         lock.unlock()
         let images: [PlatformImage]
-        if let cached, cached.source == source, cached.list == list {
+        if let cached, cached.list == list, cached.source.matchesCacheEntry(source) {
             images = cached.images
         } else {
             images = shell.rasters(for: source, list: list)
