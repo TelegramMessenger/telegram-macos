@@ -1,6 +1,5 @@
-import AppKit
 import Foundation
-import LoomAppKit; import Colors
+import LoomUI
 import XCTest
 @testable import TelegramMediaImages
 @testable import TelegramMedia

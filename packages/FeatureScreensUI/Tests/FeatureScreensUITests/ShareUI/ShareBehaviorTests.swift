@@ -1,10 +1,10 @@
-import AppKit
+import Foundation
 import BuildConfig
 import ChatModeTypes
 import ColorPalette
 import InAppSettings
 import InputView
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramContext
