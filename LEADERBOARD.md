@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1476 | Legend | 23 | 8 | 849 |
-| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1362 | Legend | 36 | 4 | 657 |
+| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1365 | Legend | 37 | 4 | 657 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -98,7 +98,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 62 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 63 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 64 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 87 | Contributor | 7 | 0 | 22 |
+| 64 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 90 | Contributor | 7 | 0 | 25 |
 | 65 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 66 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 67 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
