@@ -129,6 +129,42 @@ test "a shared folder uses the same selected id for styling and drops" {
     expectCall("foldersSidebar.select", args: ["3"], count: 1)
 }
 
+test "the drop ghost belongs to the folder the shared selected id picks" {
+    set(preview: m.rows[0])
+    expect(dropFolderSelected("folder.-1") && element("folder.drop").exists)
+    expect(element("folder.icon.drop").exists && element("folder.title.drop").text == "All Chats")
+    set(preview: m.rows[1])
+    expect(!dropFolderSelected("folder.2") && !element("folder.drop").exists && !element("folder.icon.drop").exists)
+    expect(element("folder.icon.idle").exists && element("folder.icon.accent").exists)
+}
+
+test "reordering a selected folder keeps the drop ghost on the moved row" {
+    handle("update", args: [[...m, "selectedId": "2", "premium": true, "rows": [m.rows[0], m.rows[2], m.rows[1]]]])
+    expect(m.rows[2].id == "2" && dropFolderSelected("folder.2") && !dropFolderSelected("folder.3"))
+    set(preview: m.rows[2])
+    expect(element("folder.drop").exists && element("folder.title.drop").text == "Unread")
+    set(preview: m.rows[1])
+    expect(m.rows[1].id == "3" && !element("folder.drop").exists && element("folder.title.idle").text == "macOS")
+}
+
+test "a removed selection leaves no drop ghost" {
+    handle("update", args: [[...m, "selectedId": "9", "rows": [m.rows[0], m.rows[2]]]])
+    expect(selectedFolderElementId() == "" && !dropFolderSelected("folder.-1") && !dropFolderSelected("folder.3"))
+    set(preview: m.rows[0])
+    expect(!element("folder.drop").exists && element("folder.icon.idle").exists)
+    set(preview: m.rows[1])
+    expect(!element("folder.drop").exists && element("folder.title.idle").text == "macOS")
+}
+
+test "a selected shared folder gets the drop ghost" {
+    handle("update", args: [[...m, "selectedId": "3"]])
+    expect(m.rows[2].shared && dropFolderSelected("folder.3") && !dropFolderSelected("folder.-1"))
+    set(preview: m.rows[2])
+    expect(element("folder.drop").exists && element("folder.icon.drop").exists && element("folder.title.drop").text == "macOS")
+    set(preview: m.rows[0])
+    expect(!element("folder.drop").exists)
+}
+
 test "tapping a folder selects it" {
     tap("folder.2")
     expectCall("foldersSidebar.select", args: ["2"], count: 1)

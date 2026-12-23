@@ -110,6 +110,12 @@ if preview != nil {
                 badge: "", unmuted: false, width: pw, scale: m.scale,
                 metrics: [...folderDimensions(preview), "drop": mode], cutout: folderCutout(preview))
         }
+        if dropFolderSelected("folder." + preview.id) {
+            SidebarFolderItem(id: "drop", icon: preview.icon, spans: preview.spans, selected: true,
+                badge: "", unmuted: false, width: pw, scale: m.scale,
+                metrics: [...folderDimensions(preview), "drop": "accent"], cutout: folderCutout(preview))
+                .id("folder.drop")
+        }
     }
 } else {
     SidebarFolderSurface {
