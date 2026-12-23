@@ -246,6 +246,21 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertNil(run.app.screens["news"])
     }
 
+    func testLeavingNewsRestoresTheOpenChatProfile() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        try run.chat("Mira Lindqvist")
+        try run.settle("chat header") { run.shows("chat-info") }
+        try run.open("chat-info", "Info")
+        let profile = try XCTUnwrap(run.app.screens["page"])
+        try run.tap("tabs.item.news")
+        try run.settle("reader above the profile") { run.shows("readerTabs") && !run.shows("page") }
+        try escape(run)
+        try run.settle("profile") { run.shows("page-close") && !run.shows("readerTabs") }
+        XCTAssertTrue(run.app.screens["page"] === profile)
+        try escape(run)
+        try run.settle("the same chat") { run.shows("chat-info") && run.history?.peerId == SamplePeers.id(2) }
+    }
+
     func testTabSelectionFollowsNewsAndBackNavigation() throws {
         let run = try SampleApp(self, opensSettings: false)
         run.size = CGSize(width: 740, height: 640)
@@ -352,6 +367,21 @@ final class ClientNewsTests: XCTestCase {
         try run.pick(run.app.strings.localized("StoryList.Context.OpenChannel"))
         try run.settle("channel") { run.app.window?.value("chat").fields?["title"]?.asString == "Cloud Diary" }
         XCTAssertNil(run.app.screens["news"])
+    }
+
+    func testPressingTheSelectedNewsTabWithAccessibilityScrollsToTheTop() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        run.size = CGSize(width: 960, height: 360)
+        try run.tap("tabs.item.news")
+        let news = try XCTUnwrap(run.app.screens["news"])
+        _ = try waitForPost(run, news)
+        let bar = try XCTUnwrap(run.app.screens["tabs"])
+        news.scroll(CGPoint(x: 290, y: 180), dx: 0, dy: -170, precise: true)
+        try run.settle("scrolled") { (run.element("feed0")?.scrollOffset.y ?? 0) > 0 }
+        let button = try XCTUnwrap(bar.accessNodes().first { $0.element.style.id == "tabs.item.news" })
+        bar.perform(button, .press, value: .nan, text: "")
+        try run.settle("first post") { run.element("feed0")?.scrollOffset.y == 0 }
+        XCTAssertTrue(run.app.screens["news"] === news)
     }
 
     func testSwitchingToCompactKeepsThePostReachedByScrolling() throws {

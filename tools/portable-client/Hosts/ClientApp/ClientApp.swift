@@ -78,7 +78,8 @@ final class ClientApp {
 
     private func scroll(_ name: String) -> Bool {
         guard ["pageup", "pagedown"].contains(name), let window, let content = screens["news"] ?? screens["history"], !screens.values.contains(where: \.editing) else { return false }
-        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+        guard !window.value("finding").isTruthy, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+        guard screens["news"] != nil || window.value("page") == .null else { return false }
         content.key(name, modifiers: 0)
         return true
     }

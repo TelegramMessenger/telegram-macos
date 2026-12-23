@@ -324,7 +324,6 @@ final class ClientMain {
             } else {
                 news = try ClientNews(app, main: self, avatars: avatars, media: media)
             }
-            pages.clear()
             history?.type(false)
             app.place(news?.screen, "news")
             app.show(["news": true])

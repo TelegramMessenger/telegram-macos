@@ -143,10 +143,10 @@ on escape() {
     } else if searching && finding {
         leaveSearch()
         emit("escapeUnused")
-    } else if page != nil {
-        emit("pageClosed")
     } else if news {
         emit("newsEscape")
+    } else if page != nil {
+        emit("pageClosed")
     } else if quote != nil && chat != nil {
         emit("quoteClosed")
     } else if carried() != "" {
@@ -298,7 +298,9 @@ ZStack(alignment: .topLeading) {
                 }
             }.frame(width: 300).fillHeight()
             Divider().frame(width: 1).fillHeight()
-            if page != nil {
+            if news {
+                Media("screen:news").fillWidth().fillHeight().background(.background).id("news")
+            } else if page != nil {
                 VStack(spacing: 0) {
                     TitleBar(title: page.title, action: page.action) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
@@ -307,8 +309,6 @@ ZStack(alignment: .topLeading) {
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
                 }.fillWidth().fillHeight().background("listBackground")
-            } else if news {
-                Media("screen:news").fillWidth().fillHeight().background(.background).id("news")
             } else if chat == nil {
                 ZStack {
                     Label(text: l10n("EmptyPeer.Description"), tone: "secondary").textAlign(.center)
