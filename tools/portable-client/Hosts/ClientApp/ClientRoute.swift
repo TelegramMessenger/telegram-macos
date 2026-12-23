@@ -13,6 +13,7 @@ enum ClientRoute: Equatable {
     case chat(Target, message: Int32?)
     case invite(String)
     case folder(String)
+    case stickerSet(String, emoji: Bool)
     case proxy(ProxyServerSettings)
     case web(URL)
     case unsupported
@@ -49,6 +50,14 @@ enum ClientRoute: Equatable {
         case let .peer(_, id, message, _): return .chat(.peer(id), message: message)
         case let .joinchat(_, hash): return isCode(hash) ? .invite(hash) : .rejected
         case let .folder(_, slug): return isCode(slug) ? .folder(slug) : .rejected
+        case let .stickerPack(_, pack, _):
+            let name: String, emoji: Bool
+            switch pack {
+            case let .stickers(value): (name, emoji) = (value, false)
+            case let .emoji(value): (name, emoji) = (value, true)
+            }
+            guard (1 ... 64).contains(name.utf8.count), name.allSatisfy(isPlain) else { return .rejected }
+            return .stickerSet(name, emoji: emoji)
         case let .socks(_, server): return (1 ... 65535).contains(server.port) && isHost(server.host) ? .proxy(server) : .rejected
         case .nothing, .unsupportedScheme(_, ""): return .rejected
         case .external: return web.map(ClientRoute.web) ?? .rejected

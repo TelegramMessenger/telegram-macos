@@ -222,6 +222,10 @@ final class ClientMedia {
         return customs[id]
     }
 
+    func drawSticker(_ file: TelegramMediaFile, _ canvas: Canvas, _ rect: CGRect) -> Bool {
+        draw(item(file) { standalone($0, $1) }, canvas, rect)
+    }
+
     private func learn(_ id: Int64, _ file: TelegramMediaFile) { customs[id] = item(file) { standalone($0, $1) } }
 
     private func resolve() {

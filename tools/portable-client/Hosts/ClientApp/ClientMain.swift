@@ -255,6 +255,10 @@ final class ClientMain {
         }))
     }
 
+    func showStickerSet(_ name: String, emoji: Bool) {
+        pages.showStickerSet(name, emoji: emoji, media: media)
+    }
+
     func addFolder(_ slug: String) { pages.account.folders.sharing.join(slug) }
 
     func join(_ hash: String) {

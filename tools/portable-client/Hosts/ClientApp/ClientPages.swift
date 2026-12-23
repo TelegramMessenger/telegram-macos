@@ -10,6 +10,7 @@ final class ClientPages {
                                              "settings.notificationsound", ClientFolderSettings.list]
     private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
+        "stickers.set": ["remove"],
         "settings.root": ["addAccount", "headerEdit", "headerLogout"],
         ClientFolderSettings.list: ["edit", "addChats", "share", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
@@ -212,6 +213,7 @@ final class ClientPages {
         case "pageClosed": if stack.last?.screen.send("back") != true { back() }
         case "pageAction": act()
         case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
+        case "modalMore": _ = modal?.screen.send("rightButton")
         case "modalPrimary": _ = modal?.screen.send("primary")
         default: return false
         }
@@ -378,7 +380,13 @@ final class ClientPages {
     private func showModal() {
         guard let (made, title, key, size, _) = modal else { return }
         let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["modalTitle", "promptTitle"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
-        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
+        let isSet = made.title == "StickerPack.Stickers"
+        let pack = isSet ? made.value("packs").asList?.first?.fields : nil
+        let more = pack?["installed"] == true ? made.value("more").fields : nil
+        let header = pack?["title"]?.asString ?? (isSet ? made.value("header").asString.map { labels.text($0) } : nil)
+        let primary = isSet ? (button?["hidden"] == false && pack?["installed"] != true ? button?["title"]?.asString : nil) : key.map { labels.text(button?["title"]?.asString ?? $0) }
+        app.show(["modal": ["more": more?["hidden"] == false ? .string(labels.text(more?["label"]?.asString ?? "")) : .null,
+                            "title": .string(title.isEmpty ? header ?? heading ?? labels.text(made.title) : title), "button": .string(primary ?? ""), "destructive": button?["destructive"] ?? false,
                             "loading": button?["loading"] ?? false, "enabled": .bool((button?["enabled"] ?? made.value("valid")) != false), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
     }
 }

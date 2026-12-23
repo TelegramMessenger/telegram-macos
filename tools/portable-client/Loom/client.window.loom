@@ -99,12 +99,15 @@ func showTopics() {
     emit("chatTopics")
 }
 
-component TitleBar(title, action = nil) {
+component TitleBar(title, action = nil, more = nil) {
     HStack(spacing: 8, alignment: .center) {
         content
         Label(text: title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
         ZStack(alignment: .trailing) {
-            if action != nil {
+            if more != nil {
+                IconAction(image: "icon.chatActionsActive", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(more, role: "button").id("modal-more")
+                    .onTap { emit("modalMore") }
+            } else if action != nil {
                 TextButton(title: action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: action.enabled, loading: action.loading).accessibility(action.title, role: "button").id("page-action")
                     .onTap { emit("pageAction") }
             }
@@ -361,7 +364,7 @@ ZStack(alignment: .topLeading) {
         ZStack {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
-                TitleBar(title: modal.title) {
+                TitleBar(title: modal.title, more: modal.more) {
                     IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
                         .onTap { emit("modalClosed") }
                 }

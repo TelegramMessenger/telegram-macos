@@ -45,14 +45,25 @@ final class ClientRouteTests: XCTestCase {
         check([("https://t.me/socks?server=192.0.2.7&port=1081", .proxy(plain)), ("https://t.me/proxy?server=proxy.example.com&port=443&secret=000102030405060708090a0b0c0d0e0f", .proxy(mtproxy))])
     }
 
+    func testStickerSetLinks() {
+        check([
+            ("https://t.me/addstickers/Animals", .stickerSet("Animals", emoji: false)),
+            ("tg://addstickers?set=Animals", .stickerSet("Animals", emoji: false)),
+            ("https://t.me/addemoji/Cats_2", .stickerSet("Cats_2", emoji: true)),
+            ("tg://addemoji?set=Cats_2", .stickerSet("Cats_2", emoji: true)),
+            ("tg://addemoji?set=bad-name", .rejected),
+            ("https://t.me/addstickers/" + String(repeating: "a", count: 65), .rejected),
+        ])
+    }
+
     func testOtherAddressesGoToTheSystem() throws {
-        for link in ["https://example.org/a?b=1", "http://example.org", "mailto:a@example.org", "tel:+15550100145", "https://t.me/addstickers/Animals", "https://t.me/s/durov", "https://t.me.example.org/durov", "https://t.me@example.org/durov"] {
+        for link in ["https://example.org/a?b=1", "http://example.org", "mailto:a@example.org", "tel:+15550100145", "https://t.me/s/durov", "https://t.me.example.org/durov", "https://t.me@example.org/durov"] {
             check([(link, .web(try XCTUnwrap(URL(string: link))))])
         }
     }
 
     func testCommandsWithoutAPageAreUnsupported() {
-        check(["tg://addstickers?set=Animals", "tg://login?code=12345", "tg://settings", "tg://something"].map { ($0, .unsupported) })
+        check(["tg://login?code=12345", "tg://settings", "tg://something"].map { ($0, .unsupported) })
     }
 
     func testMalformedAndUnsafeLinksAreRejected() {
