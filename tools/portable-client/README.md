@@ -95,7 +95,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `package.py` | Builds in release mode, packs and checks the package |
 | `Patches/client.patch` | Edits to telegram-ios sources that Windows and Linux need |
 | `Shims/` | Portable replacements for Apple and ObjC modules |
-| `native/` | One Rust library: the MTProto engine, the CommonCrypto functions we use, gzip, big numbers and sound output |
+| `native/` | One Rust library: the MTProto engine, its TLS connections and web proxies (`src/carriers`), the CommonCrypto functions we use, gzip, big numbers and sound output. `cargo test --manifest-path native/Cargo.toml` in the tree runs every kind of proxy against servers on the same machine |
 | `Hosts/ClientSession` | Account manager, storage key and sign-in |
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
 | `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
@@ -123,7 +123,8 @@ Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client 
 
 ## Limits
 
-- Traffic goes over TCP, directly or through a SOCKS5 or MTProxy server. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. Web proxies and the TLS and HTTP carriers are off.
+- Traffic goes over TCP or, where that is blocked, over HTTP or TLS to the servers of Telegram Web. It can go through a SOCKS5, MTProxy (also with a fake TLS secret) or web proxy. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. The list there asks Telegram for an answer through every server and shows the time. While the server in use doesn't work, the window says why and asks again every five seconds.
+- The system checks every TLS certificate, and no setting turns that off. A web proxy's page is only searched for its token: none of its code runs.
 - The storage key is protected with DPAPI on Windows. On Linux and macOS it is a file only the user can read.
 - Media bytes are decoded only in two helper processes that `ProcessIsolatedBackend` starts in the platform sandbox (seccomp and Landlock on Linux, an AppContainer on Windows). `ImageDecodeHelper` turns photos, stickers and thumbnails into RGBA of at most 2048 pixels per edge. `MediaPlaybackHelper` returns frames and samples of animated stickers, custom emoji, GIFs, videos, round videos, voice messages and music. Keep both beside `ClientApp`.
 - On Windows the first helper launch lets application packages read the helper and the DLLs beside it, so the app runs from any folder its user owns. In a session without a visible desktop, such as SSH, it also lets them read the attributes of that session's window station, which Windows needs to load `user32.dll`. If the user can't change the folder's permissions and packages can't read it (Program Files is fine), media stays unavailable. This happens when an administrator unpacked the folder for another user; there run `icacls <folder> /grant *S-1-15-2-1:(OI)(CI)(RX)` once as administrator. The log then says `unavailable` for every picture.

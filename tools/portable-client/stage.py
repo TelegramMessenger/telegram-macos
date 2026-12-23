@@ -97,6 +97,7 @@ EXCLUDED = {
 
 DROPPED = [
     "Sources/Postbox/MappedFile.swift",
+    "Sources/MTProtoRustEngine/RustCarrierStreams.swift",
     "Sources/MTProtoRustEngine/RustStreamHost.swift",
     "Sources/MTProtoRustEngine/RustNetworkIdentity.swift",
 ]

@@ -244,6 +244,7 @@ enum ClientSample {
         for (id, file) in files {
             if let data = sample(file) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
         }
+        let _ = updateProxySettingsInteractively(accountManager: session.manager) { _ in proxySettings }.start()
         return session.adopt(account, as: own.peer.id, fill)
     }
 }

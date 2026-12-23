@@ -164,7 +164,7 @@ public final class MTSocksProxySettings: NSObject {
     }
 
     public override var description: String {
-        return self.webProxy ? "\(self.ip):\(self.port)+web" : "\(self.ip):\(self.port)+\(self.username ?? "(null)")+\(self.password ?? "(null)")+\(self.secret.map(hexString) ?? "(null)")"
+        return "\(self.ip):\(self.port)+\(self.webProxy ? "web" : self.secret == nil ? "socks5" : "mtp")"
     }
 }
 

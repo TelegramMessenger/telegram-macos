@@ -222,6 +222,9 @@ ZStack(alignment: .topLeading) {
                     Label(text: modal.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
                     Rect().fill(.clear).frame(width: 32, height: 32)
                 }.padding(h: 10).frame(height: 50).fillWidth()
+                if (modal.notice ?? "") != "" {
+                    Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")
+                }
                 Media("screen:modal").fillWidth().fillHeight().id("modal-page")
                 if modal.button != "" {
                     DialogButton(title: modal.button, primary: true, destructive: modal.destructive).busy(modal.loading).margin(16).id("modal-primary").onTap { emit("modalPrimary") }
