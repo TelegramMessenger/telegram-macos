@@ -38,6 +38,7 @@ public protocol PlatformServicing: AnyObject {
     func pngData(_ nativeImage: AnyObject) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
+    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
     func distanceString(meters: Double) -> String
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
@@ -66,6 +67,7 @@ public extension PlatformServicing {
     func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
+    func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }

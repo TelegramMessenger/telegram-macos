@@ -1,11 +1,10 @@
 {
-  "total": 33,
+  "total": 32,
   "packages": {
     "AIAssistantUI": 2,
     "CallVideoLayer": 3,
     "DocumentXPC": 1,
     "ImageCanvasUI": 2,
-    "InstantPageUI": 1,
     "LockdownMode": 1,
     "LoomPlugins": 6,
     "QrStudioUI": 1,
@@ -23,7 +22,6 @@
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": ["AppKit"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasRenderer.swift": ["Cocoa"],
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": ["Cocoa"],
-    "packages/InstantPageUI/Sources/InstantPageUI/instantPageWebEmbedView.swift": ["WebKit"],
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": ["Cocoa"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
@@ -119,7 +117,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"types": 8}
   },
-  "objc_total": 73,
+  "objc_total": 71,
   "objc": {
     "AIAssistantUI": 1,
     "ChatListUI": 7,
@@ -132,7 +130,6 @@
     "InputDataUI": 6,
     "InputTextView": 3,
     "InputView": 10,
-    "InstantPageUI": 2,
     "LoomPlugins": 5,
     "LottiePlayer": 1,
     "MediaDecodeXPC": 2,
