@@ -108,11 +108,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 71 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 72 | [@weeik28](https://github.com/weeik28) | 75 | Contributor | 2 | 0 | 25 |
 | 73 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
-| 74 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 75 | [@ZHURIk29](https://github.com/ZHURIk29) | 65 | Contributor | 4 | 0 | 31 |
-| 76 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
-| 77 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 78 | [@sashcheka](https://github.com/sashcheka) | 56 | Contributor | 6 | 0 | 3 |
+| 74 | [@sashcheka](https://github.com/sashcheka) | 66 | Contributor | 7 | 0 | 3 |
+| 75 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
+| 76 | [@ZHURIk29](https://github.com/ZHURIk29) | 65 | Contributor | 4 | 0 | 31 |
+| 77 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
+| 78 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 79 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 80 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 81 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
