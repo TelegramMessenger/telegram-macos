@@ -1,5 +1,5 @@
 {
-  "total": 133,
+  "total": 132,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
@@ -8,7 +8,7 @@
     "CallsUI": 1,
     "ChatHeaderPanels": 1,
     "ChatMessageContent": 2,
-    "DocumentXPC": 6,
+    "DocumentXPC": 5,
     "EntertainmentUI": 2,
     "GalleryUI": 8,
     "HTMLBubbles": 5,
@@ -51,7 +51,6 @@
     "packages/DocumentXPC/Sources/DocumentServer/DocumentSubjectLifting.swift": ["CoreVideo"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentSurfaceImage.swift": ["CoreVideo"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentAttributedText.swift": ["AppKit"],
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentFormulaRaster.swift": ["AppKit"],
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentImageImport.swift": ["AppKit"],
     "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionPickerReveal.swift": ["AppKit", "QuartzCore"],
     "packages/EntertainmentUI/Sources/EntertainmentUI/ReactionsWindowController.swift": ["Cocoa"],
@@ -167,7 +166,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 588,
+  "drawing_total": 590,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -205,7 +204,6 @@
     "packages/DocumentXPC/Sources/DocumentServer/DocumentSubjectLifting.swift": {"CoreImage": 1, "types": 2},
     "packages/DocumentXPC/Sources/DocumentServer/DocumentSurfaceImage.swift": {"CoreGraphics": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentClient.swift": {"types": 11},
-    "packages/DocumentXPC/Sources/DocumentXPC/DocumentFormulaRaster.swift": {"types": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentImagePreview.swift": {"types": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentNativeParsing.swift": {"CoreGraphics": 1},
     "packages/DocumentXPC/Sources/DocumentXPC/DocumentNaturalWire.swift": {"types": 1},
