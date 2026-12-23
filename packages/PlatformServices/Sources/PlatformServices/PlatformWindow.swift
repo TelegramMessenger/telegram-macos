@@ -58,6 +58,11 @@ public protocol PlatformAppearanceWindow: AnyObject {
     func layoutAfterAppearanceChange()
 }
 
+public protocol PlatformContentWindow: AnyObject {
+    func setContentSize(_ size: CGSize)
+    func close()
+}
+
 public protocol PlatformNamedWindow: AnyObject {
     var name: String { get }
 }
