@@ -11,32 +11,6 @@ final class WidgetResizePresentationTests: NovaTestCase {
         override var occlusionState: NSWindow.OcclusionState { .visible }
     }
 
-    private final class FlippedView: NSView {
-        override var isFlipped: Bool { true }
-    }
-
-    func testWidgetMenuTriggerKeepsTheNativeAnchor() throws {
-        _ = NSApplication.shared
-        let input = MacPlatform.makePlatformServices().input
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 150), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-
-        let content = try XCTUnwrap(window.contentView)
-        let frame = CGRect(x: 21, y: 32, width: 100, height: 80)
-        let anchor = CGRect(x: 4, y: 6, width: 12, height: 14)
-        for view in [NSView(frame: frame), FlippedView(frame: frame)] {
-            XCTAssertNil(HTMLBubbleMenus.trigger(at: anchor, in: view, input: input))
-            content.addSubview(view)
-            let event = try XCTUnwrap(HTMLBubbleMenus.trigger(at: anchor, in: view, input: input))
-            let expected = view.convert(CGPoint(x: anchor.minX, y: view.isFlipped ? anchor.maxY : anchor.minY), to: nil)
-            XCTAssertEqual(event.kind, .mouseDown)
-            XCTAssertEqual(event.locationInWindow, expected)
-            XCTAssertEqual(event.nativeEvent?.windowNumber, window.windowNumber)
-            view.removeFromSuperview()
-        }
-    }
-
     private final class Space: WidgetFeedSpace {
         var slots: [WidgetFeedSlot] = []
         var onScreen = true

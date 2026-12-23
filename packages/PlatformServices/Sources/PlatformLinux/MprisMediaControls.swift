@@ -164,8 +164,7 @@ public final class MprisMediaControls: PlatformMediaControls {
     }
 
     private func currentPosition(at time: Double) -> Double {
-        guard let item = item else { return 0 }
-        return item.state == .playing ? item.advanced(by: time - publishedAt).elapsed : item.elapsed
+        item?.advanced(by: time - publishedAt).elapsed ?? 0
     }
 
     private func receive(_ event: MprisEvent) {

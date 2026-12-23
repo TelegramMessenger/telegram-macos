@@ -36,13 +36,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         }
         switch url.scheme?.lowercased() {
         case "http", "https": guard url.host?.isEmpty == false else { return false }
-        case "mailto":
-            guard let components = URLComponents(string: url.absoluteString) else { return false }
-            if components.percentEncodedPath.isEmpty {
-                guard components.host == nil, components.fragment == nil,
-                      components.percentEncodedQuery?.contains("=") == true else { return false }
-            }
-        case "tel": guard URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false else { return false }
+        case "mailto", "tel": guard URLComponents(string: url.absoluteString)?.percentEncodedPath.isEmpty == false else { return false }
         default: return false
         }
         return bus.openURI(url.absoluteString)
@@ -73,7 +67,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         let files = urls.compactMap { localPath($0) }.map { URL(fileURLWithPath: $0) }
         guard !files.isEmpty, !bus.showItems(files.map(\.absoluteString)) else { return }
         var folders = Set<URL>()
-        for file in files where folders.insert(file.deletingLastPathComponent().resolvingSymlinksInPath()).inserted {
+        for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
             bus.openDirectory(containing: file.path)
         }
     }

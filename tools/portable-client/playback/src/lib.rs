@@ -8,11 +8,10 @@ mod webm;
 
 use audio::Audio;
 use pictures::{Gif, Sticker};
-use re_mp4::{BoxHeader, BoxType, Error as Mp4Error, Mp4, box_start};
+use re_mp4::Mp4;
 use safer_ffi::{prelude::*, slice};
 use std::{
     collections::HashMap,
-    io::{ErrorKind, Seek, SeekFrom},
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{LazyLock, Mutex},
 };
@@ -71,36 +70,6 @@ fn put(out: &mut Vec<u8>, value: u64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-fn is_mp4(store: &Store, head: &[u8]) -> Option<bool> {
-    match head.get(4..8) {
-        Some(b"ftyp") => return Some(true),
-        Some(b"free") | Some(b"skip") | Some(b"wide") => {}
-        _ => return Some(false),
-    }
-    const SKIP: u32 = u32::from_be_bytes(*b"skip");
-    const MAX_PADDING_BOXES: usize = 8;
-    let mut reader = Reader::new(store);
-    for padding_count in 0..=MAX_PADDING_BOXES {
-        let header = match BoxHeader::read(&mut reader) {
-            Ok(header) => header,
-            Err(Mp4Error::Io(error)) if error.kind() == ErrorKind::Other => return None,
-            Err(_) => return Some(false),
-        };
-        match header.name {
-            BoxType::FtypBox => return Some(true),
-            BoxType::FreeBox | BoxType::WideBox | BoxType::UnknownBox(SKIP)
-                if padding_count < MAX_PADDING_BOXES && header.size >= 8 => {}
-            _ => return Some(false),
-        }
-        let Some(next) = box_start(&mut reader).ok()?.checked_add(header.size) else { return Some(false) };
-        if next > store.size().saturating_sub(8) {
-            return Some(false);
-        }
-        reader.seek(SeekFrom::Start(next)).ok()?;
-    }
-    Some(false)
-}
-
 impl Player {
     fn open(&mut self) -> Option<Result<(), Missing>> {
         if self.opened.is_some() {
@@ -126,7 +95,7 @@ impl Player {
         if head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
             return still(Picture::Webm(Box::new(Webm::open(&self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
         }
-        if is_mp4(&self.store, &head)? {
+        if head.get(4..8) == Some(b"ftyp") {
             let mp4 = Mp4::read(Reader::new(&self.store), self.store.size()).ok()?;
             let picture = Video::open(&mp4, self.edge, self.fps).map(|video| Picture::Video(Box::new(video)));
             let audio = Audio::track(&mp4);
@@ -286,26 +255,4 @@ fn client_playback_take(out: Option<slice::Mut<'_, u8>>) -> bool {
         }
         fits
     })
-}
-
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use store::BLOCK;
-
-    #[test]
-    fn follows_extended_mp4_padding_without_fetching_its_payload() {
-        let padding_size = 2 * BLOCK;
-        let ftyp = b"\0\0\0\x10ftypisom\0\0\0\0";
-        let store = Store::new(padding_size + ftyp.len() as u64);
-        let mut first_block = vec![0; BLOCK as usize];
-        first_block[..8].copy_from_slice(b"\0\0\0\x01free");
-        first_block[8..16].copy_from_slice(&padding_size.to_be_bytes());
-        assert!(store.provide(0, &first_block));
-        assert_eq!(is_mp4(&store, &first_block[..12]), None);
-        assert_eq!(store.missing(), Some(Missing { offset: padding_size, length: ftyp.len() as u64 }));
-        assert!(store.provide(padding_size, ftyp));
-        assert_eq!(is_mp4(&store, &first_block[..12]), Some(true));
-    }
 }

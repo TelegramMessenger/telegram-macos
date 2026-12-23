@@ -57,18 +57,17 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens {
 
     public func refresh() {
         let updated = readLayout()
-        let observerIDs: [UInt64]
+        let handlers: [() -> Void]
         lock.lock()
         guard updated != layout else {
             lock.unlock()
             return
         }
         layout = updated
-        observerIDs = observers.keys.sorted()
+        handlers = Array(observers.values)
         lock.unlock()
-        for id in observerIDs {
-            let handler = lock.withLock { observers[id] }
-            handler?()
+        for handler in handlers {
+            handler()
         }
     }
 

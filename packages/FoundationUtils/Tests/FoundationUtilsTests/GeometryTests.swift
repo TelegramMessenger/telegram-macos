@@ -12,12 +12,6 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(CGSize.zero.aspectFitted(box), .zero)
     }
 
-    func testFittingDoesNotExceedFractionalGalleryViewport() {
-        let photo = CGSize(width: 1920, height: 1080)
-        let viewport = CGSize(width: 800.25, height: 450.9)
-        XCTAssertEqual(photo.fitted(viewport), viewport)
-    }
-
     func testFocusUsesLocalBoundsAndRoundsHalfPointsAwayFromZero() {
         let frame = CGRect(x: 70, y: -3, width: 10, height: 8)
         let size = CGSize(width: 5, height: 11)

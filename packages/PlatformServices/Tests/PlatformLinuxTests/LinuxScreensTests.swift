@@ -111,19 +111,6 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(source.cancelledObservations, 1)
     }
 
-    func testCancelledObserverIsNotCalledDuringTheSameChange() {
-        let source = DisplaySource([])
-        let screens = LinuxScreens(source: source)
-        var first: PlatformObservation?, second: PlatformObservation?, calls = 0
-        first = screens.observeParameters { calls += 1; second?.cancel() }
-        second = screens.observeParameters { calls += 1; first?.cancel() }
-        source.monitors = [LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))]
-        source.emitChange()
-        XCTAssertEqual(calls, 1)
-        first?.cancel()
-        second?.cancel()
-    }
-
     func testCancellingObserverCanReleaseAnotherObservation() {
         let source = DisplaySource([])
         let screens = LinuxScreens(source: source)

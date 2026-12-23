@@ -69,20 +69,6 @@ final class LinuxKeyboardLanguagesTests: XCTestCase {
         XCTAssertEqual(registry.resolve(layouts: "us", activeGroup: 0).keyboardLanguages, ["en"])
     }
 
-    func testConfiguredRegistry() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("XKB 🎨 " + UUID().uuidString)
-        let rulesDirectory = root.appendingPathComponent("rules")
-        try FileManager.default.createDirectory(at: rulesDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        XCTAssertNil(LinuxKeyboardLanguages.Registry(configRoot: root.path))
-        let custom = rules.replacingOccurrences(of: "<name>us</name>", with: "<name>telegram-test</name>")
-        try Data(custom.utf8).write(to: rulesDirectory.appendingPathComponent("evdev.xml"))
-        let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry(configRoot: root.path))
-        let result = registry.resolve(layouts: "telegram-test", variants: "ru", activeGroup: 0)
-        XCTAssertEqual(result.keyboardLanguage, "ru")
-        XCTAssertEqual(result.keyboardLanguages, ["ru"])
-    }
-
     func testSystemRegistry() throws {
         guard FileManager.default.fileExists(atPath: "/usr/share/X11/xkb/rules/evdev.xml") else { throw XCTSkip("XKB rules unavailable") }
         let registry = try XCTUnwrap(LinuxKeyboardLanguages.Registry())

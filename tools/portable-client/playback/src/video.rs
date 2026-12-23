@@ -4,7 +4,7 @@ use openh264::{
     decoder::{DecodedYUV, Decoder, DecoderConfig, Flush},
     formats::YUVSource,
 };
-use re_mp4::{Mp4, Sample, StsdBoxContent, TkhdBox};
+use re_mp4::{Mp4, Sample, StsdBoxContent};
 use std::{cmp::Reverse, collections::BinaryHeap, collections::VecDeque};
 
 const MAX_SAMPLE: u64 = 8 << 20;
@@ -23,47 +23,10 @@ pub enum Step {
     Failed,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct Orientation {
-    swap_axes: bool,
-    flip_x: bool,
-    flip_y: bool,
-}
-
-impl Orientation {
-    fn from_track(track: &TkhdBox) -> Self {
-        const ONE: i32 = 1 << 16;
-        let matrix = &track.matrix;
-        if matrix.u != 0 || matrix.v != 0 || matrix.w != 1 << 30 {
-            return Self::default();
-        }
-        let unit = |value| value == ONE || value == -ONE;
-        if matrix.b == 0 && matrix.c == 0 && unit(matrix.a) && unit(matrix.d) {
-            Self { swap_axes: false, flip_x: matrix.a < 0, flip_y: matrix.d < 0 }
-        } else if matrix.a == 0 && matrix.d == 0 && unit(matrix.b) && unit(matrix.c) {
-            Self { swap_axes: true, flip_x: matrix.c < 0, flip_y: matrix.b < 0 }
-        } else {
-            Self::default()
-        }
-    }
-
-    fn dimensions<T>(self, (width, height): (T, T)) -> (T, T) {
-        if self.swap_axes { (height, width) } else { (width, height) }
-    }
-
-    fn index(self, x: usize, y: usize, (width, height): (usize, usize)) -> usize {
-        let (x, y) = if self.swap_axes { (y, x) } else { (x, y) };
-        let x = if self.flip_x { width - 1 - x } else { x };
-        let y = if self.flip_y { height - 1 - y } else { y };
-        (y * width + x) * 4
-    }
-}
-
 pub struct Video {
     pub size: (u32, u32),
     pub duration: u64,
     interval: u64,
-    orientation: Orientation,
     samples: Vec<Sample>,
     headers: Vec<u8>,
     prefix: usize,
@@ -99,11 +62,8 @@ impl Video {
                 headers.extend_from_slice(&unit.bytes);
             }
             let duration = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
-            let orientation = Orientation::from_track(&trak.tkhd);
-            let (width, height) = orientation.dimensions((avc.width.into(), avc.height.into()));
             return Some(Self {
-                size: fit(width, height, edge),
-                orientation,
+                size: fit(avc.width.into(), avc.height.into(), edge),
                 duration,
                 interval: 1_000_000 / u64::from(fps.max(1)),
                 samples: track.samples.clone(),
@@ -193,10 +153,10 @@ impl Video {
             let time = self.time(self.next);
             self.times.push(Reverse(time));
             self.next += 1;
-            let (size, orientation, wanted) = (self.size, self.orientation, self.wanted(from));
+            let (size, wanted) = (self.size, self.wanted(from));
             match self.decoder.decode(&unit) {
                 Ok(Some(picture)) => {
-                    let pixels = wanted.then(|| paint(&picture, size, orientation));
+                    let pixels = wanted.then(|| paint(&picture, size));
                     self.keep(from, pixels.flatten());
                 }
                 Ok(None) => {}
@@ -216,8 +176,8 @@ impl Video {
 
     fn flush(&mut self, from: u64) {
         self.flushed = true;
-        let (size, orientation) = (self.size, self.orientation);
-        let rest: Vec<_> = self.decoder.flush_remaining().map(|frames| frames.iter().map(|picture| paint(picture, size, orientation)).collect()).unwrap_or_default();
+        let size = self.size;
+        let rest: Vec<_> = self.decoder.flush_remaining().map(|frames| frames.iter().map(|picture| paint(picture, size)).collect()).unwrap_or_default();
         for pixels in rest {
             let wanted = self.wanted(from);
             self.keep(from, pixels.filter(|_| wanted));
@@ -225,17 +185,12 @@ impl Video {
     }
 }
 
-fn paint(picture: &DecodedYUV<'_>, size: (u32, u32), orientation: Orientation) -> Option<Vec<u8>> {
+fn paint(picture: &DecodedYUV<'_>, size: (u32, u32)) -> Option<Vec<u8>> {
     let (width, height) = picture.dimensions();
     if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
         return None;
     }
-    let is_hd = height >= 720 || width >= 1280;
-    if orientation == Orientation::default() {
-        convert(picture, size, is_hd, false)
-    } else {
-        convert_pixels::<true>(picture, orientation.dimensions(size), is_hd, false, orientation)
-    }
+    convert(picture, size, height >= 720 || width >= 1280, false)
 }
 
 fn spans(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
@@ -258,10 +213,6 @@ pub fn average(plane: &[u8], stride: usize, (width, height): (usize, usize), siz
 }
 
 pub fn convert(picture: &impl YUVSource, size: (u32, u32), is_hd: bool, is_full: bool) -> Option<Vec<u8>> {
-    convert_pixels::<false>(picture, size, is_hd, is_full, Orientation::default())
-}
-
-fn convert_pixels<const ORIENTED: bool>(picture: &impl YUVSource, size: (u32, u32), is_hd: bool, is_full: bool, orientation: Orientation) -> Option<Vec<u8>> {
     let (width, height) = picture.dimensions();
     let (stride, stride_u, stride_v) = picture.strides();
     let (u, v) = (picture.u(), picture.v());
@@ -273,23 +224,15 @@ fn convert_pixels<const ORIENTED: bool>(picture: &impl YUVSource, size: (u32, u3
         (true, true) => (0, 256, 403, 48, 120, 475),
     };
     let mut luma = average(picture.y(), stride, (width, height), size)?.into_iter();
-    let bytes = luma.len() * 4;
-    let output_size = orientation.dimensions((size.0 as usize, size.1 as usize));
-    let mut out = if ORIENTED { vec![0; bytes] } else { Vec::with_capacity(bytes) };
-    for (y, (top, bottom)) in spans(height, size.1 as usize).enumerate() {
+    let mut out = Vec::with_capacity(luma.len() * 4);
+    for (top, bottom) in spans(height, size.1 as usize) {
         let middle = (top + bottom) / 2 / 2;
         let (line_u, line_v) = (u.get(middle * stride_u..)?, v.get(middle * stride_v..)?);
-        for (x, &at) in columns.iter().enumerate() {
+        for &at in &columns {
             let (cb, cr) = (i32::from(*line_u.get(at.min(stride_u - 1))?) - 128, i32::from(*line_v.get(at.min(stride_v - 1))?) - 128);
             let base = scale * (i32::from(luma.next()?) - floor) + 128;
             let shade = |value: i32| (value >> 8).clamp(0, 255) as u8;
-            let pixel = [shade(base + red * cr), shade(base - green_u * cb - green_v * cr), shade(base + blue * cb), 255];
-            if ORIENTED {
-                let index = orientation.index(x, y, output_size);
-                out[index..index + 4].copy_from_slice(&pixel);
-            } else {
-                out.extend_from_slice(&pixel);
-            }
+            out.extend_from_slice(&[shade(base + red * cr), shade(base - green_u * cb - green_v * cr), shade(base + blue * cb), 255]);
         }
     }
     Some(out)

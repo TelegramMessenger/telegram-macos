@@ -33,13 +33,8 @@ impl Track {
         Track { state: OPENING, paused: false, rate, channels, samples: VecDeque::new(), fraction: 0., played: 0, delay: 0. }
     }
 
-    fn sample(&self, frame: usize, channel: usize, output_channels: usize) -> f32 {
-        let sample = |channel| self.samples.get(frame * self.channels + channel).map_or(0., |v| f32::from(*v) / 32768.);
-        if output_channels == 1 && self.channels == 2 {
-            (sample(0) + sample(1)) * 0.5
-        } else {
-            sample(channel.min(self.channels - 1))
-        }
+    fn sample(&self, frame: usize, channel: usize) -> f32 {
+        self.samples.get(frame * self.channels + channel.min(self.channels - 1)).map_or(0., |v| f32::from(*v) / 32768.)
     }
 
     fn fill<T: SizedSample + FromSample<f32>>(&mut self, output: &mut [T], channels: usize, rate: u32) {
@@ -50,7 +45,7 @@ impl Track {
                 continue;
             }
             for (channel, value) in frame.iter_mut().enumerate() {
-                let (from, to) = (self.sample(0, channel, channels), self.sample(1, channel, channels));
+                let (from, to) = (self.sample(0, channel), self.sample(1, channel));
                 *value = T::from_sample(from + (to - from) * self.fraction as f32);
             }
             self.fraction += step;
@@ -191,16 +186,6 @@ mod tests {
         track.paused = true;
         track.fill(&mut output, 2, 48_000);
         assert_eq!((output, track.played), ([0.; 16], 4));
-    }
-
-    #[test]
-    fn mixes_both_stereo_channels_when_the_output_is_mono() {
-        let mut track = Track::new(48_000, 2);
-        track.samples.extend([0, 16_384, 16_384, 16_384, 16_384, -16_384, i16::MIN, i16::MIN]);
-        let mut output = [0f32; 4];
-        track.fill(&mut output, 1, 48_000);
-        assert_eq!(output, [0.25, 0.5, 0., -1.]);
-        assert_eq!((track.played, track.samples.len()), (4, 0));
     }
 
     #[test]

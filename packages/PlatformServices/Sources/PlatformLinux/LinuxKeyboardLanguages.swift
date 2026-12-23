@@ -17,13 +17,7 @@ public struct LinuxKeyboardLanguages {
         private let languages: [String: [String]]
 
         public init?() {
-            self.init(configRoot: ProcessInfo.processInfo.environment["XKB_CONFIG_ROOT"])
-        }
-
-        init?(configRoot: String?) {
-            let path = configRoot.flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/share/X11/xkb"
-            let rules = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("rules/evdev.xml")
-            guard let data = try? Data(contentsOf: rules) else { return nil }
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: "/usr/share/X11/xkb/rules/evdev.xml")) else { return nil }
             self.init(systemRules: data)
         }
 

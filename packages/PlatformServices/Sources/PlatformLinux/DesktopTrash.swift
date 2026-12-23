@@ -144,7 +144,6 @@ public final class DesktopTrash {
         let suffix = index == 1 ? "" : ".\(index)"
         let limit = 255 - ".trashinfo".utf8.count - suffix.utf8.count
         while base.utf8.count > limit, base.count > 1 { base.removeFirst() }
-        while base.utf8.count > limit { base.unicodeScalars.removeLast() }
         guard index > 1 else { return base }
         let characters = Array(base)
         if let dot = characters.firstIndex(of: "."), dot > 0 {

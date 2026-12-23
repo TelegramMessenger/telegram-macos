@@ -79,17 +79,20 @@ enum ClientFormatting {
                     var body = source.substring(with: fenceBody)
                     var language = ""
                     let bodyNS = body as NSString
-                    let newline = bodyNS.range(of: "\n").location
-                    if newline != NSNotFound {
-                        let languageEnd = newline > 0 && bodyNS.character(at: newline - 1) == 0x0D ? newline - 1 : newline
-                        let lang = bodyNS.substring(to: languageEnd)
-                        let code = bodyNS.substring(from: newline + 1)
-                        let hasLanguage = !lang.isEmpty && lang.rangeOfCharacter(from: codeLanguageCharacters.inverted) == nil
-                        if lang.isEmpty ? !code.isEmpty : (hasLanguage && !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                    let newline = bodyNS.range(of: "\n")
+                    if newline.location != 0, newline.location != NSNotFound {
+                        let lang = bodyNS.substring(with: NSRange(location: 0, length: newline.location))
+                        let code = bodyNS.substring(from: newline.location)
+                        if lang.rangeOfCharacter(from: codeLanguageCharacters.inverted) == nil, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             language = lang
-                            body = code
-                            rawOffset -= newline + 1
+                            body = bodyNS.substring(with: NSRange(location: newline.location, length: bodyNS.length - newline.location))
+                            rawOffset -= newline.location
                         }
+                    }
+                    let trimmedNS = body as NSString
+                    if trimmedNS.length > 1, trimmedNS.substring(to: 1) == "\n" {
+                        body = trimmedNS.substring(from: 1)
+                        rawOffset -= 1
                     }
                     let bodyLen = (body as NSString).length
                     rawOffset -= match.range(at: 2).length + match.range(at: 4).length

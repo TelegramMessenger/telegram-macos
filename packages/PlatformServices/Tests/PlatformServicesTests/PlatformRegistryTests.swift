@@ -130,24 +130,6 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertNil(board.filePaths)
     }
 
-    func testFileDropRejectsNonFileURLsWithoutReplacingTheBoard() {
-        let board = MemoryPasteboard()
-        let local = URL(fileURLWithPath: "/tmp/first 🎨.png")
-        let web = URL(string: "https://example.com/second.png")!
-        XCTAssertTrue(board.writeFileURLs([local]))
-        let before = board.changeCount
-        XCTAssertFalse(board.writeFileURLs([local, web]))
-        XCTAssertFalse(board.setString(web.absoluteString, forType: .fileURL))
-        XCTAssertEqual(board.changeCount, before)
-        XCTAssertEqual(board.filePaths, [local.path])
-        XCTAssertEqual(board.string(forType: .fileURL), local.absoluteString)
-        XCTAssertEqual(board.pasteboardItems.compactMap(\.fileURL), [local])
-        XCTAssertTrue(board.setString(web.absoluteString, forType: .url))
-        XCTAssertEqual(board.string(forType: .url), web.absoluteString)
-        XCTAssertTrue(board.setData(nil, forType: .fileURL))
-        XCTAssertNil(board.filePaths)
-    }
-
     func testObservationCancelsOnce() {
         var cancelled = 0
         let observation = PlatformBlockObservation { cancelled += 1 }

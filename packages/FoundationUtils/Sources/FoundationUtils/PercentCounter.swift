@@ -1,15 +1,18 @@
-struct PercentCounterItem : Comparable  {
-    let index: Int
-    var percent: Int
-    let remainder: Int
 
+struct PercentCounterItem : Comparable  {
+    var index: Int = 0
+    var percent: Int = 0
+    var remainder: Int = 0
+    
     static func <(lhs: PercentCounterItem, rhs: PercentCounterItem) -> Bool {
-        if lhs.remainder != rhs.remainder {
-            return lhs.remainder > rhs.remainder
+        if lhs.remainder > rhs.remainder {
+            return true
+        } else if lhs.remainder < rhs.remainder {
+            return false
         }
         return lhs.percent < rhs.percent
     }
-
+    
 }
 
 func adjustPercentCount(_ items: [PercentCounterItem], left: Int) -> [PercentCounterItem] {
@@ -42,20 +45,31 @@ func adjustPercentCount(_ items: [PercentCounterItem], left: Int) -> [PercentCou
     return items
 }
 
-public func countNicePercent(votes: [Int], total: Int) -> [Int] {
-    var result = Array(repeating: 0, count: votes.count)
-    guard total > 0 else { return result }
-
-    let denominator = UInt(total)
-    var items = votes.enumerated().map { index, count in
-        let votes = UInt(min(max(count, 0), total))
-        let parts = denominator.dividingFullWidth(votes.multipliedFullWidth(by: 100))
-        return PercentCounterItem(index: index, percent: Int(parts.quotient), remainder: Int(parts.remainder))
+public func countNicePercent(votes:[Int], total: Int) -> [Int] {
+    var result:[Int] = Array(repeating: 0, count: votes.count)
+    var items:[PercentCounterItem] = Array(repeating: PercentCounterItem(), count: votes.count)
+    
+    guard total > 0 else {
+        return result
     }
-    let left = items.reduce(100) { $0 - $1.percent }
-    if left > 0 && left <= votes.count {
+    
+    let count = votes.count
+    
+    var left:Int = 100
+    for i in 0 ..< votes.count {
+        let votes = votes[i]
+        items[i].index = i
+        items[i].percent = Int((Float(votes) * 100) / Float(total))
+        items[i].remainder = (votes * 100) - (items[i].percent * total)
+        left -= items[i].percent
+    }
+    
+    if left > 0 && left <= count {
         items = adjustPercentCount(items, left: left)
     }
-    for item in items { result[item.index] = item.percent }
+    for item in items {
+        result[item.index] = item.percent
+    }
+    
     return result
 }

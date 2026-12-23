@@ -50,32 +50,6 @@ final class WindowsFilePanelsTests: XCTestCase {
         XCTAssertEqual(driver.cancelledSessions, 1)
     }
 
-    func testCancelledPanelIsReleasedWhileDriverRetainsLateCompletion() {
-        weak var cancelledPanel: PlatformPanel?
-        do {
-            let panel = open()
-            cancelledPanel = panel
-            panel.cancel()
-        }
-        XCTAssertNil(cancelledPanel)
-        driver.respond(.chosen(["C:\\late.txt"]))
-        XCTAssertEqual(results, ["cancelled"])
-        XCTAssertEqual(driver.cancelledSessions, 1)
-    }
-
-    func testFireAndForgetPanelLivesUntilTheDriverCompletes() {
-        weak var activePanel: PlatformPanel?
-        panels.open(PlatformOpenPanelRequest(), host: .modal, willPresent: { activePanel = $0 }) { [self] in
-            results.append(describe($0) { $0.map(\.absoluteString).joined(separator: ",") })
-        }
-        XCTAssertNotNil(activePanel)
-        driver.respond(.chosen(["C:\\selected.txt"]))
-        XCTAssertNil(activePanel)
-        driver.respond(.cancelled)
-        XCTAssertEqual(results, ["file:///C:/selected.txt"])
-        XCTAssertEqual(driver.cancelledSessions, 0)
-    }
-
     func testSheetOwnerHandleAndParentClose() {
         let window = FakeWindow(windowHandle: 42)
         panels.open(PlatformOpenPanelRequest(), host: .sheet(window: window)) { [self] in

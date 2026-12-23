@@ -43,8 +43,8 @@ public final class WindowsFilePanels: PlatformFilePanels {
                                 result: @escaping (WindowsFileDialogResponse) -> PlatformPanelResult<Value>,
                                 completion: @escaping (PlatformPanelResult<Value>) -> Void) -> PlatformPanel {
         registry.present(host: host, willPresent: willPresent, completion: completion) { panel in
-            guard let session = driver.present(request, completion: { [weak panel] response in
-                panel?.complete(result(response))
+            guard let session = driver.present(request, completion: { response in
+                panel.complete(result(response))
             }) else {
                 panel.complete(.failed)
                 return

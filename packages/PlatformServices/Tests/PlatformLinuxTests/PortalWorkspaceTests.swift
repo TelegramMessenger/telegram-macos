@@ -82,15 +82,6 @@ final class PortalWorkspaceTests: XCTestCase {
         XCTAssertEqual(bus.links, links)
     }
 
-    func testMailtoDraftWithoutRecipientPreservesTheQuery() throws {
-        let draft = "mailto:?subject=Release%20notes&body=Ready%20for%20review"
-        XCTAssertTrue(workspace.open(try XCTUnwrap(URL(string: draft))))
-        for empty in ["mailto:", "mailto:?", "mailto:?subject", "mailto://host?subject=Malformed", "tel:?subject=NoNumber"] {
-            XCTAssertFalse(workspace.open(try XCTUnwrap(URL(string: empty))))
-        }
-        XCTAssertEqual(bus.links, [draft])
-    }
-
     #if !os(Windows)
     func testRevealBatchesEncodedURIsAndFallsBackOncePerFolder() throws {
         let other = file.appendingPathExtension("bak")
@@ -104,34 +95,6 @@ final class PortalWorkspaceTests: XCTestCase {
         bus.accept = false
         workspace.activateFileViewerSelecting([file, other])
         XCTAssertEqual(bus.fallback, [file.path])
-    }
-    func testRevealFallbackTreatsDotPathAsSameFolder() throws {
-        let other = file.appendingPathExtension("bak")
-        for item in [file, other] { try Data().write(to: item) }
-        defer { for item in [file, other] { try? FileManager.default.removeItem(at: item) } }
-        let dotted = URL(fileURLWithPath: other.deletingLastPathComponent().path + "/./" + other.lastPathComponent)
-        bus.accept = false
-        workspace.activateFileViewerSelecting([file, dotted])
-        XCTAssertEqual(bus.fallback, [file.path])
-    }
-    func testRevealFallbackTreatsSymlinkAliasAsSameFolder() throws {
-        let root = file.appendingPathExtension("dir")
-        let folder = root.appendingPathComponent("real", isDirectory: true)
-        let alias = root.appendingPathComponent("alias", isDirectory: true)
-        let distinct = root.appendingPathComponent("distinct", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(at: distinct, withIntermediateDirectories: false)
-        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: folder)
-        let item = folder.appendingPathComponent("a")
-        let aliasItem = alias.appendingPathComponent("a")
-        let distinctItem = distinct.appendingPathComponent("a")
-        for path in [item, distinctItem] { try Data().write(to: path) }
-
-        bus.accept = false
-        workspace.activateFileViewerSelecting([aliasItem, item, distinctItem])
-        XCTAssertEqual(bus.selection, [aliasItem, item, distinctItem].map(\.absoluteString))
-        XCTAssertEqual(bus.fallback, [aliasItem.path, distinctItem.path])
     }
     #endif
 }

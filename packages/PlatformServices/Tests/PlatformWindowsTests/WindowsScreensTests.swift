@@ -116,19 +116,6 @@ final class WindowsScreensTests: XCTestCase {
         XCTAssertEqual(secondCalls, 2)
     }
 
-    func testCancelledObserverIsNotCalledDuringTheSameChange() {
-        let source = DisplaySource([])
-        let screens = WindowsScreens(source: source)
-        var first: PlatformObservation?, second: PlatformObservation?, calls = 0
-        first = screens.observeParameters { calls += 1; second?.cancel() }
-        second = screens.observeParameters { calls += 1; first?.cancel() }
-        source.monitors = [monitor("main", 0, 0, 1920, 1080)]
-        source.emitChange()
-        XCTAssertEqual(calls, 1)
-        first?.cancel()
-        second?.cancel()
-    }
-
     func testCancelsSourceObservationOnDeinit() {
         let source = DisplaySource([monitor("main", 0, 0, 1920, 1080, primary: true)])
         do {
