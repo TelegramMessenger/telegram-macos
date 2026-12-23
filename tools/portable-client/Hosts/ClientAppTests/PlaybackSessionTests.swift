@@ -13,6 +13,11 @@ final class PlaybackSessionTests: XCTestCase {
         .reply(Data(words.flatMap { word in (0 ..< 8).map { UInt8(truncatingIfNeeded: word >> (8 * $0)) } }))
     }
 
+    private static func info(picture: Bool, audio: Bool) -> HeadlessIsolatedHelpers.Answer {
+        let side: UInt64 = picture ? 1 : 0
+        return reply(0, side, side, 1, audio ? 1 : 0, 0)
+    }
+
     private func handle(_ respond: @escaping (Command) -> HeadlessIsolatedHelpers.Answer) {
         helpers.handle(helperName) { request, answer in
             guard let command = request.payload.first.flatMap(Command.init) else { return answer(.failure(.malformedInput)) }
@@ -62,7 +67,7 @@ final class PlaybackSessionTests: XCTestCase {
         let reads = expectation(description: "two pending reads"), done = expectation(description: "both cancelled")
         reads.expectedFulfillmentCount = 2
         done.expectedFulfillmentCount = 2
-        handle { $0 == .open ? Self.reply(0, 1, 1, 1, 1) : Self.reply(1, 0, 1) }
+        handle { $0 == .open ? Self.info(picture: true, audio: true) : Self.reply(1, 0, 1) }
         let session = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, _ in reads.fulfill() }
         session.open { _ in
             session.frames(from: 0, count: 1) { XCTAssertNil($0); done.fulfill() }
@@ -84,7 +89,7 @@ final class PlaybackSessionTests: XCTestCase {
         handle { command in
             switch command {
             case .open: return Self.reply(1, 0, 1)
-            case .info: return Self.reply(0, 0, 0, 1, 1)
+            case .info: return Self.info(picture: false, audio: true)
             default: return Self.reply(0)
             }
         }
@@ -142,7 +147,7 @@ final class PlaybackSessionTests: XCTestCase {
         handle { command in
             switch command {
             case .open: return Self.reply(1, 0, 1)
-            case .info: return Self.reply(0, 1, 1, 1, 0)
+            case .info: return Self.info(picture: true, audio: false)
             default: return Self.reply(0)
             }
         }
@@ -173,7 +178,7 @@ final class PlaybackSessionTests: XCTestCase {
         handle { command in
             switch command {
             case .open where crashed: return Self.reply(1, 0, 1)
-            case .open, .info: return Self.reply(0, 1, 1, 1, 1)
+            case .open, .info: return Self.info(picture: true, audio: true)
             case .sound: return crashed ? Self.reply(0, 0, 1, 48_000, 1, 7) : Self.reply(1, 0, 1)
             case .frames where !crashed:
                 crashed = true
@@ -225,7 +230,7 @@ final class PlaybackSessionTests: XCTestCase {
 
     func testSecondFailureEndsSound() {
         let done = expectation(description: "sound failed")
-        handle { $0 == .open ? Self.reply(0, 0, 0, 1, 1) : .failure(.unsupportedInput) }
+        handle { $0 == .open ? Self.info(picture: false, audio: true) : .failure(.unsupportedInput) }
         let session = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, supply in supply(nil) }
         session.open { _ in
             session.sound(from: 0, count: 4) { sound in
@@ -245,7 +250,7 @@ final class PlaybackSessionTests: XCTestCase {
             switch command {
             case .open:
                 opened = true
-                return Self.reply(0, 0, 0, 1, 1)
+                return Self.info(picture: false, audio: true)
             case .sound where !opened: return .failure(.unsupportedInput)
             case .sound: return supplied ? Self.reply(0, 0, 1, 48_000, 1, 7) : Self.reply(1, 262_144, 1)
             case .provide where !crashed:
