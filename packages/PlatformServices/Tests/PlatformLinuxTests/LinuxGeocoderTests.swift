@@ -72,6 +72,28 @@ final class LinuxGeocoderTests: XCTestCase {
         XCTAssertEqual(try query("reverse"), ["format": "jsonv2", "lat": "12.25", "lon": "-34.5", "addressdetails": "1"])
     }
 
+    func testPlacesAreNamedInTheLanguageOfTheSession() {
+        let sessions: [([String: String], String?)] = [
+            (["LANG": "de_DE.UTF-8"], "de-DE"),
+            (["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8"], "pt-BR"),
+            (["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8", "LC_ALL": "uk_UA"], "uk-UA"),
+            (["LANG": "sr_RS.UTF-8@latin", "LC_ALL": ""], "sr-Latn-RS"),
+            (["LANG": "de_AT.UTF-8", "LANGUAGE": "de_AT:de::en"], "de-AT,de;q=0.9,en;q=0.8"),
+            (["LANG": "C.UTF-8", "LANGUAGE": "de"], nil), (["LANG": "POSIX"], nil), (["LANG": "de\r\nX: y"], nil), ([:], nil),
+        ]
+        for (environment, languages) in sessions {
+            response = Data(reverseJSON.utf8)
+            let provider = LinuxGeocoder(endpoint: endpoint, transport: { [unowned self] request, reply in
+                self.requests.append(request)
+                reply(self.response)
+                return PlatformBlockObservation {}
+            }, decoder: decoder, environment: environment)
+            check(place) { provider.place(at: coordinate, completion: $0) }
+            check(nil as PlatformCoordinate?) { provider.coordinate(of: "Test", completion: $0) }
+            XCTAssertEqual(requests.suffix(2).map { $0.value(forHTTPHeaderField: "Accept-Language") }, [languages, languages], "\(environment)")
+        }
+    }
+
     func testPartialAddressesUseLocalityFallbacksAndOnlyTwoLetterCountryCodes() {
         for key in ["town", "village", "hamlet", "municipality"] {
             response = Data(#"{"address":{"city":"  ","\#(key)":"Hill","country_code":"nZ","region":"East","pedestrian":"Walk"}}"#.utf8)

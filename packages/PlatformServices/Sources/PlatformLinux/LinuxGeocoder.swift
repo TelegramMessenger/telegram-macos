@@ -15,13 +15,35 @@ public final class LinuxGeocoder: PlatformGeocoder {
     private let transport: Transport
     private let decoder: IsolatedService?
     private let schedule: PortalLocation.Schedule
+    private let languages: String?
 
     public init(endpoint: URL, transport: @escaping Transport, decoder: IsolatedService? = nil,
+                environment: [String: String] = ProcessInfo.processInfo.environment,
                 schedule: @escaping PortalLocation.Schedule = PortalLocation.scheduleOnBackgroundQueue) {
         self.endpoint = endpoint
         self.transport = transport
         self.decoder = decoder
         self.schedule = schedule
+        languages = Self.languages(environment)
+    }
+
+    private static func languages(_ environment: [String: String]) -> String? {
+        let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].lazy.compactMap { environment[$0] }.first { !$0.isEmpty } ?? ""
+        guard let own = languageTag(locale) else { return nil }
+        let wanted = (environment["LANGUAGE"] ?? "").split(separator: ":").compactMap { languageTag(String($0)) } + [own]
+        var tags: [String] = []
+        for tag in wanted where !tags.contains(tag) { tags.append(tag) }
+        return tags.prefix(10).enumerated().map { $0.offset == 0 ? $0.element : "\($0.element);q=0.\(10 - $0.offset)" }.joined(separator: ",")
+    }
+
+    private static func languageTag(_ locale: String) -> String? {
+        let parts = locale.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+        let fields = (parts.first ?? "").prefix { $0 != "." }.split(separator: "_", omittingEmptySubsequences: false).map(String.init)
+        guard let language = fields.first, 2 ... 3 ~= language.count, fields.count <= 2, fields.allSatisfy({ field in
+            !field.isEmpty && field.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        }) else { return nil }
+        let script = parts.count > 1 ? ["latin": "Latn", "cyrillic": "Cyrl"][parts[1].lowercased()] : nil
+        return ([language, script].compactMap { $0 } + fields.dropFirst()).joined(separator: "-")
     }
 
     public func coordinate(of address: String, completion: @escaping (PlatformCoordinate?) -> Void) -> PlatformObservation {
@@ -54,6 +76,7 @@ public final class LinuxGeocoder: PlatformGeocoder {
         request.setValue("Telegram-PlatformLinux", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        if let languages { request.setValue(languages, forHTTPHeaderField: "Accept-Language") }
         let pending = GeocoderRequest(completion)
         guard pending.keep(schedule(Self.timeout) { [weak pending] in pending?.finish(nil) }) else { return pending }
         let service = decoder ?? Platform.current.isolatedService(LinuxGeocoderHelper.descriptor)
