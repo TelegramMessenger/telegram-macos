@@ -1,22 +1,31 @@
 import Foundation
 
 struct EditedAvatarVideoRange {
-    let start: Double
-    let end: Double
-    let thumbnailTime: Double
+    static let timescale: Int32 = 1000
+    let startTicks: Int64
+    let endTicks: Int64
+    let thumbnailTicks: Int64
     let keyFrame: Double?
 
+    var start: Double { Double(startTicks) / Double(Self.timescale) }
+    var end: Double { Double(endTicks) / Double(Self.timescale) }
+    var thumbnailTime: Double { Double(thumbnailTicks) / Double(Self.timescale) }
+
     init?(duration: Double, leftTrim: Double, rightTrim: Double, keyFrame: Double?) {
-        guard duration.isFinite, duration > 0, duration < Double(Int64.max) / 1000, leftTrim.isFinite, rightTrim.isFinite, leftTrim >= 0, rightTrim <= 1, leftTrim < rightTrim, keyFrame?.isFinite != false else { return nil }
-        let start = (leftTrim * duration * 1000).rounded() / 1000
-        let end = (rightTrim * duration * 1000).rounded() / 1000
-        guard end > start else { return nil }
-        self.start = start
-        self.end = end
+        guard duration.isFinite, duration > 0, duration < Double(Int64.max) / Double(Self.timescale), leftTrim.isFinite, rightTrim.isFinite, leftTrim >= 0, rightTrim <= 1, leftTrim < rightTrim, keyFrame?.isFinite != false else { return nil }
+        guard let startTicks = Self.ticks(leftTrim * duration),
+              let endTicks = Self.ticks(rightTrim * duration), endTicks > startTicks else { return nil }
+        self.startTicks = startTicks
+        self.endTicks = endTicks
+        let start = Double(startTicks) / Double(Self.timescale)
+        let end = Double(endTicks) / Double(Self.timescale)
         let thumbnail = min(max(start, (keyFrame ?? leftTrim) * duration), max(start, end - 0.05))
-        guard thumbnail.isFinite else { return nil }
-        let thumbnailTime = (thumbnail * 1000).rounded() / 1000
-        self.thumbnailTime = thumbnailTime
-        self.keyFrame = keyFrame.map { _ in max(0, thumbnailTime - start) }
+        guard let thumbnailTicks = Self.ticks(thumbnail) else { return nil }
+        self.thumbnailTicks = thumbnailTicks
+        self.keyFrame = keyFrame.map { _ in max(0, Double(thumbnailTicks) / Double(Self.timescale) - start) }
+    }
+
+    private static func ticks(_ seconds: Double) -> Int64? {
+        Int64(exactly: (seconds * Double(timescale)).rounded(.towardZero))
     }
 }
