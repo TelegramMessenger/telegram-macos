@@ -108,6 +108,29 @@ final class LinuxRunningApplicationTests: XCTestCase {
         }
     }
 
+    func testBusActivatedApplicationsUseTheirDesktopEntry() {
+        shell.files["/proc/42/cmdline"] = "/usr/bin/nautilus\0--gapplication-service\0"
+        shell.files["/system/applications/org.gnome.Nautilus.desktop"] = "[Desktop Entry]\nName=Files\nDBusActivatable=true"
+        shell.files["/user/applications/org.example.My-App.desktop"] = "[Desktop Entry]\nName=My App"
+        for (unit, id, name) in [
+            ("dbus-:1.2-org.gnome.Nautilus@0.service", "org.gnome.Nautilus", "Files"),
+            ("dbus-:1.24-org.example.My\\x2dApp@18446744073709551615.service", "org.example.My-App", "My App"),
+        ] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(unit)\n"
+            XCTAssertEqual(workspace.frontmostApplication?.bundleIdentifier, id, unit)
+            XCTAssertEqual(workspace.frontmostApplication?.localizedName, name, unit)
+        }
+        for unit in [
+            "dbus-:1.2-org.freedesktop.impl.portal.desktop.gnome@0.service", "dbus-:1.2-org.gnome.Nautilus.service",
+            "dbus-:1.2-org.gnome.Nautilus@a.service", "dbus-:1.2-org.gnome.Nautilus@0.scope", "dbus-org.gnome.Nautilus@0.service",
+            "dbus-:1.2-a-org.gnome.Nautilus@0.service", "dbus-:1.2-@0.service", "dbus-:1.2-org.gnome.Nautilus\\x2f@0.service",
+        ] {
+            shell.files["/proc/42/cgroup"] = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(unit)\n"
+            XCTAssertNil(workspace.frontmostApplication?.bundleIdentifier, unit)
+            XCTAssertEqual(workspace.frontmostApplication?.localizedName, "nautilus", unit)
+        }
+    }
+
     func testNameFollowsTheLocaleOfMessages() {
         shell.files["/proc/42/cgroup"] = "0::/app-org.gnome.Nautilus-42.scope"
         shell.files["/system/applications/org.gnome.Nautilus.desktop"] = """
