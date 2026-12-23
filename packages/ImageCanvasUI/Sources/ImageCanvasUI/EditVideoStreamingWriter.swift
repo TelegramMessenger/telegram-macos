@@ -92,6 +92,7 @@ final class EditVideoStreamingWriter {
     private var stallCheckScheduled = false
 
     private var audioEncoder: PlatformAACEncoder?
+    private var audioHeaderSent = false
     private var audioPacketIndex: Int64 = 0
     private var audioPriming: Int64 = 0
     private var audioInputFrames: Int64 = 0
@@ -123,6 +124,7 @@ final class EditVideoStreamingWriter {
         if let bitrate = (configuration.audioSettings["AVEncoderBitRateKey"] as? NSNumber)?.intValue {
             self.audioBitrate = bitrate
         }
+        self.audioEncoder = Platform.current.makeAACEncoder(PlatformAACEncoderConfiguration(outputSampleRate: self.audioSampleRate, outputChannels: self.audioChannels, bitRate: self.audioBitrate))
     }
 
     func setupVideoInput(configuration: EditVideoStreamingConfiguration, sourceFrameRate: Float) {
@@ -415,7 +417,7 @@ final class EditVideoStreamingWriter {
     }
 
     func appendAudioBuffer(_ buffer: CMSampleBuffer) -> Bool {
-        guard let pcm = Platform.current.extractAudioPCM(from: buffer) else {
+        guard let encoder = self.audioEncoder, let pcmBuffer = encoder.prepareBuffer(from: buffer) else {
             self.fail()
             return false
         }
@@ -430,9 +432,9 @@ final class EditVideoStreamingWriter {
 
         self.audioQueue.async {
             autoreleasepool {
-                self.audioInputFrames += Int64(pcm.frameCount)
-                self.audioInputSampleRate = pcm.sampleRate
-                self.encodeAudioChunk(pcm)
+                self.audioInputFrames += pcmBuffer.frameCount
+                self.audioInputSampleRate = pcmBuffer.sampleRate
+                self.encodeAudioBuffer(pcmBuffer)
             }
             self.schedulePump()
         }
@@ -445,62 +447,46 @@ final class EditVideoStreamingWriter {
         self.audioBlock = nil
         self.lock.unlock()
         self.audioQueue.async {
-            autoreleasepool {
-                self.finishAudioEncoding()
-            }
+            autoreleasepool { self.finishAudioEncoding() }
         }
         self.schedulePump()
     }
 
-    private func makeAudioEncoder(sampleRate: Double, channels: Int) -> Bool {
-        let configuration = PlatformAACEncoderConfiguration(
-            inputSampleRate: sampleRate,
-            inputChannels: channels,
-            outputSampleRate: self.audioSampleRate,
-            outputChannels: self.audioChannels,
-            bitRate: self.audioBitrate
-        )
-        guard let encoder = Platform.current.makeAACEncoder(configuration) else {
-            return false
-        }
-        self.audioPriming = encoder.primingFrames
-        self.audioEncoder = encoder
-
-        let audioSpecificConfig = makeAudioSpecificConfig(sampleRate: self.audioSampleRate, channels: self.audioChannels)
-        let priming = self.audioPriming
-        self.muxQueue.async {
-            self.audioExtradata = audioSpecificConfig
-            self.muxAudioPriming = priming
-            self.muxHasAudio = true
-            self.tryWriteHeader()
-        }
-        return true
-    }
-
-    private func encodeAudioChunk(_ pcm: PlatformAudioPCMChunk) {
-        if self.audioEncoder == nil, !self.makeAudioEncoder(sampleRate: pcm.sampleRate, channels: pcm.channels) {
+    private func encodeAudioBuffer(_ buffer: PlatformAudioBuffer) {
+        guard let encoder = self.audioEncoder else {
             self.fail()
             return
         }
-        guard let encoded = self.audioEncoder?.encode(interleavedFloat32PCM: pcm.interleavedFloat32PCM) else {
+        let needsHeader = !self.audioHeaderSent
+        guard let encoded = encoder.encode(buffer) else {
             self.fail()
             return
         }
-        self.emitAudioPackets(encoded, final: false)
+        if needsHeader {
+            self.audioHeaderSent = true
+            self.audioPriming = encoder.primingFrames
+            let audioSpecificConfig = makeAudioSpecificConfig(sampleRate: self.audioSampleRate, channels: self.audioChannels)
+            let priming = self.audioPriming
+            self.muxQueue.async {
+                self.audioExtradata = audioSpecificConfig
+                self.muxAudioPriming = priming
+                self.muxHasAudio = true
+                self.tryWriteHeader()
+            }
+        }
+        self.appendAudioPackets(encoded, final: false)
     }
 
     private func finishAudioEncoding() {
-        guard let encoder = self.audioEncoder else {
-            return
-        }
+        guard self.audioHeaderSent, let encoder = self.audioEncoder else { return }
         guard let encoded = encoder.finish() else {
             self.fail()
             return
         }
-        self.emitAudioPackets(encoded, final: true)
+        self.appendAudioPackets(encoded, final: true)
     }
 
-    private func emitAudioPackets(_ encoded: [Data], final: Bool) {
+    private func appendAudioPackets(_ encoded: [Data], final: Bool) {
         for data in encoded {
             let pts = self.audioPacketIndex * 1024 - self.audioPriming
             self.audioPacketIndex += 1
@@ -519,13 +505,9 @@ final class EditVideoStreamingWriter {
             packets = Array(self.heldAudioPackets.prefix(count))
             self.heldAudioPackets.removeFirst(count)
         }
-        guard !packets.isEmpty else {
-            return
-        }
+        guard !packets.isEmpty else { return }
         self.muxQueue.async {
-            for packet in packets {
-                self.enqueue(packet)
-            }
+            for packet in packets { self.enqueue(packet) }
         }
     }
 

@@ -19,7 +19,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "MacKeyboardLayout"),
-        .target(name: "PlatformMacSystem", linkerSettings: [.linkedFramework("AVFoundation"), .linkedFramework("CoreMedia")]),
+        .target(name: "PlatformMacSystem"),
         .target(
             name: "IsolatedXPC",
             dependencies: [

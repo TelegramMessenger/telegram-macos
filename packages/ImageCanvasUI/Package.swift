@@ -24,11 +24,11 @@ let package = Package(
         .target(
             name: "ImageCanvasUI",
             dependencies: [
-                "CanvasMetrics", "FFMpegBinding", "PlatformServices", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
+                "CanvasMetrics", "FFMpegBinding", "AppAnalytics", "SharedCore", "TelegramTheme", "TelegramMediaImages",
                 "TelegramMedia", "LottiePlayer", "TelegramMediaPlayer", "TelegramContext", "OnDeviceSpeech", "InputDataUI",
                 "LoomTelegram",
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/ImageCanvasUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

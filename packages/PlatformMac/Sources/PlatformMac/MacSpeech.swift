@@ -1,5 +1,4 @@
 import AVFoundation
-import PlatformMacSystem
 import PlatformServices
 import Speech
 
@@ -260,41 +259,5 @@ private final class MacSpeechAnalyzer: PlatformSpeechRecognizer, PlatformSpeechT
             let analyzer = self.analyzer
             Task { await analyzer.cancelAndFinishNow() }
         }
-    }
-}
-
-final class MacAACEncoder: PlatformAACEncoder {
-    static func extractPCM(from sampleBuffer: AnyObject) -> PlatformAudioPCMChunk? {
-        guard let chunk = MacAACEncoderBridge.extractPCM(from: sampleBuffer) else { return nil }
-        return PlatformAudioPCMChunk(
-            sampleRate: chunk.sampleRate,
-            channels: chunk.channels,
-            frameCount: chunk.frameCount,
-            interleavedFloat32PCM: chunk.interleavedFloat32PCM
-        )
-    }
-
-    private let bridge: MacAACEncoderBridge
-    var primingFrames: Int64 { bridge.primingFrames }
-
-    init?(configuration: PlatformAACEncoderConfiguration) {
-        guard let bridge = MacAACEncoderBridge(
-            inputSampleRate: configuration.inputSampleRate,
-            inputChannels: configuration.inputChannels,
-            outputSampleRate: configuration.outputSampleRate,
-            outputChannels: configuration.outputChannels,
-            bitRate: configuration.bitRate
-        ) else {
-            return nil
-        }
-        self.bridge = bridge
-    }
-
-    func encode(interleavedFloat32PCM data: Data) -> [Data]? {
-        bridge.encodeInterleavedFloat(data)
-    }
-
-    func finish() -> [Data]? {
-        bridge.finish()
     }
 }

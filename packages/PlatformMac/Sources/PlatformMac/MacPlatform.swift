@@ -46,7 +46,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
-    public func extractAudioPCM(from sampleBuffer: AnyObject) -> PlatformAudioPCMChunk? { MacAACEncoder.extractPCM(from: sampleBuffer) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
 
