@@ -81,7 +81,7 @@ final class MacSecrets: PlatformSecrets {
         return query
     }
 
-    private static func error(_ status: OSStatus) -> PlatformSecretsError {
+    static func error(_ status: OSStatus) -> PlatformSecretsError {
         switch status {
         case errSecDuplicateItem: return .duplicate
         case errSecUserCanceled: return .cancelled
