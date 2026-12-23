@@ -283,6 +283,9 @@ final class ClientNewsTests: XCTestCase {
     }
 
     func testReaderExpandsInPlaceScrollsSwitchesSectionsAndReturns() throws {
+        let reportsLift = Screen.reportsLift
+        Screen.reportsLift = true
+        defer { Screen.reportsLift = reportsLift }
         let run = try SampleApp(self, opensSettings: false)
         run.size = CGSize(width: 960, height: 720)
         try run.tap("news-open")
@@ -298,15 +301,18 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertNil(run.app.screens["history"])
         let center = CGPoint(x: 290, y: 280)
         news.scroll(center, dx: 0, dy: -230, precise: true)
+        _ = news.lift()
         run.draw(3)
         XCTAssertGreaterThan(news.scroller?.scrollOffset.y ?? 0, 0)
         news.scroll(center, dx: -265, dy: 0, precise: true)
+        XCTAssertTrue(news.lift())
         try run.settle("Added") { news.value("feed") == 1 && news.value("shownPage") == 1 && !self.posts(news).isEmpty }
         try closeWithEscape(run)
         try run.tap("news-open")
         try run.settle("return to Added") { news.value("feed") == 1 && !self.posts(news).isEmpty }
         run.draw(6)
         news.scroll(center, dx: 260, dy: 0, precise: true)
+        XCTAssertTrue(news.lift())
         try run.settle("For You") { news.value("feed") == 0 && !self.posts(news).isEmpty }
         let first = try XCTUnwrap(posts(news).first?.fields?["key"])
         news.send("newsMenu", [first])
@@ -373,6 +379,9 @@ final class ClientNewsTests: XCTestCase {
     }
 
     func testReaderSearchClearsWithoutLosingTheOriginalFeed() throws {
+        let reportsLift = Screen.reportsLift
+        Screen.reportsLift = true
+        defer { Screen.reportsLift = reportsLift }
         let run = try SampleApp(self, opensSettings: false)
         try run.tap("news-open")
         let reader = try XCTUnwrap(run.app.screens["news"])
@@ -383,6 +392,7 @@ final class ClientNewsTests: XCTestCase {
         XCTAssertTrue(posts(reader).allSatisfy { $0.fields?["value"]?.asString?.lowercased().contains("stratus") == true })
         let center = CGPoint(x: 290, y: 280)
         reader.scroll(center, dx: -265, dy: 0, precise: true)
+        XCTAssertTrue(reader.lift())
         run.draw(6)
         XCTAssertEqual(reader.value("feed"), 2)
         reader.send("readerQuery", ["not in any sample post"])
@@ -394,6 +404,7 @@ final class ClientNewsTests: XCTestCase {
         try run.settle("cleared") { reader.value("feed") == 0 && self.posts(reader).count == count }
         XCTAssertEqual(reader.value("tabChoice"), .null)
         reader.scroll(center, dx: -265, dy: 0, precise: true)
+        XCTAssertTrue(reader.lift())
         try run.settle("Added after search") { reader.value("feed") == 1 && reader.value("shownPage") == 1 }
     }
 

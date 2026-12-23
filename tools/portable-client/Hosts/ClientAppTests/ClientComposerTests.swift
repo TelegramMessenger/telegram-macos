@@ -42,6 +42,15 @@ final class ClientComposerTests: XCTestCase {
         XCTAssertEqual(composer.input.attributes, [.bold(4 ..< 7)])
     }
 
+    func testASpoilerIsShadedInTheField() throws {
+        let (composer, _) = composer(Updated_ChatTextInputState(string: "one two", selectionRange: 4 ..< 7)), ink = Ink(0, 0, 0)
+        let palette = try Palette(file: nil, name: "Day")
+        XCTAssertTrue(composer.shades(ink, palette).isEmpty)
+        XCTAssertTrue(composer.key("p", modifiers: command | shift))
+        XCTAssertEqual(composer.shades(ink, palette).map(\.range), [4 ..< 7])
+        XCTAssertEqual(composer.shades(ink, palette).map(\.ink), [ink.faded(0.15)])
+    }
+
     func testAStyleWithoutSelectionIsForTheNextWords() {
         let (composer, _) = composer(Updated_ChatTextInputState(string: "a "))
         _ = composer.key("i", modifiers: command)
@@ -135,9 +144,12 @@ final class ClientComposerTests: XCTestCase {
         XCTAssertEqual(composer.input.string, "Hi ")
     }
 
-    func testRightToLeftParagraphsStartAtTheRightEdge() {
-        XCTAssertEqual(TextDirection.lines("שלום\nabc\n123 مرحبا\n", starts: [0, 9, 13, 28]), [true, false, true, true])
-        XCTAssertEqual(TextDirection.lines("", starts: [0]), [false])
-        XCTAssertEqual(TextDirection.lines("\u{200F}abc", starts: [0]), [true])
+    func testRightToLeftParagraphsStartAtTheRightEdge() throws {
+        let palette = try Palette(file: nil, name: "Day"), type = Typesetter(palette: palette, images: try Images(icons: nil, media: nil))
+        let face = Face(family: Palette.system, size: 13, weight: 400)
+        let block = type.block(Typesetter.Key(spans: [Span(text: "שלום\nabc\n123 مرحبا", face: face)], width: 300, limit: 0, editing: true))
+        XCTAssertEqual((0..<block.lines).map(block.isRightToLeft), [true, false, true])
+        XCTAssertEqual(block.lead(1, width: 300, align: .start), 0)
+        XCTAssertEqual(block.lead(0, width: 300, align: .start), 300 - block.widths[0], accuracy: 0.5)
     }
 }

@@ -16,9 +16,7 @@ final class AudioRecorderPausedBufferTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: path) }
 
         let context = ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: micLevel, recordingState: recordingState, liveUploading: nil, dataItem: DataItem(path: path))
-        var disposals = 0
-        context.processCapturedPCM(copy: { XCTFail("Paused capture copied PCM"); return [0, 0] }, dispose: { disposals += 1 })
-        XCTAssertEqual(disposals, 1)
+        context.receive(.sound([UInt8](repeating: 1, count: 3840)))
 
         XCTAssertFalse(states.contains { state in
             if case .recording = state {
@@ -26,5 +24,6 @@ final class AudioRecorderPausedBufferTests: XCTestCase {
             }
             return false
         })
+        XCTAssertEqual(context.takeData()?.duration, 0)
     }
 }

@@ -244,6 +244,13 @@ final class ClientAppTests: XCTestCase {
         XCTAssertEqual(window.value("draft").asString, "half")
     }
 
+    func testNothingHoldsAClientThatIsGone() throws {
+        weak var app: ClientApp?
+        func open() throws { app = try SampleApp(self, opensSettings: false).app }
+        try open()
+        XCTAssertNil(app)
+    }
+
     func testOnlyMarkedAnimationsTakeTheTextColor() {
         XCTAssertTrue(["lottie:menu_reply:menu", "lottie:menu_reply:menu:hot", "lottie:ton_logo:tint:loop"].allSatisfy(Painter.takesColor))
         XCTAssertFalse(["lottie:menu", "lottie:duck_empty", "lottie:menu_add:still", "gif:sample:menu"].contains(where: Painter.takesColor))

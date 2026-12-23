@@ -1,6 +1,5 @@
 import BoundedInflateNative
 import Foundation
-import IOSurface
 import IsolatedXPC
 import LottieRenderBootstrap
 import LottieRenderCore
@@ -20,9 +19,7 @@ public enum LottieRenderService {
     }
 
     private static func warmUp() {
-        if let surface = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4]), surface.lock(options: [], seed: nil) == kIOReturnSuccess {
-            surface.unlock(options: [], seed: nil)
-        }
+        XPCFrameSurface.warmUpWrites()
         lottie_render_bootstrap_prepare("LottieRenderService")
     }
 
@@ -55,11 +52,10 @@ extension TLottieBridge: LottieAnimationRendering {
     }
 
     package func draw(_ batch: LottieFrameBatch, onto surface: AnyObject) -> Bool {
-        guard let surface = surface as? IOSurface, surface.allocationSize >= batch.byteCount, surface.allocationSize <= LottieRenderLimits.maximumSurfaceBytes,
-              surface.lock(options: [], seed: nil) == kIOReturnSuccess else { return false }
-        defer { surface.unlock(options: [], seed: nil) }
-        return batch.render(start: startFrame(), end: endFrame()) { index, offset in
-            renderFrame(index: index, surface: surface as IOSurfaceRef, offset: offset, width: batch.width, height: batch.height, bytesPerRow: batch.bytesPerRow)
+        XPCFrameSurface.withWritableAttachment(surface, minimumBytes: batch.byteCount, maximumBytes: LottieRenderLimits.maximumSurfaceBytes) { surface in
+            batch.render(start: startFrame(), end: endFrame()) { index, offset in
+                renderFrame(index: index, surface: surface, offset: offset, width: batch.width, height: batch.height, bytesPerRow: batch.bytesPerRow)
+            }
         }
     }
 }

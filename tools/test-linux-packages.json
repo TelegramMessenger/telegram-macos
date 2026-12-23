@@ -1,0 +1,30 @@
+{
+  "packages": [
+    "ApiCredentials",
+    "BoundedInflate",
+    "BroadcastPlayback",
+    "ChatHistoryPosition",
+    "ColorPalette",
+    "CurrencyFormat",
+    "FoundationUtils",
+    "HLSPlayback",
+    "HotKey",
+    "ImageDecodePortable",
+    "NumberPluralization",
+    "PlatformIsolation",
+    "PlatformServices",
+    "RingBuffer",
+    "Strings",
+    "Svg",
+    "SwiftMath",
+    "TelegramIconsTheme",
+    "UniqueGiftRenderer"
+  ],
+  "blocked": {
+    "CallsMediaIsolation": "every source is Objective-C++ over XPC, IOSurface and the macOS build of tg_owt",
+    "InAppSettings": "needs submodules/telegram-ios, waits for Cross-platform 261",
+    "Localization": "needs submodules/telegram-ios, waits for Cross-platform 261",
+    "TelegramMediaResources": "needs submodules/telegram-ios, waits for Cross-platform 261",
+    "ThemeSettings": "needs submodules/telegram-ios, waits for Cross-platform 261"
+  }
+}

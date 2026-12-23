@@ -424,7 +424,7 @@ enum LoomAppDataInstall {
                 Signal { subscriber in
                     guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return EmptyDisposable }
                     let listener = MicroListenerContext(devices: shared.devicesContext, deviceUID: id)
-                    listener.resume(onSpeaking: subscriber.putNext, always: true)
+                    listener.resume(onLevel: subscriber.putNext)
                     return ActionDisposable { listener.pause() }
                 }
             },

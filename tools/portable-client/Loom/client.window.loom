@@ -38,6 +38,7 @@ func menuHeight() = min(reduce(menu ?? [], count(menu ?? []) > 0 ? 12 : 0, (sum,
 func menuTop() = max(8 + reactionsHeight(), min(menuAt.y, viewport.height - menuHeight() - 8))
 func keyboardHeight() = min(keyboard.height, 197)
 func covered() = menu != nil || dialog != nil || modal != nil
+func chatStatus() = (chat.connection ?? "") == "" ? chat.status : lower(l10n("Chat.ConnectingStatus." + chat.connection))
 func forwards() = quote != nil && quote.forward == true
 func carried() = sharing != "" ? sharing : forwarding
 func files() = quote != nil && quote.edit == true ? [] : attached
@@ -265,8 +266,8 @@ ZStack(alignment: .topLeading) {
                             Label(text: chat.title, role: "headline").lineLimit(1)
                             if chat.typing != "" {
                                 TintedLabel(text: chat.typing, font: 11, ink: "accent", weight: "regular").lineLimit(1)
-                            } else if chat.status != "" {
-                                Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
+                            } else if chatStatus() != "" {
+                                Label(text: chatStatus(), role: "caption", tone: "secondary").lineLimit(1)
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
                         IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")

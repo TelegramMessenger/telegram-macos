@@ -81,9 +81,13 @@ enum DesktopClipboardFormat {
         Entry(type: PlatformPasteboardType("com.compuserve.gif"), written: ["image/gif"]),
         Entry(type: PlatformPasteboardType("com.microsoft.bmp"), written: ["image/bmp"], alsoRead: ["image/x-bmp"]),
     ]
+    private static let charsets: [(String, String.Encoding)] = [
+        ("utf-16", .utf16), ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian), ("iso-8859-1", .isoLatin1),
+    ]
+
     private static let entries = [
-        Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: ["STRING"]),
-        Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"]),
+        Entry(type: .string, written: ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"], alsoRead: charsets.map { "text/plain;charset=" + $0.0 } + ["STRING"]),
+        Entry(type: .html, written: ["text/html"], alsoRead: ["text/html;charset=utf-8"] + charsets.map { "text/html;charset=" + $0.0 }),
         Entry(type: .rtf, written: ["text/rtf", "application/rtf"]),
         Entry(type: .png, written: ["image/png"]),
         Entry(type: .tiff, written: ["image/tiff"]),
@@ -116,7 +120,25 @@ enum DesktopClipboardFormat {
         return formats.map { DesktopClipboardContent(format: $0, data: data) }
     }
 
+    static func charset(_ format: String) -> String.Encoding? {
+        let key = normalized(format)
+        guard key.hasPrefix("text/plain;") || key.hasPrefix("text/html;") else { return nil }
+        return charsets.first { key.hasSuffix(";charset=" + $0.0) }?.1
+    }
+
     static func text(_ data: Data, format: String) -> String? {
+        if let encoding = charset(format) {
+            if encoding == .isoLatin1 {
+                var value = ""
+                for byte in data { value.unicodeScalars.append(UnicodeScalar(byte)) }
+                while value.last == "\0" { value.removeLast() }
+                return value
+            }
+            guard data.count.isMultiple(of: 2) else { return nil }
+            var end = data.endIndex
+            while end > data.startIndex, data[end - 1] == 0, data[end - 2] == 0 { end -= 2 }
+            return String(data: data[..<end], encoding: encoding)
+        }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
             return String(data: data, encoding: .utf16)
         }

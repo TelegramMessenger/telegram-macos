@@ -4,6 +4,25 @@ import PlatformServices
 final class PlatformImageTypesTests: XCTestCase {
     private let application = Platform.headless().application
 
+    func testImageFormatRestrictionRetriesAndStaysAppliedPerInstance() {
+        let app = ImageFormatRestriction(), helper = ImageFormatRestriction()
+        var attempts = 0
+        func install(_ types: [String]) -> Bool {
+            XCTAssertEqual(types, ["public.jpeg", "public.png", "com.compuserve.gif", "public.heic", "public.heif", "org.webmproject.webp", "public.tiff", "com.apple.icns"])
+            attempts += 1
+            return attempts > 1
+        }
+        XCTAssertFalse(app.apply(if: false, using: install))
+        XCTAssertFalse(app.apply(if: true, using: install))
+        XCTAssertTrue(app.apply(if: true, using: install))
+        XCTAssertTrue(app.apply(if: true, using: install))
+        XCTAssertTrue(app.apply(if: false, using: install))
+        XCTAssertEqual(attempts, 2)
+        XCTAssertFalse(helper.apply(if: false, using: install))
+        XCTAssertTrue(helper.apply(if: true, using: install))
+        XCTAssertEqual(attempts, 3)
+    }
+
     func testExtensionsResolveIgnoringCase() {
         let expected = [
             "jpg": "public.jpeg", "JPEG": "public.jpeg", "png": "public.png", "HEIC": "public.heic", "heif": "public.heif",

@@ -11,6 +11,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
+    ("PlatformServices", "../PlatformServices"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
@@ -36,6 +37,7 @@ let package = Package(
                 "MediaRecorder",
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "OpusBinding", package: "OpusBinding"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]),
     ]

@@ -34,8 +34,8 @@ public struct WindowsNetworkState: Equatable {
         self.cost = cost
     }
 
-    var path: PlatformNetworkPath {
-        PlatformNetworkPath(isConnected: !connectivity.isDisjoint(with: .routed), isMetered: !cost.isDisjoint(with: .metered))
+    func path(from address: Data?) -> PlatformNetworkPath {
+        PlatformNetworkPath(isConnected: !connectivity.isDisjoint(with: .routed), isMetered: !cost.isDisjoint(with: .metered), address: address)
     }
 }
 
@@ -46,13 +46,14 @@ public protocol WindowsNetworkSource: AnyObject {
 
 public final class WindowsNetwork: PlatformNetwork {
     private let source: WindowsNetworkSource
+    private let address: () -> Data?
 
-    public init(source: WindowsNetworkSource) { self.source = source }
+    public init(source: WindowsNetworkSource, address: @escaping () -> Data? = { nil }) { (self.source, self.address) = (source, address) }
 
     public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: handler)
-        let read: () -> Void = { [weak watch, source] in
-            watch?.refresh { reply in queue.async { reply(source.currentNetworkState()?.path ?? .unknown) } }
+        let read: () -> Void = { [weak watch, source, address] in
+            watch?.refresh { reply in queue.async { reply(source.currentNetworkState()?.path(from: address()) ?? .unknown) } }
         }
         watch.follow(source.observeNetworkChanges(read))
         read()

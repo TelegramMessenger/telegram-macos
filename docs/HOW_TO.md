@@ -127,6 +127,7 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 - Use `tools/tgtest FrozenAccountFlowTests` with the relevant Swift package test class. To run the whole package use `tools/tgtest --package packages/<Name>`.
 - For Xcode suites prepare the [native build inputs](../INSTALL.md) at the current pins. Run one suite at a time using the package test script, as in [ChatUI](START_HERE.md#proving-a-history-fix).
 - For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits. A suite that is slow to build and has no time limits can set `"optimized": False`. `IsolatedProcessTests` starts real sandboxed helpers; on Windows run it from the logged-on desktop, because over SSH there is none and it skips.
+- To check that a package builds whole on Linux run `tools/test-linux-packages <Name>` with a Linux toolchain or a container in `--prefix`. When it builds, add it to `tools/test-linux-packages.json`; that list only grows. On a Mac `LOOM_PORTABLE=1 swift package --package-path packages/<Name> describe` shows the same targets as Linux.
 - For markup alone check live day and night shots and skip test runs.
 
 ## Check ChatHistoryPosition and Loom on Linux

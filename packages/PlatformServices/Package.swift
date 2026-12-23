@@ -1,12 +1,14 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
-#if !os(macOS)
-let linkage: Product.Library.LibraryType? = nil
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
 #else
-let linkage: Product.Library.LibraryType? = .dynamic
+let portableOnly = true
 #endif
+let linkage: Product.Library.LibraryType? = portableOnly ? nil : .dynamic
 
 let package = Package(
     name: "PlatformServices",

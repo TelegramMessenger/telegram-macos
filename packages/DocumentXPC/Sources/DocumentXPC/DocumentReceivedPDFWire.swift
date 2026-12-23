@@ -1,4 +1,5 @@
 import BoundedMemory
+import ContentDigest
 import DocumentMessages
 import DocumentRecords
 
@@ -40,8 +41,7 @@ public enum DocumentReceivedPDFWire {
         #endif
         if let cachedDisplayProfile, cachedDisplayProfile.0 == space { return cachedDisplayProfile }
         guard let profile = space.copyICCData() else { return nil }
-        guard let fingerprint = HeapBytes.sha256(profile, range: 0 ..< CFDataGetLength(profile)) else { return nil }
-        let result = (space, fingerprint)
+        let result = (space, Data(SHA256Digest.hash(profile as Data)))
         cachedDisplayProfile = result
         return result
     }

@@ -1,18 +1,10 @@
-import Foundation
-import ImageIO
-import ImageDecodeTransport
+import PlatformRasterMac
+import PlatformServices
 
 enum ImageDecodeImageIORestriction {
-    private static let lock = NSLock()
-    private static var applied = false
+    private static let formats = ImageFormatRestriction()
 
     static func apply(_ requested: Bool) -> Bool {
-        guard requested else { return true }
-        lock.lock()
-        defer { lock.unlock() }
-        if !applied, #available(macOS 14.2, *) {
-            applied = CGImageSourceSetAllowableTypes(ImageDecodeImageIOPolicy.allowedTypes as CFArray) == noErr
-        }
-        return applied
+        !requested || formats.apply(using: MacRaster.restrictImageFormats)
     }
 }
