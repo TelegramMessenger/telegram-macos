@@ -55,6 +55,10 @@ final class DiamondGeometryTests: XCTestCase {
 
     #if canImport(simd)
     func testMatricesMatchAppleSIMD() {
+        XCTAssertEqual(MemoryLayout<DiamondMatrix>.stride, MemoryLayout<simd_float4x4>.stride)
+        XCTAssertEqual(MemoryLayout<DiamondRenderer.StarUniforms>.stride, 128)
+        XCTAssertEqual(MemoryLayout<DiamondRenderer.Uniforms>.stride, 480)
+        XCTAssertEqual(MemoryLayout<DiamondRenderer.Uniforms>.offset(of: \.parameters), 192)
         func check(_ matrix: DiamondMatrix, _ apple: simd_float4x4, line: UInt = #line) {
             let ours = [matrix.columns.0, matrix.columns.1, matrix.columns.2, matrix.columns.3]
             let theirs = [apple.columns.0, apple.columns.1, apple.columns.2, apple.columns.3]
@@ -69,12 +73,43 @@ final class DiamondGeometryTests: XCTestCase {
                 let apple = simd_float4x4(simd_quatf(angle: x, axis: SIMD3(1, 0, 0)) * simd_quatf(angle: y, axis: SIMD3(0, 1, 0)))
                 check(ours, apple)
                 check(ours.transpose, apple.transpose)
+                check(ours * ours.transpose, apple * apple.transpose)
                 let (a, b) = (ours * point, apple * point)
                 for index in 0 ..< 4 { XCTAssertEqual(a[index], b[index], accuracy: 1e-6) }
             }
         }
     }
     #endif
+
+    func testLensHullUsesColumnMajorShaderProjectionAndInwardPlanes() throws {
+        let identity = DiamondMath.rotation(x: 0, y: 0), size = SIMD2<Float>(2, 1)
+        var translate = identity
+        translate.columns.3 = SIMD4(2, 3, 0, 1)
+        var scale = identity
+        scale.columns.0.x = 2
+        let transform = scale * translate
+        XCTAssertEqual(transform * SIMD4(1, 0, 0, 1), SIMD4(6, 3, 0, 1))
+        XCTAssertEqual(MemoryLayout<DiamondMatrix>.stride, 64)
+        XCTAssertEqual(MemoryLayout<DiamondMatrix>.alignment, 16)
+        XCTAssertEqual([MemoryLayout<DiamondMatrix>.offset(of: \.columns.0), MemoryLayout<DiamondMatrix>.offset(of: \.columns.1),
+                        MemoryLayout<DiamondMatrix>.offset(of: \.columns.2), MemoryLayout<DiamondMatrix>.offset(of: \.columns.3)], [0, 16, 32, 48])
+        let corners: [SIMD4<Float>] = [SIMD4(-1, -1, 0, 1), SIMD4(1, 1, 0, 1), SIMD4(1, -1, 0, 1), SIMD4(-1, 1, 0, 1)]
+        let hull = try XCTUnwrap(DiamondLensHull(vertices: corners + [corners[0], SIMD4(0, 0, 0, 1)], transform: transform, halfSize: size))
+        XCTAssertEqual(hull.center, SIMD2(8, -3))
+        XCTAssertEqual(hull.radius, 0.96 * Float(17).squareRoot(), accuracy: 1e-5)
+        XCTAssertEqual(hull.edges.count, 4)
+        for edge in hull.edges {
+            XCTAssertEqual(hypot(edge.x, edge.y), 1, accuracy: 1e-6)
+            let distance = edge.x * hull.center.x + edge.y * hull.center.y + edge.z
+            XCTAssertEqual(distance, edge.x == 0 ? 0.96 : 3.84, accuracy: 1e-5)
+        }
+        XCTAssertNil(DiamondLensHull(vertices: Array(corners.prefix(2)), transform: transform, halfSize: size))
+        let ring = (0 ..< 192).map { i in
+            let angle = Float(i) * .pi / 96
+            return SIMD4<Float>(cos(angle), sin(angle), 0, 1)
+        }
+        XCTAssertEqual(DiamondLensHull(vertices: ring, transform: identity, halfSize: size)?.edges.count, 128)
+    }
 
     func testCameraRayMeetsTheProjectedPoint() {
         let point = SIMD2<Float>(0.35, -0.6)

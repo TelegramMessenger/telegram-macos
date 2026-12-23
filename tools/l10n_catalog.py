@@ -7,7 +7,7 @@ from pathlib import Path
 
 ENGLISH_CATALOG = Path("Telegram-Mac/en.lproj/Localizable.strings")
 TRIVIA = re.compile(r"(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)*")
-ENTRY = re.compile(r'("(?:[^"\\]|\\[\s\S])*")\s*=\s*("(?:[^"\\]|\\[\s\S])*")\s*;')
+QUOTED = re.compile(r'"(?:[^"\\]|\\[\s\S])*"')
 ESCAPE = re.compile(r"\\(?:U[\da-fA-F]{4}|[0-7]{1,3}|[\s\S])")
 PLACEHOLDER = re.compile(r"%%|%(?:(\d+)\$)?([@df])|%[0-9.$+*#-]*[A-Za-z@]")
 ANNOTATION = re.compile(r"\bl10n-(params|accessor):[ \t]*([^\n*]+)")
@@ -68,6 +68,22 @@ class CatalogError(ValueError):
     pass
 
 
+def quoted_entry(source, start):
+    key = QUOTED.match(source, start)
+    if not key:
+        return None
+    equals = TRIVIA.match(source, key.end()).end()
+    if not source.startswith("=", equals):
+        return None
+    value = QUOTED.match(source, TRIVIA.match(source, equals + 1).end())
+    if not value:
+        return None
+    semicolon = TRIVIA.match(source, value.end()).end()
+    if not source.startswith(";", semicolon):
+        return None
+    return key[0], value[0], semicolon + 1
+
+
 def read_catalog(path):
     try:
         source = path.read_text(encoding="utf-16")
@@ -82,19 +98,20 @@ def read_catalog(path):
         offset = trivia.end()
         if offset == len(source):
             break
-        match = ENTRY.match(source, offset)
-        if match is None:
+        entry = quoted_entry(source, offset)
+        if entry is None:
             raise CatalogError(f"{path}:{line}: expected a quoted localization key and value")
+        raw_key, raw_value, end = entry
         try:
-            key, value = (decode_string(group[1:-1]) for group in match.groups())
+            key, value = (decode_string(group[1:-1]) for group in (raw_key, raw_value))
         except UnicodeDecodeError as error:
             raise CatalogError(f"{path}:{line}: unpaired UTF-16 surrogate in localization entry") from error
         annotations = dict((name, value.strip()) for name, value in ANNOTATION.findall(trivia.group()))
         if key in result:
             raise CatalogError(f"{path}:{line}: duplicate localization key {key!r} already defined on line {result[key].line}")
         result[key] = RawEntry(key, value, line, annotations)
-        line += match.group().count("\n")
-        offset = match.end()
+        line += source.count("\n", offset, end)
+        offset = end
     return result
 
 
