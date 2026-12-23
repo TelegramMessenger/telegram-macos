@@ -65,8 +65,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
-| 31 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
-| 32 | [@markovvii](https://github.com/markovvii) | 281 | Regular | 9 | 1 | 112 |
+| 31 | [@markovvii](https://github.com/markovvii) | 284 | Regular | 10 | 1 | 112 |
+| 32 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 33 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 34 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 35 | [@Sspozi](https://github.com/Sspozi) | 206 | Regular | 9 | 1 | – |
@@ -126,9 +126,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 89 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 90 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
 | 91 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
-| 92 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 93 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 94 | [@BayDACK777](https://github.com/BayDACK777) | 23 | Newcomer | 3 | 0 | – |
+| 92 | [@BayDACK777](https://github.com/BayDACK777) | 26 | Newcomer | 3 | 0 | 3 |
+| 93 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 94 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 95 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
 | 96 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 97 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
