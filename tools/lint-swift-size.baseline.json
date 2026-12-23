@@ -155,7 +155,7 @@
   "packages/PlatformIsolation:tests": 206,
   "packages/PlatformMac:sources": 8128,
   "packages/PlatformMac:tests": 2907,
-  "packages/PlatformServices:sources": 17647,
+  "packages/PlatformServices:sources": 17582,
   "packages/PlatformServices:tests": 18026,
   "packages/PollResultsUI:sources": 996,
   "packages/PollResultsUI:tests": 417,
