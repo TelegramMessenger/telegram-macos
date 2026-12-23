@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2053 | Legend | 27 | 12 | 1272 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 881 | Legend | 16 | 5 | 438 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 987 | Legend | 16 | 5 | 544 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@akamevsworld](https://github.com/akamevsworld) | 680 | Legend | 23 | 0 | 348 |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -56,7 +56,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
 | 20 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
 | 21 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
-| 22 | [@atvrd](https://github.com/atvrd) | 281 | Regular | 23 | 0 | 18 |
+| 22 | [@atvrd](https://github.com/atvrd) | 284 | Regular | 24 | 0 | 18 |
 | 23 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 24 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 25 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
