@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1061 | Legend | 19 | 5 | 587 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 11 | [@yakushevhk](https://github.com/yakushevhk) | 639 | Legend | 49 | 1 | 171 |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 642 | Legend | 49 | 1 | 174 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@vedma1337](https://github.com/vedma1337) | 468 | Core | 27 | 1 | 50 |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
@@ -79,10 +79,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 43 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 44 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 45 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 129 | Contributor | 4 | 0 | 29 |
-| 46 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
-| 47 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 48 | [@MrJackcall](https://github.com/MrJackcall) | 127 | Contributor | 19 | 0 | 12 |
+| 45 | [@MrJackcall](https://github.com/MrJackcall) | 130 | Contributor | 20 | 0 | 12 |
+| 46 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 129 | Contributor | 4 | 0 | 29 |
+| 47 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 49 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
 | 50 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 51 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
