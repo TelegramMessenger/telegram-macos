@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@akamevsworld](https://github.com/akamevsworld) | 1078 | Legend | 30 | 2 | 573 |
-| 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1061 | Legend | 19 | 5 | 587 |
+| 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1064 | Legend | 19 | 5 | 590 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 642 | Legend | 49 | 1 | 174 |
@@ -51,8 +51,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 15 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
-| 17 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
-| 18 | [@Asofwar](https://github.com/Asofwar) | 371 | Core | 11 | 0 | 140 |
+| 17 | [@Asofwar](https://github.com/Asofwar) | 396 | Core | 12 | 0 | 140 |
+| 18 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 19 | [@Alkury](https://github.com/Alkury) | 361 | Core | 20 | 2 | 12 |
 | 20 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
 | 21 | [@set-night](https://github.com/set-night) | 354 | Core | 19 | 0 | 50 |
