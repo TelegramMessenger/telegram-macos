@@ -127,9 +127,11 @@ public struct MediaDecodeReply {
     public var info: [Int64]
     public var values: [Int64]
     public var bytes: Data
+    public var title: String?
+    public var performer: String?
 
-    public init(_ status: Status, need: MediaDecodeNeed? = nil, info: [Int64] = [], values: [Int64] = [], bytes: Data = Data()) {
-        (self.status, self.need, self.info, self.values, self.bytes) = (status, need, info, values, bytes)
+    public init(_ status: Status, need: MediaDecodeNeed? = nil, info: [Int64] = [], values: [Int64] = [], bytes: Data = Data(), title: String? = nil, performer: String? = nil) {
+        (self.status, self.need, self.info, self.values, self.bytes, self.title, self.performer) = (status, need, info, values, bytes, title, performer)
     }
 
     public init?(_ data: Data) {
@@ -138,14 +140,20 @@ public struct MediaDecodeReply {
             let need = try reader.optional { reader in
                 try MediaDecodeNeed(offset: reader.integer(in: 0 ... MediaDecodeLimits.maximumInputBytes), count: Int(reader.integer(in: 1 ... Int32(MediaDecodeNeed.maximumBytes))))
             }
-            return try MediaDecodeReply(status, need: need, info: reader.array(maximum: Self.infoWords) { try $0.integer() },
-                                        values: reader.array(maximum: Self.infoWords) { try $0.integer() }, bytes: reader.slice(maximum: MediaDecodeLimits.audioCapacity))
+            return try MediaDecodeReply(
+                status, need: need,
+                info: reader.array(maximum: Self.infoWords) { try $0.integer() },
+                values: reader.array(maximum: Self.infoWords) { try $0.integer() },
+                bytes: reader.slice(maximum: MediaDecodeLimits.audioCapacity),
+                title: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) },
+                performer: reader.optional { try $0.string(maximum: MediaDecodeLimits.maximumMetadataStringBytes) }
+            )
         }) else { return nil }
         self = reply
     }
 
     public var data: Data {
-        var writer = IsolatedWriter(capacity: bytes.count + 320)
+        var writer = IsolatedWriter(capacity: bytes.count + (title?.utf8.count ?? 0) + (performer?.utf8.count ?? 0) + 320)
         writer.put(status.rawValue)
         writer.put(need) { writer, need in
             writer.put(need.offset)
@@ -154,6 +162,8 @@ public struct MediaDecodeReply {
         writer.put(info) { $0.put($1) }
         writer.put(values) { $0.put($1) }
         writer.put(bytes)
+        writer.put(title) { $0.put($1) }
+        writer.put(performer) { $0.put($1) }
         return writer.data
     }
 
@@ -161,6 +171,9 @@ public struct MediaDecodeReply {
 
     private var isWellFormed: Bool {
         guard need == nil || status == .waiting || status == .audio else { return false }
+        guard (title == nil && performer == nil) || status == .facts else { return false }
+        guard (title?.utf8.count ?? 0) <= MediaDecodeLimits.maximumMetadataStringBytes,
+              (performer?.utf8.count ?? 0) <= MediaDecodeLimits.maximumMetadataStringBytes else { return false }
         switch status {
         case .waiting: return need != nil && info.isEmpty && values.isEmpty && bytes.isEmpty
         case .opened:
@@ -187,7 +200,7 @@ public struct MediaDecodeReply {
         case .supply: return status != .done && status != .facts
         case .seek: return [.waiting, .sought, .rejected, .busy, .unknownStream].contains(status)
         case .firstFrame: return [.waiting, .picture, .rejected, .busy].contains(status)
-        case .timing: return status == .rejected || status == .facts && values.count == 7
+        case .timing: return status == .rejected || status == .facts && values.count == 7 && title == nil && performer == nil
         case .metadata: return status == .rejected || status == .facts && values.count == 9
         }
     }

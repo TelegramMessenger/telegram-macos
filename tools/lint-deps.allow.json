@@ -239,5 +239,6 @@
   "WidgetRenderServer -> ServiceSandbox": "Refuses to render widgets in a helper that is not sandboxed",
   "WidgetRenderContract -> PlatformServices": "Declares the widget helper, its limits and its channels on the shared isolated transport",
   "WidgetEngineServer -> WidgetRenderContract": "Serves engine and validator sessions on the channels of the widget helper",
-  "WidgetEngineXPC -> WidgetRenderContract": "Opens engine and validator sessions on the channels of the widget helper"
+  "WidgetEngineXPC -> WidgetRenderContract": "Opens engine and validator sessions on the channels of the widget helper",
+  "AIAssistantUI -> MediaDecodeXPC": "Reads staged audio duration, title, and performer metadata through the isolated media decode service"
 }

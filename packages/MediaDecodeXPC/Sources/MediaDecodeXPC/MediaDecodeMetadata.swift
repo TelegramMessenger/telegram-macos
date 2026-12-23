@@ -1,12 +1,24 @@
 import Foundation
 
-public struct MediaDecodeMetadata {
+public struct MediaDecodeMetadata: Equatable {
     public let duration: Double
     public let audioDuration: Double
     public let hasVideo: Bool
+    public let title: String?
+    public let performer: String?
 
-    init?(values: [Int64]) {
-        guard values.count == 9 else { return nil }
+    public init(duration: Double, audioDuration: Double = 0, hasVideo: Bool = false, title: String? = nil, performer: String? = nil) {
+        self.duration = duration
+        self.audioDuration = audioDuration
+        self.hasVideo = hasVideo
+        self.title = title.flatMap { $0.isEmpty ? nil : $0 }
+        self.performer = performer.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    init?(values: [Int64], title: String? = nil, performer: String? = nil) {
+        guard values.count == 9,
+              (title?.utf8.count ?? 0) <= MediaDecodeLimits.maximumMetadataStringBytes,
+              (performer?.utf8.count ?? 0) <= MediaDecodeLimits.maximumMetadataStringBytes else { return nil }
         let numbers = values.prefix(7).map(MediaDecodeWire.double)
         guard numbers.allSatisfy({ $0.isFinite && abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }),
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
@@ -15,6 +27,8 @@ public struct MediaDecodeMetadata {
         self.duration = numbers[0]
         self.audioDuration = numbers[1]
         self.hasVideo = values[7] == 1
+        self.title = title.flatMap { $0.isEmpty ? nil : $0 }
+        self.performer = performer.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
