@@ -1,5 +1,6 @@
 import FeatureNavigation
 import Cocoa
+import CryptoKit
 import TelegramHelpers
 import InlineStickerLayer
 import LocalAnimations
@@ -161,7 +162,8 @@ private func installRemoteAnimationsEmojiHooks() {
             )
         },
         sign: { data, privateKey in
-            EmojiOrdering.sign(data, privateKey: privateKey)
+            guard #available(macOS 10.15, *) else { return nil }
+            return try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).signature(for: data)
         },
         verify: { data, signature in
             EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey)

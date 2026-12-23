@@ -275,7 +275,7 @@ private final class FakeWorkspaceSessionBus: WindowsSessionBus {
     func emit(_ signal: WindowsSessionSignal) { handler?(signal, {}) }
 }
 
-final class FakeBaseWorkspace: PlatformWorkspace {
+class FakeBaseWorkspace: PlatformWorkspace {
     var observedEvents: [PlatformWorkspaceEvent] = []
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
     var frontmostApplication: PlatformRunningApplication? { nil }

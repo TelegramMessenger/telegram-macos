@@ -1,23 +1,15 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomPlugins
 @_spi(LoomTools) import LoomUI
-
-private final class StudioStagePluginSlot: LoomNativeControl {
-    let view: NSView
-
-    init(view: NSView) {
-        self.view = view
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-}
+import PlatformServices
 
 public final class StudioStage {
     public let package: LoomPluginPackage
     public let chrome: LoomView
     public private(set) var entry: LoomPluginManifest.Entry?
-    public private(set) var log: [String] = []
+    public var log: [String] { history.lines }
+    private var history = StudioStageLog()
     public private(set) var pluginView: LoomView?
     public private(set) var lastRun: [String: Any] = [:]
     public var onChange: (() -> Void)?
@@ -26,10 +18,6 @@ public final class StudioStage {
     private var session: LoomPluginSession?
     @_spi(StudioLab) public private(set) var dark = false
     private var pluginGeneration = 0
-
-    private static let immediatePoints: Set<LoomPluginPoint> = [
-        .floatingPanel, .sidePanel, .settings, .tab, .widget, .chatInputAccessory, .page, .modal
-    ]
 
     public init(package: LoomPluginPackage) throws {
         self.package = package
@@ -40,7 +28,7 @@ public final class StudioStage {
         chrome.onEmit = { [weak self] name, _ in self?.handle(name) }
         chrome.media = { [weak self] element, _ in
             guard let self, let view = self.pluginView, element.style.image == self.pluginSource else { return nil }
-            return StudioStagePluginSlot(view: view)
+            return LoomHostedControl(view)
         }
         let runtime = sandbox.runtime
         runtime.showNotification = { [weak self] title, body in self?.append("notification: \(title) — \(body)") }
@@ -75,21 +63,11 @@ public final class StudioStage {
         session?.cancel()
     }
 
-    public var size: CGSize {
-        guard let entry else { return CGSize(width: 360, height: 480) }
-        switch entry.point {
-        case .sidePanel: return CGSize(width: 320, height: 560)
-        case .settings: return CGSize(width: 420, height: 480)
-        case .tab: return CGSize(width: 380, height: 620)
-        case .widget: return entry.size == .compact ? CGSize(width: 290, height: 156) : CGSize(width: 290, height: 320)
-        case .chatInputAccessory: return CGSize(width: 420, height: 44)
-        case .page, .chatListMenu, .emptyChat: return CGSize(width: 640, height: 560)
-        case .modal: return CGSize(width: 440, height: 520)
-        default: return CGSize(width: 360, height: 480)
-        }
-    }
+    private var surface: StudioStageSurface? { entry.flatMap { StudioStageSurface(rawValue: $0.point.rawValue) } }
 
-    public var opensImmediately: Bool { entry.map { Self.immediatePoints.contains($0.point) } ?? false }
+    public var size: CGSize { surface?.size(compact: entry?.size == .compact) ?? StudioStageSurface.defaultSize }
+
+    public var opensImmediately: Bool { surface?.opensImmediately ?? false }
 
     public var badges: [String: String] {
         var out: [String: String] = [:]
@@ -106,14 +84,9 @@ public final class StudioStage {
         session?.cancel()
         session = nil
         pluginView = nil
-        log = []
+        history = StudioStageLog()
         let point = entry.point.background ? "background" : entry.point.rawValue
-        let payload: String
-        switch entry.point {
-        case .command: payload = "/\(entry.trigger ?? "") status"
-        case .link: payload = "tg://plugin?id=\(package.manifest.id)&route=\(entry.trigger ?? "")&payload=demo"
-        default: payload = ""
-        }
+        let payload = surface?.invocation(plugin: package.manifest.id, trigger: entry.trigger) ?? ""
         let badges = self.badges
         chrome.runtime.set("point", .string(point))
         chrome.runtime.set("title", .string(entry.title))
@@ -132,8 +105,7 @@ public final class StudioStage {
         guard let entry else { throw StudioError("open an entry first") }
         guard !entry.point.background else { throw StudioError("\(entry.id) runs in the background; use Run once") }
         session?.cancel()
-        let payload = entry.point == .command ? "status" : (entry.point == .link ? "demo" : "")
-        let context = StudioSandbox.context(for: entry, payload: payload)
+        let context = StudioSandbox.context(for: entry, payload: surface?.payload ?? "")
         guard let item = sandbox.runtime.contributions(context).first(where: { $0.entryID == entry.id }) else {
             throw StudioError(sandbox.notice() ?? "the extension is disabled")
         }
@@ -173,8 +145,8 @@ public final class StudioStage {
     }
 
     @_spi(StudioLab) public var contentSize: CGSize {
-        let width = max(420, size.width + 28)
-        return CGSize(width: width, height: chromeHeight(width: width) + (pluginView == nil ? 0 : size.height + 14))
+        let height = chromeHeight(width: StudioStageSurface.chromeWidth(surface: size))
+        return StudioStageSurface.contentSize(surface: size, chromeHeight: height, showsPlugin: pluginView != nil)
     }
 
     private func handle(_ name: String) {
@@ -187,8 +159,7 @@ public final class StudioStage {
     }
 
     private func append(_ line: String) {
-        log.append(line)
-        if log.count > 40 { log.removeFirst(log.count - 40) }
+        history.append(line)
         syncLog()
         onChange?()
     }
@@ -204,9 +175,7 @@ public final class StudioStage {
     }
 
     private func syncLog() {
-        let shown = log.suffix(8)
-        let first = log.count - shown.count
-        chrome.runtime.set("log", .list(shown.enumerated().map { .record(["key": .string("\(first + $0.offset)"), "text": .string($0.element)]) }))
+        chrome.runtime.set("log", .list(history.visible.map { .record(["key": .string($0.key), "text": .string($0.text)]) }))
         chrome.updateNow()
     }
 
@@ -222,42 +191,36 @@ public final class StudioStage {
     }
 }
 
-public final class StudioStageWindow: NSObject, NSWindowDelegate {
+public final class StudioStageWindow {
     private static var open: [StudioStageWindow] = []
     public let stage: StudioStage
-    public let window: NSWindow
+    public private(set) var window: PlatformContentWindow?
 
     init(stage: StudioStage) {
         self.stage = stage
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 640), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        super.init()
-        window.title = "Sandbox · \(stage.package.manifest.name)"
-        window.isReleasedWhenClosed = false
-        window.delegate = self
-        window.contentView = stage.chrome
+        window = Platform.current.application.openWindow(showing: stage.chrome, title: "Sandbox · \(stage.package.manifest.name)", size: stage.contentSize) { [weak self] in
+            self?.closed()
+        }
         stage.onChange = { [weak self] in self?.fit() }
-        stage.onClose = { [weak self] in self?.window.close() }
-        fit()
+        stage.onClose = { [weak self] in self?.window?.close() }
     }
 
     @discardableResult
     public static func present(_ stage: StudioStage) -> StudioStageWindow {
         let host = StudioStageWindow(stage: stage)
-        open.append(host)
-        host.window.center()
-        host.window.makeKeyAndOrderFront(nil)
+        if host.window != nil { open.append(host) }
         return host
     }
 
     public func close() {
-        window.close()
+        stage.close()
     }
 
     func fit() {
-        window.setContentSize(stage.contentSize)
+        window?.setContentSize(stage.contentSize)
     }
 
-    public func windowWillClose(_ notification: Notification) {
+    private func closed() {
         stage.close()
         Self.open.removeAll { $0 === self }
     }

@@ -1,25 +1,26 @@
-import PlatformMac
-import PlatformServices
-import AppKit
 import Darwin
+import Foundation
 import LoomAppsCore
 import LoomCore
 @_spi(LoomTools) import LoomUI
+import PlatformMac
+import PlatformServices
 
-public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegate {
+public final class LoomAppHost {
     private let channel: LoomAppChannel
     private let headless: Bool
     private let bridge: LoomAppHostBridge
+    private let surface = MacLoomAppHostSurface()
     private var appID = ""
     private var title = ""
     private var size = CGSize(width: LoomAppManifest.defaultWidth, height: LoomAppManifest.defaultHeight)
     private var grants: Set<String> = []
     private var dark = false
     private var greeted = false
-    private var window: NSWindow?
     private var view: LoomView?
+    private var noticeView: LoomView?
+    private var noticeText = ""
     private var libraries: LoomLibraries?
-    private var notice: NSTextField?
     private var documents = 0
     private var inheritedFiles = 0
 
@@ -27,7 +28,18 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         self.channel = channel
         self.headless = headless
         self.bridge = LoomAppHostBridge(channel: channel)
-        super.init()
+        surface.onFinishLaunching = { [weak self] in
+            self?.didFinishLaunching()
+        }
+        surface.shouldTerminateAfterLastWindowClosed = { [weak self] in
+            !(self?.headless ?? false)
+        }
+        surface.onWillTerminate = { [weak self] in
+            self?.willTerminate()
+        }
+        surface.onWindowWillClose = { [weak self] in
+            self?.windowWillClose()
+        }
     }
 
     public static func main(arguments: [String] = CommandLine.arguments) {
@@ -45,7 +57,7 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         MacPlatform.install()
         let application = Platform.current.application
         application.setActivationPolicy(headless ? .prohibited : .regular)
-        application.delegate = host
+        application.delegate = host.surface
         withExtendedLifetime(host) {
             application.run()
         }
@@ -65,20 +77,20 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         return closed
     }
 
-    public func applicationDidFinishLaunching(_ notification: Notification) {
+    private func didFinishLaunching() {
         channel.onFrame = { [weak self] frame in self?.handle(frame) }
         channel.onEnd = { _ in Platform.current.application.terminate() }
         channel.start()
         channel.send(LoomAppFrame(.ready, ["pid": .int(Int(getpid()))]))
     }
 
-    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !headless
-    }
-
-    public func applicationWillTerminate(_ notification: Notification) {
+    private func willTerminate() {
         view?.runtime.stopSources()
         channel.close()
+    }
+
+    private func windowWillClose() {
+        view?.runtime.stopSources()
     }
 
     private func handle(_ frame: LoomAppFrame) {
@@ -121,25 +133,17 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         libraries = bridge.libraries(appID: id, title: title, grants: grants)
         setIcon(frame.blob)
         guard !headless else { return }
-        Platform.current.application.nativeMainMenu = makeMenu()
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = title
-        window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: LoomAppManifest.widths.lowerBound, height: LoomAppManifest.heights.lowerBound)
-        window.appearance = LoomAppHost.appearance(dark)
-        window.delegate = self
-        window.center()
-        self.window = window
-        window.makeKeyAndOrderFront(nil)
-        Platform.current.application.activate(ignoringOtherApps: true)
+        surface.openWindow(
+            title: title,
+            size: size,
+            minSize: CGSize(width: LoomAppManifest.widths.lowerBound, height: LoomAppManifest.heights.lowerBound),
+            dark: dark
+        )
     }
 
     private func setIcon(_ data: Data) {
-        guard let pixels = LoomAppManifest.iconSize(data), let image = NSImage(data: data),
-              let representation = image.representations.first,
-              representation.pixelsWide == pixels.width, representation.pixelsHigh == pixels.height else { return }
-        image.size = NSSize(width: 512, height: 512)
-        Platform.current.application.icon = image
+        guard let pixels = LoomAppManifest.iconSize(data) else { return }
+        surface.setApplicationIcon(data, expectedWidth: pixels.width, expectedHeight: pixels.height)
     }
 
     private func load(_ bytes: Data) {
@@ -163,47 +167,52 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
             return
         }
         #endif
-        let view = LoomView(document: document, context: context, frame: NSRect(origin: .zero, size: window?.contentView?.bounds.size ?? size), trust: .user)
+        let view = LoomView(document: document, context: context, frame: NSRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
         view.autoresizingMask = [.width, .height]
         self.view = view
-        window?.contentView = view
+        surface.window?.contentView = view
         hideNotice()
-    }
-
-    static func appearance(_ dark: Bool) -> NSAppearance? {
-        if #available(macOS 10.14, *) {
-            return NSAppearance(named: dark ? .darkAqua : .aqua)
-        }
-        return NSAppearance(named: .aqua)
     }
 
     private func applyTheme(_ dark: Bool) {
         guard dark != self.dark else { return }
         self.dark = dark
-        window?.appearance = LoomAppHost.appearance(dark)
+        surface.applyAppearance(dark: dark)
         view?.replaceTheme(dark ? .dark : .light)
     }
 
     private func show(_ message: String) {
         let text = String(message.prefix(512))
-        if let notice {
-            notice.stringValue = text
-            return
-        }
-        let field = NSTextField(wrappingLabelWithString: text)
-        field.textColor = .systemRed
-        field.font = .systemFont(ofSize: 12)
-        field.frame = NSRect(x: 12, y: 12, width: size.width - 24, height: 64)
+        noticeText = text
+        noticeView?.removeFromSuperview()
+        let document = Document(
+            nodes: [
+                Node(kind: .text, props: [
+                    Prop(.text, .constant(.string(text))),
+                    Prop(.fontSize, .constant(.double(12))),
+                    Prop(.foreground, .constant(.string("#ff3b30"))),
+                ])
+            ],
+            root: 0
+        )
+        let context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
+        let field = LoomView(
+            document: document,
+            context: context,
+            frame: NSRect(x: 12, y: 12, width: size.width - 24, height: 64),
+            trust: .app
+        )
         field.autoresizingMask = [.width]
-        notice = field
-        if let content = window?.contentView {
+        noticeView = field
+        if let content = surface.window?.contentView {
             content.addSubview(field)
         }
     }
 
     private func hideNotice() {
-        notice?.removeFromSuperview()
-        notice = nil
+        noticeView?.removeFromSuperview()
+        noticeView = nil
+        noticeText = ""
     }
 
     private func settle() {
@@ -220,7 +229,7 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         channel.send(LoomAppFrame(.probeResult, [
             "elements": .list(rows),
             "documents": .int(documents),
-            "notice": .string(notice?.stringValue ?? ""),
+            "notice": .string(noticeText),
             "subscriptions": .int(bridge.activeSubscriptions),
             "icon": .bool(Platform.current.application.icon?.size.width == 512),
             "inheritedFiles": .int(inheritedFiles),
@@ -234,30 +243,11 @@ public final class LoomAppHost: NSObject, NSApplicationDelegate, NSWindowDelegat
         _ = view.automationTap(element)
     }
 
-    func makeMenu() -> NSMenu {
-        let menu = NSMenu()
-        let appItem = NSMenuItem()
-        let appMenu = NSMenu()
-        appMenu.addItem(NSMenuItem(title: "Hide \(title)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")) //TODOLANG
-        appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Quit \(title)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")) //TODOLANG
-        appItem.submenu = appMenu
-        menu.addItem(appItem)
-        let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit") //TODOLANG
-        editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
-        editMenu.addItem(NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z"))
-        editMenu.addItem(.separator())
-        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")) //TODOLANG
-        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")) //TODOLANG
-        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")) //TODOLANG
-        editItem.submenu = editMenu
-        menu.addItem(editItem)
-        return menu
+    func makeMenu() -> AnyObject {
+        surface.makeMenu(title: title)
     }
 
-    public func windowWillClose(_ notification: Notification) {
-        view?.runtime.stopSources()
+    var shouldTerminateAfterLastWindowClosed: Bool {
+        surface.shouldTerminateAfterLastWindowClosed?() ?? false
     }
 }

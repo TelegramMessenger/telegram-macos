@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import LottiePlayer
 import LoomAppKit
@@ -49,13 +49,11 @@ public final class StickerPremiumPreview {
     }
 }
 
-final class StickerPackPreviewMedia: LoomHostedLayer {
-    let layer = CALayer()
+final class StickerPackPreviewMedia: LoomHostedArtwork {
     private let account: Account
     private let file: TelegramMediaFile
     private let playPolicy: LottiePlayPolicy
     private let fetchMode: InlineStickerItemLayer.FetchMode
-    private weak var view: PlatformHost?
     private var sticker: InlineStickerItemLayer?
     private var badgeSampleRevision = 0
     private var tint: CGColor?
@@ -66,14 +64,12 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
         self.file = file
         self.playPolicy = playPolicy
         self.fetchMode = fetchMode
+        super.init(playsMedia: false)
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
-        sticker?.superview = view
-    }
+    override func hostChanged() { sticker?.superview = host }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0 else { return }
         let color = element.style.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? CGColor(gray: 0, alpha: 1) }
         if self.size != size || tint != color {
@@ -90,7 +86,7 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
         badgeSampleRevision = 0
         let current = color.map { InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, tint: $0, fetchMode: fetchMode) }
             ?? InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, fetchMode: fetchMode)
-        current.superview = view
+        current.superview = host
         current.isVisibleForFetching = true
         current.isPlayable = true
         layer.addSublayer(current)
@@ -106,7 +102,7 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
             guard let sample = stickerEditBadgeSample(image) else { return false }
             DispatchQueue.main.async { [weak self, weak sticker] in
                 guard let self, let sticker, self.sticker === sticker, self.badgeSampleRevision == revision,
-                      let view = self.view as? LoomView else { return }
+                      let view = self.host as? LoomView else { return }
                 _ = view.runtime.handle("editBadgeSample", [.string(name), .int(revision), sample])
             }
             return true

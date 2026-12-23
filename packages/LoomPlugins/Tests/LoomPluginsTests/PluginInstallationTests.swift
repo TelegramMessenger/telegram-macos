@@ -39,6 +39,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let publisher = Curve25519.Signing.PrivateKey()
         let unrelated = Curve25519.Signing.PrivateKey()
         let trust = LoomPluginInstallTrust(publisherKey: publisher.publicKey.rawRepresentation)
+        XCTAssertNil(LoomPluginInstallTrust(publisherKey: publisher.publicKey.rawRepresentation.dropLast()).official)
         let base = URL(string: "https://plugins.example.com/releases")!
         let root = try pluginTestDirectory()
         let index = root.appendingPathComponent("index.json")
@@ -192,7 +193,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let (_, ecKey) = try certAndKey("ec")
         let goodSignature = try sign("app")
         let otherSignature = try sign("other")
-        let trust = LoomPluginInstallTrust(official: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: publisher.publicKey]), developer: { signature, signedDigest in
+        let trust = LoomPluginInstallTrust(official: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: publisher.publicKey.rawRepresentation]), developer: { signature, signedDigest in
             guard LoomCMSVerifier.verifySignature(signature.signature, digest: signedDigest, certificate: SecCertificateCopyData(appCert) as Data),
                   let record = LoomCMSSignerExtractor.record(signature.signature).flatMap({ LoomCMSSignerRecord.decode($0.encoded) }),
                   LoomPluginDeveloperVerifier.accepts(record, digest: signedDigest, key: appKey) else {

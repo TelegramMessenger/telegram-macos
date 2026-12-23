@@ -1,5 +1,5 @@
 import Strings
-import Cocoa
+import Foundation
 import FoundationUtils
 import ImageDecodeXPC
 import InputDataUI

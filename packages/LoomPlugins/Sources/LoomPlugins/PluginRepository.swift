@@ -1,4 +1,4 @@
-import CryptoKit
+import ContentDigest
 import Foundation
 
 enum LoomPluginInstallFailure: Error {
@@ -44,11 +44,10 @@ public struct LoomPluginInstallTrust {
 }
 
 extension LoomPluginInstallTrust {
-    @available(macOS 10.15, *)
     public init(publisherKey: Data?) {
-        let key = publisherKey.flatMap { try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }
+        let key = publisherKey.flatMap { $0.count == Ed25519.publicKeyBytes ? $0 : nil }
         official = key.map { LoomPluginPackage.ed25519(keys: [Self.publisherKeyID: $0]) }
-        publisherSigner = key.map(LoomPluginPackage.signerID)
+        publisherSigner = key.map(LoomPluginPackage.sha256Hex)
         developer = LoomPluginDeveloperVerifier.verify
     }
 }

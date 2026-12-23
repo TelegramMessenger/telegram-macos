@@ -124,9 +124,23 @@ func installLoomHostFonts() {
     _ = presentationThemeSignal.start(next: { install($0.fonts) })
 }
 
+private func registerMenuIconNames() {
+    for sticker in MenuIconFrames.stickers {
+        let image = NSImage(size: MenuIconFrames.size, flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            let transform = context.userSpaceToDeviceSpaceTransform
+            let scale = max(1, min(3, Int(hypot(transform.a, transform.b).rounded())))
+            guard let template = MenuIconFrames.template(sticker, scale: scale) else { return false }
+            context.draw(template, in: rect)
+            return true
+        }
+        image.setName(sticker.rawValue)
+    }
+}
+
 func installLoomEngines() {
     installLoomHostFonts()
-    MenuIconFrames.registerNames()
+    registerMenuIconNames()
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
     InlineStickerLayerHooks.install(InlineStickerLayerHooks(loomTheme: { telegramLoomUI.refreshTheme().theme }))

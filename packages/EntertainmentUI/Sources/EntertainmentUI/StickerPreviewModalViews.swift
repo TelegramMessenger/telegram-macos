@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -12,28 +12,27 @@ import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils; import Colors
 
-final class QuickPreviewImageLayer: LoomHostedLayer {
+final class QuickPreviewImageLayer: LoomHostedArtwork {
     private let image = LoomImageLoad()
-    private var load: (LoomImageLoad, NSSize, CGFloat) -> Void
-    private var renderedSize: NSSize?
+    private var load: (LoomImageLoad, CGSize, CGFloat) -> Void
+    private var renderedSize: CGSize?
     private var renderedScale: CGFloat?
 
-    init(load: @escaping (LoomImageLoad, NSSize, CGFloat) -> Void) {
+    init(load: @escaping (LoomImageLoad, CGSize, CGFloat) -> Void) {
         self.load = load
+        super.init(image.layer, playsMedia: false)
     }
-
-    var layer: CALayer { image.layer }
 
     func replace(with next: QuickPreviewImageLayer) {
         load = next.load
         renderedSize = nil
     }
 
-    func hosted(in view: NSView?) {
-        image.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
+    override func hostChanged() {
+        image.didDisplay = { [weak host = host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != renderedSize || scale != renderedScale else { return }
         renderedSize = size
         renderedScale = scale
@@ -41,19 +40,19 @@ final class QuickPreviewImageLayer: LoomHostedLayer {
     }
 }
 
-final class QuickPreviewVideoLayer: LoomHostedLayer {
+final class QuickPreviewVideoLayer: LoomHostedArtwork {
     private let surface = MediaPlayerSurface()
     private let player: MediaPlayer
-    var layer: CALayer { surface.layer }
 
     init(player: MediaPlayer) {
         self.player = player
+        super.init(surface.layer, playsMedia: false)
         player.actionAtEnd = .loop(nil)
         player.attachPlayerSurface(surface)
         player.play()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         surface.bounds = CGRect(origin: .zero, size: size)
     }
 }
@@ -62,7 +61,7 @@ public enum QuickPreviewPlayback {
     public static func present(_ source: QuickPreviewSource, window: Window, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil, tracksPress: Bool = true) -> Bool {
         guard window.isKeyWindow,
               let initial = seed ?? source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream) else { return false }
-        let size = NSMakeSize(min(context.window.frame.width - 50, 500), min(context.window.frame.height - 50, 500))
+        let size = CGSize(width: min(context.window.frame.width - 50, 500), height: min(context.window.frame.height - 50, 500))
         let session = tracksPress ? Gesture(window: window, targetAtPointer: { [weak window] in
             guard let window else { return nil }
             return source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream)
@@ -108,7 +107,7 @@ public enum QuickPreviewPlayback {
         weak var modal: LoomScreenModal?
         private weak var window: Window?
         private let targetAtPointer: () -> QuickPreviewTarget?
-        private var releaseRect: NSRect?
+        private var releaseRect: CGRect?
 
         init(window: Window, targetAtPointer: @escaping () -> QuickPreviewTarget?) {
             self.window = window
@@ -293,10 +292,9 @@ public enum QuickPreviewPlayback {
     }
 }
 
-final class QuickPreviewAnimationLayer: LoomHostedLayer {
+final class QuickPreviewAnimationLayer: LoomHostedArtwork {
     typealias Load = (CGSize, Int, PlatformColor) -> Signal<LottieAnimation?, NoError>
 
-    let layer: CALayer = SimpleLayer()
     private let subscription = MetaDisposable()
     private var source: Load
     private var size: CGSize = .zero
@@ -308,6 +306,7 @@ final class QuickPreviewAnimationLayer: LoomHostedLayer {
 
     init(load: @escaping Load) {
         self.source = load
+        super.init(playsMedia: false)
         layer.contentsGravity = .resize
     }
 
@@ -318,7 +317,7 @@ final class QuickPreviewAnimationLayer: LoomHostedLayer {
         size = .zero
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let scale = max(1, Int(scale))
         let tint = PlatformColor(theme.color(nil, default: "text"))
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale || tint != self.textColor else { return }

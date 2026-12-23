@@ -12,6 +12,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "TelegramTheme", path: "../TelegramTheme"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "Zip", path: "../../submodules/Zip"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
     ],
     targets: [
         .target(
@@ -20,14 +21,9 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil), .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "Zip", package: "Zip", condition: nil), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
-            path: "Sources/TelegramHelpers",
-            swiftSettings: [
-                .unsafeFlags(["-Xfrontend", "-disable-autolink-framework", "-Xfrontend", "CryptoKit"]),
-            ],
-            linkerSettings: [
-                .unsafeFlags(["-weak_framework", "CryptoKit"]),
-            ]),
+            path: "Sources/TelegramHelpers"),
         .testTarget(
             name: "TelegramHelpersTests",
             dependencies: [

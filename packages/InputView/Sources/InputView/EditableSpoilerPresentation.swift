@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import LoomUI
 
@@ -103,9 +103,9 @@ final class EditableSpoilerPresentation {
     }
 }
 
-private final class EditableSpoilerLayer: LoomHostedLayer {
+private final class EditableSpoilerLayer: LoomLayerProvider {
     private let particles = SpoilerDust.make()
-    var layer: CALayer { particles }
+    var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
     func setPlayable(_ playable: Bool) { SpoilerDust.freeze(particles, !playable) }
     private(set) var words: [CGRect] = []

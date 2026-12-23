@@ -105,6 +105,7 @@ public protocol PlatformApplication: AnyObject {
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
     var signingCertificateDigest: String? { get }
 }
 
@@ -112,6 +113,7 @@ public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
@@ -141,6 +143,16 @@ public enum PlatformScrollPhase: Equatable, Sendable {
 public enum PlatformEventKind: Hashable {
     case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
     case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
+}
+
+public protocol PlatformWidgetSurface: PlatformHost {
+    func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool
+    func resignWidgetFocus()
+    func onWidgetWindowChange(_ leave: (() -> Void)?)
+    func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool
+    func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool
+    func deliverWidgetGesture(_ event: PlatformInputEvent)
+    func routeWidgetKey(_ event: PlatformInputEvent, down: Bool)
 }
 
 public protocol PlatformInputEvent: AnyObject {

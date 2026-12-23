@@ -2,7 +2,7 @@ import CommonCrypto
 import Foundation
 import Security
 
-enum MacCodeSignature {
+public enum MacCodeSignature {
     static func certificateDigest(of bundle: URL) -> String? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code else { return nil }
@@ -16,6 +16,10 @@ enum MacCodeSignature {
             guard let certificate = SecTrustGetCertificateAtIndex(trust, index) else { return nil }
             certificates.append(SecCertificateCopyData(certificate) as Data)
         }
+        return certificateDigest(certificates)
+    }
+
+    public static func certificateDigest(_ certificates: Data) -> String {
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
         _ = CC_SHA1([UInt8](certificates), CC_LONG(certificates.count), &digest)
         return digest.map { String(format: "%02hhx", $0) }.joined()

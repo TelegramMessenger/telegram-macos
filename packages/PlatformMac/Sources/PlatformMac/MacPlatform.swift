@@ -70,7 +70,7 @@ extension NotificationCenter {
     }
 }
 
-private func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
+func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
 public protocol MacSnapshotWindow: PlatformWindow {
     var frame: CGRect { get }
@@ -170,6 +170,8 @@ extension NSView: @retroactive PlatformHost, MacSnapshotHost {
         case .leftMouseUp: mouseUp(with: event)
         case .scrollWheel: scrollWheel(with: event)
         case .pressure: pressureChange(with: event)
+        case .magnify: magnify(with: event)
+        case .smartMagnify: smartMagnify(with: event)
         default: break
         }
     }
