@@ -49,11 +49,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 645 | Legend | 29 | 2 | 108 |
-| 15 | [@Asofwar](https://github.com/Asofwar) | 577 | Core | 17 | 0 | 218 |
-| 16 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
-| 18 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 495 | Core | 7 | 3 | 311 |
-| 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 493 | Core | 35 | 2 | 243 |
+| 15 | [@Asofwar](https://github.com/Asofwar) | 580 | Core | 17 | 0 | 221 |
+| 16 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 543 | Core | 36 | 3 | 243 |
+| 17 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 18 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
+| 19 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 495 | Core | 7 | 3 | 311 |
 | 20 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 456 | Core | 13 | 3 | 196 |
 | 21 | [@Zhelobov](https://github.com/Zhelobov) | 453 | Core | 20 | 6 | 9 |
 | 22 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
