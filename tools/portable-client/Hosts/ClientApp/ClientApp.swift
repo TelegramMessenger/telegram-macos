@@ -40,7 +40,8 @@ final class ClientApp {
         folder = try options.documents ?? Self.find()
         strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
         events = try ClientEvents(strings, folder: folder)
-        session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
+        session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample,
+                                    secrets: options.sample ? nil : ClientServices.secrets)
         let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
             Screen.theme = $0
             loom_host_redraw()

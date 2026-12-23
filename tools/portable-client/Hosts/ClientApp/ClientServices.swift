@@ -17,6 +17,8 @@ enum ClientServices {
     }
 
     #if os(Linux)
+    static var secrets: PlatformSecrets? { HostSecretBus.connect().map { SecretServiceSecrets(bus: $0) } ?? UnavailableSecrets() }
+
     static func install() {
         let links = program().map { DesktopLinkHandler(executable: $0) }
         ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links) }
@@ -31,6 +33,8 @@ enum ClientServices {
                                  appearance: settings.map { PortalAppearance(bus: $0) })
     }
     #elseif os(Windows)
+    static let secrets: PlatformSecrets? = nil
+
     static func install() {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
@@ -46,6 +50,8 @@ enum ClientServices {
                                  appearance: settings.map { WindowsAppearanceCenter(source: $0) })
     }
     #else
+    static let secrets: PlatformSecrets? = nil
+
     static func install() {}
     #endif
 }

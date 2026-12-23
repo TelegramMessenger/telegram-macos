@@ -7,7 +7,7 @@ import XCTest
 final class ClientAccountSwitchTests: XCTestCase {
     private func addAccount(_ sample: SampleApp) throws {
         try sample.tap("addAccount")
-        try sample.settle("new account") { sample.shows("settings-open") && sample.app.screens["chats"] != nil }
+        try sample.settle("new account") { !sample.shows("settings") && sample.app.screens["chats"] != nil }
     }
 
     func testSwitchClearsThePreviousComposer() throws {
@@ -49,7 +49,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         XCTAssertNotEqual(window.value("quote"), .null)
         try sample.tap("settings-open")
         try sample.tap("account:\(sample.account.id.int64)")
-        try sample.settle("switched") { sample.shows("settings-open") && sample.app.screens["history"] == nil }
+        try sample.settle("switched") { !sample.shows("settings") && sample.app.screens["chats"] != nil }
         XCTAssertEqual(window.value("chat"), .null)
         checkEmptyComposer()
         try open()
@@ -85,7 +85,7 @@ final class ClientAccountSwitchTests: XCTestCase {
         try sample.tap("addException")
         try sample.settle("peer picker") { sample.shows("Oskar Holm") }
         sample.app.session.switchToAccount(sample.account.id)
-        try sample.settle("switched") { sample.shows("settings-open") && sample.app.screens["settings"] == nil }
+        try sample.settle("switched") { !sample.shows("settings") && sample.app.screens["chats"] != nil }
         XCTAssertNil(sample.app.screens["modal"])
         XCTAssertNil(sample.page)
         for key in ["menu", "dialog", "modal", "page"] { XCTAssertEqual(window.value(key), .null, key) }
