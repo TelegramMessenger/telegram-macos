@@ -93,7 +93,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 56 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 57 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
 | 58 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
-| 59 | [@MrJackcall](https://github.com/MrJackcall) | 65 | Contributor | 16 | 0 | 3 |
+| 59 | [@MrJackcall](https://github.com/MrJackcall) | 68 | Contributor | 17 | 0 | 3 |
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 61 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 62 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
