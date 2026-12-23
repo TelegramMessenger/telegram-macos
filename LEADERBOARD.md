@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
 | 19 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
 | 20 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
-| 21 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
+| 21 | [@oviron](https://github.com/oviron) | 318 | Core | 22 | 3 | – |
 | 22 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
 | 23 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 24 | [@set-night](https://github.com/set-night) | 234 | Regular | 14 | 0 | 25 |
