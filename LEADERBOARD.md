@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3727 | Legend | 46 | 13 | 2569 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3902 | Legend | 46 | 13 | 2744 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -113,8 +113,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 76 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 77 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 78 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 79 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
-| 80 | [@LDY55](https://github.com/LDY55) | 40 | Newcomer | 5 | 0 | 3 |
+| 79 | [@LDY55](https://github.com/LDY55) | 43 | Newcomer | 6 | 0 | 3 |
+| 80 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 81 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
 | 82 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 83 | [@H6Whub](https://github.com/H6Whub) | 35 | Newcomer | 3 | 0 | 12 |
