@@ -153,13 +153,11 @@ final class ThemeDissolveRun {
         lock.unlock()
 
         let presented: (() -> Void)? = announce ? { [weak self] in self?.signal(.presented) } : nil
-        withUnsafeBytes(of: plan.frame(at: time)) { bytes in
-            draw.submit(to: view, uniforms: bytes, instances: plan.instances, presented: presented) { [weak self] in
-                guard let self else { return }
-                self.lock.lock()
-                self.pacing.complete()
-                self.lock.unlock()
-            }
+        draw.submit(to: view, uniforms: plan.frame(at: time).values, instances: plan.instances, presented: presented) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.pacing.complete()
+            self.lock.unlock()
         }
     }
 

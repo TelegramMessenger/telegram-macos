@@ -61,9 +61,8 @@ final class DissolvePacingTests: XCTestCase {
         let plan = ThemeDissolvePlan(style: style, size: CGSize(width: 300, height: 300), intoDark: true, bubbled: nil)
         XCTAssertEqual(plan.instances, 9)
         let frame = plan.frame(at: 0.125)
-        let values = withUnsafeBytes(of: frame) { Array($0.bindMemory(to: Float.self)) }
-        XCTAssertEqual(values.count, 22)
-        XCTAssertEqual(Array(values.prefix(6)), [300, 300, 3, 3, 100, 0.125])
-        XCTAssertEqual(Array(values.suffix(4)), [0, 1, 150, 150])
+        XCTAssertEqual(frame.values, [300, 300, 3, 3, 100, 0.125, style.sweep, style.jitter, style.ragged,
+                                      style.drag, style.kick, style.lifeMin, style.lifeMax, frame.seed, 0, 0,
+                                      style.speckFraction, style.vanish, 0, 1, 150, 150])
     }
 }

@@ -24,6 +24,11 @@ struct ThemeDissolveUniforms: Equatable {
     var radial: Float
     var originX: Float
     var originY: Float
+
+    var values: [Float] {
+        [viewWidth, viewHeight, columns, rows, block, time, sweep, jitter, ragged, drag, kick,
+         lifeMin, lifeMax, seed, windX, windY, speckFraction, vanish, mirror, radial, originX, originY]
+    }
 }
 
 public struct ThemeDissolveStyle {

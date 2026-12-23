@@ -95,7 +95,8 @@ public protocol MacSnapshotHost: PlatformHost {
     var snapshotScale: CGFloat { get }
     func attachSnapshotLayer(_ layer: CALayer)
     func hideSnapshotChildren()
-    func transitionImage(prepareFallback: (() -> Void)?) -> CGImage?
+    func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+                                            prepareFallback: (() -> Void)?) -> CGImage?
 }
 
 extension NSView: @retroactive PlatformHost, MacSnapshotHost {
@@ -105,56 +106,25 @@ extension NSView: @retroactive PlatformHost, MacSnapshotHost {
         layer?.addSublayer(overlay)
     }
     public func hideSnapshotChildren() { subviews.forEach { $0.isHidden = true } }
-    public func transitionImage(prepareFallback: (() -> Void)?) -> CGImage? {
-        guard !self.bounds.isEmpty else { return nil }
-        self.layoutSubtreeIfNeeded()
-        self.displayIfNeeded()
+    public func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+                                            prepareFallback: (() -> Void)?) -> CGImage? {
+        guard let host = self as? Host, !self.bounds.isEmpty else { return nil }
+        layoutSubtreeIfNeeded()
+        displayIfNeeded()
         let rect = self.bounds
-        var image: CGImage?
-        if let window = self.window, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") {
-            typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-            let capture = unsafeBitCast(symbol, to: Capture.self)
-            let screenRect = window.convertToScreen(self.convert(rect, to: nil))
-            let screenHeight = Platform.current.screens.primary?.frame.height ?? screenRect.maxY
-            let captureRect = CGRect(x: screenRect.minX, y: screenHeight - screenRect.maxY, width: screenRect.width, height: screenRect.height)
-            image = capture(captureRect, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), CGWindowImageOption.bestResolution.union(.boundsIgnoreFraming).rawValue)?.takeRetainedValue()
-        }
-        if image == nil {
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        let image: CGImage
+        if let captured = capture(host, rect) {
+            image = captured
+        } else {
             prepareFallback?()
-            if let bitmap = self.bitmapImageRepForCachingDisplay(in: rect) {
-                self.cacheDisplay(in: rect, to: bitmap)
-                if let context = NSGraphicsContext(bitmapImageRep: bitmap) {
-                    NSGraphicsContext.saveGraphicsState()
-                    NSGraphicsContext.current = context
-                    var stack = [self]
-                    while let view = stack.popLast() {
-                        guard !view.isHidden else { continue }
-                        let children = view.subviews
-                        if let root = view.layer {
-                            let childLayers = Set(children.compactMap { $0.layer.map(ObjectIdentifier.init) })
-                            func drawContents(_ layer: CALayer) {
-                                guard !layer.isHidden, layer.opacity > 0 else { return }
-                                if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
-                                    let frame = layer.convert(layer.bounds, to: root)
-                                    let target = self.convert(frame, from: view)
-                                    NSImage(cgImage: contents as! CGImage, size: frame.size).draw(in: target, from: .zero, operation: .sourceOver, fraction: CGFloat(layer.opacity), respectFlipped: true, hints: nil)
-                                }
-                                for child in layer.sublayers ?? [] where !childLayers.contains(ObjectIdentifier(child)) {
-                                    drawContents(child)
-                                }
-                            }
-                            drawContents(root)
-                        }
-                        stack.append(contentsOf: children.reversed())
-                    }
-                    NSGraphicsContext.restoreGraphicsState()
-                }
-                image = bitmap.cgImage
-            }
+            guard let cached = fallback(host) else { return nil }
+            image = cached
         }
-        guard let image, let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let radius = layer?.cornerRadius, radius > 0 else { return image }
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        let corner = (layer?.cornerRadius ?? 0) * CGFloat(image.width) / rect.width
+        let corner = radius * CGFloat(image.width) / rect.width
         context.addPath(CGPath(roundedRect: bounds, cornerWidth: corner, cornerHeight: corner, transform: nil))
         context.clip()
         context.draw(image, in: bounds)

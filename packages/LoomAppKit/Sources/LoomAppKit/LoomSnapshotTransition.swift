@@ -1,4 +1,5 @@
 import MetalKit
+import LoomUI
 import PlatformMac
 
 public protocol LoomSnapshotProgram {
@@ -41,7 +42,8 @@ open class LoomSnapshotTransition<Program: LoomSnapshotProgram> {
         metal.frame = host.bounds
         metal.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         let scale = host.snapshotScale
-        if let image = panel.transitionImage(prepareFallback: prepareFallback) {
+        if let image = panel.transitionImage(capture: LoomModalMorph.controlImage(_:rect:),
+                                             fallback: LoomModalMorph.snapshotImage(_:), prepareFallback: prepareFallback) {
             snapshot = image
             if !reduced, let program = Program(panel: panelRect, origin: center, cellSize: max(1, cellSize)),
                (1...4_194_305).contains(program.instances) {

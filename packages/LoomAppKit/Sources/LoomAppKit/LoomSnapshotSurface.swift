@@ -137,15 +137,15 @@ public struct LoomSnapshotDraw {
     fileprivate let state: MTLRenderPipelineState
     fileprivate let texture: MTLTexture
 
-    public func submit(to surface: LoomSnapshotSurface, uniforms: UnsafeRawBufferPointer, instances: Int,
+    public func submit(to surface: LoomSnapshotSurface, uniforms: [Float], instances: Int,
                        presented: (() -> Void)?, completed: @escaping () -> Void) {
         surface.submit(queue: queue, encode: { buffer, target in
             encode(buffer, target: target, uniforms: uniforms, instances: instances)
         }, presented: presented, completed: completed)
     }
 
-    public func encode(_ buffer: MTLCommandBuffer, target: MTLTexture, uniforms: UnsafeRawBufferPointer, instances: Int) -> Bool {
-        guard let bytes = uniforms.baseAddress, uniforms.count <= 4096, uniforms.count > 0,
+    public func encode(_ buffer: MTLCommandBuffer, target: MTLTexture, uniforms: [Float], instances: Int) -> Bool {
+        guard (1...(4096 / MemoryLayout<Float>.stride)).contains(uniforms.count),
               (1...4_194_304).contains(instances) else { return false }
         let pass = MTLRenderPassDescriptor()
         let color = pass.colorAttachments[0]!
@@ -155,7 +155,7 @@ public struct LoomSnapshotDraw {
         color.storeAction = .store
         guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
         encoder.setRenderPipelineState(state)
-        encoder.setVertexBytes(bytes, length: uniforms.count, index: 0)
+        encoder.setVertexBytes(uniforms, length: uniforms.count * MemoryLayout<Float>.stride, index: 0)
         encoder.setFragmentTexture(texture, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: instances)
         encoder.endEncoding()

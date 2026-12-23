@@ -1,5 +1,6 @@
 import Colors; import AppKit
 import LoomUI
+import LoomAppKit
 import Metal
 import XCTest
 @testable import SceneEffects
@@ -22,6 +23,24 @@ func dissolveImage(_ width: Int, _ height: Int, title: Int = 0) throws -> CGImag
 }
 
 final class ThemeDissolveTests: XCTestCase {
+    func testTransitionCaptureOnlyPreparesFallbackWhenNeeded() throws {
+        let (window, view) = try dissolveWindow()
+        defer { window.orderOut(nil) }
+        let host: MacSnapshotHost = view
+        let image = try dissolveImage(16, 16)
+        var prepared = 0
+        let captured = host.transitionImage(capture: { source, rect in
+            XCTAssertTrue(source === view)
+            XCTAssertEqual(rect, view.bounds)
+            return image
+        }, fallback: LoomModalMorph.snapshotImage(_:), prepareFallback: { prepared += 1 })
+        XCTAssertNotNil(captured)
+        XCTAssertEqual(prepared, 0)
+        _ = host.transitionImage(capture: { _, _ in nil }, fallback: LoomModalMorph.snapshotImage(_:),
+                                 prepareFallback: { prepared += 1 })
+        XCTAssertEqual(prepared, 1)
+    }
+
     func testChatStyleSelectsTheSweepDirectionInEitherPalette() throws {
         let (window, view) = try dissolveWindow(), image = try dissolveImage(16, 16)
         for dark in [false, true] {
@@ -61,9 +80,7 @@ final class ThemeDissolveTests: XCTestCase {
         func frame(_ time: Float, mirrored: Bool = false) throws -> (opaque: Int, clear: Int, translucent: Int, swept: Int) {
             let buffer = try XCTUnwrap(renderer.queue.makeCommandBuffer())
             let uniforms = style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows, time: time, seed: 1337, mirrored: mirrored)
-            XCTAssertTrue(withUnsafeBytes(of: uniforms) {
-                draw.encode(buffer, target: target, uniforms: $0, instances: grid.columns * grid.rows)
-            })
+            XCTAssertTrue(draw.encode(buffer, target: target, uniforms: uniforms.values, instances: grid.columns * grid.rows))
             buffer.commit()
             buffer.waitUntilCompleted()
             XCTAssertEqual(buffer.status, .completed)
