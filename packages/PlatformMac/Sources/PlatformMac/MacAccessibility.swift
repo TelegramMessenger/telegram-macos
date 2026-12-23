@@ -19,6 +19,15 @@ public extension NSAccessibilityCustomAction {
 }
 
 extension MacWorkspace {
+    func post(_ change: PlatformAccessibilityTextChange, for element: AnyObject) {
+        let notification: NSAccessibility.Notification
+        switch change {
+        case .selectedTextChanged: notification = .selectedTextChanged
+        case .valueChanged: notification = .valueChanged
+        }
+        NSAccessibility.post(element: element, notification: notification)
+    }
+
     func element(for node: PlatformAccessibilityNode) -> AnyObject { MacAccessibilityElement(node) }
     func exposed(_ elements: [Any]) -> [Any] { NSAccessibility.unignoredChildren(from: elements) }
     func exposedAncestor(of element: Any) -> Any? { NSAccessibility.unignoredAncestor(of: element) }
