@@ -302,9 +302,9 @@ final class ClientAppTests: XCTestCase {
 
     func testLengthTakesAnyNumber() throws {
         let labels = try labels()
-        XCTAssertEqual(labels.length(65.4), "1:05")
-        XCTAssertEqual([Double.nan, -.infinity, -5].map { labels.length($0) }, ["0:00", "0:00", "0:00"])
-        XCTAssertEqual([Double.infinity, 1e300].map { labels.length($0) }, ["5999:59", "5999:59"])
+        XCTAssertEqual([Int32(0), 9, 60, 3599, 3600, 3609, 4503, 36000, 359_999, .max].map { labels.length($0) }, ["0:00", "0:09", "1:00", "59:59", "1:00:00", "1:00:09", "1:15:03", "10:00:00", "99:59:59", "596523:14:07"])
+        XCTAssertEqual([Double.nan, -Double.infinity, -5, 65.4, 3599.4, 3599.5, 3600.5].map { labels.length($0) }, ["0:00", "0:00", "0:00", "1:05", "59:59", "1:00:00", "1:00:01"])
+        XCTAssertEqual([359_999.5, Double.infinity, 1e300].map { labels.length($0) }, ["99:59:59", "99:59:59", "99:59:59"])
     }
 
     func testEntitiesOutsideTheTextAreCut() {
