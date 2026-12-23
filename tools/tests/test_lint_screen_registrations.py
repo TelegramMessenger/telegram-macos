@@ -61,7 +61,8 @@ class ScreenRegistryLintTests(unittest.TestCase):
             self.assertEqual(self.run_lint("--ci")[0], 1)
         for source in ("@available(macOS 10.15, *)\npublic final class ToySession: LoomBoundLibrary {\n}\n", "package final class ToySession: LoomBoundLibrary {\n}\n",
                        "internal final class ToySession: LoomBoundLibrary {\n}\n", "final class ToySession: NSObject,\n    LoomBoundLibrary {\n}\n",
-                       "final class ToySession: NSObject, // base\n    LoomBoundLibrary {\n}\n", "final class ToySession<Item: Hashable>: Base<(Item) -> Void>, LoomBoundLibrary {\n}\n"):
+                       "final class ToySession: NSObject, // base\n    LoomBoundLibrary {\n}\n", "final class ToySession<Item: Hashable>: Base<(Item) -> Void>, LoomBoundLibrary {\n}\n",
+                       "final class ToySession: Base<((Int) -> Void) -> Void>, LoomBoundLibrary {\n}\n"):
             with self.subTest(source=source):
                 self.write(SESSION, source)
                 self.assertEqual(self.run_lint("--ci")[0], 0)
@@ -71,7 +72,8 @@ class ScreenRegistryLintTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.write(SESSION, source + "final class ToySession: LoomBoundLibrary {\n}\n")
                 self.assertEqual(self.run_lint("--ci")[0], 0)
-        for source in ("final class ToySession<Item>: Base\n    where Item: LoomBoundLibrary {\n}\n", "final class ToySession<Item: LoomBoundLibrary>: Base {\n}\n", "final class ToySession: Base, // LoomBoundLibrary\n    Other {\n}\n"):
+        for source in ("final class ToySession<Item>: Base\n    where Item: LoomBoundLibrary {\n}\n", "final class ToySession<Item: LoomBoundLibrary>: Base {\n}\n", "final class ToySession: Base, // LoomBoundLibrary\n    Other {\n}\n",
+                       "final class ToySession: Base<\n    any LoomBoundLibrary\n> {\n}\n", "extension ToySession.Inner:\n    LoomBoundLibrary {\n}\n"):
             with self.subTest(source=source):
                 self.write(SESSION, source)
                 self.assertEqual(self.run_lint("--ci")[0], 1)

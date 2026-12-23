@@ -219,6 +219,10 @@ final class PrehashedLocalizationTests: XCTestCase {
         for (primary, secondary) in [(persian, nil), (custom, persian), (overlay, untranslated)] {
             check(TelegramLocalization(primaryLanguage: primary, secondaryLanguage: secondary, localizedName: "Persian"), [(0, "0 روز"), (1, "1 روز"), (2, "2 روز")])
         }
+        for form in ["zero", "ZeroValueHolder"] {
+            let zero = Language(languageCode: "fa", customPluralizationCode: nil, strings: ["Test.Count_one": "", "Test.Count_other": "%d روز", "Test.Count_\(form)": "هیچ"])
+            check(TelegramLocalization(primaryLanguage: zero, secondaryLanguage: nil, localizedName: form), [(0, "هیچ"), (1, "1 روز")])
+        }
         for code in ["ru", "fr", "ja"] {
             let empty = Language(languageCode: code, customPluralizationCode: nil, strings: ["Test.Count_other": ""])
             let english = [(0, "0 selected days"), (1, "the selected day"), (2, "2 selected days"), (21, "21 selected days")]

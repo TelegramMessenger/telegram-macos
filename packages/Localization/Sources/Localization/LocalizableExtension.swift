@@ -441,7 +441,7 @@ private func resolveFormat(
     let pluralizationHash = isTranslated ? pluralizationHash : englishPluralizationHash
     let pluralForm = presentationStringsPluralizationForm(pluralizationHash, count32)
     let hasEmptySingular = !isTranslated && languageForm == .one && (primary.table[languageKey, languageHash] ?? secondary?.table[languageKey, languageHash]) != nil && [primary, secondary].contains { $0?.table[key, asciiHash]?.isEmpty == false }
-    if pluralForm == .other || hasEmptySingular {
+    if pluralForm == .other || (pluralForm == .one && hasEmptySingular) {
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
     if count32 == 0, let value = _LocalizedStringFor(

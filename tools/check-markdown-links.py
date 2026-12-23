@@ -27,7 +27,8 @@ INLINE_HTML_RE = re.compile(
     r"[ \t]*/?>"
 )
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}(?=[^`]*$)|~{3,})")
-LIST_RE = re.compile(r"^([-*+]|\d{1,9}[.)])([ \t]{1,4}(?=\S)|(?=[ \t]|$))")
+LIST_RE = re.compile(r"^(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)")
+BREAK_RE = re.compile(r"^([-*_])(?:[ \t]*\1){2,}[ \t]*$")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
@@ -159,8 +160,8 @@ def strip_inline_code(line: str) -> str:
     return "".join(out)
 
 
-def leading_indent(line: str) -> int:
-    width = 0
+def leading_indent(line: str, column: int = 0) -> int:
+    width = column
     for ch in line:
         if ch == " ":
             width += 1
@@ -168,14 +169,14 @@ def leading_indent(line: str) -> int:
             width += 4 - (width % 4)
         else:
             break
-    return width
+    return width - column
 
 
 def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
     fence_char = ""
     fence_len = 0
     fence_floor = 0
-    indented_code = False
+    code_floor = 0
     items: list[int] = []
     previous_blank = True
     for lineno, line in enumerate(lines, start=1):
@@ -193,16 +194,30 @@ def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
             previous_blank = False
             continue
 
-        if indented_code:
-            if blank or indent >= 4:
+        if code_floor:
+            if blank or indent >= code_floor:
                 previous_blank = blank
                 continue
-            indented_code = False
+            code_floor = 0
 
         while items and not blank and indent < items[-1]:
             items.pop()
         floor = items[-1] if items else 0
-        text = line.lstrip() if indent < floor + 4 else ""
+        if previous_blank and not blank and indent >= floor + 4:
+            code_floor = floor + 4
+            previous_blank = False
+            continue
+
+        text = line.strip() if indent < floor + 4 else ""
+        while (item := LIST_RE.match(text)) and not BREAK_RE.match(text):
+            column = indent + item.end()
+            gap = leading_indent(text[item.end():], column)
+            text = text[item.end():].lstrip()
+            floor = column + (gap if text and gap <= 4 else 1)
+            items.append(floor)
+            if gap > 4:
+                text = ""
+            indent = floor
         match = FENCE_RE.match(text)
         if match:
             marker = match.group(1)
@@ -211,15 +226,6 @@ def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
             fence_floor = floor
             previous_blank = False
             continue
-
-        if not items and previous_blank and not blank and indent >= 4:
-            indented_code = True
-            previous_blank = False
-            continue
-
-        item = LIST_RE.match(text)
-        if item:
-            items.append(indent + len(item.group(1)) + (leading_indent(item.group(2)) or 1))
 
         previous_blank = blank
         yield lineno, line
