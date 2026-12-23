@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 import RichTextEditorCore
@@ -79,8 +79,7 @@ private enum DocumentPlaceholderPresentation {
                   let font = fields["font"]?.asString.flatMap(ParagraphStyleName.init(rawValue:)),
                   let key = fields["key"]?.asString, let fallback = fields["fallback"]?.asString,
                   let x = fields["x"]?.asFiniteDouble, let y = fields["y"]?.asFiniteDouble else { return nil }
-            return DocumentCanvasSession.PlaceholderDraw(text: editorLocalized(key, fallback), origin: CGPoint(x: x, y: y),
-                                                       font: styleSheet.font(for: font, attributes: .plain))
+            return DocumentCanvasSession.PlaceholderDraw(text: editorLocalized(key, fallback), origin: CGPoint(x: x, y: y), font: styleSheet.font(for: font, attributes: .plain) as LoomFont)
         }
     }
 
@@ -107,9 +106,9 @@ private enum DocumentPlaceholderPresentation {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    struct PlaceholderDraw { let text: String; let origin: CGPoint; let font: NSFont }
+    struct PlaceholderDraw { let text: String; let origin: CGPoint; let font: LoomFont }
 
-    func placeholderDraws(in dirtyRect: NSRect? = nil) -> [PlaceholderDraw] {
+    func placeholderDraws(in dirtyRect: CGRect? = nil) -> [PlaceholderDraw] {
         let range = dirtyRect.map { root.visibleRange(in: $0) } ?? boxes.indices
         return placeholderDraws(visible: range)
     }
@@ -121,7 +120,7 @@ extension DocumentCanvasSession {
 
     func placeholderPaint(in viewport: CGRect) -> [LoomContextPaint] {
         placeholderDraws(in: viewport).map { item in
-            let text = placeholderLabel(item.text, font: item.font)
+            let text = placeholderLabel(item.text, font: item.font.native)
             return .text(LoomContextText(text, at: item.origin))
         }
     }
