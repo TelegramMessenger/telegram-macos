@@ -141,7 +141,7 @@
   "AvatarEditorUI -> TelegramMedia": "Uses wallpaper image signals and the shared image writer for avatar covers.",
   "BroadcastPlayback -> HLSPlayback": "Broadcasts use shared adaptive streaming bitrate selection and bandwidth estimates in HLSPlayback.",
   "EntertainmentUI -> TelegramMedia": "Fetches sticker and GIF media representations.",
-  "ImageCanvasUI -> PlatformServices": "Video editor encodes AAC audio through PlatformServices.",
+  "ImageCanvasUI -> PlatformServices": "Video editor encodes H.264 video and AAC audio through PlatformServices.",
   "ImageCanvasUI -> TelegramMedia": "Video editor uses the shared video trimming model, timeline and Loom binding.",
   "SettingsUI -> TelegramMedia": "Plays notification sound previews directly without reaching SoundEffects through TelegramMediaUtils.",
   "TelegramCallsCore -> BroadcastPlayback": "Uses broadcast playback controller for group call streams.",

@@ -14,6 +14,7 @@ final class PlatformRegistryTests: XCTestCase {
     func testWithoutAProviderTheRegistryFallsBackToHeadless() {
         XCTAssertNil(Platform.linkedProvider)
         XCTAssertNil(Platform.headless().makeExternalVideoPlayer())
+        XCTAssertNil(Platform.headless().makeH264Encoder(PlatformH264EncoderConfiguration(width: 64, height: 64, frameRate: 30, keyFrameInterval: 30, bitRate: 100_000, timescale: 90000)))
         XCTAssertTrue(Platform.current is HeadlessPlatform)
         XCTAssertNil(Platform.current.application.competingWindow(excluding: nil))
 

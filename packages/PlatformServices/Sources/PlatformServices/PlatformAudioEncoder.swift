@@ -15,6 +15,7 @@ public struct PlatformAACEncoderConfiguration: Equatable {
 public protocol PlatformAudioBuffer: AnyObject {
     var frameCount: Int64 { get }
     var sampleRate: Double { get }
+    var endTime: Double { get }
 }
 
 public protocol PlatformAACEncoder: AnyObject {

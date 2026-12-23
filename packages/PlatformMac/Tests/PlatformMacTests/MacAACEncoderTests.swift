@@ -49,6 +49,8 @@ final class MacAACEncoderTests: XCTestCase {
                 let prepared = try XCTUnwrap(encoder.prepareBuffer(from: sample))
                 XCTAssertEqual(prepared.sampleRate, 48000)
                 XCTAssertGreaterThan(prepared.frameCount, 0)
+                XCTAssertEqual(prepared.endTime, (CMSampleBufferGetPresentationTimeStamp(sample) + CMSampleBufferGetDuration(sample)).seconds)
+                XCTAssertGreaterThan(prepared.endTime, 0)
                 packets.append(contentsOf: try XCTUnwrap(encoder.encode(prepared)))
             }
             packets.append(contentsOf: try XCTUnwrap(encoder.finish()))
