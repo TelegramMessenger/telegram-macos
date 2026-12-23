@@ -168,9 +168,11 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x6d74: // mt
             if (n == 1) // n is 1
                 return NumberPluralizationFormOne;
+            if (n == 2)
+                return NumberPluralizationFormTwo;
             if (((n % 100) >= 11 && (n % 100) <= 19)) // n mod 100 in 11..19
                 return NumberPluralizationFormMany;
-            if ((n == 0) || (((n % 100) >= 2 && (n % 100) <= 10))) // n is 0 or n mod 100 in 2..10
+            if ((n == 0) || (((n % 100) >= 3 && (n % 100) <= 10)))
                 return NumberPluralizationFormFew;
             break;
             
