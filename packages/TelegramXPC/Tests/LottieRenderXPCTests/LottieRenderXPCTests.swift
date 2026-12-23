@@ -68,16 +68,23 @@ final class LottieRenderXPCTests: XCTestCase {
         let shared = try XCTUnwrap(XPCFrameSurface(byteCount: frameBytes * 2, rowBytes: Int(bpr)))
         let surface = try XCTUnwrap(shared.attachment as? IOSurface)
         let size = surface.allocationSize
-        XCTAssertEqual(surface.lock(options: [], seed: nil), kIOReturnSuccess)
-        defer { surface.unlock(options: [], seed: nil) }
-        SurfaceBytes.write(Data(repeating: 0x7f, count: size), to: surface, at: 0)
-        XCTAssertTrue(bridge.renderFrame(index: 3, surface: surface as IOSurfaceRef, offset: frameBytes, width: w, height: h, bytesPerRow: bpr))
+        func write(_ offset: Int, _ width: Int32, _ height: Int32, _ row: Int32) -> Bool {
+            XPCFrameSurface.writeFrames(to: surface, byteCount: frameBytes * 2, maximumBytes: size, width: width, height: height, bytesPerRow: row,
+                                        render: bridge.renderFrameIfPossible) { $0(3, offset) }
+        }
+        XCTAssertTrue(XPCFrameSurface.withWritableAttachment(surface, minimumBytes: size, maximumBytes: size) { _ in
+            SurfaceBytes.write(Data(repeating: 0x7f, count: size), to: surface, at: 0)
+        })
+        XCTAssertFalse(XPCFrameSurface.writeFrames(to: surface, byteCount: frameBytes, maximumBytes: size, width: w, height: h, bytesPerRow: bpr,
+                                                  render: { _, _, _, _, _ in false }) { $0(0, 0) })
+        XCTAssertTrue(write(frameBytes, w, h, bpr))
         XCTAssertEqual(SurfaceBytes.copy(surface, offset: frameBytes, count: frameBytes), try localFrame(bridge, frame: 3, w, h, bpr))
         XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: frameBytes), Data(repeating: 0x7f, count: frameBytes))
         for (o, rw, rh, rbpr): (Int, Int32, Int32, Int32) in [
+            (-4, w, h, bpr), (1, w, h, bpr), (frameBytes + 4, w, h, bpr), (0, w, h, bpr + 1),
             (size - frameBytes + 1, w, h, bpr), (size, w, h, bpr), (Int.max, w, h, bpr),
             (0, 0, h, bpr), (0, w, 0, bpr), (0, w, h, 0), (0, w, h, w * 4 - 1), (0, w, Int32.max, bpr), (0, Int32.max, h, Int32.max),
-        ] { XCTAssertFalse(bridge.renderFrame(index: 0, surface: surface as IOSurfaceRef, offset: o, width: rw, height: rh, bytesPerRow: rbpr)) }
+        ] { XCTAssertFalse(write(o, rw, rh, rbpr)) }
         XCTAssertEqual(SurfaceBytes.copy(surface, offset: 0, count: frameBytes), Data(repeating: 0x7f, count: frameBytes))
 
         let target = try XCTUnwrap(XPCFrameSurface(byteCount: 16 * 64, rowBytes: 64))
@@ -92,6 +99,11 @@ final class LottieRenderXPCTests: XCTestCase {
 
         let batch = try XCTUnwrap(LottieFrameBatch(frame: 0, count: 2, step: 1, width: w, height: h, bytesPerRow: bpr))
         XCTAssertTrue(bridge.draw(batch, onto: surface))
+        for index: Int32 in 0 ... 1 {
+            var frame = [UInt8](repeating: 0, count: frameBytes)
+            XCTAssertTrue(shared.copy(offset: Int(index) * frameBytes, count: frameBytes, into: &frame))
+            XCTAssertEqual(Data(frame), try localFrame(bridge, frame: index, w, h, bpr))
+        }
         let tooLarge = try XCTUnwrap(LottieFrameBatch(frame: 0, count: 1, step: 1, width: 100, height: 100, bytesPerRow: 400))
         XCTAssertGreaterThan(tooLarge.byteCount, smallSize)
         XCTAssertFalse(bridge.draw(tooLarge, onto: small))

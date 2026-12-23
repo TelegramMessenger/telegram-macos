@@ -162,7 +162,6 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags(["-L\(tlottieLibrary)"]),
                 .linkedLibrary("tlottie"),
-                .linkedFramework("IOSurface"),
             ]),
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices")]),
