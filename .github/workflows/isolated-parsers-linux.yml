@@ -62,6 +62,8 @@ on:
       - 'packages/PlatformIsolation/**'
       - 'packages/PlatformServices/**'
       - 'core-xprojects/libwebp/*.tar.gz'
+      - 'packages/SceneEffects/**'
+      - 'packages/TelegramIconsTheme/**'
       - 'submodules/*'
       - 'tools/loom-bindings'
       - 'tools/loom_app_data.py'
