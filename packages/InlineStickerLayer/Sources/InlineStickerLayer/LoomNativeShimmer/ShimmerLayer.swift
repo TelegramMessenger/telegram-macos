@@ -87,7 +87,7 @@ public final class StickerShimmer: StickerPlaceholder {
         publish()
     }
 
-    public func update(backgroundColor: PlatformColor?, foregroundColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.35), data: Data?, size: CGSize, imageSize: NSSize, cornerRadius: CGFloat? = nil, gift: Bool = false) {
+    public func update(backgroundColor: PlatformColor?, foregroundColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.35), data: Data?, size: CGSize, imageSize: CGSize, cornerRadius: CGFloat? = nil, gift: Bool = false) {
         spec["gift"] = .bool(gift)
         spec["width"] = .double(Double(size.width))
         spec["height"] = .double(Double(size.height))
@@ -120,7 +120,7 @@ final class StickerSilhouetteShimmer: StickerPlaceholder {
 
     init() {}
 
-    func update(foregroundColor: PlatformColor, shimmeringColor: PlatformColor, data: Data?, size: CGSize, imageSize: NSSize, blankCornerRadius: CGFloat? = nil) {
+    func update(foregroundColor: PlatformColor, shimmeringColor: PlatformColor, data: Data?, size: CGSize, imageSize: CGSize, blankCornerRadius: CGFloat? = nil) {
         guard let host else { return }
         let foreground = foregroundColor
         let shine = shimmeringColor
