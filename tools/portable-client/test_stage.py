@@ -227,6 +227,7 @@ class SaveTests(FolderTests):
         self.put("base/two.swift", NUMBERS)
         self.put("tree/two.swift", CHANGED.replace(b"\n", b"\r\n"))
         self.put("tree/Package.swift", b"ours")
+        self.put("tree/Sources/ClientDownloads/ChatPhotoBatchWriter.swift", b"shared")
         self.put("tree/empty.swift")
         self.put("tree/.DS_Store", b"\0")
         found = files.sections(self.save(SECTION))

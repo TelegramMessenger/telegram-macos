@@ -52,6 +52,7 @@ FILES = {
 PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
+    "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
     "PlatformServices": PACKAGES / "PlatformServices/Sources/PlatformServices",
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
@@ -344,7 +345,10 @@ def shimmed(name):
     parts = Path(name).parts
     if parts[0] in {"Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
         return True
-    return parts[0] == "Sources" and len(parts) > 2 and any((root / Path(*parts[1:])).exists() for root in (HERE / "Shims", HERE / "Hosts"))
+    if parts[0] != "Sources" or len(parts) < 3:
+        return False
+    relative = Path(*parts[1:])
+    return relative.as_posix() in PORTABLE or any((root / relative).exists() for root in (HERE / "Shims", HERE / "Hosts"))
 
 
 def save(pristine, tree):
