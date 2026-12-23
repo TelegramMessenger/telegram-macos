@@ -18,6 +18,7 @@ public protocol WindowsShellBus: AnyObject {
 public final class WindowsWorkspace: PlatformWorkspace {
     private let shell: WindowsShellBus
     private let icons: WindowsFileIcons?
+    private let thumbnails: WindowsFileThumbnails?
     private let events: WindowsSessionEvents?
     private let processShell: WindowsProcessShell?
     private let base: PlatformWorkspace
@@ -29,10 +30,12 @@ public final class WindowsWorkspace: PlatformWorkspace {
         base: PlatformWorkspace,
         fileIcons: WindowsFileIconShell? = nil,
         processShell: WindowsProcessShell? = nil,
+        thumbnails: WindowsFileThumbnails? = nil,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
         icons = fileIcons.map(WindowsFileIcons.init)
+        self.thumbnails = thumbnails
         self.events = events
         self.processShell = processShell
         self.base = base
@@ -169,6 +172,12 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
         guard let icons else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
         return icons.image(fileExtension: ext, size: pixelSize)
+    }
+
+    public func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
+        guard let thumbnails else { return base.thumbnail(for: url, size: size, scale: scale, completion: completion) }
+        let path = WindowsFilePath.windowsPath(from: url).flatMap { WindowsFilePath.isLocalItem($0) ? $0 : nil }
+        thumbnails.thumbnail(forPath: path, size: size, scale: scale) { [deliver] image in deliver { completion(image) } }
     }
 
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {

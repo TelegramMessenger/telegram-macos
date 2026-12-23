@@ -289,6 +289,8 @@ class FakeBaseWorkspace: PlatformWorkspace {
     var iconRequests: [String] = []
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
+    var thumbnailRequests: [URL] = []
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { thumbnailRequests.append(url); completion(nil) }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
