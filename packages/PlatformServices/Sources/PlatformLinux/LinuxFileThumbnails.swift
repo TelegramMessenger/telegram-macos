@@ -53,7 +53,7 @@ final class LinuxFileThumbnails {
          directory: String = LinuxFileThumbnails.cacheDirectory(ProcessInfo.processInfo.environment, home: NSHomeDirectory()),
          timeout: TimeInterval = 10,
          work: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.global(qos: .userInitiated).async(execute: $0) },
-         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
+         deliver: @escaping (@escaping () -> Void) -> Void,
          schedule: @escaping Schedule = { DispatchQueue.global().asyncAfter(deadline: .now() + $0, execute: $1) }) {
         (self.bus, self.directory, self.timeout) = (bus, directory, timeout)
         (self.work, self.deliver, self.schedule) = (work, deliver, schedule)
