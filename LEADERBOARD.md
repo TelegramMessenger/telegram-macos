@@ -86,7 +86,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 47 | [@govbss-spec](https://github.com/govbss-spec) | 369 | Core | 8 | 5 | 6 |
 | 48 | [@Jevga22](https://github.com/Jevga22) | 367 | Core | 14 | 4 | 57 |
 | 49 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 362 | Core | 18 | 3 | 25 |
-| 50 | [@egoritak](https://github.com/egoritak) | 325 | Core | 7 | 4 | – |
+| 50 | [@egoritak](https://github.com/egoritak) | 335 | Core | 8 | 4 | – |
 | 51 | [@RealMidnightman](https://github.com/RealMidnightman) | 325 | Core | 5 | 5 | – |
 | 52 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 53 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
