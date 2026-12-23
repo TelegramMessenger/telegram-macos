@@ -199,7 +199,10 @@ final class WidgetFrameRing {
         return needsFull
     }
 
-    func render(root: CALayer, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
+    func render(root: AnyObject?, beforeRender: () -> (() -> Void) = { {} }, completion: @escaping (Rendered) -> Void) -> Outcome {
+        guard let root = root as? CALayer else {
+            return .idle
+        }
         guard !slots.isEmpty else {
             return .idle
         }

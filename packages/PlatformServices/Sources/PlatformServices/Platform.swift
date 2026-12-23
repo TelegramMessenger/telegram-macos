@@ -12,6 +12,7 @@ public protocol PlatformServicing: AnyObject {
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView?
+    func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
@@ -89,6 +90,7 @@ public extension PlatformServicing {
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
+    func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
@@ -221,6 +223,7 @@ public extension PlatformWindow {
 
 public extension PlatformHost {
     func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func host(at point: CGPoint) -> PlatformHost? { nil }
 }
 
 public protocol PlatformScrollBoundary: PlatformHost {}
@@ -248,6 +251,7 @@ public protocol PlatformHost: AnyObject {
     func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?)
     func removeFromSuperview()
     func deliver(_ event: PlatformInputEvent)
+    func host(at point: CGPoint) -> PlatformHost?
     func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation
     func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation
 }

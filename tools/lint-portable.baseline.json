@@ -1,12 +1,12 @@
 {
-  "total": 16,
+  "total": 15,
   "packages": {
     "CallVideoLayer": 2,
     "DocumentXPC": 1,
     "ImageCanvasUI": 1,
     "LoomPlugins": 6,
     "StoriesUI": 1,
-    "WidgetRenderXPC": 5
+    "WidgetRenderXPC": 4
   },
   "files": {
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": ["Cocoa"],
@@ -22,11 +22,10 @@
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": ["Cocoa"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetFrameRing.swift": ["QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": ["AppKit"],
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderStage.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 81,
+  "drawing_total": 80,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -62,7 +61,6 @@
     "packages/TelegramMedia/Sources/GIFContainer/GifPlayerBufferView.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetFrameRing.swift": {"QuartzCore": 1, "types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": {"types": 3},
-    "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderStage.swift": {"types": 1},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"types": 2}
   },

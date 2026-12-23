@@ -55,6 +55,10 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
+    public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {
+        guard let content = content as? PlatformHost else { return nil }
+        return MacWidgetStage(content: content, origin: origin, canvasSize: canvasSize, scale: scale)
+    }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
@@ -167,12 +171,15 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     }
 
     public var hostWindow: PlatformWindow? { window }
+    public func host(at point: CGPoint) -> PlatformHost? { hitTest(point) }
     public func deliver(_ event: PlatformInputEvent) {
         guard let event = event as? NSEvent else { return }
         switch event.type {
         case .leftMouseDown: mouseDown(with: event)
         case .leftMouseDragged: mouseDragged(with: event)
         case .leftMouseUp: mouseUp(with: event)
+        case .mouseMoved: mouseMoved(with: event)
+        case .mouseExited: mouseExited(with: event)
         case .scrollWheel: scrollWheel(with: event)
         case .pressure: pressureChange(with: event)
         case .magnify: magnify(with: event)

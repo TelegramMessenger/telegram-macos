@@ -1,4 +1,5 @@
 import PlatformServices
+import PlatformMac
 import LoomAssetServer
 import LoomAssetWire
 import AppKit
@@ -21,7 +22,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     private var visible = true
     private var settings = WidgetRenderSettings()
     private var lastState = WidgetRenderState()
-    private var pressed: NSView?
+    private var pressed: PlatformHost?
     private var pacing = WidgetFramePacing(now: ProcessInfo.processInfo.systemUptime)
     private var startup = WidgetRenderStartupGate()
     var waitsForContent: Bool { startup.waitsForContent }
@@ -130,7 +131,12 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             self?.pushState()
         }
         let height = max(1, renderer.view.frame.height)
-        let stage = WidgetRenderStage(content: renderer.view, size: CGSize(width: width, height: height), scale: CGFloat(scale))
+        guard let stage = WidgetRenderStage(content: renderer.view, size: CGSize(width: width, height: height), scale: CGFloat(scale)) else {
+            renderer.destroy()
+            self.renderer = nil
+            self.ring = nil
+            return "no window for widget frames"
+        }
         self.stage = stage
         announce(ring.resize(pixelWidth: stage.pixelSize.width, pixelHeight: stage.pixelSize.height))
         observe()
@@ -751,28 +757,28 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             let target = stage.hit(location)
             pressed = target
             if let event = mouse(.leftMouseDown) {
-                target?.mouseDown(with: event)
+                target?.deliver(event)
             }
             pushState()
         case .drag:
             if let event = mouse(.leftMouseDragged) {
-                (pressed ?? stage.hit(location))?.mouseDragged(with: event)
+                (pressed ?? stage.hit(location))?.deliver(event)
             }
         case .up:
             let target = pressed ?? stage.hit(location)
             pressed = nil
             if let event = mouse(.leftMouseUp) {
-                target?.mouseUp(with: event)
+                target?.deliver(event)
             }
             pushState()
         case .move:
             if let event = mouse(.mouseMoved) {
-                stage.hit(location)?.mouseMoved(with: event)
+                stage.hit(location)?.deliver(event)
             }
         case .exit:
             if let event = NSEvent.enterExitEvent(with: .mouseExited, location: location, modifierFlags: flags, timestamp: time, windowNumber: number, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
-                for view in WidgetRenderSession.descendants(of: stage.content) {
-                    view.mouseExited(with: event)
+                for host in WidgetRenderSession.descendants(of: stage.content) {
+                    host.deliver(event)
                 }
             }
         case .scroll:
@@ -788,13 +794,13 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             cgEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: input.precise ? 1 : 0)
             cgEvent.location = CGPoint(x: stage.window.frame.minX + location.x, y: (Platform.current.screens.primary?.frame.height ?? 0) - (stage.window.frame.minY + location.y))
             if let event = NSEvent(cgEvent: cgEvent) {
-                stage.hit(location)?.scrollWheel(with: event)
+                stage.hit(location)?.deliver(event)
             }
         }
     }
 
-    private static func descendants(of view: NSView) -> [NSView] {
-        return [view] + view.subviews.flatMap { descendants(of: $0) }
+    private static func descendants(of host: PlatformHost) -> [PlatformHost] {
+        return [host] + host.subhosts.flatMap { descendants(of: $0) }
     }
 
     func destroy() {
