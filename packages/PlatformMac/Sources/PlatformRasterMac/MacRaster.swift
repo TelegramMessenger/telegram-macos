@@ -63,6 +63,16 @@ public extension CGImage {
 }
 
 public extension SurfaceBytes {
+    static let bgraAllocationAlignment: Int? = IOSurface(properties: [.width: 16, .height: 1, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: 0x42475241]) == nil ? nil : NSPageSize()
+
+    static func withBGRASurface<T>(width: Int, height: Int, bytesPerRow: Int, limit: Int, validate: (IOSurface) -> Bool, draw: (IOSurface) -> T) -> T? {
+        guard width > 0, height > 0, width <= bytesPerRow / 4, bytesPerRow <= limit / height,
+              let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: bytesPerRow, .pixelFormat: 0x42475241]),
+              surface.allocationSize <= limit, validate(surface), surface.lock(options: [], seed: nil) == kIOReturnSuccess else { return nil }
+        defer { surface.unlock(options: [], seed: nil) }
+        return draw(surface)
+    }
+
     static func context(_ surface: IOSurface, offset: Int = 0, width: Int, height: Int, bitsPerComponent: Int = 8, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) -> CGContext? {
         guard offset >= 0, width > 0, height > 0, bitsPerComponent > 0, bytesPerRow > 0 else { return nil }
         return BMSurfaceCreateBitmapContext(surface as IOSurfaceRef, offset, width, height, bitsPerComponent, bytesPerRow, space, bitmapInfo)

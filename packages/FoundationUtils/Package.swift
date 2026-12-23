@@ -1,9 +1,17 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "FoundationUtils",
     products: [.library(name: "FoundationUtils", targets: ["FoundationUtils"])],
     targets: [
@@ -11,8 +19,8 @@ let package = Package(
         .testTarget(name: "FoundationUtilsTests", dependencies: ["FoundationUtils"], exclude: ["TextLanguageDetectorTests.swift"]),
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "FoundationUtils",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -50,4 +58,4 @@ let package = Package(
             resources: [.copy("Fixtures")]),
     ]
 )
-#endif
+}

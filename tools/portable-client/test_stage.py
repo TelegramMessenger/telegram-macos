@@ -235,6 +235,10 @@ class SaveTests(FolderTests):
         self.assertEqual(found["two.swift"].count(b"\n-"), 1)
         self.assertEqual(files.applied(NUMBERS, found["two.swift"]), CHANGED)
 
+    def test_cargo_settings_are_not_an_edit_of_the_engine(self):
+        self.assertTrue(stage.shimmed(".cargo/config.toml"))
+        self.assertFalse(stage.shimmed("engine/.cargo/config.toml"))
+
     def test_patch_restores_the_tree(self):
         for side in ("base", "copy"):
             self.put(f"{side}/one.swift", NUMBERS)

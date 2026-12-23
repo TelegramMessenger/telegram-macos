@@ -8,7 +8,7 @@ public enum LoomSkinThemeKeys {
         "sidebar": "background", "sidebarSelected": "clear", "sidebarIcon": "text", "sidebarText": "text",
         "sidebarIconSelected": "accent", "sidebarTextSelected": "accent", "sidebarBadge": "accent", "sidebarBadgeMuted": "grayIcon",
         "searchField": "surface", "searchFieldFocused": "surface", "searchFieldBorder": "separator",
-        "onlineDot": "accent", "delivery": "accentIcon", "draftLabel": "red",
+        "onlineDot": "accent", "delivery": "accentIcon", "draftLabel": "red", "scrollButton": "card", "scrollButtonHover": "highlight", "scrollButtonRipple": "track", "scrollButtonIcon": "grayIcon",
         "chatListService": "secondary", "chatListPreview": "secondary", "chatListDate": "secondary", "chatListArchiveName": "text",
         "sectionBar": "surface", "sectionBarText": "secondary",
         "serviceBackground": "emptyChatService", "serviceText": "emptyChatServiceText",

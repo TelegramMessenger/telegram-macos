@@ -209,7 +209,7 @@ private final class Picture: PlatformPicture {
         let bounds = extent.clipped(to: rect)
         return Picture(bounds, cost: cost + 1) { [prepare] space in
             guard let source = prepare(space) else { return nil }
-            return { x, y in NSPointInRect(CGPoint(x: x, y: y), bounds) ? source(x, y) : .zero }
+            return { x, y in bounds.covers(CGPoint(x: x, y: y)) ? source(x, y) : .zero }
         }
     }
 
@@ -259,7 +259,7 @@ private final class Picture: PlatformPicture {
             let step = CGFloat(kernel.step), border = CGFloat(kernel.border)
             let columns = kernel.width, rows = kernel.height
             return { x, y in
-                guard NSPointInRect(CGPoint(x: x, y: y), bounds) else { return .zero }
+                guard bounds.covers(CGPoint(x: x, y: y)) else { return .zero }
                 return sampleGrid((x - minX) / step + border, (y - minY) / step + border,
                                   width: columns, height: rows) { pixels[$1 * columns + $0] }
             }
@@ -411,7 +411,7 @@ final class HeadlessPictures: PlatformPictures {
             let r = min(radius, min(rect.size.width, rect.size.height) / 2)
             let w = rect.size.width / 2 - r, h = rect.size.height / 2 - r
             return { x, y in
-                guard NSPointInRect(CGPoint(x: x, y: y), rect) else { return .zero }
+                guard rect.covers(CGPoint(x: x, y: y)) else { return .zero }
                 let dx = abs(x - NSMidX(rect)) - w, dy = abs(y - NSMidY(rect)) - h
                 if (dx <= 0 || dy <= 0) && max(dx, dy) <= r - 0.5 { return ink }
                 let distance = hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - r

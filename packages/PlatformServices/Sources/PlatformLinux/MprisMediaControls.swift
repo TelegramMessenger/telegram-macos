@@ -94,7 +94,7 @@ public final class MprisMediaControls: PlatformMediaControls {
     public func publish(_ item: PlatformNowPlaying?) {
         lock.lock()
         let wasPublished = pendingExport != nil || shown != nil
-        if let item = item, self.item?.title != item.title || self.item?.artist != item.artist || self.item?.kind != item.kind { track += 1 }
+        if let item = item, isNewTrack(item) { track += 1 }
         if let item = item, item.rate > 0 { rate = item.rate }
         self.item = item
         publishedAt = now()
@@ -112,6 +112,12 @@ public final class MprisMediaControls: PlatformMediaControls {
     }
 
     public func observeCommands(_ handler: @escaping (PlatformMediaCommand) -> Bool) -> PlatformObservation { handlers.add(handler) }
+
+    private func isNewTrack(_ next: PlatformNowPlaying) -> Bool {
+        guard let item = item else { return true }
+        if item.trackIdentity != nil || next.trackIdentity != nil { return item.trackIdentity != next.trackIdentity }
+        return item.title != next.title || item.artist != next.artist || item.kind != next.kind
+    }
 
     private func sync() {
         lock.lock()

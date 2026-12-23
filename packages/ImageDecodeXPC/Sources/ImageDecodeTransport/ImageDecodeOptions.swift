@@ -3,7 +3,7 @@ import IOSurface
 import IsolatedBulk
 import PlatformServices
 import PlatformRasterMac
-import ImageDecodeTransportNative
+import BoundedMemory
 @_exported import ImageDecodeValidation
 
 public struct ImageDecodeColorSpace: Hashable {
@@ -288,8 +288,8 @@ extension ImageDecodeLimits {
     }
 
     public static func image(surface: IOSurface, colorSpace: CGColorSpace = ImageDecodeLimits.colorSpace, opaque: Bool = false) -> CGImage? {
-        guard validSurface(surface), let pixels = ImageDecodeSurfaceCreateReadOnlyBytes(surface, surface.bytesPerRow * surface.height) else { return nil }
-        guard let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+        guard validSurface(surface), let pixels = BMSurfaceCreateReadOnlyBytes(surface, surface.bytesPerRow * surface.height) else { return nil }
+        guard let provider = CGDataProvider(data: pixels) else { return nil }
         return CGImage(width: surface.width, height: surface.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: imageBitmapInfo(opaque: opaque)), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 

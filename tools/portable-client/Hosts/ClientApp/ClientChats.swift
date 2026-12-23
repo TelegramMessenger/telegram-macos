@@ -28,6 +28,8 @@ final class ClientChats {
     private let activity = MetaDisposable()
     private var supported: Set<String> = []
     private var chosen: ((Value) -> Void)?
+    private let forumMenu: ClientForumMenu
+    var command: (PeerId, String) -> Void = { _, _ in }
 
     init(_ app: ClientApp, account: Account, media: ClientMedia, avatars: ClientAvatars, open: @escaping (PeerAndThreadId, _ isForum: Bool) -> Void, menu: @escaping (PeerAndThreadId) -> Void, folderMenu: @escaping (ChatListFilter) -> Void) throws {
         (self.app, self.account, self.avatars) = (app, account, avatars)
@@ -38,12 +40,18 @@ final class ClientChats {
         self.source = source
         var page: () -> Void = {}, offer: ([Value]) -> Void = { _ in }, tap: (String, Bool) -> Void = { _, _ in }, choose: (Int32) -> Void = { _ in }
         folders = try ClientFolders(app, account: account, media: media, open: { choose($0) }, menu: folderMenu)
+        forumMenu = try ClientForumMenu(app, account: account.peerId)
         let measure = ClientMeasure()
+        var disable: (PeerId) -> Void = { _ in }
         screen = try app.screen("chatlist.list", background: "card", libraries: { libraries in
             measure.install(libraries)
             libraries.implementSource("chats.dialogRows") { _, _, emit in source.attach(emit) }
             libraries.implementAction("app.activateRow") { arguments, _ in tap(arguments.first?.asString ?? "", arguments.count > 1 && arguments[1].asString == "menu") }
             libraries.implementAction("chats.pageDialogs") { _, _ in page() }
+            libraries.implementAsync("peers.setForum") { arguments, call in
+                if let id = arguments.first?.asString.flatMap({ Int64($0) }) { disable(PeerId(id)) }
+                call.reply(.null)
+            }
             libraries.implementAction("ui.menu") { arguments, _ in offer(arguments.count > 1 ? arguments[1].asList ?? [] : []) }
         })
         measure.screen = screen
@@ -51,6 +59,13 @@ final class ClientChats {
         screen.settled = { [weak self] in self?.restore() ?? false }
         screen.resized = { [weak screen] in screen?.show(["viewportWidth": .double(Double($0.width)), "viewportHeight": .double(Double($0.height))]) }
         page = { [weak self] in self?.more() }
+        disable = { [weak self] in self?.command($0, "disable") }
+        forumMenu.chosen = { [weak self] in self?.command($0, $1) }
+        screen.emitted = { [weak self] name, _ in
+            guard name == "newTopic", let self, case let .forum(id) = self.places.current else { return false }
+            self.command(id, "forumNewTopic")
+            return true
+        }
         choose = { [weak self] in self?.enter(.folder($0)) }
         tap = { [weak self] id, isMenu in
             if let place = PeerAndThreadId(row: id) { isMenu ? menu(place) : open(place, self?.isForum(place) == true) } else if id == "archive", !isMenu { self?.enter(.archive) }
@@ -142,7 +157,9 @@ final class ClientChats {
             var title = ""
             if case let .topics(forum)? = latest, forum.peer?.id == id { title = labels.title(forum.peer) }
             place = ["title": .string(title), "forum": .string(String(id.toInt64()))]
+            if forumMenu.forum?.peer?.id != id { forumMenu.forum = nil }
         }
+        app.place(place.fields?["forum"]?.asString?.isEmpty == false ? forumMenu.screen : nil, ClientForumMenu.part)
         screen.show(["selected": .string(row)])
         app.show(["place": place])
     }
@@ -209,10 +226,11 @@ final class ClientChats {
 
     private func fill(_ forum: ClientForum) {
         guard case let .forum(id) = filled else { return }
+        forumMenu.forum = forum
         let topics = forum.topics.prefix(places.spot.limit)
         loaded = topics.count
         let rows = topics.map { self.topics.row($0, of: id, typing: typing[PeerActivitySpace(peerId: id, category: .thread($0.id))] ?? "") }
-        let rest: Value = !rows.isEmpty ? linked(rows) : forum.isLoading ? [["id": "loading", "kind": "loading"]] : [["id": "empty", "kind": "empty", "isForum": true]]
+        let rest: Value = !rows.isEmpty ? linked(rows) : forum.isLoading ? [["id": "loading", "kind": "loading"]] : [["id": "empty", "kind": "empty", "isForum": true, "forumId": .string(String(id.toInt64())), "isCreator": .bool((forum.peer as? TelegramChannel)?.flags.contains(.isCreator) == true)]]
         source.send(["head": [], "pinned": [], "rest": rest])
     }
 

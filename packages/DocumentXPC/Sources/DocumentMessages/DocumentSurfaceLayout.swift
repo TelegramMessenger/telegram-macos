@@ -1,4 +1,5 @@
 import DocumentRecords
+import Foundation
 
 public struct DocumentSurfaceLayout {
     public let width: Int
@@ -19,11 +20,25 @@ public struct DocumentSurfaceLayout {
         self.pixelFormat = pixelFormat
     }
 
+    public var isBitmap: Bool {
+        isValid(width: width, height: height, pixelBytes: 4, format: pixelFormat)
+    }
+
+    public func rasterFrame(_ header: Data, colorSpaces: Int) -> DocumentRasterFrame? {
+        guard let frame = DocumentRasterFrame.header(header, colorSpaces: colorSpaces),
+              isValid(width: frame.width, height: frame.height, pixelBytes: frame.pixelBits / 8, format: Self.format(pixelBits: frame.pixelBits, info: frame.info)) else { return nil }
+        return frame
+    }
+
     public static func format(pixelBits: Int, info: UInt32) -> UInt32 {
         pixelBits == 64 ? 0x52476841 : info & 0x2000 == 0x2000 ? 0x42475241 : 0x52474241
     }
 
     public func isValid(width expectedWidth: Int, height expectedHeight: Int, pixelBytes expectedPixelBytes: Int, format: UInt32) -> Bool {
         expectedWidth > 0 && expectedWidth <= 8192 && expectedHeight > 0 && expectedHeight <= 8192 && (expectedPixelBytes == 4 || expectedPixelBytes == 8) && width == expectedWidth && height == expectedHeight && pixelBytes == expectedPixelBytes && bytesPerRow >= width * pixelBytes && bytesPerRow <= DocumentLimits.maximumPixelBytes / height && allocationSize >= bytesPerRow * height && allocationSize <= DocumentLimits.maximumPixelBytes && planeCount == 0 && pixelFormat == format
+    }
+
+    public func holds(_ subject: DocumentSubject, alignedRow: @autoclosure () -> Int) -> Bool {
+        subject.isValid && isValid(width: subject.width, height: subject.height, pixelBytes: 4, format: Self.format(pixelBits: 32, info: 0)) && bytesPerRow <= alignedRow()
     }
 }

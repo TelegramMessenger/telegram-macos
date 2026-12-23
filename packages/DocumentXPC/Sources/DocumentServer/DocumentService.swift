@@ -30,23 +30,18 @@ final class DocumentHelperCore {
     func answer(_ request: IsolatedHelperRequest, isCancelled: @escaping () -> Bool) -> Answer {
         autoreleasepool {
             guard let document = DocumentRequest(request.message, as: request.operation), let data = document.copyData() else { return .failure(.malformedInput) }
-            defer { request.control.whenCancelled(nil) }
-            let register: ([() -> Void]) -> Void = { cancels in request.control.whenCancelled { cancels.forEach { $0() } } }
             switch document.kind {
-            case let .warmUp(parts): return prepare(parts, register: register) ? .success(IsolatedMessage(Data())) : .failure(.internalError)
-            case .receivedPDF: return receivedPDF(data)
-            case let .naturalPDF(page, includeText): return bulk(DocumentParser.renderNaturalReply(data: data, page: page, includeText: includeText))
+            case let .warmUp(parts):
+                defer { request.control.whenCancelled(nil) }
+                let register: ([() -> Void]) -> Void = { cancels in request.control.whenCancelled { cancels.forEach { $0() } } }
+                return prepare(parts, register: register) ? .success(IsolatedMessage(Data())) : .failure(.internalError)
             case let .text(format, lockdown):
                 guard format.sourceFormat == .html, !Thread.isMainThread else { return bulk(importText(data, format, lockdown)) }
                 return bulk(DispatchQueue.main.sync { autoreleasepool { importText(data, format, lockdown) } })
-            case let .native(kind): return bulk(DocumentNativeParser.parse(data: data, kind: kind))
-            case let .recognize(mode, reportsProgress):
-                guard #available(macOS 10.15, *), let surface = document.surface else { return .failure(.internalError) }
-                return recognize(surface, mode, progress: reportsProgress ? request.control.report : nil, isCancelled: isCancelled, register: register)
-            case let .liftSubject(point):
-                guard #available(macOS 14.0, *), let surface = document.surface, let space = DocumentSubjectWire.decode(data),
-                      let reply = DocumentSubjectLifting.reply(surface: surface, colorSpace: space, point: point, register: register) else { return .failure(.internalError) }
-                return .success(reply.surface.map { DocumentReply.picture(reply.metadata, surface: $0) } ?? IsolatedMessage(Data()))
+            case let .native(kind) where kind == .contact || kind == .phone:
+                return bulk(DocumentNativeParser.parse(data: data, kind: kind))
+            case .native, .receivedPDF, .naturalPDF, .recognize, .liftSubject:
+                return preview(document, data: data, control: request.control, isCancelled: isCancelled)
             }
         }
     }
@@ -67,11 +62,24 @@ final class DocumentHelperCore {
         return true
     }
 
-    private func receivedPDF(_ data: Data) -> Answer {
-        guard DocumentReceivedMedia.requiresPDFService(data, isLocal: false) else { return .failure(.malformedInput) }
-        var isRejected = false
-        guard let result = DocumentParser.renderReceivedPDFSurface(data: data, rejected: { isRejected = true }) else { return .failure(isRejected ? .malformedInput : .internalError) }
-        return .success(DocumentReply.picture(result.metadata, surface: result.surface))
+    private func preview(_ document: DocumentRequest, data: Data, control: IsolatedRequestControl, isCancelled: @escaping () -> Bool) -> Answer {
+        var previews = DocumentParser.previews
+        if case .recognize = document.kind, #available(macOS 10.15, *) {
+            let runtime = runtime as? DocumentRecognitionRuntime
+            previews.recognize = { surface, mode, progress, register in
+                defer { if isCancelled() { runtime?.reset() } }
+                return try DocumentParser.recognize(surface: surface, mode: mode, progress: progress, register: register, runtime: runtime)
+            }
+        }
+        switch previews.reply(to: document.kind, data: data, surface: document.surface, progress: control.report, isCancelled: isCancelled, whenCancelled: control.whenCancelled) {
+        case let .bytes(bytes): return bulk(bytes)
+        case let .picture(header, surface): return .success(DocumentReply.picture(header, surface: surface))
+        case .empty: return .success(IsolatedMessage(Data()))
+        case .malformedInput: return .failure(.malformedInput)
+        case .unavailable: return .failure(.unsupportedInput)
+        case .internalError: return .failure(.internalError)
+        case .cancelled: return .failure(.cancelled)
+        }
     }
 
     private func importText(_ data: Data, _ format: DocumentTextFormat, _ lockdown: DocumentMarkdownLockdown?) -> Data? {
@@ -81,14 +89,5 @@ final class DocumentHelperCore {
         }
         if format.isInlineMarkdown { return DocumentImporter.inlineMarkdown(data, format: format, lockdown: lockdown).flatMap { DocumentWire.encode($0) } }
         return DocumentParser.importText(data: data, format: format).flatMap { DocumentWire.encode($0) }
-    }
-
-    @available(macOS 10.15, *)
-    private func recognize(_ surface: IOSurface, _ mode: DocumentRecognitionMode, progress report: ((Double) -> Void)?, isCancelled: () -> Bool, register: @escaping ([() -> Void]) -> Void) -> Answer {
-        let runtime = runtime as? DocumentRecognitionRuntime
-        defer { if isCancelled() { runtime?.reset() } }
-        let progress = report.map { DocumentRecognitionProgress(deliver: $0) }
-        guard let reply = DocumentParser.recognitionReply(surface: surface, mode: mode, progress: progress.map { progress in { progress.update($0) } }, register: register, runtime: runtime) else { return .failure(.internalError) }
-        return bulk(reply)
     }
 }

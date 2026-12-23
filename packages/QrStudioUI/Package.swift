@@ -9,6 +9,13 @@ let model: [Target] = [
 ]
 
 #if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -21,7 +28,7 @@ let deps: [(String, String)] = [
     ("PlatformServices", "../PlatformServices"),
 ]
 
-let package = Package(
+package = Package(
     name: "QrStudioUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -54,6 +61,6 @@ let package = Package(
         ]),
     ]
 )
-#else
-let package = Package(name: "QrStudioUI", dependencies: [loom], targets: model)
-#endif
+} else {
+package = Package(name: "QrStudioUI", dependencies: [loom], targets: model)
+}

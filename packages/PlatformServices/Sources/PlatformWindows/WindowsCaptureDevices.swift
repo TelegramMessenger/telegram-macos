@@ -69,11 +69,12 @@ private final class WindowsCaptureInput: PlatformCaptureInput {
 
 public final class WindowsCaptureDevices: PlatformCaptureDevices {
     private let source: WindowsCaptureSource
+    private let microphone: WindowsMicrophoneHost?
 
-    public init(source: WindowsCaptureSource) { self.source = source }
+    public init(source: WindowsCaptureSource, microphone: WindowsMicrophoneHost? = nil) { (self.source, self.microphone) = (source, microphone) }
 
-    public convenience init(interval: TimeInterval = 3) {
-        self.init(source: WindowsRegistryCaptureSource(interval: interval))
+    public convenience init(interval: TimeInterval = 3, microphone: WindowsMicrophoneHost? = nil) {
+        self.init(source: WindowsRegistryCaptureSource(interval: interval), microphone: microphone)
     }
 
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { WindowsCaptureInput($0, capturesVideo: true) } }
@@ -84,6 +85,11 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
         endpoints(.render).map { PlatformAudioOutput(id: Self.number($0.id), uniqueID: $0.id, localizedName: $0.name) }
     }
     public var defaultAudioOutputID: String { chosen(.render, in: endpoints(.render))?.id ?? "" }
+
+    public func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+        guard let microphone else { throw PlatformMicrophoneError.unavailable }
+        return try WindowsMicrophone.start(microphone, uniqueID: uniqueID, on: queue, handler)
+    }
 
     public func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
         var isKnown = false

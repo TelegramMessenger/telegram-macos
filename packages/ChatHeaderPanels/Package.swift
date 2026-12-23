@@ -4,6 +4,13 @@ import PackageDescription
 import Foundation
 
 #if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
 let deps: [(String, String)] = [
     ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
@@ -23,7 +30,7 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
 ]
 
-let package = Package(
+package = Package(
     name: "ChatHeaderPanels",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -65,8 +72,8 @@ let package = Package(
         ),
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "ChatHeaderPanels",
     dependencies: [.package(path: "../PlatformServices")],
     targets: [
@@ -82,4 +89,4 @@ let package = Package(
         .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
     ]
 )
-#endif
+}

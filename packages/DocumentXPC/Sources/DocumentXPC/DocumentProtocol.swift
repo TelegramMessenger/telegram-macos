@@ -12,13 +12,15 @@ extension DocumentLimits {
     public static let maximumPendingMessageBytes = 32 * 1024 * 1024
     public static let watchdog: TimeInterval = 120
 
+    static func alignedRow(width: Int) -> Int { IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4) }
+
     public static func validSurface(_ surface: IOSurface) -> Bool {
-        validPixels(width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow) && surface.bytesPerElement == 4 && surface.allocationSize >= surface.bytesPerRow * surface.height && surface.allocationSize <= maximumPixelBytes && surface.planeCount == 0
+        surfaceLayout(surface).isBitmap
     }
 
     public static func makeSurface(width: Int, height: Int, clear: Bool = true, bgra: Bool = false) -> IOSurface? {
         guard width > 0, width <= 8192 else { return nil }
-        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4)
+        let row = alignedRow(width: width)
         guard validPixels(width: width, height: height, bytesPerRow: row), let result = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: row, .pixelFormat: bgra ? 0x42475241 : 0x52474241]), validSurface(result) else { return nil }
         if clear, !SurfaceBytes.zero(result) { return nil }
         return result

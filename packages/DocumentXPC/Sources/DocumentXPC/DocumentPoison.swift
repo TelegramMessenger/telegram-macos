@@ -1,6 +1,5 @@
 import PlatformRasterMac
-import CommonCrypto
-import DocumentNative
+import ContentDigest
 import DocumentRecords
 import Foundation
 
@@ -76,26 +75,22 @@ extension DocumentNativeKind {
 }
 
 enum DocumentDigest {
-    private static func digest(prefix: String, update: (inout CC_SHA256_CTX) -> Bool) -> Data? {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
-        let tag = Array(prefix.utf8CString)
-        _ = CC_SHA256_Update(&context, tag, CC_LONG(tag.count))
-        guard update(&context) else { return nil }
-        var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256_Final(&result, &context)
-        return Data(result)
+    private static func tagged(_ prefix: String) -> SHA256Digest {
+        var digest = SHA256Digest()
+        digest.update(Array(prefix.utf8) + [0])
+        return digest
     }
 
     static func bytes(_ data: Data, prefix: String) -> Data {
-        guard let result = digest(prefix: prefix, update: { document_digest_data(&$0, data as CFData) }) else { preconditionFailure("digest input exceeds CC_LONG") }
-        return result
+        var digest = tagged(prefix)
+        digest.update(data)
+        return Data(digest.finalize())
     }
 
     static func pixels(_ image: CGImage, prefix: String) -> Data? {
         guard let layout = DocumentPixelLayout(image) else { return nil }
-        return digest(prefix: prefix) { hash in
-            image.visitStrips(of: layout.stripRows, in: CGColorSpaceCreateDeviceRGB()) { document_digest_data(&hash, $0) }
-        }
+        var digest = tagged(prefix)
+        let complete = image.visitStrips(of: layout.stripRows, in: CGColorSpaceCreateDeviceRGB()) { digest.update($0 as Data); return true }
+        return complete ? Data(digest.finalize()) : nil
     }
 }

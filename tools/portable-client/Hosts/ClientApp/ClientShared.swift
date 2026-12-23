@@ -144,15 +144,15 @@ final class ClientShared {
     private static let prefix = "client-shared:"
 
     private let account: Account
-    private let peerId: PeerId
+    private let place: PeerAndThreadId
     private let labels: ClientLabels
     private let pictures: ClientPictures
     private let changed: () -> Void
     private let tabs = Dictionary(uniqueKeysWithValues: ClientSharedKind.allCases.map { ($0, Tab()) })
     private var stills: [String: ClientSharedStill] = [:]
 
-    init(_ peerId: PeerId, account: Account, labels: ClientLabels, pictures: ClientPictures, changed: @escaping () -> Void) {
-        (self.peerId, self.account, self.labels, self.pictures, self.changed) = (peerId, account, labels, pictures, changed)
+    init(_ place: PeerAndThreadId, account: Account, labels: ClientLabels, pictures: ClientPictures, changed: @escaping () -> Void) {
+        (self.place, self.account, self.labels, self.pictures, self.changed) = (place, account, labels, pictures, changed)
         for kind in ClientSharedKind.allCases { load(kind) }
     }
 
@@ -172,7 +172,7 @@ final class ClientShared {
 
     private func load(_ kind: ClientSharedKind) {
         guard let tab = tabs[kind] else { return }
-        let view = account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: tab.window.limit,
+        let view = account.viewTracker.aroundMessageHistoryViewForLocation(place.location, index: .upperBound, anchorIndex: .upperBound, count: tab.window.limit,
                                                                            fixedCombinedReadStates: nil, tag: .tag(kind.tag))
         tab.view.set((view |> deliverOnMainQueue).start(next: { [weak self] in self?.receive($0.0, kind) }))
     }
