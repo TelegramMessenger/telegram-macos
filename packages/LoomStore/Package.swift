@@ -66,7 +66,7 @@ let package = Package(
             path: "Sources/LoomDeveloperClient", resources: [.copy("Tools.json"), .copy("Fields.json"), .copy("Commands.json")]),
         .testTarget(
             name: "LoomDeveloperBridgeTests",
-            dependencies: ["LoomDeveloperBridge", "LoomDeveloperClient"],
+            dependencies: ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient"],
             path: "Tests/LoomDeveloperBridgeTests"),
     ]
 )

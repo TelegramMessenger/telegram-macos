@@ -36,7 +36,7 @@ SUITES = [
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
-    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": [], "platform": "linux"},
+    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": []},
     {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
     {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},

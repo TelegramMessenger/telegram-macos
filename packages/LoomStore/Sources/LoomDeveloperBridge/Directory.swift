@@ -1,10 +1,3 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 import DeveloperSocket
 import Foundation
 
@@ -22,41 +15,57 @@ public final class DeveloperDirectory {
     }
 
     public convenience init(_ url: URL) throws {
+        #if os(Windows)
+        let path = url.path
+        guard !path.isEmpty, !path.utf8.contains(0) else { throw Self.denied }
+        let opened = loom_folder_open(-1, path, false)
+        guard opened >= 0 else { throw Self.denied }
+        self.init(fd: opened, url: url)
+        #else
         #if os(macOS)
         let path = ["/var", "/tmp"].contains(where: { url.path == $0 || url.path.hasPrefix($0 + "/") }) ? "/private" + url.path : url.path
         #else
         let path = url.path
         #endif
         guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Self.denied }
-        var parent = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        var parent = loom_folder_open(-1, "/", true)
         guard parent >= 0 else { throw Self.denied }
         #if os(macOS)
-        var links = O_NOFOLLOW
+        var follow = false
         #else
-        var links: Int32 = 0
+        var follow = true
         #endif
         for part in path.split(separator: "/") {
-            let child = Self.component(String(part)) ? openat(parent, String(part), O_RDONLY | O_DIRECTORY | links | O_CLOEXEC) : -1
-            close(parent)
+            let child = Self.component(String(part)) ? loom_folder_open(parent, String(part), follow) : -1
+            loom_file_close(parent)
             guard child >= 0 else { throw Self.denied }
             parent = child
-            links = O_NOFOLLOW
+            follow = false
         }
         self.init(fd: parent, url: url)
+        #endif
     }
 
     public static func privateFolder(_ url: URL) throws -> DeveloperDirectory {
+        #if os(Windows)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        #else
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        #endif
         let folder = try DeveloperDirectory(url)
-        var info = stat()
-        guard fstat(folder.fd, &info) == 0, info.st_uid == geteuid(), fchmod(folder.fd, 0o700) == 0 else { throw denied }
+        var info = LoomFileInfo()
+        guard loom_file_info(folder.fd, &info), info.owned, loom_file_set_permissions(folder.fd, 0o700) else { throw denied }
         return folder
     }
 
-    deinit { close(fd) }
+    deinit { loom_file_close(fd) }
 
     private static func component(_ name: String) -> Bool {
-        !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.utf8.contains(0)
+        #if os(Windows)
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\") && !name.contains(":") && !name.utf8.contains(0)
+        #else
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.utf8.contains(0)
+        #endif
     }
 
     private func parent(_ path: String, create: Bool = false) throws -> (DeveloperDirectory, String) {
@@ -64,53 +73,42 @@ public final class DeveloperDirectory {
         guard parts.count <= 16, path.utf8.count <= 4096, parts.allSatisfy(Self.component), let leaf = parts.last else { throw Self.denied }
         var directory = self
         for part in parts.dropLast() {
-            if create && mkdirat(directory.fd, part, 0o700) != 0 && errno != EEXIST { throw Self.denied }
-            let child = openat(directory.fd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            if create && !loom_folder_create(directory.fd, part) { throw Self.denied }
+            let child = loom_folder_open(directory.fd, part, false)
             guard child >= 0 else { throw Self.denied }
             directory = DeveloperDirectory(fd: child, url: directory.url.appendingPathComponent(part))
         }
         return (directory, leaf)
     }
 
-    private func regular(_ name: String) throws -> stat? {
-        var info = stat()
-        if fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) != 0 {
-            if errno == ENOENT { return nil }
-            throw Self.denied
-        }
-        guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { throw Self.denied }
+    private func regular(_ name: String) throws -> LoomFileInfo? {
+        var info = LoomFileInfo()
+        guard loom_file_info_at(fd, name, &info) else { throw Self.denied }
+        if info.kind == LoomFileMissing { return nil }
+        guard info.kind == LoomFileRegular, info.single_link else { throw Self.denied }
         return info
     }
 
     public struct FileIdentity: Equatable {
-        let device: dev_t
-        let inode: ino_t
-        let size: off_t
-        let seconds: Int
-        let nanoseconds: Int
+        let device: Int64
+        let inode: UInt64
+        let size: Int64
+        let seconds: Int64
+        let nanoseconds: Int64
     }
 
     public func folderIdentity() throws -> String {
-        var info = stat()
-        guard fstat(fd, &info) == 0 else { throw Self.denied }
-        #if canImport(Darwin)
-        let created = info.st_birthtimespec
-        #else
-        let created = loom_directory_creation_time(fd)
-        #endif
-        return "\(info.st_dev):\(info.st_ino):\(created.tv_sec):\(created.tv_nsec)"
+        var info = LoomFileInfo()
+        var seconds: Int64 = 0, nanoseconds: Int64 = 0
+        guard loom_file_info(fd, &info), loom_folder_created(fd, &seconds, &nanoseconds) else { throw Self.denied }
+        return "\(info.device):\(info.inode):\(seconds):\(nanoseconds)"
     }
 
     public func identity(_ path: String) throws -> FileIdentity? {
         let (folder, leaf) = try parent(path)
         return try folder.regular(leaf).map {
-            #if canImport(Darwin)
-            let modified = $0.st_mtimespec
-            #else
-            let modified = $0.st_mtim
-            #endif
-            return FileIdentity(device: $0.st_dev, inode: $0.st_ino, size: $0.st_size,
-                                seconds: modified.tv_sec, nanoseconds: modified.tv_nsec)
+            FileIdentity(device: $0.device, inode: $0.inode, size: $0.size,
+                         seconds: $0.modified_seconds, nanoseconds: $0.modified_nanoseconds)
         }
     }
 
@@ -122,25 +120,19 @@ public final class DeveloperDirectory {
     public func read(_ path: String, limit: Int = DeveloperWire.fileLimit) throws -> Data {
         let (folder, leaf) = try parent(path)
         _ = try folder.regular(leaf)
-        let file = openat(folder.fd, leaf, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        let file = loom_file_open(folder.fd, leaf)
         guard file >= 0 else { throw Self.denied }
-        defer { close(file) }
-        var info = stat()
-        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { throw Self.denied }
-        guard info.st_size <= limit else { throw DeveloperBridgeError("too_large", "File exceeds the size limit.") }
+        defer { loom_file_close(file) }
+        var info = LoomFileInfo()
+        guard loom_file_info(file, &info), info.kind == LoomFileRegular, info.single_link else { throw Self.denied }
+        guard info.size <= limit else { throw DeveloperBridgeError("too_large", "File exceeds the size limit.") }
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 32768)
         while true {
-            #if canImport(Darwin)
-            let count = Darwin.read(file, &buffer, buffer.count)
-            #elseif canImport(Glibc)
-            let count = Glibc.read(file, &buffer, buffer.count)
-            #elseif canImport(Musl)
-            let count = Musl.read(file, &buffer, buffer.count)
-            #endif
+            var count = 0
+            guard loom_file_read(file, &buffer, buffer.count, &count) else { throw Self.denied }
             if count == 0 { return data }
-            if count < 0 && errno == EINTR { continue }
-            guard count > 0, count <= limit - data.count else { throw Self.denied }
+            guard count <= limit - data.count else { throw Self.denied }
             data.append(contentsOf: buffer.prefix(count))
         }
     }
@@ -150,18 +142,18 @@ public final class DeveloperDirectory {
         let (folder, leaf) = try parent(path, create: true)
         let previous = try folder.regular(leaf)
         let temp = ".loom-" + UUID().uuidString
-        let file = openat(folder.fd, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let file = loom_file_create(folder.fd, temp)
         guard file >= 0 else { throw Self.denied }
-        defer { close(file); unlinkat(folder.fd, temp, 0) }
+        defer { loom_file_close(file); _ = loom_file_remove(folder.fd, temp) }
         try DeveloperIO.write(bytes, fd: file)
-        if preservePermissions, let previous, fchmod(file, previous.st_mode & 0o777) != 0 { throw Self.denied }
+        if preservePermissions, let previous, !loom_file_set_permissions(file, previous.permissions) { throw Self.denied }
         try beforeReplace()
-        guard renameat(folder.fd, temp, folder.fd, leaf) == 0 else { throw Self.denied }
+        guard loom_file_replace(folder.fd, temp, leaf) else { throw Self.denied }
     }
 
     public func remove(_ path: String) throws {
         let (folder, leaf) = try parent(path)
-        guard try folder.regular(leaf) != nil, unlinkat(folder.fd, leaf, 0) == 0 else { throw Self.denied }
+        guard try folder.regular(leaf) != nil, loom_file_remove(folder.fd, leaf) else { throw Self.denied }
     }
 
     private static func directoryNames(_ descriptor: Int32, limit: Int) -> [String]? {
@@ -187,13 +179,13 @@ public final class DeveloperDirectory {
             remaining -= names.count
             for name in names where !name.hasPrefix(".") {
                 let path = prefix + name
-                var info = stat()
-                guard fstatat(directory.fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw Self.denied }
-                if info.st_mode & S_IFMT == S_IFDIR && descend(path) {
-                    let child = openat(directory.fd, name, O_RDONLY | O_NOFOLLOW | O_DIRECTORY | O_CLOEXEC)
+                var info = LoomFileInfo()
+                guard loom_file_info_at(directory.fd, name, &info), info.kind != LoomFileMissing else { throw Self.denied }
+                if info.kind == LoomFileFolder && descend(path) {
+                    let child = loom_folder_open(directory.fd, name, false)
                     guard child >= 0 else { throw Self.denied }
                     try walk(DeveloperDirectory(fd: child, url: directory.url.appendingPathComponent(name)), prefix: path + "/")
-                } else if allowed(path), info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 {
+                } else if allowed(path), info.kind == LoomFileRegular, info.single_link {
                     paths.append(path)
                 }
             }
@@ -205,10 +197,9 @@ public final class DeveloperDirectory {
 
 extension DeveloperDirectory {
     public func exclusively<T>(_ body: () throws -> T) throws -> T {
-        let lock = openat(fd, ".lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        let lock = loom_file_lock(fd, ".lock", true)
         guard lock >= 0 else { throw Self.denied }
-        defer { close(lock) }
-        guard flock(lock, LOCK_EX) == 0 else { throw Self.denied }
+        defer { loom_file_close(lock) }
         return try body()
     }
 }
