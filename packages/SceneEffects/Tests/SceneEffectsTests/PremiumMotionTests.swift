@@ -24,4 +24,28 @@ final class PremiumMotionTests: XCTestCase {
         XCTAssertEqual(PremiumMotion.spin(from: 0, velocity: nil, reset: false, mirror: true).angle, -2 * .pi)
         XCTAssertEqual(PremiumMotion.spin(from: 0.000001, velocity: 100, reset: true, mirror: false).speed, 100)
     }
+
+    func testReducedMotionKeepsLogoSelection() {
+        for business in [true, false] {
+            XCTAssertEqual(PremiumMotion.coinMaterial(name: "Business", business: business).hidden, !business)
+            XCTAssertEqual(PremiumMotion.coinMaterial(name: "Affiliate", business: business).hidden, business)
+            XCTAssertNil(PremiumMotion.coinMaterial(name: "Plane", business: business).hidden)
+        }
+        for coin in [false, true] {
+            XCTAssertNil(PremiumMotion.shimmer(coin: coin, reduced: true))
+            let cycle = PremiumMotion.shimmer(coin: coin, reduced: false)
+            XCTAssertEqual(cycle?.cycle.period, coin ? 4 : 3)
+            XCTAssertEqual(cycle?.cycle.delay, coin ? 1.1 : 0.6)
+        }
+    }
+
+    func testBurstReturnsToIdle() {
+        let idle = PremiumMotion.particles(burst: false)
+        let burst = PremiumMotion.particles(burst: true)
+        XCTAssertLessThan(idle.rate, burst.rate)
+        XCTAssertLessThan(idle.speed, burst.speed)
+        XCTAssertGreaterThan(idle.lifetime, burst.lifetime)
+        XCTAssertEqual(PremiumMotion.spring(speed: nil).scale, 0.8)
+        XCTAssertEqual(PremiumMotion.spring(speed: 0).scale, 0.75)
+    }
 }

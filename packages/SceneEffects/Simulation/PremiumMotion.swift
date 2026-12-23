@@ -22,4 +22,26 @@ package enum PremiumMotion {
         guard velocity.isFinite, degrees.isFinite, degrees > 0 else { return (angle, 0) }
         return (angle, min(100, abs(velocity) / degrees))
     }
+
+    package static let tapDuration = 0.25
+    package static let gradient = (offset: CGPoint(x: -0.35, y: 0.35), duration: 4.5)
+    package static let gold: [UInt32] = [0xe57d02, 0xf09903, 0xf9b004, 0xfdd219]
+
+    package static func spring(speed: CGFloat?) -> (stiffness: CGFloat, damping: CGFloat, scale: Double, speed: CGFloat) {
+        (21, 5.8, speed == nil ? 0.8 : 0.75, speed ?? 0)
+    }
+
+    package static func shimmer(coin: Bool, reduced: Bool) -> (offset: CGPoint, duration: Double, cycle: (start: Double, delay: Double, period: Double))? {
+        guard !reduced else { return nil }
+        return (CGPoint(x: -1.6, y: 0), 0.9, (1, coin ? 1.1 : 0.6, coin ? 4 : 3))
+    }
+
+    package static func coinMaterial(name: String?, business: Bool) -> (metalness: CGFloat, hidden: Bool?) {
+        let logo = name == "Business" || name == "Affiliate"
+        return (logo || name == "Plane" ? 0.1 : 0.3, logo ? name != (business ? "Business" : "Affiliate") : nil)
+    }
+
+    package static func particles(burst: Bool) -> (speed: CGFloat, rate: CGFloat, lifetime: CGFloat) {
+        burst ? (2.2, 4.5, 2) : (1.65, 1.2, 4)
+    }
 }
