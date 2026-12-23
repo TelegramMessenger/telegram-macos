@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1732 | Legend | 25 | 9 | 1030 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 9 | [@vedma1337](https://github.com/vedma1337) | 955 | Legend | 33 | 4 | 334 |
+| 9 | [@vedma1337](https://github.com/vedma1337) | 1083 | Legend | 33 | 4 | 462 |
 | 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 756 | Legend | 53 | 1 | 233 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
@@ -64,9 +64,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
 | 28 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 29 | [@markovvii](https://github.com/markovvii) | 281 | Regular | 9 | 1 | 112 |
-| 30 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 31 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 32 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 215 | Regular | 34 | 1 | 15 |
+| 30 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 265 | Regular | 35 | 2 | 15 |
+| 31 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 32 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 33 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 196 | Regular | 7 | 0 | 21 |
 | 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
