@@ -22,7 +22,7 @@ final class MediaBoxAssetTests: XCTestCase {
         let cached = FileManager.default.temporaryDirectory.appendingPathComponent("media-box-" + UUID().uuidString)
         try FileManager.default.copyItem(at: root.appendingPathComponent("tools/tests/video-playback/fixtures/h264.mp4"), to: cached)
         defer { try? FileManager.default.removeItem(at: cached) }
-        let asset = mediaBoxAsset(path: cached.path, pathExtension: "mp4", mimeType: "video/mp4")
+        let asset = mediaBoxAsset(path: cached.path, pathExtension: "mp4", mimeType: "video/mp4").urlAsset
         XCTAssertEqual(asset.url.scheme, "tgmediabox")
         XCTAssertGreaterThan(asset.duration.seconds, 0)
         let frame = try XCTUnwrap(mediaBoxFirstFrame(path: cached.path, maximumSize: CGSize(width: 64, height: 64)))

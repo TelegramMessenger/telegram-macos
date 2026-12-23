@@ -1,11 +1,8 @@
 import AssetBytes
 import Foundation
-import AVFoundation
+import LoomCore
 import Postbox
 import SwiftSignalKit
-import TelegramMediaImages
-
-private var mediaBoxAssetLoaderKey: UInt8 = 0
 
 func mediaBoxAssetContentType(pathExtension: String?, mimeType: String? = nil) -> String {
     func identifier(_ tag: String) -> String? {
@@ -46,36 +43,31 @@ func mediaBoxAssetContentType(pathExtension: String?, mimeType: String? = nil) -
     return "public.mpeg-4"
 }
 
-public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AVURLAsset {
+func mediaBoxAssetURL(path: String, pathExtension: String, isProtected: () -> Bool) -> URL {
     let file = URL(fileURLWithPath: path)
-    if !file.pathExtension.isEmpty, !MediaBoxContent.isProtected(path: path) {
-        return AVURLAsset(url: file, options: options)
-    }
+    if !file.pathExtension.isEmpty, !isProtected() { return file }
     var components = URLComponents()
     components.scheme = "tgmediabox"
     components.host = "local"
     components.path = (path.hasPrefix("/") ? path : "/" + path) + (pathExtension.isEmpty ? "" : "." + pathExtension)
-    let url = components.url ?? URL(string: "tgmediabox://local/file.\(pathExtension)")!
-    let asset = AVURLAsset(url: url, options: options)
+    return components.url ?? URL(string: "tgmediabox://local/file.\(pathExtension)")!
+}
+
+public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AssetFile {
+    let url = mediaBoxAssetURL(path: path, pathExtension: pathExtension) { MediaBoxContent.isProtected(path: path) }
+    if url.isFileURL { return AssetFile(url: url, options: options) }
     let loader = AssetByteLoader(label: "org.telegram.MediaBoxAssetResourceLoader", contentType: mediaBoxAssetContentType(pathExtension: pathExtension, mimeType: mimeType)) {
         MediaBoxContent.reader(path: path).map { reader in
             AssetByteLoader.Source(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
         }
     }
-    loader.attach(to: asset)
-    objc_setAssociatedObject(asset, &mediaBoxAssetLoaderKey, loader, .OBJC_ASSOCIATION_RETAIN)
-    return asset
+    return AssetFile(url: url, options: options, loader: loader)
 }
 
-func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> CGImage? {
-    let asset = mediaBoxAsset(path: path, pathExtension: "mov")
-    let generator = AVAssetImageGenerator(asset: asset)
-    generator.maximumSize = maximumSize
-    generator.appliesPreferredTrackTransform = true
-    let time = CMTime(seconds: 0, preferredTimescale: asset.duration.timescale)
-    return try? generator.copyCGImage(at: time, actualTime: nil)
+func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> LoomPixelImage? {
+    mediaBoxAsset(path: path, pathExtension: "mov").thumbnails(composition: nil).firstFrame(size: maximumSize)
 }
 
-public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([CGImage], Bool), NoError> {
-    return generateVideoScrubberThumbs(for: AVURLAsset(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
+public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([LoomPixelImage], Bool), NoError> {
+    generateVideoScrubberThumbs(for: AssetFile(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
 }
