@@ -4,7 +4,10 @@ import XCTest
 
 final class StoryCreationCoordinatesTests: XCTestCase {
     func testVideoCoordinatesIgnoreAltitudeAndAcceptTheGeographicLimits() throws {
-        let location = try XCTUnwrap(StoryCreationSourceLocation(iso6709: " +12.5-34.25+15.0/\n"))
+        let values: [String?] = [nil, "broken", "+91-10/", " +12.5-34.25+15.0/\n", "+1+2/"]
+        var reads = 0
+        let location = try XCTUnwrap(StoryCreationSourceLocation.video(values.lazy.map { value in reads += 1; return value }))
+        XCTAssertEqual(reads, 4)
         XCTAssertEqual(location.latitude, 12.5)
         XCTAssertEqual(location.longitude, -34.25)
         XCTAssertNotNil(StoryCreationSourceLocation(iso6709: "-90+180/"))
