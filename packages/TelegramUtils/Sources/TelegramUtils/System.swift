@@ -34,7 +34,6 @@ public func entryChanges<T, R: Comparable, ID: Hashable>(_ left: [R]?, right: [R
 #if canImport(AVFoundation)
 import AVFoundation
 import CoreAudio
-import CoreMediaIO
 public func defaultAudioCaptureDevice() -> AVCaptureDevice? {
     preferredAudioCaptureDevice(AVCaptureDevice.devices(for: .audio), defaultInputID: defaultAudioInputUniqueID())
 }
@@ -57,17 +56,5 @@ private func defaultAudioInputUniqueID() -> String? {
     size = UInt32(MemoryLayout<CFString>.size)
     guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &uniqueID) == noErr else { return nil }
     return uniqueID as String
-}
-
-public func shouldBeMirrored(_ device: AVCaptureDevice) -> Bool {
-    guard device.hasMediaType(.video) else { return false }
-    guard let id = device.value(forKey: "_connectionID") as? CMIOObjectID else { return true }
-    var address = CMIOObjectPropertyAddress(
-        mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyLatency),
-        mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
-        mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard)
-    )
-    var dataSize: UInt32 = 0
-    return CMIOObjectGetPropertyDataSize(id, &address, 0, nil, &dataSize) != OSStatus(kCMIOHardwareNoError)
 }
 #endif

@@ -1,14 +1,14 @@
 import AppKit
 import AVFoundation
 import XCTest
-@testable import CallsUI
+@testable import PlatformMac
 
-final class DesktopCaptureCameraPreviewTests: XCTestCase {
+final class MacCameraPreviewTests: XCTestCase {
     func testPreviewLayerStaysAliveWhileStopRunningIsQueued() {
         let queueBlocked = DispatchSemaphore(value: 0)
         let releaseQueue = DispatchSemaphore(value: 0)
 
-        DesktopCaptureCameraPreview.queue.async {
+        MacCameraPreview.queue.async {
             queueBlocked.signal()
             releaseQueue.wait()
         }
@@ -16,8 +16,8 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
 
         weak var weakLayer: AVCaptureVideoPreviewLayer?
         autoreleasepool {
-            let preview = DesktopCaptureCameraPreview(input: nil, isMirrored: false, gravity: .resizeAspect)
-            weakLayer = preview.layer
+            let preview = MacCameraPreview(input: nil, mirrored: false, fills: false)
+            weakLayer = preview.previewLayer
             preview.setRunning(true)
             preview.setRunning(false)
         }
@@ -26,7 +26,7 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
         releaseQueue.signal()
 
         let drained = expectation(description: "queue drained")
-        DesktopCaptureCameraPreview.queue.async {
+        MacCameraPreview.queue.async {
             DispatchQueue.main.async {
                 drained.fulfill()
             }
@@ -58,8 +58,8 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
         var observedSublayer = false
 
         autoreleasepool {
-            let preview = DesktopCaptureCameraPreview(input: input, isMirrored: false, gravity: .resizeAspect)
-            let layer = preview.layer
+            let preview = MacCameraPreview(input: input, mirrored: false, fills: false)
+            let layer = preview.previewLayer
             weakLayer = layer
             layer.frame = NSRect(x: 0, y: 0, width: 320, height: 240)
 
@@ -71,7 +71,7 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
 
             preview.setRunning(true)
             let started = DispatchSemaphore(value: 0)
-            DesktopCaptureCameraPreview.queue.async {
+            MacCameraPreview.queue.async {
                 started.signal()
             }
             XCTAssertEqual(started.wait(timeout: .now() + 5), .success)
@@ -110,7 +110,7 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
         mainFinishedDropping.signal()
 
         let stopped = expectation(description: "stopRunning drained")
-        DesktopCaptureCameraPreview.queue.async {
+        MacCameraPreview.queue.async {
             DispatchQueue.main.async {
                 stopped.fulfill()
             }
@@ -124,7 +124,7 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
         let queueBlocked = DispatchSemaphore(value: 0)
         let releaseQueue = DispatchSemaphore(value: 0)
 
-        DesktopCaptureCameraPreview.queue.async {
+        MacCameraPreview.queue.async {
             queueBlocked.signal()
             releaseQueue.wait()
         }
@@ -132,8 +132,8 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
 
         weak var weakLayer: AVCaptureVideoPreviewLayer?
         autoreleasepool {
-            let preview = DesktopCaptureCameraPreview(input: nil, isMirrored: false, gravity: .resizeAspect)
-            weakLayer = preview.layer
+            let preview = MacCameraPreview(input: nil, mirrored: false, fills: false)
+            weakLayer = preview.previewLayer
             preview.setRunning(true)
         }
 
@@ -141,12 +141,37 @@ final class DesktopCaptureCameraPreviewTests: XCTestCase {
         releaseQueue.signal()
 
         let drained = expectation(description: "deinit stop drained")
-        DesktopCaptureCameraPreview.queue.async {
+        MacCameraPreview.queue.async {
             DispatchQueue.main.async {
                 drained.fulfill()
             }
         }
         wait(for: [drained], timeout: 5)
         XCTAssertNil(weakLayer)
+    }
+
+    func testChangesAreReportedAfterTheQueuedStop() {
+        let devices = MacCaptureDevices(), releaseQueue = DispatchSemaphore(value: 0)
+        let preview = MacCameraPreview(input: nil, mirrored: false, fills: false)
+        preview.setRunning(true)
+        MacCameraPreview.queue.async { releaseQueue.wait() }
+        preview.setRunning(false)
+        var reported = false
+        let drained = expectation(description: "stop finished")
+        devices.afterCameraPreviewChanges {
+            reported = true
+            drained.fulfill()
+        }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertFalse(reported)
+        releaseQueue.signal()
+        wait(for: [drained], timeout: 5)
+        XCTAssertFalse(preview.previewLayer.session?.isRunning ?? false)
+    }
+
+    func testAPreviewNeedsAKnownCameraAndKeepsItsMode() {
+        XCTAssertNil(MacCaptureDevices().cameraPreview(uniqueID: "missing-\(UUID().uuidString)", mirrored: true, fills: true))
+        XCTAssertEqual(MacCameraPreview(input: nil, mirrored: true, fills: true).previewLayer.videoGravity, .resizeAspectFill)
+        XCTAssertEqual(MacCameraPreview(input: nil, mirrored: true, fills: false).previewLayer.videoGravity, .resizeAspect)
     }
 }
