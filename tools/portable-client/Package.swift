@@ -120,6 +120,7 @@ let package = Package(
                 .define("MI_SECURE", to: "0"),
                 .define("MI_WIN_NOREDIRECT"),
                 .define("_CRT_SECURE_NO_WARNINGS"),
+                .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
                 .unsafeFlags(["-O3", "-DNDEBUG", "-w"]),
             ],
             linkerSettings: [
@@ -147,6 +148,7 @@ let package = Package(
                 .define("NOMINMAX", .when(platforms: [.windows])),
                 .define("WIN32_LEAN_AND_MEAN", .when(platforms: [.windows])),
                 .define("_CRT_SECURE_NO_WARNINGS", .when(platforms: [.windows])),
+                .define("_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", .when(platforms: [.windows])),
                 .unsafeFlags(["-O3", "-DNDEBUG", "-ffp-contract=off", "-w"]),
             ]
         ),
