@@ -163,23 +163,49 @@ def collect_runtime(output, architecture, swift_folders, visual_folders, system)
                 sys.exit(f"{program.name} needs {name}, which is neither part of Windows nor in {core.parent} for {architecture}")
 
 
-def picture(data):
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("the screenshot is not a PNG file")
-    chunks, place = {}, 8
+def compressed_blocks(data):
+    place = 8
+    block_size = 16 * 1024
     while place < len(data):
         length, kind = struct.unpack_from(">I4s", data, place)
-        chunks[kind] = chunks.get(kind, b"") + data[place + 8:place + 8 + length]
+        start = place + 8
         place += length + 12
-    width, height, depth, colour, _, _, interlaced = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+        if kind != b"IDAT":
+            continue
+        chunk = memoryview(data)[start:start + length]
+        for offset in range(0, len(chunk), block_size):
+            yield chunk[offset:offset + block_size]
+
+
+def scanlines(data, stride, height):
+    decoder = zlib.decompressobj()
+    line = bytearray()
+    for block in compressed_blocks(data):
+        while block and not decoder.eof:
+            line.extend(decoder.decompress(block, stride + 1 - len(line)))
+            block = decoder.unconsumed_tail
+            if len(line) == stride + 1:
+                if height == 0:
+                    raise ValueError("the screenshot has extra rows")
+                yield line[0], line[1:]
+                height -= 1
+                line.clear()
+    if height or line or not decoder.eof:
+        raise ValueError("the screenshot has incomplete or extra pixel data")
+
+
+def picture(data):
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        raise ValueError("the screenshot is not a PNG file")
+    header_size = struct.unpack_from(">I", data, 8)[0]
+    width, height, depth, colour, _, _, interlaced = struct.unpack(">IIBBBBB", memoryview(data)[16:16 + header_size])
     size = {2: 3, 6: 4}.get(colour)
-    if depth != 8 or size is None or interlaced:
+    if not width or not height or depth != 8 or size is None or interlaced:
         raise ValueError("the screenshot is not a plain RGB or RGBA picture")
-    packed, stride, above = zlib.decompress(chunks[b"IDAT"]), width * size, bytes(width * size)
+    stride = width * size
+    above = bytes(stride)
     pixels = Counter()
-    for row in range(height):
-        start = row * (stride + 1)
-        method, line = packed[start], bytearray(packed[start + 1:start + 1 + stride])
+    for method, line in scanlines(data, stride, height):
         for index in range(stride) if method else ():
             left, up, corner = line[index - size] if index >= size else 0, above[index], above[index - size] if index >= size else 0
             if method == 4:
