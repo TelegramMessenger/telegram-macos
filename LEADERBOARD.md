@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3202 | Legend | 44 | 11 | 2144 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3402 | Legend | 44 | 11 | 2344 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -53,10 +53,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@Asofwar](https://github.com/Asofwar) | 524 | Core | 15 | 0 | 193 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 19 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
-| 20 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
-| 21 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
-| 22 | [@farmneft](https://github.com/farmneft) | 365 | Core | 4 | 2 | 237 |
+| 19 | [@farmneft](https://github.com/farmneft) | 415 | Core | 5 | 3 | 237 |
+| 20 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
+| 21 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
+| 22 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
 | 23 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 24 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 25 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
