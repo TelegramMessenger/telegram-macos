@@ -339,3 +339,29 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertFalse(application.hasWindow(named: "reactions"))
     }
 }
+
+final class MacTextAttributesTests: XCTestCase {
+    func testForegroundUsesTheSameUTF16OffsetsAsTheLink() {
+        let text = NSMutableAttributedString(string: "a🙂b")
+        let emoji = NSRange(location: 1, length: 2)
+        let color = PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.5).nsColor
+        let link = "https://telegram.org/"
+        text.addAttribute(.foregroundColor, value: color, range: emoji)
+        text.addAttribute(.link, value: link, range: emoji)
+        var range = NSRange()
+        XCTAssertEqual(text.attribute(PlatformTextAttributes.link, at: 2, effectiveRange: &range) as? String, link)
+        XCTAssertEqual(range, emoji)
+        for offset in [1, 2] {
+            XCTAssertEqual(PlatformTextAttributes.foreground(in: text, at: offset), PlatformColor(color))
+        }
+        for offset in [-1, 0, 3, text.length] {
+            XCTAssertNil(PlatformTextAttributes.foreground(in: text, at: offset))
+        }
+    }
+
+    func testMissingOrInvalidForegroundIsIgnored() {
+        let text = NSAttributedString(string: "x", attributes: [.foregroundColor: "blue"])
+        XCTAssertNil(PlatformTextAttributes.foreground(in: text, at: 0))
+        XCTAssertNil(PlatformTextAttributes.foreground(in: NSAttributedString(string: ""), at: 0))
+    }
+}
