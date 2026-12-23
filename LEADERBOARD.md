@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2063 | Legend | 27 | 11 | 1261 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 9 | [@vedma1337](https://github.com/vedma1337) | 1083 | Legend | 33 | 4 | 462 |
+| 9 | [@vedma1337](https://github.com/vedma1337) | 1133 | Legend | 34 | 5 | 462 |
 | 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 791 | Legend | 55 | 1 | 233 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
@@ -103,9 +103,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 66 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 90 | Contributor | 7 | 0 | 25 |
 | 67 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 68 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
-| 69 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 70 | [@weeik28](https://github.com/weeik28) | 75 | Contributor | 2 | 0 | 25 |
-| 71 | [@Jevga22](https://github.com/Jevga22) | 75 | Contributor | 8 | 0 | 51 |
+| 69 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
+| 70 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
+| 71 | [@weeik28](https://github.com/weeik28) | 75 | Contributor | 2 | 0 | 25 |
 | 72 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 73 | [@LDY55](https://github.com/LDY55) | 68 | Contributor | 7 | 0 | 18 |
 | 74 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
