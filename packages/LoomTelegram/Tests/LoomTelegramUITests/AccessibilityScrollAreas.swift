@@ -1,4 +1,3 @@
-import AppKit
 @testable import LoomUI
 
 extension LoomView {

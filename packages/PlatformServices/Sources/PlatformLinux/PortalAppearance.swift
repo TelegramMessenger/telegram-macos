@@ -103,8 +103,9 @@ public final class PortalAppearance {
         return PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
             self.lock.lock()
-            self[keyPath: keyPath].removeValue(forKey: id)
+            let removed = self[keyPath: keyPath].removeValue(forKey: id)
             self.lock.unlock()
+            withExtendedLifetime(removed) {}
         }
     }
 

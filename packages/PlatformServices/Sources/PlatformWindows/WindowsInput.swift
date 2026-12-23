@@ -79,6 +79,15 @@ public final class WindowsInputEvent: PlatformInputEvent {
         location
     }
 
+    public func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent? {
+        var kept = windowsModifiers
+        if modifiers.contains(.shift) { kept.remove(.shift) }
+        if modifiers.contains(.control) { kept.remove(.control) }
+        if modifiers.contains(.option) { kept.remove(.alt) }
+        if modifiers.contains(.command) { kept.remove(.windows) }
+        return copy(modifiers: kept)
+    }
+
     public static func mask(for kind: PlatformEventKind) -> UInt64 {
         let type: UInt64
         switch kind {

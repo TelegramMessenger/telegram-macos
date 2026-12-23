@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import CoreMedia
 import AVFoundation
 import HLSPlayback
 import TelegramMediaPlayer

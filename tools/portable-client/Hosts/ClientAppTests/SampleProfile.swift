@@ -53,10 +53,10 @@ final class SampleProfile {
 
     func dialog(_ answer: String = "ok") throws -> [String: String] {
         XCTAssertTrue(wait { shown("dialog") != nil })
-        let shown = try XCTUnwrap(shown("dialog"))
+        let values = try XCTUnwrap(self.shown("dialog"))
         _ = window.emitted?("answered", [.string(answer)])
         XCTAssertTrue(wait { window.value("dialog") == .null })
-        return shown.compactMapValues(\.asString)
+        return values.compactMapValues(\.asString)
     }
 
     func peer(_ id: PeerId) -> Peer? {

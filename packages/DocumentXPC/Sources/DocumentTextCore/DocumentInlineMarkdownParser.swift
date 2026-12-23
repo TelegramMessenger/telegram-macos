@@ -37,10 +37,16 @@ public enum DocumentInlineMarkdownParser {
         var entities: [Entity] = []
         var i = 0
         var atLineStart = true
+        var isInLink = false
 
         while i < count {
             var plainEnd = i
             while plainEnd < count && (chars[plainEnd] >= 128 || !markers[Int(chars[plainEnd])]) {
+                if chars[plainEnd] <= space || chars[plainEnd] >= 128 {
+                    isInLink = false
+                } else if chars[plainEnd] == colon && source.matches(schemeEnd, at: plainEnd) {
+                    isInLink = true
+                }
                 plainEnd += 1
             }
             if plainEnd > i {
@@ -119,7 +125,7 @@ public enum DocumentInlineMarkdownParser {
                     continue
                 }
             }
-            if let marker = wrapped.firstIndex(where: { source.matches($0.0, at: i) }), let close = source.find(wrapped[marker].0, slot: wrappedSlot + marker, from: i + 2, stopAtNewline: true), close > i + 2 {
+            if let marker = wrapped.firstIndex(where: { source.matches($0.0, at: i) }), wrapped[marker].0 != italic || !isInLink && !source.isNameCharacter(at: i - 1), let close = source.find(wrapped[marker].0, slot: wrappedSlot + marker, from: i + 2, stopAtNewline: true), close > i + 2 {
                 let begin = out.count
                 out.append(contentsOf: chars[i + 2 ..< close])
                 entities.append(Entity(range: begin ..< out.count, type: wrapped[marker].1))
@@ -240,6 +246,11 @@ public enum DocumentInlineMarkdownParser {
             return true
         }
 
+        func isNameCharacter(at index: Int) -> Bool {
+            guard chars.indices.contains(index) else { return false }
+            return (48 ... 57).contains(chars[index]) || (65 ... 90).contains(chars[index]) || (97 ... 122).contains(chars[index])
+        }
+
         mutating func find(_ token: [UInt16], slot: Int, from index: Int, stopAtNewline: Bool) -> Int? {
             if index >= scanFrom[slot] && index <= scanUntil[slot] {
                 return scanResult[slot] < 0 ? nil : scanResult[slot]
@@ -252,7 +263,7 @@ public enum DocumentInlineMarkdownParser {
                     scanResult[slot] = -1
                     return nil
                 }
-                if matches(token, at: j) {
+                if matches(token, at: j) && (token != italic || !isNameCharacter(at: j + token.count)) {
                     scanUntil[slot] = j
                     scanResult[slot] = j
                     return j
@@ -387,6 +398,7 @@ public enum DocumentInlineMarkdownParser {
     private static let tab: UInt16 = 9
     private static let space: UInt16 = 32
     private static let hash: UInt16 = 35
+    private static let colon: UInt16 = 58
     private static let backtick: UInt16 = 96
     private static let openBracket: UInt16 = 91
     private static let closeBracket: UInt16 = 93
@@ -395,8 +407,10 @@ public enum DocumentInlineMarkdownParser {
     private static let closeParen: UInt16 = 41
     private static let fence: [UInt16] = Array("```".utf16)
     private static let bold: [UInt16] = Array("**".utf16)
+    private static let italic: [UInt16] = Array("__".utf16)
     private static let quote: [UInt16] = Array("> ".utf16)
-    private static let wrapped: [([UInt16], Entity.Kind)] = [(bold, .Bold), (Array("__".utf16), .Italic), (Array("~~".utf16), .Strikethrough), (Array("||".utf16), .Spoiler)]
+    private static let wrapped: [([UInt16], Entity.Kind)] = [(bold, .Bold), (italic, .Italic), (Array("~~".utf16), .Strikethrough), (Array("||".utf16), .Spoiler)]
+    private static let schemeEnd: [UInt16] = Array("://".utf16)
     private static let linkMiddle: [UInt16] = Array("](".utf16)
     private static let codeMark: [UInt16] = [backtick]
     private static let fenceSlot = 0

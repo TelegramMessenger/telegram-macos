@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import Postbox
 import TelegramCore

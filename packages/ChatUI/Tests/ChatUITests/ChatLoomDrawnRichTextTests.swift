@@ -1,6 +1,5 @@
 import InlineStickerLayer
 import AppKit
-import CoreText
 import XCTest
 import InstantPageRendering
 import LoomUI

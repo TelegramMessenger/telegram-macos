@@ -83,7 +83,7 @@ final class DateExtractionTests: XCTestCase {
         for (text, expected) in [
             ("(in 2 Std.)", "in 2 Std."), ("see you in 3 hours!", "in 3 hours"),
             ("через 5 мин., если удобно", "через 5 мин."), ("in 2 days...", "in 2 days..."),
-            ("in 2h, please", "in 2h"),
+            ("in 2h, please", "in 2h"), ("👋 in 2 hours", "in 2 hours"),
         ] {
             XCTAssertEqual(matched(text), [expected], text)
         }

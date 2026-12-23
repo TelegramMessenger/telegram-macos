@@ -19,6 +19,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": [], "platform": "linux"},
+    {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": [], "platform": "linux"},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
@@ -47,7 +48,61 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
+    {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": [], "platform": "linux"},
+    {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": [], "platform": "linux"},
+    {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": [], "platform": "linux"},
+    {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "platform": "linux"},
+    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": [], "platform": "linux"},
+    {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": [], "platform": "linux"},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
+    {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
+    {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
+    {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
+    {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
+    {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
+    {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "submodules": []},
+    {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
+    {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": []},
+    {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "PinnedPreviewReuseTests", "submodules": []},
+    {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},
+    {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "submodules": []},
+    {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": [], "optimized": False},
+    {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": [], "optimized": False},
+    {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
+    {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": [], "platform": "linux"},
+    {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": [], "platform": "linux"},
+    {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
+    {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
+    {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
+    {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
+    {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
+    {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
+    {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
+    {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
+    {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
+    {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
+    {"package": "Strings", "suite": "StringsTests", "submodules": []},
+    {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
+    {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
+    {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": [], "platform": "linux"},
+    {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
+    {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": [], "platform": "linux"},
+    {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
+    {"package": "DataUsageUI", "suite": "DataUsageUITests", "submodules": [], "platform": "linux"},
+    {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": [], "platform": "linux"},
+    {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "submodules": []},
+    {"package": "Loom", "suite": "LoomAudioPayloadTests", "submodules": ["packages/Loom"]},
+    {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
+    {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": [], "platform": "linux"},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -134,6 +189,14 @@ def closure(manifest, suite, platform):
             else:
                 products.add(value[0])
                 packages.add(value[0])
+        for usage in targets[name].get("pluginUsages", []):
+            plugin, package = usage["plugin"]
+            if plugin in targets:
+                pending.append(plugin)
+            else:
+                products.add(plugin)
+                if package:
+                    packages.add(package)
     return sorted(found), sorted(products), sorted(packages)
 
 
@@ -195,7 +258,7 @@ def run(entry, scratch, prefix):
         if entry.get("app_data"):
             manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data(cleanup).name}"')
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
-        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
+        code = subprocess.run([*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     count = executed(report)
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result
@@ -223,12 +286,19 @@ def main():
     parser.add_argument("suites", nargs="*", help="only these suites")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
     parser.add_argument("--submodules", action="store_true", help="print the submodules the suites need")
+    parser.add_argument("--shard", type=int, default=1)
+    parser.add_argument("--shards", type=int, default=1)
     options = parser.parse_args()
+    if not 1 <= options.shard <= options.shards:
+        parser.error("--shard must be between 1 and --shards")
     entries = [entry for entry in SUITES if entry.get("platform", PLATFORM) == PLATFORM and (not options.suites or entry["suite"] in options.suites)]
     if unknown := set(options.suites) - {entry["suite"] for entry in entries}:
         parser.error(f"unknown suite: {', '.join(sorted(unknown))}")
+    entries = entries[options.shard - 1::options.shards]
     if options.submodules:
-        print("\n".join(sorted({path for entry in entries for path in entry["submodules"]})))
+        paths = sorted({path for entry in entries for path in entry["submodules"]})
+        if paths:
+            print("\n".join(paths))
         return 0
     versions = [subprocess.run([*options.prefix, tool, "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0] for tool in ("swift", toolchain_clang())]
     lines = [f"## Isolated parsers on {PLATFORM.capitalize()}", "", *(f"- {version}" for version in versions), "", "| Suite | Targets | Tests | Seconds | Result |", "| --- | --- | --- | --- | --- |"]

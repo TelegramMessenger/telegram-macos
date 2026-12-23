@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import Postbox
@@ -44,7 +44,7 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
     func testCollectibleAndOrdinaryGiftArtworkUsesRequestedSize() {
         for unique in [false, true] {
             let gift = data(source: source(unique: unique))
-            XCTAssertEqual(gift.stickerSize, NSSize(width: 120, height: 120))
+            XCTAssertEqual(gift.stickerSize, CGSize(width: 120, height: 120))
             XCTAssertEqual(gift.height, 140 + gift.text.layoutSize.height + 15 + 38)
         }
     }
@@ -57,7 +57,7 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
         ]
         for source in sources {
             let gift = data(source: source)
-            XCTAssertEqual(gift.stickerSize, NSSize(width: 150, height: 150))
+            XCTAssertEqual(gift.stickerSize, CGSize(width: 150, height: 150))
             XCTAssertEqual(gift.height, 170 + gift.text.layoutSize.height + 15 + 38)
         }
     }
@@ -79,7 +79,7 @@ final class ChatGiftMessageLayoutTests: XCTestCase {
             let gift = data(source: source(unique: unique, refunded: true), info: spans("This gift was refunded."))
             let info = try XCTUnwrap(gift.info)
             XCTAssertNil(gift.uniqueAttributes)
-            XCTAssertEqual(gift.stickerSize, NSSize(width: 120, height: 120))
+            XCTAssertEqual(gift.stickerSize, CGSize(width: 120, height: 120))
             XCTAssertEqual(gift.height, 140 + gift.text.layoutSize.height + 15 + 4 + info.layoutSize.height + 38)
         }
     }

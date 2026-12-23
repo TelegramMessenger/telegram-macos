@@ -1,8 +1,7 @@
-#import "FastBlur.h"
-#import <Accelerate/Accelerate.h>
-
-
-
+#include "FastBlur.h"
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 static inline uint64_t get_colors (const uint8_t *p) {
     return p[0] + (p[1] << 16) + ((uint64_t)p[2] << 32);
@@ -206,32 +205,34 @@ yi += stride;
     free(rgb);
 }
 
-
-
-
-void stickerThumbnailAlphaBlur(int imageWidth, int imageHeight, int imageStride, void * _Nonnull pixels) {
-    vImage_Buffer srcBuffer;
-    srcBuffer.width = imageWidth;
-    srcBuffer.height = imageHeight;
-    srcBuffer.rowBytes = imageStride;
-    srcBuffer.data = pixels;
-    
-    void *tempBytes = malloc(imageHeight * imageStride);
-    
-    {
-        vImage_Buffer dstBuffer;
-        dstBuffer.width = imageWidth;
-        dstBuffer.height = imageHeight;
-        dstBuffer.rowBytes = imageStride;
-        dstBuffer.data = tempBytes;
-        
-        int boxSize = 2;
-        boxSize = boxSize - (boxSize % 2) + 1;
-        
-        vImageBoxConvolve_ARGB8888(&srcBuffer, &dstBuffer, NULL, 0, 0, boxSize, boxSize, NULL, kvImageEdgeExtend);
+void stickerThumbnailAlphaBlur(int imageWidth, int imageHeight, int imageStride, void *pixels)
+{
+    if (!pixels || imageWidth <= 0 || imageHeight <= 0 || imageStride / 4 < imageWidth ||
+        (size_t)imageHeight > SIZE_MAX / (size_t)imageStride) {
+        return;
     }
-    
-    memcpy(pixels, tempBytes, imageHeight * imageStride);
-    free(tempBytes);
-}
 
+    const size_t rowBytes = (size_t)imageWidth * 4;
+    uint8_t *above = malloc(rowBytes);
+    if (!above) {
+        return;
+    }
+    memcpy(above, pixels, rowBytes);
+
+    for (int y = 0; y < imageHeight; y++) {
+        uint8_t *row = (uint8_t *)pixels + (size_t)y * imageStride;
+        const uint8_t *below = y + 1 < imageHeight ? row + imageStride : row;
+        for (size_t channel = 0; channel < 4; channel++) {
+            int center = above[channel] + row[channel] + below[channel];
+            int left = center;
+            for (size_t i = channel; i < rowBytes; i += 4) {
+                int right = i + 4 < rowBytes ? above[i + 4] + row[i + 4] + below[i + 4] : center;
+                above[i] = row[i];
+                row[i] = (uint8_t)((left + center + right + 4) / 9);
+                left = center;
+                center = right;
+            }
+        }
+    }
+    free(above);
+}

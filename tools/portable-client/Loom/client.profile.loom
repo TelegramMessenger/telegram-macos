@@ -103,7 +103,7 @@ component HeaderButton(id, title, icon, destructive = false) {
     VStack(spacing: 3, alignment: .center) {
         Icon(name: "theme:" + icon + ":" + ink).frame(width: 24, height: 24)
         TintedLabel(text: title, font: 11, ink: ink, weight: "medium").lineLimit(1)
-    }.justify(.center).frame(width: 78, height: 54).background("card").cornerRadius(12).accessibility(title, role: "button").id(id).onTap { emit("action", id) }
+    }.justify(.center).frame(width: 78, height: 54).background("card").cornerRadius(12).hoverColor("track").accessibility(title, role: "button").id(id).onTap { emit("action", id) }
 }
 
 component MemberList() {

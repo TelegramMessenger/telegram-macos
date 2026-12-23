@@ -1,4 +1,4 @@
-import AppKit; import InputDataUI
+import Foundation; import InputDataUI
 import Postbox
 import TelegramCore
 import LoomAppKit; import Colors

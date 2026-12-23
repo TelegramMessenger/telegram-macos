@@ -2,7 +2,6 @@ import AppKit
 import Colors
 import ImageIO
 import Metal
-import QuartzCore
 import XCTest
 @testable import LockdownDialogs
 

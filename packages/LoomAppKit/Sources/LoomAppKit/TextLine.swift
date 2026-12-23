@@ -1,4 +1,6 @@
 import AppKit
+import PlatformMac
+import PlatformServices
 import Strings
 
 public typealias CGImage = CoreGraphics.CGImage
@@ -80,4 +82,26 @@ public extension CTFont {
 
 private extension CFRange {
     var nsRange: NSRange { NSRange(location: location, length: length) }
+}
+
+public enum PlatformTextEffects {
+    public static let textDidChangeNotification = NSText.didChangeNotification
+
+    public static func isDark(_ appearance: NSAppearance) -> Bool {
+        guard #available(macOS 10.14, *) else { return appearance.name == .vibrantDark }
+        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    public static func font(in storage: NSAttributedString, at index: Int) -> PlatformFont? {
+        guard index >= 0, index < storage.length else { return nil }
+        return (storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont).map { $0 as PlatformFont }
+    }
+
+    public static func setTemporaryForegroundColor(_ color: PlatformColor, on layoutManager: NSLayoutManager, for range: NSRange) {
+        layoutManager.addTemporaryAttribute(.foregroundColor, value: color.nsColor, forCharacterRange: range)
+    }
+
+    public static func clearTemporaryForegroundColor(on layoutManager: NSLayoutManager, for range: NSRange) {
+        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+    }
 }

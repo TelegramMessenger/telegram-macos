@@ -86,7 +86,7 @@ final class ImageDecodeSourceIdentityTests: ImageDecodeLiveTestCase {
         let data = try png(red: 1)
         let identified = thumbnail(data, "cloud:d:\(data.count)")
         let incremental = RemoteImageSource(data: Data(), incremental: true, sourceIdentity: "cloud:d:\(data.count)", client: client)
-        remoteImageSourceUpdateData(incremental, data as CFData, true)
+        incremental.update(data, complete: true)
         let options = thumbnailOptions
         let updated = onBackground(timeout: 10) { remoteImageSourceCreateThumbnailAtIndex(incremental, 0, options) }
         XCTAssertNotNil(updated)

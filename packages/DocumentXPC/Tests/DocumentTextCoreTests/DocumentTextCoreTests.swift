@@ -12,6 +12,24 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertNil(DocumentLockdownMarkdown.host("file:///tmp/a"))
     }
 
+    func testLockdownReplacesLinksWithParenthesesWhole() throws {
+        let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
+        for (source, text) in [
+            ("[Swift](https://en.wikipedia.org/wiki/Swift_(programming_language)) is", "Swift (en.wikipedia.org) is"),
+            ("![A](https://en.wikipedia.org/wiki/A_(B_(C)).png) x", "A (image from en.wikipedia.org) x"),
+            (#"[A](https://example.org/A\)B) x"#, "A (example.org) x"),
+            (#"![A](https://example.org/\(A) x"#, "A (image from example.org) x"),
+            (#"[A](https://a\(b\).org/) x"#, "A (a(b).org) x"),
+            (#"[A](<https://example.org/(a)> "(b) c" ) x"#, "A (example.org) x"),
+            ("([A](https://example.org/a) (b))", "(A (example.org) (b))"),
+            ("[A](https://example.org/a(b) c", "A (example.org) c"),
+            ("[A](https://example.org/" + String(repeating: "a", count: 99) + "((", nil),
+            ("[A](https://example.org/" + String(repeating: "\\a", count: 150_000) + ") x", "A (example.org) x"),
+        ] {
+            XCTAssertEqual(DocumentLockdownMarkdown.sanitize(source, labels: labels), text ?? source)
+        }
+    }
+
     func testLockdownMarkdownParseDropsLinksAndKeepsLabels() throws {
         let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
         let transformed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data("[Example](https://www.example.org) ![Cat](https://images.org/cat.png) ![](https://images.org/a) <img src='https://evil.org'> [Unsafe](file:///tmp/a)".utf8), arriving: false, lockdown: labels))
@@ -28,6 +46,25 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertFalse(literal.wantsPage)
     }
 
+    func testLockdownKeepsCodeAsWritten() throws {
+        let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
+        let link = "[Site](https://www.example.org)", code = "handlers[i](event)\n![Cat](https://images.org/a) <img src='https://evil.org'>"
+        for (source, text, kinds) in [
+            ("Call `handlers[i](event)` or \(link):\n```js\n\(code)\n```\n\(link)", "Call handlers[i](event) or Site (example.org):\n\(code)\nSite (example.org)", [.Code, .Pre(language: "js")]),
+            ("\(link)\n \t```\n\(code)", "Site (example.org)\n \t\(code)", [.Pre(language: nil)]),
+            ("\(link) ```\nhandlers[i](event)\n``` \(link)", "Site (example.org) handlers[i](event) Site (example.org)", [.Pre(language: nil)]),
+            ("a ``` \(link) ` \(link)", "a `` \(link)  Site (example.org)", [.Code]),
+            ("a ` \(link)\nb `` \(link)", "a ` Site (example.org)\nb `` Site (example.org)", []),
+            ("[a `b`](https://www.example.org) `c`", "a b (example.org) c", [.Code, .Code]),
+        ] as [(String, String, [DocumentInlineMarkdown.Entity.Kind])] {
+            for arriving in [false, true] {
+                let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: arriving, lockdown: labels))
+                XCTAssertEqual(value.text, text)
+                XCTAssertEqual(value.entities.map(\.type), kinds, source)
+            }
+        }
+    }
+
     func testRepresentativeMarkdownKeepsInlineMarkup() throws {
         let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data("**bold** [web](https://example.org)".utf8), arriving: false, display: false))
         XCTAssertEqual(parsed.text, "bold web")
@@ -35,6 +72,37 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(parsed.isValid)
         XCTAssertNil(DocumentInlineMarkdownParser.parse(data: Data(repeating: 65, count: 2_097_153), arriving: false))
         XCTAssertNil(DocumentInlineMarkdownParser.parse(data: Data([0xff, 0x00, 0xff]), arriving: false))
+    }
+
+    func testDoubleUnderscoresInsideNamesAndLinksStay() throws {
+        func parse(_ source: String) throws -> (text: String, italic: [String]) {
+            let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false))
+            let units = Array(value.text.utf16)
+            return (value.text, value.entities.filter { $0.type == .Italic }.map { String(decoding: units[$0.range], as: UTF16.self) })
+        }
+        for source in [
+            "Use card__title and card__body.", "filter(author__name=1, author__email=2)", "A__B__C", "1__2 and 3__4", "foo__bar__", "__foo__bar",
+            "https://github.com/python/cpython/blob/main/Lib/asyncio/__init__.py", "(https://example.org/__a__/__b__), tg://resolve?domain=__a__",
+        ] {
+            let value = try parse(source)
+            XCTAssertEqual(value.text, source)
+            XCTAssertEqual(value.italic, [], source)
+        }
+        for (source, text, italic) in [
+            ("__one__ and (__two words__).", "one and (two words).", ["one", "two words"]),
+            ("__card__title__", "card__title", ["card__title"]),
+            ("a__b __c__", "a__b c", ["c"]),
+            ("note:__one__", "note:one", ["one"]),
+            ("да__важно__да", "даважнода", ["важно"]),
+            ("https://example.org/ __one__\nhttps://example.org/\n__two__", "https://example.org/ one\nhttps://example.org/\ntwo", ["one", "two"]),
+            ("https://example.org/，__one__", "https://example.org/，one", ["one"]),
+        ] {
+            let value = try parse(source)
+            XCTAssertEqual(value.text, text)
+            XCTAssertEqual(value.italic, italic, source)
+        }
+        let line = String(repeating: " __a", count: 100_000)
+        XCTAssertEqual(try parse(line).text, line)
     }
 
     func testInlineLinkKeepsParenthesesInItsDestination() throws {
@@ -115,6 +183,33 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(slashed.text.contains("Keep"))
         XCTAssertTrue(slashed.text.contains("End"))
         XCTAssertFalse(slashed.text.contains("alert"))
+    }
+
+    func testInlineStylesDecideAsInABrowser() throws {
+        func styles(_ html: String) throws -> [String] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true), html)
+            let units = Array(value.text.utf16)
+            return value.runs.map { run in
+                let marks = [run.bold ? "b" : "", run.italic ? "i" : "", run.underline == 1 ? "u" : "", run.strikethrough == 1 ? "s" : ""].joined()
+                return String(decoding: units[run.location ..< run.location + run.length], as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines) + ":" + marks
+            }.filter { !$0.hasPrefix(":") }
+        }
+        let document = """
+        <meta charset='utf-8'><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="font-size:11pt;font-weight:400;font-style:normal;text-decoration:none;">plain </span>\
+        <span style="font-size:11pt;font-weight:700;">bold </span><span style="font-weight:400;font-style:italic;">italic </span><span style="text-decoration:underline;">under </span>\
+        <span style="text-decoration:line-through;">struck</span></p></b>
+        """
+        XCTAssertEqual(try styles(document), ["plain:", "bold:b", "italic:i", "under:u", "struck:s"])
+        for (html, expected) in [
+            ("<b>a<span style=\"font-weight: Normal!important\">b</span>c</b>", ["a:b", "b:", "c:b"]),
+            ("<span style='FONT-WEIGHT:BOLD'>a</span><span style=font-weight:599>b</span><span style=font-weight:600>c</span>", ["a:b", "b:", "c:b"]),
+            ("<i style=\"font-style:normal\">a</i><p style=\"margin: 0; font-style: oblique\">b</p><p style=\"font-style: inherit\">c</p>", ["a:", "b:i", "c:"]),
+            ("<u>a<s style=\"text-decoration:none\">b</s></u><u style=\"text-decoration-line: none\">c</u>", ["a:u", "b:u", "c:"]),
+            ("<s>a<span style=\"text-decoration: underline\">b</span></s><span style=\"text-decoration: underline line-through red\">c</span>", ["a:s", "b:us", "c:us"]),
+            ("<b style=\"mso-bidi-font-weight:normal;font-weight\">a</b><b style=\"font-weight:heavy\">b</b>", ["a:b", "b:b"]),
+        ] {
+            XCTAssertEqual(try styles(html), expected, html)
+        }
     }
 
     func testUnclosedTagsStayLinear() throws {

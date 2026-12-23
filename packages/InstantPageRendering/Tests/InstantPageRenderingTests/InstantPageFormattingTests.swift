@@ -1,5 +1,5 @@
 import Colors
-import Cocoa
+import Foundation
 import Strings
 import InAppSettings
 import Postbox
