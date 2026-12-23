@@ -1,4 +1,5 @@
-import AppKit
+import EditorTextGeometry
+import Foundation
 import LoomCore
 import LoomUI
 import RichTextEditorCore
@@ -19,12 +20,12 @@ final class DocumentBlockBackgroundInk {
     private var quotes: Prepared?
     private var code: Prepared?
 
-    func prepare(quotes: [CGRect], code: [CGRect], size: CGSize, accent: NSColor, dark: Bool) {
-        let quoteAccent = NSColor.systemBlue.cgColor
+    func prepare(quotes: [CGRect], code: [CGRect], size: CGSize, accent: CGColor, dark: Bool) {
+        let quoteAccent = StyleSheet.quoteButtonInk
         self.quotes = prepare(self.quotes, input: Input(boxes: quotes, size: size, accent: quoteAccent,
                                                        body: quoteAccent, dark: false), quote: true)
-        self.code = prepare(self.code, input: Input(boxes: code, size: size, accent: accent.cgColor,
-                                                   body: accent.withAlphaComponent(1).cgColor, dark: dark), quote: false)
+        self.code = prepare(self.code, input: Input(boxes: code, size: size, accent: accent,
+                                                   body: accent.copy(alpha: 1) ?? accent, dark: dark), quote: false)
     }
 
     var quotePaint: LoomContextPaint? { quotes.map { .prepared($0.ink) } }
@@ -115,21 +116,19 @@ final class DocumentTableFrameInk {
     func paint(_ next: Geometry) -> (under: LoomContextPaint, over: LoomContextPaint) {
         if next != geometry {
             geometry = next
-            func hex(_ color: RGBAColor) -> String {
-                let channels = [color.red, color.green, color.blue, color.alpha].map { Int((min(1, max(0, $0)) * 255).rounded()) }
-                return "#" + channels.map { String(format: "%02X", $0) }.joined()
-            }
             let table: Value = .record([
                 "width": .double(next.width), "height": .double(next.height), "border": .double(next.border),
                 "headerHeight": .double(next.headerHeight),
                 "cells": .list(next.cells.enumerated().map { index, cell in
-                    .record(["id": .int(index), "x": .double(cell.rect.minX), "y": .double(cell.rect.minY),
-                             "w": .double(cell.rect.width), "h": .double(cell.rect.height), "color": .string(hex(cell.color))])
+                    let hex = EditorInkGeometry.hexColor(red: cell.color.red, green: cell.color.green,
+                                                         blue: cell.color.blue, alpha: cell.color.alpha)
+                    return .record(["id": .int(index), "x": .double(cell.rect.minX), "y": .double(cell.rect.minY),
+                                    "w": .double(cell.rect.width), "h": .double(cell.rect.height), "color": .string(hex)])
                 }),
                 "verticals": .list(next.verticals.enumerated().map { .record(["id": .int($0), "x": .double($1)]) }),
                 "horizontals": .list(next.horizontals.enumerated().map { .record(["id": .int($0), "y": .double($1)]) }),
             ])
-            let size = CGSize(width: ceil(next.width) + 1, height: ceil(next.height) + 1)
+            let size = EditorInkGeometry.tableCanvasSize(width: next.width, height: next.height)
             let theme = next.dark ? LoomTheme.dark : LoomTheme.light
             under.prepare(state: ["over": .bool(false), "table": table], size: size, theme: theme)
             over.prepare(state: ["over": .bool(true), "table": table], size: size, theme: theme)

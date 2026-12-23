@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomUI
 import RichTextEditorCore
@@ -29,9 +29,9 @@ extension DocumentCanvasSession {
             return
         }
         let background = contextualBackgrounds ?? DocumentBlockBackgroundInk()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
+        performInCurrentAppearance {
             background.prepare(quotes: quotes, code: code, size: bounds.size,
-                               accent: mapper.appearance.codeAccent ?? mapper.appearance.linkColor,
+                               accent: mapper.appearance.resolvedCodeAccentColor,
                                dark: mapper.appearance.isDark)
         }
         contextualBackgrounds = background
@@ -68,7 +68,7 @@ private enum DocumentPlaceholderPresentation {
         return runtime
     }
 
-    static func plan(for boxes: ArraySlice<CanvasBlock>, anchor: Int, head: Int, styleSheet: StyleSheet,
+    static func plan(for boxes: ArraySlice<CanvasBlock>, anchor: Int, head: Int,
                      forAccessibility: Bool) -> [DocumentCanvasSession.PlaceholderDraw] {
         guard let runtime else { return [] }
         let facts = boxes.compactMap(Self.facts)
@@ -76,11 +76,11 @@ private enum DocumentPlaceholderPresentation {
               let output = runtime.value(of: "draws")?.asList else { return [] }
         return output.compactMap { draw in
             guard case let .record(fields) = draw,
-                  let font = fields["font"]?.asString.flatMap(ParagraphStyleName.init(rawValue:)),
+                  let style = fields["font"]?.asString.flatMap(ParagraphStyleName.init(rawValue:)),
                   let key = fields["key"]?.asString, let fallback = fields["fallback"]?.asString,
                   let x = fields["x"]?.asFiniteDouble, let y = fields["y"]?.asFiniteDouble else { return nil }
             return DocumentCanvasSession.PlaceholderDraw(text: editorLocalized(key, fallback), origin: CGPoint(x: x, y: y),
-                                                       font: styleSheet.font(for: font, attributes: .plain))
+                                                         style: style)
         }
     }
 
@@ -107,21 +107,21 @@ private enum DocumentPlaceholderPresentation {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    struct PlaceholderDraw { let text: String; let origin: CGPoint; let font: NSFont }
+    struct PlaceholderDraw { let text: String; let origin: CGPoint; let style: ParagraphStyleName }
 
-    func placeholderDraws(in dirtyRect: NSRect? = nil) -> [PlaceholderDraw] {
+    func placeholderDraws(in dirtyRect: CGRect? = nil) -> [PlaceholderDraw] {
         let range = dirtyRect.map { root.visibleRange(in: $0) } ?? boxes.indices
         return placeholderDraws(visible: range)
     }
 
     func placeholderDraws(visible range: Range<Int>, forAccessibility: Bool = false) -> [PlaceholderDraw] {
-        DocumentPlaceholderPresentation.plan(for: boxes[range], anchor: anchor, head: head, styleSheet: mapper.styleSheet,
+        DocumentPlaceholderPresentation.plan(for: boxes[range], anchor: anchor, head: head,
                                              forAccessibility: forAccessibility)
     }
 
     func placeholderPaint(in viewport: CGRect) -> [LoomContextPaint] {
         placeholderDraws(in: viewport).map { item in
-            let text = placeholderLabel(item.text, font: item.font)
+            let text = mapper.styleSheet.makePlaceholderLabel(item.text, for: item.style)
             return .text(LoomContextText(text, at: item.origin))
         }
     }

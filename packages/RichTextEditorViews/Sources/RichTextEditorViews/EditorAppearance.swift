@@ -72,6 +72,10 @@ public struct EditorAppearance: Equatable {
         self.buttonSuccess = buttonSuccess
     }
 
+    var resolvedCodeAccentColor: CGColor {
+        (codeAccent ?? linkColor).cgColor
+    }
+
     func unlinkedForeground(for ref: TextNodeRef) -> NSColor {
         if case .caption = ref { return secondaryForeground }
         return defaultForeground

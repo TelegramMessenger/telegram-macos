@@ -54,6 +54,10 @@ extension StyleSheet {
         return font.ascender - font.descender + font.leading
     }
 
+    func makePlaceholderLabel(_ text: String, for style: ParagraphStyleName) -> LoomCoreTextBackend.Label {
+        placeholderLabel(text, font: font(for: style, attributes: .plain))
+    }
+
     func quotePreviewAttributes(foreground: NSColor) -> [NSAttributedString.Key: Any] {
         let paragraph = paragraphStyle(for: .body, attributes: .default).mutableCopy() as! NSMutableParagraphStyle
         paragraph.lineBreakMode = .byTruncatingTail
@@ -91,4 +95,22 @@ func placeholderLabel(_ text: String, font: NSFont, color: NSColor? = nil, align
     let text = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color ?? .placeholderTextColor])
     if let alignment { text.setAlignment(alignment, range: NSRange(location: 0, length: text.length)) }
     return LoomCoreTextBackend.Label(input: text)
+}
+
+@available(macOS 12, *)
+extension DocumentCanvasSession {
+    func performInCurrentAppearance(_ work: () -> Void) {
+        effectiveAppearance.performAsCurrentDrawingAppearance(work)
+    }
+
+    func mountSpoilerSurface(_ surface: LoomView) {
+        spoilerOverlay.addSubview(surface)
+    }
+
+    func resolveSpoilerCover(for effect: SpoilerEffect, update: (CGColor) -> Void) {
+        let cover = editorAppearance.spoilerCoverColor
+        effect.surface.effectiveAppearance.performAsCurrentDrawingAppearance {
+            update(cover.cgColor)
+        }
+    }
 }

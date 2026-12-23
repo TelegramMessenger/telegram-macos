@@ -1,4 +1,6 @@
-import AppKit
+import EditorTextGeometry
+import Foundation
+import LoomUI
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -30,7 +32,7 @@ final class HostedSpoilerDust {
     let effect: SpoilerEffect
     var canvasFrame: CGRect = .null
     var lines: [CGRect] = []
-    var color: NSColor?
+    var color: CGColor?
 
     init(effect: SpoilerEffect) {
         self.effect = effect
@@ -39,8 +41,6 @@ final class HostedSpoilerDust {
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    private static let spoilerRectInset: CGFloat = 1
-
     func recomputeDocumentHasSpoilers() {
         spoilerSelection = nil
         documentHasSpoilers = root.containsTextLayout(where: { $0.hasSpoilers })
@@ -65,10 +65,7 @@ extension DocumentCanvasSession {
     func syncSpoilers() {
         guard documentHasSpoilers || hasHiddenSpoilers else { return }
         var covers: [(key: SpoilerKey, canvasLineRects: [CGRect])] = []
-        let caret = head
-        let collapsed = anchor == caret
-        var lower = 0
-        var upper = documentSize
+        var interval = EditorSpoilerInterval(caret: head, collapsed: anchor == head, documentSize: documentSize)
         var hideChanged = false
 
         func process(layout: BlockLayout, globalStart: Int, ref: TextNodeRef, canvasOrigin: CGPoint) {
@@ -80,29 +77,16 @@ extension DocumentCanvasSession {
                 let range = run.range
                 let start = globalStart + range.location
                 let end = start + range.length
-                if collapsed {
-                    if caret < start {
-                        upper = min(upper, start - 1)
-                    } else if caret > end {
-                        lower = max(lower, end + 1)
-                    } else {
-                        lower = max(lower, start)
-                        upper = min(upper, end)
-                        continue
-                    }
-                }
+                guard interval.shouldHide(start: start, end: end) else { continue }
                 local.append(range)
-                let lines = run.rects.map {
-                    $0.offsetBy(dx: canvasOrigin.x, dy: canvasOrigin.y)
-                        .insetBy(dx: Self.spoilerRectInset, dy: Self.spoilerRectInset)
-                }
+                let lines = EditorSpoilerCoverLayout.canvasLines(run.rects, origin: canvasOrigin)
                 covers.append((SpoilerKey(ref: ref, runIndex: index), lines))
             }
             if layout.setSpoilerHidden(local) { hideChanged = true }
         }
 
         root.forEachVisibleTextLayout(process)
-        spoilerSelection = collapsed ? .caret(lower ... upper) : .range
+        spoilerSelection = interval.stableCaretRange.map(SpoilerSelection.caret) ?? .range
         hasHiddenSpoilers = !covers.isEmpty
         reconcileSpoilerDust(covers)
         if hideChanged { needsDisplay = true }
@@ -112,28 +96,27 @@ extension DocumentCanvasSession {
         var present = Set<SpoilerKey>()
         present.reserveCapacity(covers.count)
         for run in covers {
-            guard let first = run.canvasLineRects.first else { continue }
-            let bounding = run.canvasLineRects.dropFirst().reduce(first) { $0.union($1) }
+            guard let layout = EditorSpoilerCoverLayout(canvasLineRects: run.canvasLineRects) else { continue }
             present.insert(run.key)
             let hosted: HostedSpoilerDust
             if let h = spoilerDustViews[run.key] { hosted = h }
             else {
-                let effect = spoilerEffectProvider?(bounding.size) ?? DefaultSpoilerEffect(frame: CGRect(origin: .zero, size: bounding.size))
+                let effect = spoilerEffectProvider?(layout.canvasFrame.size) ?? DefaultSpoilerEffect(frame: CGRect(origin: .zero, size: layout.canvasFrame.size))
                 let h = HostedSpoilerDust(effect: effect)
-                spoilerDustViews[run.key] = h; spoilerOverlay.addSubview(effect.surface); hosted = h
+                spoilerDustViews[run.key] = h
+                mountSpoilerSurface(effect.surface)
+                hosted = h
             }
-            let color = editorAppearance.spoilerCoverColor
-            let localLine = run.canvasLineRects.map { $0.offsetBy(dx: -bounding.minX, dy: -bounding.minY) }
-            if hosted.lines != localLine || hosted.color != color || hosted.canvasFrame.size != bounding.size {
-                hosted.effect.surface.effectiveAppearance.performAsCurrentDrawingAppearance {
-                    hosted.effect.update(size: bounding.size, color: color.cgColor, lineRects: localLine, wordRects: localLine)
+            resolveSpoilerCover(for: hosted.effect) { color in
+                if hosted.lines != layout.localLines || hosted.color != color || hosted.canvasFrame.size != layout.canvasFrame.size {
+                    hosted.effect.update(size: layout.canvasFrame.size, color: color, lineRects: layout.localLines, wordRects: layout.localLines)
+                    hosted.lines = layout.localLines
+                    hosted.color = color
                 }
-                hosted.lines = localLine
-                hosted.color = color
             }
-            if hosted.canvasFrame != bounding {
-                hosted.effect.surface.frame = bounding
-                hosted.canvasFrame = bounding
+            if hosted.canvasFrame != layout.canvasFrame {
+                hosted.effect.surface.frame = layout.canvasFrame
+                hosted.canvasFrame = layout.canvasFrame
             }
         }
         for (key, hosted) in spoilerDustViews where !present.contains(key) {
