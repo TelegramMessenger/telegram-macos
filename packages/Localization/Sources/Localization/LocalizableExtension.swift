@@ -267,18 +267,18 @@ private func argumentText(_ argument: CVarArg) -> String {
 
 @available(macOS 26.0, *)
 private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstPercent: Int, args: [CVarArg], capture: LocalizedTextRecorder?) -> String? {
-    var slots = InlineArray<8, (range: Range<String.Index>, position: Int)>(repeating: (format.startIndex..<format.startIndex, 0))
+    var slots = InlineArray<8, (range: Range<String.Index>, position: Int, numbered: Bool)>(repeating: (format.startIndex..<format.startIndex, 0, false))
     var count = 0
     var start = firstPercent
-    var lastPosition = 0
-    var ordered = true
     while start < bytes.count {
         var typeIndex = start + 1
         if typeIndex == bytes.count { break }
         var position = count
+        var numbered = false
         if bytes[typeIndex] >= UInt8(ascii: "0"), bytes[typeIndex] <= UInt8(ascii: "9"),
            typeIndex + 2 < bytes.count, bytes[typeIndex + 1] == UInt8(ascii: "$") {
             position = Int(bytes[typeIndex] - UInt8(ascii: "0"))
+            numbered = true
             typeIndex += 2
         }
         let code = bytes[typeIndex]
@@ -286,11 +286,7 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
             let lower = format.utf8.index(format.startIndex, offsetBy: start)
             let upper = format.utf8.index(format.startIndex, offsetBy: typeIndex + 1)
             guard count < slots.count else { return nil }
-            if position < lastPosition {
-                ordered = false
-            }
-            lastPosition = position
-            slots[count] = (lower..<upper, position)
+            slots[count] = (lower..<upper, position, numbered)
             count += 1
             start = typeIndex + 1
         } else {
@@ -302,20 +298,33 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
         }
     }
     guard count > 0 else { return format }
+    func representative(_ index: Int) -> Int {
+        guard slots[index].numbered else { return index }
+        for other in 0..<index where slots[other].numbered && slots[other].position == slots[index].position {
+            return other
+        }
+        return index
+    }
+    func comesBefore(_ lhs: Int, _ rhs: Int) -> Bool {
+        if slots[lhs].position != slots[rhs].position {
+            return slots[lhs].position < slots[rhs].position
+        }
+        return lhs < rhs
+    }
+    var distinctCount = 0
+    for index in 0..<count where representative(index) == index {
+        distinctCount += 1
+    }
     var result = ""
-    let offset = args.count - count
+    let offset = args.count - distinctCount
     var cursor = format.startIndex
     for index in 0..<count {
         let slot = slots[index]
         let range = slot.range
-        var argument = index
-        if !ordered {
-            argument = 0
-            for other in 0..<count {
-                if (slots[other].position, other) < (slot.position, index) {
-                    argument += 1
-                }
-            }
+        let group = representative(index)
+        var argument = 0
+        for other in 0..<count where representative(other) == other && comesBefore(other, group) {
+            argument += 1
         }
         let value = offset < 0 ? "" : argumentText(args[offset + argument])
         if index == 0, count > 1 {
@@ -386,7 +395,8 @@ private func applyCachedArguments(_ format: String, source: NSString, _ args: [C
     }
     var result = ""
     result.reserveCapacity(format.utf8.count)
-    let offset = args.count - layout.count
+    let argumentCount = layout.reduce(0) { max($0, $1.index + 1) }
+    let offset = args.count - argumentCount
     var cursor = 0
     for slot in layout {
         let range = slot.range
@@ -487,20 +497,22 @@ private struct ArgumentSlot {
 }
 
 @inline(never)
-private func simpleArgumentRanges(_ value: NSString) -> [(Int, NSRange, Int)]? {
+private func simpleArgumentRanges(_ value: NSString) -> [(Int, NSRange, Int, Bool)]? {
     let length = value.length
     guard length <= 1024 else { return nil }
     let digits = UInt16(UInt8(ascii: "0"))...UInt16(UInt8(ascii: "9"))
-    var result: [(Int, NSRange, Int)] = []
+    var result: [(Int, NSRange, Int, Bool)] = []
     var start = 0
     while start < length - 1 {
         let percent = value.range(of: "%", options: .literal, range: NSRange(location: start, length: length - start)).location
         guard percent != NSNotFound, percent + 1 < length else { break }
         var end = percent + 1
         var position = result.count
+        var numbered = false
         var code = value.character(at: end)
         if digits.contains(code) {
             position = 0
+            numbered = true
             repeat {
                 guard end - percent <= 9 else { return nil }
                 position = position * 10 + Int(code - digits.lowerBound)
@@ -514,7 +526,7 @@ private func simpleArgumentRanges(_ value: NSString) -> [(Int, NSRange, Int)]? {
         }
         if code == UInt8(ascii: "@") || code == UInt8(ascii: "d") || code == UInt8(ascii: "f") {
             start = end + 1
-            result.append((result.count, NSRange(location: percent, length: start - percent), position))
+            result.append((result.count, NSRange(location: percent, length: start - percent), position, numbered))
         } else {
             guard code < 128, end == percent + 1 else { return nil }
             start = end
@@ -531,12 +543,40 @@ private func argumentLayout(_ value: NSString) -> [ArgumentSlot] {
     }
     argumentLayoutLock.unlock()
     let ranges = simpleArgumentRanges(value) ?? scanArgumentRanges(value as String)
-    var result = ranges.map { ArgumentSlot(range: $0.1, index: $0.0) }
-    if ranges.indices.dropFirst().contains(where: { ranges[$0 - 1].2 > ranges[$0].2 }) {
-        for (index, match) in ranges.sorted(by: { $0.2 < $1.2 }).enumerated() {
-            result[match.0].index = index
+    var firstNumbered: [Int: Int] = [:]
+    for (index, range) in ranges.enumerated() where range.3 && firstNumbered[range.2] == nil {
+        firstNumbered[range.2] = index
+    }
+    func representative(_ index: Int) -> Int {
+        ranges[index].3 ? firstNumbered[ranges[index].2] ?? index : index
+    }
+    let order = ranges.indices.sorted { lhs, rhs in
+        let left = representative(lhs)
+        let right = representative(rhs)
+        if ranges[left].2 != ranges[right].2 {
+            return ranges[left].2 < ranges[right].2
+        }
+        return left < right
+    }
+    var argumentIndexes = Array(repeating: 0, count: ranges.count)
+    var numberedIndexes: [Int: Int] = [:]
+    var nextIndex = 0
+    for index in order {
+        let range = ranges[index]
+        if range.3 {
+            if let existing = numberedIndexes[range.2] {
+                argumentIndexes[index] = existing
+            } else {
+                numberedIndexes[range.2] = nextIndex
+                argumentIndexes[index] = nextIndex
+                nextIndex += 1
+            }
+        } else {
+            argumentIndexes[index] = nextIndex
+            nextIndex += 1
         }
     }
+    let result = ranges.enumerated().map { ArgumentSlot(range: $0.element.1, index: argumentIndexes[$0.offset]) }
     let estimatedBytes = value.length * MemoryLayout<UInt16>.stride + result.count * MemoryLayout<ArgumentSlot>.stride
     let largeLayoutBudget = 128 * 1024
     guard estimatedBytes <= largeLayoutBudget else { return result }
@@ -559,8 +599,8 @@ private func argumentLayout(_ value: NSString) -> [ArgumentSlot] {
     return result
 }
 
-internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
-    var result: [(Int, NSRange, Int)] = []
+internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int, Bool)] {
+    var result: [(Int, NSRange, Int, Bool)] = []
     let string = value as NSString
     let matches = argumentRegex.matches(in: string as String, options: [], range: NSRange(location: 0, length: string.length))
     result.reserveCapacity(matches.count)
@@ -568,10 +608,12 @@ internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
     for match in matches {
         let range = match.range(at: 0)
         var valueIndex = index
+        var numbered = false
         if range.length >= 4, let index = Int(string.substring(with: NSMakeRange(range.location + 1, range.length - 3))) {
             valueIndex = index
+            numbered = true
         }
-        result.append((index, range, valueIndex))
+        result.append((index, range, valueIndex, numbered))
         index += 1
     }
     return result

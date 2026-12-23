@@ -159,9 +159,9 @@ final class ArgumentFormattingTests: XCTestCase {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
             ("%2$@ %1$@", "Zoë Ann"),
-            ("%3$@ %1$@ %1$@", "Zoë Bob Ann"),
+            ("%3$@ %1$@ %1$@", "Zoë Ann Ann"),
             ("%9$d %@ %0$f", "Zoë Ann Bob"),
-            ("%1$@ %0$@ %1$@", "Ann Bob Zoë"),
+            ("%1$@ %0$@ %1$@", "Zoë Ann Zoë"),
             ("100% of %@", "100% of Zoë"),
             ("%d%", "Zoë%"),
             ("%%@ %%", "%Zoë %%")
@@ -250,28 +250,50 @@ final class ArgumentFormattingTests: XCTestCase {
     }
 
     private func reference(_ format: String, _ args: [CVarArg]) -> String {
-        var args = args
         let ranges = scanArgumentRanges(format)
-        var formatted = format
-        while ranges.count != args.count, !args.isEmpty {
-            args.removeFirst()
+        var firstNumbered: [Int: Int] = [:]
+        for (index, range) in ranges.enumerated() where range.3 && firstNumbered[range.2] == nil {
+            firstNumbered[range.2] = index
         }
-        let argIndexes = ranges.sorted(by: { lhs, rhs -> Bool in
-            return lhs.2 < rhs.2
-        })
-        var argValues: [String] = args.map { "\($0)" }
-        for index in argIndexes.map({ $0.0 }) {
-            if !args.isEmpty {
-                argValues[index] = "\(args.removeFirst())"
+        func representative(_ index: Int) -> Int {
+            ranges[index].3 ? firstNumbered[ranges[index].2] ?? index : index
+        }
+        let order = ranges.indices.sorted { lhs, rhs in
+            let left = representative(lhs)
+            let right = representative(rhs)
+            if ranges[left].2 != ranges[right].2 {
+                return ranges[left].2 < ranges[right].2
             }
+            return left < right
         }
-        for range in ranges.reversed() {
-            if !argValues.isEmpty {
-                let value = argValues.removeLast()
-                formatted = (formatted as NSString).replacingCharacters(in: range.1, with: value)
+        var argumentIndexes = Array(repeating: 0, count: ranges.count)
+        var numberedIndexes: [Int: Int] = [:]
+        var count = 0
+        for index in order {
+            let range = ranges[index]
+            if range.3 {
+                if let existing = numberedIndexes[range.2] {
+                    argumentIndexes[index] = existing
+                } else {
+                    numberedIndexes[range.2] = count
+                    argumentIndexes[index] = count
+                    count += 1
+                }
             } else {
-                formatted = (formatted as NSString).replacingCharacters(in: range.1, with: "")
+                argumentIndexes[index] = count
+                count += 1
             }
+        }
+        var values: [Int: String] = [:]
+        if count <= args.count {
+            let tail = args.suffix(count).map { "\($0)" }
+            for (index, value) in zip(0..<count, tail) {
+                values[index] = value
+            }
+        }
+        var formatted = format
+        for range in ranges.reversed() {
+            formatted = (formatted as NSString).replacingCharacters(in: range.1, with: values[argumentIndexes[range.0]] ?? "")
         }
         return formatted
     }
@@ -308,6 +330,15 @@ final class ArgumentFormattingTests: XCTestCase {
                 XCTAssertEqual(Array(applyArguments(format, args).utf8), Array(reference(format, args).utf8))
             }
         }
+    }
+
+    func testRepeatedNumberedPlaceholdersReuseTheSameArgument() {
+        let format = "%1$@ is %1$@'s admin tag. %2$@ is an administrator of %3$@."
+        XCTAssertEqual(applyArguments(format, ["Alice", "Alice’s team", "General"]), "Alice is Alice's admin tag. Alice’s team is an administrator of General.")
+        XCTAssertEqual(applyArguments("%2$@ %1$@ %1$@", ["first", "second"]), "second first first")
+        XCTAssertEqual(applyArguments("%1$@ %@ %@", ["first", "second", "third"]), "first second third")
+        XCTAssertEqual(applyArguments("%@ %1$@ %@", ["first", "second", "third"]), "first second third")
+        XCTAssertEqual(applyArguments("%2$@ %@ %1$@", ["first", "second", "third"]), "third first second")
     }
 
     func testArgumentsMatchTheReferenceImplementation() throws {
