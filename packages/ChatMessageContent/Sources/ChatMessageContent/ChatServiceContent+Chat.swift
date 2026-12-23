@@ -1,5 +1,4 @@
 import ChatCore
-import Cocoa
 import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
@@ -50,8 +49,6 @@ extension ChatServiceContent {
                 for (range, key, value) in additionalAttributes?.attributes ?? [] {
                     switch (key, value) {
                     case (.link, _): composer.add(link: value, for: range, color: nil)
-                    case let (.font, font as NSFont): composer.setFont(font, range: range)
-                    case let (.foregroundColor, color as NSColor): composer.setColor(PlatformColor(color), range: range)
                     default: break
                     }
                 }
