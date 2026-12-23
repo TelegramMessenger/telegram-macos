@@ -330,58 +330,172 @@ public final class HeadlessWindows {
     }
 }
 
-final class HeadlessApplication: PlatformApplication, PlatformInput {
+public final class HeadlessInputEvent: PlatformInputEvent {
+    public let kind: PlatformEventKind
+    public let timestamp: TimeInterval
+    public let hostWindow: PlatformWindow?
+    public let clickCount: Int
+    public let stage: Int
+    public let isARepeat: Bool
+    public let characters: String?
+    public let charactersIgnoringModifiers: String?
+    public let scrollingDeltaX: CGFloat
+    public let scrollingDeltaY: CGFloat
+    public let hasPreciseScrollingDeltas: Bool
+    public let keyPress: UInt16?
+    public let modifiers: PlatformModifierFlags
+    public let locationInWindow: CGPoint
+    public let scrollPhase: PlatformScrollPhase
+    public let momentumScrollPhase: PlatformScrollPhase
+    public let deltaX: CGFloat
+    public let deltaY: CGFloat
+
+    public init(
+        kind: PlatformEventKind,
+        timestamp: TimeInterval = PlatformClock.now,
+        hostWindow: PlatformWindow? = nil,
+        clickCount: Int = 1,
+        stage: Int = 0,
+        isARepeat: Bool = false,
+        characters: String? = nil,
+        charactersIgnoringModifiers: String? = nil,
+        scrollingDeltaX: CGFloat = 0,
+        scrollingDeltaY: CGFloat = 0,
+        hasPreciseScrollingDeltas: Bool = false,
+        keyPress: UInt16? = nil,
+        modifiers: PlatformModifierFlags = [],
+        locationInWindow: CGPoint? = nil,
+        scrollPhase: PlatformScrollPhase = .none,
+        momentumScrollPhase: PlatformScrollPhase = .none,
+        deltaX: CGFloat = 0,
+        deltaY: CGFloat = 0
+    ) {
+        self.kind = kind
+        self.timestamp = timestamp
+        self.hostWindow = hostWindow
+        self.clickCount = clickCount
+        self.stage = stage
+        self.isARepeat = isARepeat
+        self.characters = characters
+        self.charactersIgnoringModifiers = charactersIgnoringModifiers
+        self.scrollingDeltaX = scrollingDeltaX
+        self.scrollingDeltaY = scrollingDeltaY
+        self.hasPreciseScrollingDeltas = hasPreciseScrollingDeltas
+        self.keyPress = keyPress
+        self.modifiers = modifiers
+        self.locationInWindow = locationInWindow ?? .zero
+        self.scrollPhase = scrollPhase
+        self.momentumScrollPhase = momentumScrollPhase
+        self.deltaX = deltaX
+        self.deltaY = deltaY
+    }
+
+    public func copy(removing removed: PlatformModifierFlags) -> HeadlessInputEvent {
+        HeadlessInputEvent(
+            kind: kind,
+            timestamp: timestamp,
+            hostWindow: hostWindow,
+            clickCount: clickCount,
+            stage: stage,
+            isARepeat: isARepeat,
+            characters: characters,
+            charactersIgnoringModifiers: charactersIgnoringModifiers,
+            scrollingDeltaX: scrollingDeltaX,
+            scrollingDeltaY: scrollingDeltaY,
+            hasPreciseScrollingDeltas: hasPreciseScrollingDeltas,
+            keyPress: keyPress,
+            modifiers: modifiers.subtracting(removed),
+            locationInWindow: locationInWindow,
+            scrollPhase: scrollPhase,
+            momentumScrollPhase: momentumScrollPhase,
+            deltaX: deltaX,
+            deltaY: deltaY
+        )
+    }
+
+    public func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? {
+        copy(removing: removed)
+    }
+}
+
+public final class HeadlessApplication: PlatformApplication, PlatformInput {
     private let windows: HeadlessWindows
+    public var recordedPointerRequests: [PlatformPointerEventRequest] = []
+    public var recordedPostedEvents: [(event: PlatformInputEvent, atStart: Bool)] = []
+    public var stubbedCurrentEvent: PlatformInputEvent?
+    public var failsPointerEventCreation = false
 
-    init(windows: HeadlessWindows = HeadlessWindows()) { self.windows = windows }
+    public init(windows: HeadlessWindows = HeadlessWindows()) { self.windows = windows }
 
-    func windowState(_ window: AnyObject) -> PlatformWindowState { windows.state(of: window) }
-    func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? { windows.hit(at: screenPoint) }
-    func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
+    public func resetInputRecorder() {
+        recordedPointerRequests.removeAll()
+        recordedPostedEvents.removeAll()
+        stubbedCurrentEvent = nil
+        failsPointerEventCreation = false
+    }
+
+    public func windowState(_ window: AnyObject) -> PlatformWindowState { windows.state(of: window) }
+    public func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? { windows.hit(at: screenPoint) }
+    public func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
         windows.observe(window, events, handler)
     }
 
-    var isRunning: Bool { false }
-    var isRightToLeft: Bool { windows.applicationIsRightToLeft }
-    weak var delegate: AnyObject?
-    func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
-    func runModal(for window: AnyObject) -> Int { -1 }
-    func stopModal(code: Int?) {}
-    func abortModal() {}
-    func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
-    var isVisible: Bool { false }
-    var icon: PlatformApplicationIcon?
-    func makeStatusItem() -> PlatformStatusItem? { nil }
-    func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
-    func run() {}
-    func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
-    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    var isActive: Bool { windows.applicationIsActive }
-    var isHidden: Bool { windows.applicationIsHidden }
-    var keyWindow: AnyObject? { windows.keyWindow }
-    func activate(ignoringOtherApps: Bool) {}
-    func activateCooperatively() {}
-    func hide() {}
-    func terminate() {}
-    func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
-    let deviceModelName = ""
-    var dockBadgeLabel: String?
-    func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
-    var effectiveAppearance: PlatformAppearance { return .light }
-    var accentColor: PlatformDeviceRGBA?
-    func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
-    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
-    func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
+    public var isRunning: Bool { false }
+    public var isRightToLeft: Bool { windows.applicationIsRightToLeft }
+    public weak var delegate: AnyObject?
+    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
+    public func runModal(for window: AnyObject) -> Int { -1 }
+    public func stopModal(code: Int?) {}
+    public func abortModal() {}
+    public func sendAction(named name: String, from sender: AnyObject?) -> Bool { false }
+    public var isVisible: Bool { false }
+    public var icon: PlatformApplicationIcon?
+    public func makeStatusItem() -> PlatformStatusItem? { nil }
+    public func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
+    public func run() {}
+    public func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
+    public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    public var isActive: Bool { windows.applicationIsActive }
+    public var isHidden: Bool { windows.applicationIsHidden }
+    public var keyWindow: AnyObject? { windows.keyWindow }
+    public func activate(ignoringOtherApps: Bool) {}
+    public func activateCooperatively() {}
+    public func hide() {}
+    public func terminate() {}
+    public func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
+    public let deviceModelName = ""
+    public var dockBadgeLabel: String?
+    public func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
+    public var effectiveAppearance: PlatformAppearance { return .light }
+    public var accentColor: PlatformDeviceRGBA?
+    public func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
+    public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
+    public func hasWindow(named name: String) -> Bool { windows.hasWindow(named: name) }
 
-    let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
-    let keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
-    var currentEvent: PlatformInputEvent? { nil }
-    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? { nil }
-    func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
-    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
-    func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
-    var mouseLocation: CGPoint { return .zero }
-    var pressedMouseButtons: Int { return 0 }
+    public let keyboardLanguages: [String] = []
+    public let keyboardLanguage: String? = nil
+    public let idleTime: TimeInterval = 0
+    public let keyboardSelectionDidChange = Notification.Name("Platform.keyboardSelectionDidChange")
+    public var currentEvent: PlatformInputEvent? { stubbedCurrentEvent }
+    public func pointerEvent(_ request: PlatformPointerEventRequest) -> PlatformInputEvent? {
+        recordedPointerRequests.append(request)
+        if failsPointerEventCreation { return nil }
+        return HeadlessInputEvent(
+            kind: request.kind,
+            timestamp: request.timestamp,
+            hostWindow: request.window,
+            clickCount: request.clickCount,
+            modifiers: request.modifiers,
+            locationInWindow: request.location
+        )
+    }
+    public func postEvent(_ event: PlatformInputEvent, atStart: Bool) {
+        recordedPostedEvents.append((event, atStart))
+    }
+    public func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
+    public func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
+    public var mouseLocation: CGPoint { return .zero }
+    public var pressedMouseButtons: Int { return 0 }
 }
 
 private final class HeadlessGlass: PlatformGlassFactory {

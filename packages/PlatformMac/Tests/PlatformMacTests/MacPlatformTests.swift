@@ -439,4 +439,84 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertNil(released)
         XCTAssertFalse(application.hasWindow(named: "reactions"))
     }
+
+    func testPointerEventConvertsAllRequestFieldsWithoutPostingGlobalEvents() throws {
+        final class ScaledWindow: NSWindow {
+            var scale: CGFloat = 1
+            override var backingScaleFactor: CGFloat { scale }
+
+            convenience init(scale: CGFloat) {
+                self.init(contentRect: CGRect(x: 0, y: 0, width: 320, height: 240), styleMask: .borderless, backing: .buffered, defer: false)
+                self.scale = scale
+                isReleasedWhenClosed = false
+            }
+        }
+
+        final class DetachedWindow: PlatformWindow {
+            var frame: CGRect { .zero }
+            var isKeyWindow: Bool { false }
+            var canBecomeKey: Bool { false }
+            var windowNumber: Int { 999 }
+            var backingScaleFactor: CGFloat { 1 }
+            var visibleScreenFrame: CGRect? { nil }
+            var contentHost: PlatformHost? { nil }
+            func hasFocus(in host: PlatformHost) -> Bool { false }
+            func orderFrontRegardless() {}
+            func setCaptureExclusion(_ rect: CGRect?) -> Bool { false }
+            func convertToScreen(_ rect: CGRect) -> CGRect { rect }
+            func convertFromScreen(_ rect: CGRect) -> CGRect { rect }
+            var pointerLocation: CGPoint { .zero }
+            var isExposed: Bool { false }
+            func host(at point: CGPoint) -> PlatformHost? { nil }
+        }
+
+        _ = NSApplication.shared
+        let application = MacApplication()
+        let previousCurrentEvent = NSApp.currentEvent
+        let location = CGPoint(x: 43.5, y: 71.25)
+        let timestamp: TimeInterval = 1234.5
+        let modifiers: PlatformModifierFlags = [.command, .shift]
+        let phases: [(PlatformEventKind, NSEvent.EventType, Float)] = [
+            (.mouseDown, .leftMouseDown, 1),
+            (.mouseUp, .leftMouseUp, 0),
+            (.rightMouseDown, .rightMouseDown, 1),
+            (.rightMouseUp, .rightMouseUp, 0),
+        ]
+
+        for scale in [CGFloat(1), CGFloat(2)] {
+            let window = ScaledWindow(scale: scale)
+            XCTAssertEqual(window.backingScaleFactor, scale)
+            for (kind, expectedType, expectedPressure) in phases {
+                let request = PlatformPointerEventRequest(
+                    kind: kind,
+                    location: location,
+                    window: window,
+                    timestamp: timestamp,
+                    clickCount: 2,
+                    modifiers: modifiers
+                )
+                let event = try XCTUnwrap(application.pointerEvent(request)?.nativeEvent)
+                XCTAssertEqual(event.type, expectedType)
+                XCTAssertEqual(event.pressure, expectedPressure)
+                XCTAssertEqual(event.windowNumber, window.windowNumber)
+                XCTAssertEqual(event.locationInWindow, location)
+                XCTAssertEqual(event.timestamp, timestamp)
+                XCTAssertEqual(event.clickCount, 2)
+                XCTAssertEqual(event.modifierFlags.intersection(.deviceIndependentFlagsMask), [.command, .shift])
+                XCTAssertEqual(event.modifiers, modifiers)
+                XCTAssertTrue(NSApp.currentEvent === previousCurrentEvent)
+            }
+        }
+
+        let detachedRequest = PlatformPointerEventRequest(
+            kind: .rightMouseDown,
+            location: location,
+            window: DetachedWindow(),
+            timestamp: timestamp,
+            clickCount: 2,
+            modifiers: modifiers
+        )
+        XCTAssertNil(application.pointerEvent(detachedRequest))
+        XCTAssertTrue(NSApp.currentEvent === previousCurrentEvent)
+    }
 }

@@ -199,6 +199,36 @@ public extension PlatformInputEvent {
     }
 }
 
+public struct PlatformPointerEventRequest: Equatable {
+    public var kind: PlatformEventKind
+    public var location: CGPoint
+    public var window: PlatformWindow
+    public var timestamp: TimeInterval
+    public var clickCount: Int
+    public var modifiers: PlatformModifierFlags
+
+    public init(
+        kind: PlatformEventKind,
+        location: CGPoint,
+        window: PlatformWindow,
+        timestamp: TimeInterval = PlatformClock.now,
+        clickCount: Int = 1,
+        modifiers: PlatformModifierFlags = []
+    ) {
+        self.kind = kind
+        self.location = location
+        self.window = window
+        self.timestamp = timestamp
+        self.clickCount = clickCount
+        self.modifiers = modifiers
+    }
+
+    public static func == (lhs: PlatformPointerEventRequest, rhs: PlatformPointerEventRequest) -> Bool {
+        lhs.kind == rhs.kind && lhs.location == rhs.location && lhs.window === rhs.window
+            && lhs.timestamp == rhs.timestamp && lhs.clickCount == rhs.clickCount && lhs.modifiers == rhs.modifiers
+    }
+}
+
 public protocol PlatformInput: AnyObject {
     var keyboardLanguages: [String] { get }
     var keyboardLanguage: String? { get }
@@ -208,6 +238,7 @@ public protocol PlatformInput: AnyObject {
     var hardwareClickOrKeyIdleTime: TimeInterval { get }
     var currentEvent: PlatformInputEvent? { get }
     func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent?
+    func pointerEvent(_ request: PlatformPointerEventRequest) -> PlatformInputEvent?
     func postEvent(_ event: PlatformInputEvent, atStart: Bool)
     func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation?
     func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation?
@@ -221,6 +252,15 @@ public protocol PlatformInput: AnyObject {
 }
 
 public extension PlatformInput {
+    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
+        pointerEvent(PlatformPointerEventRequest(kind: kind, location: point, window: window))
+    }
+    func pointerEvent(_ request: PlatformPointerEventRequest) -> PlatformInputEvent? {
+        pointerEvent(request.kind, at: request.location, in: request.window)
+    }
+    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow, timestamp: TimeInterval, clickCount: Int = 1, modifiers: PlatformModifierFlags = []) -> PlatformInputEvent? {
+        pointerEvent(PlatformPointerEventRequest(kind: kind, location: point, window: window, timestamp: timestamp, clickCount: clickCount, modifiers: modifiers))
+    }
     func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? { nil }
     func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation? { nil }
     func latinCharacter(forKeyCode keyCode: UInt16) -> String? { nil }

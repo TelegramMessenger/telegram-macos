@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 import LoomCore
-import LoomAppKit; import FoundationUtils; import TelegramTheme; import Colors
+import LoomAppKit; import FoundationUtils; import PlatformServices; import SwiftSignalKit; import TelegramTheme; import Colors
 import LoomUI
 @testable import LoomAppKit
 @testable import HostedRows
@@ -45,6 +45,14 @@ private final class FlatRowItem: HostedRowItem {
 private final class ChevronRowItem: HostedRowItem {
     override var accessibilityLabel: String? { "Message Fee" }
     override var accessibilityValue: String? { "You receive 85%. Change Fee >" }
+}
+
+private final class MenuRowItem: HostedRowItem {
+    var menuLocations: [NSPoint] = []
+    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+        menuLocations.append(location)
+        return .never()
+    }
 }
 
 final class HostedRowsTests: XCTestCase {
@@ -164,5 +172,38 @@ final class HostedRowsTests: XCTestCase {
         let item = ChevronRowItem(NSMakeSize(300, 40))
         XCTAssertEqual(item.accessibilitySpokenLabel, "Message Fee")
         XCTAssertEqual(item.accessibilitySpokenValue as? String, "You receive 85%. Change Fee")
+    }
+
+    func testAccessibilityShowMenuUsesPlatformInputAndRespectsDetachedState() throws {
+        let previous = Platform.current
+        let headless = Platform.headless()
+        Platform.install(headless)
+        defer { Platform.install(previous) }
+        let input = try XCTUnwrap(headless.input as? HeadlessApplication)
+
+        let window = NSWindow(contentRect: NSMakeRect(0, 0, 400, 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        let mounted = try XCTUnwrap(HostedRowView(frame: NSMakeRect(24, 36, 200, 40)))
+        window.contentView?.addSubview(mounted.view)
+        XCTAssertFalse(mounted.accessibilityPerformShowMenu())
+        XCTAssertTrue(input.recordedPointerRequests.isEmpty)
+
+        let mountedItem = MenuRowItem(NSMakeSize(200, 40), stableId: 1)
+        mounted.set(item: mountedItem)
+        let expectedPoint = mounted.view.convert(mounted.view.bounds.center, to: nil)
+        XCTAssertNotEqual(expectedPoint, mounted.view.bounds.center)
+        XCTAssertTrue(mounted.accessibilityPerformShowMenu())
+        XCTAssertEqual(input.recordedPointerRequests.count, 1)
+        let request = try XCTUnwrap(input.recordedPointerRequests.first)
+        XCTAssertEqual(request.kind, .rightMouseDown)
+        XCTAssertEqual(request.location, expectedPoint)
+        XCTAssertTrue(request.window === window)
+        XCTAssertEqual(mountedItem.menuLocations, [mounted.view.bounds.center])
+
+        let detached = try XCTUnwrap(HostedRowView(frame: NSMakeRect(24, 36, 200, 40)))
+        let detachedItem = MenuRowItem(NSMakeSize(200, 40), stableId: 2)
+        detached.set(item: detachedItem)
+        XCTAssertFalse(detached.accessibilityPerformShowMenu())
+        XCTAssertEqual(input.recordedPointerRequests.count, 1)
+        XCTAssertTrue(detachedItem.menuLocations.isEmpty)
     }
 }

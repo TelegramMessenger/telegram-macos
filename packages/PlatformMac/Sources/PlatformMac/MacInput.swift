@@ -65,6 +65,19 @@ public extension NSEvent.EventType {
     }
 }
 
+private extension NSEvent.ModifierFlags {
+    init(_ modifiers: PlatformModifierFlags) {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers.contains(.shift) { flags.insert(.shift) }
+        if modifiers.contains(.control) { flags.insert(.control) }
+        if modifiers.contains(.option) { flags.insert(.option) }
+        if modifiers.contains(.command) { flags.insert(.command) }
+        if modifiers.contains(.numericPad) { flags.insert(.numericPad) }
+        if modifiers.contains(.function) { flags.insert(.function) }
+        self = flags
+    }
+}
+
 public extension PlatformScrollPhase {
     init(_ phase: NSEvent.Phase) {
         switch phase {
@@ -112,11 +125,20 @@ extension MacApplication {
 
     var currentEvent: PlatformInputEvent? { NSApp?.currentEvent }
 
-    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
-        NSEvent.EventType(kind).flatMap {
-            NSEvent.mouseEvent(with: $0, location: point, modifierFlags: [], timestamp: PlatformClock.now, windowNumber: window.windowNumber,
-                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+    func pointerEvent(_ request: PlatformPointerEventRequest) -> PlatformInputEvent? {
+        guard let window = request.window as? NSWindow else { return nil }
+        let type: NSEvent.EventType
+        let pressure: Float
+        switch request.kind {
+        case .mouseDown: (type, pressure) = (.leftMouseDown, 1)
+        case .mouseUp: (type, pressure) = (.leftMouseUp, 0)
+        case .rightMouseDown: (type, pressure) = (.rightMouseDown, 1)
+        case .rightMouseUp: (type, pressure) = (.rightMouseUp, 0)
+        default: return nil
         }
+        return NSEvent.mouseEvent(with: type, location: request.location, modifierFlags: NSEvent.ModifierFlags(request.modifiers),
+                                  timestamp: request.timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                  clickCount: request.clickCount, pressure: pressure)
     }
 
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {

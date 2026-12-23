@@ -21,6 +21,15 @@ public struct DesktopKeyModifiers: OptionSet, Hashable {
         if contains(.meta) { flags.insert(.command) }
         return flags
     }
+
+    public init(_ flags: PlatformModifierFlags) {
+        var raw: UInt32 = 0
+        if flags.contains(.shift) { raw |= DesktopKeyModifiers.shift.rawValue }
+        if flags.contains(.control) { raw |= DesktopKeyModifiers.control.rawValue }
+        if flags.contains(.option) { raw |= DesktopKeyModifiers.alt.rawValue }
+        if flags.contains(.command) { raw |= DesktopKeyModifiers.meta.rawValue }
+        self.rawValue = raw
+    }
 }
 
 public final class DesktopInputEvent: PlatformInputEvent {
@@ -186,8 +195,16 @@ public final class DesktopInput: PlatformInput {
         host.currentEvent
     }
 
-    public func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
-        DesktopInputEvent(typeMask: DesktopInputEvent.mask(for: kind), kind: kind, timestamp: PlatformClock.now, hostWindow: window, clickCount: 1, location: point)
+    public func pointerEvent(_ request: PlatformPointerEventRequest) -> PlatformInputEvent? {
+        DesktopInputEvent(
+            typeMask: DesktopInputEvent.mask(for: request.kind),
+            kind: request.kind,
+            timestamp: request.timestamp,
+            hostWindow: request.window,
+            clickCount: request.clickCount,
+            modifiers: DesktopKeyModifiers(request.modifiers),
+            location: request.location
+        )
     }
 
     public var mouseLocation: CGPoint {

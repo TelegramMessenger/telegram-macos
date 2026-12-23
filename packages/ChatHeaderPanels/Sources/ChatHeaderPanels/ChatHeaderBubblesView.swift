@@ -481,9 +481,9 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func showClusterMenu() {
-        let event = Platform.current.input.nativeEvent
+        let event = Platform.current.input.currentEvent
         guard let menu = menuContextMenu?() else { return }
-        if let event, event.type == .leftMouseUp || event.type == .leftMouseDown {
+        if let event, event.hostWindow === view.hostWindow && (event.kind == .mouseUp || event.kind == .mouseDown) {
             LoomMenuHost.present(menu, event: event, for: menuAnchor)
         } else if let window = view.window, let anchor = headerDocument?.anchor(for: "cluster|menu") {
             let point = anchor.convert(NSMakePoint(anchor.bounds.midX, anchor.bounds.midY), to: nil)
