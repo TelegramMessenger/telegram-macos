@@ -69,7 +69,7 @@ final class ClientHistory {
         self.peerId = peerId
         self.delegate = delegate
         engine = TelegramEngine(account: account)
-        labels = ClientLabels(app.strings, account: account.peerId)
+        labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
         screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
@@ -307,11 +307,12 @@ final class ClientHistory {
         messages = [:]
         func append(_ index: Int, album: ClientAlbum? = nil) {
             let entry = album?.caption ?? entries[index], end = index + (album?.items.count ?? 1)
-            let message = entry.message, date = Date(timeIntervalSince1970: Double(message.timestamp))
+            let message = entry.message, event = labels.event(message), date = Date(timeIntervalSince1970: Double(message.timestamp))
+            if event?.text.isEmpty == true { return }
             let start = Int(Calendar.current.startOfDay(for: date).timeIntervalSince1970) / 3600
             if start != day {
                 day = start
-                made.append(bubbles.service(labels.heading(message.timestamp), key: 5_000_000_000 + start, kind: "date"))
+                made.append(bubbles.service(ClientEvent(labels.heading(message.timestamp)), key: 5_000_000_000 + start, kind: "date"))
             }
             if !marked, let unread, entries[end - 1].index > unread, message.effectivelyIncoming(account.peerId) {
                 marked = true
@@ -328,8 +329,9 @@ final class ClientHistory {
                 interactions[String(key)] = ["al": .string(labels.album(photos: album.items.count - videos, videos: videos)), "av": .string(message.text),
                                              "aa": .list(actions), "ah": "", "dx": 0, "dd": 0]
             }
-            if let text = labels.service(message) {
-                made.append(bubbles.service(text, key: key, kind: "action"))
+            if let event {
+                if let icon = event.icon { media.custom(icon, message) }
+                made.append(bubbles.service(event, key: key, kind: "action"))
             } else {
                 made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
                                         next: end < entries.count ? entries[end].message : nil, album: album))

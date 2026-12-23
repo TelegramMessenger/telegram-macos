@@ -12,6 +12,7 @@ final class ClientApp {
     static let version = "12.0"
 
     let strings: Environment
+    let events: ClientEvents
     let session: ClientSession
     var sample: Bool { options.sample }
     var isWalking: Bool { options.walk > 0 }
@@ -38,6 +39,7 @@ final class ClientApp {
         self.options = options
         folder = try options.documents ?? Self.find()
         strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
+        events = try ClientEvents(strings, folder: folder)
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
         let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
             Screen.theme = $0

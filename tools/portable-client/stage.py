@@ -72,6 +72,7 @@ APP = {
     "Account/LoomAppDataSessions.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataSessions.swift",
     "Account/LoomPasswordFlow.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPasswordFlow.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
+    "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     "ComposerMarkdownScanner.swift": PACKAGES / "InputView/Sources/InputView/ComposerMarkdownScanner.swift",
 }
 APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|TelegramHelpers|ThemeSettings)\n", re.M)
@@ -79,7 +80,8 @@ APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|Input
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "search")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "search", "service")},
+    "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs")},
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
     "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",

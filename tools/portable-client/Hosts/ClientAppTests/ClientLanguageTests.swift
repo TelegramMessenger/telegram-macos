@@ -1,6 +1,4 @@
 @testable import ClientApp
-import Postbox
-import TelegramCore
 import XCTest
 
 final class ClientLanguageTests: XCTestCase {
@@ -32,8 +30,8 @@ final class ClientLanguageTests: XCTestCase {
     }
 
     func testDatesFollowTheLanguage() throws {
-        let summer: Int32 = 1_594_987_200, account = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))
-        func heading(_ name: String) throws -> String { ClientLabels(try Environment(nil), account: account, locale: ClientLanguage(preferred: [name]).locale).heading(summer) }
+        let summer: Int32 = 1_594_987_200
+        func heading(_ name: String) throws -> String { try SamplePeers.labels(ClientLanguage(preferred: [name]).identifier).heading(summer) }
         XCTAssertEqual(try heading("en-US"), "July 17, 2020")
         XCTAssertEqual(try heading("de-DE"), "17. Juli 2020")
     }

@@ -23,7 +23,7 @@ final class ClientChats {
 
     init(_ app: ClientApp, account: Account, avatars: ClientAvatars, open: @escaping (PeerId) -> Void, menu: @escaping (PeerId) -> Void) throws {
         (self.account, self.avatars) = (account, avatars)
-        labels = ClientLabels(app.strings, account: account.peerId)
+        labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let source = ClientSource(["head": [], "pinned": [], "rest": [["id": "loading", "kind": "loading"]]])
         self.source = source
         var page: () -> Void = {}, offer: ([Value]) -> Void = { _ in }

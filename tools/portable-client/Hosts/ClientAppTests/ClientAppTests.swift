@@ -23,8 +23,7 @@ private func shut(_ descriptor: Int32) { _ = close(descriptor) }
 
 final class ClientAppTests: XCTestCase {
     private func labels() throws -> ClientLabels {
-        let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized
-        return ClientLabels(try Environment(strings), account: PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1)))
+        try SamplePeers.labels()
     }
 
     private func withoutErrorOutput(_ body: () -> Void) {
