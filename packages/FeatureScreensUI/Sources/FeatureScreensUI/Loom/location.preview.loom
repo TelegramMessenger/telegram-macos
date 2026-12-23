@@ -4,6 +4,7 @@ meta background = "card"
 meta modalBackground = "card"
 meta width = 420
 meta height = 560
+meta fixedHeight = 560
 
 import app
 import navigate

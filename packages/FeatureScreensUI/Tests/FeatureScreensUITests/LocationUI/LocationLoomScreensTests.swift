@@ -1,5 +1,9 @@
 import CoreLocation
+import InputDataUI
+import LoomAppKit
 import LoomCore
+import LoomTelegram
+import LoomUI
 import MapKit
 import PlatformServices
 import SwiftSignalKit
@@ -48,6 +52,29 @@ final class LocationLoomScreensTests: XCTestCase {
         let answer = request()
         XCTAssertEqual(answer.location, fix)
         XCTAssertNil(answer.error)
+    }
+
+    func testTheVenueMapFillsItsModalAndTheModalFitsTheWindow() throws {
+        FeatureScreensTestTheme.install()
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = LoomLibraries(LoomTelegramLibraries.declarations)
+            return context
+        }
+        let media: LoomNativeControlFactory = { _, _ in nil }
+        for (window, expected) in [(CGSize(width: 900, height: 900), CGSize(width: 420, height: 560)), (CGSize(width: 400, height: 550), CGSize(width: 400, height: 420))] {
+            let host = Window(contentRect: CGRect(origin: .zero, size: window), styleMask: .borderless, backing: .buffered, defer: true)
+            host.isReleasedWhenClosed = false
+            let controller = try XCTUnwrap(LoomScreens.modal("location.preview", environment: environment, account: FeatureTestAccountContext(), state: ["venue": ["latitude": 51.5, "longitude": -0.12, "title": "Square", "address": "London"]], native: ["media": media]))
+            let modal = LoomDocumentModal(controller: controller, for: host, animated: false, isOverlay: false, animationType: .bottomToCenter)
+            modal.show()
+            XCTAssertEqual(modal.size, expected)
+            let view = try XCTUnwrap(controller.screen.loomView)
+            view.updateNow()
+            XCTAssertEqual(view.element(id: "map")?.frame, CGRect(origin: .zero, size: expected))
+            XCTAssertEqual(view.element(id: "open-maps")?.frame.maxY, expected.height - 44)
+            modal.dismiss(.noneDelayed(duration: 0))
+        }
     }
 
     func testPickerHelpersPlacemarkAndMapFocus() {

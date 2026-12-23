@@ -17,3 +17,9 @@ test "venue and user focus capture the requested map position" {
     handle("open", args: ["map_data"])
     expect(mapRequest() == "venue-preview:51.5072,-0.1276,0.005,2")
 }
+
+test "the map fills the window behind its controls" {
+    expect(element("map").frame.height == 560)
+    expect(element("open-maps").frame.y > element("map").frame.height / 2)
+    expect(element("open-maps").frame.y + element("open-maps").frame.height < element("map").frame.height)
+}
