@@ -91,10 +91,9 @@ public enum DocumentHTMLParser {
             return utf16 <= textLimit
         }
 
-        func newline() -> Bool {
+        func newline(explicit: Bool = false) -> Bool {
             space = false
-            guard wrote else { return true }
-            if text.last != "\n" {
+            if explicit || (wrote && text.last != "\n") {
                 text.append("\n")
                 utf16 += 1
                 wrote = true
@@ -378,7 +377,7 @@ public enum DocumentHTMLParser {
                     }
                     if dropped.contains(parsed.name) { continue }
                     if parsed.name == "br" {
-                        guard newline() else { return nil }
+                        guard newline(explicit: true) else { return nil }
                         continue
                     }
                     if parsed.closing {

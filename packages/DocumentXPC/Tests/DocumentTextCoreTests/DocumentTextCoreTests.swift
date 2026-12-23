@@ -64,6 +64,15 @@ final class DocumentTextCoreTests: XCTestCase {
         }
     }
 
+    func testExplicitHTMLBreaksPreserveBlankLinesBetweenBlocks() throws {
+        let html = "<br>A<br><br/> <b>😀</b><p>B</p><p>C</p>"
+        for sanitized in [false, true] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: sanitized))
+            XCTAssertEqual(value.text, "\nA\n\n😀\nB\nC\n")
+            XCTAssertEqual(value.runs.first(where: { $0.bold })?.location, 4)
+        }
+    }
+
     func testHTMLIndentationDoesNotAddSpacesAfterLineBreaks() throws {
         let html = "<p>A</p>\r\n  <p>  <b>😀</b> B<br> \n C</p>\n<pre>  D</pre>"
         for sanitized in [false, true] {
