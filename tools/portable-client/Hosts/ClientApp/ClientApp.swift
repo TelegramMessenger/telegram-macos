@@ -16,8 +16,8 @@ final class ClientApp {
     var isWalking: Bool { options.walk > 0 }
     private let options: ClientOptions
     private let folder: URL
-    private var window: Screen?
-    private var screens: [String: Screen] = [:]
+    private(set) var window: Screen?
+    private(set) var screens: [String: Screen] = [:]
     private var auth: ClientAuth?
     private var wanted: String?
     private var main: ClientMain?

@@ -132,7 +132,10 @@ enum ClientSample {
         let everybody = SelectivePrivacySettings.enableEveryone(disableFor: [:])
         let contacts = SelectivePrivacySettings.enableContacts(enableFor: [:], disableFor: [:], enableForPremium: false, enableForBots: false)
         let nobody = SelectivePrivacySettings.disableEveryone(enableFor: [:], enableForCloseFriends: false, enableForPremium: false, enableForBots: false)
-        return AccountPrivacySettings(presence: contacts, groupInvitations: everybody, voiceCalls: contacts, voiceCallsP2P: contacts, profilePhoto: everybody, forwards: everybody, phoneNumber: nobody, phoneDiscoveryEnabled: true,
+        func listed(_ indexes: Int...) -> [PeerId: SelectivePrivacyPeer] { Dictionary(uniqueKeysWithValues: indexes.map { (people[$0].peer.id, SelectivePrivacyPeer(peer: people[$0].peer, participantCount: nil)) }) }
+        let seen = SelectivePrivacySettings.enableContacts(enableFor: listed(4), disableFor: listed(1, 2), enableForPremium: false, enableForBots: false)
+        let invited = SelectivePrivacySettings.enableContacts(enableFor: listed(0), disableFor: [:], enableForPremium: true, enableForBots: false)
+        return AccountPrivacySettings(presence: seen, groupInvitations: invited, voiceCalls: contacts, voiceCallsP2P: contacts, profilePhoto: everybody, forwards: everybody, phoneNumber: nobody, phoneDiscoveryEnabled: true,
                                       voiceMessages: everybody, bio: everybody, birthday: contacts, giftsAutoSave: contacts, noPaidMessages: everybody, savedMusic: everybody, globalSettings: .default, accountRemovalTimeout: 47_347_200,
                                       messageAutoremoveTimeout: nil)
     }()
@@ -142,6 +145,7 @@ enum ClientSample {
         let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7)), title: "Design Review", photo: [], participantCount: 6, role: .member,
                                   membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: now - 900_000, version: 1)
         transaction.updatePeersInternal([own.peer, group, news] + people.map(\.peer)) { $1 }
+        transaction.updateCurrentPeerNotificationSettings(exceptions.settings)
         let members = CachedGroupParticipants(participants: [.creator(id: people[0].peer.id, rank: nil), .admin(id: people[2].peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil)]
             + ([own] + [people[1], people[3], people[4]]).map { .member(id: $0.peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil) }, version: 1)
         transaction.updatePeerCachedData(peerIds: [group.id, people[0].peer.id]) { id, _ -> CachedPeerData? in

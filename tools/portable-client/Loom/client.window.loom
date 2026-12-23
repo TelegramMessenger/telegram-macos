@@ -143,7 +143,12 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("page-close")
                             .onTap { emit("pageClosed") }
                         Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
-                        Rect().fill(.clear).frame(width: 32, height: 32)
+                        ZStack(alignment: .trailing) {
+                            if page.action != nil {
+                                TextButton(title: page.action.title, weight: "medium", enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
+                                    .onTap { emit("pageAction") }
+                            }
+                        }.frame(minWidth: 32, height: 32)
                     }.padding(h: 10).frame(height: 50).fillWidth().id("page-top")
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
