@@ -96,6 +96,15 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertTrue(typeface.renders("a") && !typeface.renders(""))
     }
 
+    func testUnsupportedImageCopyKeepsThePreviousContents() {
+        let board: PlatformPasteboard = MemoryPasteboard()
+        XCTAssertTrue(board.copy("keep"))
+        let before = board.changeCount
+        XCTAssertFalse(board.copyImage(.empty))
+        XCTAssertEqual(board.changeCount, before)
+        XCTAssertEqual(board.string(forType: .string), "keep")
+    }
+
     func testMemoryPasteboardCopiesTextAndCountsChanges() {
         let pasteboard = MemoryPasteboard()
         let before = pasteboard.changeCount

@@ -2,6 +2,11 @@
 
 import PackageDescription
 
+let recognition: [Target] = [
+    .target(name: "GalleryRecognitionModel"),
+    .testTarget(name: "GalleryRecognitionModelTests", dependencies: ["GalleryRecognitionModel"]),
+]
+
 #if os(macOS)
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -38,10 +43,11 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: recognition + [
         .target(
             name: "GalleryUI",
             dependencies: [
+                "GalleryRecognitionModel",
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
                 .product(name: "LoomCore", package: "Loom"),
@@ -69,7 +75,7 @@ let package = Package(
     ]
 )
 #else
-let package = Package(name: "GalleryUI", targets: [
+let package = Package(name: "GalleryUI", targets: recognition + [
     .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
             exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
     .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
