@@ -4,10 +4,13 @@ import PlatformServices
 import XCTest
 
 final class PortalFileChooserTests: XCTestCase {
-    func testSaveNameFitsLinuxFileComponent() throws {
+    func testSaveNameMatchesFilterAndFitsLinuxFileComponent() throws {
         func suggestion(_ name: String, _ types: [String]? = nil) -> PortalOption? {
             save(PlatformSavePanelRequest(nameFieldStringValue: name, allowedFileExtensions: types), "t").options["current_name"]
         }
+        XCTAssertEqual(suggestion("report.É", ["é"]), .string("report.É.é"))
+        guard case let .string(decomposed) = suggestion("report.e\u{301}", ["é"]) else { return XCTFail() }
+        XCTAssertEqual(Array(decomposed.utf8), Array("report.e\u{301}.é".utf8))
         let stem = String(repeating: "猫", count: 83)
         XCTAssertEqual(suggestion(stem + "ab.png"), .string(stem + "ab.png"))
         XCTAssertEqual(suggestion(stem + "👩‍💻x", ["png"]), .string(stem + ".png"))
@@ -118,18 +121,15 @@ final class PortalFileChooserTests: XCTestCase {
     func testFiltersPreserveDistinctUnicodeSuffixes() throws {
         let extensions = [".é", "É", "e\u{301}", "é", "é.tar", "é.TAR", "É.tar"]
         let expectedGlobs = ["*.é", "*.É", "*.e\u{301}", "*.é.[tT][aA][rR]", "*.É.[tT][aA][rR]"]
-        let picker = open(PlatformOpenPanelRequest(allowedFileExtensions: extensions), "t")
         let existingName = save(PlatformSavePanelRequest(nameFieldStringValue: "archive.É.TAR", allowedFileExtensions: extensions), "t")
         let newName = save(PlatformSavePanelRequest(nameFieldStringValue: "archive", allowedFileExtensions: extensions), "t")
-
-        for request in [picker, existingName, newName] {
+        for request in [open(PlatformOpenPanelRequest(allowedFileExtensions: extensions), "t"), existingName, newName] {
             let fileFilter = try XCTUnwrap(filter(request))
             XCTAssertEqual(Array(fileFilter.name.utf8), Array("*.é, *.É, *.e\u{301}, *.é.tar, *.É.tar".utf8))
-            let globs = fileFilter.rules.compactMap { rule -> [UInt8]? in
-                guard case let .glob(pattern) = rule else { return nil }
+            XCTAssertEqual(fileFilter.rules.map { rule -> [UInt8] in
+                guard case let .glob(pattern) = rule else { return [] }
                 return Array(pattern.utf8)
-            }
-            XCTAssertEqual(globs, expectedGlobs.map { Array($0.utf8) })
+            }, expectedGlobs.map { Array($0.utf8) })
         }
         XCTAssertEqual(existingName.options["current_name"], .string("archive.É.TAR"))
         XCTAssertEqual(newName.options["current_name"], .string("archive.é"))

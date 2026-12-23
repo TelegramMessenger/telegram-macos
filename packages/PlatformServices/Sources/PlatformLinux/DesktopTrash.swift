@@ -2,10 +2,7 @@
 import Foundation
 
 public final class DesktopTrash {
-    private struct Location {
-        let directory: String
-        let base: String?
-    }
+    private typealias Location = (directory: String, base: String?)
 
     private let files = FileManager.default
     private let dataDirectory: String
@@ -40,12 +37,16 @@ public final class DesktopTrash {
 
     private func trash(_ url: URL) throws -> URL {
         guard url.isFileURL, ["", "localhost"].contains(url.host?.lowercased() ?? "") else { throw CocoaError(.fileReadUnsupportedScheme) }
-        let requested = URL(fileURLWithPath: url.path).standardizedFileURL.path
-        guard requested != "/" else { throw CocoaError(.fileWriteNoPermission) }
-        let name = (requested as NSString).lastPathComponent
-        let parent = URL(fileURLWithPath: (requested as NSString).deletingLastPathComponent).resolvingSymlinksInPath().path
+        var path = url.relativePath
+        let name = (path as NSString).lastPathComponent
+        guard !["", "/", ".", ".."].contains(name) else { throw CocoaError(.fileWriteNoPermission) }
+        if let base = url.baseURL, !path.hasPrefix("/") {
+            let directory = base.hasDirectoryPath ? base : base.deletingLastPathComponent()
+            path = directory.appendingPathComponent(path).path
+        }
+        guard let attributes = try? files.attributesOfItem(atPath: path) else { throw CocoaError(.fileNoSuchFile) }
+        let parent = URL(fileURLWithPath: path).deletingLastPathComponent().resolvingSymlinksInPath().path
         let source = (parent as NSString).appendingPathComponent(name)
-        guard let attributes = try? files.attributesOfItem(atPath: source) else { throw CocoaError(.fileNoSuchFile) }
         let isDirectory = attributes[.type] as? FileAttributeType == .typeDirectory
         guard let sourceDevice = device(of: isDirectory ? source : parent) else { throw CocoaError(.fileReadUnknown) }
 
@@ -65,11 +66,9 @@ public final class DesktopTrash {
             throw CocoaError(.fileWriteInvalidFileName)
         }
 
-        let recorded: String
+        var recorded = source
         if let base = location.base, isInside(source, base), source != base {
             recorded = String(source.dropFirst(base.count + (base.hasSuffix("/") ? 0 : 1)))
-        } else {
-            recorded = source
         }
         let encoded = recorded.addingPercentEncoding(withAllowedCharacters: allowedPathCharacters) ?? recorded
         let formatter = DateFormatter()

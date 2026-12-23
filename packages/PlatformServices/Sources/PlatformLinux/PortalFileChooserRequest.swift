@@ -58,9 +58,7 @@ public struct PortalFileChooserRequest: Equatable {
            let name = PlatformSavePanelRequest.ComponentLimit.linux.suggestion(candidate, extensions: extensions?.map(\.suffix) ?? []) {
             options["current_name"] = .string(name)
         }
-        if let filter = Self.filter(extensions: extensions, contentTypes: nil) {
-            options["filters"] = .filters([filter])
-        }
+        options["filters"] = Self.filter(extensions: extensions, contentTypes: nil).map { .filters([$0]) }
         self.init(method: .save, host: host, title: request.message, options: options)
     }
 
@@ -139,8 +137,10 @@ public struct PortalFileChooserRequest: Equatable {
         guard !name.isEmpty else { return nil }
         let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
         guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
-        let lowercasedName = name.lowercased()
-        let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }
+        let matches = extensions.contains { item in
+            let ending = name.unicodeScalars.suffix(item.suffix.unicodeScalars.count + 1)
+            return ("*" + anyCase(String(ending))).utf8.elementsEqual(item.glob.utf8)
+        }
         return matches ? name : name + "." + first
     }
 }
