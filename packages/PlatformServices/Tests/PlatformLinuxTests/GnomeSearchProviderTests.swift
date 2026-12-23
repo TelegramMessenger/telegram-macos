@@ -95,11 +95,17 @@ final class GnomeSearchProviderTests: XCTestCase {
         XCTAssertEqual(count, GnomeSearchProvider.resultLimit)
     }
 
-    func testASubsearchStaysWithinThePreviousResults() {
-        add(["1": "Anna", "2": "Anton", "3": "Andrew"])
-        XCTAssertEqual(bus.search("ant", within: ["1", "2"]), ["2"])
-        XCTAssertEqual(bus.search("an", within: ["1", "2", "2", "unknown"]), ["1", "2"])
-        XCTAssertEqual(bus.search("an", within: []), [])
+    func testTypingOnFindsEntriesTheFirstSearchDidNotReturn() throws {
+        _ = provider
+        let early = try XCTUnwrap(bus.search("a"))
+        XCTAssertEqual(early, [])
+        add(["1": "Anna", "2": "Berta"])
+        XCTAssertEqual(bus.search("an", within: early), ["1"])
+        add(["3": "Anton"])
+        XCTAssertEqual(bus.search("an", within: ["1"]), ["1", "3"])
+        XCTAssertEqual(bus.search("ant", within: ["1", "3"]), ["3"])
+        let sign = try XCTUnwrap(bus.search("@"))
+        XCTAssertEqual(bus.search("@an", within: sign), ["1", "3"])
     }
 
     func testARemovedEntryIsGoneFromEveryAnswer() throws {
