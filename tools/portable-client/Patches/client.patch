@@ -169,7 +169,54 @@
              c.fill(CGRect(x: rect.minX + CGFloat(i) * 4, y: rect.maxY - height, width: 2, height: height), Radii(1), Double(i) < played ? on : off)
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
-@@ -114,10 +114,12 @@
+@@ -1,8 +1,9 @@
+ import Foundation
+ import LoomCore
+ 
+-struct Prelude {
+-    let text: String
++final class Prelude {
++    private let file: URL?
++    private var assembled: String?
+     let libraries: LoomLibraries
+ 
+     private static var known: [URL: Prelude] = [:]
+@@ -16,11 +17,17 @@
+     }
+ 
+     init(_ file: URL?) throws {
+-        guard let file else {
+-            text = ""
+-            libraries = .standard
+-            return
+-        }
++        self.file = file
++        libraries = try file.map { try Self.registry($0.deletingLastPathComponent().appendingPathComponent("TelegramLibraries.json")) } ?? .standard
++    }
++
++    func text() throws -> String {
++        let text = try assembled ?? file.map(Self.assemble) ?? ""
++        assembled = text
++        return text
++    }
++
++    private static func assemble(_ file: URL) throws -> String {
+         let folder = file.deletingLastPathComponent()
+         let core = try String(contentsOf: file, encoding: .utf8)
+         let sources = { (name: String) -> [URL] in
+@@ -34,9 +41,8 @@
+             LoomPreludeBundle.Family(name: $0.deletingPathExtension().lastPathComponent, text: try String(contentsOf: $0, encoding: .utf8))
+         }
+         let whole = families.isEmpty || LoomPreludeBundle(core) != nil ? core
+-            : LoomPreludeBundle(core: core + "\n" + (try Self.forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
+-        text = Self.expand(whole)
+-        libraries = try Self.registry(folder.appendingPathComponent("TelegramLibraries.json"))
++            : LoomPreludeBundle(core: core + "\n" + (try forwarding(folder.appendingPathComponent("contracts.json"))), families: families).text
++        return expand(whole)
+     }
+ 
+     private struct Contracts: Decodable {
+@@ -114,10 +120,12 @@
  final class Environment: LoomEnvironment {
      var strings: [String: String] = [:]
      var sizes: (String) -> CGSize? = { _ in nil }
@@ -183,7 +230,7 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -158,7 +160,7 @@
+@@ -158,7 +166,7 @@
  
      func formatted(_ key: String, _ args: [Value]) -> String? {
          let count = args.first?.asInt
@@ -242,7 +289,7 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +98,23 @@
+@@ -102,6 +98,28 @@
          dress(nil)
      }
  
@@ -250,11 +297,16 @@
 +
 +    private static func compiled(_ screen: URL, _ prelude: Prelude) throws -> Document {
 +        if let known = documents[screen] { return known }
-+        let source = try String(contentsOf: screen, encoding: .utf8)
++        if screen.pathExtension == "loomb" {
++            let document = try Document(data: Data(contentsOf: screen), limits: .bundled)
++            documents[screen] = document
++            return document
++        }
++        let source = try String(contentsOf: screen, encoding: .utf8), text = try prelude.text()
 +        let file = screen.standardizedFileURL.resolvingSymlinksInPath()
 +        let folder = file.deletingLastPathComponent()
 +        do {
-+            let document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
++            let document = try LoomCompiler.compile(source, prelude: text.isEmpty ? nil : text, libraries: prelude.libraries,
 +                                                    resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
 +            documents[screen] = document
 +            return document
@@ -266,7 +318,7 @@
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-@@ -122,6 +135,8 @@
+@@ -122,6 +140,8 @@
          body(runtime)
      }
  
@@ -275,7 +327,7 @@
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
      func repaint(dark: Bool) {
-@@ -179,6 +194,7 @@
+@@ -179,6 +199,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -283,7 +335,7 @@
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
-@@ -189,6 +205,7 @@
+@@ -189,6 +210,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
@@ -291,7 +343,7 @@
          if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
          if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
              cancelLongPress()
-@@ -679,6 +696,7 @@
+@@ -679,6 +701,7 @@
              if clicks == 1 { open(e, target) }
              return
          }
@@ -299,7 +351,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -1175,6 +1193,10 @@
+@@ -1175,6 +1198,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -310,7 +362,7 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1377,6 +1399,8 @@
+@@ -1377,6 +1404,8 @@
      var openMenu: EditMenu? { painter.menu }
      var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
  
@@ -319,7 +371,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1443,7 +1467,7 @@
+@@ -1443,7 +1472,7 @@
          switch name {
          case "enter":
              if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }

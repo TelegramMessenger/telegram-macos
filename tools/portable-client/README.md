@@ -62,6 +62,8 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. Unpack it anywhere and start `ClientApp.exe`. There is no installer: nothing needs administrator rights or the registry.
 - **Linux** makes `<new folder>.tar.gz`. Unpack it and start `Telegram`. The third-party libraries are in `lib`; the machine provides glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40) and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
 
+It also compiles the screens in `app/fixtures` to `.loomb` files beside their `.loom` sources, and the client loads those, so nothing is compiled when a screen opens. Delete the `.loomb` of a screen to run an edited source. A staged tree has none and always compiles the sources.
+
 `--smoke` unpacks the finished package into a temporary folder, starts it with `--sample --wait 10 --shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. On Windows `package.py` also checks that every program and library in the package is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
 
 The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
