@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 7 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 9 | [@vedma1337](https://github.com/vedma1337) | 1339 | Legend | 35 | 6 | 618 |
+| 9 | [@vedma1337](https://github.com/vedma1337) | 1392 | Legend | 36 | 7 | 621 |
 | 10 | [@set-night](https://github.com/set-night) | 983 | Legend | 30 | 4 | 334 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 829 | Legend | 57 | 1 | 243 |
 | 12 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 799 | Legend | 37 | 4 | 449 |
@@ -51,11 +51,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@Alkury](https://github.com/Alkury) | 705 | Legend | 32 | 2 | 108 |
 | 15 | [@Asofwar](https://github.com/Asofwar) | 658 | Legend | 19 | 1 | 224 |
 | 16 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 17 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 559 | Core | 14 | 4 | 199 |
-| 18 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 19 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
-| 20 | [@Zhelobov](https://github.com/Zhelobov) | 503 | Core | 21 | 7 | 9 |
-| 21 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 495 | Core | 7 | 3 | 311 |
+| 17 | [@farmneft](https://github.com/farmneft) | 577 | Core | 7 | 4 | 346 |
+| 18 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 559 | Core | 14 | 4 | 199 |
+| 19 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 20 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 523 | Core | 8 | 3 | 314 |
+| 21 | [@Zhelobov](https://github.com/Zhelobov) | 503 | Core | 21 | 7 | 9 |
 | 22 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 23 | [@zetgame123](https://github.com/zetgame123) | 428 | Core | 24 | 2 | 140 |
 | 24 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
