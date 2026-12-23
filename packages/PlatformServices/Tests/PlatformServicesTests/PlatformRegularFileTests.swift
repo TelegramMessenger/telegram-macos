@@ -81,6 +81,53 @@ final class PlatformRegularFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), Data([5, 6]))
     }
 
+    func testALockedDirectoryKeepsOthersWaitingUntilItsWorkEnds() throws {
+        let entered = DispatchSemaphore(value: 0)
+        let attempt = { [files, root] in
+            DispatchQueue.global().async { files.withLockedDirectory(root.path) { _ = entered.signal() } }
+        }
+        let locked: Void? = files.withLockedDirectory(root.path) {
+            attempt()
+            XCTAssertEqual(entered.wait(timeout: .now() + 0.3), .timedOut)
+        }
+        XCTAssertNotNil(locked)
+        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+        XCTAssertThrowsError(try files.withLockedDirectory(root.path) { throw CocoaError(.fileReadUnknown) })
+        attempt()
+        XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
+    }
+
+    func testOnlyAnExistingDirectoryItselfCanBeLocked() throws {
+        let file = root.appendingPathComponent("file")
+        try Data([1]).write(to: file)
+        var paths = [file.path, root.path + "/missing", root.path + "\0"]
+        let link = root.appendingPathComponent("link")
+        if (try? FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)) != nil { paths.append(link.path) }
+        for path in paths {
+            XCTAssertNil(files.withLockedDirectory(path) { XCTFail(path) })
+        }
+    }
+
+    func testAProcessStopsRunningOnlyAfterItExits() throws {
+        let process = Process()
+        let input = Pipe()
+        process.standardInput = input
+        #if os(Windows)
+        let protectedProcess: Int32 = 4
+        process.executableURL = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["ComSpec"]))
+        process.standardOutput = FileHandle.nullDevice
+        #else
+        let protectedProcess: Int32 = 1
+        process.executableURL = URL(fileURLWithPath: "/bin/cat")
+        #endif
+        try process.run()
+        XCTAssertTrue(files.isProcessRunning(process.processIdentifier))
+        XCTAssertTrue(files.isProcessRunning(protectedProcess))
+        input.fileHandleForWriting.closeFile()
+        process.waitUntilExit()
+        XCTAssertFalse(files.isProcessRunning(process.processIdentifier))
+    }
+
     #if canImport(Glibc)
     func testNamedPipeIsRejectedWithoutWaitingForAWriter() throws {
         let pipe = root.appendingPathComponent("pipe")

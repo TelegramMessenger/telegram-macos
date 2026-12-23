@@ -1,5 +1,5 @@
 import Foundation
-import Darwin
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -51,17 +51,14 @@ public struct DeveloperAppResetBackupStore {
         var result: Result<T, Error>!
         Self.queue.sync {
             result = Result {
-                let descriptor = open(accountBasePath, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
-                guard descriptor >= 0 else { throw DeveloperAppResetBackupError.unavailable }
-                defer { close(descriptor) }
-                while flock(descriptor, LOCK_EX) != 0 {
-                    if errno != EINTR { throw DeveloperAppResetBackupError.unavailable }
+                let locked = try Platform.current.regularFiles.withLockedDirectory(accountBasePath) {
+                    for name in try FileManager.default.contentsOfDirectory(atPath: accountBasePath) where isStagingDirectory(name) {
+                        try FileManager.default.removeItem(atPath: accountBasePath + "/" + name)
+                    }
+                    return try body()
                 }
-                defer { flock(descriptor, LOCK_UN) }
-                for name in try FileManager.default.contentsOfDirectory(atPath: accountBasePath) where isStagingDirectory(name) {
-                    try FileManager.default.removeItem(atPath: accountBasePath + "/" + name)
-                }
-                return try body()
+                guard let locked else { throw DeveloperAppResetBackupError.unavailable }
+                return locked
             }
         }
         return try result.get()
@@ -81,7 +78,7 @@ public struct DeveloperAppResetBackupStore {
         return try result.get()
     }
 
-    public func save(_ backup: AccountBackupData, resetProcessIdentifier: Int32 = getpid()) throws {
+    public func save(_ backup: AccountBackupData, resetProcessIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier) throws {
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try withLock {
             let data = try JSONEncoder().encode(StoredResetBackup(data: backup, generation: UUID().uuidString, resetProcessIdentifier: resetProcessIdentifier))
@@ -112,7 +109,7 @@ public struct DeveloperAppResetBackupStore {
             guard let data = box.get(Self.table, key: key)?.makeData(), let backup = try? JSONDecoder().decode(StoredResetBackup.self, from: data) else {
                 throw DeveloperAppResetBackupError.invalidData
             }
-            let canCompleteRestoration = kill(backup.resetProcessIdentifier, 0) != 0 && errno == ESRCH
+            let canCompleteRestoration = !Platform.current.regularFiles.isProcessRunning(backup.resetProcessIdentifier)
             return DeveloperAppResetBackup(data: backup.data, generation: backup.generation, canCompleteRestoration: canCompleteRestoration)
         }
     }
