@@ -20,7 +20,7 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         (self.root / "tools").mkdir()
-        for name in ("l10n", "l10n_catalog.py", "l10n_generate.py", "l10n_source.py"):
+        for name in ("l10n", "checkout_links.py", "l10n_catalog.py", "l10n_generate.py", "l10n_source.py"):
             shutil.copy2(TOOLS / name, self.root / "tools" / name)
         self.catalog_path = self.root / ENGLISH_CATALOG
         self.catalog_path.parent.mkdir(parents=True)
@@ -334,6 +334,68 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertTrue((main / "Strings+Main.swift").is_file())
         self.assertTrue((share / "Strings+Share.swift").is_file())
         self.run_tool("gen", "--check")
+
+    def checkout_link(self, path, destination):
+        def git(*args, data=None):
+            return subprocess.check_output(["git", "-c", "core.symlinks=false", *args], cwd=self.root, input=data)
+
+        git("init", "-q")
+        blob = git("hash-object", "-w", "--stdin", data=destination.encode()).decode().strip()
+        relative = path.relative_to(self.root).as_posix()
+        git("update-index", "--add", "--cacheinfo", "120000", blob, relative)
+        git("checkout-index", "--", relative)
+        self.assertFalse(path.is_symlink())
+
+    def test_migration_with_text_links_updates_the_source_and_both_owners(self):
+        self.catalog('"Common.Title" = "Title";\n')
+        main = self.target("Main")
+        share = self.target("Share")
+        source = main / "View.swift"
+        link = share / "SharedView.swift"
+        destination = "../../../Main/Sources/Main/View.swift"
+        self.checkout_link(link, destination)
+        for owner in ("Share", "Main"):
+            with self.subTest(owner=owner):
+                source.write_text("let title = strings().commonTitle\n")
+                output = main / "Strings+Main.swift"
+                other = share / "Strings+Share.swift"
+                output.unlink(missing_ok=True)
+                other.unlink(missing_ok=True)
+                self.run_tool("migrate", owner)
+                self.assertEqual(source.read_text(), "let title = L.common.title\n")
+                self.assertEqual(link.read_text(), destination)
+                self.assertTrue(output.is_file())
+                self.assertTrue(other.is_file())
+                self.run_tool("gen", "--check")
+
+    def test_unresolved_text_link_preserves_generated_output(self):
+        self.catalog('"Common.Title" = "Title";\n')
+        share = self.target("Share")
+        source = share / "View.swift"
+        source.write_text("let title = L.common.title\n")
+        self.run_tool("gen")
+        output = share / "Strings+Share.swift"
+        original = output.read_bytes()
+        source.unlink()
+        self.checkout_link(share / "SharedView.swift", "Missing.swift")
+        result = self.run_tool("gen", expected=1)
+        self.assertIn("SharedView.swift", result.stderr)
+        self.assertEqual(output.read_bytes(), original)
+
+    def test_text_link_to_a_submodule_is_read_only_when_present(self):
+        self.catalog('"Common.Title" = "Title";\n')
+        owner = self.target("Main")
+        link = owner / "SharedView.swift"
+        self.checkout_link(link, "../../../../submodules/Shared/View.swift")
+        self.run_tool("gen", "--check")
+        source = self.root / "submodules/Shared/View.swift"
+        source.parent.mkdir(parents=True)
+        source.write_text("let title = strings().commonTitle\n")
+        self.run_tool("gen")
+        self.assertTrue((owner / "Strings+Main.swift").is_file())
+        result = self.run_tool("migrate", "Main", expected=1)
+        self.assertIn("submodule", result.stderr)
+        self.assertEqual(source.read_text(), "let title = strings().commonTitle\n")
 
     def test_missing_loom_key_in_multiline_plural_choice(self):
         self.catalog('"Items.Channel_other" = "%d items";\n')

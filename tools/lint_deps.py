@@ -3,11 +3,11 @@ import difflib
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from collections import deque
 
+from checkout_links import checkout_links
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
@@ -204,7 +204,11 @@ class Graph:
                 self._defines(target)
                 self.flags |= target.defines
         self.packages_root = os.path.realpath(packages_dir)
-        self.checkout_links = self._checkout_links()
+        try:
+            self.checkout_links = checkout_links(self.root)
+        except ValueError as error:
+            self.errors.append(str(error))
+            self.checkout_links = {}
         core = self.packages.get("SharedCore")
         self.core_external_paths = {ref["path"] for ref in core.ref_elems if ref["path"]} if core else set()
         for package in self.packages.values():
@@ -228,48 +232,6 @@ class Graph:
 
     def linted(self, package):
         return package.dir_name not in NOT_LINTED
-
-    def _checkout_links(self):
-        if not os.path.exists(os.path.join(self.root, ".git")):
-            return {}
-        try:
-            index = subprocess.check_output(["git", "ls-files", "--stage", "-z", "--", "packages"], cwd=self.root)
-        except (OSError, subprocess.CalledProcessError) as error:
-            self.errors.append(f"cannot identify source links: {error}")
-            return {}
-        links = {}
-        for entry in index.split(b"\0"):
-            if not entry.startswith(b"120000 "):
-                continue
-            path = os.path.normpath(os.path.join(self.root, os.fsdecode(entry.split(b"\t", 1)[1])))
-            if os.path.islink(path) or not os.path.isfile(path):
-                continue
-            links[path] = None
-            relative = _read(path)
-            if not relative or relative.startswith(("/", "\\")) or re.search(r"[:\x00\r\n]", relative):
-                continue
-            source = os.path.realpath(os.path.join(os.path.dirname(path), relative))
-            if source.startswith(self.packages_root + os.sep) and os.path.isfile(source):
-                links[path] = source
-
-        def file_id(path):
-            stat = os.stat(path)
-            return (stat.st_dev, stat.st_ino) if stat.st_ino else os.path.realpath(path)
-
-        by_file = {file_id(path): path for path in links}
-        for path, source in links.items():
-            seen = {path}
-            while source is not None:
-                target = by_file.get(file_id(source))
-                if target is None:
-                    break
-                if target in seen:
-                    source = None
-                    break
-                seen.add(target)
-                source = links[target]
-            links[path] = source
-        return links
 
     def _defines(self, target):
         for setting in _elems_values(target.call.arg("swiftSettings")):
