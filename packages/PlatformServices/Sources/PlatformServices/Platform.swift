@@ -31,6 +31,7 @@ public protocol PlatformServicing: AnyObject {
     var geocoder: PlatformGeocoder { get }
     var biometricsAvailable: Bool { get }
     var passkeys: PlatformPasskeys { get }
+    var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
     var languageRecognition: PlatformLanguageRecognition { get }
@@ -43,6 +44,7 @@ public extension PlatformServicing {
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
+    var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
     func distanceString(meters: Double) -> String {
