@@ -79,11 +79,23 @@ final class BlockBox {
 
     private var appliedDisplayOverride: DisplayOverrideKey?
 
-    func applyDisplayOverride(alignment: TextAlignment, forceBold: Bool, mapper: AttributedStringMapper) {
-        guard layout.length > 0 else {
-            appliedDisplayOverride = nil
-            return
+    var displayParagraphAttributes: ParagraphAttributes {
+        var attributes = paragraphAttributes
+        if let override = appliedDisplayOverride { attributes.alignment = override.alignment }
+        return attributes
+    }
+
+    func emptyLineCaretOffset(width: CGFloat) -> CGFloat {
+        let paragraph = mapper.styleSheet.resolvedParagraph(for: style, attributes: displayParagraphAttributes, list: listMembership)
+        let indent = min(max(CGFloat(paragraph.firstLineIndent), 0), width)
+        switch paragraph.alignment {
+        case .center: return (indent + width) / 2
+        case .right: return width
+        case .left, .natural, .justified: return indent
         }
+    }
+
+    func applyDisplayOverride(alignment: TextAlignment, forceBold: Bool, mapper: AttributedStringMapper) {
         var key = DisplayOverrideKey(
             version: layout.contentVersion,
             alignment: alignment,
@@ -95,10 +107,12 @@ final class BlockBox {
         if appliedDisplayOverride == key {
             return
         }
-        var pa = paragraphAttributes
-        pa.alignment = alignment
-        layout.setParagraphStyle(mapper.styleSheet.paragraphStyle(for: style, attributes: pa, list: listMembership), forceBold: forceBold)
-        key.version = layout.contentVersion
+        if layout.length > 0 {
+            var pa = paragraphAttributes
+            pa.alignment = alignment
+            layout.setParagraphStyle(mapper.styleSheet.paragraphStyle(for: style, attributes: pa, list: listMembership), forceBold: forceBold)
+            key.version = layout.contentVersion
+        }
         appliedDisplayOverride = key
     }
 
