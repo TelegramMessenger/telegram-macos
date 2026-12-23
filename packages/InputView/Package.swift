@@ -2,6 +2,12 @@
 
 import PackageDescription
 
+#if !os(macOS)
+let package = Package(name: "InputView", targets: [
+    .target(name: "InputView", path: "Sources/InputView/Portable"),
+    .testTarget(name: "InputViewTests", dependencies: ["InputView"], path: "Tests/InputViewTests/Portable"),
+])
+#else
 let package = Package(
     name: "InputView",
     platforms: [.macOS(.v10_13)],
@@ -26,3 +32,4 @@ let package = Package(
             dependencies: ["InputView", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
     ]
 )
+#endif

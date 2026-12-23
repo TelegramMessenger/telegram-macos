@@ -11,32 +11,19 @@ struct ExtractedDate {
     let format: Format
 }
 func extractDates(from text: String, referenceDate: Date = Date()) -> [ExtractedDate] {
-    var results: [ExtractedDate] = []
-
-    results.append(contentsOf: extractRelativeDates(from: text, referenceDate: referenceDate))
+    var results = extractRelativeDates(from: text, referenceDate: referenceDate)
+    #if canImport(Darwin)
     if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) {
         let nsRange = NSRange(location: 0, length: text.utf16.count)
         for match in detector.matches(in: text, options: [], range: nsRange) {
-            guard let date = match.date,
-                  let swiftRange = Range(match.range, in: text) else { continue }
-
+            guard let date = match.date, let swiftRange = Range(match.range, in: text) else { continue }
             let matchedText = String(text[swiftRange])
-
-            if !textContainsTime(matchedText) {
-                continue
-            }
-
-            let start = text.utf16.distance(from: text.startIndex, to: swiftRange.lowerBound)
-            let end   = text.utf16.distance(from: text.startIndex, to: swiftRange.upperBound)
-            let r = start..<end
-
-            if !results.contains(where: { $0.range.overlaps(r) }) {
-                let format = detectDateFormat(from: matchedText)
-                results.append(ExtractedDate(range: r, date: date, format: format))
-            }
+            let range = match.range.location ..< NSMaxRange(match.range)
+            guard textContainsTime(matchedText), !results.contains(where: { $0.range.overlaps(range) }) else { continue }
+            results.append(ExtractedDate(range: range, date: date, format: detectDateFormat(from: matchedText)))
         }
     }
-
+    #endif
     return results.sorted { $0.range.lowerBound < $1.range.lowerBound }
 }
 private func extractRelativeDates(from text: String, referenceDate: Date) -> [ExtractedDate] {
