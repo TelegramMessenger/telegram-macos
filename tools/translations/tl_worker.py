@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import subprocess
@@ -80,7 +81,7 @@ def limited(reply):
 def job_prompt(job, items, errors=None):
     payload = {'lang': job['lang'], 'language': job['language'], 'pluralForms': job['pluralForms'],
                'rtl': job.get('rtl', False), 'alwaysOn': job.get('alwaysOn', ''), 'glossary': job.get('glossary', []),
-               'items': items}
+               'items': [{key: value for key, value in item.items() if key != 'hash'} for item in items]}
     text = json.dumps(payload, ensure_ascii=False)
     if errors:
         lines = ['These items were rejected by the checker. Translate them again, fixing what it says:']
@@ -88,6 +89,22 @@ def job_prompt(job, items, errors=None):
             lines.append('- {}: {}'.format(key, '; '.join(messages)))
         return '\n'.join(lines) + '\n\n' + text
     return text
+
+
+def english_hash(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()[:16]
+
+
+def translation_hashes(items):
+    hashes = {}
+    for item in items:
+        key = item.get('k')
+        source = item.get('hash')
+        if not source and 'en' in item:
+            source = english_hash(item['en'])
+        if key and source:
+            hashes[key] = source
+    return hashes
 
 
 def translate(job):
@@ -126,7 +143,7 @@ def translate(job):
     report, _ = check_items(items, translations, forms)
     failed = {key: entry['errors'] for key, entry in report.items() if entry['errors']}
     warnings = {key: entry['warnings'] for key, entry in report.items() if entry['warnings'] and not entry['errors']}
-    return {'translations': translations, 'failed': failed, 'warnings': warnings}, usage, None
+    return {'translations': translations, 'failed': failed, 'warnings': warnings, 'hashes': translation_hashes(items)}, usage, None
 
 
 def main():
