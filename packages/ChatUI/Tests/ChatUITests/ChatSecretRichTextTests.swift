@@ -78,7 +78,7 @@ final class ChatSecretRichTextTests: XCTestCase {
 
     func testPriceRangesStayTextWhileFormulasAreExtracted() {
         for (text, formulas) in [
-            ("$5-$10", []), ("$5/$8", []), ("$5-$10 or $x$", ["x"]), ("$x$", ["x"]), ("$E=mc^2$", ["E=mc^2"]), ("$x$ be", ["x"]), ("$x$-axis", ["x"]), ("$x$一", ["x"])
+            ("$5-$10", []), ("$5/$8", []), ("$5-$10 or $x$", ["x"]), ("$x$", ["x"]), ("$E=mc^2$", ["E=mc^2"]), ("$x$ be", ["x"]), ("$x$-axis", ["x"]), ("$x$一", ["x"]), ("3$\\times$3", ["\\times"])
         ] as [(String, [String])] {
             guard case let .paragraph(result)? = extractingAIFormulas([.paragraph(ParagraphBlock(id: .generate(), runs: [TextRun(text: text)]))]).first else { return XCTFail(text) }
             XCTAssertEqual(result.runs.compactMap(\.attributes.formula), formulas, text)

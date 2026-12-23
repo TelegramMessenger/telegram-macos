@@ -21,6 +21,7 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
     func testPricesStayTextBesideFormulas() throws {
         for source in ["Basic ($5) or Pro ($10)", "$5-$10", "$20,000 and $30,000"] { XCTAssertEqual(try prepared(source), [source]) }
         XCTAssertEqual(try prepared("$5 and $x$-axis, ($y$)"), ["$5 and TGMDMATH0TGMD-axis, (TGMDMATH1TGMD)", "x", "y"])
+        XCTAssertEqual(try prepared("3$\\times$3 kernel"), ["3TGMDMATH0TGMD3 kernel", "\\times"])
     }
 
     private func parse(_ source: String) -> DocumentMarkdownText? {

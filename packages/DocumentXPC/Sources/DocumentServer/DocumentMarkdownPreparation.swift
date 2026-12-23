@@ -480,7 +480,7 @@ private func markdownReplacingInlineFormulas(
 
             if let matchedRange = markdownFirstUnescapedRange(of: "$", in: content, from: bodyStart),
                !content[content.index(before: matchedRange.lowerBound)].isWhitespace,
-               content[matchedRange.upperBound...].first.map(("0" ... "9").contains) != true {
+               ![content[bodyStart], content[matchedRange.upperBound...].first ?? " "].allSatisfy(("0" ... "9").contains) {
                 let latex = String(content[bodyStart ..< matchedRange.lowerBound])
                 if let descriptor = markdownAcceptedFormulaDescriptor(
                     latex: latex,
