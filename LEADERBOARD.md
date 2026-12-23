@@ -75,11 +75,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 39 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 40 | [@v0id-core](https://github.com/v0id-core) | 378 | Core | 21 | 1 | 13 |
-| 41 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
-| 42 | [@savvax](https://github.com/savvax) | 350 | Core | 12 | 2 | 93 |
-| 43 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
-| 44 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
-| 45 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 334 | Core | 9 | 1 | 71 |
+| 41 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 372 | Core | 10 | 1 | 71 |
+| 42 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
+| 43 | [@savvax](https://github.com/savvax) | 350 | Core | 12 | 2 | 93 |
+| 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
+| 45 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 328 | Core | 11 | 4 | 9 |
 | 47 | [@ludislav](https://github.com/ludislav) | 326 | Core | 18 | 0 | 30 |
 | 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 312 | Core | 11 | 3 | 3 |
