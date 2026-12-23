@@ -479,7 +479,8 @@
          self.flags = raw.flags
 --- a/Sources/MTProtoRustEngine/RustEngineRuntime.swift
 +++ b/Sources/MTProtoRustEngine/RustEngineRuntime.swift
-@@ -1,7 +1,4 @@
+@@ -1,7 +1,5 @@
++import ClientNative
  import Foundation
 -#if canImport(AppKit) && !targetEnvironment(macCatalyst)
 -import AppKit
@@ -487,24 +488,27 @@
  import SwiftSignalKit
  import NetworkPrimitives
  import TelegramCore
-@@ -153,7 +150,6 @@
+@@ -153,9 +151,6 @@
      private var isNetworkAvailableValue: Bool = true
      private let networkQueue = DispatchQueue(label: "org.telegram.MTProtoRust.network")
      private var networkWatcher: RustNetworkWatcher?
 -    private var streamHost: AnyObject?
-     private var carrierStreams: RustCarrierStreams?
-     private var carrierStreamIds = Set<UInt64>()
+-    private var carrierStreams: RustCarrierStreams?
+-    private var carrierStreamIds = Set<UInt64>()
      private var networkKey: Data?
-@@ -195,26 +191,9 @@
+     private var unresolvedRoutersSince: [String: Double] = [:]
+     private static let routerResolveWait: Double = 2.0
+@@ -195,26 +190,9 @@
          }
          networkWatcher.start()
          if let engine = self.engine {
 -            if #available(macOS 10.14, iOS 12.0, *) {
 -                self.streamHost = RustStreamHost(engine: engine)
 -            }
-             self.carrierStreams = RustCarrierStreams(engine: engine)
+-            self.carrierStreams = RustCarrierStreams(engine: engine)
 -            var callbacks = rustStreamHostCallbacks()
 -            mt_engine_set_stream_host(engine, &callbacks)
++            pc_carriers_attach(engine)
          }
          self.networkAvailability = MTNetworkAvailability(delegate: self)
 -        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
@@ -522,42 +526,66 @@
      }
  
      var isNetworkAvailable: Bool {
-@@ -273,8 +252,6 @@
-             self.carrierStreamIds.insert(stream)
-             self.lock.unlock()
-             carrierStreams.open(stream: stream)
+@@ -256,57 +234,7 @@
+ 
+     /// WEB proxies go over the WEB proxy carrier, which this engine drives itself.
+     var carriesWebProxy: Bool {
+-        return self.carrierStreams != nil
+-    }
+-
+-    private func isCarrierStream(_ stream: UInt64) -> Bool {
+-        self.lock.lock()
+-        defer {
+-            self.lock.unlock()
+-        }
+-        return self.carrierStreamIds.contains(stream)
+-    }
+-
+-    func openStream(_ stream: UInt64, host: String, port: UInt16, serverName: String?, alpn: [String], carrier: Bool) {
+-        if carrier, let carrierStreams = self.carrierStreams {
+-            self.lock.lock()
+-            self.carrierStreamIds.insert(stream)
+-            self.lock.unlock()
+-            carrierStreams.open(stream: stream)
 -        } else if !carrier, #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.open(stream: stream, host: host, port: port, serverName: serverName, alpn: alpn)
-         } else if let engine = self.engine {
-             "unavailable".withCString { pointer in
-                 mt_stream_closed(engine, stream, MTString(data: pointer, length: strlen(pointer)))
-@@ -285,8 +262,6 @@
-     func writeStream(_ stream: UInt64, data: Data) {
-         if self.isCarrierStream(stream) {
-             self.carrierStreams?.write(stream: stream, data: data)
+-        } else if let engine = self.engine {
+-            "unavailable".withCString { pointer in
+-                mt_stream_closed(engine, stream, MTString(data: pointer, length: strlen(pointer)))
+-            }
+-        }
+-    }
+-
+-    func writeStream(_ stream: UInt64, data: Data) {
+-        if self.isCarrierStream(stream) {
+-            self.carrierStreams?.write(stream: stream, data: data)
 -        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.write(stream: stream, data: data)
-         }
-     }
- 
-@@ -296,16 +271,12 @@
-         self.lock.unlock()
-         if carrier {
-             self.carrierStreams?.close(stream: stream)
+-        }
+-    }
+-
+-    func closeStream(_ stream: UInt64) {
+-        self.lock.lock()
+-        let carrier = self.carrierStreamIds.remove(stream) != nil
+-        self.lock.unlock()
+-        if carrier {
+-            self.carrierStreams?.close(stream: stream)
 -        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.close(stream: stream)
-         }
-     }
- 
-     func resumeStream(_ stream: UInt64) {
-         if self.isCarrierStream(stream) {
-             self.carrierStreams?.resume(stream: stream)
+-        }
+-    }
+-
+-    func resumeStream(_ stream: UInt64) {
+-        if self.isCarrierStream(stream) {
+-            self.carrierStreams?.resume(stream: stream)
 -        } else if #available(macOS 10.14, iOS 12.0, *), let streamHost = self.streamHost as? RustStreamHost {
 -            streamHost.resume(stream: stream)
-         }
+-        }
++        return self.engine != nil
      }
  
-@@ -344,27 +315,7 @@
+     fileprivate func dispatch(handle: MTSessionHandle, event: RustEngineEvent) {
+@@ -344,27 +272,7 @@
      }
  
      private func networkIdentityComplete() -> Bool {
@@ -585,7 +613,7 @@
      }
  
      func networkAvailabilityChanged(_ networkAvailability: MTNetworkAvailability!, networkIsAvailable: Bool) {
-@@ -408,12 +359,4 @@
+@@ -408,12 +316,4 @@
      assert(RustEngineAuthKeyCreatedFlags.permanent == UInt32(MTAuthKeyCreatedPermanent))
      assert(RustEngineVerificationKind.apns.rawValue == Int32(MTVerificationKindApns))
      assert(RustEngineVerificationKind.recaptcha.rawValue == Int32(MTVerificationKindRecaptcha))
