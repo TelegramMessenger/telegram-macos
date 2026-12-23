@@ -17,7 +17,7 @@ final class ThemeDissolveRun {
     var mirrored: Bool { plan.mirrored }
     private let windowID: ObjectIdentifier
     private let lock = NSLock()
-    private var link: LoomDisplayClock?
+    private var link: PlatformDisplayClock?
     private var pacing = DissolvePacing()
     private var finished: Bool {
         lock.lock()
@@ -109,7 +109,7 @@ final class ThemeDissolveRun {
     }
 
     private func startLink(display: UInt32?) -> Bool {
-        guard let clock = LoomDisplayClock(display: display, frame: { [weak self] in self?.tick(now: $0) }) else { return false }
+        guard let clock = Platform.current.displayClock(display: display, frame: { [weak self] in self?.tick(now: $0) }) else { return false }
         lock.lock()
         link = clock
         lock.unlock()
