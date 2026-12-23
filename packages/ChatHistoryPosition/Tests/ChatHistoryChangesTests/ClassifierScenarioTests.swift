@@ -13,50 +13,50 @@ final class ClassifierScenarioTests: XCTestCase {
     }
 
     private enum StableId: Hashable { case message(Int) }
-
-    private static let base = history(100, count: 12)
-
-    private static let scenarios: [Scenario] = [
-        Scenario(name: "incoming at the bottom", previous: base, next: [incoming(101)] + base, expected: [.appendedAtBottom([101], .incoming)], arrivals: [101]),
-        Scenario(name: "two incoming in one update", previous: base, next: [incoming(102), incoming(101)] + base, expected: [.appendedAtBottom([102, 101], .incoming)], arrivals: [102, 101]),
-        Scenario(name: "own send local echo", previous: base, next: [outgoing(5001, .sending)] + base, expected: [.ownSendStarted([5001])], arrivals: [5001]),
-        Scenario(name: "outgoing from another device", previous: base, next: [outgoing(101)] + base, expected: [.appendedAtBottom([101], .outgoing)], arrivals: [101]),
-        Scenario(name: "own send completes in place", previous: [outgoing(5001, .sending)] + base, next: [outgoing(5001, .sent)] + base, expected: [.ownSendCompleted([5001])], arrivals: []),
-        Scenario(name: "own send fails", previous: [outgoing(5001, .sending)] + base, next: [outgoing(5001, .failed)] + base, expected: [.ownSendFailed([5001])], arrivals: []),
-        Scenario(name: "local id swaps to the server id", previous: [outgoing(5001, .sending)] + base, next: [outgoing(101, .sent, replaces: 5001)] + base, expected: [.ownSendCompleted([101])], arrivals: []),
-        Scenario(name: "local id swap that also grows", previous: [outgoing(5001, .sending, height: 40)] + base, next: [outgoing(101, .sent, height: 60, replaces: 5001)] + base, expected: [.ownSendCompleted([101]), .resized(101, .below)], arrivals: []),
-        Scenario(name: "send while an incoming arrives", previous: base, next: [incoming(102), outgoing(5001, .sending)] + base, expected: [.ownSendStarted([5001]), .appendedAtBottom([102], .incoming)], arrivals: [5001, 102]),
-        Scenario(name: "send completes while an incoming arrives", previous: [outgoing(5001, .sending)] + base, next: [incoming(102), outgoing(101, .sent, replaces: 5001)] + base, expected: [.appendedAtBottom([102], .incoming), .ownSendCompleted([101])], arrivals: [102]),
-        Scenario(name: "delete on screen plus insert at the bottom", previous: base, next: [incoming(101)] + base.filter { $0.id != 98 }, expected: [.appendedAtBottom([101], .incoming), .deleted([98], .visible)], arrivals: [101]),
-        Scenario(name: "delete above the viewport", previous: base, next: base.filter { $0.id != 92 }, expected: [.deleted([92], .above)]),
-        Scenario(name: "delete below the viewport", previous: base, next: base.filter { $0.id != 100 }, visible: [97, 96, 95], expected: [.deleted([100], .below)]),
-        Scenario(name: "older page while following", previous: base, next: [incoming(101)] + base + history(88, count: 3), expected: [.appendedAtBottom([101], .incoming), .insertedAbove([88, 87, 86])], arrivals: [101]),
-        Scenario(name: "newer page when the window lacks the newest", previous: base, next: history(103, count: 3) + base, containsNewest: false, expected: [.insertedBelow([103, 102, 101])], arrivals: []),
-        Scenario(name: "late message in the middle on screen", previous: base, next: Array(base[0..<2]) + [incoming(1099)] + Array(base[2...]), expected: [.inserted([1099], .visible)]),
-        Scenario(name: "late message in the middle above", previous: base, next: Array(base[0..<8]) + [incoming(1093)] + Array(base[8...]), expected: [.inserted([1093], .above)]),
-        Scenario(name: "edit that grows", previous: base, next: [incoming(100, height: 80, content: 1)] + Array(base[1...]), expected: [.edited(100, .visible)]),
-        Scenario(name: "resize without an edit", previous: base, next: [incoming(100, height: 70)] + Array(base[1...]), expected: [.resized(100, .visible)]),
-        Scenario(name: "reaction without a height change", previous: base, next: [incoming(100, attributes: 3)] + Array(base[1...]), expected: [.attributesChanged(100, .visible)]),
-        Scenario(name: "views off screen", previous: base, next: Array(base[0..<9]) + [incoming(91, attributes: 9)] + Array(base[10...]), expected: [.attributesChanged(91, .above)]),
-        Scenario(name: "placeholder turns real", previous: [placeholder(9001)] + base, next: [incoming(101)] + base, expected: [.replaced(old: 9001, new: 101, .below)], arrivals: []),
-        Scenario(name: "live draft turns into the final message", previous: [placeholder(9001, height: 40)] + base, next: [incoming(101, height: 52)] + base, visible: [9001, 100, 99, 98], expected: [.replaced(old: 9001, new: 101, .visible)], arrivals: []),
-        Scenario(name: "new day header with the arrival", previous: [dateHeader(-1)] + base, next: [incoming(101), dateHeader(-2), dateHeader(-1)] + base, expected: [.appendedAtBottom([101], .incoming), .dateHeaderChanged(removed: [], inserted: [-2])], arrivals: [101]),
-        Scenario(name: "date header replaced", previous: [incoming(101), dateHeader(-1)] + base, next: [incoming(101), dateHeader(-2)] + base, visible: [101, -1, 100], expected: [.dateHeaderChanged(removed: [-1], inserted: [-2])]),
-        Scenario(name: "arrival above trailing accessory rows", previous: [accessory(-10), accessory(-11)] + base, next: [accessory(-10), accessory(-11), incoming(101)] + base, expected: [.appendedAtBottom([101], .incoming)], arrivals: [101]),
-        Scenario(name: "arrival after a service row", previous: [service(100)] + Array(base[1...]), next: [incoming(101), service(100)] + Array(base[1...]), expected: [.appendedAtBottom([101], .incoming)], arrivals: [101]),
-        Scenario(name: "album splits into messages", previous: [incoming(7000, height: 200, group: 7)] + base, next: [incoming(7002, height: 100, group: 7), incoming(7001, height: 100, group: 7)] + base, visible: [7000, 100, 99], expected: [.regrouped(removed: [7000], inserted: [7002, 7001], .visible)], arrivals: []),
-        Scenario(name: "interleaved albums retain group and member order around a draft", previous: [incoming(710, group: 7), placeholder(900), incoming(810, group: 8), incoming(712, group: 7), incoming(812, group: 8)] + base, next: [incoming(811, group: 8), incoming(713, group: 7), incoming(714, group: 7), incoming(815, group: 8), incoming(816, group: 8)] + base, expected: [.replaced(old: 900, new: 811, .below), .regrouped(removed: [710, 810, 712, 812], inserted: [713, 714, 815, 816], .below)], arrivals: []),
-        Scenario(name: "a draft can consume an album's only replacement", previous: [placeholder(900), incoming(710, group: 7), incoming(711, group: 7), incoming(810, group: 8)] + base, next: [incoming(712, group: 7), incoming(811, group: 8)] + base, expected: [.replaced(old: 900, new: 712, .below), .regrouped(removed: [810], inserted: [811], .below), .deleted([710, 711], .below)], arrivals: []),
-        Scenario(name: "indexed albums keep first-old-key and next-member order", previous: (0..<36).map { incoming(700 + $0, group: Int64($0)) } + base, next: (0..<72).reversed().map { incoming(800 + $0, group: Int64($0 % 36)) } + base, expected: [.regrouped(removed: Array(700..<736), inserted: (0..<36).flatMap { [836 + $0, 800 + $0] }, .below)], arrivals: []),
-        Scenario(name: "indexed albums skip a row a draft took and delete an album with no replacement", previous: (0..<8).map { incoming(700 + $0, group: Int64($0)) } + [placeholder(900), incoming(708, group: 8), incoming(709, group: 9)] + base, next: [incoming(880, group: 8), incoming(881, group: 8)] + (0..<64).map { incoming(800 + $0, group: Int64($0 / 8)) } + base, expected: [.replaced(old: 900, new: 880, .below), .regrouped(removed: Array(700...708), inserted: Array(800..<864) + [881], .below), .deleted([709], .below)], arrivals: []),
-        Scenario(name: "album gains a member in place", previous: [incoming(7000, height: 200, group: 7)] + base, next: [incoming(7000, height: 300, group: 7, content: 1)] + base, visible: [7000, 100, 99], expected: [.edited(7000, .visible)]),
-        Scenario(name: "a sent message moves past a newer one", previous: [outgoing(101), incoming(102)] + base, next: [incoming(102), outgoing(101)] + base, visible: [101, 102, 100], expected: [.moved([101])]),
-        Scenario(name: "unread separator removed on screen", previous: [incoming(101), separator(-5)] + base, next: [incoming(101)] + base, visible: [101, -5, 100], expected: [.deleted([-5], .visible)]),
-        Scenario(name: "window replaced by a jump", previous: base, next: history(500, count: 10), expected: [.windowReplaced(removed: 12, inserted: 10)]),
-        Scenario(name: "opening from empty", previous: [], next: base, expected: [.windowReplaced(removed: 0, inserted: 12)]),
-        Scenario(name: "nothing changed", previous: base, next: base, expected: []),
-        Scenario(name: "a list of accessory rows still has edges", previous: (0..<6).map { accessory(100 - $0) }, next: [accessory(101)] + (0..<6).map { accessory(100 - $0) } + [accessory(10)], visible: [100, 99], expected: [.appendedAtBottom([101], .incoming), .insertedAbove([10])], arrivals: [101]),
-    ]
+    private static let scenarios: [Scenario] = {
+        let base = history(100, count: 12)
+        var cases: [Scenario] = []
+        cases.append(Scenario(name: "incoming at the bottom", previous: base, next: [incoming(101)] + base, expected: [.appendedAtBottom([101], .incoming)], arrivals: [101]))
+        cases.append(Scenario(name: "two incoming in one update", previous: base, next: [incoming(102), incoming(101)] + base, expected: [.appendedAtBottom([102, 101], .incoming)], arrivals: [102, 101]))
+        cases.append(Scenario(name: "own send local echo", previous: base, next: [outgoing(5001, .sending)] + base, expected: [.ownSendStarted([5001])], arrivals: [5001]))
+        cases.append(Scenario(name: "outgoing from another device", previous: base, next: [outgoing(101)] + base, expected: [.appendedAtBottom([101], .outgoing)], arrivals: [101]))
+        cases.append(Scenario(name: "own send completes in place", previous: [outgoing(5001, .sending)] + base, next: [outgoing(5001, .sent)] + base, expected: [.ownSendCompleted([5001])], arrivals: []))
+        cases.append(Scenario(name: "own send fails", previous: [outgoing(5001, .sending)] + base, next: [outgoing(5001, .failed)] + base, expected: [.ownSendFailed([5001])], arrivals: []))
+        cases.append(Scenario(name: "local id swaps to the server id", previous: [outgoing(5001, .sending)] + base, next: [outgoing(101, .sent, replaces: 5001)] + base, expected: [.ownSendCompleted([101])], arrivals: []))
+        cases.append(Scenario(name: "local id swap that also grows", previous: [outgoing(5001, .sending, height: 40)] + base, next: [outgoing(101, .sent, height: 60, replaces: 5001)] + base, expected: [.ownSendCompleted([101]), .resized(101, .below)], arrivals: []))
+        cases.append(Scenario(name: "send while an incoming arrives", previous: base, next: [incoming(102), outgoing(5001, .sending)] + base, expected: [.ownSendStarted([5001]), .appendedAtBottom([102], .incoming)], arrivals: [5001, 102]))
+        cases.append(Scenario(name: "send completes while an incoming arrives", previous: [outgoing(5001, .sending)] + base, next: [incoming(102), outgoing(101, .sent, replaces: 5001)] + base, expected: [.appendedAtBottom([102], .incoming), .ownSendCompleted([101])], arrivals: [102]))
+        cases.append(Scenario(name: "delete on screen plus insert at the bottom", previous: base, next: [incoming(101)] + base.filter { $0.id != 98 }, expected: [.appendedAtBottom([101], .incoming), .deleted([98], .visible)], arrivals: [101]))
+        cases.append(Scenario(name: "delete above the viewport", previous: base, next: base.filter { $0.id != 92 }, expected: [.deleted([92], .above)]))
+        cases.append(Scenario(name: "delete below the viewport", previous: base, next: base.filter { $0.id != 100 }, visible: [97, 96, 95], expected: [.deleted([100], .below)]))
+        cases.append(Scenario(name: "older page while following", previous: base, next: [incoming(101)] + base + history(88, count: 3), expected: [.appendedAtBottom([101], .incoming), .insertedAbove([88, 87, 86])], arrivals: [101]))
+        cases.append(Scenario(name: "newer page when the window lacks the newest", previous: base, next: history(103, count: 3) + base, containsNewest: false, expected: [.insertedBelow([103, 102, 101])], arrivals: []))
+        cases.append(Scenario(name: "late message in the middle on screen", previous: base, next: Array(base[0..<2]) + [incoming(1099)] + Array(base[2...]), expected: [.inserted([1099], .visible)]))
+        cases.append(Scenario(name: "late message in the middle above", previous: base, next: Array(base[0..<8]) + [incoming(1093)] + Array(base[8...]), expected: [.inserted([1093], .above)]))
+        cases.append(Scenario(name: "edit that grows", previous: base, next: [incoming(100, height: 80, content: 1)] + Array(base[1...]), expected: [.edited(100, .visible)]))
+        cases.append(Scenario(name: "resize without an edit", previous: base, next: [incoming(100, height: 70)] + Array(base[1...]), expected: [.resized(100, .visible)]))
+        cases.append(Scenario(name: "reaction without a height change", previous: base, next: [incoming(100, attributes: 3)] + Array(base[1...]), expected: [.attributesChanged(100, .visible)]))
+        cases.append(Scenario(name: "views off screen", previous: base, next: Array(base[0..<9]) + [incoming(91, attributes: 9)] + Array(base[10...]), expected: [.attributesChanged(91, .above)]))
+        cases.append(Scenario(name: "placeholder turns real", previous: [placeholder(9001)] + base, next: [incoming(101)] + base, expected: [.replaced(old: 9001, new: 101, .below)], arrivals: []))
+        cases.append(Scenario(name: "live draft turns into the final message", previous: [placeholder(9001, height: 40)] + base, next: [incoming(101, height: 52)] + base, visible: [9001, 100, 99, 98], expected: [.replaced(old: 9001, new: 101, .visible)], arrivals: []))
+        cases.append(Scenario(name: "new day header with the arrival", previous: [dateHeader(-1)] + base, next: [incoming(101), dateHeader(-2), dateHeader(-1)] + base, expected: [.appendedAtBottom([101], .incoming), .dateHeaderChanged(removed: [], inserted: [-2])], arrivals: [101]))
+        cases.append(Scenario(name: "date header replaced", previous: [incoming(101), dateHeader(-1)] + base, next: [incoming(101), dateHeader(-2)] + base, visible: [101, -1, 100], expected: [.dateHeaderChanged(removed: [-1], inserted: [-2])]))
+        cases.append(Scenario(name: "arrival above trailing accessory rows", previous: [accessory(-10), accessory(-11)] + base, next: [accessory(-10), accessory(-11), incoming(101)] + base, expected: [.appendedAtBottom([101], .incoming)], arrivals: [101]))
+        cases.append(Scenario(name: "arrival after a service row", previous: [service(100)] + Array(base[1...]), next: [incoming(101), service(100)] + Array(base[1...]), expected: [.appendedAtBottom([101], .incoming)], arrivals: [101]))
+        cases.append(Scenario(name: "album splits into messages", previous: [incoming(7000, height: 200, group: 7)] + base, next: [incoming(7002, height: 100, group: 7), incoming(7001, height: 100, group: 7)] + base, visible: [7000, 100, 99], expected: [.regrouped(removed: [7000], inserted: [7002, 7001], .visible)], arrivals: []))
+        cases.append(Scenario(name: "interleaved albums retain group and member order around a draft", previous: [incoming(710, group: 7), placeholder(900), incoming(810, group: 8), incoming(712, group: 7), incoming(812, group: 8)] + base, next: [incoming(811, group: 8), incoming(713, group: 7), incoming(714, group: 7), incoming(815, group: 8), incoming(816, group: 8)] + base, expected: [.replaced(old: 900, new: 811, .below), .regrouped(removed: [710, 810, 712, 812], inserted: [713, 714, 815, 816], .below)], arrivals: []))
+        cases.append(Scenario(name: "a draft can consume an album's only replacement", previous: [placeholder(900), incoming(710, group: 7), incoming(711, group: 7), incoming(810, group: 8)] + base, next: [incoming(712, group: 7), incoming(811, group: 8)] + base, expected: [.replaced(old: 900, new: 712, .below), .regrouped(removed: [810], inserted: [811], .below), .deleted([710, 711], .below)], arrivals: []))
+        cases.append(Scenario(name: "indexed albums keep first-old-key and next-member order", previous: (0..<36).map { incoming(700 + $0, group: Int64($0)) } + base, next: (0..<72).reversed().map { incoming(800 + $0, group: Int64($0 % 36)) } + base, expected: [.regrouped(removed: Array(700..<736), inserted: (0..<36).flatMap { [836 + $0, 800 + $0] }, .below)], arrivals: []))
+        cases.append(Scenario(name: "indexed albums skip a row a draft took and delete an album with no replacement", previous: (0..<8).map { incoming(700 + $0, group: Int64($0)) } + [placeholder(900), incoming(708, group: 8), incoming(709, group: 9)] + base, next: [incoming(880, group: 8), incoming(881, group: 8)] + (0..<64).map { incoming(800 + $0, group: Int64($0 / 8)) } + base, expected: [.replaced(old: 900, new: 880, .below), .regrouped(removed: Array(700...708), inserted: Array(800..<864) + [881], .below), .deleted([709], .below)], arrivals: []))
+        cases.append(Scenario(name: "album gains a member in place", previous: [incoming(7000, height: 200, group: 7)] + base, next: [incoming(7000, height: 300, group: 7, content: 1)] + base, visible: [7000, 100, 99], expected: [.edited(7000, .visible)]))
+        cases.append(Scenario(name: "a sent message moves past a newer one", previous: [outgoing(101), incoming(102)] + base, next: [incoming(102), outgoing(101)] + base, visible: [101, 102, 100], expected: [.moved([101])]))
+        cases.append(Scenario(name: "unread separator removed on screen", previous: [incoming(101), separator(-5)] + base, next: [incoming(101)] + base, visible: [101, -5, 100], expected: [.deleted([-5], .visible)]))
+        cases.append(Scenario(name: "window replaced by a jump", previous: base, next: history(500, count: 10), expected: [.windowReplaced(removed: 12, inserted: 10)]))
+        cases.append(Scenario(name: "opening from empty", previous: [], next: base, expected: [.windowReplaced(removed: 0, inserted: 12)]))
+        cases.append(Scenario(name: "nothing changed", previous: base, next: base, expected: []))
+        cases.append(Scenario(name: "a list of accessory rows still has edges", previous: (0..<6).map { accessory(100 - $0) }, next: [accessory(101)] + (0..<6).map { accessory(100 - $0) } + [accessory(10)], visible: [100, 99], expected: [.appendedAtBottom([101], .incoming), .insertedAbove([10])], arrivals: [101]))
+        return cases
+    }()
 
     func testScenariosClassifyDeterministicallyAndReportEachDiffOnce() {
         for scenario in Self.scenarios {

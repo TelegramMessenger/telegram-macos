@@ -97,7 +97,7 @@ final class RowGeometryTests: XCTestCase {
         let snapshot = bulk
         var reference = bulk
         for (start, length) in [(7, 17), (0, 29), (62, 128), (45, 300)] {
-            let batch = (0..<length).map { RowSpec(key: RowKey(Int64(500 + start * 1000 + $0)), heightPx: Px($0 % 73), order: HistoryOrder(major: Int64($0))) }
+            let batch = (0..<Int64(length)).map { RowSpec(key: RowKey(500 + Int64(start) * 1000 + $0), heightPx: $0 % 73, order: HistoryOrder(major: $0)) }
             var accepted: [RowKey] = []
             XCTAssertEqual(bulk.insert([initial[0]] + batch + batch.reversed(), at: start) { accepted.append($0.key) }, length)
             XCTAssertEqual(accepted, batch.map(\.key))
@@ -133,7 +133,7 @@ final class RowGeometryTests: XCTestCase {
 
         var recycled = RowGeometry(reserving: 127)
         for pass in 0..<3 {
-            let batch = (0..<127).map { RowSpec(key: RowKey(Int64($0)), heightPx: Px(($0 * 19 + pass) % 47), order: HistoryOrder(major: Int64($0))) }
+            let batch = (0..<Int64(127)).map { RowSpec(key: RowKey($0), heightPx: ($0 * 19 + Int64(pass)) % 47, order: HistoryOrder(major: $0)) }
             recycled.removeRange(0..<recycled.count)
             XCTAssertEqual(recycled.insert(batch, at: 0), batch.count)
             let snapshot = recycled

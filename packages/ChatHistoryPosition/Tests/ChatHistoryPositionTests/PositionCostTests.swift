@@ -5,7 +5,7 @@ final class PositionCostTests: XCTestCase {
     private let lines = Viewport().lines
 
     private func rows(_ count: Int) -> [RowSpec] {
-        (0..<count).map { RowSpec(key: RowKey(Int64($0)), heightPx: Px(60 + ($0 * 37) % 400), order: HistoryOrder(major: Int64($0))) }
+        (0..<Int64(count)).map { RowSpec(key: RowKey($0), heightPx: 60 + ($0 * 37) % 400, order: HistoryOrder(major: $0)) }
     }
 
     private func assertRowLayout(_ rows: [RowSpec], in engine: PositionEngine, file: StaticString = #filePath, line: UInt = #line) -> Px {
