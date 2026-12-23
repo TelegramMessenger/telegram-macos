@@ -646,7 +646,9 @@ def _closure_l_scope(
     return (shadow_start, found) if _words(tokens, start, "in") else None
 
 
-def _loop_header_closure(source: str, tokens: list[Token], opening: int, balanced: dict[int, int]) -> bool:
+def _loop_header_closure(
+    source: str, tokens: list[Token], start: int, opening: int, balanced: dict[int, int]
+) -> bool:
     closing = balanced.get(opening)
     if closing is None or closing + 1 >= len(tokens):
         return False
@@ -663,6 +665,11 @@ def _loop_header_closure(source: str, tokens: list[Token], opening: int, balance
     if _words(tokens, closing + 1, "where"):
         return True
     if _words(tokens, closing + 1, "{"):
+        previous = tokens[opening - 1]
+        if previous.kind in ("string", "interpolated") or previous.text in ("true", "false", "nil", "}"):
+            return False
+        if re.search(r"(?<![\w.])\d\w*(?:\.\d\w*)?$", source[tokens[start].start:previous.end]):
+            return False
         end = balanced.get(closing + 1)
         return end is not None and statement_ends_after(end)
     if statement_ends_after(closing):
@@ -671,25 +678,52 @@ def _loop_header_closure(source: str, tokens: list[Token], opening: int, balance
     return following.kind == "symbol" or _words(tokens, closing + 1, "as") or _words(tokens, closing + 1, "is")
 
 
+def _pattern_binds_l(tokens: list[Token], start: int, end: int, balanced: dict[int, int]) -> bool:
+    if start == end:
+        return _words(tokens, start, "L")
+    return any(
+        _words(tokens, begin, "L") and stop == begin + 1
+        for begin, stop in _split(tokens, start + 1, end, balanced)
+    )
+
+
+def _loop_local_l_start(source: str, tokens: list[Token], start: int, balanced: dict[int, int]) -> int | None:
+    while start < len(tokens):
+        end = balanced.get(start, start)
+        equal = end + 1
+        if _words(tokens, equal, ":"):
+            while equal < len(tokens) and tokens[equal].text not in ("=", ";", "{", "}"):
+                equal = balanced.get(equal, equal) + 1
+        if not _words(tokens, equal, "="):
+            break
+        index = equal + 1
+        while index < len(tokens):
+            if tokens[index].kind == "symbol" and tokens[index].text in ("}", ";", ","):
+                break
+            if index > equal + 1 and not _words(tokens, index, "."):
+                gap = source[tokens[index - 1].end:tokens[index].start]
+                if "\n" in gap or "\r" in gap:
+                    break
+            index = balanced.get(index, index) + 1
+        if _pattern_binds_l(tokens, start, end, balanced):
+            return index
+        if not _words(tokens, index, ","):
+            break
+        start = index + 1
+    return None
+
+
 def _loop_l_scope(
     source: str, tokens: list[Token], index: int, balanced: dict[int, int]
 ) -> tuple[int, int, int] | None:
     start = index + 1
     pattern_end = balanced.get(start, start)
-    if not _words(tokens, pattern_end + 1, "in"):
-        return None
-    if start == pattern_end:
-        if not _words(tokens, start, "L"):
-            return None
-    elif not any(
-        _words(tokens, begin, "L") and stop == begin + 1
-        for begin, stop in _split(tokens, start + 1, pattern_end, balanced)
-    ):
+    if not _words(tokens, pattern_end + 1, "in") or not _pattern_binds_l(tokens, start, pattern_end, balanced):
         return None
     body = pattern_end + 2
     where = None
     while body < len(tokens):
-        if _words(tokens, body, "{") and not _loop_header_closure(source, tokens, body, balanced):
+        if _words(tokens, body, "{") and not _loop_header_closure(source, tokens, pattern_end + 2, body, balanced):
             return pattern_end, where or body, body
         if _words(tokens, body, "}") or _words(tokens, body, ";"):
             break
@@ -751,6 +785,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         loop_pattern_end = -1
         sequence_end = len(tokens) if in_loop_sequence else 0
         capture_end = len(tokens) if in_loop_capture else 0
+        local_starts = set()
         loop_starts = set()
         loop_bodies = set()
         brace_depth = 0
@@ -776,6 +811,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         interesting = SWIFT_INTERESTING_WORDS
         tokens_len = len(tokens)
         for index, token in enumerate(tokens):
+            if index in local_starts:
+                scopes[-1]["L"] = shadowed_l
             if index in loop_starts:
                 scopes.append(dict(scopes[-1], L=shadowed_l))
             kind = token.kind
@@ -863,11 +900,18 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 continue
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
+                in_sequence = capture_end <= index < sequence_end
+                condition = _conditional_binding(tokens, index) if alias == "L" or in_sequence else None
+                if alias == "L" and condition:
+                    conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
+                    continue
+                if in_sequence and not condition:
+                    start = _loop_local_l_start(source, tokens, index + 1, balanced)
+                    if start is not None:
+                        local_starts.add(start)
+                        if alias == "L":
+                            continue
                 if alias == "L":
-                    condition = _conditional_binding(tokens, index)
-                    if condition:
-                        conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
-                        continue
                     scope[alias] = shadowed_l
                 else:
                     scope.pop(alias, None)

@@ -201,10 +201,13 @@ for L in [1].map { _ in makeItem(L.alert.ok) } + models { print(L.item.label) };
                     ".init(L.common.cancel) as String",
                     "for L in models { print(L.label.count) }",
                     "(print(L.common.ok))",
+                    "for L in models where Double(L.label.count) > 0.0 { print(L.label.count) }",
+                    "{ print(L.chat.title) }",
+                    "    .self()",
                 ])
                 self.assertEqual(
                     [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
-                    ["common.cancel", "common.ok"],
+                    ["common.cancel", "common.ok", "chat.title"],
                 )
 
     def test_swift_for_loop_closures_shadow_l_only_in_their_body(self):
@@ -227,6 +230,30 @@ for L in models.map({ [s = "\\(models.map { L in L.common.cancel })"] L in s + S
         self.assertEqual(
             [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
             ["common.cancel", "common.ok", "common.cancel", "chat.title", "common.cancel"],
+        )
+
+    def test_swift_for_loop_local_bindings_shadow_l_after_the_initializer(self):
+        source = """for L in models.enumerated().map({ pair in
+    let (_, L) = pair
+    return L.label.count
+}) { print(L) }
+for L in models.map({ item in
+    let upper = item.label.uppercased(), L = item
+    return upper + L.label.text
+}) { print(L) }
+for L in models.map({ item in
+    let (L, _): (Model, Int) = (Model(label: L.common.cancel), 0)
+    return L.label.count
+}) { print(L) }
+for L in models.map({ item in
+    let label: String = item.label, L: Model = item
+    return label + L.label.text
+}) { print(L) }
+print(L.common.ok)
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.ok"],
         )
 
     def test_swift_closure_outside_for_keeps_outer_references(self):

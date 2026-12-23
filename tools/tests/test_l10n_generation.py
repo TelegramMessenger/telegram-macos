@@ -229,7 +229,7 @@ class LocalizationGeneratorTests(unittest.TestCase):
     def test_swift_for_loop_keeps_accessors_in_following_closure_and_if(self):
         self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
         source = self.target("Fixture")
-        for call in ("()", ".self()"):
+        for call in ("()", ".self()", "\n        .self()"):
             with self.subTest(call=call):
                 (source / "Fixture.swift").write_text(
                     "struct Model { let label: String }\n"
