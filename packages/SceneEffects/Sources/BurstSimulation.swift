@@ -24,7 +24,8 @@ struct BurstSimulation {
         }
     }
 
-    let effect: Effect
+    private let effect: Effect
+    private let height: CGFloat
     private var trajectories: [Particle] = []
     private(set) var hidden = false
     var particles: [Particle] { hidden ? [] : trajectories }
@@ -34,6 +35,7 @@ struct BurstSimulation {
 
     init(_ effect: Effect, size: CGSize, stars: Bool = false, reduceMotion: Bool, seed: UInt64) {
         self.effect = effect
+        height = size.height
         generator = Generator(seed: seed)
         let w = size.width, h = size.height
         hidden = reduceMotion
@@ -76,10 +78,9 @@ struct BurstSimulation {
         }
     }
 
-    mutating func advance(_ duration: Double, boundsHeight: CGFloat, frameHeight: CGFloat, reduceMotion: Bool) -> Bool {
+    mutating func advance(_ duration: Double, reduceMotion: Bool) -> Bool {
         if reduceMotion && effect == .strike { hidden = true }
-        guard effect == .strike || !reduceMotion, !trajectories.isEmpty, frameHeight > 0, frameHeight.isFinite, boundsHeight.isFinite,
-              duration.isFinite, time < 12 else { return true }
+        guard effect == .strike || !reduceMotion, !trajectories.isEmpty, duration.isFinite, time < 12 else { return true }
         guard duration > 0 else { return false }
         let currentTime = time
         let elapsed = Float(min(duration, 0.1))
@@ -90,7 +91,7 @@ struct BurstSimulation {
         let launching = effect == .strike && currentTime < start
         let (dt, damping) = particleSlowdown(time: currentTime, dt: elapsed, start: start, duration: length) ?? (elapsed, launching ? 1.05 : 1)
         let decay = pow(damping, frames)
-        let bottom = boundsHeight + (effect == .confetti ? 30 : 0)
+        let bottom = height + (effect == .confetti ? 30 : 0)
         if effect == .confetti {
             for i in turbulence.indices { turbulence[i] = generator.sample(-9, 9) * frames.squareRoot() }
         }
@@ -113,7 +114,7 @@ struct BurstSimulation {
                 } else {
                     p.velocity.y += 6 * p.mass * dt
                 }
-                let fade = currentTime > start + length + 0.35 ? max(0, (p.position.y - frameHeight / 2) / (frameHeight / 3)) : 0
+                let fade = currentTime > start + length + 0.35 ? max(0, (p.position.y - height / 2) / (height / 3)) : 0
                 let scale = max(0, 1 - fade)
                 p.scale = scale * appear
                 p.opacity = Float(scale)
@@ -139,19 +140,12 @@ private func particleSlowdown(time: Float, dt: Float, start: Float, duration: Fl
     guard time >= start && time <= start + duration else {
         return nil
     }
-    let timestamp: Float = time - start
-    let rampInDuration: Float = 0.15
-    let rampOutDuration: Float = 0.5
+    let timestamp = time - start
     let transition: Float
-    if timestamp < rampInDuration {
-        transition = timestamp / rampInDuration
-    } else if timestamp >= duration - rampOutDuration {
-        let reverseTransition = (timestamp - (duration - rampOutDuration)) / rampOutDuration
-        transition = 1.0 - reverseTransition
+    if timestamp < 0.15 {
+        transition = timestamp / 0.15
     } else {
-        transition = 1.0
+        transition = min(1, (duration - timestamp) / 0.5)
     }
-    let slowdownFactor: Float = 0.3 * transition + 1.0 * (1.0 - transition)
-    let dampingFactor: Float = 0.94 * transition + 1.0 * (1.0 - transition)
-    return (dt * slowdownFactor, dampingFactor)
+    return (dt * (1 - 0.7 * transition), 1 - 0.06 * transition)
 }

@@ -12,8 +12,8 @@ final class BurstSimulationTests: XCTestCase {
             XCTAssertEqual(a.particles, b.particles)
             var finished = false
             for _ in 0..<600 {
-                finished = a.advance(1.0 / 60, boundsHeight: 480, frameHeight: 480, reduceMotion: false)
-                XCTAssertEqual(finished, b.advance(1.0 / 60, boundsHeight: 480, frameHeight: 480, reduceMotion: false))
+                finished = a.advance(1.0 / 60, reduceMotion: false)
+                XCTAssertEqual(finished, b.advance(1.0 / 60, reduceMotion: false))
                 XCTAssertEqual(a.particles, b.particles)
                 XCTAssertTrue(a.particles.allSatisfy { $0.position.x.isFinite && $0.position.y.isFinite && (0...1).contains($0.opacity) })
                 if finished { break }
@@ -23,19 +23,22 @@ final class BurstSimulationTests: XCTestCase {
     }
 
     func testReducedStrikeKeepsStickerLifetimeWithoutSprites() {
-        for reducedFrom in [0, 10] {
-            var visible = BurstSimulation(.strike, size: size, reduceMotion: false, seed: 42)
-            var quiet = BurstSimulation(.strike, size: size, reduceMotion: reducedFrom == 0, seed: 42)
-            var done = false
-            for frame in 0..<800 {
-                done = visible.advance(1 / 60, boundsHeight: size.height, frameHeight: size.height, reduceMotion: false)
-                let finished = quiet.advance(1 / 60, boundsHeight: size.height, frameHeight: size.height, reduceMotion: frame >= reducedFrom)
-                XCTAssertEqual(finished, done)
-                if frame >= reducedFrom { XCTAssertTrue(quiet.particles.isEmpty) }
-                if frame == 0 { XCTAssertFalse(finished) }
-                if done { break }
+        for hz in [30, 60, 120, 144] {
+            for reducedFrom in [0, 10] {
+                var visible = BurstSimulation(.strike, size: size, reduceMotion: false, seed: 42)
+                var quiet = BurstSimulation(.strike, size: size, reduceMotion: reducedFrom == 0, seed: 42)
+                var done = false
+                for frame in 0..<(hz * 12) {
+                    done = visible.advance(1 / Double(hz), reduceMotion: false)
+                    let finished = quiet.advance(1 / Double(hz), reduceMotion: frame >= reducedFrom)
+                    XCTAssertEqual(finished, done)
+                    if frame >= reducedFrom { XCTAssertTrue(quiet.particles.isEmpty) }
+                    if frame == 0 { XCTAssertFalse(finished) }
+                    if done { break }
+                }
+                XCTAssertTrue(done)
+                XCTAssertTrue(visible.particles.allSatisfy { $0.position.y >= size.height })
             }
-            XCTAssertTrue(done)
         }
     }
 
@@ -45,8 +48,8 @@ final class BurstSimulationTests: XCTestCase {
         XCTAssertTrue(burst.particles[70..<110].allSatisfy { $0.position.x < 0 && $0.velocity.x > 0 })
         XCTAssertTrue(burst.particles.suffix(40).allSatisfy { $0.position.x > size.width && $0.velocity.x < 0 })
         let initial = burst.particles
-        XCTAssertFalse(burst.advance(0, boundsHeight: 480, frameHeight: 480, reduceMotion: false))
-        XCTAssertTrue(burst.advance(0.1, boundsHeight: 480, frameHeight: 480, reduceMotion: true))
+        XCTAssertFalse(burst.advance(0, reduceMotion: false))
+        XCTAssertTrue(burst.advance(0.1, reduceMotion: true))
         XCTAssertEqual(burst.particles, initial)
         XCTAssertTrue(BurstSimulation(.strike, size: size, reduceMotion: true, seed: 0).particles.isEmpty)
         XCTAssertTrue(BurstSimulation(.confetti, size: .zero, reduceMotion: false, seed: 0).particles.isEmpty)

@@ -25,8 +25,7 @@ private func playBurst(_ effect: BurstSimulation.Effect, on host: LoomParticleHo
                                      seed: UInt64.random(in: .min ... .max))
     simulation.particles.forEach(add)
     host.play(firstStep: effect == .strike && !simulation.hidden ? 1.0 / 60 : nil) { host, duration in
-        let done = simulation.advance(duration, boundsHeight: size.height, frameHeight: size.height,
-                                      reduceMotion: Platform.current.accessibility.reduceMotion)
+        let done = simulation.advance(duration, reduceMotion: Platform.current.accessibility.reduceMotion)
         if simulation.hidden { host.layer.isHidden = true }
         for (index, p) in simulation.particles.enumerated() {
             host.updateSprite(index, position: p.position, rotation: p.rotation, scale: p.scale, opacity: p.opacity)
