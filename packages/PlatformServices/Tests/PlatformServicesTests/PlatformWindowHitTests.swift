@@ -69,11 +69,11 @@ final class PlatformWindowHitTests: XCTestCase {
         show(first, CGRect(x: 0, y: 0, width: 400, height: 400))
         show(second, CGRect(x: 200, y: 200, width: 400, height: 400))
 
-        windows.update(second) { $0.isMinimized = true; $0.isOrderedIn = false }
+        windows.update(second) { $0 = PlatformWindowState(isMinimized: true, isOrderedIn: true) }
         XCTAssertTrue(hit(300, 300)?.window === first)
         XCTAssertNil(hit(500, 500))
 
-        windows.update(second) { $0.isMinimized = false; $0.isOrderedIn = true }
+        windows.update(second) { $0.isMinimized = false; $0.isVisible = true }
         XCTAssertTrue(hit(500, 500)?.window === second)
 
         windows.close(second)

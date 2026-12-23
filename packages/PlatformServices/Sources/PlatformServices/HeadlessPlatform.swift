@@ -303,7 +303,8 @@ public final class HeadlessWindows {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
         for surface in surfaces where surface.frame.contains(point) {
             guard let window = surface.window else { return nil }
-            guard state(of: window).isOrderedIn else { continue }
+            let state = state(of: window)
+            guard state.isOrderedIn, !state.isMinimized else { continue }
             return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
         }
         return nil
