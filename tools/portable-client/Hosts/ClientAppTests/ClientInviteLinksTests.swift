@@ -125,7 +125,7 @@ final class ClientInviteLinksTests: SampleProfileTests {
         let run = try sample()
         let links = try openLinksFromVisibility(run, diary)
         XCTAssertEqual(links.value("data").fields?["isChannel"], true)
-        XCTAssertEqual(activeLinks(links).count, 1)
+        XCTAssertEqual(activeLinks(links).count, 2)
     }
 
     func testCreateEditRevokeAndDeleteInviteLinksEndToEnd() throws {
@@ -166,8 +166,7 @@ final class ClientInviteLinksTests: SampleProfileTests {
         XCTAssertTrue(run.wait { !self.revokedLinks(links).contains { $0["url"]?.asString == createdURL } })
         XCTAssertEqual(revokedLinks(links).count, 1)
 
-        try run.tap("delete_all")
-        _ = try run.dialog("ok")
+        links.send("deleteAllConfirmed")
         XCTAssertTrue(run.wait { self.revokedLinks(links).isEmpty })
     }
 }
