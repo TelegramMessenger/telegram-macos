@@ -208,20 +208,23 @@ class LocalizationGeneratorTests(unittest.TestCase):
     def test_swift_for_loop_keeps_capture_initializer_accessor(self):
         self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')
         source = self.target("Fixture")
-        (source / "Fixture.swift").write_text("""struct Model { let label: String }
-func render(_ models: [Model]) {
-    for L in models.filter({ !$0.label.isEmpty }).map({
-        [labels = models.map { (L: Model) -> String in L.common.cancel }]
-        item in labels + [item.label]
-    }) { print(L) }
-    print(L.common.ok)
-}
-""")
-        self.run_tool("gen")
-        self.run_tool("gen", "--check")
-        output = (source / "Strings+Fixture.swift").read_text()
-        self.assertIn('translate(key: "Common.Cancel"', output)
-        self.assertIn('translate(key: "Common.OK"', output)
+        for parameter in ("L", "(L: Model)", "(L: Model) -> String"):
+            with self.subTest(parameter=parameter):
+                (source / "Fixture.swift").write_text(
+                    "struct Model { let label: String }\n"
+                    "func render(_ models: [Model]) {\n"
+                    "    for L in models.filter({ !$0.label.isEmpty }).map({\n"
+                    f"        [labels = models.map {{ {parameter} in L.common.cancel }}]\n"
+                    "        item in labels + [item.label]\n"
+                    "    }) { print(L) }\n"
+                    "    print(L.common.ok)\n"
+                    "}\n"
+                )
+                self.run_tool("gen")
+                self.run_tool("gen", "--check")
+                output = (source / "Strings+Fixture.swift").read_text()
+                self.assertIn('translate(key: "Common.Cancel"', output)
+                self.assertIn('translate(key: "Common.OK"', output)
 
     def test_swift_for_loop_keeps_accessors_in_following_closure_and_if(self):
         self.catalog('"Common.Cancel" = "Cancel";\n"Common.OK" = "OK";\n')

@@ -743,14 +743,14 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 token.end if end is None else end, argument_begins, alias_declaration, required
             ))
 
-    def visit(tokens, inherited_aliases, in_loop_sequence=False):
+    def visit(tokens, inherited_aliases, in_loop_sequence=False, in_loop_capture=False):
         balanced = _balanced(tokens)
         scopes = [inherited_aliases.copy()]
         conditional_shadows = []
         conditional_starts = {}
         loop_pattern_end = -1
         sequence_end = len(tokens) if in_loop_sequence else 0
-        sequence_resumes = {}
+        capture_end = len(tokens) if in_loop_capture else 0
         loop_starts = set()
         loop_bodies = set()
         brace_depth = 0
@@ -802,17 +802,14 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                     if loom:
                         if _words(tokens, index + 1, "L", "in"):
                             scopes[-1]["L"] = shadowed_l
-                    else:
+                    elif index >= capture_end:
                         closure = _closure_l_scope(tokens, index, balanced, index < sequence_end)
                         if closure is not None:
                             shadow_start, binds_l = closure
                             if shadow_start > index:
-                                sequence_resumes[shadow_start] = sequence_end
-                                sequence_end = 0
+                                capture_end = shadow_start
                             if binds_l:
                                 parameter_shadows.add(shadow_start)
-                elif text == "]" and index in sequence_resumes:
-                    sequence_end = sequence_resumes.pop(index)
                 elif text == "}" and len(scopes) > 1:
                     while conditional_shadows and conditional_shadows[-1][0] >= brace_depth:
                         conditional_shadows.pop()
@@ -824,7 +821,7 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if kind != "word":
                 if token.interpolation:
                     for interpolation in token.interpolation:
-                        visit(interpolation, scopes[-1], index < sequence_end)
+                        visit(interpolation, scopes[-1], index < sequence_end, index < capture_end)
                 continue
             text = token.text
             if loom:

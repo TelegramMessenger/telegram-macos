@@ -222,10 +222,11 @@ for L in try await mapped({ @Sendable (L: Model) async throws -> Int in L.label.
 for L in try models.map({ (item: Model) throws -> String in L.common.ok }) { print(L) }
 for L in models.map({ [s = L.common.cancel] (L: Model) in s + L.label.text }) { print(L) }
 for L in items.map({ (_ item: L) -> L in L(title: L.chat.title) }) { print(L) }
+for L in models.map({ [s = "\\(models.map { L in L.common.cancel })"] L in s + String(L.label.count) }) { print(L) }
 """
         self.assertEqual(
             [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
-            ["common.cancel", "common.ok", "common.cancel", "chat.title"],
+            ["common.cancel", "common.ok", "common.cancel", "chat.title", "common.cancel"],
         )
 
     def test_swift_closure_outside_for_keeps_outer_references(self):
