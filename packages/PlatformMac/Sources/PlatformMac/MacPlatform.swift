@@ -22,6 +22,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var sounds: PlatformSounds { feedback }
     public let notifications: PlatformNotifications = MacNotifications()
     public let filePanels: PlatformFilePanels = MacFilePanels()
+    public var filePreviews: PlatformFilePreviews? { MacFilePreviews.shared }
     public let sharing: PlatformSharing = MacSharing()
     public let mediaControls: PlatformMediaControls = MacMediaControls()
     public let location: PlatformLocation = MacLocation()

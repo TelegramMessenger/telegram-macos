@@ -11,6 +11,7 @@ public protocol PlatformServicing: AnyObject {
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
+    var filePreviews: PlatformFilePreviews? { get }
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var location: PlatformLocation { get }
@@ -33,6 +34,7 @@ public extension PlatformServicing {
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
+    var filePreviews: PlatformFilePreviews? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var network: PlatformNetwork { UnknownNetwork() }
     func distanceString(meters: Double) -> String {

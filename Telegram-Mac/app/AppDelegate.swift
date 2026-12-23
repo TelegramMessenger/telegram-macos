@@ -1401,14 +1401,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.delegate = QuickLookPreview.current
-        panel.dataSource = QuickLookPreview.current
+        MacFilePreviews.shared.beginControl(of: panel)
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        panel.delegate = nil
-        panel.dataSource = nil
-        QuickLookPreview.current.hide()
+        MacFilePreviews.shared.endControl(of: panel)
     }
 
     @IBAction func paste(_ sender: Any) {

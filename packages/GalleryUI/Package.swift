@@ -48,6 +48,7 @@ let package = Package(
                 .product(name: "LoomGeometry", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                "FilePreviewRules",
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/GalleryUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -66,6 +67,8 @@ let package = Package(
                 .product(name: "LoomGeometry", package: "Loom"),
             ],
             path: "Tests/GalleryUITests"),
+        .target(name: "FilePreviewRules"),
+        .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
     ]
 )
 #else
@@ -73,5 +76,7 @@ let package = Package(name: "GalleryUI", targets: [
     .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
             exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
     .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
+    .target(name: "FilePreviewRules"),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
 #endif
