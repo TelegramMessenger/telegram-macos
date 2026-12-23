@@ -303,8 +303,10 @@ final class EditedAvatarVideo {
         player = AVPlayer(playerItem: item)
     }
 
-    func playerLayer() -> PlayerHostedLayer {
-        PlayerHostedLayer(player)
+    func playerLayer() -> LoomSizedLayer {
+        let layer = AVPlayerLayer(player: player)
+        layer.videoGravity = .resizeAspectFill
+        return LoomSizedLayer(layer: layer) { _ in }
     }
 
     func seek(to position: Double, in trim: VideoAvatarTrim) -> Double? {
