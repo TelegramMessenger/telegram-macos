@@ -6,6 +6,9 @@ import IOSurface
 import WidgetSandbox
 import WidgetSandboxProtocol
 
+extension IOSurface: @retroactive WidgetSurfaceStorage {}
+public typealias WidgetSurfaceAllocation = RetainedWidgetSurface<IOSurface>
+
 public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
     public static var channels: IsolatedChannels? = {
         let service = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(WidgetServiceHelper.name).xpc", isDirectory: true)

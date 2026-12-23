@@ -149,7 +149,9 @@ struct ClientBubble {
         if reply != nil { top += 44 }
 
         var item = album?.items.first ?? media.item(message)
-        if let item, item.isFloating { return floating(entry, item, left: left, avatar: grouped && !joined, bottom: joined ? 1 : Self.gap) }
+        if let item, item.isFloating {
+            return floating(entry, item, left: left, avatar: grouped && !joined, bottom: joined ? 1 : Self.gap, reply: reply, replyWidth: wide)
+        }
         let isPicture = item.map { !$0.isCard } ?? false
         let grid = album.map { $0.grid(width: limit + 12, scale: CGFloat(Screen.scale)) }
         if isPicture && grid == nil { item?.shrink(to: limit + 12) }
@@ -287,8 +289,7 @@ struct ClientBubble {
         }
         if let reply {
             let place = CGRect(x: x, y: replyTop, width: content, height: 38)
-            data["reply"] = panel(reply, place)
-            regions.append(ClientRegion(frame: place, action: .message(reply.id)))
+            data["reply"] = panel(reply, place, &regions)
         }
         var chrome: [String: Value] = [:]
         if !parts.isEmpty { chrome["parts"] = .list(parts.map { ["x": number(x), "y": number($0.y), "s": [$0.run.value($0.run.text)]] }) }
@@ -414,9 +415,9 @@ struct ClientBubble {
         return .record(LoomRecord(base.merging(["transfer": ["state": .string(name), "progress": .double(progress)], "size": .double(Double(item.bytes))]) { $1 }))
     }
 
-    private func floating(_ entry: MessageHistoryEntry, _ item: ClientItem, left: CGFloat, avatar: Bool, bottom: CGFloat) -> ClientRow {
+    private func floating(_ entry: MessageHistoryEntry, _ item: ClientItem, left: CGFloat, avatar: Bool, bottom: CGFloat, reply: Reply?, replyWidth: CGFloat) -> ClientRow {
         let message = entry.message, incoming = message.effectivelyIncoming(account), stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "#ffffff")
-        let place = CGRect(x: incoming ? left + 6 : width - item.size.width - 16, y: 4, width: item.size.width, height: item.size.height), clock = ceil(size(stamp).width), wide = clock + 12 + (incoming ? 0 : 20)
+        let place = CGRect(x: incoming ? left + 6 : width - item.size.width - 16, y: reply == nil ? 4 : 48, width: item.size.width, height: item.size.height), clock = ceil(size(stamp).width), wide = clock + 12 + (incoming ? 0 : 20)
         let pill = CGRect(x: incoming ? place.maxX + 4 : place.minX - wide - 4, y: place.maxY - 18, width: wide, height: 18), end = pill.maxX - 5
         let sent = incoming ? [] : marks(end: end, y: pill.minY + 3, failed: message.flags.contains(.Failed), sending: message.flags.contains(.Unsent) || message.flags.contains(.Sending), read: entry.isRead, ink: "#ffffff")
         var regions: [ClientRegion] = [], chrome: [String: Value] = [:], data: [String: Value]
@@ -431,6 +432,12 @@ struct ClientBubble {
             data = ["sticker": true, "media": [placed(place, ["s": .string(item.name)])], "sx": 0, "ax": 0.5,
                     "pill": ["x": number(pill.minX), "y": number(pill.minY), "w": number(pill.width), "h": 18, "r": 9, "blur": true, "ww": number(width), "wh": number(place.maxY), "ox": 0, "oy": 0, "id": .string("stamp\(message.stableId)"),
                              "parts": [["s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2)]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]]
+        }
+        if let reply {
+            let span = min(max(replyWidth, place.width), max(16, width - left - 22))
+            let frame = CGRect(x: incoming ? place.minX : place.maxX - span, y: 4, width: span, height: 38)
+            let plate = screen.hex(incoming ? "palette.bubbleBackground_incoming" : "palette.bubbleBackground_outgoing")
+            data["reply"] = panel(reply, frame, &regions, plate: plate)
         }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
         return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: place.maxY + bottom, regions: regions)
@@ -451,12 +458,13 @@ struct ClientBubble {
                      excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: incoming ? "palette.textBubble_incoming" : "palette.textBubble_outgoing"), ink: ink)
     }
 
-    private func panel(_ reply: Reply, _ frame: CGRect) -> Value {
+    private func panel(_ reply: Reply, _ frame: CGRect, _ regions: inout [ClientRegion], plate: String? = nil) -> Value {
+        regions.append(ClientRegion(frame: frame, action: .message(reply.id)))
         func line(_ id: String, _ run: ClientRun) -> Value {
             let size = size(run)
             return ["id": .string(id), "s": .string(run.text), "spans": [run.value(run.text)], "lines": 1, "w": number(size.width), "h": number(size.height), "fallbackWidth": number(frame.width - 16)]
         }
-        return placed(frame, ["plate": "clear", "main": .string(screen.hex(reply.ink)), "modern": true, "side": false, "pg": false, "summarize": false, "bar": ["c": .string(screen.hex(reply.ink)), "mono": false],
+        return placed(frame, ["plate": .string(plate ?? "clear"), "main": .string(screen.hex(reply.ink)), "modern": true, "side": .bool(plate != nil), "pg": false, "summarize": false, "bar": ["c": .string(screen.hex(reply.ink)), "mono": false],
                               "metrics": [:], "top": 0, "li": 10, "mi": 0, "th": number(ceil(size(reply.title).height)), "eh": number(ceil(size(reply.excerpt).height)), "scale": 2,
                               "text": [line("title", reply.title), line("excerpt", reply.excerpt)]])
     }
