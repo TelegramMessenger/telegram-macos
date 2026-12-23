@@ -140,10 +140,15 @@ public final class MemoryPasteboard: PlatformPasteboard {
 
     public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
         lock.withLock {
-            if !declared.contains(type) { declared.append(type) }
             if type == .fileURL {
-                urls = data.flatMap { String(data: $0, encoding: .utf8) }.flatMap(URL.init(string:)).map { [$0] } ?? []
+                if let data {
+                    guard let text = String(data: data, encoding: .utf8), let url = URL(string: text), url.isFileURL else { return false }
+                    urls = [url]
+                } else {
+                    urls = []
+                }
             }
+            if !declared.contains(type) { declared.append(type) }
             items[type] = data
             return true
         }
@@ -160,6 +165,7 @@ public final class MemoryPasteboard: PlatformPasteboard {
     }
 
     public func writeFileURLs(_ urls: [URL]) -> Bool {
+        guard urls.allSatisfy(\.isFileURL) else { return false }
         _ = replace(urls.isEmpty ? [] : [.fileURL], urls: urls)
         return !urls.isEmpty
     }
