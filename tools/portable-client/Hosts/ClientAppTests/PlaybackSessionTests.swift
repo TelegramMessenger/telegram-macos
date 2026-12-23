@@ -20,28 +20,107 @@ final class PlaybackSessionTests: XCTestCase {
         }
     }
 
-    func testCloseWhileReading() {
+    func testCloseWhileReading() { checkInterruptedOpen(close: true) }
+    func testDeinitWhileReading() { checkInterruptedOpen(close: false) }
+
+    private func checkInterruptedOpen(close: Bool) {
         let requested = expectation(description: "range requested"), closed = expectation(description: "closed"), done = expectation(description: "open ended")
         handle { command in
             if command == .close { closed.fulfill() }
             return command == .open ? Self.reply(1, 0, 1) : Self.reply(0)
         }
         var supply: ((Data?) -> Void)?
-        let session = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, completion in
+        var session: PlaybackSession? = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, completion in
             supply = completion
             requested.fulfill()
+        }
+        weak var owner: PlaybackSession?
+        owner = session
+        var cancelled: [Int] = []
+        done.expectedFulfillmentCount = 2
+        for index in 0 ..< 2 {
+            session?.open { info in
+                XCTAssertNil(info)
+                cancelled.append(index)
+                done.fulfill()
+            }
+        }
+        wait(for: [requested], timeout: 2)
+        if close { session?.close() } else { session = nil }
+        wait(for: [closed, done], timeout: 2)
+        supply?(Data([0]))
+        let drained = expectation(description: "late response processed")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+        XCTAssertEqual(cancelled, [0, 1])
+        XCTAssertEqual(commands, [.open, .close])
+        session = nil
+        XCTAssertNil(owner)
+    }
+
+    func testCloseCancelsOutstandingFrameAndSoundReads() {
+        let reads = expectation(description: "two pending reads"), done = expectation(description: "both cancelled")
+        reads.expectedFulfillmentCount = 2
+        done.expectedFulfillmentCount = 2
+        handle { $0 == .open ? Self.reply(0, 1, 1, 1, 1) : Self.reply(1, 0, 1) }
+        let session = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, _ in reads.fulfill() }
+        session.open { _ in
+            session.frames(from: 0, count: 1) { XCTAssertNil($0); done.fulfill() }
+            session.sound(from: 0, count: 1) { XCTAssertNil($0); done.fulfill() }
+        }
+        wait(for: [reads], timeout: 2)
+        session.close()
+        wait(for: [done], timeout: 2)
+    }
+
+    func testQueuedOpenReplacesDecoderAfterAnotherSessionCrashes() throws {
+        let service = IsolatedTransport(helper: .mediaPlayback, backend: helpers, callbackQueue: .main)
+        let busy = expectation(description: "first session running"), ready = expectation(description: "second session ready")
+        helpers.handle(helperName) { _, _ in busy.fulfill() }
+        let first = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, supply in supply(nil) }
+        let second = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { _, supply in supply(Data([9])) }
+        first.open { _ in }
+        wait(for: [busy], timeout: 2)
+        handle { command in
+            switch command {
+            case .open: return Self.reply(1, 0, 1)
+            case .info: return Self.reply(0, 0, 0, 1, 1)
+            default: return Self.reply(0)
+            }
+        }
+        second.open { info in
+            XCTAssertEqual(info?.hasAudio, true)
+            ready.fulfill()
+        }
+        helpers.crash(helperName)
+        wait(for: [ready], timeout: 2)
+        let ids = helpers.receivedPayloads(of: helperName).map { $0[8 ..< 16] }
+        let queued = try XCTUnwrap(ids.dropFirst().first)
+        XCTAssertEqual(zip(commands, ids).filter { $0.1 == queued }.map { $0.0 }, [.open, .close])
+        let decoder = try XCTUnwrap(ids.last)
+        XCTAssertNotEqual(queued, decoder)
+        XCTAssertNotEqual(ids.first, decoder)
+        XCTAssertEqual(zip(commands, ids).filter { $0.1 == decoder }.map { $0.0 }, [.open, .provide, .info])
+        first.close()
+        second.close()
+    }
+
+    func testSecondLeaseLossEndsOpenWithoutProvidingStaleBytes() {
+        let service = IsolatedTransport(helper: .mediaPlayback, backend: helpers, callbackQueue: .main)
+        let done = expectation(description: "open failed")
+        var leases: [IsolatedLease] = []
+        handle { $0 == .open ? Self.reply(1, 0, 1) : Self.reply(0) }
+        let session = PlaybackSession(size: 1, edge: 1, rate: 1, service: service) { [helpers, helperName] _, supply in
+            guard leases.count < 2 else { return supply(nil) }
+            leases.append(service.lease { supply(Data([9])) })
+            helpers.crash(helperName)
         }
         session.open { info in
             XCTAssertNil(info)
             done.fulfill()
         }
-        wait(for: [requested], timeout: 2)
-        session.close()
-        wait(for: [closed], timeout: 2)
-        supply?(Data([0]))
-        supply = nil
         wait(for: [done], timeout: 2)
-        XCTAssertEqual(commands, [.open, .close])
+        XCTAssertEqual(commands.filter { $0 != .close }, [.open, .open])
         session.close()
     }
 

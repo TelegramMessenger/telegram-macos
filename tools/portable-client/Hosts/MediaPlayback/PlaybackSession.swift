@@ -13,6 +13,7 @@ public final class PlaybackSession {
     private var id: Int64 = 0
     private var lease: IsolatedLease?
     private var waiting: [(PlaybackInfo?) -> Void]?
+    private var reads: [UUID: (Data?) -> Void] = [:]
     private var closed = false
     public private(set) var info: PlaybackInfo?
 
@@ -44,17 +45,21 @@ public final class PlaybackSession {
     public func open(_ completion: @escaping (PlaybackInfo?) -> Void) {
         guard !closed else { return completion(nil) }
         if waiting != nil { waiting?.append(completion); return }
-        waiting = []
+        waiting = [completion]
+        startDecoder(retried: false)
+    }
+
+    private func startDecoder(retried: Bool) {
         releaseDecoder()
         id = Int64.random(in: 1 ... .max)
         lease = service.lease { [weak self, id] in
             DispatchQueue.main.async { if self?.id == id { self?.lease = nil } }
         }
-        ask({ [size, edge, rate] in PlaybackRequest(.open, $0, [size], [Int32(edge), Int32(rate)]) }) { [weak self, id] reader in
-            guard let self, self.id == id else { return completion(nil) }
+        ask({ [size, edge, rate] in PlaybackRequest(.open, $0, [size], [Int32(edge), Int32(rate)]) }, retried: retried) { [weak self, id] reader in
+            guard let self, !self.closed, self.id == id else { return }
             self.info = reader.flatMap { PlaybackInfo($0, edge: self.edge) }
             if self.info == nil { self.releaseDecoder() }
-            self.finishOpen(self.info, completion)
+            self.finishOpen(self.info)
         }
     }
 
@@ -70,18 +75,21 @@ public final class PlaybackSession {
         closed = true
         releaseDecoder()
         finishOpen(nil)
+        let pending = reads.values
+        reads.removeAll()
+        pending.forEach { $0(nil) }
     }
 
-    private func finishOpen(_ result: PlaybackInfo?, _ completion: ((PlaybackInfo?) -> Void)? = nil) {
+    private func finishOpen(_ result: PlaybackInfo?) {
         let pending = waiting
         waiting = nil
-        completion?(result)
         pending?.forEach { $0(closed ? nil : result) }
     }
 
     private func releaseDecoder() {
-        guard lease != nil else { return }
+        guard id != 0 else { return }
         service.submit(.mediaPlayback, payload: PlaybackRequest(.close, id).body, timeout: 10) { _ in }
+        id = 0
         lease = nil
     }
 
@@ -95,13 +103,19 @@ public final class PlaybackSession {
         }
         if !opening, waiting != nil { waiting?.append(resume); return }
         let recover = { [weak self] in
-            guard let self, !self.closed, !opening, !retried else { return completion(nil) }
-            if self.id == id || self.waiting != nil { self.open(resume) } else { resume(self.info) }
+            guard let self, !self.closed, !retried else { return completion(nil) }
+            if !opening {
+                if self.waiting != nil { self.waiting?.append(resume); return }
+                guard self.id == id else { return resume(self.info) }
+                self.waiting = [resume]
+            }
+            self.startDecoder(retried: true)
         }
         let sent = provide ?? (opening && rounds > 0 ? PlaybackRequest(.info, id) : original)
         submit(sent) { [weak self, providing = provide != nil] reply in
             guard let self, !self.closed else { return completion(nil) }
-            guard self.id == id else { return recover() }
+            if opening, case .failure = reply { return completion(nil) }
+            guard self.id == id, self.lease != nil else { return recover() }
             switch reply {
             case let .success(.done(reader)):
                 guard providing else { return completion(reader) }
@@ -109,14 +123,16 @@ public final class PlaybackSession {
                 self.ask(request, rounds: rounds + 1, retried: retried, completion)
             case let .success(.missing(range)):
                 guard !providing, range.upperBound <= self.size else { return completion(nil) }
+                let token = UUID()
+                self.reads[token] = { [weak self] data in
+                    guard let self, !self.closed else { return completion(nil) }
+                    guard self.id == id, self.lease != nil else { return recover() }
+                    guard let data, data.count == range.count else { return completion(nil) }
+                    let bytes = PlaybackRequest(.provide, id, [range.lowerBound], bytes: data)
+                    self.ask(request, rounds: rounds, retried: retried, provide: bytes, completion)
+                }
                 self.source(range) { [weak self] data in
-                    DispatchQueue.main.async {
-                        guard let self, !self.closed else { return completion(nil) }
-                        guard self.id == id, self.lease != nil else { return recover() }
-                        guard let data, data.count == range.count else { return completion(nil) }
-                        let bytes = PlaybackRequest(.provide, id, [range.lowerBound], bytes: data)
-                        self.ask(request, rounds: rounds, retried: retried, provide: bytes, completion)
-                    }
+                    DispatchQueue.main.async { self?.reads.removeValue(forKey: token)?(data) }
                 }
             case .failure: recover()
             }
