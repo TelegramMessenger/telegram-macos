@@ -61,6 +61,7 @@ final class ChatExportNameTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let notYetCreated = root.appendingPathComponent("future", isDirectory: true)
         XCTAssertEqual(name.availableURL(in: notYetCreated).lastPathComponent, prefix + cyrillic)
+        XCTAssertEqual(name.availableURL(in: root).lastPathComponent, prefix + cyrillic)
         try Data().write(to: root.appendingPathComponent(prefix + cyrillic))
         #endif
     }
