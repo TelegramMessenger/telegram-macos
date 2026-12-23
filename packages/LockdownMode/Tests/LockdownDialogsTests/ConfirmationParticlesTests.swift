@@ -80,6 +80,24 @@ final class ConfirmationParticlesTests: XCTestCase {
         XCTAssertEqual(left.sprites.count, ConfirmationParticles.instanceCount)
     }
 
+    func testUniformsKeepTrackAndOverlayCoordinatesSeparate() {
+        let size = CGSize(width: 330, height: 46)
+        let frame = ConfirmationParticles().advance(size: size, progress: 0, steps: 1)
+        let color = SIMD4<Float>(0.2, 0.4, 0.6, 1)
+        let caption = CGRect(x: 82, y: 12, width: 166, height: 22)
+        let track = frame.uniforms(color: color, scale: 2, phase: 0.75, caption: caption)
+        XCTAssertEqual(track.0, color)
+        XCTAssertEqual(track.1, SIMD4(330, 94, 2, 0.75))
+        XCTAssertEqual(track.2, SIMD4(82, 12, 166, 22))
+        XCTAssertEqual(track.3, SIMD4(0, 24, 330, 46))
+        let overlay = frame.uniforms(color: color, scale: 1, phase: 0.25, caption: .zero,
+                                     canvas: CGSize(width: 800, height: 600), origin: CGPoint(x: -2, y: 42))
+        XCTAssertEqual(overlay.0, color)
+        XCTAssertEqual(overlay.1, SIMD4(800, 600, 1, 0.25))
+        XCTAssertEqual(overlay.2, .zero)
+        XCTAssertEqual(overlay.3, SIMD4(-2, 42, 330, 46))
+    }
+
     func testConfirmationStaysUsableWithoutDrawingParticles() {
         AlertsTestTheme.installIfNeeded()
         let slider = ConfirmationSlider()

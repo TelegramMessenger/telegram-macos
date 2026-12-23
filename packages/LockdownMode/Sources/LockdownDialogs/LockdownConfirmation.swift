@@ -88,11 +88,12 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
 final class ConfirmationSlider {
     private var displayOptionsObservation: PlatformObservation?
     var hostView: () -> LoomView? = { nil }
-    private lazy var particleSurface = LoomHostedMetalLayer(device: ConfirmationParticleRenderer.shared?.device, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
+    private lazy var particleField = ConfirmationParticleField()
+    private lazy var particleSurface = LoomHostedMetalLayer(sprites: particleField.pipeline, framebufferOnly: false, hasBackdrop: true) { [weak self] size in
         self?.size = CGSize(width: size.width, height: max(0, size.height - ConfirmationParticles.overflow * 2))
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
-    private lazy var ashSurface = LoomHostedMetalLayer(device: ConfirmationParticleRenderer.shared?.device, framebufferOnly: true) { [weak self] _ in
+    private lazy var ashSurface = LoomHostedMetalLayer(sprites: particleField.pipeline, framebufferOnly: true) { [weak self] _ in
         self?.renderProgress(self?.displayedProgress ?? 0)
     }
     private lazy var lockSurface = LoomHostedImageLayer { [weak self] _ in
@@ -177,7 +178,7 @@ final class ConfirmationSlider {
     }
 
     private func ensureParticleLink() {
-        guard hasWindow, !particlesStopped, interacting || displayedProgress != 0 || particleVisibility != 0 else {
+        guard hasWindow, !particlesStopped, particleField.pipeline != nil, interacting || displayedProgress != 0 || particleVisibility != 0 else {
             particleGeneration += 1
             ticker.stop()
             lastParticleTime = nil
@@ -234,18 +235,9 @@ final class ConfirmationSlider {
                 guard let self else { return }
                 self.particleDrawing = false
                 guard self.particleGeneration == generation, self.hasWindow, !self.particlesStopped, self.size == size, self.backingScale == scale else { return }
-                guard let renderer = ConfirmationParticleRenderer.shared, let command = renderer.queue.makeCommandBuffer() else { return }
-                if let texture = self.particleSurface.present(command: command, encode: { texture in
+                if let snapshot = self.particleField.present(frame, scale: scale, background: background, track: self.particleSurface, ash: self.ashSurface) {
                     self.setTracksDrawn(true)
-                    renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, drawsAsh: false)
-                }) {
-                    _ = self.ashSurface.present(command: command) { texture in
-                        let canvas = self.ashSurface.boundsSize
-                        let origin = self.particleSurface.convert(CGPoint(x: 0, y: ConfirmationParticles.overflow + size.height), to: self.ashSurface)
-                        renderer.encode(frame, size: size, scale: scale, background: background, texture: texture, command: command, canvasSize: canvas, trackOrigin: CGPoint(x: origin.x, y: canvas.height - origin.y), drawsTrack: false)
-                    }
-                    command.commit()
-                    self.trackSnapshot = { renderer.snapshot(texture) }
+                    self.trackSnapshot = snapshot
                 }
             }
         }
@@ -263,7 +255,7 @@ final class ConfirmationSlider {
                   let label = LoomCoreTextBackend.Label.spans(element.style.spans, font: element.style.font, color: element.effectiveForeground, theme: view.theme) else { return }
             let rect = view.rect(of: element)
             let local = CGRect(x: rect.minX - slider.minX, y: slider.maxY - rect.maxY, width: rect.width, height: rect.height)
-            ConfirmationParticleRenderer.shared?.prepareCaption(label, rect: local, scale: scale)
+            self.particleField.prepareCaption(label, rect: local, scale: scale)
         }
     }
 
