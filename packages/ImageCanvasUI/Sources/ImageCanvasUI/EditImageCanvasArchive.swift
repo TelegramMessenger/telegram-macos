@@ -1,5 +1,6 @@
+import Foundation
 import ImageDecodeXPC
-import Cocoa
+import ImageIO
 
 public enum EditImageCanvasArchive {
     private struct Painting: Codable {
@@ -58,10 +59,16 @@ extension EditImageCanvasEntity.Sticker {
 
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
-        let bitmap = NSBitmapImageRep(cgImage: image)
-        guard let encodedImage = bitmap.representation(using: image.bitmapInfo.contains(.floatComponents) ? .tiff : .png, properties: [:]) else {
+        let encodedData = NSMutableData()
+        let type = (image.bitmapInfo.contains(.floatComponents) ? "public.tiff" : "public.png") as CFString
+        guard let destination = CGImageDestinationCreateWithData(encodedData, type, 1, nil) else {
             throw EncodingError.invalidValue(image, .init(codingPath: values.codingPath, debugDescription: "Invalid sticker image"))
         }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw EncodingError.invalidValue(image, .init(codingPath: values.codingPath, debugDescription: "Invalid sticker image"))
+        }
+        let encodedImage = encodedData as Data
         try values.encode(encodedImage, forKey: .image)
         try values.encode(baseSize, forKey: .baseSize)
         try values.encodeIfPresent(fileId, forKey: .fileId)

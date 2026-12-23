@@ -26,6 +26,7 @@ public protocol PlatformWorkspace: AnyObject {
     func open(_ urls: [URL], withApplicationAt application: URL)
     @discardableResult func openFile(_ path: String) -> Bool
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
+    var revealsFiles: Bool { get }
     func activateFileViewerSelecting(_ urls: [URL])
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL?
     func urlForApplication(toOpen url: URL) -> URL?

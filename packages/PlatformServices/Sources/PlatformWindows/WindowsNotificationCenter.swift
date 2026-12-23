@@ -31,6 +31,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         let notification: PlatformDeliveredNotification
         let canReply: Bool
         let canDismiss: Bool
+        let picture: URL?
 
         var tag: String { "\(number)" }
     }
@@ -38,6 +39,8 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     public weak var delegate: PlatformNotificationsDelegate?
 
     private let bus: WindowsToastBus
+    private let packagedSounds: [String: String]
+    private let pictures: WindowsToastPictures
     private let isolate: (@escaping () -> Void) -> Void
     private let deliver: (@escaping () -> Void) -> Void
     private let session = UUID().uuidString
@@ -48,14 +51,19 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     private var records: [Key: Record] = [:]
     private var lastNumber: UInt64 = 0
 
-    public init(bus: WindowsToastBus, isolate: ((@escaping () -> Void) -> Void)? = nil,
+    public init(bus: WindowsToastBus, packagedSounds: [String: String] = [:], pictures: URL? = nil, isolate: ((@escaping () -> Void) -> Void)? = nil,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         let queue = DispatchQueue(label: "org.telegram.windows-notifications")
         self.bus = bus
+        self.packagedSounds = packagedSounds
+        self.pictures = WindowsToastPictures(folder: pictures)
         self.isolate = isolate ?? { queue.async(execute: $0) }
         self.deliver = deliver
         observation = bus.observe { [weak self] arguments, input in self?.run { $0.respond(arguments, input) } }
-        run { $0.bus.removeAll() }
+        run {
+            $0.bus.removeAll()
+            $0.pictures.removeAll()
+        }
         withSetting { _ in }
     }
 
@@ -106,7 +114,7 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     public func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
         run(onRelease: { completion([]) }) { center in
             if let shown = try? center.bus.shownTags(in: center.session) {
-                center.records = center.records.filter { shown.contains($0.value.tag) }
+                for (key, record) in center.records where !shown.contains(record.tag) { center.forget(key, record) }
             }
             let delivered = center.records.values.sorted { $0.number < $1.number }.map(\.notification)
             center.deliver { completion(delivered) }
@@ -150,8 +158,15 @@ public final class WindowsNotificationCenter: PlatformNotifications {
         lastNumber += 1
         let reply = request.categoryIdentifier.flatMap { replies[$0] }
         let record = Record(number: records[key]?.number ?? lastNumber, notification: notification,
-                            canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil)
-        try bus.show(WindowsToast(request, reply: reply, tag: record.tag, group: session))
+                            canReply: reply != nil, canDismiss: request.dismissButtonTitle != nil,
+                            picture: request.image.flatMap { pictures.save($0, name: "\(session)-\(lastNumber)") })
+        do {
+            try bus.show(WindowsToast(request, reply: reply, picture: record.picture, tag: record.tag, group: session, packagedSounds: packagedSounds))
+        } catch {
+            pictures.remove(record.picture)
+            throw error
+        }
+        pictures.remove(records[key]?.picture)
         records[key] = record
         return notification
     }
@@ -167,7 +182,12 @@ public final class WindowsNotificationCenter: PlatformNotifications {
     }
 
     private func remove(_ key: Key, _ record: Record) {
-        records[key] = nil
+        forget(key, record)
         bus.remove(tag: record.tag, group: session)
+    }
+
+    private func forget(_ key: Key, _ record: Record) {
+        records[key] = nil
+        pictures.remove(record.picture)
     }
 }

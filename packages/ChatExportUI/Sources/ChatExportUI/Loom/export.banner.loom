@@ -20,7 +20,7 @@ func accountStatus(update) {
     if update.phase == "failed" { return l10n("ChatExport.Failed") }
     if update.phase == "completed" { return l10n(count(update.failed) == 0 ? "ChatExport.Completed" : "ChatExport.Failed") }
     if update.phase != "progress" { return title }
-    return update.chatCount > 0 ? "\(title) — \(update.chatIndex)/\(update.chatCount)" : "\(title) — \(update.stage)"
+    return update.chatCount > 0 ? "\(title) — \(update.chatIndex)/\(update.chatCount)" : "\(title) — \(stageTitle(update.stage))"
 }
 
 func progressStatus(update, account) = update.phase == "encrypting" ? encryptionLine(update) : (account ? accountStatus(update) : chatStatus(update))

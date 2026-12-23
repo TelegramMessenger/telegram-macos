@@ -2,6 +2,20 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "FeatureScreensUI",
+    targets: [
+        .target(
+            name: "FeatureScreensUI",
+            path: "Sources/FeatureScreensUI/Portable"),
+        .testTarget(
+            name: "FeatureScreensUITests",
+            dependencies: ["FeatureScreensUI"],
+            path: "Tests/FeatureScreensUITests/Portable"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("ApiCredentials", "../ApiCredentials"),
@@ -81,3 +95,4 @@ let package = Package(
             path: "Tests/FeatureScreensUITests"),
     ]
 )
+#endif

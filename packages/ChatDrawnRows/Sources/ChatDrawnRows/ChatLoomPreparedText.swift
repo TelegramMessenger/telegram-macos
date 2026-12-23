@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import PlatformServices
 import InlineStickerLayer
 import InputTextView
 import LoomUI

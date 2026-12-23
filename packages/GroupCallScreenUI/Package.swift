@@ -2,6 +2,20 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "GroupCallScreenUI",
+    targets: [
+        .target(
+            name: "GroupCallScreenUI",
+            path: "Sources/GroupCallScreenUI/Portable"),
+        .testTarget(
+            name: "GroupCallScreenUITests",
+            dependencies: ["GroupCallScreenUI"],
+            path: "Tests/GroupCallScreenUITests/Portable"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -66,3 +80,4 @@ let package = Package(
             ]),
     ]
 )
+#endif

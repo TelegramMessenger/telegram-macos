@@ -132,7 +132,7 @@ final class PluginTests: PluginArchiveTestCase {
             return UInt8(digest[a..<digest.index(a, offsetBy: 2)], radix: 16)!
         })
         payload["signature.json"] = try JSONEncoder().encode(LoomPluginSignature(keyID: "key", signature: key.signature(for: digestData)))
-        let trusted = LoomPluginPackage.ed25519(keys: ["key": key.publicKey])
+        let trusted = LoomPluginPackage.ed25519(keys: ["key": key.publicKey.rawRepresentation])
         XCTAssertNotNil(try LoomPluginPackage(files: payload, verifier: trusted).signer)
         XCTAssertThrowsError(try LoomPluginPackage(files: payload))
         XCTAssertThrowsError(try LoomPluginPackage(files: payload, verifier: LoomPluginPackage.ed25519(keys: [:])))

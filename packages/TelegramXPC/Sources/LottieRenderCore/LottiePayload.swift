@@ -1,110 +1,136 @@
 import Foundation
+import PlatformServices
 
-extension Data {
-    mutating func put<T: FixedWidthInteger>(_ value: T) {
-        for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) {
-            append(UInt8(truncatingIfNeeded: value >> shift))
-        }
-    }
+package enum LottieOperation: UInt32, CaseIterable {
+    case open = 1, render = 3, close = 4, draw = 5, drawOnto = 6, warmUp = 7
+    #if DEBUG
+    case bootstrapStatus = 8
+    #endif
+}
 
-    mutating func take<T: FixedWidthInteger>() -> T? {
-        let size = T.bitWidth / 8
-        guard count >= size else { return nil }
-        let value = prefix(size).reduce(T.zero) { ($0 << 8) | T(truncatingIfNeeded: $1) }
-        self = dropFirst(size)
-        return value
+public struct LottieColorValue: Hashable {
+    public let keyPath: String
+    public let red: Double
+    public let green: Double
+    public let blue: Double
+
+    public init?(keyPath: String, red: Double, green: Double, blue: Double) {
+        guard !keyPath.isEmpty, keyPath.utf8.count <= LottieRenderLimits.maximumKeyPathLength,
+              red.isFinite, green.isFinite, blue.isFinite else { return nil }
+        self.keyPath = keyPath
+        self.red = min(max(red, 0), 1)
+        self.green = min(max(green, 0), 1)
+        self.blue = min(max(blue, 0), 1)
     }
 }
 
-package enum LottieOperation: CaseIterable {
-    case open, setColor, render, close
+package enum LottieTarget {
+    case reply, attachedSurface, newSurface
 }
 
 package enum LottiePayload: Equatable {
     case open(input: Data, options: Data)
-    case setColor(id: Int64, keyPath: String, red: Double, green: Double, blue: Double)
-    case render(id: Int64, frame: Int32, count: Int32, step: Int32, width: Int32, height: Int32, bytesPerRow: Int32)
+    case render(id: Int64, batch: LottieFrameBatch, colors: [LottieColorValue], target: LottieTarget)
     case close(id: Int64)
+    case warmUp
+    #if DEBUG
+    case bootstrapStatus
+    #endif
 
     private typealias Limits = LottieRenderLimits
 
-    package var batch: LottieFrameBatch? {
-        guard case let .render(id, frame, count, step, width, height, stride) = self, id > 0 else { return nil }
-        return LottieFrameBatch(frame: frame, count: count, step: step, width: width, height: height, bytesPerRow: stride)
+    package var operation: LottieOperation {
+        switch self {
+        case .open: return .open
+        case .render(_, _, _, .reply): return .render
+        case .render(_, _, _, .attachedSurface): return .draw
+        case .render(_, _, _, .newSurface): return .drawOnto
+        case .close: return .close
+        case .warmUp: return .warmUp
+        #if DEBUG
+        case .bootstrapStatus: return .bootstrapStatus
+        #endif
+        }
     }
 
     private var isValid: Bool {
         switch self {
         case let .open(input, options):
             return !input.isEmpty && input.count <= Limits.maximumJSONSize && options.count <= Limits.maximumOptionsSize
-        case let .setColor(id, keyPath, red, green, blue):
-            return id > 0 && !keyPath.isEmpty && keyPath.utf8.count <= Limits.maximumKeyPathLength
-                && red.isFinite && green.isFinite && blue.isFinite
-        case .render:
-            return batch.map { $0.byteCount <= LottieRenderReply.maximumFrameBytes } ?? false
+        case let .render(id, batch, colors, target):
+            return id > 0 && colors.count <= Limits.maximumColors && (target != .reply || batch.byteCount <= LottieRenderReply.maximumFrameBytes)
         case let .close(id):
             return id > 0
+        default:
+            return true
         }
     }
 
-    package func encode() -> (operation: LottieOperation, body: Data)? {
+    package func encode() -> Data? {
         guard isValid else { return nil }
-        var body = Data()
+        var body = IsolatedWriter()
         switch self {
         case let .open(input, options):
-            body.put(UInt32(options.count))
-            body.append(options)
-            body.append(input)
-            return (.open, body)
-        case let .setColor(id, keyPath, red, green, blue):
+            body.put(options)
+            body.put(input)
+        case let .render(id, batch, colors, _):
             body.put(id)
-            body.put(red.bitPattern)
-            body.put(green.bitPattern)
-            body.put(blue.bitPattern)
-            body.append(contentsOf: keyPath.utf8)
-            return (.setColor, body)
-        case let .render(id, frame, count, step, width, height, stride):
-            body.put(id)
-            for value in [frame, count, step, width, height, stride] { body.put(value) }
-            return (.render, body)
+            for value in [batch.frame, batch.count, batch.step, batch.width, batch.height, batch.bytesPerRow] { body.put(value) }
+            body.put(colors) { body, color in
+                body.put(color.keyPath)
+                for value in [color.red, color.green, color.blue] { body.put(value) }
+            }
         case let .close(id):
             body.put(id)
-            return (.close, body)
+        default:
+            break
         }
+        return body.data
     }
 
     package init?(_ operation: LottieOperation, body: Data) {
-        var bytes = body
+        guard let payload = IsolatedReader.read(body, { try Self.read(operation, &$0) }), payload.isValid else { return nil }
+        self = payload
+    }
+
+    private static func read(_ operation: LottieOperation, _ body: inout IsolatedReader) throws -> LottiePayload {
         switch operation {
         case .open:
-            guard let size: UInt32 = bytes.take(), size <= Limits.maximumOptionsSize,
-                  bytes.count > Int(size), bytes.count - Int(size) <= Limits.maximumJSONSize else { return nil }
-            self = .open(input: bytes.dropFirst(Int(size)), options: bytes.prefix(Int(size)))
-        case .setColor:
-            guard let id: Int64 = bytes.take(), let r: UInt64 = bytes.take(),
-                  let g: UInt64 = bytes.take(), let b: UInt64 = bytes.take(),
-                  bytes.count <= Limits.maximumKeyPathLength, let path = String(data: bytes, encoding: .utf8) else { return nil }
-            self = .setColor(id: id, keyPath: path, red: Double(bitPattern: r), green: Double(bitPattern: g), blue: Double(bitPattern: b))
-        case .render:
-            guard let id: Int64 = bytes.take(), let frame: Int32 = bytes.take(), let count: Int32 = bytes.take(),
-                  let step: Int32 = bytes.take(), let width: Int32 = bytes.take(), let height: Int32 = bytes.take(),
-                  let stride: Int32 = bytes.take(), bytes.isEmpty else { return nil }
-            self = .render(id: id, frame: frame, count: count, step: step, width: width, height: height, bytesPerRow: stride)
+            let options = try body.bytes(maximum: Limits.maximumOptionsSize)
+            return .open(input: try body.bytes(maximum: Limits.maximumJSONSize), options: options)
+        case .render, .draw, .drawOnto:
+            let id: Int64 = try body.integer(), frame: Int32 = try body.integer(), count: Int32 = try body.integer(), step: Int32 = try body.integer()
+            let width: Int32 = try body.integer(), height: Int32 = try body.integer(), bytesPerRow: Int32 = try body.integer()
+            guard let batch = LottieFrameBatch(frame: frame, count: count, step: step, width: width, height: height, bytesPerRow: bytesPerRow) else {
+                throw IsolatedFailureCode.malformedInput
+            }
+            let colors = try body.array(maximum: Limits.maximumColors) { body -> LottieColorValue in
+                let keyPath = try body.string(maximum: Limits.maximumKeyPathLength)
+                guard let color = LottieColorValue(keyPath: keyPath, red: try body.double(), green: try body.double(), blue: try body.double()) else {
+                    throw IsolatedFailureCode.malformedInput
+                }
+                return color
+            }
+            return .render(id: id, batch: batch, colors: colors, target: operation == .render ? .reply : operation == .draw ? .attachedSurface : .newSurface)
         case .close:
-            guard let id: Int64 = bytes.take(), bytes.isEmpty else { return nil }
-            self = .close(id: id)
+            return .close(id: try body.integer())
+        case .warmUp:
+            return .warmUp
+        #if DEBUG
+        case .bootstrapStatus:
+            return .bootstrapStatus
+        #endif
         }
-        guard isValid else { return nil }
     }
 
     package func acceptsReply(_ body: Data) -> Bool {
         switch self {
-        case .open:
-            return isValid && LottieOpenReply(body) != nil
-        case .setColor, .close:
-            return isValid && body.isEmpty
-        case .render:
-            return batch.flatMap { LottieRenderReply(body, batch: $0) } != nil
+        case .open: return LottieOpenReply(body) != nil
+        case let .render(_, batch, _, target): return LottieRenderReply.duration(body, frameBytes: target == .reply ? batch.byteCount : 0) != nil
+        case .close, .warmUp: return body.isEmpty
+        #if DEBUG
+        case .bootstrapStatus: return true
+        #endif
         }
     }
 }
@@ -124,18 +150,38 @@ package struct LottieOpenReply: Equatable {
     }
 
     package init?(_ body: Data) {
-        var bytes = body
-        guard let id: Int64 = bytes.take(), let start: Int32 = bytes.take(), let end: Int32 = bytes.take(),
-              let fps: Int32 = bytes.take(), bytes.isEmpty else { return nil }
-        self.init(id: id, start: start, end: end, fps: fps)
+        guard let reply = IsolatedReader.read(body, { body in
+            LottieOpenReply(id: try body.integer(), start: try body.integer(), end: try body.integer(), fps: try body.integer())
+        }) ?? nil else { return nil }
+        self = reply
     }
 
     package func encode() -> Data {
-        var bytes = Data()
-        bytes.put(id)
-        bytes.put(start)
-        bytes.put(end)
-        bytes.put(fps)
-        return bytes
+        var body = IsolatedWriter()
+        body.put(id)
+        for value in [start, end, fps] { body.put(value) }
+        return body.data
+    }
+}
+
+package enum LottieRenderReply {
+    package static let timingBytes = 8
+    package static let maximumFrameBytes = IsolatedFrame.maximumPayloadBytes - timingBytes
+    static let longestRender = LottieRenderLimits.renderWatchdog * 2
+
+    package static func duration(_ body: Data, frameBytes: Int) -> TimeInterval? {
+        guard body.count == frameBytes + timingBytes else { return nil }
+        return IsolatedReader.read(body.suffix(timingBytes)) { Double(try $0.integer(in: 0 ... UInt64(longestRender * 1e9))) / 1e9 }
+    }
+
+    package static func frames(_ body: Data, batch: LottieFrameBatch) -> [Data] {
+        let start = body.startIndex, size = batch.frameByteCount
+        return (0 ..< Int(batch.count)).map { Data(body[start + $0 * size ..< start + ($0 + 1) * size]) }
+    }
+
+    package static func encode(_ frames: Data, duration: TimeInterval) -> Data {
+        var timing = IsolatedWriter()
+        timing.put(UInt64(min(max(duration, 0), longestRender) * 1e9))
+        return frames + timing.data
     }
 }

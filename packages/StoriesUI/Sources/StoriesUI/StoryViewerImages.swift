@@ -1,4 +1,3 @@
-import AppKit
 import AppAnalytics
 import InlineStickerLayer
 import FeatureNavigation
@@ -132,7 +131,7 @@ final class StoryViewerImages: LoomScreenLibrary {
         if let image = media as? TelegramMediaImage {
             let imageReference = ImageMediaReference.story(peer: reference, id: repost.id, media: image)
             return .init(media: image, dimensions: image.representations.first?.dimensions.size) { scale in
-                chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: NSMakeSize(10_000, 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
+                chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: CGSize(width: 10_000, height: 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
             }
         }
         if let file = media as? TelegramMediaFile {
@@ -166,7 +165,7 @@ final class StoryViewerImages: LoomScreenLibrary {
         }
     }
 
-    private func reactionLayer(_ item: EngineStoryViewListContext.Item, size: CGSize) -> CALayer? {
+    private func reactionLayer(_ item: EngineStoryViewListContext.Item, size: CGSize) -> InlineStickerItemLayer? {
         let layer: InlineStickerItemLayer
         switch item.reaction {
         case let .custom(id):
@@ -183,30 +182,5 @@ final class StoryViewerImages: LoomScreenLibrary {
         }
         layer.isPlayable = false
         return layer
-    }
-}
-
-final class StoryViewerArtwork: LoomHostedLayer {
-    let layer = CALayer()
-    private let makeLayer: (CGSize, PlatformHost?) -> CALayer?
-    private weak var view: PlatformHost?
-    private var currentSize: CGSize = .zero
-
-    init(_ makeLayer: @escaping (CGSize, PlatformHost?) -> CALayer?) {
-        self.makeLayer = makeLayer
-    }
-
-    func hosted(in view: NSView?) {
-        self.view = view
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard size != currentSize, size.width > 0, size.height > 0 else { return }
-        currentSize = size
-        layer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        if let result = makeLayer(size, view) {
-            result.frame = CGRect(origin: .zero, size: size)
-            layer.addSublayer(result)
-        }
     }
 }

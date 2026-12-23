@@ -12,6 +12,8 @@ public protocol PlatformApplicationIcon: AnyObject {
 }
 
 public protocol PlatformStatusItem: AnyObject {
+    var onActivate: (() -> Void)? { get set }
+    var onMenuAction: ((String) -> Void)? { get set }
     func remove()
     func setIcon(_ icon: PlatformStatusIcon?)
     func setTooltip(_ tooltip: String?)
@@ -19,6 +21,14 @@ public protocol PlatformStatusItem: AnyObject {
 }
 
 public extension PlatformStatusItem {
+    var onActivate: (() -> Void)? {
+        get { nil }
+        set {}
+    }
+    var onMenuAction: ((String) -> Void)? {
+        get { nil }
+        set {}
+    }
     func setIcon(_ icon: PlatformStatusIcon?) {}
     func setTooltip(_ tooltip: String?) {}
     func setMenu(_ menu: [PlatformStatusMenuItem]) {}
@@ -105,6 +115,7 @@ public protocol PlatformApplication: AnyObject {
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
     var signingCertificateDigest: String? { get }
 }
 
@@ -112,6 +123,7 @@ public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
@@ -141,6 +153,16 @@ public enum PlatformScrollPhase: Equatable, Sendable {
 public enum PlatformEventKind: Hashable {
     case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
     case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
+}
+
+public protocol PlatformWidgetSurface: PlatformHost {
+    func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool
+    func resignWidgetFocus()
+    func onWidgetWindowChange(_ leave: (() -> Void)?)
+    func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool
+    func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool
+    func deliverWidgetGesture(_ event: PlatformInputEvent)
+    func routeWidgetKey(_ event: PlatformInputEvent, down: Bool)
 }
 
 public protocol PlatformInputEvent: AnyObject {
@@ -177,6 +199,7 @@ public protocol PlatformInput: AnyObject {
     var keyboardSelectionDidChange: Notification.Name { get }
     var idleTime: TimeInterval { get }
     var interactionIdleTime: TimeInterval { get }
+    var hardwareClickOrKeyIdleTime: TimeInterval { get }
     var currentEvent: PlatformInputEvent? { get }
     func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent?
     func postEvent(_ event: PlatformInputEvent, atStart: Bool)
@@ -201,6 +224,7 @@ public extension PlatformInput {
 
 public extension PlatformInput {
     var interactionIdleTime: TimeInterval { idleTime }
+    var hardwareClickOrKeyIdleTime: TimeInterval { .infinity }
     var keyboardLocale: String {
         keyboardLanguage.map { language in Locale.current.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
     }

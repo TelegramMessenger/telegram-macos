@@ -90,18 +90,18 @@ final class IsolatedFrameTests: XCTestCase {
         var helper = IsolatedHelperSession(helper: .fixture)
         XCTAssertNil(helper.ready())
         guard case .start? = try helper.receive(Golden.start).first else { return XCTFail() }
-        XCTAssertEqual(helper.ready(), Golden.ready)
+        XCTAssertEqual(helper.ready()?.data, Golden.ready)
         XCTAssertNil(helper.ready())
         guard case let .request(request)? = try helper.receive(Golden.request).first else { return XCTFail() }
         XCTAssertEqual(request.payload, Golden.payload)
         XCTAssertEqual(request.timeLimit, 2)
-        XCTAssertEqual(helper.reply(request.payload, to: 1), Golden.reply)
-        XCTAssertNil(helper.reply(request.payload, to: 1))
+        XCTAssertEqual(helper.reply(request.message, to: 1)?.data, Golden.reply)
+        XCTAssertNil(helper.reply(request.message, to: 1))
         _ = try helper.receive(Golden.secondRequest)
-        XCTAssertEqual(helper.fail(.malformedInput, to: 2), Golden.malformedInput)
+        XCTAssertEqual(helper.fail(.malformedInput, to: 2)?.data, Golden.malformedInput)
         _ = try helper.receive(Golden.thirdRequest)
         guard case .cancel(3)? = try helper.receive(Golden.cancel).first else { return XCTFail() }
-        XCTAssertEqual(helper.fail(.cancelled, to: 3), Golden.cancelled)
+        XCTAssertEqual(helper.fail(.cancelled, to: 3)?.data, Golden.cancelled)
         XCTAssertTrue(try helper.receive(Golden.cancel).isEmpty)
         try helper.finish()
     }
@@ -111,9 +111,9 @@ final class IsolatedFrameTests: XCTestCase {
         _ = try helper.receive(Golden.start)
         _ = helper.ready()
         guard case let .respond(refusal)? = try helper.receive(frame(.request, 1, detail: 1).encoded).first else { return XCTFail() }
-        XCTAssertEqual(refusal, frame(.failure, 1, detail: IsolatedFailureCode.malformedInput.rawValue).encoded)
+        XCTAssertEqual(refusal.data, frame(.failure, 1, detail: IsolatedFailureCode.malformedInput.rawValue).encoded)
         _ = try helper.receive(Golden.secondRequest)
-        XCTAssertEqual(helper.reply(Data([9]), to: 2), frame(.failure, 2, detail: IsolatedFailureCode.internalError.rawValue).encoded)
+        XCTAssertEqual(helper.reply(IsolatedMessage(Data([9])), to: 2)?.data, frame(.failure, 2, detail: IsolatedFailureCode.internalError.rawValue).encoded)
     }
 
     func testTheHelperRefusesFramesOutOfOrder() throws {

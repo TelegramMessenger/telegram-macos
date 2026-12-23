@@ -78,10 +78,9 @@ private enum System {
 }
 private enum NSScreen { static let main: NSScreen? = nil; var backingScaleFactor: CGFloat { 1 } }
 private enum ImageDecodeClient { static func install(bundle: Bundle) {} }
-private enum LottieRenderPool {
+private struct LottieRenderPool {
     static let shared: LottieRenderPool? = nil
-    static func embeddedServiceName(bundle: Bundle) -> String { "fixture" }
-    static func install(serviceName: String, log: @escaping (String) -> Void) -> LottieRenderPool? { nil }
+    static func install(log: @escaping (String) -> Void) -> LottieRenderPool { LottieRenderPool() }
     func prewarm() {}
 }
 private func setEnglishCatalogCopyDirectory(_ url: URL?) {}

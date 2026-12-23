@@ -113,15 +113,13 @@ final class ClientFilms {
 
     private var films: [String: ClientFilm] = [:]
     private var broken = Set<String>()
-    private var timer: Foundation.Timer?
-
-    deinit { timer?.invalidate() }
+    private var timer: ClientTimer?
 
     func draw(_ key: String, _ canvas: Canvas, _ rect: CGRect, _ radii: Radii, open: () -> PlaybackSession?) -> Bool {
         if films[key] == nil {
             guard films.count < Self.limit, !broken.contains(key), let session = open() else { return false }
             films[key] = ClientFilm(session, loops: true)
-            if timer == nil { timer = Foundation.Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.sweep() } }
+            if timer == nil { timer = ClientTimer(1, repeats: true) { [weak self] in self?.sweep() } }
         }
         guard let film = films[key] else { return false }
         if film.hasFailed {
@@ -135,8 +133,6 @@ final class ClientFilms {
     private func sweep() {
         let past = ClientPictures.now - 1
         films = films.filter { $0.value.used > past }
-        guard films.isEmpty else { return }
-        timer?.invalidate()
-        timer = nil
+        if films.isEmpty { timer = nil }
     }
 }

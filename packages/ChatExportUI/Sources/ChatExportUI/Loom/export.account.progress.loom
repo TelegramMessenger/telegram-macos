@@ -9,6 +9,7 @@ meta ready = "data"
 meta sensitive = true
 
 import "./export.progress.format.loom"
+import "./export.failure.loom"
 import peers
 import ui
 
@@ -19,7 +20,7 @@ state button = ["title": "ChatExport.Cancel", "destructive": true]
 func chat(id) = first(filterEq(chats, "id", id))
 
 func preparationLine(data) {
-    let stage = isEmpty(data.stage) ? l10n("ExportData.Preparing") : data.stage
+    let stage = isEmpty(data.stage) ? l10n("ExportData.Preparing") : stageTitle(data.stage)
     return data.phase == "encrypting" ? encryptionLine(data) : (data.total > 0 ? "\(stage) — \(data.processed) of \(data.total)" : stage)
 }
 func preparationPercent(data) = data.phase == "encrypting" ? encryptionPercent(data, 99) : (data.total > 0 ? countPercent(data.processed, data.total, 100) : countPercent(data.chatIndex, data.chatCount, 100))
@@ -84,7 +85,7 @@ FormPage(ready: data.phase != nil, sections: [
     slot section(s) {
         if s.id == "overall" {
             if data.phase == "failed" {
-                Label(text: data.failure, role: .caption, tone: .destructive).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("failure")
+                Label(text: failureText(data.failure), role: .caption, tone: .destructive).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("failure")
             } else if data.phase == "completed" {
                 Card(trailing: 0) { ExportResultRow(title: l10n("Context.ShowInFinder"), id: "result") }
             } else if data.peerId != nil {
@@ -98,7 +99,7 @@ FormPage(ready: data.phase != nil, sections: [
                 let peer = chat(f.peerId)
                 SectionGap()
                 Card(trailing: 0) { PeerRow(id: "failed." + f.peerId, avatar: peer.avatar ?? "", title: peer.title ?? "", status: l10n("ChatExport.Failed"), statusColor: "red", height: 46, photo: 32) }
-                Label(text: f.reason, role: .caption, tone: .destructive).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset)
+                Label(text: failureText(f.reason), role: .caption, tone: .destructive).padding(leading: headerInset, top: 9, bottom: 2, trailing: pageInset).id("failure." + f.peerId)
             }
         }
     }

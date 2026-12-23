@@ -3,8 +3,7 @@ import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramCore
 import Postbox
-import QuartzCore
-import AppKit
+import Foundation
 import TelegramUtils
 import TelegramTheme
 
@@ -37,7 +36,7 @@ func loomHexColor(_ color: PlatformColor) -> String {
 
 public final class StarsEffectLayer {
     private static let document = bundledStatusDocument("peer.status.stars")
-    public let layer: CALayer = SimpleLayer()
+    public let layer = SimpleLayer()
     private let host: LoomLayerHost?
 
     public var isPlaying: Bool = true {
@@ -72,7 +71,7 @@ public final class StarsEffectLayer {
     }
 }
 
-private final class StatusEmojiLayer: LoomHostedLayer {
+private final class StatusEmojiLayer: LoomLayerProvider {
     private let sticker: InlineStickerItemLayer
 
     init(_ sticker: InlineStickerItemLayer) {
@@ -80,7 +79,7 @@ private final class StatusEmojiLayer: LoomHostedLayer {
         sticker.isPlayable = false
     }
 
-    var layer: CALayer { sticker }
+    var nativeContent: LoomHostLayer { sticker }
 
     var playsMedia: Bool { true }
 
@@ -94,7 +93,7 @@ private final class StatusEmojiLayer: LoomHostedLayer {
 public final class PremiumStatusLayer: NSObject {
     private static var document: Document? { PremiumStatusPresentation.document }
 
-    public let layer: CALayer = SimpleLayer()
+    public let layer = SimpleLayer()
     private let host: LoomLayerHost?
     private var source: (account: Account, inlinePacksContext: InlineStickersContext?)?
     private weak var sticker: InlineStickerItemLayer?

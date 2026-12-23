@@ -1,5 +1,5 @@
 import Colors
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import LocalAnimations
@@ -19,11 +19,11 @@ enum NewsRefreshDropMedia {
     }
 }
 
-private final class NewsRefreshDropLayer: LoomHostedLayer {
+private final class NewsRefreshDropLayer: LoomLayerProvider {
     private static let popFrames: ClosedRange<Int32> = 0 ... 53
     private static let restFrame: Int32 = 179
 
-    let layer = CALayer()
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true
     private let popping: Bool
     private var context: AnimationPlayerContext?
@@ -35,7 +35,6 @@ private final class NewsRefreshDropLayer: LoomHostedLayer {
 
     init(popping: Bool) {
         self.popping = popping
-        layer.actions = ["contents": NSNull()]
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme loomTheme: LoomTheme) {

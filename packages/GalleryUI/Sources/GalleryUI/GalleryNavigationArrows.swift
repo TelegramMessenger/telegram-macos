@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -7,7 +7,7 @@ import TelegramTheme
 
 final class GalleryNavigationArrows {
     private let screen: LoomEmbeddedScreen
-    var view: NSView { screen.view }
+    var view: LoomView { screen.view }
     var onPrev: (() -> Void)?
     var onNext: (() -> Void)?
 

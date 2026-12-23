@@ -1,6 +1,7 @@
+import LoomAppKit
 import PlatformServices
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import Foundation; import LoomCore; import FoundationUtils
 import InputDataUI
 import LoomUI
 import Postbox
@@ -30,7 +31,7 @@ struct ChatLoomDrawnDustSnapshot {
     @discardableResult
     func start(_ apply: (CGRect, CGImage) -> Bool) -> Bool {
         guard apply(windowFrame, image) else { return false }
-        withoutLayerActions { layers.forEach { $0.isHidden = true } }
+        Platform.current.compositor.batch(animated: false) { layers.forEach { $0.isHidden = true } }
         return true
     }
 }

@@ -16,7 +16,7 @@ final class ClientPlayer {
     private(set) var duration: Double
     private let changed: () -> Void
     private let ended: () -> Void
-    private var timer: Foundation.Timer?
+    private var timer: ClientTimer?
     private var base = 0.0
     private var since: Double?
     private var next: Int64 = 0
@@ -35,15 +35,12 @@ final class ClientPlayer {
             if info.duration > 0 { self.duration = Double(info.duration) / 1_000_000 }
             (self.isAudible, self.isDrained) = (info.hasAudio, !info.hasAudio)
             if self.state == .fetching { self.state = .playing }
-            self.timer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
+            self.timer = ClientTimer(0.05, repeats: true) { [weak self] in self?.tick() }
             self.tick()
         }
     }
 
-    deinit {
-        timer?.invalidate()
-        client_sound_stop()
-    }
+    deinit { client_sound_stop() }
 
     var position: Double {
         if isAudible { return min(duration, base + client_sound_played()) }
@@ -75,7 +72,6 @@ final class ClientPlayer {
     }
 
     private func finish() {
-        timer?.invalidate()
         timer = nil
         ended()
     }

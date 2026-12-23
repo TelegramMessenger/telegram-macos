@@ -78,10 +78,19 @@ final class ClientChats {
 
     private static func peer(_ id: String) -> PeerId? { id.hasPrefix("chat-") ? Int64(id.dropFirst(5)).map { PeerId($0) } : nil }
 
-    private func more() {
-        guard loaded >= limit else { return }
+    var ids: [PeerId] {
+        (latest?.entries ?? []).reversed().compactMap { entry in
+            if case let .MessageEntry(data) = entry { return data.renderedPeer.peerId }
+            return nil
+        }
+    }
+
+    @discardableResult
+    func more() -> Bool {
+        guard loaded >= limit else { return false }
         limit += Self.page
         load()
+        return true
     }
 
     private func load() {

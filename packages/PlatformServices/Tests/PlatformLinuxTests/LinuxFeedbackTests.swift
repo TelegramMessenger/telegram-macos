@@ -46,6 +46,8 @@ final class LinuxFeedbackTests: XCTestCase {
     }
 
     private final class SoundHost: LinuxSoundHost {
+        var audible: Set<PlatformSoundOutput> = [.system, .playback]
+        func isAudible(_ output: PlatformSoundOutput) -> Bool { audible.contains(output) }
         var bells = 0
         var systemURLs: [URL] = []
         var names: [String] = []
@@ -76,6 +78,24 @@ final class LinuxFeedbackTests: XCTestCase {
             dataSizes.append(data.count)
             return nextPlayback
         }
+    }
+
+    func testEffectsFollowCurrentSystemRoute() {
+        let host = SoundHost()
+        let sounds: PlatformSounds = LinuxFeedback(cursorHost: CursorHost(), soundHost: host)
+        let file = URL(fileURLWithPath: "/sent.mp3")
+        host.audible = [.playback]
+        sounds.playInterfaceBeep()
+        sounds.playInterfaceEffect(contentsOf: file)
+        XCTAssertEqual(host.bells, 0)
+        XCTAssertTrue(host.systemURLs.isEmpty)
+        XCTAssertEqual(host.nextPlayback.playCalls, 0)
+        host.audible = [.system]
+        sounds.playInterfaceBeep()
+        sounds.playInterfaceEffect(contentsOf: file)
+        XCTAssertEqual(host.bells, 1)
+        XCTAssertEqual(host.systemURLs, [file])
+        XCTAssertFalse(sounds.isAudible(.playback))
     }
 
     func testMapsEveryCursorShapeToFreedesktopNames() {

@@ -1,6 +1,7 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import PlatformServices
 import LoomUI
+import TelegramContext
 import TelegramCore
 
 public protocol ChatModelPreviewView: AnyObject {
@@ -12,7 +13,7 @@ public protocol ChatModelPreviewView: AnyObject {
 }
 
 public struct ChatModelPreviewOpenRequest {
-    public let window: Window
+    public let context: any AccountContextProtocol
     public let path: String
     public let fileName: String?
     public let mimeType: String
@@ -21,8 +22,8 @@ public struct ChatModelPreviewOpenRequest {
     public let showInFinder: (() -> Void)?
     public let saveAs: (() -> Void)?
 
-    public init(window: Window, path: String, fileName: String?, mimeType: String, fileSize: Int64, canOpenExternally: Bool, showInFinder: (() -> Void)?, saveAs: (() -> Void)?) {
-        self.window = window
+    public init(context: any AccountContextProtocol, path: String, fileName: String?, mimeType: String, fileSize: Int64, canOpenExternally: Bool, showInFinder: (() -> Void)?, saveAs: (() -> Void)?) {
+        self.context = context
         self.path = path
         self.fileName = fileName
         self.mimeType = mimeType

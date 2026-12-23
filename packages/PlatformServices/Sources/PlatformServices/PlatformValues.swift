@@ -4,7 +4,7 @@ public enum PlatformClock {
     public static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }
 
-public enum PlatformCurve: Hashable { case linear, easeIn, easeOut, easeInOut, spring }
+public enum PlatformCurve: String { case linear, easeIn, easeOut, easeInOut, spring }
 
 public struct PlatformCorners: OptionSet, Hashable {
     public let rawValue: UInt

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import WalletContext
 import SceneEffects
@@ -63,11 +63,11 @@ final class WalletAmountHeroLoom {
 }
 
 @available(macOS 10.15, *)
-private final class WalletAmountDiamondControl: LoomNativePlaybackControl {
+private final class WalletAmountDiamondControl: LoomNativePlaybackControl, LoomHostProvider {
     let hero = WalletDiamondHeroView()
     private var element: Element?
 
-    var view: NSView {
+    var nativeHost: LoomHost {
         #if arch(arm64)
         return hero.diamondView.slot.view
         #else
@@ -107,8 +107,8 @@ private final class WalletAmountDiamondControl: LoomNativePlaybackControl {
 }
 
 #if arch(arm64)
-private final class WalletDiamondCanvas: LoomHostedLayer {
-    let layer = CALayer()
+private final class WalletDiamondCanvas: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let scene = InteractiveDiamondHostedLayer()
     var playsMedia: Bool { true }
 

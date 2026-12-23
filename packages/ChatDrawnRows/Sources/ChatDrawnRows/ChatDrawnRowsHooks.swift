@@ -1,3 +1,4 @@
+import InputDataUI
 import TelegramMedia
 import ChatCore
 import ChatHistoryModel
@@ -192,7 +193,22 @@ public protocol ChatDrawnVisualRow: ChatDrawnMediaGroup {
     func addVisualMarkup(to bubble: inout ChatLoomVisualBubble)
 }
 
+public protocol ChatPointerHandler: AnyObject {
+    func didRender(_ view: LoomView)
+    func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool
+    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool
+    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool
+    func windowChanged(_ view: LoomView)
+    func detach(_ view: LoomView)
+}
+
 public struct ChatDrawnRowsHooks {
+    public var pointerPlugin: (ChatPointerHandler) -> LoomViewPlugin? = { _ in nil }
+    public var makeTooltip: ([CGRect], LoomView, @escaping () -> String) -> AnyObject? = { _, _, _ in nil }
+    public var modalBlocksContent: (PlatformWindow) -> Bool = { _ in false }
+    public var attachMenuWindows: (LoomMenuHost, PlatformWindow?, PlatformWindow?) -> Void = { _, _, _ in }
+    public var nativeSlot: (String) -> LoomViewSlot? = { _ in nil }
+    public var beginFileDrag: (AnyObject, String, LoomView, PlatformInputEvent, CGRect, CGImage, @escaping () -> Void) -> AnyObject? = { _, _, _, _, _, _, _ in nil }
     public var isCompactMessageRow: (HostedRowItem?) -> Bool = { _ in false }
     public var makeWidgetControl: (ChatLoomDrawnRows, String, NSSize) -> LoomNativeControl? = { _, _, _ in nil }
     public var serviceMediaControl: (ChatLoomDrawnRows, String, NSSize) -> LoomNativeControl? = { _, _, _ in nil }

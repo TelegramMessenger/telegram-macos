@@ -22,7 +22,7 @@ public enum IsolatedFixture {
     public static let largeReplyBytes = 4 << 20
 
     public static let helper = IsolatedHelper(name: name, operations: operations)
-    public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4)
+    public static let concurrentHelper = IsolatedHelper(name: name, operations: operations, maximumConcurrentRequests: 4, blamesCrashes: true)
     private static let operations = [.echo, operation(crash), operation(stall, timeLimit: 0.6), operation(spin, timeLimit: 20), operation(pause, timeLimit: 10)]
         + [memory, file, network, process, descriptors, identity, processID, signal, windows].map { operation($0, timeLimit: 10) }
         + [IsolatedOperation(id: large, maximumRequestBytes: largeReplyBytes, maximumReplyBytes: largeReplyBytes, timeLimit: 10,

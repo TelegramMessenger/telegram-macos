@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomUI
 import InputDataUI
 import LoomCore
 import ChatCore
@@ -102,13 +103,12 @@ public final class ChatMessagePreviewWidgetMount {
     private let item: ChatMessagePreviewWidgetItem
     private var renderWidth: CGFloat?
 
-    public let view: NSView
+    public var view: LoomView { bubble.view }
 
     fileprivate init?(item: ChatMessagePreviewWidgetItem) {
         guard let bubble = HTMLInteractiveBubble() else { return nil }
         self.item = item
         self.bubble = bubble
-        view = bubble.view
         view.wantsLayer = true
         view.layer?.masksToBounds = true
         bubble.onContentChanged = { [weak item] size, _ in

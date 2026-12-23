@@ -212,17 +212,17 @@ public class FastSettings {
         UserDefaults.standard.set(!needConfirmPaid(peerId, price: price), forKey: "\(peerId)_confirm_paid_\(price)_4")
     }
     
-    public static func shouldConfirmWebApp(_ peerId: PeerId) -> Bool {
-        let value = UserDefaults.standard.value(forKey: "\(peerId)_\(kConfirmWebApp)")
+    public static func shouldConfirmWebApp(_ peerId: PeerId, accountId: PeerId) -> Bool {
+        let value = UserDefaults.standard.value(forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
         return value as? Bool ?? true
     }
     
-    public static func markWebAppAsConfirmed(_ peerId: PeerId) -> Void {
-        UserDefaults.standard.set(false, forKey: "\(peerId)_\(kConfirmWebApp)")
+    public static func markWebAppAsConfirmed(_ peerId: PeerId, accountId: PeerId) -> Void {
+        UserDefaults.standard.set(false, forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
     }
     
-    public static func botAccessTo(_ captureType: Int, peerId: PeerId) -> Bool {
-        return UserDefaults.standard.value(forKey: "wk2_bot_access_\(captureType)_\(peerId.toInt64())") as? Bool ?? false
+    public static func botAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) -> Bool {
+        return UserDefaults.standard.value(forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") as? Bool ?? false
     }
     
     public static func allowBotAccessToBiometric(peerId: PeerId, accountId: PeerId) {
@@ -236,8 +236,8 @@ public class FastSettings {
     }
     
     
-    public static func allowBotAccessTo(_ captureType: Int, peerId: PeerId) {
-        UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(captureType)_\(peerId.toInt64())")
+    public static func allowBotAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) {
+        UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())")
         UserDefaults.standard.synchronize()
     }
 

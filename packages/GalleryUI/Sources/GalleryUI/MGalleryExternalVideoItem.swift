@@ -109,7 +109,7 @@ class MGalleryExternalVideoItem: MGalleryItem {
     override var maxMagnify: CGFloat { min(pagerSize.width / sizeValue.width, pagerSize.height / sizeValue.height) }
     override var sizeValue: NSSize { NSMakeSize(1280, 720).fitted(pagerSize) }
 
-    override func singleView() -> NSView {
+    override func singleView() -> LoomHost {
         let view = _cachedView ?? VideoPlayerView()
         view.showsFullScreenToggleButton = true
         view.showsFrameSteppingButtons = true

@@ -62,6 +62,15 @@ final class DeveloperBubbleDropTests: StudioTestCase {
         XCTAssertEqual(workbench.session.attachedContext?.chipTitle, "Working with: Plugin · Unread")
         XCTAssertTrue(pluginTarget.contextSummary()?.contains("plugin.json") == true)
 
+        XCTAssertEqual(workbench.bubble.view.frame, StudioBubbleLayout.frame(in: editor.bounds.size))
+        window.setContentSize(NSSize(width: 1200, height: 560))
+        browser.layoutSubtreeIfNeeded()
+        XCTAssertEqual(workbench.bubble.view.frame, StudioBubbleLayout.frame(in: editor.bounds.size))
+        XCTAssertLessThan(workbench.bubble.view.frame.height, StudioBubbleLayout.size.height)
+        window.setContentSize(NSSize(width: 1380, height: 840))
+        browser.layoutSubtreeIfNeeded()
+        XCTAssertEqual(workbench.bubble.view.frame, StudioBubbleLayout.frame(in: editor.bounds.size))
+
         editor.select((editor.source as NSString).range(of: #"Header(text: "Unread")"#))
         let editorTarget = try drop(at: try XCTUnwrap(editor.zoneCenterInWindow(for: .editor)))
         XCTAssertEqual(editorTarget.zone, .editor)

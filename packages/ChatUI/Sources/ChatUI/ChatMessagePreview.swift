@@ -1,3 +1,4 @@
+import LoomAppKit
 import PlatformServices
 import ChatHistoryModel
 import InlineStickerLayer
@@ -11,7 +12,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import FoundationUtils; import Colors
 import ChatCore
 import ChatDrawnRows
 import Strings
@@ -382,7 +383,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: item.menuAdditionView, side: item.menuSideView)
         let disposable = sources.start(next: { [weak self, weak item] items, top, side in
             guard let self, let item, self.menuRevision == revision else { return }
-            self.chrome.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side) { [weak self] in
+            self.chrome.view.showRowMenu(items, event: event, appearance: item.menuPresentation, top: top, side: side) { [weak self] in
                 guard let self, self.menuRevision == revision else { return }
                 self.cancelMenu()
             }
@@ -1003,7 +1004,7 @@ final class ChatPreviewParagraph: NSObject {
                 finishHover()
             case "previewCode":
                 if let index = arguments.first?.asInt, codeCopies.indices.contains(index) {
-                    codeCopies[index].copyCode(window: view.window as? Window)
+                    codeCopies[index].copyCode(window: view.window)
                 }
             case "previewDate":
                 if let index = arguments.first?.asInt, dates.indices.contains(index) {
@@ -1263,7 +1264,8 @@ final class ChatPreviewParagraph: NSObject {
         let subscription = combineLatest(queue: .mainQueue(), items, topWindow).start(next: { [weak self] items, topWindow in
             guard let self, permitsSelection, menuRequest.isCurrent(version) else { return }
             for item in items { gateMenuActions(item, guarded: guarded) }
-            let menu = LoomMenuHost.menu(items, topWindow: topWindow)
+            let menu = LoomMenuHost.menu(items)
+            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, nil)
             menu.options.onClose = { [weak self, weak menu] in
                 guard let self, let menu, presentedMenu === menu, menuRequest.isCurrent(version) else { return }
                 menuRequest.cancel()

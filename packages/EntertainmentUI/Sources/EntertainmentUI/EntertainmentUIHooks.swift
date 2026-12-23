@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import AppAnalytics
 import InputView
 import LoomUI
@@ -52,7 +52,7 @@ enum EntertainmentAppActions {
 }
 
 public struct EntertainmentUIHooks {
-    public let launchSendFlight: (any ChatInteractionProtocol, NSView, NSRect, CALayer?, MediaId) -> Void
+    public let launchSendFlight: (any ChatInteractionProtocol, LoomHost, CGRect, LoomHostLayer?, MediaId) -> Void
     public var appendPackEmojiWithContext: ((any ChatInteractionProtocol, Updated_ChatTextInputState, AnalyticsContext) -> Void)?
     public var sendPackStickerWithContext: ((any ChatInteractionProtocol, TelegramMediaFile, Bool, Bool, AnalyticsContext) -> Void)?
 
@@ -95,7 +95,7 @@ public struct EntertainmentUIHooks {
     }
 
     public init(
-                launchSendFlight: @escaping (any ChatInteractionProtocol, NSView, NSRect, CALayer?, MediaId) -> Void = { _, _, _, _, _ in }) {
+                launchSendFlight: @escaping (any ChatInteractionProtocol, LoomHost, CGRect, LoomHostLayer?, MediaId) -> Void = { _, _, _, _, _ in }) {
         self.launchSendFlight = launchSendFlight
     }
 

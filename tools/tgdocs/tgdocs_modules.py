@@ -23,7 +23,7 @@ LIB_REF = re.compile(r"LoomTelegramLibraries\.([a-zA-Z0-9_]+)")
 LIB_LOOKUP = re.compile(r'LoomTelegramLibraries\.library\("([a-zA-Z0-9_]+)"\)')
 TEST_CLASS = re.compile(r"class[ \t]+(\w+)[ \t]*:[ \t]*XCTestCase")
 LOOM_IMPORT = re.compile(r"^import[ \t]+([A-Za-z0-9_.]+)", re.M)
-DECLARATION_NAME = re.compile(r'(?<!\\)"name"\s*:\s*"')
+CATALOG_TOKEN = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?|[][{}]')
 INSTALL_HOOK = re.compile(r"\b([A-Z]\w*Hooks)\.(?:install\(|shared\s*=|current\s*=|set\()")
 REGISTER_ACTION = re.compile(r"(?:AppActions\.register|registerAccountAction)\(\s*\.(\w+)")
 REGISTER_SCREENS = re.compile(r"\b([A-Z]\w*LoomScreens)\.register\(\)")
@@ -269,17 +269,43 @@ class LineCounter:
         return self.line
 
 
+def catalog_name_lines(text):
+    line_of = LineCounter(text)
+    library = ["[", "{"]
+    function = library + ["functions", "{"]
+    scope = []
+    key = None
+    lines = []
+    for token in CATALOG_TOKEN.finditer(text):
+        value = token[0]
+        if value in ("[", "{"):
+            scope.append("functions" if value == "[" and key == "functions" and scope == library else value)
+            if scope == library:
+                lines.append([None, []])
+            elif scope == function:
+                lines[-1][1].append(None)
+        elif value in ("]", "}"):
+            scope.pop()
+        elif token[2] and (scope == library or scope == function):
+            key = json.loads(token[1])
+            if key == "name":
+                if scope == library:
+                    lines[-1][0] = line_of(token.start())
+                else:
+                    lines[-1][1][-1] = line_of(token.start())
+            continue
+        key = None
+    return lines
+
+
 def library_declarations(root):
     text = read(os.path.join(root, LIBRARIES_PATH)) or "[]"
-    line_of = LineCounter(text)
-    lines = (line_of(match.start()) for match in DECLARATION_NAME.finditer(text))
     libraries = {}
-    for entry in json.loads(text):
+    for entry, (line, function_lines) in zip(json.loads(text), catalog_name_lines(text)):
         name = entry["name"]
-        line = next(lines)
         functions = [[function["name"], ",".join(function.get("parameters", [])),
-                      function["kind"], function["access"], function["summary"], next(lines)]
-                     for function in entry["functions"]]
+                      function["kind"], function["access"], function["summary"], function_line]
+                     for function, function_line in zip(entry["functions"], function_lines)]
         libraries[name] = {"symbol": entry.get("symbol", name), "line": line, "summary": entry["summary"], "functions": functions}
         if entry.get("binding"):
             libraries[name]["binding"] = entry["binding"]

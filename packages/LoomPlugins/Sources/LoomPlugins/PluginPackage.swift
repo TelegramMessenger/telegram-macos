@@ -1,5 +1,4 @@
 import ContentDigest
-import CryptoKit
 import Foundation
 import LoomAssetWire
 import LoomCompiler
@@ -335,19 +334,13 @@ public struct LoomPluginPackage {
         return Dictionary(uniqueKeysWithValues: manifest.permissions.map { ($0.id, table[$0.reasonKey] ?? $0.reason) })
     }
 
-    @available(macOS 10.15, *)
-    public static func ed25519(keys: [String: Curve25519.Signing.PublicKey]) -> VerifySignature {
+    public static func ed25519(keys: [String: Data]) -> VerifySignature {
         { signature, digest in
-            guard let key = keys[signature.keyID], key.isValidSignature(signature.signature, for: digest) else {
+            guard let key = keys[signature.keyID], Ed25519.isValidSignature(signature.signature, for: digest, publicKey: key) else {
                 throw LoomPluginError.denied("Package signature is invalid or the publisher is unknown")
             }
-            return signerID(key)
+            return sha256Hex(key)
         }
-    }
-
-    @available(macOS 10.15, *)
-    static func signerID(_ key: Curve25519.Signing.PublicKey) -> String {
-        sha256Hex(key.rawRepresentation)
     }
 
     public static func hash(_ files: [String: Data]) -> String {

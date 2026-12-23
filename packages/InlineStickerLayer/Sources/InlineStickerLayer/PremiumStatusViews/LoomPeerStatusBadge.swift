@@ -53,6 +53,7 @@ public final class LoomPeerStatusBadge {
     }
 }
 
-extension PremiumStatusLayer: LoomHostedLayer {
+extension PremiumStatusLayer: LoomLayerProvider {
+    public var nativeContent: LoomHostLayer { layer as SimpleLayer }
     public func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
 }

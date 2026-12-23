@@ -16,7 +16,7 @@ import TelegramMedia
 import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors; import FoundationUtils
+import Foundation; import PlatformServices; import Colors; import FoundationUtils
 
 protocol ChatLoomNamedOptions: OptionSet where Element == Self {
     static var names: [(String, Self)] { get }
@@ -179,7 +179,7 @@ public final class ChatLoomDrawnTextRun {
     }
 
     @discardableResult
-    public func perform(item: ChatHistoryMessageRow, window: Window?) -> Bool {
+    public func perform(item: ChatHistoryMessageRow, window: PlatformWindow?) -> Bool {
         switch kind {
         case .spoiler:
             guard let messageId = messageId ?? item.message?.id else { return false }
@@ -195,7 +195,7 @@ public final class ChatLoomDrawnTextRun {
     }
 
     @discardableResult
-    public func copyCode(window: Window?) -> Bool {
+    public func copyCode(window: PlatformWindow?) -> Bool {
         guard case .codeCopy = kind else { return false }
         if !layout.mayItems {
             _ = layout.interactions.copy?()

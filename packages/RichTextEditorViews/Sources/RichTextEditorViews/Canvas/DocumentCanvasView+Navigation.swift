@@ -73,7 +73,7 @@ extension DocumentCanvasSession {
         return forward ? (after ?? before ?? p) : (before ?? after ?? p)
     }
 
-    private func positionAfterTable(_ table: TableBlockBox) -> Int? {
+    func positionAfterTable(_ table: TableBlockBox) -> Int? {
         guard let idx = boxIndex(of: table), idx + 1 < boxes.count else { return nil }
         let next = boxes[idx + 1]
         if let t = next as? TableBlockBox { return t.cellTextStart(row: 0, column: 0) }

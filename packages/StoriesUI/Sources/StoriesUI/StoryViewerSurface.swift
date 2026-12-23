@@ -1,4 +1,4 @@
-import Cocoa; import ChatCore; import PlatformServices
+import Foundation; import ChatCore; import PlatformServices
 import ChatPermissions
 import Strings
 import LoomAppKit; import Colors
@@ -316,7 +316,7 @@ private func storyReactionsValues(context: any AccountContextProtocol, peerId: P
         }
         guard !available.isEmpty else { return nil }
 
-        let reveal: ((NSView) -> Void)? = { view in
+        let reveal: ((LoomHost) -> Void)? = { view in
             StoriesHooks.shared.showStoryReactionsWindow(context, peerId, selectedItems, view, darkAppearance, name, { file, fromRect in
                 let value: UpdateMessageReaction = file.stickerText.map { .builtin($0) } ?? .custom(fileId: file.fileId.id, file: file)
                 react(.init(item: value, fromRect: fromRect))

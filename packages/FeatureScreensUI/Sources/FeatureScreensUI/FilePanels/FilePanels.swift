@@ -1,6 +1,5 @@
 import FeatureNavigation
-import Cocoa
-import LoomAppKit
+import Foundation
 import TelegramMedia
 import TelegramTheme
 import PlatformServices
@@ -42,7 +41,7 @@ public func filePanel(with exts: [String]? = nil, allowMultiple: Bool = true, ca
     let completion = FilePanelCompletion(completion)
     presentPanel(.filePicker, provider: presentation, show: { show, finish in
         let request = PlatformOpenPanelRequest(canChooseFiles: true, canChooseDirectories: canChooseDirectories, canCreateDirectories: true,
-                                               allowsMultipleSelection: allowMultiple, allowedFileExtensions: exts, appearanceName: (appearance ?? theme.colors.appearance).nsAppearance.name.rawValue)
+                                               allowsMultipleSelection: allowMultiple, allowedFileExtensions: exts, appearance: appearance ?? theme.colors.appearance)
         Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
     }) { response in
         if case .cancelled = response { cancelled?() }
@@ -71,22 +70,17 @@ func copyFile(_ file: String, to path: String, completion: @escaping (String?) -
 }
 
 private func showSaveFailure(for window: PlatformWindow) {
-    guard let window = window as? Window else { return }
     MediaFetchPolicyHooks.shared.toast(window, L.unscoped.unknownError, nil, nil)
 }
 
-public func savePanel(file: String, ext: String, for window: NSWindow, defaultName: String? = nil,
+public func savePanel(file: String, ext: String, for window: PlatformWindow, defaultName: String? = nil,
                       presentation: FilePanelPresentationProvider? = nil, completion: ((String?) -> Void)? = nil) {
-    var level: NSWindow.Level?
     presentPanel(.fileSave, provider: presentation, show: { show, finish in
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(formatter.string(from: Date())).\(ext)")
-        level = window.level
-        window.level = .normal
-        Platform.current.filePanels.save(request, host: .floating, willPresent: show, completion: finish)
+        Platform.current.filePanels.save(request, host: .above(window: window), willPresent: show, completion: finish)
     }) { response in
-        defer { if let level { window.level = level } }
         guard let path = response.value?.path else {
             completion?(nil)
             return

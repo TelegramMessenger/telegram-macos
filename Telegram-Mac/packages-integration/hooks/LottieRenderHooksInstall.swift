@@ -1,5 +1,6 @@
 import FeatureNavigation
 import Cocoa
+import CryptoKit
 import TelegramHelpers
 import InlineStickerLayer
 import LocalAnimations
@@ -16,21 +17,7 @@ import ImageDecodeXPC
 import MediaDecodeXPC
 import CodeHighlightXPC
 
-extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {
-    public func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
-        guard LottieFramePixels.fit(pixels, width: width, height: height, bytesPerRow: bytesPerRow) else {
-            return false
-        }
-        return renderFrameIfPossible(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
-
-    public func renderFrameWaiting(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
-        guard LottieFramePixels.fit(pixels, width: width, height: height, bytesPerRow: bytesPerRow) else {
-            return false
-        }
-        return renderFrameWaiting(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: timeout)
-    }
-}
+extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
 extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
     public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) { setColor(color.nsColor, forKeyPath: keyPath) }
 }
@@ -125,6 +112,7 @@ private func installLockdownDialogsHooks() {
     LottiePlayerView.registerAnimationSlot()
     LockdownDialogsHooks.install(LockdownDialogsHooks(
         startRadialDust: { panel, host, originView, origin, backdrop, prepareFallback, done in
+            guard let panel = panel.appKitView, let host = host.appKitView, let originView = originView.appKitView, let backdrop = backdrop.appKitView else { done(); return {} }
             let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
             effect.start(backdrop: backdrop, completion: done)
             return {
@@ -161,7 +149,8 @@ private func installRemoteAnimationsEmojiHooks() {
             )
         },
         sign: { data, privateKey in
-            EmojiOrdering.sign(data, privateKey: privateKey)
+            guard #available(macOS 10.15, *) else { return nil }
+            return try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).signature(for: data)
         },
         verify: { data, signature in
             EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey)
@@ -218,7 +207,7 @@ func installLottieRenderHooks() {
     let log: (String) -> Void = { text in
         IsolatedServiceEarlyLog.shared.log("LottieRender", text)
     }
-    LottieRenderPool.install(log: log)?.prewarm()
+    LottieRenderPool.install(log: log).prewarm()
     LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
         return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
     }))

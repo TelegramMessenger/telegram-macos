@@ -61,6 +61,8 @@ SERVICES = (
     Service("file-panels", "NSOpenPanel and NSSavePanel", ("NSOpenPanel", "NSSavePanel"), r"\bNS(?:Open|Save)Panel\b"),
     Service("sharing", "NSSharingService and NSSharingServicePicker", ("NSSharingService",), r"\bNSSharingService(?:Picker)?\b"),
     Service("media-controls", "MPNowPlayingInfoCenter and MPRemoteCommandCenter", ("MPNowPlaying", "MPRemoteCommand"), r"\bMP(?:NowPlaying|RemoteCommand)\w*\b"),
+    Service("capture-permissions", "camera and microphone permissions", ("AVCaptureDevice",),
+            r"\bAVCaptureDevice\.(?:authorizationStatus|requestAccess)\b"),
     Service("location", "CLLocationManager", ("CLLocationManager",), r"\bCLLocationManager(?:Delegate)?\b"),
     Service("network", "NWPathMonitor and nw_path_monitor", ("NWPath", "nw_path"), r"\b(?:NWPath|nw_path_)\w*"),
     Service("application", "application services and lifecycle notifications", ("NSApp",),

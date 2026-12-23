@@ -1,37 +1,48 @@
 import Foundation
-import SwiftSignalKit
+#if os(Linux) || os(Windows)
+import FoundationNetworking
+#endif
 
-@available(macOS 10.15, *)
 public enum FileDownload {
-    public static func getFileSize(url: String) -> Signal<Int64?, NoError> {
-        if #available(macOS 14.0, *) {
-            guard let url = URL(string: url) else {
-                return .single(nil)
-            }
-            var request = URLRequest(url: url)
-            request.httpMethod = "HEAD"
-            
-            return Signal { subscriber in
-                let task = URLSession.shared.dataTask(with: request) { _, response, error in
-                    if let _ = error {
-                        subscriber.putNext(nil)
-                        subscriber.putCompletion()
-                        return
-                    }
-                    var fileSize: Int64?
-                    if let httpResponse = response as? HTTPURLResponse, let contentLength = httpResponse.value(forHTTPHeaderField: "Content-Length"), let size = Int64(contentLength) {
-                        fileSize = size
-                    }
-                    subscriber.putNext(fileSize)
-                    subscriber.putCompletion()
-                }
-                task.resume()
-                return ActionDisposable {
-                    task.cancel()
-                }
-            }
-        } else {
-            return .single(nil)
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForResource = 10
+        return URLSession(configuration: configuration)
+    }()
+
+    @discardableResult
+    public static func getFileSize(url: String, completion: @escaping (Int64?) -> Void) -> URLSessionDataTask? {
+        return getFileSize(url: url, session: session, completion: completion)
+    }
+
+    static func getFileSize(url: String, session: URLSession, completion: @escaping (Int64?) -> Void) -> URLSessionDataTask? {
+        guard let address = URL(string: url), let scheme = address.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", address.host?.isEmpty == false,
+              address.user == nil, address.password == nil else {
+            completion(nil)
+            return nil
         }
+        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.httpMethod = "HEAD"
+        request.httpShouldHandleCookies = false
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let task = session.dataTask(with: request) { _, response, error in
+            completion(error == nil ? size(response as? HTTPURLResponse) : nil)
+        }
+        task.resume()
+        return task
+    }
+
+    static func size(_ response: HTTPURLResponse?) -> Int64? {
+        guard let response, response.statusCode == 200,
+              response.value(forHTTPHeaderField: "Content-Range") == nil,
+              response.value(forHTTPHeaderField: "Transfer-Encoding") == nil,
+              (response.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased() == "identity",
+              let length = response.value(forHTTPHeaderField: "Content-Length")?.trimmingCharacters(in: .whitespaces),
+              length.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return Int64(length)
     }
 }

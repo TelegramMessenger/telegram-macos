@@ -1,0 +1,3 @@
+import LottieRenderServer
+
+LottieRenderService.run()

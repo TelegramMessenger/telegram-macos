@@ -270,17 +270,16 @@ TLottieInstance *CreateInstance(NSData *json) {
     return _fps;
 }
 
-- (void)setColor:(NSColor *)color forKeyPath:(NSString *)keyPath {
+- (void)setColorWithRed:(double)red green:(double)green blue:(double)blue forKeyPath:(NSString *)keyPath {
     if (keyPath.length == 0) {
         return;
     }
-    NSColor *rgbColor = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     const std::string path(keyPath.UTF8String);
     std::lock_guard<std::mutex> lock(_mutex);
     _colors.erase(std::remove_if(_colors.begin(), _colors.end(), [&path](const KeyPathColor &entry) {
         return entry.keyPath == path;
     }), _colors.end());
-    _colors.push_back({ path, rgbColor.redComponent, rgbColor.greenComponent, rgbColor.blueComponent });
+    _colors.push_back({ path, red, green, blue });
     _colorsChanged = true;
 }
 

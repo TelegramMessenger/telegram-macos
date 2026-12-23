@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import FeatureNavigation
 import ImageDecodeXPC
 import LoomAppKit
@@ -51,10 +51,10 @@ enum AuthLoomMedia {
     }
 }
 
-private final class AuthAnimationLayer: LoomHostedLayer {
+private final class AuthAnimationLayer: LoomLayerProvider {
     static let lottiePrefix = "lottie:"
 
-    let layer = CALayer()
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true
     private let sticker: AuthAnimatedSticker
     private let policy: LottiePlayPolicy

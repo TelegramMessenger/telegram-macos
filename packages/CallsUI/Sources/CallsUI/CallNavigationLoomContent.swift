@@ -217,7 +217,7 @@ private final class CallNavigationWindowObserver: LoomViewPlugin {
 
     func didRender(_ view: LoomView) {}
     func transform(for element: Element) -> CATransform3D? { nil }
-    func mouseDown(_ view: LoomView, at point: CGPoint, event: NSEvent) -> Bool { false }
+    func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool { false }
     func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { false }
     func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { false }
     func detach(_ view: LoomView) {}

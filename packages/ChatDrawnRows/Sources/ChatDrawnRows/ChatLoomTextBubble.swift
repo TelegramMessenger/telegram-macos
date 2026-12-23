@@ -1,5 +1,5 @@
 import InlineStickerLayer
-import LoomAppKit
+import Foundation
 import ChatCore
 import ChatModeTypes
 import ColorPalette

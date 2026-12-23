@@ -7,12 +7,13 @@ import SwiftSignalKit
 import TelegramCore
 
 struct ClientOptions {
-    static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--production] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps]"
+    static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--production] [--walk chats] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps]"
 
     var root = URL.documentsDirectoryFallback.appendingPathComponent("TelegramPortable").path
     var documents: URL?
     var sample = false
     var production = false
+    var walk = 0
     var rest: [String] = []
 
     init(_ arguments: [String]) {
@@ -23,6 +24,7 @@ struct ClientOptions {
             case "--documents": documents = values.popFirst().map { URL(fileURLWithPath: $0) }
             case "--sample": sample = true
             case "--production": production = true
+            case "--walk": walk = values.popFirst().flatMap { Int($0) } ?? 0
             default: rest.append(argument)
             }
         }
@@ -45,11 +47,14 @@ if options.rest.contains("--help") {
 ProcessIsolatedBackend.install()
 #endif
 
+client_output_prepare()
+
 do {
     try FileManager.default.createDirectory(atPath: options.root + "/logs", withIntermediateDirectories: true)
     Logger.setSharedLogger(Logger(rootPath: options.root, basePath: options.root + "/logs"))
     Logger.shared.logToConsole = false
     Logger.shared.logToFile = true
+    Log.record = { Logger.shared.log("Client", $0) }
     let app = try ClientApp(options)
     loom_host_attend { client_main_queue_drain() }
     client_main_queue_watch { loom_host_signal() }

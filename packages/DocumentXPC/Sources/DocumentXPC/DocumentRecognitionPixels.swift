@@ -21,3 +21,5 @@ public enum DocumentRecognitionPixels {
         DocumentPixelMapping.isValid(length: pixels.length, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, page: Int(getpagesize()))
     }
 }
+
+public typealias DocumentRecognitionImage = CGImage

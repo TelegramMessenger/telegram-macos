@@ -1,5 +1,4 @@
 import Foundation
-import AVFoundation
 import SwiftSignalKit
 import PlatformServices
 
@@ -9,28 +8,13 @@ public func requestMicrophonePermission() -> Signal<Bool, NoError> {
 public func requestCameraPermission() -> Signal<Bool, NoError> {
     return requestMediaPermission(.video)
 }
-public func requestMediaPermission(_ type: AVFoundation.AVMediaType) -> Signal<Bool, NoError> {
-    if #available(OSX 10.14, *) {
-        return Signal { subscriber in
-            let status = AVCaptureDevice.authorizationStatus(for: type)
-            var cancelled: Bool = false
-            if status == .notDetermined {
-                AVCaptureDevice.requestAccess(for: type, completionHandler: { authorized in
-                    if !cancelled {
-                        subscriber.putNext(authorized)
-                        subscriber.putCompletion()
-                    }
-                })
-            } else {
-                subscriber.putNext(status == .authorized)
-                subscriber.putCompletion()
-            }
-            return ActionDisposable {
-                cancelled = true
-            }
-        } |> runOn(.concurrentDefaultQueue()) |> deliverOnMainQueue
-    } else {
-        return .single(true)
+public func requestMediaPermission(_ device: PlatformCaptureDevice) -> Signal<Bool, NoError> {
+    return Signal { subscriber in
+        Platform.current.capturePermissions.request(device) { granted in
+            subscriber.putNext(granted)
+            subscriber.putCompletion()
+        }
+        return EmptyDisposable
     }
 }
 

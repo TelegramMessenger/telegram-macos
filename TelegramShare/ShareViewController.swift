@@ -54,9 +54,9 @@ class ShareViewController: NSViewController {
         installTelegramThemeHooks()
         ImageDecodeClient.install(bundle: Bundle(for: ShareViewController.self))
         if LottieRenderPool.shared == nil {
-            LottieRenderPool.install(serviceName: LottieRenderPool.embeddedServiceName(bundle: Bundle(for: ShareViewController.self)), log: { text in
+            LottieRenderPool.install(log: { text in
                 Logger.shared.log("LottieRender", text)
-            })?.prewarm()
+            }).prewarm()
         }
         LoomCompilerClient.install()
         LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }

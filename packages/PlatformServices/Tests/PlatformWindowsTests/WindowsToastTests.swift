@@ -5,7 +5,50 @@ import XCTest
 
 final class WindowsToastTests: XCTestCase {
     private let toasts = FakeToasts()
-    private lazy var center = WindowsNotificationCenter(bus: toasts, isolate: { $0() }, deliver: { $0() })
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(String(repeating: "&", count: 24) + UUID().uuidString)
+    private lazy var center = WindowsNotificationCenter(bus: toasts, pictures: folder, isolate: { $0() }, deliver: { $0() })
+
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+
+    func testDefaultAndSilentReplacementsHaveDistinctAudio() {
+        var request = PlatformNotificationRequest(identifier: "a", title: "A", body: "", soundName: PlatformNotificationRequest.defaultSoundName)
+        XCTAssertEqual(show(request)?.attributes("audio"), [["src": "ms-winsoundevent:Notification.Default"]])
+        request.soundName = nil
+        XCTAssertEqual(show(request)?.attributes("audio"), [["silent": "true"]])
+        XCTAssertEqual(toasts.shown.count, 1)
+    }
+
+    func testPackagedSoundsUseOnlyTheMappedAsset() {
+        center = WindowsNotificationCenter(bus: toasts, packagedSounds: ["C:\\private\\1": "Audio/Я & #1%.WAV", "two": "Audio/2.m4a"], isolate: { $0() }, deliver: { $0() })
+        var request = PlatformNotificationRequest(identifier: "a", title: "A", body: "", soundName: "C:\\private\\1")
+        XCTAssertEqual(show(request)?.attributes("audio"), [["src": "ms-appx:///Audio/%D0%AF%20%26%20%231%25.WAV"]])
+        XCTAssertFalse(toasts.posted.last?.xml.contains("private") ?? true)
+        request.soundName = "two"
+        XCTAssertEqual(show(request)?.attributes("audio"), [["src": "ms-appx:///Audio/2.m4a"]])
+        XCTAssertEqual(toasts.shown.count, 1)
+    }
+
+    func testInvalidAssetsFallBackToIM() {
+        let paths = ["../tone.wav", "a/./tone.wav", "a//tone.wav", "/tone.wav", "a\\tone.wav", "a\0.wav", "https://example.com/a.wav", "a.exe", "C:/a.wav"]
+        center = WindowsNotificationCenter(bus: toasts, packagedSounds: Dictionary(uniqueKeysWithValues: paths.map { ($0, $0) }), isolate: { $0() }, deliver: { $0() })
+        for name in paths + ["ms-appx:///unregistered.wav"] {
+            let request = PlatformNotificationRequest(identifier: "a", title: "A", body: "", soundName: name)
+            XCTAssertEqual(show(request)?.attributes("audio"), [["src": "ms-winsoundevent:Notification.IM"]])
+        }
+    }
+
+    func testEncodedAudioFitsRemainingSpaceOrKeepsTheButtonsAndFallsBack() {
+        let path = String(repeating: " ", count: 300) + "tone.wav"
+        center = WindowsNotificationCenter(bus: toasts, packagedSounds: ["tone": path], isolate: { $0() }, deliver: { $0() })
+        let text = String(repeating: "a", count: 3000)
+        offerReply(placeholder: text, button: text)
+        var request = PlatformNotificationRequest(identifier: "a", title: text, subtitle: text, body: text, soundName: "tone", categoryIdentifier: "reply", dismissButtonTitle: text)
+        let document = show(request)
+        XCTAssertEqual(document?.attributes("audio").first?["src"], "ms-winsoundevent:Notification.IM")
+        XCTAssertEqual(document?.attributes("action").count, 2)
+        request.body = "short"
+        XCTAssertTrue(show(request)?.attributes("audio").first?["src"]?.hasPrefix("ms-appx:///") == true)
+    }
 
     func testEveryPartOfARequestIsMapped() {
         offerReply(placeholder: "Message", button: "Send")
@@ -52,7 +95,9 @@ final class WindowsToastTests: XCTestCase {
             offerReply(placeholder: text, button: text)
             var request = PlatformNotificationRequest(identifier: "a", title: text, subtitle: text, body: text, soundName: "tone", categoryIdentifier: "reply")
             request.dismissButtonTitle = text
+            request.image = .empty
             let document = show(request)
+            XCTAssertEqual(document?.attributes("image").count, 1)
             XCTAssertLessThanOrEqual(toasts.posted.last?.xml.utf8.count ?? .max, WindowsToast.sizeLimit)
             XCTAssertEqual(document?.texts.count, 3)
             for shown in document?.texts ?? [] {

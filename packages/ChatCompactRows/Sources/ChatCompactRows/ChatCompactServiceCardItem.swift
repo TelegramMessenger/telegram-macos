@@ -8,7 +8,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import HostedRows
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import ChatModeTypes
 
 extension ChatLoomDrawnCard {
@@ -156,7 +156,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         return ChatCompactRowsHooks.shared.chatMenuItems(message, entry, nil, chatInteraction)
     }
 
-    public override var menuSideView: Signal<Window?, NoError> {
+    public override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }

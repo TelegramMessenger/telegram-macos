@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import LoomCompiler
 import LoomCore
@@ -28,6 +27,14 @@ private func zip(_ entries: [(String, Data)]) -> Data {
     return out
 }
 
+private struct UpdateSigner {
+    var publicKey = Data((0 ..< 32).map { _ in UInt8.random(in: .min ... .max) })
+
+    func signature(for content: Data) -> Data {
+        Data(LoomUpdateFormat.sha256(publicKey + content).utf8)
+    }
+}
+
 private final class Probe {
     let released: XCTestExpectation
     init(_ released: XCTestExpectation) { self.released = released }
@@ -37,8 +44,8 @@ private final class Probe {
 @available(macOS 10.15, *)
 private final class Fixture {
     let root: URL, bundles: URL, directory: URL
-    let key = Curve25519.Signing.PrivateKey()
-    var publicKey: String { key.publicKey.rawRepresentation.base64EncodedString() }
+    let key = UpdateSigner()
+    var publicKey: String { key.publicKey.base64EncodedString() }
     var problems: [String] = [], changes: [Set<String>] = []
     static let screen = "state title = \"\"\nstate count = 0\nVStack { Text(title) }"
     static let revisedSource = "state title = \"\"\nstate count = 0\nstate extra = 1\nVStack { Text(title); Text(\"new\") }"
@@ -61,7 +68,7 @@ private final class Fixture {
     }
 
     var verify: LoomUpdateStore.Verify {
-        { content, signature, key in (try? Curve25519.Signing.PublicKey(rawRepresentation: key))?.isValidSignature(signature, for: content) == true }
+        { content, signature, key in UpdateSigner(publicKey: key).signature(for: content) == signature }
     }
 
     func configuration(flavour: String = "beta", appBuild: String = "283600", abi: String = abi) -> LoomUpdateStore.Configuration {
@@ -99,43 +106,43 @@ private final class Fixture {
         return zip(members)
     }
 
-    func update(_ archive: Data, revision: Int64, message: Int32 = 77, signer: Curve25519.Signing.PrivateKey? = nil) throws -> LoomUpdateIndex.Update {
+    func update(_ archive: Data, revision: Int64, message: Int32 = 77, signer: UpdateSigner? = nil) throws -> LoomUpdateIndex.Update {
         LoomUpdateIndex.Update(revision: revision, message: message, size: archive.count, sha256: LoomUpdateFormat.sha256(archive),
-                               signature: try (signer ?? key).signature(for: archive), revert: false)
+                               signature: (signer ?? key).signature(for: archive), revert: false)
     }
 
     @discardableResult
     func install(_ store: LoomUpdateStore, revision: Int64 = 10, files: [String: Data], skins: [String: (Data, Data)] = [:],
-                 manifest: Data? = nil, signer: Curve25519.Signing.PrivateKey? = nil) throws -> LoomUpdateStore.Installation {
+                 manifest: Data? = nil, signer: UpdateSigner? = nil) throws -> LoomUpdateStore.Installation {
         let a = archive(revision: revision, files: files, skins: skins, manifest: manifest)
         return try store.install(archive: a, update: try update(a, revision: revision, signer: signer))
     }
 
-    func index(_ builds: [[String: Any]], signer: Curve25519.Signing.PrivateKey? = nil, flavour: String? = "beta", sequence: Int64 = 1) throws -> Data {
+    func index(_ builds: [[String: Any]], signer: UpdateSigner? = nil, flavour: String? = "beta", sequence: Int64 = 1) throws -> Data {
         var obj: [String: Any] = ["format": "telegram-loom-index-v1", "updatedAt": "2026-11-29T00:00:00Z", "builds": builds]
         if let flavour { obj["flavour"] = flavour; obj["sequence"] = sequence }
         let content = json(obj) + Data([0x0a])
-        let sig = try (signer ?? key).signature(for: content).base64EncodedString()
+        let sig = (signer ?? key).signature(for: content).base64EncodedString()
         return content + Data("<!-- telegram-loom-signature:\nedSignature: \(sig)\nlength: \(content.count)\n-->\n".utf8)
     }
 
     func entry(_ archive: Data, revision: Int64, flavour: String = "beta", appBuild: String = "283600", abi: String = abi, message: Int32 = 77,
-               baseline: Data? = nil, sources: Data? = nil, sourcesSigner: Curve25519.Signing.PrivateKey? = nil) throws -> [String: Any] {
+               baseline: Data? = nil, sources: Data? = nil, sourcesSigner: UpdateSigner? = nil) throws -> [String: Any] {
         var upd: [String: Any] = ["revision": revision, "message": Int(message), "size": archive.count, "sha256": LoomUpdateFormat.sha256(archive),
-                                  "signature": try key.signature(for: archive).base64EncodedString(), "revert": false]
+                                  "signature": key.signature(for: archive).base64EncodedString(), "revert": false]
         if let sources {
             upd["sources"] = ["revision": revision, "message": 89, "size": sources.count, "sha256": LoomUpdateFormat.sha256(sources),
-                              "signature": try (sourcesSigner ?? key).signature(for: sources).base64EncodedString()]
+                              "signature": (sourcesSigner ?? key).signature(for: sources).base64EncodedString()]
         }
         var out: [String: Any] = ["flavour": flavour, "appBuild": appBuild, "abi": abi, "update": upd]
         if let baseline { out["baseline"] = try baselineEntry(baseline)["baseline"] }
         return out
     }
 
-    func baselineEntry(_ archive: Data, flavour: String = "beta", abi: String = abi, signer: Curve25519.Signing.PrivateKey? = nil) throws -> [String: Any] {
+    func baselineEntry(_ archive: Data, flavour: String = "beta", abi: String = abi, signer: UpdateSigner? = nil) throws -> [String: Any] {
         ["flavour": flavour, "appBuild": "283600", "abi": abi,
          "baseline": ["message": 88, "size": archive.count, "sha256": LoomUpdateFormat.sha256(archive),
-                      "signature": try (signer ?? key).signature(for: archive).base64EncodedString(), "commit": "0123456789", "screens": 2]]
+                      "signature": (signer ?? key).signature(for: archive).base64EncodedString(), "commit": "0123456789", "screens": 2]]
     }
 
     func sourcesArchive(kind: String = "baseline", revision: Int64 = 0, flavour: String = "beta", appBuild: String = "283600",
@@ -255,7 +262,7 @@ final class LoomUpdatesTests: XCTestCase {
 
     func testSignaturesTamperBuildFlavourAbiAndManifestBoundsAreEnforced() throws {
         let store = fixture.store(), screen = try changedScreen, archive = fixture.archive(revision: 10, files: ["chat.info": screen])
-        XCTAssertThrowsError(try store.install(archive: archive, update: try fixture.update(archive, revision: 10, signer: Curve25519.Signing.PrivateKey())))
+        XCTAssertThrowsError(try store.install(archive: archive, update: try fixture.update(archive, revision: 10, signer: UpdateSigner())))
         var tampered = archive; tampered[tampered.count - 30] ^= 1
         let honest = try fixture.update(archive, revision: 10)
         XCTAssertThrowsError(try store.install(archive: tampered, update: honest))
@@ -426,11 +433,23 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(store.installedRevision, 11); XCTAssertEqual(store.servedScreens, ["chat.row"])
     }
 
+    func testWholeNumbersRejectBooleansFractionsAndText() throws {
+        func integer(_ literal: String) throws -> Int64 {
+            try LoomUpdateFormat.integer(LoomUpdateFormat.object(Data("{\"value\":\(literal)}".utf8), limit: 64), "value")
+        }
+        for (literal, expected) in [("0", 0), ("1", 1), ("7.0", 7), ("127", 127), ("5000000000", 5_000_000_000)] as [(String, Int64)] {
+            XCTAssertEqual(try integer(literal), expected, literal)
+        }
+        for literal in ["true", "false", "-1", "1.5", "\"1\"", "null"] {
+            XCTAssertThrowsError(try integer(literal), literal)
+        }
+    }
+
     func testIndexSignatureUpdaterMatchingFlavourIsolationAndSequences() throws {
         let screen = try changedScreen, archive = fixture.archive(revision: 10, files: ["chat.info": screen])
         let doc = try fixture.index([try fixture.entry(archive, revision: 10)]), key = Data(base64Encoded: fixture.publicKey)!
         XCTAssertEqual(try LoomUpdateIndex.parse(doc, publicKey: key, verify: fixture.verify).build(flavour: "beta", appBuild: "283600")?.update?.revision, 10)
-        XCTAssertThrowsError(try LoomUpdateIndex.parse(try fixture.index([try fixture.entry(archive, revision: 10)], signer: Curve25519.Signing.PrivateKey()), publicKey: key, verify: fixture.verify))
+        XCTAssertThrowsError(try LoomUpdateIndex.parse(try fixture.index([try fixture.entry(archive, revision: 10)], signer: UpdateSigner()), publicKey: key, verify: fixture.verify))
         var edited = doc; edited[20] = UInt8(ascii: " ")
         XCTAssertThrowsError(try LoomUpdateIndex.parse(edited, publicKey: key, verify: fixture.verify))
         XCTAssertThrowsError(try LoomUpdateIndex.parse(doc.prefix(doc.count - 5), publicKey: key, verify: fixture.verify))
@@ -580,7 +599,7 @@ final class LoomUpdatesTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("beta/283600", isDirectory: true), withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: dir)
         let archive = try fixture.sourcesArchive()
-        let baseline = LoomUpdateIndex.Baseline(message: 88, size: archive.count, sha256: LoomUpdateFormat.sha256(archive), signature: try fixture.key.signature(for: archive))
+        let baseline = LoomUpdateIndex.Baseline(message: 88, size: archive.count, sha256: LoomUpdateFormat.sha256(archive), signature: fixture.key.signature(for: archive))
         let sources = LoomBaselineSources(configuration: fixture.configuration(), directory: alias, channel: FakeChannel(), verify: fixture.verify)
         let installed = try sources.install(archive: archive, baseline: baseline), reloaded = try sources.loadCached()
         XCTAssertEqual(installed, reloaded)
@@ -596,7 +615,7 @@ final class LoomUpdatesTests: XCTestCase {
 
     func testSourceCancellationSkipsQueuedWorkSuppressesDeliveryAndStopsAtEachStep() throws {
         let archive = try fixture.sourcesArchive()
-        let baseline = LoomUpdateIndex.Baseline(message: 88, size: archive.count, sha256: LoomUpdateFormat.sha256(archive), signature: try fixture.key.signature(for: archive))
+        let baseline = LoomUpdateIndex.Baseline(message: 88, size: archive.count, sha256: LoomUpdateFormat.sha256(archive), signature: fixture.key.signature(for: archive))
         var verifications = 0
         let queued = LoomBaselineSources(configuration: fixture.configuration(), directory: fixture.directory, channel: FakeChannel(),
                                          verify: { [v = fixture.verify] d, s, k in verifications += 1; return v(d, s, k) }, deliver: { $0() })
@@ -660,7 +679,7 @@ final class LoomUpdatesTests: XCTestCase {
         guard case let .success(again)? = fetched(makeSources(ch)) else { return XCTFail() }
         XCTAssertEqual(again, catalog); XCTAssertEqual(ch.downloads.count, downloads)
 
-        for (name, arch, signer) in [("key", revisionArchive, Curve25519.Signing.PrivateKey() as Curve25519.Signing.PrivateKey?),
+        for (name, arch, signer) in [("key", revisionArchive, UpdateSigner() as UpdateSigner?),
                                      ("rev", try fixture.sourcesArchive(kind: "revision", revision: 9, files: ["chat.info": screen]), nil),
                                      ("flavour", try fixture.sourcesArchive(kind: "revision", revision: 10, flavour: "stable", files: ["chat.info": screen]), nil),
                                      ("baseline", baselineArchive, nil)] {
@@ -676,7 +695,7 @@ final class LoomUpdatesTests: XCTestCase {
         ech.index = try fixture.index([["flavour": "beta", "appBuild": "283600", "abi": abi]]); XCTAssertEqual(failure(of: esrc), .notPublished)
         ech.index = try fixture.index([try fixture.baselineEntry(badRow, abi: String(repeating: "c", count: 64))]); XCTAssertEqual(failure(of: esrc), .notPublished)
         ech.index = try fixture.index([try fixture.baselineEntry(badRow)]); XCTAssertEqual(failure(of: esrc), .downloadFailed)
-        ech.archives[88] = badRow; ech.index = try fixture.index([try fixture.baselineEntry(badRow, signer: Curve25519.Signing.PrivateKey())])
+        ech.archives[88] = badRow; ech.index = try fixture.index([try fixture.baselineEntry(badRow, signer: UpdateSigner())])
         guard case .failure(.invalid)? = fetched(esrc) else { return XCTFail() }
         let foreign = try fixture.sourcesArchive(appBuild: "283601"); ech.archives[88] = foreign; ech.index = try fixture.index([try fixture.baselineEntry(foreign)])
         guard case .failure(.invalid)? = fetched(esrc) else { return XCTFail() }

@@ -1,5 +1,5 @@
 import PlatformServices
-import Foundation; import PeerInfoLayout
+import LoomAppKit; import PeerInfoLayout
 import Postbox
 import HostedRows
 import LoomCore

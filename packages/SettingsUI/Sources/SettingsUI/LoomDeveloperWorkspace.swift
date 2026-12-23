@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils
 import TelegramContext; import ChatModeTypes
 import InputDataUI
@@ -54,24 +54,22 @@ public enum LoomDeveloperHooks {
     }
 }
 
-final class LoomDeveloperHostedView: LoomNativeControl {
-    let view: NSView
+final class LoomDeveloperHostedView: LoomHostProvider {
+    let nativeHost: LoomHost
 
-    init(_ view: NSView) {
-        self.view = view
-    }
+    init(_ host: LoomHost) { nativeHost = host }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
-private final class LoomDeveloperAssistantControl: LoomNativeControl {
-    let view: NSView
+private final class LoomDeveloperAssistantControl: LoomHostProvider {
+    let nativeHost: LoomHost
     private let controller: LoomScreenHost
     private var didRequestFocus = false
 
     init(_ controller: LoomScreenHost) {
         self.controller = controller
-        self.view = controller.view
+        nativeHost = controller.view
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {

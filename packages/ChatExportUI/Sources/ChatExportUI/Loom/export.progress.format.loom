@@ -1,3 +1,8 @@
+let stageKeys = [
+    "personalInfo": "ExportData.PersonalInfo", "contacts": "ExportData.Contacts", "stories": "ExportData.Stories",
+    "sessions": "ExportData.Sessions", "other": "ExportData.Other", "chats": "ExportData.ChatsSection"
+]
+func stageTitle(stage) = l10n(stageKeys[stage] ?? "ExportData.Preparing")
 func countPercent(done, total, limit) = total > 0 ? clamp(floor(done / total * 100), 0, limit) : 0
 func floatProgress(value) {
     let nextPowerOfTwo = first(filter([0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128], upper => value < upper))

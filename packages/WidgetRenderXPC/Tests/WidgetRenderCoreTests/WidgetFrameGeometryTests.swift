@@ -44,4 +44,16 @@ final class WidgetFrameGeometryTests: XCTestCase {
             XCTAssertNil(geometry(width, height, top))
         }
     }
+
+    func testBGRAPixelFormatMatchesFourCC() {
+        let value = WidgetSurfaceLayout.bgraPixelFormat
+        XCTAssertEqual(value, 0x42475241)
+        let bytes: [UInt8] = [
+            UInt8((value >> 24) & 0xFF),
+            UInt8((value >> 16) & 0xFF),
+            UInt8((value >> 8) & 0xFF),
+            UInt8(value & 0xFF),
+        ]
+        XCTAssertEqual(String(bytes: bytes, encoding: .ascii), "BGRA")
+    }
 }

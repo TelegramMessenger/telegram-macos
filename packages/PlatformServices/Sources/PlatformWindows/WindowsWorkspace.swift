@@ -19,6 +19,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
     private let shell: WindowsShellBus
     private let icons: WindowsFileIcons?
     private let events: WindowsSessionEvents?
+    private let processShell: WindowsProcessShell?
     private let base: PlatformWorkspace
     private let deliver: (@escaping () -> Void) -> Void
 
@@ -27,11 +28,13 @@ public final class WindowsWorkspace: PlatformWorkspace {
         events: WindowsSessionEvents? = nil,
         base: PlatformWorkspace,
         fileIcons: WindowsFileIconShell? = nil,
+        processShell: WindowsProcessShell? = nil,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
         icons = fileIcons.map(WindowsFileIcons.init)
         self.events = events
+        self.processShell = processShell
         self.base = base
         self.deliver = deliver
     }
@@ -138,8 +141,16 @@ public final class WindowsWorkspace: PlatformWorkspace {
         return base.observe(event, handler)
     }
 
-    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { base.runningApplication(processIdentifier: processIdentifier) }
-    public var frontmostApplication: PlatformRunningApplication? { base.frontmostApplication }
+    public func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
+        guard let processShell else { return base.runningApplication(processIdentifier: processIdentifier) }
+        return WindowsRunningApplication(processIdentifier: processIdentifier, shell: processShell)
+    }
+
+    public var frontmostApplication: PlatformRunningApplication? {
+        guard let processShell else { return base.frontmostApplication }
+        guard let window = processShell.foregroundWindow(), window.handle != 0, window.processIdentifier > 0 else { return nil }
+        return WindowsRunningApplication(processIdentifier: window.processIdentifier, shell: processShell, foreground: window)
+    }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? {

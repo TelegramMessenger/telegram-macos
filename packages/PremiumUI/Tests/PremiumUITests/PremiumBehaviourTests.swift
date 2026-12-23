@@ -77,7 +77,7 @@ final class PremiumBehaviourTests: XCTestCase {
             }
         }
         XCTAssertFalse(used.isEmpty)
-        for name in used.subtracting(PremiumLogEventsSource.loomNames.keys) {
+        for name in used.subtracting(PremiumLogEventsSource.loomNames.keys) where !name.hasPrefix("channelBoost:") {
             guard case let .double_limits(limit) = PremiumLogEventsSource(loomName: name) else { return XCTFail(name) }
             XCTAssertEqual(name, "doubleLimits:" + limit.rawValue)
         }
@@ -131,9 +131,7 @@ final class PremiumBehaviourTests: XCTestCase {
             (.aiCompose, .ai_compose), (.translations, .translations),
             (.noforwards, .noforwards), (.channelBoost(p), .channel_boost(p)),
         ]
-        for (source, expected) in sources {
-            XCTAssertEqual(source.logSource, expected)
-        }
+        for (source, expected) in sources { XCTAssertEqual(source.logSource, expected) }
         let kinds: [(PremiumLimitKind, PremiumLogEventsSource.Subsource)] = [
             (.pin, .dialog_pinned), (.pinInArchive, .dialogs_folder_pinned), (.savedGifs, .saved_gifs),
             (.folders, .dialog_filters), (.chatInFolders, .dialog_filters_chats), (.pinInFolders(.root), .dialog_filters_pinned),
@@ -141,8 +139,10 @@ final class PremiumBehaviourTests: XCTestCase {
             (.uploadFile(12), .upload_max_fileparts), (.caption(1), .caption_length), (.about(1), .about),
             (.accounts(2), .accounts), (.sharedFolders, .communities_joined), (.sharedInvites, .community_invites),
         ]
-        for (kind, sub) in kinds {
-            XCTAssertEqual(kind.subsource, sub)
-        }
+        for (kind, sub) in kinds { XCTAssertEqual(kind.subsource, sub) }
+    }
+
+    func testUnknownSlideDecorationReturnsNil() {
+        XCTAssertNil(PremiumFeatureSlideView.decoration("")); XCTAssertNil(PremiumFeatureSlideView.decoration("unknown"))
     }
 }

@@ -17,7 +17,7 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors
+import Colors
 import InputView
 
 public final class ChatCompactAttachmentParameters: ChatMediaGalleryParameters {
@@ -533,8 +533,8 @@ public final class ChatCompactAttachmentItem: HostedRowItem, ChatCompactMediaChr
                         chatInteraction.presentation.cachedData, chatInteraction.captureAnalyticsContext())
     }
 
-    public override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    public override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     public override func accessibilityPerformPress() -> Bool {
         if chatInteraction.presentation.selectionState != nil {

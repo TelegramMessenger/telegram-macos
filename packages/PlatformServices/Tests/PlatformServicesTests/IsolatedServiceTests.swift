@@ -84,6 +84,30 @@ final class IsolatedServiceTests: XCTestCase {
         XCTFail("the fresh helper never answered")
     }
 
+    func testALeaseReportsTheLossOfItsHelperOnce() {
+        var limits = IsolatedLimits()
+        limits.idleTime = 0.05
+        let helpers = HeadlessIsolatedHelpers()
+        helpers.handle("fixture") { request, answer in answer(request.payload == Data([1]) ? .crash : .reply(request.payload)) }
+        let service = IsolatedTransport(helper: .fixture, backend: helpers, limits: limits)
+        let lost = expectation(description: "lost"), early = expectation(description: "ended lease")
+        early.isInverted = true
+        var ended: IsolatedLease? = service.lease { early.fulfill() }
+        XCTAssertNotNil(ended)
+        ended = nil
+        let lease = service.lease { lost.fulfill() }
+        XCTAssertEqual(outcome(service, .echo, Data([2])), .success(Data([2])))
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(outcome(service, .echo, Data([3])), .success(Data([3])))
+        XCTAssertEqual(helpers.launchCount(of: "fixture"), 1)
+        XCTAssertEqual(outcome(service), .failure(.connectionLost))
+        wait(for: [lost], timeout: 10)
+        XCTAssertEqual(outcome(service, .echo, Data([4])), .success(Data([4])))
+        wait(for: [early], timeout: 0.1)
+        withExtendedLifetime(lease) {}
+        XCTAssertEqual(helpers.launchCount(of: "fixture"), 2)
+    }
+
     func testDroppingTheServiceFailsWhatIsPending() {
         let helpers = HeadlessIsolatedHelpers(), outcomes = Outcomes(), done = expectation(description: "completed")
         helpers.handle("fixture") { _, _ in }

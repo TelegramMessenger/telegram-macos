@@ -63,9 +63,9 @@ private enum HoverTarget {
 
     var window: NSWindow? {
         switch self {
-        case let .message(target): return target.view.window
-        case let .peer(target): return target.view.window
-        case let .window(target): return target.view.window
+        case let .message(target): return target.view.hostWindow as? NSWindow
+        case let .peer(target): return target.view.hostWindow as? NSWindow
+        case let .window(target): return target.view.hostWindow as? NSWindow
         case .external: return nil
         }
     }
@@ -1152,7 +1152,7 @@ public final class AIFloatingAssistant {
         case let .external(value):
             return overlayHighlight(screenRect: value.frame, cornerRadius: value.cornerRadius)
         case let .window(value):
-            guard overlay != nil, host != nil, let hovered = value.view.window, hovered !== window else {
+            guard overlay != nil, host != nil, let hovered = value.view.hostWindow, hovered !== window else {
                 return AIFloatingMessageHighlight(target: value, context: context)
             }
             let screenRect = value.contextTarget != nil && !value.rect.isEmpty ? hovered.convertToScreen(value.rect) : hovered.frame
@@ -1339,7 +1339,7 @@ public final class AIFloatingAssistant {
         attach(to: windowTarget)
     }
 
-    private func syncPositionToDockedWindow(_ docked: NSWindow) {
+    private func syncPositionToDockedWindow(_ docked: LoomHostWindow) {
         guard let overlay, host != nil else { return }
         if let screen = Platform.current.screens.screen(for: docked.frame), AIFloatingPlacement.space(on: screen) != overlaySpace {
             moveOverlay(to: screen)

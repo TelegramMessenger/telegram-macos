@@ -2,7 +2,6 @@ import Foundation
 import AVFoundation
 import Darwin
 import CoreImage
-import CoreGraphics
 import CoreVideo
 import IOSurface
 import MediaDecodeFFmpeg

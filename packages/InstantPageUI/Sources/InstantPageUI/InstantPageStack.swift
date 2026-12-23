@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomAppKit
 import LoomCore
@@ -24,7 +24,7 @@ final class InstantPageStack {
 
     let find = InstantPageFind(projection: ArticleIdentifiers.findProjection)
     var onStackChanged: ((_ back: Bool, _ title: String) -> Void)?
-    var pageSizeProvider: (() -> NSSize)?
+    var pageSizeProvider: (() -> CGSize)?
     weak var window: Window?
     private weak var screen: LoomScreenController?
     private var pages: [String: Page] = [:]
@@ -139,7 +139,7 @@ final class InstantPageStack {
     }
 
     private func prepare(_ page: Page) {
-        page.controller.loadViewIfNeeded(NSRect(origin: .zero, size: pageSizeProvider?() ?? NSSize(width: 720, height: 550)))
+        page.controller.loadViewIfNeeded(CGRect(origin: .zero, size: pageSizeProvider?() ?? CGSize(width: 720, height: 550)))
     }
 
     private func flushInitialAppearance() {
@@ -178,10 +178,10 @@ final class InstantPageStack {
     }
 }
 
-private final class InstantPageStackPageControl: LoomNativeControl {
+private final class InstantPageStackPageControl: LoomHostProvider {
     private let controller: LoomScreenController
 
-    var view: NSView { controller.view }
+    var nativeHost: LoomHost { controller.view }
 
     var followsAncestorMotion: Bool { true }
 

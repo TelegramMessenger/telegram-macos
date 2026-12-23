@@ -18,6 +18,19 @@ final class PipResumeTests: XCTestCase {
         XCTAssertFalse(shouldResumePip(forcePaused: true, isPlaying: true))
     }
 
+    func testPipOpensInTheTopRightCornerOfAScreenAwayFromTheOrigin() {
+        let screen = NSMakeRect(-2560, 200, 2560, 1440)
+        XCTAssertEqual(pipOrigin(in: screen, size: NSMakeSize(250, 140)), NSMakePoint(-280, 1450))
+    }
+
+    func testClosingEndsAndPausesFullScreenPlaybackOnly() {
+        var calls: [String] = []
+        endFullScreenPlayback(isFullscreen: false, exit: { calls.append("exit") }, pause: { calls.append("pause") })
+        XCTAssertEqual(calls, [])
+        endFullScreenPlayback(isFullscreen: true, exit: { calls.append("exit") }, pause: { calls.append("pause") })
+        XCTAssertEqual(calls, ["exit", "pause"])
+    }
+
     func testDistantLoadedUnplayedVideoReleasesPlayer() {
         let retention = GalleryPlaybackRetention()
         retention.requestRelease(isLoaded: false, isPictureInPicture: false, isFullscreen: false, position: { (0, 30) }, release: { XCTFail() })

@@ -36,7 +36,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
                     continue
                 }
                 guard url.pathExtension == "swift", let text = try? String(contentsOf: url, encoding: .utf8), text.contains("shortcut: ") else { continue }
-                for id in catalog.actions.map(\.id) + catalog.commands.map(\.id) where text.contains("shortcut: \"\(id)\"") || (text.contains("set(shortcut: command,") && text.contains("(\"\(id)\",")) {
+                for id in catalog.actions.map(\.id) + catalog.commands.map(\.id) where text.contains("shortcut: \"\(id)\"") || (["command", "item.shortcut"].contains { text.contains("set(shortcut: \($0),") } && text.contains("(\"\(id)\",")) {
                     registered.insert(id)
                 }
             }

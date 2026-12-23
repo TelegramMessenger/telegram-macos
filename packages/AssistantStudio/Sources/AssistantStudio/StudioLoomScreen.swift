@@ -1,6 +1,5 @@
 import PlatformServices
 import Foundation
-import ImageIO
 @_spi(LoomTools) import LoomUI
 
 final class StudioFileImages: LoomImageSource {
@@ -21,8 +20,7 @@ final class StudioFileImages: LoomImageSource {
         let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard values?.isRegularFile == true, values?.isSymbolicLink != true, let size = values?.fileSize,
               StudioFileImagesPolicy.isAllowedFileSize(size),
-              let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              let image = (try? Data(contentsOf: file)).flatMap(LoomImage.init(data:))?.cgImage else {
             update(nil, false)
             return nil
         }

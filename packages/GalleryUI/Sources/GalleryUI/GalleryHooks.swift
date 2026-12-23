@@ -1,5 +1,5 @@
 import InputTextView
-import Cocoa
+import Foundation
 import AppAnalytics
 import Strings
 import LoomAppKit
@@ -122,7 +122,7 @@ public struct GalleryHooks {
         return {}
     }
     public var instantPageMedias: (TelegramMediaWebpage) -> [GalleryInstantMedia] = { _ in [] }
-    public var addCaptureExclusion: (any AccountContextProtocol, Window, NSView) -> (() -> Void)? = { _, _, _ in nil }
+    public var addCaptureExclusion: (any AccountContextProtocol, Window, PlatformHost) -> (() -> Void)? = { _, _, _ in nil }
     public var reapplyCaptureExclusion: (any AccountContextProtocol, Window) -> Void = { _, _ in }
 
     public init(executeLink: @escaping (Any, @escaping (Bool) -> Void) -> Void,

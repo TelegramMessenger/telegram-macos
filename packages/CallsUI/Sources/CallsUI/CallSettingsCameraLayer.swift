@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import AVFoundation
 import TelegramContext
 import InputDataUI
@@ -7,7 +7,7 @@ import TelegramCallsCore
 import LoomCore
 import LoomUI
 
-final class CallSettingsCameraLayer: LoomHostedLayer {
+final class CallSettingsCameraLayer: LoomLayerProvider {
     static let make: LoomHostedLayerFactory = { element in
         let source = element.style.image
         guard source.hasPrefix("camera:"), let device = AVCaptureDevice(uniqueID: String(source.dropFirst("camera:".count))) else { return nil }
@@ -15,7 +15,7 @@ final class CallSettingsCameraLayer: LoomHostedLayer {
     }
 
     private let capture: DesktopCaptureCameraPreview
-    var layer: CALayer { capture.layer }
+    var nativeContent: LoomHostLayer { capture.layer }
 
     init(device: AVCaptureDevice) {
         capture = DesktopCaptureCameraPreview(input: try? AVCaptureDeviceInput(device: device), isMirrored: true, gravity: .resizeAspectFill)

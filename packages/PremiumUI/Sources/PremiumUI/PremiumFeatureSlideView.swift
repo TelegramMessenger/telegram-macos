@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import MediaPlayerCore
@@ -40,8 +40,8 @@ final class PremiumFeatureSlideView {
     }
 }
 
-final class PremiumFeatureNativeControl: LoomNativeControl {
-    let view: NSView
+final class PremiumFeatureNativeControl: LoomHostProvider {
+    let nativeHost: LoomHost
     fileprivate let configuration = MetaDisposable()
     private let playback = MetaDisposable()
     private var player: MediaPlayer?
@@ -51,8 +51,8 @@ final class PremiumFeatureNativeControl: LoomNativeControl {
     var hitPolicy: LoomNativeHitPolicy { .none }
     var drawsOutsideFrame: Bool { true }
 
-    init(_ view: NSView, decoration: PremiumDecorationProtocol? = nil, timestamp: ((Value) -> Void)? = nil) {
-        self.view = view
+    init(_ view: LoomHost, decoration: PremiumDecorationProtocol? = nil, timestamp: ((Value) -> Void)? = nil) {
+        nativeHost = view
         self.decoration = decoration
         self.timestamp = timestamp
     }

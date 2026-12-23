@@ -7,7 +7,7 @@ import Metal
 
 final class ModelPreviewSnapshotCacheTests: XCTestCase {
     private func makeStore(snapshotCostLimit: Int = 24 << 20) -> ModelPreviewStore {
-        return ModelPreviewStore(remote: ModelPreviewRemote(serviceName: "preview-snapshot-test"), snapshotCostLimit: snapshotCostLimit)
+        return ModelPreviewStore(remote: ModelPreviewRemote(), snapshotCostLimit: snapshotCostLimit)
     }
 
     private func source(_ index: Int) -> ModelPreviewSource {

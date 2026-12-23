@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import LoomUI
 import Postbox
 
@@ -8,7 +9,7 @@ public struct AIFloatingWindowTarget {
     public let title: String
     public let place: String
     public let rect: NSRect
-    public let view: NSView
+    public let view: PlatformHost
     public let cornerRadius: CGFloat
     public let conversationKey: String?
     public let contextTarget: AssistantDropTarget?
@@ -20,7 +21,7 @@ public struct AIFloatingWindowTarget {
         title: String,
         place: String,
         rect: NSRect,
-        view: NSView,
+        view: PlatformHost,
         cornerRadius: CGFloat,
         conversationKey: String? = nil,
         contextTarget: AssistantDropTarget? = nil,

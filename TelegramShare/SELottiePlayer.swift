@@ -10,7 +10,7 @@ import AppKit
 
 protocol SE_LottieRendererBridge: NSObject {
     var hasTerminalFailure: Bool { get }
-    func renderFrameIfPossible(with index: Int32, into buffer: UnsafeMutablePointer<UInt8>, width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
+    func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool
     func startFrame() -> Int32
     func endFrame() -> Int32
     func fps() -> Int32
@@ -925,16 +925,9 @@ private final class SE_LottieRenderer : SE_RenderContainer {
                 let bytesPerRow = LoomBitmap.rowBytes(s.w)
                 let bufferSize = s.h * bytesPerRow
 
-                var data = Data(count: bufferSize)
-                
-                let result = data.withUnsafeMutableBytes { (frameData: UnsafeMutableRawBufferPointer) -> Bool in
-                    guard let baseAddress = frameData.baseAddress else { return false }
-                    let frameDataPointer = baseAddress.assumingMemoryBound(to: UInt8.self)
-                    
-                    return bridge?.renderFrameIfPossible(with: frame, into: frameDataPointer, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow)) ?? false
-                }
-                
-                return result ? data : nil
+                var pixels = [UInt8](repeating: 0, count: bufferSize)
+                let result = bridge?.renderFrameIfPossible(with: frame, pixels: &pixels, width: Int32(s.w), height: Int32(s.h), bytesPerRow: Int32(bytesPerRow)) ?? false
+                return result ? Data(pixels) : nil
             }
 
             data = renderFrame(s: s, bridge: bridge, frame: frame)

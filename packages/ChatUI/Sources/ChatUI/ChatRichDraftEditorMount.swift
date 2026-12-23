@@ -2,7 +2,6 @@ import Foundation
 import AppAnalytics
 import ChatCore
 import ChatInputPanel
-import LoomAppKit
 import InlineStickerLayer
 import InAppSettings
 import InputDataUI
@@ -10,7 +9,6 @@ import InputView
 import Localization
 import LoomCore
 import PlatformServices
-import LoomAppKit
 import LoomUI
 import Postbox
 import RichTextEditorCore
@@ -34,7 +32,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
 
-    var editorResponder: PlatformResponder? { editor.inputResponder }
+    var editorResponder: AnyObject? { editor.inputResponder }
     var isInlineEditing: Bool { true }
     var richDraftVInset: CGFloat { CGFloat(screen.view.runtime.value(of: "verticalInset")?.asDouble ?? 0) }
 

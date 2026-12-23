@@ -3,11 +3,14 @@
 import PackageDescription
 
 #if !os(macOS)
-let package = Package(name: "AvatarEditorUI", targets: [
-    .target(name: "AvatarEditorUI", path: "Sources/AvatarEditorUI/FrameSequence"),
-    .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"],
-                path: "Tests/AvatarEditorUITests/FrameSequence"),
-])
+let package = Package(
+    name: "AvatarEditorUI",
+    products: [.library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"])],
+    targets: [
+        .target(name: "AvatarEditorUI", path: "Sources/AvatarEditorUI/FrameSequence"),
+        .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"], path: "Tests/AvatarEditorUITests/FrameSequence"),
+    ]
+)
 #else
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -17,6 +20,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
     ("LottiePlayer", "../LottiePlayer"),
+    ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramMedia", "../TelegramMedia"),
 ]

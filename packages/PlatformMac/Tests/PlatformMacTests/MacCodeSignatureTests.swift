@@ -10,6 +10,10 @@ final class MacCodeSignatureTests: XCTestCase {
         XCTAssertEqual(MacCodeSignature.certificateDigest(of: app), digest)
     }
 
+    func testTheDigestIsTheSHA1ThatCodeRequirementsUse() {
+        XCTAssertEqual(MacCodeSignature.certificateDigest(Data("abc".utf8)), "a9993e364706816aba3e25717850c26c9cd0d89d")
+    }
+
     func testAMissingBundleHasNoDigest() {
         XCTAssertNil(MacCodeSignature.certificateDigest(of: URL(fileURLWithPath: "/nonexistent.app")))
     }

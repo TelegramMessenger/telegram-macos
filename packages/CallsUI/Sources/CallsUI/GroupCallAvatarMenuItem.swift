@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import FoundationUtils
@@ -12,16 +12,16 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-private final class ParticipantPhotoLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
-    private let imageLayer = LoomImageLoad()
+private final class ParticipantPhotoLayer: LoomLayerProvider {
+    private let content = SimpleLayer(), imageLayer = LoomImageLoad()
+    var nativeContent: LoomHostLayer { content }
     private let videoSurface: MediaPlayerSurface?
     private let player: MediaPlayer?
     private let fetch = MetaDisposable()
 
     init(size: NSSize, peer: Peer, photo: TelegramPeerPhoto?, account: Account) {
         imageLayer.layer.frame = size.bounds
-        layer.addSublayer(imageLayer.layer)
+        content.addSublayer(imageLayer.layer)
         if let video = photo?.image.videoRepresentations.last {
             let surface = MediaPlayerSurface()
             let player = MediaPlayer(postbox: account.postbox, userLocation: .peer(peer.id), userContentType: .avatar, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
@@ -31,7 +31,7 @@ private final class ParticipantPhotoLayer: LoomHostedLayer {
             self.player = player
             surface.layer.frame = size.bounds
             surface.bounds = size.bounds
-            layer.addSublayer(surface.layer)
+            content.addSublayer(surface.layer)
             player.attachPlayerSurface(surface)
             player.play()
         } else {
@@ -48,7 +48,7 @@ private final class ParticipantPhotoLayer: LoomHostedLayer {
         videoSurface?.bounds = size.bounds
     }
 
-    func hosted(in view: NSView?) {
+    func attached(to view: LoomHost?) {
         imageLayer.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
@@ -122,13 +122,13 @@ public final class GroupCallAvatarMenuItem: ContextMenuItem {
         super.init("")
     }
 
-    private static func makeView(peer: Peer, context: any AccountContextProtocol) -> NSView {
+    private static func makeView(peer: Peer, context: any AccountContextProtocol) -> LoomView {
         #if DEBUG
         let document = try? source.developmentDocument()
         #else
         let document = try? source.bundledDocument()
         #endif
-        guard let document, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return NSView(frame: size.bounds) }
+        guard let document, let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return LoomView(document: Document(nodes: []), frame: size.bounds) }
         let initialSize = NSSize(width: size.width + 2, height: size.height + 2)
         let gallery = ParticipantPhotoGallery(fallback: ParticipantPhotoLayer(size: initialSize, peer: peer, photo: nil, account: context.account))
         let loom = LoomView(document: document, context: environment.context, initialState: ["name": .string(peer.displayTitle)],

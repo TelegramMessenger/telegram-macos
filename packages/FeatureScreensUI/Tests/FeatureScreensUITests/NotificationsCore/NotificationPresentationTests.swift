@@ -61,6 +61,17 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(selected, [true, false, false, false])
     }
 
+    func testMarkAsReadTargetsTheAccountThatReceivedTheMessage() {
+        let message = MessageId(peerId: testPeerId(Namespaces.Peer.CloudUser, 1), namespace: Namespaces.Message.Cloud, id: 7)
+        var userInfo: [String: Any] = ["accountId": Int64(2), "timestamp": Int32(100)]
+        setNotificationMessageId(message, for: "reply", in: &userInfo)
+        let target = notificationReadTarget(userInfo)
+        XCTAssertEqual(target?.accountId, AccountRecordId(rawValue: 2))
+        XCTAssertEqual(target?.index, MessageIndex(id: message, timestamp: 100))
+        userInfo["accountId"] = nil
+        XCTAssertNil(notificationReadTarget(userInfo))
+    }
+
     func testBatchPreparationStreamIsolationAndSettings() {
         for primary in [false, true] {
             for notifyAll in [false, true] {

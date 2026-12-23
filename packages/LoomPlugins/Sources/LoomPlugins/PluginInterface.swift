@@ -1350,7 +1350,7 @@ public final class LoomPluginInterface {
     }
 
     func isDirectInput(_ view: LoomView) -> Bool {
-        guard view.runtime.isHandlingDirectInput, let event = currentEvent(),
+        guard view.runtime.isHandlingDirectInput, let event = currentEvent() as? NSEvent,
               event.type == .leftMouseUp || event.type == .keyDown else { return false }
         return event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0
     }

@@ -91,7 +91,7 @@ extension ChatHistoryMediaModeTests {
         search.initToken(); search.setString("Al"); requests.removeAll()
         search.cancelSearch()
         XCTAssertTrue(search.tokenState == .from(query: "", complete: false) && requests == ["", ""])
-        XCTAssertTrue(search.field.onCommand?(#selector(NSResponder.deleteBackward(_:))) == true)
+        XCTAssertTrue(search.field.onEditCommand?(.deleteBackward) == true)
         XCTAssertTrue(search.tokenState == .none && requests == ["", "", ""])
         search.completeToken("Alice")
         XCTAssertGreaterThan(search.placeholderTextInset, search.startTextInset)
