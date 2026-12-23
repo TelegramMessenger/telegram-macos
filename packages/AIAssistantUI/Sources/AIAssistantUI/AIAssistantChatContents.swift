@@ -3,7 +3,6 @@ import ImageDecodeXPC
 import DocumentXPC
 import MediaDecodeXPC
 import PlatformServices
-import UniformTypeIdentifiers
 import LoomAppKit; import FoundationUtils
 import Postbox
 import TelegramCore
@@ -1684,8 +1683,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     static func stagedMimeType(for url: URL) -> String {
         let ext = url.pathExtension.lowercased()
-        if #available(macOS 11.0, *), let type = UTType(filenameExtension: ext)?.preferredMIMEType { return type }
-        return knownMimeTypes[ext] ?? "application/octet-stream"
+        return Platform.current.filePanels.mimeType(forExtension: ext) ?? knownMimeTypes[ext] ?? "application/octet-stream"
     }
 
     static func audioFileAttribute(url: URL, metadata: MediaDecodeMetadata?) -> TelegramMediaFileAttribute {
@@ -4135,10 +4133,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private static func fallbackName(_ file: TelegramMediaFile) -> String {
-        var ext = file.isVideo ? "mp4" : file.isMusic ? "mp3" : "bin"
-        if #available(macOS 11.0, *), let preferred = UTType(mimeType: file.mimeType)?.preferredFilenameExtension {
-            ext = preferred
-        }
+        let ext = Platform.current.filePanels.filenameExtension(forMIMEType: file.mimeType) ?? (file.isVideo ? "mp4" : file.isMusic ? "mp3" : "bin")
         for case let .Audio(false, _, title?, performer, _) in file.attributes where !title.isEmpty {
             let parts = [performer, title].compactMap { $0?.isEmpty == false ? $0 : nil }
             return parts.joined(separator: " - ").replacingOccurrences(of: "/", with: "-") + "." + ext
