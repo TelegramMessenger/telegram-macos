@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
@@ -332,7 +332,7 @@ extension ChatHistoryMediaModeTests {
 
             let rows = try (1 ... 6).map { try pollRow(poll: deadline, id: Int32($0), in: context).item }
             let frame = CGRect(x: 0, y: 0, width: 460, height: 160)
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            let window = UITestBootstrap.window(size: frame.size, deferred: false)
             window.isReleasedWhenClosed = false
             defer { window.close() }
             let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))

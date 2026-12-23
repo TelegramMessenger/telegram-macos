@@ -11,6 +11,7 @@ struct ClientRegion {
         case peer(PeerId)
         case play(ClientItem)
         case press(ClientItem)
+        case todo(Int)
     }
 
     let frame: CGRect
@@ -49,6 +50,7 @@ struct ClientRow {
     let data: Value
     let height: CGFloat
     var regions: [ClientRegion] = []
+    var todo: ClientTodo?
     var file: ClientItem?
     var uploads: [MessageId] = []
     var tiles: [(frame: CGRect, id: MessageId)] = []
@@ -156,10 +158,15 @@ struct ClientBubble {
         let entities = message.textEntitiesAttribute?.entities ?? []
         for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
         let allowsLinks = !incoming || !hidesIncomingLinks
-        var paragraphs = ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
-        let label = item != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        let todo = item == nil ? ClientTodo(message) : nil
+        var paragraphs = todo?.paragraphs(labels, message: message, side: side) ?? ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
+        let label = item != nil || todo != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
-        let blocks = paragraphs.map { $0.measure(screen, $0.kind == .plain ? limit : limit - 24) }
+        func task(_ index: Int) -> ClientTodo.Item? {
+            guard let todo, todo.items.indices.contains(index - 2) else { return nil }
+            return todo.items[index - 2]
+        }
+        let blocks = paragraphs.enumerated().map { index, part in part.measure(screen, task(index) == nil && part.kind == .plain ? limit : limit - 24) }
 
         let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)
         let edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
@@ -168,19 +175,33 @@ struct ClientBubble {
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
         let meta = clock + editWidth + (incoming ? 0 : 20), last = paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit
         let fits = !paragraphs.isEmpty && last + 12 + meta <= limit
-        for (paragraph, block) in zip(paragraphs, blocks) { wide = max(wide, block.size.width + (paragraph.kind == .plain ? 0 : 24)) }
+        for (index, block) in blocks.enumerated() {
+            wide = max(wide, block.size.width + (task(index) == nil && paragraphs[index].kind == .plain ? 0 : 24))
+        }
         if let card, paragraphs.isEmpty { wide = max(wide, card.line + 12 + meta) }
         let content = ceil(max(wide, fits ? last + 12 + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
 
-        var boxes: [Value] = [], texts: [Value] = []
+        var boxes: [Value] = [], texts: [Value] = [], checks: [Value] = []
         for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
-            let boxed = paragraph.kind != .plain, height = ceil(block.size.height), inset: CGFloat = boxed ? 10 : 0
-            if boxed {
+            let boxed = paragraph.kind != .plain, height = ceil(block.size.height)
+            let option = task(index), inset: CGFloat = option != nil ? 24 : boxed ? 10 : 0
+            let rowHeight = option != nil ? max(height, 18) + 10 : height + (boxed ? 6 : 0)
+            if let option {
+                let area = CGRect(x: x, y: top, width: content, height: rowHeight)
+                let circle = CGRect(x: x, y: area.midY.rounded() - 9, width: 18, height: 18)
+                if option.checked {
+                    checks.append(placed(circle, ["n": "client.done"]))
+                } else {
+                    boxes.append(placed(circle, ["r": 9, "c": .string("palette.grayTextBubble_" + side)]))
+                    boxes.append(placed(circle.insetBy(dx: 1.5, dy: 1.5), ["r": 7.5, "c": .string("palette.bubbleBackground_" + side)]))
+                }
+                regions.append(ClientRegion(frame: area, action: .todo(index - 2)))
+            } else if boxed {
                 let ink: Value = .string(incoming ? "palette.linkBubble_incoming" : "palette.linkBubble_outgoing"), frame = CGRect(x: x, y: top, width: content, height: height + 6)
                 boxes.append(placed(frame, ["r": 5, "c": .string("\(ink.asString ?? "")@0.1"), "bar": placed(CGRect(x: 0, y: 0, width: 3, height: frame.height), ["c": ink])]))
             }
-            texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + (boxed ? 3 : 0)), "f": ["block": .string("p\(index)")]])
-            top += height + (boxed ? 6 : 0) + (index + 1 < paragraphs.count ? 4 : 0)
+            texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
+            top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
         }
         func tileFrame(_ tile: ChatAlbumGrid.Cell) -> CGRect { tile.layoutFrame.offsetBy(dx: x - 6, dy: itemTop) }
         func ring(_ item: ClientItem, _ place: CGRect) -> CGRect {
@@ -206,6 +227,7 @@ struct ClientBubble {
         ]
         var data = placed(frame, fill).fields ?? [:]
         data["boxes"] = .list(boxes)
+        if !checks.isEmpty { data["marks"] = .list(checks) }
         let sent = incoming ? [] : marks(end: over ? end - 2 : end, y: metaY + 1, failed: failed, sending: sending, read: album?.last.isRead ?? entry.isRead, ink: over ? "#ffffff" : "")
         var uploads: [MessageId] = [], tiles: [(frame: CGRect, id: MessageId)] = []
         if let item {
@@ -267,7 +289,7 @@ struct ClientBubble {
         if grouped, !joined { portrait(message, bottom: frame.maxY, &chrome, &regions) }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
         return ClientRow(key: Int(album?.first.message.stableId ?? message.stableId), data: .record(LoomRecord(data)),
-                         height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, file: card == nil ? nil : item, uploads: uploads, tiles: tiles)
+                         height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles)
     }
 
     private func portrait(_ message: Message, bottom: CGFloat, _ chrome: inout [String: Value], _ regions: inout [ClientRegion]) {
