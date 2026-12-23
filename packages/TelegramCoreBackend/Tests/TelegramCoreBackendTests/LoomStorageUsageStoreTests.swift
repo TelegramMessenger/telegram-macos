@@ -1,5 +1,6 @@
 import Postbox
 import SwiftSignalKit
+import TelegramCore
 import XCTest
 @testable import TelegramCoreBackend
 
@@ -74,5 +75,37 @@ final class LoomStorageUsageStoreTests: XCTestCase {
         first.dispose()
         XCTAssertEqual(allChats, [600, 100, 0])
         XCTAssertEqual(oneChat, [600, 100])
+    }
+
+    func testMessagesLoadOnlyWhenTheStatsChange() {
+        var snapshot = LoomStorageUsageSession.Snapshot()
+        let states = Promise(snapshot)
+        var loads = 0, results = 0
+        func update(_ body: (inout LoomStorageUsageSession.Snapshot) -> Void) {
+            body(&snapshot)
+            states.set(.single(snapshot))
+        }
+        let loading = LoomStorageUsageStore.messages(states: states.get()) { _ in
+            loads += 1
+            return .single([:])
+        }.start(next: { messages in
+            results += 1
+            guard results < 10 else { return }
+            update { $0.rawMessages = messages }
+        })
+        defer { loading.dispose() }
+        XCTAssertEqual([loads, results], [0, 1])
+
+        update { $0.stats = StorageUsageStats(categories: [:]) }
+        XCTAssertEqual([loads, results], [1, 2])
+
+        update { $0.editing = true }
+        XCTAssertEqual([loads, results], [1, 2])
+
+        update { $0.stats = StorageUsageStats(categories: [:]) }
+        XCTAssertEqual([loads, results], [2, 3])
+
+        update { $0.stats = nil }
+        XCTAssertEqual([loads, results], [2, 4])
     }
 }
