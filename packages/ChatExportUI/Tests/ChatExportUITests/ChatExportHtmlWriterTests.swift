@@ -318,6 +318,15 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
     }
 
+    func testOrderedListsKeepTheirOwnNumbers() {
+        func html(_ items: [InstantPageListItem], ordered: Bool = true) -> String {
+            return ChatExportHtmlWriter.renderInstantPage(InstantPage(blocks: [.list(items: items, ordered: ordered)], media: [:], isComplete: true, rtl: false, url: "", views: nil))
+        }
+        XCTAssertEqual(html([.text(.plain("A"), "5", nil), .blocks([.paragraph(.plain("B"))], "6", nil)]), "<ol>\n<li value=\"5\">A</li>\n<li value=\"6\"><p>B</p>\n</li>\n</ol>\n")
+        XCTAssertEqual(html([.text(.plain("A"), nil, nil), .text(.plain("B"), "b", true)]), "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n")
+        XCTAssertEqual(html([.text(.plain("A"), "5", nil)], ordered: false), "<ul>\n<li>A</li>\n</ul>\n")
+    }
+
     func testAutoDetectedLinksWithoutASchemeGetOne() {
         let page = InstantPage(
             blocks: [.paragraph(.concat([

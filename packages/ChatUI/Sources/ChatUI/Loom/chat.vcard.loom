@@ -39,6 +39,7 @@ func collapseBlankLines(value) {
 }
 func displayText(value) = collapseBlankLines(text.trimCharacters(value) ?? value)
 func detail(id, label, value) = ["id": id, "label": label, "value": value]
+func birthdayText(seconds) = seconds == nil ? nil : formatDate(seconds, dateParts(seconds).year > 4 ? "long" : "dMMMM", appLocale.language)
 func optionalDetail(id, label, value) = value == nil || value == "" ? [] : [detail(id, l10n(label), value)]
 
 on appear() {
@@ -87,7 +88,7 @@ FormPage(sections: [["id": "details"]]) {
             let accounts = map(filter(card.fields, f => isAccountField(f)), f => detail(f.identifier, f.label ?? "", f.value))
             let details = fields + optionalDetail("job_company", "ContactInfo.Job", card.organization)
                 + optionalDetail("job_title", "ContactInfo.Title", card.jobTitle)
-                + optionalDetail("birthday", "ContactInfo.BirthdayLabel", card.birthday == nil ? nil : formatDate(card.birthday, "long", appLocale.language)) + accounts
+                + optionalDetail("birthday", "ContactInfo.BirthdayLabel", birthdayText(card.birthday)) + accounts
             if count(details) > 0 {
                 Card(trailing: 0) {
                     for field, index in details key field.id {

@@ -288,7 +288,7 @@ public enum DocumentVCardParser {
             day = parsedDay
         }
         guard var month, var day, day >= 1, (1...12).contains(month) else { return nil }
-        let calendarYear = year ?? 2001
+        let calendarYear = year ?? 2000
         while day > daysInMonth(month, year: calendarYear) {
             day -= daysInMonth(month, year: calendarYear)
             month += 1
