@@ -9,4 +9,7 @@ public typealias LinuxShareRect = DesktopShareRect
 public typealias LinuxSharePayloadItem = DesktopSharePayloadItem
 public typealias LinuxShareRequest = DesktopShareRequest
 public typealias LinuxShareTransport = DesktopShareTransport
+public typealias LinuxMapTile = DesktopMapTile
+public typealias LinuxMapTileTransport = DesktopMapTileTransport
+public typealias LinuxMapSnapshots = DesktopMapSnapshots
 public typealias PortalSharing = DesktopSharing

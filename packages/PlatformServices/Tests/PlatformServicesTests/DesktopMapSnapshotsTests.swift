@@ -1,16 +1,16 @@
-import PlatformLinux
+import Foundation
 import PlatformServices
 import XCTest
 
-final class LinuxMapSnapshotsTests: XCTestCase {
-    private final class Tiles: LinuxMapTileTransport {
+final class DesktopMapSnapshotsTests: XCTestCase {
+    private final class Tiles: DesktopMapTileTransport {
         private let lock = NSLock()
-        private var cancelled: Set<LinuxMapTile> = []
+        private var cancelled: Set<DesktopMapTile> = []
         var cancellationCount: Int { lock.withLock { cancelled.count } }
-        var replies: [LinuxMapTile: ([UInt8]?) -> Void] = [:]
+        var replies: [DesktopMapTile: ([UInt8]?) -> Void] = [:]
         var synchronous = false
 
-        func load256RGBA(_ tile: LinuxMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation {
+        func load256RGBA(_ tile: DesktopMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation {
             replies[tile] = completion
             if synchronous { completion(Self.image(tile)) }
             return PlatformBlockObservation {
@@ -19,7 +19,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
             }
         }
 
-        static func image(_ tile: LinuxMapTile) -> [UInt8] {
+        static func image(_ tile: DesktopMapTile) -> [UInt8] {
             var bytes = [UInt8]()
             bytes.reserveCapacity(256 * 256 * 4)
             for y in 0..<256 {
@@ -41,16 +41,16 @@ final class LinuxMapSnapshotsTests: XCTestCase {
         PlatformMapSnapshotRequest(latitude: latitude, longitude: longitude, span: span, size: CGSize(width: side, height: side))!
     }
 
-    private func provider() -> LinuxMapSnapshots {
-        LinuxMapSnapshots(transport: tiles, encodeJPEG: { [jpeg] _, _, _, _ in jpeg }, deliver: { $0() })
+    private func provider() -> DesktopMapSnapshots {
+        DesktopMapSnapshots(transport: tiles, encodeJPEG: { [jpeg] _, _, _, _ in jpeg }, deliver: { $0() })
     }
 
     func testAntimeridianCropAndBackgroundDelivery() {
-        var grids: [Set<LinuxMapTile>] = []
+        var grids: [Set<DesktopMapTile>] = []
         var firstColumns: [[UInt8]] = []
         for longitude in [-180.0, 180.0] {
             let source = Tiles()
-            let service = LinuxMapSnapshots(transport: source) { pixels, width, height, quality in
+            let service = DesktopMapSnapshots(transport: source) { pixels, width, height, quality in
                 XCTAssertEqual(width, 2)
                 XCTAssertEqual(height, 2)
                 XCTAssertEqual(quality, 0.7)
@@ -78,7 +78,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
             let wide = PlatformMapSnapshotRequest(latitude: 0, longitude: longitude, span: 0.003, size: CGSize(width: 641, height: 264))!
             let wideSource = Tiles()
             wideSource.synchronous = true
-            let wideService = LinuxMapSnapshots(transport: wideSource, encodeJPEG: { pixels, width, height, _ in
+            let wideService = DesktopMapSnapshots(transport: wideSource, encodeJPEG: { pixels, width, height, _ in
                 XCTAssertEqual(width, 641)
                 XCTAssertEqual(height, 264)
                 XCTAssertEqual(pixels[2], 192)
@@ -97,7 +97,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
         for latitude in [90.0, -90.0] {
             let source = Tiles()
             source.synchronous = true
-            let service = LinuxMapSnapshots(transport: source, encodeJPEG: { pixels, _, _, _ in
+            let service = DesktopMapSnapshots(transport: source, encodeJPEG: { pixels, _, _, _ in
                 XCTAssertEqual(pixels[3], latitude > 0 ? 0 : 128)
                 XCTAssertEqual(pixels.last, latitude > 0 ? 127 : 255)
                 return self.jpeg
@@ -118,7 +118,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
 
     func testRepeatedWorldUsesOneTile() {
         tiles.synchronous = true
-        let service = LinuxMapSnapshots(transport: tiles, encodeJPEG: { bytes, _, _, _ in
+        let service = DesktopMapSnapshots(transport: tiles, encodeJPEG: { bytes, _, _, _ in
             XCTAssertEqual(bytes[2], 255)
             XCTAssertEqual(bytes[6], 0)
             XCTAssertEqual(bytes[257 * 4 + 2], 0)
@@ -133,7 +133,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
     func testFailedOrShortTileCancelsOthersAndIgnoresLateReplies() {
         for invalid: [UInt8]? in [nil, [1, 2, 3]] {
             let source = Tiles()
-            let service = LinuxMapSnapshots(transport: source, encodeJPEG: { _, _, _, _ in XCTFail(); return nil }, deliver: { $0() })
+            let service = DesktopMapSnapshots(transport: source, encodeJPEG: { _, _, _, _ in XCTFail(); return nil }, deliver: { $0() })
             var results: [Data?] = []
             let observation = service.jpeg(request()) { results.append($0) }
             source.replies.values.first?(invalid)
@@ -147,7 +147,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
     func testCancelBeforeOrDuringReplies() {
         for count in [0, 1] {
             let source = Tiles()
-            let service = LinuxMapSnapshots(transport: source, encodeJPEG: { _, _, _, _ in XCTFail(); return nil }, deliver: { $0() })
+            let service = DesktopMapSnapshots(transport: source, encodeJPEG: { _, _, _, _ in XCTFail(); return nil }, deliver: { $0() })
             let observation = service.jpeg(request()) { _ in XCTFail() }
             for (tile, reply) in source.replies.prefix(count) { reply(Tiles.image(tile)) }
             observation.cancel()
@@ -160,7 +160,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
     func testCancelWhileDeliveryQueued() {
         tiles.synchronous = true
         var queued: (() -> Void)?
-        let service = LinuxMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in self.jpeg }, deliver: { queued = $0 })
+        let service = DesktopMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in self.jpeg }, deliver: { queued = $0 })
         let observation = service.jpeg(request(span: 0.00000001)) { _ in XCTFail() }
         XCTAssertEqual(tiles.replies.keys.first?.zoom, 19)
         XCTAssertNotNil(queued)
@@ -169,7 +169,7 @@ final class LinuxMapSnapshotsTests: XCTestCase {
     }
 
     func testConcurrentRepliesAndEncoderFailure() {
-        let service = LinuxMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in nil }, deliver: { $0() })
+        let service = DesktopMapSnapshots(transport: tiles, encodeJPEG: { _, _, _, _ in nil }, deliver: { $0() })
         var results: [Data?] = []
         let observation = service.jpeg(request()) { results.append($0) }
         let replies = Array(tiles.replies)
