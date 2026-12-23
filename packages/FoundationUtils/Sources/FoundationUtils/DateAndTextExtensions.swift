@@ -26,7 +26,3 @@ public extension String {
         return str
     }
 }
-
-public func makeNewDateFormatter() -> DateFormatter {
-    return DateFormatter()
-}

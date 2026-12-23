@@ -14,7 +14,7 @@ import TelegramUtils
 import ChatModeTypes
 import ChatHistoryModel
 import LocalAnimations
-import TelegramMedia
+import TelegramMediaImages
 import InputDataUI
 
 import FoundationUtils
@@ -1007,10 +1007,8 @@ public class GalleryViewer {
             if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
             if fast {
                 let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
-                let dateFormatter = makeNewDateFormatter()
-                dateFormatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
                 func syntheticPhotoFile(_ resource: TelegramMediaResource) -> TelegramMediaFile {
-                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(dateFormatter.string(from: Date())).jpeg")], alternativeRepresentations: [])
+                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
                 }
                 let file: TelegramMediaFile?
                 if let video = item as? MGalleryVideoItem { file = video.media }

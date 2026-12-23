@@ -190,10 +190,8 @@ public struct SaveMediaDestination {
 }
 
 private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, context: any AccountContextProtocol, message: Message, ext: String, defaultName: String? = nil, contentType: MediaResourceUserContentType, statsCategory: MediaResourceStatsCategory) {
-    let dateFormatter = DateFormatter()
-    dateFormatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
     let isVideo = (reference.media as? TelegramMediaFile)?.mimeType.hasPrefix("video/") == true
-    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(dateFormatter.string(from: Date())).\(ext)",
+    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(savedFileDate()).\(ext)",
                                           fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
     let window = context.hostWindow as! Window
     let level = window.level
