@@ -20,6 +20,19 @@ func fetchCloudWallpaper(context: any AccountContextProtocol, slug: String, sett
     }
 }
 
+func themeWallpaper(context: any AccountContextProtocol, link: String) -> Signal<(Wallpaper, TelegramWallpaper), GetWallpaperError>? {
+    switch AppActions.perform(.settingsInAppLink, context, link as NSString) ?? .other {
+    case let .wallpaperSlug(slug, settings):
+        return fetchCloudWallpaper(context: context, slug: slug, settings: settings)
+    case let .wallpaperGradient(colors, rotation):
+        let values = colors.map { $0 & 0xffffff }
+        let cloud = TelegramWallpaper.gradient(.init(id: nil, colors: values, settings: WallpaperSettings(colors: values, rotation: rotation)))
+        return .single((Wallpaper(cloud), cloud))
+    case .other:
+        return nil
+    }
+}
+
 private typealias CloudPalette = (ColorPalette, Wallpaper, TelegramWallpaper?)
 
 private func cloudPalette(context: any AccountContextProtocol, file: TelegramMediaFile, installed: Bool) -> Signal<CloudPalette?, NoError> {
@@ -36,10 +49,8 @@ private func cloudPalette(context: any AccountContextProtocol, file: TelegramMed
         case .builtin: return local(.builtin(WallpaperSettings()), .builtin)
         case let .color(color): return local(.color(color.argb), .color(color.argb))
         case let .url(string):
-            guard case let .wallpaperSlug(slug, settings) = AppActions.perform(.settingsInAppLink, context, string as NSString) ?? .other else {
-                return .single((palette, .none, nil))
-            }
-            return fetchCloudWallpaper(context: context, slug: slug, settings: settings)
+            guard let load = themeWallpaper(context: context, link: string) else { return .single((palette, .none, nil)) }
+            return load
             |> map { (palette, $0.0, $0.1) }
             |> `catch` { _ in installed ? .complete() : .single((palette, .none, nil)) }
         }
