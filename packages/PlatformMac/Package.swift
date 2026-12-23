@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -28,6 +29,7 @@ let package = Package(
                 "PlatformMacSystem",
                 "MacKeyboardLayout",
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
             ],
             path: "Sources/PlatformMac"),
         .target(

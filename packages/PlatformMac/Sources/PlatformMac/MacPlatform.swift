@@ -51,6 +51,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
     public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
+    public func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { MacText.pdf(text, layout: layout) }
 
     public static func makePlatformServices() -> PlatformServicing {
         return MacPlatform()

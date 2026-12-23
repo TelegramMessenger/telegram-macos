@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import LoomUI
+import PlatformMac
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -165,7 +166,7 @@ public struct AttributedStringMapper {
                 if let emoji = attributes.emoji {
                     let base = runFont.ascender - runFont.descender
                     let side = isPlainLink ? base + emojiRenderBoost(forFont: runFont) : base
-                    span.metrics = emojiMetrics(font: runFont, side: side)
+                    span.metrics = .space(ascent: runFont.ascender, descent: -runFont.descender, width: side)
                     span.attachment = EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale)
                 } else if let latex = attributes.formula {
                     let sourceFont = styleSheet.font(for: .body, attributes: attributes)
@@ -207,29 +208,6 @@ public struct AttributedStringMapper {
         return ButtonTextAttachment(button: button, label: effective, size: size,
                                     descent: descent + vPad,
                                     horizontalPadding: hPad, isTruncated: truncated, colors: colors)
-    }
-
-    private func emojiMetrics(font: NSFont, side: CGFloat) -> CTRunDelegate? {
-        struct RunStruct {
-            let ascent: CGFloat
-            let descent: CGFloat
-            let width: CGFloat
-        }
-
-        do {
-            let extentBuffer = UnsafeMutablePointer<RunStruct>.allocate(capacity: 1)
-            extentBuffer.initialize(to: RunStruct(ascent: font.ascender, descent: -font.descender, width: side))
-            var callbacks = CTRunDelegateCallbacks(version: kCTRunDelegateVersion1, dealloc: { pointer in
-                pointer.assumingMemoryBound(to: RunStruct.self).deallocate()
-            }, getAscent: { pointer -> CGFloat in
-                return pointer.assumingMemoryBound(to: RunStruct.self).pointee.ascent
-            }, getDescent: { pointer -> CGFloat in
-                return pointer.assumingMemoryBound(to: RunStruct.self).pointee.descent
-            }, getWidth: { pointer -> CGFloat in
-                return pointer.assumingMemoryBound(to: RunStruct.self).pointee.width
-            })
-            return CTRunDelegateCreate(&callbacks, extentBuffer)
-        }
     }
 
     public func runs(from attr: NSAttributedString) -> [TextRun] {

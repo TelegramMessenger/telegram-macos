@@ -81,7 +81,7 @@ public func instantPageButtonLabelOrigin(attachment: InstantPageInlineButtonAtta
     )
 }
 
-public final class InstantPageInlineButtonAttachment: NSObject {
+public final class InstantPageInlineButtonAttachment {
     public let model: InstantPageButtonUIModel
     public let presentation: InstantPageInlineButtonPresentation
     public var button: InstantPageButton { return self.model.button }
@@ -129,7 +129,7 @@ func instantPageButtonLabelWithFittedEmoji(_ labelString: InstantPageText, prese
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
         var side = font.ascender - font.descender
         if preserveBodyEmojiSize { side += 4.0 * font.pointSize / 17.0 }
-        span.face.metrics = instantPageRunDelegate(ascent: font.ascender, descent: -font.descender, width: side)
+        span.face.metrics = .space(ascent: font.ascender, descent: -font.descender, width: side)
     }
     return result
 }

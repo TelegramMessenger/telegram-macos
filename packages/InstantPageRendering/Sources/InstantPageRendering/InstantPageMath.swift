@@ -19,7 +19,7 @@ public struct InstantPageMathRenderResult {
     }
 }
 
-public final class InstantPageMathAttachment: NSObject {
+public final class InstantPageMathAttachment {
     public let rendered: InstantPageMathRenderResult
 
     public init(rendered: InstantPageMathRenderResult) {

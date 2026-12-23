@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import Strings
 import TelegramUtils
 import TelegramTheme
@@ -223,9 +223,8 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         if let boundingWidth = boundingWidth {
             dimensions = dimensions.fittedToWidthOrSmaller(boundingWidth)
         }
-        let delegate = instantPageRunDelegate(ascent: 0.0, descent: 0.0, width: dimensions.width)
         var span = InstantPageSpan(face: .init(" ", font: nil))
-        span.face.metrics = delegate
+        span.face.metrics = .space(ascent: 0.0, descent: 0.0, width: dimensions.width)
         span.image = (id.id, dimensions)
         return InstantPageText(span)
     case let .anchor(text, name):
@@ -269,8 +268,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         var span = styleStack.span(" ", url: url)
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
         let itemSize = font.ascender - font.descender + 4.0 * font.pointSize / 17.0
-        let delegate = instantPageRunDelegate(ascent: font.ascender, descent: font.descender, width: itemSize)
-        span.face.metrics = delegate
+        span.face.metrics = .space(ascent: font.ascender, descent: font.descender, width: itemSize)
         span.emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: alt)
         return InstantPageText(span)
     case .textDate(text: let text, date: _, format: _):
@@ -302,9 +300,8 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
             allowBareEmoji: isInsideTableCell,
             isEnabled: styleStack.buttonsEnabled
         )
-        let delegate = instantPageRunDelegate(ascent: attachment.ascent, descent: attachment.descent, width: attachment.size.width)
         var span = styleStack.span(" ", url: url)
-        span.face.metrics = delegate
+        span.face.metrics = .space(ascent: attachment.ascent, descent: attachment.descent, width: attachment.size.width)
         span.button = attachment
         return InstantPageText(span)
     }
@@ -768,30 +765,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     return (textItem, inlineImageHeights, size)
 }
 
-func instantPageRunDelegate(ascent: CGFloat, descent: CGFloat, width: CGFloat) -> CTRunDelegate? {
-    struct Extent {
-        let ascent: CGFloat
-        let descent: CGFloat
-        let width: CGFloat
-    }
-    let extent = UnsafeMutablePointer<Extent>.allocate(capacity: 1)
-    extent.initialize(to: Extent(ascent: ascent, descent: descent, width: width))
-    var callbacks = CTRunDelegateCallbacks(version: kCTRunDelegateVersion1, dealloc: { pointer in
-        pointer.assumingMemoryBound(to: Extent.self).deallocate()
-    }, getAscent: { pointer -> CGFloat in
-        return pointer.assumingMemoryBound(to: Extent.self).pointee.ascent
-    }, getDescent: { pointer -> CGFloat in
-        return pointer.assumingMemoryBound(to: Extent.self).pointee.descent
-    }, getWidth: { pointer -> CGFloat in
-        return pointer.assumingMemoryBound(to: Extent.self).pointee.width
-    })
-    return CTRunDelegateCreate(&callbacks, extent)
-}
-
 private func formulaText(_ attachment: InstantPageMathAttachment, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem?) -> InstantPageText {
-    let delegate = instantPageRunDelegate(ascent: attachment.rendered.ascent, descent: attachment.rendered.descent, width: attachment.rendered.size.width)
     var span = styleStack.span(" ", url: url)
-    span.face.metrics = delegate
+    span.face.metrics = .space(ascent: attachment.rendered.ascent, descent: attachment.rendered.descent, width: attachment.rendered.size.width)
     span.formula = attachment
     return InstantPageText(span)
 }
