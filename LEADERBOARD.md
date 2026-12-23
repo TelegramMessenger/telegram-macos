@@ -42,8 +42,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 7 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 8 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 488 | Core | 9 | 2 | 287 |
+| 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 538 | Core | 10 | 3 | 287 |
+| 9 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
 | 11 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 12 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
