@@ -151,6 +151,12 @@ public protocol PlatformWindow: AnyObject {
     func host(at point: CGPoint) -> PlatformHost?
 }
 
+public protocol PlatformScrollBoundary: PlatformHost {}
+
+public protocol PlatformBoundsSource: AnyObject {
+    func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation
+}
+
 public protocol PlatformHost: AnyObject {
     var frame: CGRect { get set }
     var bounds: CGRect { get }

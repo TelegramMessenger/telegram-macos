@@ -263,7 +263,7 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
         return row
     }
 
-    var twidgetViewportSource: HTMLTwidgetViewportSource { .control(control) }
+    var twidgetViewportSource: HTMLTwidgetViewportSource { .control(control.view) }
     var twidgetViewport: CGRect { control.view.bounds }
     var twidgetWindow: PlatformWindow? { control.view.hostWindow }
     func twidgetRect(for view: PlatformHost) -> CGRect? { view.rect(view.bounds, toHost: control.view) }
