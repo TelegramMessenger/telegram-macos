@@ -87,6 +87,7 @@
   "SettingsUI -> LoomDeveloperClient": "Telegram's own executable serves the Loom Developer MCP server when an AI tool launches it with --loom-mcp, so installed users need no checkout",
   "WalletUI -> WidgetSandbox": "Preserves the widget wallet request and result types while WalletUI runs approval and submission.",
   "WebAppUI -> LockdownDialogs": "Shows Lockdown confirmation dialogs when opening links and web apps.",
+  "LoomPluginPublishing -> ContentDigest": "Creates publisher keys and signs plugin packages with Ed25519 without CryptoKit",
   "LoomPluginPublishing -> AudioDecodeServer": "The CI plugin publisher decodes bundled sounds with the audio decode service's own decoder, in process, on trusted official sources.",
   "LoomPlugins -> LoomTelegramAddons": "Plugin previews and imports use the restricted add-on prelude and icon set.",
   "LoomTelegramAddons -> LoomTelegram": "The add-on prelude and guide derive their shared components and rules from the Telegram profile.",
