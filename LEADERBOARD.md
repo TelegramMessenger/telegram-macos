@@ -105,11 +105,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@ZHURIk29](https://github.com/ZHURIk29) | 90 | Contributor | 5 | 0 | 31 |
 | 69 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 70 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
-| 71 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
-| 72 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 73 | [@weeik28](https://github.com/weeik28) | 75 | Contributor | 2 | 0 | 25 |
-| 74 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
-| 75 | [@sashcheka](https://github.com/sashcheka) | 66 | Contributor | 7 | 0 | 3 |
+| 71 | [@sashcheka](https://github.com/sashcheka) | 81 | Contributor | 8 | 0 | 3 |
+| 72 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
+| 73 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
+| 74 | [@weeik28](https://github.com/weeik28) | 75 | Contributor | 2 | 0 | 25 |
+| 75 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 76 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 77 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 78 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
