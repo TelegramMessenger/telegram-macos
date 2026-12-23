@@ -40,11 +40,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1654 | Legend | 24 | 9 | 977 |
-| 6 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
-| 7 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1418 | Legend | 38 | 5 | 660 |
+| 6 | [@akamevsworld](https://github.com/akamevsworld) | 1546 | Legend | 38 | 5 | 788 |
+| 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
+| 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
+| 10 | [@yakushevhk](https://github.com/yakushevhk) | 703 | Legend | 53 | 1 | 180 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@Alkury](https://github.com/Alkury) | 558 | Core | 25 | 2 | 99 |
 | 13 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
