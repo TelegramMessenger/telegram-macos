@@ -828,7 +828,7 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
         guard let facts, let window = resolvedWindow() else { return }
         let sharedContext = data.call.sharedContext
         let select: (VideoSourceMac) -> Void = { [weak self] source in
-            let isScreencast = (source is DesktopCaptureSourceMac) || ((source as? CameraCaptureDevice)?.device.hasMediaType(.muxed) == true)
+            let isScreencast = (source is DesktopCaptureSourceMac) || ((source as? CameraCaptureDevice)?.device.capturesMuxedMedia == true)
             if isScreencast {
                 self?.data.call.requestScreencast(deviceId: source.deviceIdKey(), source: source)
             } else {

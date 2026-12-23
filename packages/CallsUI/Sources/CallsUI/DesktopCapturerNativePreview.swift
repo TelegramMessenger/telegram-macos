@@ -49,9 +49,10 @@ final class DesktopCaptureCameraPreview {
     let layer: AVCaptureVideoPreviewLayer
 
     convenience init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity) {
+        let device = camera.device as? AVCaptureDevice
         self.init(
-            input: try? AVCaptureDeviceInput(device: camera.device),
-            isMirrored: shouldBeMirrored(camera.device),
+            input: device.flatMap { try? AVCaptureDeviceInput(device: $0) },
+            isMirrored: device.map(shouldBeMirrored) ?? false,
             gravity: gravity
         )
     }

@@ -410,7 +410,7 @@ enum LoomAppDataInstall {
             devices: {
                 guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return .never() }
                 return shared.devicesContext.signal |> map { devices in
-                    func capture(_ device: AVCaptureDevice) -> LoomCallDevices.Device {
+                    func capture(_ device: PlatformCaptureInput) -> LoomCallDevices.Device {
                         .init(device.uniqueID, device.localizedName, connected: device.isConnected, suspended: device.isSuspended)
                     }
                     return LoomCallDevices(cameras: devices.camera.map(capture), inputs: devices.audioInput.map(capture),
