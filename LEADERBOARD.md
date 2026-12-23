@@ -91,9 +91,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 53 | [@shttrkk](https://github.com/shttrkk) | 309 | Core | 17 | 3 | 21 |
 | 54 | [@TinyFrontier](https://github.com/TinyFrontier) | 300 | Core | 4 | 4 | – |
-| 55 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
-| 56 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
-| 57 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
+| 55 | [@waitmyhomie](https://github.com/waitmyhomie) | 294 | Regular | 10 | 1 | 34 |
+| 56 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
+| 57 | [@ded-achtung](https://github.com/ded-achtung) | 282 | Regular | 13 | 3 | – |
 | 58 | [@funkovx](https://github.com/funkovx) | 261 | Regular | 7 | 2 | – |
 | 59 | [@Stolasbaby](https://github.com/Stolasbaby) | 251 | Regular | 13 | 4 | 6 |
 | 60 | [@Ampermetorka](https://github.com/Ampermetorka) | 248 | Regular | 5 | 3 | – |
