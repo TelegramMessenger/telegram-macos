@@ -118,7 +118,7 @@ public extension PlatformServicing {
 
     var codeSigning: PlatformCodeSigning { UnsignedCode() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
-    var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
+    var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)

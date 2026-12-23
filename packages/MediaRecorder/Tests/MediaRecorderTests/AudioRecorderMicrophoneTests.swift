@@ -5,20 +5,8 @@ import SwiftSignalKit
 import OnDeviceSpeech
 import XCTest
 
-private final class TestMicrophone: PlatformMicrophone {
-    let sampleRate: Int
-    let receive: ([UInt8]) -> Void
-    private(set) var stops = 0
-
-    init(sampleRate: Int, receive: @escaping ([UInt8]) -> Void) {
-        (self.sampleRate, self.receive) = (sampleRate, receive)
-    }
-
-    func stop() { stops += 1 }
-}
-
 final class AudioRecorderMicrophoneTests: XCTestCase {
-    private var microphones: [TestMicrophone] = []
+    private var devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
     private var states: [AudioRecordingState] = []
     private var levels: [Float] = []
     private var disposables: [Disposable] = []
@@ -29,24 +17,12 @@ final class AudioRecorderMicrophoneTests: XCTestCase {
         try? FileManager.default.removeItem(atPath: path)
     }
 
-    private func makeRecorder(sampleRate: Int = 48000) -> ManagedAudioRecorderContext {
+    private func makeRecorder() -> ManagedAudioRecorderContext {
         XCTAssertTrue(Thread.isMainThread)
         let recordingState = ValuePromise<AudioRecordingState>(.paused(duration: 0.0), ignoreRepeated: false)
         let micLevel = ValuePromise<Float>(0.0, ignoreRepeated: false)
         disposables = [recordingState.get().start(next: { self.states.append($0) }), micLevel.get().start(next: { self.levels.append($0) })]
-        return ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: micLevel, recordingState: recordingState, liveUploading: nil, dataItem: DataItem(path: path)) { queue, receive in
-            XCTAssertTrue(queue === DispatchQueue.main)
-            let microphone = TestMicrophone(sampleRate: sampleRate, receive: receive)
-            self.microphones.append(microphone)
-            return microphone
-        }
-    }
-
-    private func tone(samples: Int, amplitude: Int16 = 8000) -> [UInt8] {
-        (0 ..< samples).flatMap { index -> [UInt8] in
-            let value = UInt16(bitPattern: index % 40 < 20 ? amplitude : -amplitude)
-            return [UInt8(truncatingIfNeeded: value), UInt8(value >> 8)]
-        }
+        return ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: micLevel, recordingState: recordingState, liveUploading: nil, dataItem: DataItem(path: path), devices: devices)
     }
 
     private var duration: Double {
@@ -61,56 +37,81 @@ final class AudioRecorderMicrophoneTests: XCTestCase {
         return false
     }
 
-    func testASecondOfSoundLastsASecondAtEveryMicrophoneRate() throws {
+    func testASecondOfSoundLastsASecondAtEveryMicrophoneRate() {
         for sampleRate in [16000, 24000, 44100, 48000, 96000] {
-            microphones = []
-            let recorder = makeRecorder(sampleRate: sampleRate)
+            devices = HeadlessCaptureDevices(microphones: devices.microphones)
+            devices.sampleRate = sampleRate
+            let recorder = makeRecorder()
             recorder.start()
             XCTAssertTrue(isRecording)
-            let second = tone(samples: sampleRate)
-            for start in stride(from: 0, to: second.count, by: 1024) {
-                try XCTUnwrap(microphones.first).receive(Array(second[start ..< min(start + 1024, second.count)]))
-            }
+            devices.opened[0].playTone(seconds: 1, amplitude: 8000)
             recorder.pause()
             XCTAssertEqual(duration, 1, accuracy: 0.061, "\(sampleRate)")
             XCTAssertEqual(levels.max() ?? 0, 2, accuracy: 0.01, "\(sampleRate)")
         }
     }
 
-    func testPausingStopsTheMicrophoneAndResumingOpensAnotherOne() throws {
+    func testPausingStopsTheMicrophoneAndResumingOpensAnotherOne() {
         let recorder = makeRecorder()
         recorder.start()
-        XCTAssertEqual(microphones.map(\.stops), [0])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [false])
         recorder.pause()
         XCTAssertFalse(isRecording)
-        XCTAssertEqual(microphones.map(\.stops), [1])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true])
         recorder.resume()
         XCTAssertTrue(isRecording)
-        XCTAssertEqual(microphones.map(\.stops), [1, 0])
-        microphones[1].receive(tone(samples: 48000))
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
+        devices.opened[1].playTone(seconds: 1)
         XCTAssertNotNil(recorder.takeData())
-        XCTAssertEqual(microphones.map(\.stops), [1, 1])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, true])
     }
 
-    func testSoundThatArrivesAfterAPauseIsDropped() throws {
+    func testAnUnpluggedMicrophonePausesAndKeepsWhatWasSaid() {
         let recorder = makeRecorder()
         recorder.start()
-        microphones[0].receive(tone(samples: 24000))
-        recorder.pause()
-        let (paused, count) = (duration, states.count)
-        XCTAssertGreaterThan(paused, 0.4)
-        microphones[0].receive(tone(samples: 24000))
-        XCTAssertEqual(states.count, count)
-        XCTAssertEqual(try XCTUnwrap(recorder.takeData()).duration, paused, accuracy: 0.061)
+        devices.opened[0].playTone(seconds: 0.5)
+        devices.unplug("a")
+        XCTAssertFalse(isRecording)
+        XCTAssertEqual(duration, 0.5, accuracy: 0.061)
+        recorder.resume()
+        XCTAssertFalse(isRecording)
+        devices.microphones = [HeadlessMicrophoneInput(uniqueID: "b")]
+        recorder.resume()
+        XCTAssertTrue(isRecording)
+        devices.opened[1].playTone(seconds: 0.5)
+        XCTAssertEqual(recorder.takeData()?.duration ?? 0, 1, accuracy: 0.121)
+    }
+
+    func testANewDefaultMicrophoneDoesNotInterruptTheRecording() {
+        devices.microphones.append(HeadlessMicrophoneInput(uniqueID: "b"))
+        let recorder = makeRecorder()
+        recorder.start()
+        devices.makeDefault("b")
+        devices.opened[0].playTone(seconds: 0.5)
+        XCTAssertTrue(isRecording)
+        XCTAssertEqual(devices.opened.count, 1)
+        XCTAssertEqual(recorder.takeData()?.duration ?? 0, 0.5, accuracy: 0.061)
     }
 
     func testDiscardingStopsTheMicrophoneAndRemovesTheFile() {
         let recorder = makeRecorder()
         recorder.start()
-        microphones[0].receive(tone(samples: 24000))
+        devices.opened[0].playTone(seconds: 0.5)
         recorder.discard()
-        XCTAssertEqual(microphones.map(\.stops), [1])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true])
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testDictationHearsTheMicrophone() {
+        let recorder = makeRecorder()
+        recorder.start()
+        devices.opened[0].playTone(seconds: 0.3)
+        var heard = Data()
+        let id = UUID()
+        XCTAssertFalse(recorder.beginPCMTap(id: id) { heard.append($0) }.isEmpty)
+        devices.opened[0].playTone(seconds: 0.6)
+        heard.append(recorder.endPCMTap(id: id))
+        XCTAssertEqual(Double(heard.count) / 96000, 0.6, accuracy: 0.061)
     }
 
     func testTheRecorderDoesNotKeepItselfAliveThroughTheMicrophone() {
@@ -119,6 +120,6 @@ final class AudioRecorderMicrophoneTests: XCTestCase {
         recorder?.start()
         recorder = nil
         XCTAssertNil(released)
-        XCTAssertEqual(microphones.map(\.stops), [1])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true])
     }
 }

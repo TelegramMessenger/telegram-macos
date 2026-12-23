@@ -468,8 +468,8 @@ The `calls.inputLevel` source in [CallSettingsLoomLibrary.swift](../packages/Cal
 |---|---|---|
 | `resume` | Keep `onLevel` and subscribe to device updates and microphone permission | `resume(onLevel:)` |
 | Approved microphone UID resolves | Open that microphone on the listener queue. A device that did not open is tried again on the next emission | `listen(to:)` |
-| device emission without device or permission, or with a reconnected device | Stop the microphone, report 0 and keep the device subscription so the listener can recover | `close()` |
-| sound arrives | Report the peak of every 25 ms | `receive(_:)` |
+| `.lost` from the microphone, or a device emission without device or permission, or with a reconnected device | Stop the microphone, report 0 and keep the device subscription so the listener can recover | `close()` |
+| `.sound` arrives | Report the peak of every 25 ms | `PlatformMicrophoneMeter` |
 | `pause`, deinit | Drop `onLevel`, unsubscribe and stop the microphone | `stop()` |
 
 Tests: `MicroListenerTests` in `CallsUITests`.
@@ -982,7 +982,7 @@ Run `python3 -B tools/tests/audio-playback-session/run.py` for the reducer, cont
 - `encoderState` (392): set while paused.
 - `oggWriter` (`_finished` after `takeData`).
 - Published `recordingState: .paused(duration) | .recording(duration, ts)` (935-938, 961).
-- All mutations happen on the private serial `queue` (958). The microphone delivers 16-bit mono PCM on the same queue and nothing after `stop()`.
+- All mutations happen on the private serial `queue` (958). The microphone delivers 16-bit mono PCM on the same queue and nothing after `stop()`. Dictation listens to the same recorder through `beginPCMTap`.
 
 The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, microphone running) → Paused (`paused`, no microphone, `encoderState` set) → Recording … → Stopped (`paused`, no microphone, writer finished).
 
@@ -1000,7 +1000,9 @@ The lifecycle is Idle (paused, no microphone) → Recording (`!paused`, micropho
 | `pause()` | recording | `paused`, microphone stopped, `encoderState`, publish `.paused` | `pause()` |
 | `resume()` | paused | `writer.resume`, then `start()` (silent return if `resume` fails) | `resume()` |
 | `stop()` / `discard()` | any | `paused`, microphone stopped | `stop()`, `discard()` |
-| sound arrives | recording | write frame, maybe publish `.recording`; dropped while `paused` | `receive(_:)` |
+| `.sound` arrives | recording | write frame, maybe publish `.recording`; dropped while `paused` | `receive(_:)` |
+| `.lost`: the microphone is unplugged | recording | same as `pause()`, so what was said is kept | `receive(_:)` |
+| `.routeChanged`: another default microphone | any | none, the recording stays on its microphone | `receive(_:)` |
 
 **Past violations, both fixed:** MEDIA-B3 (R2/R3) and MEDIA-B4 (R1/R2).
 

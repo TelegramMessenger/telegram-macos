@@ -8,12 +8,14 @@ final class MacMicrophone: NSObject, PlatformMicrophone, AVCaptureAudioDataOutpu
     ]
 
     let sampleRate = 48000
+    var route: PlatformObservation?
     private let session = AVCaptureSession()
     private let queue: DispatchQueue
-    private var receive: (([UInt8]) -> Void)?
+    private var handler: ((PlatformMicrophoneEvent) -> Void)?
+    private var loss: PlatformObservation?
 
-    init?(device: AVCaptureDevice, queue: DispatchQueue, receive: @escaping ([UInt8]) -> Void) {
-        (self.queue, self.receive) = (queue, receive)
+    init?(device: AVCaptureDevice, queue: DispatchQueue, handler: @escaping (PlatformMicrophoneEvent) -> Void) {
+        (self.queue, self.handler) = (queue, handler)
         super.init()
         let output = AVCaptureAudioDataOutput()
         guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input), session.canAddOutput(output) else { return nil }
@@ -21,18 +23,28 @@ final class MacMicrophone: NSObject, PlatformMicrophone, AVCaptureAudioDataOutpu
         session.addOutput(output)
         output.audioSettings = Self.format
         output.setSampleBufferDelegate(self, queue: DispatchQueue(label: "microphone", qos: .userInitiated))
+        loss = Self.observeLoss(of: device, in: session) { [weak self] in self?.send(.lost) }
         session.startRunning()
         guard session.isRunning else { return nil }
     }
 
+    static func observeLoss(of device: AnyObject, in session: AnyObject, _ lost: @escaping () -> Void) -> PlatformObservation {
+        let observations = [NotificationCenter.default.observe([.AVCaptureDeviceWasDisconnected], object: device, lost),
+                            NotificationCenter.default.observe([.AVCaptureSessionRuntimeError], object: session, lost)]
+        return PlatformBlockObservation { observations.forEach { $0.cancel() } }
+    }
+
+    func send(_ event: PlatformMicrophoneEvent) {
+        queue.async { [weak self] in self?.handler?(event) }
+    }
+
     func stop() {
-        receive = nil
+        (handler, loss, route) = (nil, nil, nil)
         session.stopRunning()
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        let bytes = Self.bytes(of: sampleBuffer)
-        queue.async { [weak self] in self?.receive?(bytes) }
+        send(.sound(Self.bytes(of: sampleBuffer)))
     }
 
     static func bytes(of sampleBuffer: CMSampleBuffer) -> [UInt8] {

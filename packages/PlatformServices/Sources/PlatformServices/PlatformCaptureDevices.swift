@@ -26,11 +26,6 @@ public protocol PlatformCameraPreview: AnyObject {
     func setRunning(_ running: Bool)
 }
 
-public protocol PlatformMicrophone: AnyObject {
-    var sampleRate: Int { get }
-    func stop()
-}
-
 public protocol PlatformCaptureDevices: AnyObject {
     func cameras(includingMuxed: Bool) -> [PlatformCaptureInput]
     var microphones: [PlatformCaptureInput] { get }
@@ -42,22 +37,11 @@ public protocol PlatformCaptureDevices: AnyObject {
     func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation
     func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview?
     func afterCameraPreviewChanges(_ action: @escaping () -> Void)
-    func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ receive: @escaping ([UInt8]) -> Void) -> PlatformMicrophone?
+    func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone
 }
 
 public extension PlatformCaptureDevices {
-    func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ receive: @escaping ([UInt8]) -> Void) -> PlatformMicrophone? { nil }
-}
-
-final class UnavailableCaptureDevices: PlatformCaptureDevices {
-    func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { [] }
-    var microphones: [PlatformCaptureInput] { [] }
-    var defaultCamera: PlatformCaptureInput? { nil }
-    var defaultMicrophone: PlatformCaptureInput? { nil }
-    var audioOutputs: [PlatformAudioOutput] { [] }
-    var defaultAudioOutputID: String { "" }
-    func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-    func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
-    func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
+    func startMicrophone(uniqueID: String?, on queue: DispatchQueue, _ handler: @escaping (PlatformMicrophoneEvent) -> Void) throws -> PlatformMicrophone {
+        throw PlatformMicrophoneError.unavailable
+    }
 }

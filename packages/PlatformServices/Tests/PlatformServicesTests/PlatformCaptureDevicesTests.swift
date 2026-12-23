@@ -11,7 +11,7 @@ final class PlatformCaptureDevicesTests: XCTestCase {
         XCTAssertEqual(devices.audioOutputs, [])
         XCTAssertEqual(devices.defaultAudioOutputID, "")
         XCTAssertNil(devices.cameraPreview(uniqueID: "camera", mirrored: true, fills: true))
-        XCTAssertNil(devices.startMicrophone(uniqueID: nil, on: .main) { _ in XCTFail() })
+        XCTAssertThrowsError(try devices.startMicrophone(uniqueID: nil, on: .main) { _ in XCTFail() }) { XCTAssertEqual($0 as? PlatformMicrophoneError, .unavailable) }
         let reported = expectation(description: "preview changes reported")
         devices.afterCameraPreviewChanges { reported.fulfill() }
         wait(for: [reported], timeout: 5)

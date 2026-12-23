@@ -99,7 +99,7 @@ final class ManagedAudioRecorderContext {
     private var dataItem: DataItem
     private var pendingEncoderPacket: [UInt8] = []
 
-    private let openMicrophone: (DispatchQueue, @escaping ([UInt8]) -> Void) -> PlatformMicrophone?
+    private let devices: PlatformCaptureDevices
     private var microphone: PlatformMicrophone?
 
     private var waveformMeter = RecorderWaveformMeter()
@@ -112,10 +112,9 @@ final class ManagedAudioRecorderContext {
     private var pcmTap: (id: UUID, consume: (Data) -> Void)?
     
     
-    init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem,
-         openMicrophone: @escaping (DispatchQueue, @escaping ([UInt8]) -> Void) -> PlatformMicrophone? = { Platform.current.captureDevices.startMicrophone(uniqueID: nil, on: $0, $1) }) {
+    init(queue: Queue, micLevel: ValuePromise<Float>, recordingState: ValuePromise<AudioRecordingState>, liveUploading: PreUploadManager?, dataItem: DataItem, devices: PlatformCaptureDevices = Platform.current.captureDevices) {
         assert(queue.isCurrent())
-        self.openMicrophone = openMicrophone
+        self.devices = devices
         self.liveUploading = liveUploading
         self.micLevel = micLevel
         self.recordingState = recordingState
@@ -135,7 +134,7 @@ final class ManagedAudioRecorderContext {
     
     func start() {
         assert(self.queue.isCurrent())
-        guard let microphone = self.openMicrophone(self.queue.queue, { [weak self] in self?.receive($0) }) else {
+        guard let microphone = try? self.devices.startMicrophone(uniqueID: nil, on: self.queue.queue, { [weak self] in self?.receive($0) }) else {
             self.failStart()
             return
         }
@@ -281,9 +280,10 @@ final class ManagedAudioRecorderContext {
         self.waveformMeter.peakCount = 0
     }
     
-    func receive(_ received: [UInt8]) {
+    func receive(_ event: PlatformMicrophoneEvent) {
         assert(self.queue.isCurrent())
-        guard !self.paused else { return }
+        if event == .lost { self.pause() }
+        guard !self.paused, case let .sound(received) = event else { return }
         let pcm: [UInt8]
         if var resampler = self.resampler {
             pcm = resampler.resample(pcm16Bytes: received)

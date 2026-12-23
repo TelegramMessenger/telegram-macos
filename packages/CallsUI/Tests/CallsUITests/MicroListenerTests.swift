@@ -1,132 +1,96 @@
-import Foundation
 import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
 import XCTest
 @testable import CallsUI
 
-private final class TestInput: PlatformCaptureInput {
-    let uniqueID: String
-    let localizedName = "Test Microphone"
-    let isConnected: Bool
-    let isSuspended = false, capturesVideo = false, capturesMuxedMedia = false
-
-    init(_ uniqueID: String, isConnected: Bool = true) { (self.uniqueID, self.isConnected) = (uniqueID, isConnected) }
-}
-
-private final class TestMicrophone: PlatformMicrophone {
-    let sampleRate: Int
-    let receive: ([UInt8]) -> Void
-    private(set) var stops = 0
-
-    init(sampleRate: Int, receive: @escaping ([UInt8]) -> Void) { (self.sampleRate, self.receive) = (sampleRate, receive) }
-    func stop() { stops += 1 }
-}
-
 final class MicroListenerTests: XCTestCase {
+    private let devices = HeadlessCaptureDevices(microphones: [HeadlessMicrophoneInput(uniqueID: "a")])
     private let device = Promise<PlatformCaptureInput?>()
-    private var sampleRate: Int? = 48000
-    private var microphones: [TestMicrophone] = []
     private var levels: [Float] = []
 
-    private func makeListener() -> MicroListenerContextObject {
-        MicroListenerContextObject(queue: .mainQueue(), device: device.get()) { [unowned self] queue, receive in
-            XCTAssertTrue(queue === DispatchQueue.main)
-            guard let sampleRate else { return nil }
-            microphones.append(TestMicrophone(sampleRate: sampleRate, receive: receive))
-            return microphones.last
-        }
-    }
-
-    private func bytes(_ samples: [Int16]) -> [UInt8] {
-        samples.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: $0 >> 8)] }
-    }
-
-    func testTheLoudestSampleIsReportedFortyTimesASecondAtEveryRate() {
-        for rate in [16000, 44100, 48000] {
-            (sampleRate, microphones, levels) = (rate, [], [])
-            device.set(.single(TestInput("a")))
-            let listener = makeListener()
-            listener.resume { self.levels.append($0) }
-            var samples = [Int16](repeating: 0, count: rate / 40)
-            (samples[3], samples[7]) = (-2000, 1000)
-            microphones[0].receive(bytes(Array(samples.dropLast())))
-            XCTAssertEqual(levels, [], "\(rate)")
-            microphones[0].receive(bytes([0] + [Int16](repeating: 400, count: rate / 40)))
-            XCTAssertEqual(levels, [0.5, 0.1], "\(rate)")
-        }
-    }
-
-    func testTheLowestSampleDoesNotOverflow() {
-        device.set(.single(TestInput("a")))
-        let listener = makeListener()
+    private func listen(_ input: PlatformCaptureInput?) -> MicroListenerContextObject {
+        device.set(.single(input))
+        let listener = MicroListenerContextObject(queue: .mainQueue(), device: device.get(), devices: devices)
         listener.resume { self.levels.append($0) }
-        microphones[0].receive(bytes([Int16](repeating: .min, count: 1200)) + [1])
-        XCTAssertEqual(levels, [Float(Int16.max) / 4000])
+        return listener
     }
 
-    func testALostMicrophoneReportsSilenceAndIsOpenedAgainWhenItReturns() {
-        let first = TestInput("a")
+    func testTheLevelOfTheChosenMicrophoneIsReported() {
+        devices.microphones.insert(HeadlessMicrophoneInput(uniqueID: "other"), at: 0)
+        let listener = listen(devices.microphones[1])
+        XCTAssertEqual(devices.opened.map(\.uniqueID), ["a"])
+        devices.opened[0].playTone(seconds: 0.05, amplitude: 4000)
+        XCTAssertEqual(levels, [1, 1])
+        listener.stop()
+    }
+
+    func testAnUnpluggedMicrophoneReportsSilenceAndIsOpenedAgainWhenItReturns() {
+        let first = devices.microphones[0]
+        let listener = listen(first)
+        devices.opened[0].playTone(seconds: 0.035, amplitude: 4000)
         device.set(.single(first))
-        let listener = makeListener()
-        listener.resume { self.levels.append($0) }
-        microphones[0].receive(bytes([Int16](repeating: 4000, count: 1800)))
-        device.set(.single(first))
-        XCTAssertEqual(microphones.map(\.stops), [0])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [false])
+        devices.unplug("a")
+        XCTAssertEqual(levels, [1, 0])
         device.set(.single(nil))
-        XCTAssertEqual(microphones.map(\.stops), [1])
         XCTAssertEqual(levels, [1, 0])
-        microphones[0].receive(bytes([Int16](repeating: 4000, count: 1200)))
-        XCTAssertEqual(levels, [1, 0])
-        device.set(.single(TestInput("a")))
-        XCTAssertEqual(microphones.map(\.stops), [1, 0])
-        microphones[1].receive(bytes([Int16](repeating: 2000, count: 1200)))
+        devices.microphones = [HeadlessMicrophoneInput(uniqueID: "a")]
+        device.set(.single(devices.microphones[0]))
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
+        devices.opened[1].playTone(seconds: 0.025, amplitude: 2000)
         XCTAssertEqual(levels, [1, 0, 0.5])
-        device.set(.single(TestInput("a")))
-        XCTAssertEqual(microphones.map(\.stops), [1, 1, 0])
+        listener.stop()
+    }
+
+    func testAReconnectedMicrophoneReplacesTheOldOne() {
+        let listener = listen(devices.microphones[0])
+        device.set(.single(HeadlessMicrophoneInput(uniqueID: "a")))
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
+        device.set(.single(nil))
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, true])
+        XCTAssertEqual(levels, [0, 0])
+        listener.stop()
     }
 
     func testAMicrophoneThatDidNotOpenIsTriedAgainOnTheNextDeviceChange() {
-        let input = TestInput("a")
-        sampleRate = nil
-        device.set(.single(input))
-        let listener = makeListener()
-        listener.resume { self.levels.append($0) }
+        let input = devices.microphones[0]
+        devices.isMicrophoneDenied = true
+        let listener = listen(input)
+        XCTAssertEqual(devices.opened.count, 0)
         XCTAssertEqual(levels, [])
-        sampleRate = 48000
+        devices.isMicrophoneDenied = false
         device.set(.single(input))
-        XCTAssertEqual(microphones.count, 1)
+        XCTAssertEqual(devices.opened.count, 1)
+        listener.stop()
     }
 
     func testStoppingIsSilentAndFollowsNoMoreDevices() {
-        device.set(.single(TestInput("a")))
-        let listener = makeListener()
-        listener.resume { self.levels.append($0) }
+        let listener = listen(devices.microphones[0])
         listener.stop()
-        XCTAssertEqual(microphones.map(\.stops), [1])
-        device.set(.single(TestInput("b")))
-        XCTAssertEqual(microphones.count, 1)
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true])
+        device.set(.single(HeadlessMicrophoneInput(uniqueID: "a")))
+        XCTAssertEqual(devices.opened.count, 1)
         XCTAssertEqual(levels, [])
         listener.resume { self.levels.append($0) }
-        XCTAssertEqual(microphones.map(\.stops), [1, 0])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
     }
 
     func testReleasingTheListenerStopsTheMicrophone() {
-        device.set(.single(TestInput("a")))
-        var listener: MicroListenerContextObject? = makeListener()
-        listener?.resume { self.levels.append($0) }
+        var listener: MicroListenerContextObject? = listen(devices.microphones[0])
+        XCTAssertNotNil(listener)
         listener = nil
-        XCTAssertEqual(microphones.map(\.stops), [1])
+        XCTAssertEqual(devices.opened.map(\.isStopped), [true])
     }
 
     func testOnlyTheChosenConnectedMicrophoneIsHeardAndOnlyWithPermission() {
-        let chosen = TestInput("chosen")
-        func input(_ inputs: [TestInput], _ permission: Bool) -> PlatformCaptureInput? {
+        let chosen = HeadlessMicrophoneInput(uniqueID: "chosen"), other = HeadlessMicrophoneInput(uniqueID: "other")
+        func input(_ inputs: [PlatformCaptureInput], _ permission: Bool) -> PlatformCaptureInput? {
             MicroListenerContextObject.input("chosen", in: IODevices(camera: [], audioInput: inputs, audioOutput: [], loading: false), permission: permission)
         }
-        XCTAssertTrue(input([TestInput("other"), chosen], true) === chosen)
-        XCTAssertNil(input([TestInput("other"), chosen], false))
-        XCTAssertNil(input([TestInput("other")], true))
-        XCTAssertNil(input([TestInput("chosen", isConnected: false)], true))
+        XCTAssertTrue(input([other, chosen], true) === chosen)
+        XCTAssertNil(input([other, chosen], false))
+        XCTAssertNil(input([other], true))
+        XCTAssertNil(input([HeadlessMicrophoneInput(uniqueID: "chosen", isConnected: false)], true))
     }
 }

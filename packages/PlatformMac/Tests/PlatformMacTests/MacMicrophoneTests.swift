@@ -33,6 +33,30 @@ final class MacMicrophoneTests: XCTestCase {
     }
 
     func testAnUnknownMicrophoneDoesNotOpen() {
-        XCTAssertNil(MacCaptureDevices().startMicrophone(uniqueID: "missing-\(UUID().uuidString)", on: .main) { _ in XCTFail() })
+        XCTAssertThrowsError(try MacCaptureDevices(permission: { .granted }).startMicrophone(uniqueID: "missing-\(UUID().uuidString)", on: .main) { _ in XCTFail() }) {
+            XCTAssertEqual($0 as? PlatformMicrophoneError, .unavailable)
+        }
+    }
+
+    func testADeniedPermissionIsReportedWithoutTouchingTheMicrophone() {
+        XCTAssertThrowsError(try MacCaptureDevices(permission: { .denied }).startMicrophone(uniqueID: nil, on: .main) { _ in XCTFail() }) {
+            XCTAssertEqual($0 as? PlatformMicrophoneError, .denied)
+        }
+    }
+
+    func testOnlyTheOpenDeviceAndSessionReportTheLoss() {
+        let device = NSObject(), session = NSObject()
+        var losses = 0
+        let observation = MacMicrophone.observeLoss(of: device, in: session) { losses += 1 }
+        let center = NotificationCenter.default
+        center.post(name: .AVCaptureDeviceWasDisconnected, object: NSObject())
+        center.post(name: .AVCaptureSessionRuntimeError, object: NSObject())
+        XCTAssertEqual(losses, 0)
+        center.post(name: .AVCaptureDeviceWasDisconnected, object: device)
+        center.post(name: .AVCaptureSessionRuntimeError, object: session)
+        XCTAssertEqual(losses, 2)
+        observation.cancel()
+        center.post(name: .AVCaptureDeviceWasDisconnected, object: device)
+        XCTAssertEqual(losses, 2)
     }
 }

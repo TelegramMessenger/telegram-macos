@@ -8,14 +8,13 @@ private let queue = Queue(name: "micro-listen", qos: .background)
 final class MicroListenerContextObject {
     private let queue: Queue
     private let device: Signal<PlatformCaptureInput?, NoError>
-    private let openMicrophone: (DispatchQueue, @escaping ([UInt8]) -> Void) -> PlatformMicrophone?
+    private let devices: PlatformCaptureDevices
     private let deviceDisposable = MetaDisposable()
-    private var active: (device: PlatformCaptureInput, microphone: PlatformMicrophone)?
+    private var active: (device: PlatformCaptureInput, microphone: PlatformMicrophone, meter: PlatformMicrophoneMeter)?
     private var onLevel: ((Float) -> Void)?
-    private var (peak, seen) = (Int16(0), 0)
 
-    init(queue: Queue, device: Signal<PlatformCaptureInput?, NoError>, openMicrophone: @escaping (DispatchQueue, @escaping ([UInt8]) -> Void) -> PlatformMicrophone?) {
-        (self.queue, self.device, self.openMicrophone) = (queue, device, openMicrophone)
+    init(queue: Queue, device: Signal<PlatformCaptureInput?, NoError>, devices: PlatformCaptureDevices) {
+        (self.queue, self.device, self.devices) = (queue, device, devices)
     }
 
     deinit { stop() }
@@ -39,27 +38,22 @@ final class MicroListenerContextObject {
     private func listen(to device: PlatformCaptureInput?) {
         guard onLevel != nil, active == nil || active?.device !== device else { return }
         close()
-        guard let device, let microphone = openMicrophone(queue.queue, { [weak self] in self?.receive($0) }) else { return }
-        active = (device, microphone)
+        guard let device, let microphone = try? devices.startMicrophone(uniqueID: device.uniqueID, on: queue.queue, { [weak self] in self?.receive($0) }) else { return }
+        active = (device, microphone, PlatformMicrophoneMeter(sampleRate: microphone.sampleRate))
     }
 
     private func close() {
         guard let microphone = active?.microphone else { return }
         microphone.stop()
-        (active, peak, seen) = (nil, 0, 0)
+        active = nil
         onLevel?(0)
     }
 
-    private func receive(_ bytes: [UInt8]) {
-        guard let window = active.map({ max(1, $0.microphone.sampleRate / 40) }) else { return }
-        for index in 0 ..< bytes.count / 2 {
-            let sample = Int16(bitPattern: UInt16(bytes[2 * index]) | UInt16(bytes[2 * index + 1]) << 8)
-            peak = max(peak, Int16(clamping: sample.magnitude))
-            seen += 1
-            if seen >= window {
-                onLevel?(Float(peak) / 4000)
-                (peak, seen) = (0, 0)
-            }
+    private func receive(_ event: PlatformMicrophoneEvent) {
+        switch event {
+        case let .sound(bytes): active?.meter.add(bytes) { onLevel?($0) }
+        case .lost: close()
+        case .routeChanged: break
         }
     }
 }
@@ -71,7 +65,7 @@ public final class MicroListenerContext {
         contextRef = .init(queue: queue) {
             MicroListenerContextObject(queue: queue, device: combineLatest(devices.signal, requestMicrophonePermission()) |> map {
                 MicroListenerContextObject.input(deviceUID, in: $0, permission: $1)
-            }) { Platform.current.captureDevices.startMicrophone(uniqueID: deviceUID, on: $0, $1) }
+            }, devices: Platform.current.captureDevices)
         }
     }
 

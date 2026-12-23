@@ -16,7 +16,7 @@ final class AudioRecorderPausedBufferTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: path) }
 
         let context = ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: micLevel, recordingState: recordingState, liveUploading: nil, dataItem: DataItem(path: path))
-        context.receive([UInt8](repeating: 1, count: 3840))
+        context.receive(.sound([UInt8](repeating: 1, count: 3840)))
 
         XCTAssertFalse(states.contains { state in
             if case .recording = state {
