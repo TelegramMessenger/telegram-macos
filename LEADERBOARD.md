@@ -118,9 +118,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 81 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 82 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 56 | Contributor | 4 | 0 | – |
 | 83 | [@adirov](https://github.com/adirov) | 53 | Contributor | 1 | 1 | 3 |
-| 84 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
-| 85 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 86 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 50 | Contributor | 1 | 1 | – |
+| 84 | [@nikinamitech-cloud](https://github.com/nikinamitech-cloud) | 53 | Contributor | 1 | 1 | 3 |
+| 85 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
+| 86 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 87 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 88 | [@apolovenckov](https://github.com/apolovenckov) | 41 | Newcomer | 9 | 0 | – |
 | 89 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
