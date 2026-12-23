@@ -61,7 +61,7 @@ public final class PortalWorkspace: PlatformWorkspace {
         let files = urls.compactMap { localPath($0) }.map { URL(fileURLWithPath: $0) }
         guard !files.isEmpty, !bus.showItems(files.map(\.absoluteString)) else { return }
         var folders = Set<URL>()
-        for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
+        for file in files where folders.insert(file.deletingLastPathComponent().resolvingSymlinksInPath()).inserted {
             bus.openDirectory(containing: file.path)
         }
     }
