@@ -15,6 +15,15 @@ final class PaletteJSONFormatTests: XCTestCase {
         return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { Double($0) }
     }
 
+    func testPalettePatchesRequireHexDigitsAndAPrefixForRGBA() {
+        for invalid in ["x3366cc80", "#3366cc+F", "#3366cc-0"] {
+            let patched = PaletteFile.patched(whitePalette, hexColors: ["accent": invalid])
+            XCTAssertEqual(patched.accent.argb, whitePalette.accent.argb, invalid)
+        }
+        let patched = PaletteFile.patched(whitePalette, hexColors: ["accent": "#3366cc80"])
+        XCTAssertEqual(patched.accent.argb, PlatformColor(rgb: 0x3366cc).argb)
+    }
+
     func testASkinOverridesSomeColorsAndTakesTheRestFromTheSourcePalette() throws {
         let skin = try file("""
         {
