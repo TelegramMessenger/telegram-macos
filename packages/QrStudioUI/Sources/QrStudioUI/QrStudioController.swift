@@ -8,7 +8,6 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
-import QuartzCore
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
