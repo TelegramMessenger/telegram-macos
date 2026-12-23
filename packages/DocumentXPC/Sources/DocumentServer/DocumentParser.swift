@@ -320,29 +320,33 @@ enum DocumentParser {
         case unavailable
     }
 
+    private static func cancellationHandler(_ register: (([() -> Void]) -> Void)?) -> ([VNRequest]) -> Void {
+        { requests in register?(requests.map { request in { request.cancel() } }) }
+    }
+
     @available(macOS 10.15, *)
-    static func recognitionReply(pixels: NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int, bgra: Bool, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([VNRequest]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
+    static func recognitionReply(pixels: NSData, offset: Int, width: Int, height: Int, bytesPerRow: Int, bgra: Bool, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
         guard DocumentRecognitionPixels.valid(pixels, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow) else { return Data() }
         let storage = pixels.copy() as! NSData
         return recognitionReply(preferred: {
             guard let image = DocumentSurfaceImage.make(pixels: storage, offset: offset, width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: register, runtime: runtime)
+            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
         }, fallback: {
             guard let surface = DocumentLimits.makeSurface(width: width, height: height, clear: false, bgra: bgra) else { throw RecognitionFailure.unavailable }
             guard DocumentReceivedPDFWire.initializePixels(source: storage, offset: offset, sourceRow: bytesPerRow, surface: surface, activeRow: width * 4) else { throw RecognitionFailure.unavailable }
             guard let buffer = DocumentSurfaceImage.makePixelBuffer(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: register, runtime: runtime)
+            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
         })
     }
 
     @available(macOS 10.15, *)
-    static func recognitionReply(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([VNRequest]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
+    static func recognitionReply(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
         recognitionReply(preferred: {
             guard let image = DocumentSurfaceImage.make(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: register, runtime: runtime)
+            return try recognize(makeHandler: { VNImageRequestHandler(cgImage: image) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
         }, fallback: {
             guard let buffer = DocumentSurfaceImage.makePixelBuffer(surface) else { throw RecognitionFailure.unavailable }
-            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: register, runtime: runtime)
+            return try recognize(makeHandler: { VNImageRequestHandler(cvPixelBuffer: buffer) }, mode: mode, progress: progress, register: cancellationHandler(register), runtime: runtime)
         })
     }
 
