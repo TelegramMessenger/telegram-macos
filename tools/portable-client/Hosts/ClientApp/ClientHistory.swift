@@ -322,7 +322,7 @@ final class ClientHistory {
     }
 
     func send(_ parts: [ClientFormattedText], reply: MessageId?) {
-        let messages: [EnqueueMessage] = parts.enumerated().map { index, part in
+        let messages: [EnqueueMessage] = parts.map(ClientFormatting.tagged).enumerated().map { index, part in
             let subject = index == 0 ? reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) } : nil
             let attributes: [MessageAttribute] = part.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: part.entities)]
             return .message(text: part.text, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: place.threadId, replyToMessageId: subject, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])

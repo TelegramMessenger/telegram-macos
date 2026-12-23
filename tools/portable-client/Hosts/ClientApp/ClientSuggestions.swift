@@ -76,6 +76,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
     private var place: PeerAndThreadId?
     private var rows: [String: Entry] = [:]
     private var area = CGSize.zero
+    private var shown: Shown?
     private(set) var isShown = false
     private(set) var screen: Screen!
 
@@ -90,6 +91,11 @@ final class ClientSuggestions: LoomSuggestionTarget {
                 app?.choose(choices) { call.reply($0) }
             }
         })
+        screen.resized = { [weak self] size in
+            guard let self, isShown, let shown, abs(size.width + Self.inset * 2 - area.width) > 0.5 else { return }
+            area.width = size.width + Self.inset * 2
+            DispatchQueue.main.async { [weak self] in if self?.isShown == true { self?.present(shown) } }
+        }
         screen.draw { [weak self] in self?.draw($0, $1, $2) ?? false }
     }
 
@@ -214,6 +220,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
 
     private func present(_ shown: Shown) {
         guard !shown.entries.isEmpty else { return hide() }
+        self.shown = shown
         rows = [:]
         var values: [Value] = []
         records.update(shown.entries, identity: \.identity, height: { _ in nil }, revision: { _ in nil }, build: { [avatars] entry, id, _, _ in
@@ -257,7 +264,7 @@ final class ClientSuggestions: LoomSuggestionTarget {
 
     private func hide() {
         guard isShown else { return }
-        isShown = false
+        (isShown, shown) = (false, nil)
         rows = [:]
         records.reset()
         _ = screen.send("clear")

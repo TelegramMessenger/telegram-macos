@@ -62,10 +62,39 @@ final class ClientSuggestionsTests: XCTestCase {
         XCTAssertEqual(draft(sample), "😀")
     }
 
-    func testStickersComeForASingleEmoji() throws {
+    func testAStickerForASingleEmojiIsSentInstead() throws {
         let sample = try open("Design Review", "🦆")
         XCTAssertEqual(rows(sample).first?["kind"], "stickerRow")
         XCTAssertEqual(rows(sample).first?["cells"]?.asList?.count, 1)
+        sample.press("down")
+        sample.press("right")
+        sample.press("enter")
+        sample.draw(3)
+        XCTAssertEqual(draft(sample), "")
+        try sample.settle("the sent sticker") { sample.history?.authors.first == sample.account.peerId }
+    }
+
+    func testAUsedHashtagIsOfferedAgain() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        try sample.chat("Design Review")
+        try sample.settle("history") { sample.history != nil }
+        sample.draw(5)
+        sample.type("see #weekend")
+        sample.press("enter")
+        sample.draw(5)
+        sample.type("#we")
+        try sample.settle("hashtags") { self.rows(sample).first?["hashtag"] == "weekend" }
+        XCTAssertFalse(sample.app.main?.suggestions?.key("enter") == true)
+        sample.press("down")
+        sample.press("enter")
+        sample.draw(3)
+        XCTAssertEqual(draft(sample), "#weekend ")
+    }
+
+    func testTheListFollowsTheWidthOfTheWindow() throws {
+        let sample = try open("Design Review", "@"), before = sample.app.screens[ClientSuggestions.name]?.value("width").asDouble ?? 0
+        sample.size.width -= 200
+        try sample.settle("the new width") { sample.app.screens[ClientSuggestions.name]?.value("width").asDouble == before - 200 }
     }
 
     func testEscapeClosesTheListUntilTheTextChanges() throws {
@@ -76,6 +105,14 @@ final class ClientSuggestionsTests: XCTestCase {
         XCTAssertEqual(draft(sample), "@")
         sample.type("a")
         try sample.settle("the list again") { self.height(sample) > 0 }
+    }
+
+    func testOnlyRealHashtagsAreMarked() {
+        func tags(_ text: String, _ entities: [MessageTextEntity] = []) -> [String] {
+            ClientFormatting.tagged(ClientFormattedText(text: text, entities: entities)).entities.filter { $0.type == .Hashtag }.map { (text as NSString).substring(with: NSRange($0.range)) }
+        }
+        XCTAssertEqual(tags("#lake and #погода_2, not #42, a#b or https://t.me/#x"), ["#lake", "#погода_2"])
+        XCTAssertEqual(tags("run #lake", [MessageTextEntity(range: 0 ..< 9, type: .Code)]), [])
     }
 
     func testPeopleAreOrderedByTheirLastMessage() {
