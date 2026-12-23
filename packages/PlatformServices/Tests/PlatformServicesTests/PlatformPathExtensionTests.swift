@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices
+@testable import PlatformServices
 import XCTest
 
 final class PlatformPathExtensionTests: XCTestCase {
@@ -80,5 +80,25 @@ final class PlatformPathExtensionTests: XCTestCase {
         XCTAssertNil("clip".portableAppendingPathExtension(""))
         XCTAssertNil("clip".portableAppendingPathExtension("a/b"))
         XCTAssertEqual("a///a//".portableAppendingPathExtension("mp4")?.portablePathExtension, "mp4")
+    }
+
+    func testBackslashSeparatesComponentsOnlyOnWindows() {
+        let windows: Set<Unicode.Scalar> = ["/", "\\"]
+        let cases = [
+            ("C:\\Users\\john.doe\\cache\\document-2-123", ""),
+            ("C:\\Users\\john.doe\\model.STL", "STL"),
+            ("C:/Users\\john.doe/a.tar.gz\\", "gz"),
+            ("C:\\", ""),
+            ("folder\\.hidden", ""),
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(input.pathExtension(separators: windows), expected, input)
+        }
+        XCTAssertEqual("notes\\a.b\\c".pathExtension(separators: ["/"]), "b\\c")
+        XCTAssertEqual("C:\\clips\\one\\".appendingPathExtension("mp4", separators: windows), "C:\\clips\\one.mp4")
+        XCTAssertNil("clip".appendingPathExtension("a\\b", separators: windows))
+        #if os(Windows)
+        XCTAssertEqual(cases.map(\.0.portablePathExtension), cases.map(\.1))
+        #endif
     }
 }
