@@ -22,11 +22,23 @@ final class BurstSimulationTests: XCTestCase {
         }
     }
 
-    func testReducedStrikeKeepsStickerLifetimeWithoutSprites() {
+    func testEmptyStrikeDoesNotFinishInsideLayout() {
+        for reduced in [true, false] {
+            XCTAssertNil(BurstSimulation(.strike, size: .zero, reduceMotion: reduced, seed: 42).firstStep)
+        }
+        XCTAssertNil(BurstSimulation(.confetti, size: size, reduceMotion: false, seed: 42).firstStep)
+    }
+
+    func testReducedStrikeKeepsStickerLifetimeWithoutSprites() throws {
         for hz in [30, 60, 120, 144] {
             for reducedFrom in [0, 10] {
                 var visible = BurstSimulation(.strike, size: size, reduceMotion: false, seed: 42)
                 var quiet = BurstSimulation(.strike, size: size, reduceMotion: reducedFrom == 0, seed: 42)
+                let step = try XCTUnwrap(visible.firstStep)
+                XCTAssertEqual(step, 1.0 / 60)
+                XCTAssertFalse(visible.advance(step, reduceMotion: false))
+                let initial = try XCTUnwrap(quiet.firstStep)
+                XCTAssertFalse(quiet.advance(initial, reduceMotion: reducedFrom == 0))
                 var done = false
                 for frame in 0..<(hz * 12) {
                     done = visible.advance(1 / Double(hz), reduceMotion: false)

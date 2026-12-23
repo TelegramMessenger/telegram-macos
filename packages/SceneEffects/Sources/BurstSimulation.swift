@@ -28,6 +28,7 @@ struct BurstSimulation {
     private let height: CGFloat
     private var trajectories: [Particle] = []
     private(set) var hidden = false
+    var firstStep: Double? { effect == .strike && !trajectories.isEmpty ? 1.0 / 60 : nil }
     var particles: [Particle] { hidden ? [] : trajectories }
     private var generator: Generator
     private var time: Float = 0
