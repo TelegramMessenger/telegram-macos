@@ -60,7 +60,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@zetgame123](https://github.com/zetgame123) | 428 | Core | 24 | 2 | 140 |
 | 24 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 25 | [@null00x](https://github.com/null00x) | 399 | Core | 8 | 0 | 353 |
-| 26 | [@markovvii](https://github.com/markovvii) | 368 | Core | 14 | 1 | 118 |
+| 26 | [@markovvii](https://github.com/markovvii) | 393 | Core | 15 | 1 | 118 |
 | 27 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 28 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 29 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
