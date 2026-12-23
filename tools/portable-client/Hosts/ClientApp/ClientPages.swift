@@ -6,15 +6,15 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPages {
-    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+    private static let known: Set<String> = ["settings.general", "settings.litemode", "settings.shortcuts", "settings.data_storage", "settings.appearance", "settings.skins", "settings.language", "stickers.installed", "settings.privacy", "settings.privacy.selective", "settings.privacy.exceptions", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
                                              "settings.notificationsound", ClientFolderSettings.list]
     private static let sheets = ["contacts.add": "Modal.Create", "sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
     private static let offered: [String: Set<String>] = [
-        "settings.root": ["addAccount", "headerLogout"],
+        "settings.root": ["addAccount", "headerEdit", "headerLogout"],
         ClientFolderSettings.list: ["edit", "addChats", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
-    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications", "filters": ClientFolderSettings.list]
+    private static let sections = ["general": "settings.general", "notifications": "settings.notifications", "privacy": "settings.privacy", "data": "settings.data_storage", "sessions": "settings.sessions", "appearance": "settings.appearance", "skin": "settings.skins", "language": "settings.language", "stickers": "stickers.installed", "filters": ClientFolderSettings.list, "power": "settings.litemode", "shortcuts": "settings.shortcuts"]
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
@@ -47,17 +47,45 @@ final class ClientPages {
     func showSettings() {
         guard let root = make("settings.root") else { return }
         app.place(root, "settings")
-        app.show(["settings": true])
+        if let width = app.skins.settingsLayerWidth {
+            app.show(["settingsLayer": true, "settings": false, "layerWidth": .int(width), "drawer": false])
+        } else {
+            app.show(["settings": true, "settingsLayer": false])
+        }
+    }
+
+    func reloadSkin() {
+        if app.screens["settings"] != nil, let root = make("settings.root") {
+            app.place(root, "settings")
+            if let width = app.skins.settingsLayerWidth {
+                app.show(["settingsLayer": true, "settings": false, "layerWidth": .int(width)])
+            } else {
+                app.show(["settings": true, "settingsLayer": false])
+            }
+        }
+        let ids = stack.map(\.id)
+        guard !ids.isEmpty else { return }
+        var rebuilt = [Page]()
+        for id in ids {
+            if let screen = make(id) {
+                rebuilt.append(Page(id: id, screen: screen))
+            }
+        }
+        stack = rebuilt
+        if let last = stack.last {
+            _ = last.screen.send("appear")
+        }
+        present()
     }
 
     func leaveSettings() {
         clear()
         avatars.setAccounts([])
         app.place(nil, "settings")
-        app.show(["settings": false])
+        app.show(["settings": false, "settingsLayer": false])
     }
 
-    private func showContacts() {
+    func showContacts() {
         guard let list = make("contacts.list", ["visible": true, "openOnPress": true], background: "card") else { return }
         list.settled = { [weak self, weak list] in
             if let data = list?.value("data").fields, data["ready"] == true { self?.app.show(["contacts": ["empty": .bool(data["items"]?.asList?.isEmpty == true)]]) }
@@ -74,6 +102,8 @@ final class ClientPages {
 
     func section(_ id: String) {
         switch id {
+        case "dismissModal":
+            leaveSettings()
         case "headerEdit":
             app.choose([["id": "editProfile", "title": .string(labels.text("EditAccount.Title")), "icon": "menu_edit"], ["id": "proxy", "title": .string(labels.text("AccountSettings.Proxy")), "icon": "menu_lock"], ["id": "headerLogout", "title": .string(labels.text("LogoutOptions.LogOut")), "icon": "menu_leave", "destructive": true]]) { [weak self] in self?.section($0.asString ?? "") }
         case "editProfile":
@@ -265,7 +295,24 @@ final class ClientPages {
         func text(_ arguments: [Value], _ index: Int = 0) -> String { arguments.indices.contains(index) ? arguments[index].asString ?? "" : "" }
         func state(_ arguments: [Value]) -> [String: Value] { arguments.count > 1 ? arguments[1].fields?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:] : [:] }
         libraries.implementAction("ui.open") { [weak self] arguments, _ in
-            if text(arguments, 2) == "modal" { self?.show(text(arguments), state(arguments)) } else { self?.open(text(arguments), state(arguments)) }
+            let screenId = text(arguments)
+            if screenId == "proxy.list" {
+                self?.app.proxies?.show()
+            } else if text(arguments, 2) == "modal" {
+                self?.show(screenId, state(arguments))
+            } else {
+                self?.open(screenId, state(arguments))
+            }
+        }
+        libraries.implementSource("account.isPremium") { [weak self] _, _, emit in
+            guard let account = self?.account else {
+                emit(.bool(false))
+                return {}
+            }
+            let disposable = (account.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.account.peerId)) |> deliverOnMainQueue).start(next: { peer in
+                emit(.bool(peer?.isPremium == true))
+            })
+            return { disposable.dispose() }
         }
         libraries.implementAction("ui.done") { [weak self] arguments, _ in self?.finish(arguments.first ?? .null) }
         libraries.implementAction("ui.pickPeer") { [weak self] arguments, call in

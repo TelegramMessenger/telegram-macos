@@ -84,7 +84,7 @@ final class ClientHistory {
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
-        screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
+        screen = try app.screen("chat.history.list.drawn", background: app.skins.chatBackground ?? "#cfdfe9|#0e1621", libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
         })
         media.changed = { [weak self] in

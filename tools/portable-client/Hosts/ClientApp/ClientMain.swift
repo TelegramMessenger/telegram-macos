@@ -1,3 +1,4 @@
+import CLoomHost
 import ClientDownloads
 import ClientSession
 import ClientUploads
@@ -53,6 +54,10 @@ final class ClientMain {
     private let limiting = MetaDisposable()
     private let countries = MetaDisposable()
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
+    private let selfPeer = MetaDisposable()
+    private var selfAvatarName = ""
+    private var drawerScreen: Screen?
+    private let drawerTick = ValuePromise<Int>(0, ignoreRepeated: false)
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
@@ -65,7 +70,7 @@ final class ClientMain {
         avatars = ClientAvatars(labels, pictures: pictures)
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
-        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null)), labels: labels, avatars: avatars)
+        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), skins: app.skins), labels: labels, avatars: avatars)
         pages.emoji = { [media] in media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
@@ -83,10 +88,21 @@ final class ClientMain {
             }))
         countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: ClientLanguage.system.code)
             |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
-        app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
+        selfPeer.set((data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+                guard let self, let peer = peer?._asPeer() else { return }
+                self.selfAvatarName = self.avatars.name(peer)
+            }))
+        app.art = { [weak self] name, canvas, rect in
+            guard let self else { return false }
+            if name == "skin.avatar", !self.selfAvatarName.isEmpty {
+                return self.avatars.draw(self.selfAvatarName, canvas, rect, on: self.app.window)
+            }
+            return self.thumbnail(name, canvas, rect) || self.avatars.draw(name, canvas, rect, on: self.app.window)
+        }
         app.window?.editors[ClientComposer.field] = composer
         app.place(chats.screen, "chats")
-        app.show(["stage": "main"])
+        app.show(app.skinChromeState.merging(["stage": "main"]) { $1 })
         if app.sample { ClientSample.arrange(engine) }
     }
 
@@ -99,6 +115,117 @@ final class ClientMain {
         facts.dispose()
         limiting.dispose()
         countries.dispose()
+        selfPeer.dispose()
+    }
+
+    func reloadSkin() {
+        closeDrawer()
+        pages.reloadSkin()
+        if let rebuilt = try? ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) }) {
+            chats = rebuilt
+            app.place(rebuilt.screen, "chats")
+        }
+        if let current = place {
+            history?.type(false)
+            media.stop()
+            if let rebuilt = try? ClientHistory(app, account: account, place: current, media: media, avatars: avatars, delegate: self) {
+                history = rebuilt
+                app.place(rebuilt.screen, "history")
+            }
+        }
+    }
+
+    private func openDrawer() {
+        guard let url = app.skins.drawerURL else {
+            pages.showSettings()
+            return
+        }
+        do {
+            let screen = try app.screen(file: url, libraries: { [weak self] libraries in
+                guard let self else { return }
+                libraries.implementSource("skin.account") { [weak self] _, _, emit in
+                    guard let self else { return {} }
+                    let disposable = (combineLatest(queue: .mainQueue(), self.app.session.accounts, self.drawerTick.get())).start(next: { [weak self] accounts, _ in
+                        guard let self else { return }
+                        self.avatars.setAccounts(accounts)
+                        let current = accounts.first { $0.account.id == self.account.id }?.user
+                        let first = current?.firstName ?? ""
+                        let last = current?.lastName ?? ""
+                        let full = [first, last].filter { !$0.isEmpty }.joined(separator: " ")
+                        let initials = ([first.first, last.first].compactMap { $0 }.map(String.init).joined()).uppercased()
+                        let rows: [Value] = accounts.map { info in
+                            let u = info.user
+                            let name = [u?.firstName ?? "", u?.lastName ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+                            return [
+                                "id": .string(String(info.account.id.int64)),
+                                "name": .string(name.isEmpty ? "Telegram" : name),
+                                "avatar": .string(ClientAvatars.accountName(info.account.id)),
+                            ]
+                        }
+                        emit([
+                            "name": .string(full.isEmpty ? "Telegram" : full),
+                            "username": .string(current?.addressName ?? ""),
+                            "initials": .string(initials.isEmpty ? "T" : initials),
+                            "hasPhoto": .bool(!self.selfAvatarName.isEmpty),
+                            "premium": .bool(current?.isPremium == true),
+                            "status": false,
+                            "night": .bool(Screen.theme == "Night"),
+                            "news": false,
+                            "version": .string(ClientApp.version),
+                            "current": .string(String(self.account.id.int64)),
+                            "canAdd": .bool(accounts.count < ClientSession.normalAccountLimit),
+                            "accounts": .list(rows),
+                        ])
+                    })
+                    return { disposable.dispose() }
+                }
+                libraries.implementAction("skin.open") { [weak self] arguments, _ in
+                    guard let self, let target = arguments.first?.asString else { return }
+                    self.closeDrawer()
+                    switch target {
+                    case "settings": self.pages.showSettings()
+                    case "profile": self.pages.profile(self.account.peerId)
+                    case "saved": self.open(self.account.peerId)
+                    case "contacts": self.pages.showContacts()
+                    case "addAccount": self.app.session.beginAddingAccount()
+                    default: self.pages.unavailable()
+                    }
+                }
+                libraries.implementAction("skin.switchAccount") { [weak self] arguments, _ in
+                    guard let self, let id = arguments.first?.asString.flatMap(Int64.init) else { return }
+                    self.closeDrawer()
+                    self.app.session.switchToAccount(AccountRecordId(rawValue: id))
+                }
+                libraries.implementAction("skin.night") { [weak self] _, _ in
+                    guard let self else { return }
+                    Screen.theme = Screen.theme == "Night" ? "Day" : "Night"
+                    self.drawerTick.set(Int(Date().timeIntervalSince1970 * 1000))
+                    loom_host_redraw()
+                }
+                libraries.implementAction("skin.status") { _, _ in }
+                libraries.implementAction("skin.show") { [weak self] _, _ in self?.closeDrawer() }
+            })
+            screen.draw { [weak self, weak screen] name, canvas, rect in
+                guard let self else { return false }
+                if name == "skin.avatar", !self.selfAvatarName.isEmpty {
+                    return self.avatars.draw(self.selfAvatarName, canvas, rect, on: screen)
+                }
+                return self.avatars.draw(name, canvas, rect, on: screen)
+            }
+            drawerScreen = screen
+            app.place(screen, "drawer")
+            app.show(["drawer": true])
+        } catch {
+            Log.warn("\(error)")
+            pages.showSettings()
+        }
+    }
+
+    private func closeDrawer() {
+        guard drawerScreen != nil else { return }
+        drawerScreen = nil
+        app.place(nil, "drawer")
+        app.show(["drawer": false])
     }
 
     private var place: PeerAndThreadId? { history?.place }
@@ -298,6 +425,8 @@ final class ClientMain {
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
+        case "drawerOpen": openDrawer()
+        case "drawerClosed": closeDrawer()
         default: return pages.handle(name)
         }
         return true

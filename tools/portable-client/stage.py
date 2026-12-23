@@ -92,7 +92,8 @@ DOCUMENTS = {
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
-    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.general settings.litemode settings.shortcuts settings.appearance settings.skins settings.language stickers.installed settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
+    "settings.data_storage": "packages/DataUsageUI/Sources/DataUsageUI/Loom",
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "calendar.picker settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
@@ -114,7 +115,21 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "theme:Icon_SharedFolder": {"file": "Icon_SharedFolder.svg"},
          "theme:Icon_Pip_Close:white": {"file": "Icon_Pip_Close.svg", "tint": "#ffffff"},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
-         "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"}}
+         "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"},
+         "icon.privacy.loginEmail": {"file": "Icon_PrivacySettings_Email.svg", "plate": "square:#ffffff:3:24"},
+         "icon.privacy.passkey": {"file": "Icon_Passkey_Settings.svg", "plate": "square:#ffffff:3:24"},
+         "icon.privacy.sessions": {"file": "Icon_PrivacySettings_ActiveSessions.svg", "plate": "square:#ffffff:3:24"},
+         "icon.privacy.webSessions": {"file": "Icon_PrivacySettings_ActiveSessions.svg", "plate": "square:#ffffff:3:24"},
+         "icon.dataStorageUsage": {"file": "Icon_StorageUsage.svg"},
+         "icon.dataNetworkUsage": {"file": "Icon_NetworkUsage.svg"},
+         "icon.settingsMoney": {"file": "Icon_SettingsMoney.svg"},
+         "icon.notify.add": {"file": "Icon_Notification_Add.svg", "tint": "palette.accent"},
+         "icon.notify.deleteAll": {"file": "menu_delete_cell.svg", "tint": "palette.redUI"},
+         "icon.notify.sound": {"file": "Icon_EditVideoSound.svg", "tint": "palette.accent"},
+         "symbol:eye:16:gray": {"file": "Icon_Eye_On.svg", "tint": "palette.grayIcon"},
+         "symbol:textformat:16:gray": {"file": "Icon_EditImageTextDefault.svg", "tint": "palette.grayIcon"},
+         "symbol:plus:20:accent": {"file": "Icon_Notification_Add.svg", "tint": "palette.accent"},
+         "symbol:square.and.arrow.down:20:accent": {"file": "Icon_MediaDownload.svg", "tint": "palette.accent"}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
               **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "chiken_born")},
               **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
@@ -344,6 +359,11 @@ def build_app(base, cache):
     for icon in ICONS.values():
         copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
     write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
+    skins = output / "assets/skins"
+    skins.mkdir(parents=True, exist_ok=True)
+    for folder in (REPO / "skins/desktop-base", REPO / "skins/tdesktop", REPO / "skins/examples/adaptive"):
+        if folder.is_dir():
+            run_script(REPO / "skins/pack.py", folder, "--output", skins / f"{folder.name}.tgskin")
     media = output / "assets/media"
     names = json.loads(read(media / "media.json"))
     names = {name: file for name, file in names.items() if name.startswith("bubble.")}
