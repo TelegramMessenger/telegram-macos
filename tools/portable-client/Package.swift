@@ -262,7 +262,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),
