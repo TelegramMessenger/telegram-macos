@@ -31,7 +31,7 @@ final class ChatSearchView {
         didSet { updateTokens(); tokenPromise.set(tokenState) }
     }
 
-    var searchTheme: SearchTheme? {
+    var searchTheme: SearchTheme<CGImage>? {
         didSet { field.style = .init(searchTheme ?? presentation.search); field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear") }
     }
     var state: SearchFieldState { field.state == .focus ? .Focus : .None }

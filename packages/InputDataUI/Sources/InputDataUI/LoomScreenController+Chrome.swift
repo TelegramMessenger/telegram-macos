@@ -7,15 +7,15 @@ import LoomCore
 import LoomTelegram
 import LoomUI
 public extension LoomSearchField.Style {
-    init(_ theme: SearchTheme) {
+    init(_ theme: SearchTheme<CGImage>) {
         self.init(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage,
                   placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor,
                   font: .normal(.text), cornerRadius: 15, imageScale: System.backingScale)
     }
 }
 public struct LoomSearchBandStyle {
-    let background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?
-    public init(background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
+    let background: PlatformColor?, search: SearchTheme<CGImage>?, ink: PlatformColor?
+    public init(background: PlatformColor?, search: SearchTheme<CGImage>?, ink: PlatformColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
 }
 final class LoomSearchBand {
     private let screen: LoomEmbeddedScreen

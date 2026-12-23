@@ -23,7 +23,7 @@ public final class ChatListSearchField: NSObject {
         didSet { loom.onScroll = externalScroll.map { scroll in { scroll($0) } } }
     }
 
-    init(frame frameRect: NSRect, searchTheme: SearchTheme?, imageScale: CGFloat) {
+    init(frame frameRect: NSRect, searchTheme: SearchTheme<CGImage>?, imageScale: CGFloat) {
         self.searchTheme = searchTheme
         self.searchImageScale = imageScale
         self.loom = LoomSearchField(frame: frameRect, style: Self.style(searchTheme ?? presentation.search, imageScale: imageScale), editorOnly: true)
@@ -106,7 +106,7 @@ public final class ChatListSearchField: NSObject {
 
     public var searchImageScale: CGFloat = System.backingScale
 
-    public var searchTheme: SearchTheme? {
+    public var searchTheme: SearchTheme<CGImage>? {
         didSet { refreshSearchStyle() }
     }
 
@@ -161,7 +161,7 @@ public final class ChatListSearchField: NSObject {
         handlersWindow = nil
     }
 
-    static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchField.Style {
+    static func style(_ theme: SearchTheme<CGImage>, imageScale: CGFloat = System.backingScale) -> LoomSearchField.Style {
         return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
     }
 }

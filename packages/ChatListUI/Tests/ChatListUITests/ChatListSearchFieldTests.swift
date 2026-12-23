@@ -77,7 +77,7 @@ final class ChatListSearchFieldTests: XCTestCase {
         return context.makeImage()!
     }
 
-    private func searchTheme(pixels: Int) -> SearchTheme {
+    private func searchTheme(pixels: Int) -> SearchTheme<CGImage> {
         let image = glyph(pixels: pixels)
         return SearchTheme(PlatformColor(white: 0.12, alpha: 1), image, image, { "Search (\u{2318}K)" }, .white, PlatformColor(white: 0.62, alpha: 1))
     }

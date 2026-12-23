@@ -38,11 +38,11 @@ public func updateTheme(_ theme: PresentationTheme) {
 }
 open class PresentationTheme: ValueEquatable {
     public let colors: ColorPalette
-    public let search: SearchTheme
+    public let search: SearchTheme<CGImage>
     public let inputTheme: InputViewTheme
     public let contentFilter: ContentFilter
     public let fonts: LoomFontFamily
-    public init(colors: ColorPalette, search: SearchTheme, inputTheme: InputViewTheme, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
+    public init(colors: ColorPalette, search: SearchTheme<CGImage>, inputTheme: InputViewTheme, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
         self.colors = colors; self.search = search; self.inputTheme = inputTheme; self.contentFilter = contentFilter; self.fonts = fonts
     }
     public static var current: PresentationTheme { presentation }
@@ -469,7 +469,7 @@ open class TelegramPresentationTheme : PresentationTheme {
         backgroundModeLock.unlock()
         return computed
     }
-    public init(colors: ColorPalette, cloudTheme: TelegramTheme?, search: SearchTheme, chatList: TelegramChatListTheme, tabBar: TelegramTabBarTheme, icons: TelegramIconsTheme, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, generated: Bool = false, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] = [], backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.available, liteMode: LiteMode = TelegramPresentationTheme.currentLiteMode(), scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
+    public init(colors: ColorPalette, cloudTheme: TelegramTheme?, search: SearchTheme<CGImage>, chatList: TelegramChatListTheme, tabBar: TelegramTabBarTheme, icons: TelegramIconsTheme, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, generated: Bool = false, emoticonThemes: [(ChatTheme, TelegramPresentationTheme)] = [], backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.available, liteMode: LiteMode = TelegramPresentationTheme.currentLiteMode(), scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fonts: LoomFontFamily = .system) {
         self.chatList = chatList
         #if !SHARE
             self.chat = TelegramChatColors(colors, bubbled)

@@ -157,7 +157,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 545,
+  "drawing_total": 544,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -187,7 +187,6 @@
     "packages/ChatUI/Sources/ChatUI/ChatLoomHistoryStickyHeaders.swift": {"types": 1},
     "packages/ChatUI/Sources/ChatUI/ChatMediaSendFlight.swift": {"types": 3},
     "packages/ChatUI/Sources/ChatUI/SingleTimeMediaViewer.swift": {"types": 2},
-    "packages/ColorPalette/Sources/ColorPalette/ColorPalette.swift": {"CoreGraphics": 1},
     "packages/ColorPalette/Sources/ColorPalette/ContentFilter.swift": {"CoreGraphics": 1, "types": 1},
     "packages/DocumentXPC/Sources/DocumentRecords/DocumentImagePreview.swift": {"CoreGraphics": 1},
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": {"types": 4},
