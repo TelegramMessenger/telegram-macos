@@ -2,6 +2,7 @@ import Foundation
 import CoreMedia
 import MediaDecodeTransport
 import BoundedMemory
+import PlatformServices
 @_exported import MediaDecodeValidation
 
 public protocol MediaDecodeInputSource: AnyObject {
@@ -69,12 +70,11 @@ public struct MediaDecodeVideoSampleTiming {
     public let duration: MediaDecodeTimestamp?
     public let endSeconds: Double
 
-    public init(_ sample: CMSampleBuffer) {
-        let position = CMSampleBufferGetPresentationTimeStamp(sample)
-        let duration = CMSampleBufferGetDuration(sample)
-        self.position = MediaDecodeTimestamp(position)
-        self.duration = MediaDecodeTimestamp(duration)
-        self.endSeconds = position.seconds + duration.seconds
+    public init(_ sample: AnyObject) {
+        let timing = (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: CMTime.self)
+        position = timing.flatMap { MediaDecodeTimestamp($0.position) }
+        duration = timing.flatMap { MediaDecodeTimestamp($0.duration) }
+        endSeconds = timing.map { $0.position.seconds + $0.duration.seconds } ?? .nan
     }
 }
 
@@ -95,14 +95,9 @@ public struct MediaDecodeVideoFrame {
 
     public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
 
-    public func displaySample(pixelBuffer: CVPixelBuffer, offset: MediaDecodeTimestamp) -> CMSampleBuffer? {
-        var format: CMVideoFormatDescription?
-        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescriptionOut: &format) == noErr, let format else { return nil }
-        let presentation = CMTimeAdd(pts, offset.coreMediaTime)
-        var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: presentation, decodeTimeStamp: .invalid)
-        var sample: CMSampleBuffer?
-        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr else { return nil }
-        return sample
+    public func displaySample<Sample: AnyObject>(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> Sample? {
+        let samples = Platform.current as? PlatformVideoSamples
+        return samples?.makeVideoSample(pixelBuffer: pixelBuffer, position: pts, duration: duration, offset: offset.coreMediaTime, as: Sample.self)
     }
 }
 

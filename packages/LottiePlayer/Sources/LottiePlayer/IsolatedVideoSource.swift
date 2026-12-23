@@ -217,6 +217,7 @@ public struct IsolatedVideoLoopState {
 
 public func isolatedMediaTrackFrame(_ frame: MediaDecodeVideoFrame, offset: MediaDecodeTimestamp = .zero, filterFrames: ContentFilterVideoFrames?) -> MediaTrackFrame? {
     let imageBuffer = filterFrames?.filtered(frame.pixelBuffer, filter: ContentFilter.current) ?? frame.pixelBuffer
-    guard let sample = frame.displaySample(pixelBuffer: imageBuffer, offset: offset) else { return nil }
-    return MediaTrackFrame(type: .video, sampleBuffer: sample, resetDecoder: false, decoded: true)
+    return frame.displaySample(pixelBuffer: imageBuffer, offset: offset).map {
+        MediaTrackFrame(type: .video, sampleBuffer: $0, resetDecoder: false, decoded: true)
+    }
 }
