@@ -1,5 +1,5 @@
 {
-  "total": 125,
+  "total": 123,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
@@ -27,7 +27,7 @@
     "StoriesUI": 2,
     "TelegramMedia": 1,
     "TelegramXPC": 1,
-    "WebAppUI": 10,
+    "WebAppUI": 8,
     "WidgetRenderXPC": 5
   },
   "files": {
@@ -141,8 +141,6 @@
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": ["Cocoa"],
     "packages/TelegramMedia/Sources/TelegramMediaUtils/FetchCachedRepresentations.swift": ["Cocoa"],
     "packages/TelegramXPC/Sources/LottieRenderXPC/LottieRemoteRenderer.swift": ["AppKit"],
-    "packages/WebAppUI/Sources/WebAppUI/BrowserPageFind.swift": ["WebKit"],
-    "packages/WebAppUI/Sources/WebAppUI/BrowserTabData.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/InstantViewPage.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/MiniAppAgentBridge.swift": ["WebKit"],
     "packages/WebAppUI/Sources/WebAppUI/WebGameViewController.swift": ["WebKit"],

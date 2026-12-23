@@ -14,6 +14,7 @@ import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
 import WebKit
+import BrowserFind
 
 final class WebappBrowser: Window {
     private var hostedSize: NSSize = .zero
@@ -237,6 +238,7 @@ final class WebappBrowserSession {
 
     private var pages: [BrowserTabData.Unique: WebappBrowserPageEntry] = [:]
     let pageFind = BrowserPageFind()
+    private let findResult = ValuePromise<Value>(.record(["status": .string("idle")]), ignoreRepeated: true)
     private let findKeys = NSObject()
     private var uniqueById: [String: BrowserTabData.Unique] = [:]
     private var idByUnique: [BrowserTabData.Unique: String] = [:]
@@ -254,12 +256,15 @@ final class WebappBrowserSession {
         self.context = context; self.window = window; self.initialTab = initialTab
         self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
         self.toolbarLottieHost = BrowserHooks.shared.makeToolbarLottieHost()
+        pageFind.onStatusChange = { [weak self] status in
+            self?.findResult.set(.record(["status": .string(status)]))
+        }
     }
 
     deinit { actionsDisposable.dispose() }
 
     func register() -> String? {
-        guard let (key, close) = BrowserHooks.shared.browser?(context, recordSignal, pageFind.result.get(), { [weak self] in self?.start() }) else { return nil }
+        guard let (key, close) = BrowserHooks.shared.browser?(context, recordSignal, findResult.get(), { [weak self] in self?.start() }) else { return nil }
         actionsDisposable.add(ActionDisposable(action: close))
         return key
     }
@@ -293,7 +298,7 @@ final class WebappBrowserSession {
     }
 
     func find(_ query: String) {
-        pageFind.find(query, in: stateValue.with { $0.selected }.flatMap { pages[$0.unique]?.findWebView })
+        pageFind.find(query, in: stateValue.with { $0.selected }.flatMap { pages[$0.unique]?.findTarget })
     }
 
     private func installFindKeys() {
@@ -645,7 +650,7 @@ final class WebappBrowserPageEntry {
     private weak var session: WebappBrowserSession?
     private(set) var controller: LoomScreenHost?
     private(set) var page: BrowserPage?
-    var findWebView: WKWebView? { page?.findWebView }
+    var findTarget: (any BrowserPageFindTarget)? { page?.findTarget }
     private let disposable = MetaDisposable()
     private let externalStateDisposable = MetaDisposable()
     private(set) var request: String?
