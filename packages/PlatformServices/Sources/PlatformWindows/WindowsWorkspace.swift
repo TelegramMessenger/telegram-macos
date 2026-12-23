@@ -27,7 +27,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         shell: WindowsShellBus,
         events: WindowsSessionEvents? = nil,
         base: PlatformWorkspace,
-        fileIcons: WindowsFileIconShell? = nil,
+        fileIcons: WindowsFileIconShell? = WindowsWorkspace.systemFileIcons(),
         processShell: WindowsProcessShell? = nil,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
@@ -162,7 +162,8 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
     public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
         guard let icons else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
-        guard let path = Self.normalizeWindowsPath(path), WindowsFilePath.isLocalItem(path) else { return nil }
+        let nativePath = path.replacingOccurrences(of: "/", with: "\\")
+        guard let path = Self.normalizeWindowsPath(nativePath), WindowsFilePath.isLocalItem(path) else { return nil }
         return icons.image(path: path, size: pixelSize)
     }
 

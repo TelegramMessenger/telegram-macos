@@ -60,8 +60,9 @@ final class WindowsFileIcons {
         case .unregistered:
             return image(.genericDocument, edge: edge)
         case let .registered(id):
-            if let id, let value = shell.defaultIcon(forProgID: id), let source = resource(value) {
-                return image(source, edge: edge)
+            if let id, let value = shell.defaultIcon(forProgID: id), let source = resource(value),
+               let icon = image(source, edge: edge) {
+                return icon
             }
             guard let index = shell.systemIconIndex(for: .useFileAttributes(ext)) else { return nil }
             return image(.systemIndex(index), edge: edge)
