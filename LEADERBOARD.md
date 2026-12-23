@@ -104,11 +104,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 67 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 68 | [@savvax](https://github.com/savvax) | 43 | Newcomer | 1 | 0 | 33 |
 | 69 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
-| 70 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
-| 71 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
-| 72 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
-| 73 | [@LDY55](https://github.com/LDY55) | 31 | Newcomer | 3 | 0 | – |
-| 74 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 31 | Newcomer | 3 | 0 | – |
+| 70 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
+| 71 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 39 | Newcomer | 11 | 0 | 6 |
+| 72 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
+| 73 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
+| 74 | [@LDY55](https://github.com/LDY55) | 31 | Newcomer | 3 | 0 | – |
 | 75 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 76 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 77 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
