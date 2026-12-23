@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import LocalAgent
+import LoomAppKit
 import LoomCore
 import LoomUI
 import XCTest
@@ -60,7 +61,11 @@ final class AIAssistantArtworkTests: XCTestCase {
         let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
         let exported = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual(exported.width, Int(AIAgentPeers.avatarSize))
-        XCTAssertEqual(try XCTUnwrap(AIAgentPeers.encoded(exported, as: "public.jpeg", quality: 0.9)).prefix(3), Data([0xFF, 0xD8, 0xFF]))
+        func rgba(_ image: CGImage) throws -> [UInt8] {
+            [UInt8](try XCTUnwrap(PlatformImage(image).pixels(width: image.width, height: image.height, colorSpace: .sRGB)).premultipliedRGBA)
+        }
+        let original = try XCTUnwrap(AIAgentAvatarArtwork.image(emoji: "🦊", palette: 5, shape: 3, size: 160))
+        XCTAssertLessThanOrEqual(zip(try rgba(exported), try rgba(original)).map { abs(Int($0) - Int($1)) }.max() ?? 255, 1)
     }
 
     func testAgentArtworkIsTheSameByDayAndNight() throws {

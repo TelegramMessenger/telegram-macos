@@ -97,7 +97,8 @@ extension ChatCompactChrome {
     }
 
     public static func markupTitle(_ string: String, iconFileId: Int64?, color: PlatformColor) -> ChatCardText {
-        guard let iconFileId else { return .spans(ChatTextSpans(string, color: color, font: .semibold(.short))) }
+        let isBlank = string.unicodeScalars.allSatisfy { $0.properties.isWhitespace || $0.properties.isDefaultIgnorableCodePoint }
+        guard let iconFileId else { return .spans(ChatTextSpans(isBlank ? "\u{2800}" : string, color: color, font: .semibold(.short))) }
         return .spans(ChatTextSpans.customEmoji(iconFileId, color: color, font: .semibold(.short))
             .appending(ChatTextSpans(TINY_SPACE + string, color: color, font: .semibold(.short))))
     }

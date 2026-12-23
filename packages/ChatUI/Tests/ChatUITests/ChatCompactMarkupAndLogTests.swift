@@ -37,6 +37,22 @@ final class ChatCompactMarkupSupportTests: XCTestCase {
 }
 
 extension ChatHistoryMediaModeTests {
+    func testBlankMarkupTitlesKeepTheMessageDrawable() throws {
+        installChatDrawnRowsHooksIfNeeded()
+        try cardContext { _, peer, interaction in
+            let undrawn = ["", " ", "        ", "\u{00A0}", "\u{200B}", "\u{2060}", "\u{3164}"].filter { blank in
+                let buttons = [blank, "1/2", "Next"].map { ReplyMarkupButton(title: $0, titleWhenForwarded: nil, action: .url("https://example.com"), style: nil) }
+                let message = cardMessage(chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming]).withUpdatedText("Results")
+                    .withUpdatedAttributes([ReplyMarkupMessageAttribute(rows: [.init(buttons: buttons)], flags: [.inline], placeholder: nil)])
+                guard let row = prepareRows([cardEntry(message)], interaction: interaction).first as? ChatCompactTextItem,
+                      let layout = row.textRowLayout(width: 460, textOffset: 0) else { return true }
+                return !(0..<3).allSatisfy { column in layout.extras.anchors.contains { $0.id == "markup:0:\(column)" } }
+                    || !layout.extras.parts.allSatisfy { ChatLoomTextBubble.hostLayout($0.text.layout, drawingSize: $0.text.drawingSize, paletteIdentity: 0) != nil }
+            }
+            XCTAssertEqual(undrawn.map { $0.unicodeScalars.map { String($0.value, radix: 16) } }, [])
+        }
+    }
+
     func testChannelSignatureRichMediaCallbackCursorProtectedRichLinkAndReceiptButtons() throws {
         installChatDrawnRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
