@@ -8,6 +8,23 @@ import PlatformRasterMac
 import DocumentNative
 
 final class DocumentDeferredPixelIdentityTests: XCTestCase {
+    func testRecognitionReservesBothAlignedSurfacesBeforeSubmitting() throws {
+        let helper = FakeDocumentHelper(), client = helper.client()
+        let image = try makeTestImage(width: 71, height: 197)
+        let full = try XCTUnwrap(DocumentClient.surface(image, space: CGColorSpaceCreateDeviceRGB()))
+        let strip = try XCTUnwrap(DocumentLimits.makeSurface(width: image.width, height: 64))
+        let remaining = DocumentLimits.maximumPendingBytes - full.allocationSize - strip.allocationSize
+        XCTAssertTrue(client.requests.reserve(remaining + 1))
+        XCTAssertNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+        XCTAssertTrue(helper.requests.isEmpty)
+        client.requests.release(remaining + 1)
+        XCTAssertTrue(client.requests.reserve(remaining))
+        XCTAssertNotNil(awaitCallback { client.recognize(image: image, mode: .text, completion: $0) })
+        XCTAssertEqual(helper.requests.count, 1)
+        client.requests.release(remaining)
+        XCTAssertEqual(client.requests.usage.bytes, 0)
+    }
+
     private func context(width: Int = 71, height: Int = 41) throws -> CGContext {
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * 4)
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
@@ -69,7 +86,7 @@ final class DocumentDeferredPixelIdentityTests: XCTestCase {
         canonical.draw(tall, in: CGRect(x: 0, y: 0, width: tall.width, height: tall.height))
         let expectedTall = try digest(prefix: "vision:71:197", context: canonical)
         XCTAssertEqual(DocumentDigest.pixels(tall, prefix: "vision:71:197"), expectedTall)
-        XCTAssertEqual(DocumentDigest.scratchBytes(tall), canonical.bytesPerRow * 64)
+        XCTAssertEqual(DocumentPixelLayout(tall)?.scratchBytes, NSRoundUpToMultipleOfPageSize(canonical.bytesPerRow * 64))
 
         let sixK = try XCTUnwrap(context(width: 6000, height: 3375).makeImage())
         let sixKCanonical = try context(width: 6000, height: 3375)
