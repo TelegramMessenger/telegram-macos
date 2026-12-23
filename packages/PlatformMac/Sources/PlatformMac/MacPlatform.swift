@@ -2,6 +2,7 @@ import AppKit
 import IsolatedXPC
 import LocalAuthentication
 import MapKit
+import Metal
 import PlatformFormulaMac
 import PlatformMacSystem
 @_exported import PlatformServices
@@ -51,6 +52,11 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
+
+    public func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool {
+        guard let library = try? MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(bundle: bundle) else { return false }
+        return library.functionNames.contains(functionName)
+    }
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
