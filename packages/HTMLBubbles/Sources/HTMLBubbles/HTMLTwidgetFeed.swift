@@ -96,7 +96,7 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     deinit { observer.dispose() }
 
     var feedViewport: CGRect {
-        return table?.twidgetViewport ?? .zero
+        return table?.twidgetViewport ?? CGRect()
     }
 
     var feedOnScreen: Bool {
@@ -120,8 +120,7 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
                 if let rect = state?.twidgetAttachedRect(in: table) {
                     return rect
                 }
-                let rect = table.twidgetRect(of: item)
-                return rect.isEmpty ? nil : rect
+                return HTMLTwidgetFeedWindow.slotRect(table.twidgetRect(of: item))
             }) {
                 slot.space = self
                 slots.append(slot)

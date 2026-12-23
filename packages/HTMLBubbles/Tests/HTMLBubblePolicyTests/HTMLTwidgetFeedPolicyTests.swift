@@ -93,9 +93,13 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
         withExtendedLifetime(owner) {}
     }
 
+    private func rect(x: CGFloat = 0, y: CGFloat, width: CGFloat = 40, height: CGFloat) -> CGRect {
+        CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: width, height: height))
+    }
+
     func testPrefetchWindowUsesFarthestEdgeAndClampsRowRange() {
-        let viewport = CGRect(x: 0, y: 120, width: 40, height: 100)
-        let requested = CGRect(x: 0, y: 100, width: 40, height: 160)
+        let viewport = rect(y: 120, height: 100)
+        let requested = rect(y: 100, height: 160)
         let rows = HTMLTwidgetFeedWindow.rows(in: requested, viewport: viewport, count: 6) { inset in
             XCTAssertEqual(inset, 40)
             return NSRange(location: 2, length: 10)
@@ -107,11 +111,44 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
         }, 1..<6)
     }
 
-    func testEmptyAndMissingRangesProduceNoSlots() {
-        for range in [NSRange(location: NSNotFound, length: 3), NSRange(location: 1, length: 0), NSRange(location: 6, length: 1)] {
-            XCTAssertTrue(HTMLTwidgetFeedWindow.rows(in: .zero, viewport: .zero, count: 6) { _ in range }.isEmpty)
+    func testSlotRectRejectsZeroAndNullButKeepsReversedExtents() {
+        for missing in [rect(y: 0, width: 0, height: 5), rect(y: 0, height: 0),
+                        rect(x: .infinity, y: 1, height: 5), rect(y: .infinity, height: 5)] {
+            XCTAssertNil(HTMLTwidgetFeedWindow.slotRect(missing))
         }
-        XCTAssertTrue(HTMLTwidgetFeedWindow.rows(in: .zero, viewport: .zero, count: 0) { _ in
+        let reversed = rect(y: 13, width: -2, height: -8)
+        let retained = HTMLTwidgetFeedWindow.slotRect(reversed)
+        XCTAssertEqual(retained?.origin.y, 13)
+        XCTAssertEqual(retained?.size.width, -2)
+        XCTAssertEqual(retained?.size.height, -8)
+    }
+
+    func testPrefetchWindowHandlesReversedZeroNullAndInfiniteRects() {
+        let viewport = rect(y: 120, height: 100)
+        let zero = rect(y: 0, width: 0, height: 0)
+        let null = rect(x: .infinity, y: .infinity, width: 0, height: 0)
+        let limit = CGFloat.greatestFiniteMagnitude
+        let infinite = rect(x: -limit / 2, y: -limit / 2, width: limit, height: limit)
+        let cases: [(CGRect, CGRect, CGFloat)] = [
+            (rect(y: 220, height: -100), rect(y: 260, height: -160), 40),
+            (viewport, zero, 120), (zero, viewport, 220),
+            (viewport, null, .infinity), (null, null, 0),
+            (viewport, infinite, limit / 2), (infinite, viewport, 0),
+        ]
+        for (visible, requested, expected) in cases {
+            XCTAssertEqual(HTMLTwidgetFeedWindow.rows(in: requested, viewport: visible, count: 1) { inset in
+                XCTAssertEqual(inset, expected)
+                return NSRange(location: 0, length: 1)
+            }, 0..<1)
+        }
+    }
+
+    func testEmptyAndMissingRangesProduceNoSlots() {
+        let empty = rect(y: 0, width: 0, height: 0)
+        for range in [NSRange(location: NSNotFound, length: 3), NSRange(location: 1, length: 0), NSRange(location: 6, length: 1)] {
+            XCTAssertTrue(HTMLTwidgetFeedWindow.rows(in: empty, viewport: empty, count: 6) { _ in range }.isEmpty)
+        }
+        XCTAssertTrue(HTMLTwidgetFeedWindow.rows(in: empty, viewport: empty, count: 0) { _ in
             XCTFail("Should not query an empty history")
             return NSRange(location: 0, length: 0)
         }.isEmpty)
