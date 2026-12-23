@@ -396,7 +396,7 @@ def where(root, query, data):
     query = query.strip().strip("\"'")
     sections = []
     kinds = []
-    if "/" in query or re.search(r":\d+$", query):
+    if "/" in query or os.sep in query or re.search(r":\d+$", query):
         found = path_result(root, data, query)
         if found:
             sections += found

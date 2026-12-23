@@ -191,7 +191,7 @@ platform ok
 `tools/tgdocs/tgdocs_mcp.py` is a stdio MCP server with the tools `search`, `show`, `how`, `module`, `modules`, `where` and `ios`. It keeps the index loaded between calls and reloads it when the docs or packages change.
 
 - **Claude Code:** `.mcp.json` at the repository root registers it; approve the `tgdocs` server once when Claude Code asks (or in `/mcp`). The tools appear as `mcp__tgdocs__search` and so on.
-- **Codex CLI:** add to `~/.codex/config.toml`: `[mcp_servers.tgdocs]` with `command = "python3"` and `args = ["-B", "<checkout>/tools/tgdocs/tgdocs_mcp.py"]`.
+- **Codex CLI:** add to `~/.codex/config.toml`: `[mcp_servers.tgdocs]` with `command = "python3"` and `args = ["-B", "<checkout>/tools/tgdocs/tgdocs_mcp.py"]`. On Windows use `command = "python"`: `python3` there is usually a link to the Microsoft Store.
 - **Dictator or any MCP client:** launch `python3 -B tools/tgdocs/tgdocs_mcp.py` from the checkout and speak newline-delimited JSON-RPC on stdio.
 
 The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the server saves the process start and index load per call.
