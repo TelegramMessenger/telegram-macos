@@ -313,7 +313,8 @@ final class ClientPages {
         libraries.implementAction("navigate.chat") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.chat(PeerId(id)) } }
         libraries.implementAction("navigate.back") { [weak self] _, _ in self?.back() }
         libraries.implementAction("navigate.peer") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.profile(PeerId(id)) } }
-        for name in ["navigate.storage", "navigate.passcode", "navigate.changePhone", "navigate.premium"] { libraries.implementAction(name) { [weak self] _, _ in self?.unavailable() } }
+        for name in ["navigate.storage", "navigate.passcode", "navigate.premium"] { libraries.implementAction(name) { [weak self] _, _ in self?.unavailable() } }
+        libraries.implementAction("navigate.changePhone") { [weak self] _, _ in self?.showPhone() }
         libraries.implementAction("navigate.faq") { [weak self] _, _ in self?.help("faq") }
         libraries.implementAction("navigate.support") { [weak self] _, _ in self?.help("support") }
         libraries.implementSource("peers.get") { [weak self] arguments, _, emit in

@@ -3,6 +3,17 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+extension TelegramBirthday {
+    private static let hiddenYear = 4
+
+    convenience init(picked seconds: Int) {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+        self.init(day: Int32(parts.day ?? 1), month: Int32(parts.month ?? 1), year: parts.year.flatMap { [1, Self.hiddenYear].contains($0) ? nil : Int32($0) })
+    }
+
+    var start: Date? { Calendar(identifier: .gregorian).date(from: DateComponents(year: year.map(Int.init) ?? Self.hiddenYear, month: Int(month), day: Int(day))) }
+}
+
 struct ClientAccess {
     var forwarding: Bool?
     var joinToSend: Bool?
@@ -15,7 +26,7 @@ protocol ClientProfiles: AnyObject {
     func setActive(_ name: String, _ active: Bool, _ domain: AddressNameDomain) -> Signal<Never, ClientFailure>
     func reorder(_ names: [TelegramPeerUsername], _ domain: AddressNameDomain) -> Signal<Never, ClientFailure>
     func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure>
-    func removeBirthday() -> Signal<Never, ClientFailure>
+    func setBirthday(_ birthday: TelegramBirthday?) -> Signal<Never, ClientFailure>
     func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure>
     func setAccess(_ id: PeerId, _ access: ClientAccess) -> Signal<Never, ClientFailure>
     func revokeLink(_ id: PeerId) -> Signal<Never, ClientFailure>
@@ -39,7 +50,9 @@ final class ClientEngineProfiles: ClientProfiles {
 
     func setProfile(first: String?, last: String?, about: String?) -> Signal<Never, ClientFailure> { done(engine.accountData.updateProfile(firstName: first, lastName: last, about: about)) }
 
-    func removeBirthday() -> Signal<Never, ClientFailure> { done(engine.accountData.updateBirthday(birthday: nil)) }
+    func setBirthday(_ birthday: TelegramBirthday?) -> Signal<Never, ClientFailure> {
+        engine.accountData.updateBirthday(birthday: birthday) |> mapError { .text($0 == .flood ? "Login.FloodWait" : "UnknownError") }
+    }
 
     func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> {
         let titled = title.map { done(engine.peers.updatePeerTitle(peerId: id, title: $0)) } ?? .complete()

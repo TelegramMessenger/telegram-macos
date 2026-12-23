@@ -308,7 +308,8 @@ final class ClientAccount: LoomAppDataBackend {
         case let .setUsername(name): let _ = (editing.setUsername(name) |> deliverOnMainQueue).start(error: { [weak pages, labels] in pages?.ask($0.dialog(labels)) })
         case .profileLimit: pages?.ask(ClientDialog(text: editing.aboutLimit, single: true))
         case .openBirthdayPrivacy: open("birthday")
-        case .openProfileColors, .pickBirthday, .pickAvatar: pages?.unavailable()
+        case .pickBirthday: pages?.pickBirthday(call)
+        case .openProfileColors, .pickAvatar: pages?.unavailable()
         case .setAvatarActive, .cancelAvatar, .disposeAvatar: break
         case .refreshTwoStep: refreshTwoStep()
         case .reloadSessions: sessions.loadMore()
@@ -352,7 +353,7 @@ final class ClientAccount: LoomAppDataBackend {
         func session(_ error: TerminateSessionError) -> String { error == .freshReset ? "freshReset" : "error" }
         if let answer = editing.write(request.fields) ?? topics.write(request.fields) {
             var result = Value.null
-            let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
+            let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { call.fail(.string($0 == .text("Login.FloodWait") ? "flood" : "generic")) }, completed: { call.reply(result) })
             return
         }
         if invites.write(request.fields, call) { return }

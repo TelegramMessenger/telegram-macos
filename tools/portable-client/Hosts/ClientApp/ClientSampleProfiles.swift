@@ -45,9 +45,9 @@ final class ClientSampleProfiles: ClientProfiles {
         }
     }
 
-    func removeBirthday() -> Signal<Never, ClientFailure> {
+    func setBirthday(_ birthday: TelegramBirthday?) -> Signal<Never, ClientFailure> {
         let own = account.peerId
-        return edit { $0.updatePeerCachedData(peerIds: [own]) { ($1 as? CachedUserData)?.withUpdatedBirthday(nil) ?? $1 } }
+        return edit { $0.updatePeerCachedData(peerIds: [own]) { ($1 as? CachedUserData ?? CachedUserData()).withUpdatedBirthday(birthday) } }
     }
 
     func setInfo(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> {

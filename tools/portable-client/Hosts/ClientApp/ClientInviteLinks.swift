@@ -282,7 +282,7 @@ extension ClientPages {
             let raw = arguments.indices.contains(1) ? (arguments[1].asDouble.map { Int($0) } ?? arguments[1].asInt) : nil
             let initial = raw ?? (now + 604_800)
             let state: [String: Value] = ["initialDate": .int(initial), "now": .int(now), "onlyFuture": true]
-            self?.pickInviteDate(state) { value in
+            self?.pickDate(state) { value in
                 if !event.isEmpty, value != .null { call.send(event, [value]) }
             }
         }
@@ -308,11 +308,11 @@ extension ClientPages {
         }
     }
 
-    private func pickInviteDate(_ state: [String: Value], _ done: @escaping (Value) -> Void) {
+    func pickDate(_ state: [String: Value], title: String = "VoiceOver.Common.Date", height: CGFloat = 300, cancelled: @escaping () -> Void = {}, _ done: @escaping (Value) -> Void) {
         let screen = make("calendar.picker", state, background: "card") { [weak self] libraries in
             libraries.implementAction("navigate.back") { _, _ in self?.closeModal() }
         }
-        if let screen { show(screen, size: CGSize(width: 300, height: 300), isAbove: true, done) }
+        if let screen { show(screen, title: labels.text(title), size: CGSize(width: 300, height: height + 50), isAbove: true, cancelled: cancelled, done) }
     }
 
     private func pickInviteNumber(_ state: [String: Value], button: String, _ done: @escaping (Value) -> Void) {

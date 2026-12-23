@@ -72,7 +72,7 @@ final class ClientEditing {
         func peer(_ id: String) -> PeerId { PeerId(Int64(id) ?? 0) }
         switch fields {
         case let .updateProfile(first, last, about): return answer(profiles.setProfile(first: first, last: last, about: about))
-        case .setBirthday(nil): return answer(profiles.removeBirthday())
+        case let .setBirthday(date): return answer(profiles.setBirthday(date.map { TelegramBirthday(picked: $0) }))
         case let .setUsernameActive(id, name, active): return answer(profiles.setActive(name, active, domain(peer(id))))
         case let .reorderUsernames(id, names):
             let known = usernames[peer(id)] ?? [], ordered = names.compactMap { name in known.first { $0.username == name } }
@@ -94,6 +94,8 @@ final class ClientEditing {
     func save(_ id: PeerId, title: String?, about: String?) -> Signal<Never, ClientFailure> { profiles.setInfo(id, title: title, about: about) }
 
     func setUsername(_ name: String?) -> Signal<Never, ClientFailure> { profiles.setName(name, .account) }
+
+    var birthday: Signal<TelegramBirthday?, NoError> { view(account.peerId) |> map { ($0.cachedData as? CachedUserData)?.birthday } }
 
     var aboutLimit: String { labels.text("Premium.Limit.About.Info", String(limit), String(limit * 2)).replacingOccurrences(of: "**", with: "") }
 
@@ -163,6 +165,19 @@ extension ClientPages {
 
     func editProfile() { openEditor("settings.editAccountInfo") }
 
+    func showPhone() { if let screen = make("settings.phone.intro") { show(screen, size: CGSize(width: 350, height: 360)) } }
+
+    func pickBirthday(_ call: LoomCall) {
+        let _ = (account.editing.birthday |> take(1) |> deliverOnMainQueue).start(next: { [weak self] birthday in
+            let now = Date(), date = birthday?.start ?? now
+            let state: [String: Value] = ["initialDate": .int(Int(date.timeIntervalSince1970)), "now": .int(Int(now.timeIntervalSince1970)), "lowYear": 1900, "canBeNoYear": true, "height": 310]
+            self?.pickDate(state, title: "EditAccount.BirthdayLabel", height: 310, cancelled: { call.send("birthdayClosed", [false]) }) { picked in
+                call.send("birthdayClosed", [false])
+                if picked.asInt != nil { call.send("birthdayPicked", [picked]) }
+            }
+        })
+    }
+
     private func openEditor(_ id: String, _ state: [String: Value] = [:]) {
         guard Self.editors.contains(id) else { return unavailable() }
         if let screen = make(id, state, extend: { [weak self] in
@@ -182,10 +197,7 @@ extension ClientPages {
         libraries.implementAction("ui.modal") { [weak self] arguments, _ in
             switch arguments.first?.asString {
             case "settings.logout": self?.section("headerLogout")
-            case "settings.phone.intro":
-                if let screen = self?.make("settings.phone.intro") {
-                    self?.show(screen, size: CGSize(width: 350, height: 360))
-                }
+            case "settings.phone.intro": self?.showPhone()
             default: self?.unavailable()
             }
         }
