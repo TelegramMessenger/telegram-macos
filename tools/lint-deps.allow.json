@@ -223,6 +223,7 @@
   "LiveCaptionsServer -> IsolatedXPC": "Serves the caption operations to the app over the shared isolated helper transport, which refuses to run outside the sandbox",
   "LiveCaptionsContract -> PlatformServices": "The caption operations, their limits and the helper name are declared over IsolatedService",
   "LottieRenderServer -> IsolatedXPC": "Serves the Lottie operations over the shared XPC helper adapter, which checks the sandbox",
+  "MediaDecodeServer -> IsolatedXPC": "Keeps the helper alive through pending thumbnail reads and session cleanup",
   "MediaDecodeServer -> ServiceSandbox": "Refuses to decode media in a helper that is not sandboxed",
   "WidgetEngineServer -> ServiceSandbox": "Refuses to run widget code in a helper that is not sandboxed",
   "WidgetRenderServer -> ServiceSandbox": "Refuses to render widgets in a helper that is not sandboxed"

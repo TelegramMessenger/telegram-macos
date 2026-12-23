@@ -15,6 +15,11 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
     private var host: IsolatedHelperHost?
     private var board: CrashBoard?
 
+    public static func beginActivity() -> PlatformObservation {
+        xpc_transaction_begin()
+        return PlatformBlockObservation { xpc_transaction_end() }
+    }
+
     convenience init(_ helper: IsolatedHelper, exit: @escaping () -> Void, work: @escaping IsolatedHelperHost.Work) {
         self.init(helper, exit: exit, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
     }

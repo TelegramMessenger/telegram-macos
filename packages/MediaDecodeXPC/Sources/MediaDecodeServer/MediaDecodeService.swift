@@ -4,6 +4,7 @@ import MediaDecodeXPC
 import MediaDecodeFFmpeg
 import MediaDecodeTransport
 import BoundedMemory
+import IsolatedXPC
 import ServiceSandbox
 
 private final class WeakCallbackContext<Value: AnyObject> {
@@ -240,7 +241,7 @@ private final class MediaDecodeSession: NSObject, MediaDecodeServiceXPC {
     private static let firstFrameAdmission = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "org.telegram.MediaDecode.first-frame", qos: .userInitiated, attributes: .concurrent, autoreleaseFrequency: .workItem), maximumPending: 64, maximumConcurrent: 8, didFinish: { if surfaceBudget.reservedBytes == 0 { MDDecoderReclaimMemory() } })
     private let lock = NSLock()
     private let sandboxed: Bool
-    private var activity: MediaDecodeServiceActivity? = MediaDecodeServiceActivity()
+    private var activity = Optional(XPCIsolatedHelper.beginActivity())
     private var invalidated = false
     private var entries: [Int64: Entry] = [:]
     private var thumbnailInputs: [UUID: MediaDecodeInputReader] = [:]
