@@ -203,14 +203,10 @@ public enum HistoryChangeClassifier {
         }
 
         @inlinable
-        func isMatched(_ index: Int) -> Bool {
-            nextPrevious[index] >= 0
-        }
-
-        @inlinable
         mutating func classifyRuns(into replaced: inout [HistoryChangeEvent<ID>]) -> Insertions {
             var result = Insertions()
             guard changes.commonCount < next.count else { return result }
+            func isMatched(_ index: Int) -> Bool { nextPrevious[index] >= 0 }
             let contentStart = next.indices.first { isMatched($0) && next[$0].isContent }
             let newestContent = contentStart ?? next.indices.first(where: isMatched) ?? Int.max
             let oldestContent = next.indices.reversed().first { isMatched($0) && (contentStart == nil || next[$0].isContent) } ?? Int.min
@@ -296,15 +292,14 @@ public enum HistoryChangeClassifier {
 
         @inlinable
         mutating func swapPlaceholders(start: Int, end: Int, newer: Int, older: Int, consumedNext: inout [Bool], into replaced: inout [HistoryChangeEvent<ID>]) {
-            let lower = newer + 1
-            let upper = older - 1
-            guard lower <= upper, lower >= 0, upper < previous.count else { return }
+            guard newer >= -1, older <= previous.count, newer + 1 < older else { return }
             var removedGroup: [ID] = []
             var insertedGroup: [ID] = []
-            var groupKeys = Set<Int64>()
+            var matchedGroups: [Int64: Bool] = [:] // A miss stays a miss: rows can only become consumed.
             var groupLocation: HistoryChangeLocation?
+            lazy var rowsByGroup = Dictionary(grouping: start...end) { next[$0].groupKey } // Preserve next-window order.
             var candidate = start
-            for p in lower ... upper where !matchedPrevious[p] {
+            for p in (newer + 1)..<older where !matchedPrevious[p] {
                 if previous[p].kind == .placeholder {
                     while candidate <= end, (!consumedNext.isEmpty && consumedNext[candidate]) || next[candidate].kind == .dateHeader {
                         candidate += 1
@@ -318,22 +313,24 @@ public enum HistoryChangeClassifier {
                     continue
                 }
                 guard let key = previous[p].groupKey else { continue }
-                if !groupKeys.contains(key) {
-                    for index in start ... end where (consumedNext.isEmpty || !consumedNext[index]) && next[index].groupKey == key {
+                if matchedGroups[key] == nil {
+                    let indexed = end - start + 1 >= 64 && matchedGroups.count >= 8, before = insertedGroup.count
+                    let positions = indexed ? (rowsByGroup[key] ?? []) : []
+                    for offset in indexed ? positions.indices : start..<(end + 1) {
+                        let index = indexed ? positions[offset] : offset
+                        guard (consumedNext.isEmpty || !consumedNext[index]) && (indexed || next[index].groupKey == key) else { continue }
                         if consumedNext.isEmpty { consumedNext = [Bool](repeating: false, count: next.count) }
                         consumedNext[index] = true
                         insertedGroup.append(next[index].id)
-                        groupKeys.insert(key)
                     }
+                    matchedGroups[key] = insertedGroup.count != before
                 }
-                guard groupKeys.contains(key) else { continue }
+                guard matchedGroups[key] == true else { continue }
                 matchedPrevious[p] = true
                 removedGroup.append(previous[p].id)
                 groupLocation = groupLocation ?? location(previous: p)
             }
-            if !removedGroup.isEmpty {
-                replaced.append(.regrouped(removed: removedGroup, inserted: insertedGroup, groupLocation ?? .visible))
-            }
+            if let groupLocation { replaced.append(.regrouped(removed: removedGroup, inserted: insertedGroup, groupLocation)) }
         }
 
         @inlinable
