@@ -169,8 +169,16 @@ def position(text, wanted, expected, first, last):
 
 
 def applied(data, section):
-    text, shift, first = lines(data), 0, 0
+    header = section.split(b"\n", 3)[2]
+    if header.endswith(b" empty source"):
+        if data != b"":
+            raise ValueError("expected an empty file")
+    elif header.startswith(b"@@ -0,0 ") and data is not None:
+        raise ValueError("file already exists")
+    text, shift, first = lines(data or b""), 0, 0
     for start, changes in hunks(section):
+        if not changes:
+            continue
         head = next(index for index, (kind, _) in enumerate(changes) if kind != b" ")
         tail = next(index for index, (kind, _) in enumerate(reversed(changes)) if kind != b" ")
         for fuzz in range(3):
@@ -189,12 +197,12 @@ def applied(data, section):
         text[place:place + len(old)] = new
         shift = place - expected + shift + len(new) - len(old)
         first = place + len(new)
-    return b"".join(text)
+    return b"".join(text) if text or header.endswith(b" empty target") else None
 
 
 def fits(old, section, new):
     try:
-        return applied(old or b"", section) == (new or b"")
+        return applied(old, section) == new
     except ValueError:
         return False
 
@@ -202,11 +210,15 @@ def fits(old, section, new):
 def difference(folder, name, old, new):
     if b"\0" in (old or b"") + (new or b""):
         raise ValueError("it is not text")
+    header = b"--- a/%b\n+++ b/%b\n" % (name.encode(), name.encode())
+    marker = b" empty source" if old == b"" else b" empty target" if new == b"" else b""
+    if not old and not new and old != new:
+        return header + b"@@ -0,0 +0,0 @@" + marker + b"\n"
     options = ["--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--inter-hunk-context=0", "-U3"]
     sides = [path if data is not None else "/dev/null" for path, data in (("base/" + name, old), ("-", new))]
     result = subprocess.run(["git", "-c", "core.autocrlf=false", "diff", *options, "--", *sides], cwd=folder, input=new or b"", stdout=subprocess.PIPE)
     start = re.search(rb"(?m)^@@ ", result.stdout)
     if result.returncode != 1 or start is None:
         raise ValueError("git found no text change")
-    body = re.sub(rb"(?m)^(@@ -\S+ \+\S+ @@).*$", rb"\1", result.stdout[start.start():])
-    return b"--- a/%b\n+++ b/%b\n%b" % (name.encode(), name.encode(), body)
+    body = re.sub(rb"(?m)^(@@ -\S+ \+\S+ @@).*$", rb"\1" + marker, result.stdout[start.start():])
+    return header + body
