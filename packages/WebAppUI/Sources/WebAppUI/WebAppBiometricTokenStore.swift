@@ -1,6 +1,5 @@
 import Foundation
-import Security
-import LocalAuthentication
+import PlatformServices
 
 final class WebAppBiometricTokenState {
     struct Saved: Equatable {
@@ -39,12 +38,14 @@ struct WebAppBiometricTokenStore {
     static let legacyService = "TelegramMiniApp"
     static let migrationService = "TelegramMiniApp.migration.v1"
     static let lock = NSRecursiveLock()
-    let keychain: WebAppKeychain
+    let verified: PlatformVerifiedSecrets
+    let secrets: PlatformSecrets
     let testingEnvironment: Bool
     let state: WebAppBiometricTokenState
 
-    init(keychain: WebAppKeychain = .live, testingEnvironment: Bool = false, state: WebAppBiometricTokenState = .shared) {
-        self.keychain = keychain
+    init(verified: PlatformVerifiedSecrets = Platform.current.verifiedSecrets, secrets: PlatformSecrets = Platform.current.secrets, testingEnvironment: Bool = false, state: WebAppBiometricTokenState = .shared) {
+        self.verified = verified
+        self.secrets = secrets
         self.testingEnvironment = testingEnvironment
         self.state = state
     }
@@ -58,9 +59,10 @@ struct WebAppBiometricTokenStore {
     }
 
     private func legacyPending(accountId: Int64, botId: Int64) -> Bool? {
+        let found = verified.contains(service: Self.legacyService, account: "bot_id_\(botId)", store: .legacy)
+        guard found != false else { return false }
         do {
-            guard try keychain.read(service: Self.migrationService, account: account(accountId: accountId, botId: botId)) == nil else { return false }
-            return keychain.lookup(service: Self.legacyService, account: "bot_id_\(botId)")
+            return try secrets.read(service: Self.migrationService, account: account(accountId: accountId, botId: botId)) == nil ? found : false
         } catch {
             return nil
         }
@@ -69,7 +71,7 @@ struct WebAppBiometricTokenStore {
     func saved(accountId: Int64, botId: Int64) -> WebAppBiometricTokenState.Saved {
         let account = account(accountId: accountId, botId: botId)
         if let saved = state.value(account) { return saved }
-        let scoped = keychain.lookup(service: Self.service, account: account, store: .dataProtection)
+        let scoped = verified.contains(service: Self.service, account: account, store: .current)
         let legacyPending = legacyPending(accountId: accountId, botId: botId)
         let saved = WebAppBiometricTokenState.Saved(scoped: scoped ?? false, legacyPending: legacyPending ?? false)
         guard scoped != nil, legacyPending != nil else { return saved }
@@ -82,21 +84,16 @@ struct WebAppBiometricTokenStore {
     }
 
     func read(accountId: Int64, botId: Int64, accessGranted: Bool, reason: String? = nil) throws -> Data? {
-        guard accessGranted else { throw WebAppKeychain.Failure(status: errSecAuthFailed) }
-        let authentication = reason.map { reason -> LAContext in
-            let context = LAContext()
-            context.localizedReason = reason
-            return context
-        }
-        return try keychain.read(service: Self.service, account: account(accountId: accountId, botId: botId), store: .dataProtection, authentication: authentication)
+        guard accessGranted else { throw PlatformSecretsError.failed }
+        return try verified.makeReader(reason: reason).read(service: Self.service, account: account(accountId: accountId, botId: botId), store: .current)
     }
 
     func set(_ token: Data?, accountId: Int64, botId: Int64, accessGranted: Bool, isCurrent: () -> Bool = { true }) throws {
-        guard accessGranted else { throw WebAppKeychain.Failure(status: errSecAuthFailed) }
-        if let token, token.count > 1024 { throw WebAppKeychain.Failure(status: errSecParam) }
+        guard accessGranted else { throw PlatformSecretsError.failed }
+        if let token, token.count > 1024 { throw PlatformSecretsError.failed }
         Self.lock.lock()
         defer { Self.lock.unlock() }
-        guard isCurrent() else { throw WebAppKeychain.Failure(status: errSecUserCanceled) }
+        guard isCurrent() else { throw PlatformSecretsError.cancelled }
         try write(token, account: account(accountId: accountId, botId: botId))
     }
 
@@ -104,60 +101,42 @@ struct WebAppBiometricTokenStore {
         state.set(nil, account: account)
         guard let token else {
             try markLegacyHandled(account: account)
-            try keychain.remove(service: Self.service, account: account, store: .dataProtection)
+            try verified.remove(service: Self.service, account: account)
             state.set(.init(scoped: false, legacyPending: false), account: account)
             return
         }
-        let query = WebAppKeychain.query(service: Self.service, account: account, store: .dataProtection)
-        let status = keychain.update(query, [kSecValueData as String: token])
-        if status == errSecSuccess {
-            try markLegacyHandled(account: account)
-            state.set(.init(scoped: true, legacyPending: false), account: account)
-            return
-        }
-        guard status == errSecItemNotFound else { throw WebAppKeychain.Failure(status: status) }
-        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, .userPresence, nil) else {
-            throw WebAppKeychain.Failure(status: errSecParam)
-        }
-        var insert = query
-        insert[kSecAttrAccessControl as String] = access
-        insert[kSecValueData as String] = token
-        let added = keychain.add(insert)
-        guard added == errSecSuccess else { throw WebAppKeychain.Failure(status: added) }
+        try verified.save(token, service: Self.service, account: account)
         try markLegacyHandled(account: account)
         state.set(.init(scoped: true, legacyPending: false), account: account)
     }
 
     func importLegacy(accountId: Int64, botId: Int64, reason: String, accessGranted: Bool, userConfirmed: Bool, isCurrent: () -> Bool = { true }) throws -> Data {
-        guard accessGranted, userConfirmed else { throw WebAppKeychain.Failure(status: errSecAuthFailed) }
+        guard accessGranted, userConfirmed else { throw PlatformSecretsError.failed }
         let account = account(accountId: accountId, botId: botId)
-        let authentication = LAContext()
-        authentication.localizedReason = reason
-        if let current = try keychain.read(service: Self.service, account: account, store: .dataProtection, authentication: authentication) {
+        let reader = verified.makeReader(reason: reason)
+        if let current = try reader.read(service: Self.service, account: account, store: .current) {
             return current
         }
-        guard let token = try keychain.read(service: Self.legacyService, account: "bot_id_\(botId)", authentication: authentication) else {
-            throw WebAppKeychain.Failure(status: errSecItemNotFound)
+        guard let token = try reader.read(service: Self.legacyService, account: "bot_id_\(botId)", store: .legacy) else {
+            throw PlatformSecretsError.failed
         }
-        authentication.interactionNotAllowed = true
+        reader.stopAsking()
         Self.lock.lock()
         defer { Self.lock.unlock() }
-        guard isCurrent() else { throw WebAppKeychain.Failure(status: errSecUserCanceled) }
-        if let current = try keychain.read(service: Self.service, account: account, store: .dataProtection, authentication: authentication) {
+        guard isCurrent() else { throw PlatformSecretsError.cancelled }
+        if let current = try reader.read(service: Self.service, account: account, store: .current) {
             return current
         }
         try write(token, account: account)
-        guard try keychain.read(service: Self.service, account: account, store: .dataProtection, authentication: authentication) == token else {
-            throw WebAppKeychain.Failure(status: errSecDecode)
+        guard try reader.read(service: Self.service, account: account, store: .current) == token else {
+            throw PlatformSecretsError.failed
         }
         return token
     }
 
     private func markLegacyHandled(account: String) throws {
-        var query = WebAppKeychain.query(service: Self.migrationService, account: account)
-        query[kSecValueData as String] = Data([1])
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        let status = keychain.add(query)
-        guard status == errSecSuccess || status == errSecDuplicateItem else { throw WebAppKeychain.Failure(status: status) }
+        do {
+            try secrets.add(Data([1]), service: Self.migrationService, account: account)
+        } catch PlatformSecretsError.duplicate {}
     }
 }

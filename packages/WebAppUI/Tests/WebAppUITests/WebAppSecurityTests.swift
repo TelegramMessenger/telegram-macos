@@ -1,7 +1,5 @@
 import Foundation
-import Security
 import JavaScriptCore
-import LocalAuthentication
 import PlatformServices
 import XCTest
 @testable import WebAppUI
@@ -16,7 +14,24 @@ private final class TestKeychain {
     struct Operation {
         let kind: String
         let key: Key
-        let query: [String: Any]
+        var reader: Reader?
+    }
+
+    final class Reader: PlatformVerifiedSecretReader {
+        let reason: String?
+        private(set) var asks = true
+        private let keychain: TestKeychain
+
+        init(keychain: TestKeychain, reason: String?) {
+            self.keychain = keychain
+            self.reason = reason
+        }
+
+        func read(service: String, account: String, store: PlatformVerifiedSecretStore) throws -> Data? {
+            try keychain.read(service, account, currentOnly: store == .current, reader: self)
+        }
+
+        func stopAsking() { asks = false }
     }
 
     var values: [Key: Data] = [:]
@@ -33,91 +48,81 @@ private final class TestKeychain {
         return values[Key(service: service, account: account, dataProtection: true)] ?? values[Key(service: service, account: account)]
     }
 
-    private func resolve(_ query: [String: Any], adding: Bool) -> Key {
-        let service = query[kSecAttrService as String] as! String
-        let account = query[kSecAttrAccount as String] as? String ?? ""
-        let dataProtectionOnly = query[kSecUseDataProtectionKeychain as String] as? Bool == true
-        if adding {
-            return Key(service: service, account: account, dataProtection: dataProtectionOnly || query[kSecAttrAccessControl as String] != nil)
-        }
+    private func resolve(_ service: String, _ account: String, currentOnly: Bool) -> Key {
         let protected = Key(service: service, account: account, dataProtection: true)
-        if dataProtectionOnly || values[protected] != nil { return protected }
-        return Key(service: service, account: account)
+        return currentOnly || values[protected] != nil ? protected : Key(service: service, account: account)
     }
 
-    private func record(_ kind: String, _ query: [String: Any]) -> (Key, Bool) {
-        let key = resolve(query, adding: kind == "add")
-        let operation = Operation(kind: kind, key: key, query: query)
+    private func record(_ kind: String, _ service: String, _ account: String, currentOnly: Bool = false, reader: Reader? = nil) throws -> Key {
+        let key = { kind == "add" ? Key(service: service, account: account, dataProtection: currentOnly) : self.resolve(service, account, currentOnly: currentOnly) }
+        let operation = Operation(kind: kind, key: key(), reader: reader)
         operations.append(operation)
         beforeOperation?(operation)
-        return (resolve(query, adding: kind == "add"), failAt == operations.count)
+        if failAt == operations.count { throw PlatformSecretsError.failed }
+        return key()
     }
 
-    var adapter: WebAppKeychain {
-        return WebAppKeychain(copy: { query in
-            let (key, fail) = self.record("read", query)
-            if fail { return (errSecIO, nil) }
-            if query[kSecReturnAttributes as String] as? Bool == true {
-                let items: [[String: Any]] = Set(self.values.keys.filter { $0.service == key.service }.map { $0.account }).map { [kSecAttrAccount as String: $0] }
-                return items.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, items)
-            }
-            guard let value = self.values[key] else { return (errSecItemNotFound, nil) }
-            if query[kSecReturnData as String] as? Bool == true {
-                return (errSecSuccess, self.corruptAt == self.operations.count ? Data("corrupt".utf8) : value)
-            }
-            return (errSecSuccess, nil)
-        }, add: { query in
-            let (key, fail) = self.record("add", query)
-            if fail { return errSecIO }
-            guard self.values[key] == nil else { return errSecDuplicateItem }
-            self.values[key] = query[kSecValueData as String] as? Data
-            return errSecSuccess
-        }, update: { query, attributes in
-            let (key, fail) = self.record("update", query)
-            if fail { return errSecIO }
-            guard self.values[key] != nil else { return errSecItemNotFound }
-            self.values[key] = attributes[kSecValueData as String] as? Data
-            return errSecSuccess
-        }, delete: { query in
-            let (key, fail) = self.record("delete", query)
-            if fail { return errSecIO }
-            return self.values.removeValue(forKey: key) == nil ? errSecItemNotFound : errSecSuccess
-        })
+    fileprivate func read(_ service: String, _ account: String, currentOnly: Bool, reader: Reader?) throws -> Data? {
+        let value = values[try record("read", service, account, currentOnly: currentOnly, reader: reader)]
+        return value != nil && corruptAt == operations.count ? Data("corrupt".utf8) : value
+    }
+
+    private func add(_ secret: Data, _ service: String, _ account: String, currentOnly: Bool) throws {
+        let key = try record("add", service, account, currentOnly: currentOnly)
+        guard values[key] == nil else { throw PlatformSecretsError.duplicate }
+        values[key] = secret
+    }
+
+    private func replace(_ secret: Data, _ service: String, _ account: String, currentOnly: Bool) throws -> Bool {
+        let key = try record("update", service, account, currentOnly: currentOnly)
+        guard values[key] != nil else { return false }
+        values[key] = secret
+        return true
+    }
+
+    fileprivate func contains(_ service: String, _ account: String, currentOnly: Bool) -> Bool? {
+        (try? record("read", service, account, currentOnly: currentOnly)).map { values[$0] != nil }
+    }
+
+    fileprivate func save(_ secret: Data, _ service: String, _ account: String) throws {
+        guard try !replace(secret, service, account, currentOnly: true) else { return }
+        try add(secret, service, account, currentOnly: true)
+    }
+
+    fileprivate func removeCurrent(_ service: String, _ account: String) throws {
+        values[try record("delete", service, account, currentOnly: true)] = nil
     }
 }
 
 extension TestKeychain: PlatformSecrets {
-    private func check(_ status: OSStatus, allowsMissing: Bool = false) throws -> Bool {
-        if status == errSecSuccess { return true }
-        if status == errSecItemNotFound, allowsMissing { return false }
-        throw status == errSecDuplicateItem ? PlatformSecretsError.duplicate : PlatformSecretsError.failed
-    }
-
     func accounts(service: String) throws -> [String] {
-        let (status, items) = adapter.copy([kSecAttrService as String: service, kSecReturnAttributes as String: true])
-        guard try check(status, allowsMissing: true) else { return [] }
-        return try XCTUnwrap(items as? [[String: Any]]).compactMap { $0[kSecAttrAccount as String] as? String }
+        _ = try record("read", service, "")
+        return Array(Set(values.keys.filter { $0.service == service }.map { $0.account }))
     }
 
-    func read(service: String, account: String) throws -> Data? {
-        var query = WebAppKeychain.query(service: service, account: account)
-        query[kSecReturnData as String] = true
-        let (status, data) = adapter.copy(query)
-        return try check(status, allowsMissing: true) ? data as? Data : nil
+    func read(service: String, account: String) throws -> Data? { try read(service, account, currentOnly: false, reader: nil) }
+    func add(_ secret: Data, service: String, account: String) throws { try add(secret, service, account, currentOnly: false) }
+    func replace(_ secret: Data, service: String, account: String) throws -> Bool { try replace(secret, service, account, currentOnly: false) }
+    func remove(service: String, account: String) throws { values[try record("delete", service, account)] = nil }
+}
+
+private final class TestVerifiedSecrets: PlatformVerifiedSecrets {
+    private let keychain: TestKeychain
+
+    init(_ keychain: TestKeychain) { self.keychain = keychain }
+
+    func contains(service: String, account: String, store: PlatformVerifiedSecretStore) -> Bool? {
+        keychain.contains(service, account, currentOnly: store == .current)
     }
 
-    func add(_ secret: Data, service: String, account: String) throws {
-        var query = WebAppKeychain.query(service: service, account: account)
-        query[kSecValueData as String] = secret
-        _ = try check(adapter.add(query))
-    }
+    func makeReader(reason: String?) -> PlatformVerifiedSecretReader { TestKeychain.Reader(keychain: keychain, reason: reason) }
+    func save(_ secret: Data, service: String, account: String) throws { try keychain.save(secret, service, account) }
+    func remove(service: String, account: String) throws { try keychain.removeCurrent(service, account) }
+}
 
-    func replace(_ secret: Data, service: String, account: String) throws -> Bool {
-        try check(adapter.update(WebAppKeychain.query(service: service, account: account), [kSecValueData as String: secret]), allowsMissing: true)
-    }
-
-    func remove(service: String, account: String) throws {
-        _ = try check(adapter.delete(WebAppKeychain.query(service: service, account: account)), allowsMissing: true)
+private extension WebAppBiometricTokenStore {
+    init(_ keychain: TestKeychain, testingEnvironment: Bool = false, state: WebAppBiometricTokenState = .shared) {
+        self.init(verified: TestVerifiedSecrets(keychain), secrets: keychain, testingEnvironment: testingEnvironment, state: state)
     }
 }
 
@@ -338,8 +343,8 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testBiometricTokensAreIsolatedByAccountBotAndEnvironment() throws {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
-        let testingStore = WebAppBiometricTokenStore(keychain: keychain.adapter, testingEnvironment: true)
+        let store = WebAppBiometricTokenStore(keychain)
+        let testingStore = WebAppBiometricTokenStore(keychain, testingEnvironment: true)
         try store.set(Data("alice".utf8), accountId: 1, botId: 10, accessGranted: true)
         try store.set(Data("bob".utf8), accountId: 2, botId: 10, accessGranted: true)
         try store.set(Data("other-bot".utf8), accountId: 1, botId: 20, accessGranted: true)
@@ -352,7 +357,7 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testBiometricTokenUpdateActuallyReplacesValue() throws {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain)
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         try store.set(Data("new".utf8), accountId: 1, botId: 10, accessGranted: true)
         XCTAssertEqual(try store.read(accountId: 1, botId: 10, accessGranted: true), Data("new".utf8))
@@ -360,7 +365,7 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testBiometricPermissionDenialDoesNotTouchKeychain() {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain)
         XCTAssertThrowsError(try store.read(accountId: 1, botId: 10, accessGranted: false))
         XCTAssertThrowsError(try store.set(Data("token".utf8), accountId: 1, botId: 10, accessGranted: false))
         XCTAssertThrowsError(try store.set(nil, accountId: 1, botId: 10, accessGranted: false))
@@ -372,7 +377,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testLegacyTokenIsNeverReadAutomaticallyOrDeletedDuringExplicitImport() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
         XCTAssertFalse(keychain.operations.contains { $0.key.service == WebAppBiometricTokenStore.legacyService })
         XCTAssertEqual(try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true), Data("legacy".utf8))
@@ -385,12 +390,12 @@ final class WebAppSecurityTests: XCTestCase {
     func testEveryLegacyImportFailurePreservesOriginalToken() throws {
         let reference = TestKeychain()
         reference.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
-        _ = try WebAppBiometricTokenStore(keychain: reference.adapter).importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true)
+        _ = try WebAppBiometricTokenStore(reference).importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true)
         for failure in 1...reference.operations.count {
             let keychain = TestKeychain()
             keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
             keychain.failAt = failure
-            let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+            let store = WebAppBiometricTokenStore(keychain)
             XCTAssertThrowsError(try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true))
             XCTAssertEqual(keychain.value(WebAppBiometricTokenStore.legacyService, "bot_id_10"), Data("legacy".utf8))
             keychain.failAt = nil
@@ -402,14 +407,14 @@ final class WebAppSecurityTests: XCTestCase {
         let keychain = TestKeychain()
         let legacy = String(repeating: "x", count: 2048)
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", legacy)
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain)
         XCTAssertEqual(try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true), Data(legacy.utf8))
         XCTAssertEqual(keychain.value(WebAppBiometricTokenStore.legacyService, "bot_id_10"), Data(legacy.utf8))
     }
 
     func testFailedBiometricUpdateDoesNotDestroyOldToken() throws {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain)
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         keychain.failAt = keychain.operations.count + 1
         XCTAssertThrowsError(try store.set(Data("new".utf8), accountId: 1, botId: 10, accessGranted: true))
@@ -419,7 +424,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testExplicitTokenRemovalDoesNotOfferLegacyTokenAgain() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy")
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         _ = try store.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true)
         try store.set(nil, accountId: 1, botId: 10, accessGranted: true)
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
@@ -430,7 +435,7 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testOversizedTokenIsRejectedBeforeChangingExistingData() throws {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter)
+        let store = WebAppBiometricTokenStore(keychain)
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         let operationCount = keychain.operations.count
         XCTAssertThrowsError(try store.set(Data(count: 1025), accountId: 1, botId: 10, accessGranted: true))
@@ -660,25 +665,25 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testATokenReadShowsItsReason() throws {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         try store.set(Data("token".utf8), accountId: 1, botId: 10, accessGranted: true)
         let start = keychain.operations.count
         XCTAssertEqual(try store.read(accountId: 1, botId: 10, accessGranted: true, reason: "access Example Bot"), Data("token".utf8))
         XCTAssertEqual(try store.read(accountId: 1, botId: 10, accessGranted: true), Data("token".utf8))
-        let contexts = keychain.operations[start...].filter { $0.kind == "read" }.map { $0.query[kSecUseAuthenticationContext as String] as? LAContext }
-        XCTAssertEqual(contexts.map { $0?.localizedReason }, ["access Example Bot", nil])
-        XCTAssertEqual(contexts.first??.interactionNotAllowed, false)
+        let readers = keychain.operations[start...].filter { $0.kind == "read" }.compactMap(\.reader)
+        XCTAssertEqual(readers.map(\.reason), ["access Example Bot", nil])
+        XCTAssertEqual(readers.first?.asks, true)
     }
 
-    func testLegacyImportAuthenticatesOutsideTheLockWithOneContext() throws {
+    func testLegacyImportAuthenticatesOutsideTheLockWithOneReader() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
         var lockFreeDuringLegacyRead = false
         var secureStorageFreeDuringLegacyRead = false
         var interaction: [(service: String, allowed: Bool)] = []
         keychain.beforeOperation = { operation in
-            if operation.kind == "read", let context = operation.query[kSecUseAuthenticationContext as String] as? LAContext {
-                interaction.append((operation.key.service, !context.interactionNotAllowed))
+            if operation.kind == "read", let reader = operation.reader {
+                interaction.append((operation.key.service, reader.asks))
             }
             if operation.kind == "read", operation.key.service == WebAppBiometricTokenStore.legacyService {
                 lockFreeDuringLegacyRead = onOtherThread {
@@ -688,14 +693,13 @@ final class WebAppSecurityTests: XCTestCase {
                 }
             }
         }
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertEqual(try store.importLegacy(accountId: 1, botId: 10, reason: "access Example Bot", accessGranted: true, userConfirmed: true), Data("legacy".utf8))
         XCTAssertTrue(lockFreeDuringLegacyRead)
-        let contexts = keychain.operations.filter { $0.kind == "read" && $0.query[kSecReturnData as String] as? Bool == true && $0.key.service != WebAppBiometricTokenStore.migrationService }.map { $0.query[kSecUseAuthenticationContext as String] as? LAContext }
-        XCTAssertGreaterThanOrEqual(contexts.count, 3)
-        let first = try XCTUnwrap(contexts.first ?? nil)
-        XCTAssertTrue(contexts.allSatisfy { $0 === first })
-        XCTAssertEqual(first.localizedReason, "access Example Bot")
+        let readers = keychain.operations.compactMap(\.reader)
+        XCTAssertGreaterThanOrEqual(readers.count, 3)
+        XCTAssertTrue(readers.allSatisfy { $0 === readers[0] })
+        XCTAssertEqual(readers.first?.reason, "access Example Bot")
         XCTAssertEqual(interaction.map { $0.service }, [WebAppBiometricTokenStore.service, WebAppBiometricTokenStore.legacyService, WebAppBiometricTokenStore.service, WebAppBiometricTokenStore.service])
         XCTAssertEqual(interaction.map { $0.allowed }, [true, true, false, false])
 
@@ -711,7 +715,7 @@ final class WebAppSecurityTests: XCTestCase {
 
     func testCancelledTokenWriteDoesNotLandAfterWaitingForTheLock() throws {
         let keychain = TestKeychain()
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         try store.set(Data("old".utf8), accountId: 1, botId: 10, accessGranted: true)
         let operation = WebAppBiometricOperation()
         let generation = try XCTUnwrap(operation.begin())
@@ -737,7 +741,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testTokenSavedIsPerAccountAndCachedAfterTheFirstLookup() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertTrue(store.tokenSaved(accountId: 1, botId: 10, legacyOwner: true))
         XCTAssertFalse(store.tokenSaved(accountId: 2, botId: 10, legacyOwner: false))
         XCTAssertFalse(store.tokenSaved(accountId: 1, botId: 20, legacyOwner: true))
@@ -751,7 +755,7 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertTrue(store.tokenSaved(accountId: 2, botId: 10, legacyOwner: false))
         try store.set(nil, accountId: 1, botId: 10, accessGranted: true)
         XCTAssertFalse(store.tokenSaved(accountId: 1, botId: 10, legacyOwner: true))
-        let other = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let other = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertTrue(other.saved(accountId: 3, botId: 10).legacyPending)
         _ = try other.importLegacy(accountId: 3, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true)
         XCTAssertEqual(other.saved(accountId: 3, botId: 10), .init(scoped: true, legacyPending: false))
@@ -839,7 +843,7 @@ final class WebAppSecurityTests: XCTestCase {
     func testFailedLegacyLookupIsNotCachedAsNoToken() throws {
         let keychain = TestKeychain()
         keychain.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         keychain.beforeOperation = { operation in
             if operation.key.service == WebAppBiometricTokenStore.migrationService || operation.key.service == WebAppBiometricTokenStore.legacyService {
                 keychain.failAt = keychain.operations.count
@@ -858,7 +862,7 @@ final class WebAppSecurityTests: XCTestCase {
         keychain.beforeOperation = nil
         keychain.failAt = nil
         try store.set(Data("scoped".utf8), accountId: 3, botId: 10, accessGranted: true)
-        let other = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let other = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         keychain.beforeOperation = { operation in
             if operation.key.service == WebAppBiometricTokenStore.service {
                 keychain.failAt = keychain.operations.count
@@ -874,24 +878,18 @@ final class WebAppSecurityTests: XCTestCase {
         let keychain = TestKeychain()
         let account = WebAppBiometricTokenStore.account(accountId: 1, botId: 10)
         keychain.put(WebAppBiometricTokenStore.service, account, "planted-in-login-keychain")
-        let store = WebAppBiometricTokenStore(keychain: keychain.adapter, state: WebAppBiometricTokenState())
+        let store = WebAppBiometricTokenStore(keychain, state: WebAppBiometricTokenState())
         XCTAssertNil(try store.read(accountId: 1, botId: 10, accessGranted: true))
-        XCTAssertFalse(store.keychain.lookup(service: WebAppBiometricTokenStore.service, account: account, store: .dataProtection) ?? false)
+        XCTAssertFalse(store.saved(accountId: 1, botId: 10).scoped)
         try store.set(Data("real".utf8), accountId: 1, botId: 10, accessGranted: true)
         XCTAssertEqual(keychain.values[TestKeychain.Key(service: WebAppBiometricTokenStore.service, account: account, dataProtection: true)], Data("real".utf8))
         XCTAssertEqual(keychain.values[TestKeychain.Key(service: WebAppBiometricTokenStore.service, account: account)], Data("planted-in-login-keychain".utf8))
         XCTAssertEqual(try store.read(accountId: 1, botId: 10, accessGranted: true), Data("real".utf8))
-        for operation in keychain.operations {
-            let flagged = operation.query[kSecUseDataProtectionKeychain as String] as? Bool == true
-            XCTAssertEqual(flagged, operation.key.service == WebAppBiometricTokenStore.service, "\(operation.kind) \(operation.key.service)")
-        }
         let legacy = TestKeychain()
         legacy.put(WebAppBiometricTokenStore.legacyService, "bot_id_10", "legacy", dataProtection: true)
-        let legacyStore = WebAppBiometricTokenStore(keychain: legacy.adapter, state: WebAppBiometricTokenState())
+        let legacyStore = WebAppBiometricTokenStore(legacy, state: WebAppBiometricTokenState())
         XCTAssertEqual(try legacyStore.importLegacy(accountId: 1, botId: 10, reason: "Example Bot", accessGranted: true, userConfirmed: true), Data("legacy".utf8))
-        for operation in legacy.operations where operation.key.service != WebAppBiometricTokenStore.service {
-            XCTAssertNil(operation.query[kSecUseDataProtectionKeychain as String], "\(operation.kind) \(operation.key.service)")
-        }
-        XCTAssertFalse(keychain.operations.contains { $0.query[kSecReturnData as String] as? Bool == true && $0.query[kSecMatchLimit as String] as? String == kSecMatchLimitAll as String })
+        XCTAssertEqual(legacy.values[TestKeychain.Key(service: WebAppBiometricTokenStore.service, account: account, dataProtection: true)], Data("legacy".utf8))
+        XCTAssertNil(legacy.values[TestKeychain.Key(service: WebAppBiometricTokenStore.service, account: account)])
     }
 }
