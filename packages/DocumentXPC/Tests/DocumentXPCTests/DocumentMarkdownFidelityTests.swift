@@ -6,6 +6,18 @@ import XCTest
 final class DocumentMarkdownFidelityTests: XCTestCase {
     private struct Part: Equatable { let text: String; let inline: UInt; let leaf: Int? }
 
+    private func prepared(_ source: String) throws -> [String] {
+        let value = try XCTUnwrap(DocumentParser.importPreparedMarkdown(data: Data(source.utf8)))
+        return [value.markdown.text] + value.formulas.map(\.latex).sorted()
+    }
+
+    func testPreparedMarkdownReadsWindowsLineEndings() throws {
+        for source in ["Hello world\n", "```\na $x$\n```\nend $z$\n", "$$\nx^2\n$$\n\ntext\n", String(repeating: String(repeating: "a", count: 50) + "\n", count: 700)] {
+            XCTAssertEqual(try prepared(source.replacingOccurrences(of: "\n", with: "\r\n")), try prepared(source))
+        }
+        XCTAssertEqual(try prepared("Hello world\r\n"), ["Hello world"])
+    }
+
     private func parse(_ source: String) -> DocumentMarkdownText? {
         guard let value = DocumentParser.importMarkdown(data: Data(source.utf8)) else { XCTFail(); return nil }
         XCTAssertTrue(value.isValid)

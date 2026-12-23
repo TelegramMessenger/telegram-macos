@@ -6,7 +6,9 @@ import SwiftMath
 extension DocumentParser {
     @available(macOS 12.0, *)
     static func importPreparedMarkdown(data: Data) -> DocumentPreparedMarkdown? {
-        guard markdownPassesPreflight(data: data, limits: markdownSafetyLimits), let source = markdownDecodedSourceText(data) else { return nil }
+        guard data.count <= markdownSafetyLimits.maxFileSize,
+              let source = markdownDecodedSourceText(data)?.replacingOccurrences(of: "\r\n", with: "\n"),
+              markdownPassesPreflight(text: source, limits: markdownSafetyLimits) else { return nil }
         let prepared = markdownPreparedSource(text: source, limits: markdownSafetyLimits)
         guard let markdown = importMarkdown(data: Data(prepared.text.utf8), sanitized: true) else { return nil }
         let formulas = prepared.formulasByPlaceholder.values.map {
@@ -73,16 +75,6 @@ private struct MarkdownPreparedSource {
     let formulasByPlaceholder: [String: MarkdownFormulaDescriptor]
 }
 
-private func markdownPassesPreflight(data: Data, limits: MarkdownSafetyLimits) -> Bool {
-    guard data.count <= limits.maxFileSize else {
-        return false
-    }
-    guard let text = markdownDecodedSourceText(data) else {
-        return false
-    }
-    return markdownPassesPreflight(text: text, limits: limits)
-}
-
 private func markdownDecodedSourceText(_ data: Data) -> String? {
     if let text = String(data: data, encoding: .utf8) {
         return text
@@ -102,10 +94,7 @@ private func markdownPassesPreflight(text: String, limits: MarkdownSafetyLimits)
     var htmlDepth = 0
 
     for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-        var line = String(rawLine)
-        if line.hasSuffix("\r") {
-            line.removeLast()
-        }
+        let line = String(rawLine)
 
         if (line as NSString).length > limits.maxLineLength {
             return false
@@ -303,9 +292,7 @@ private func markdownLinesPreservingEndings(_ text: String) -> [String] {
 }
 
 private func markdownLineContentAndEnding(_ line: String) -> (content: String, ending: String) {
-    if line.hasSuffix("\r\n") {
-        return (String(line.dropLast(2)), "\r\n")
-    } else if line.hasSuffix("\n") {
+    if line.hasSuffix("\n") {
         return (String(line.dropLast()), "\n")
     } else {
         return (line, "")
