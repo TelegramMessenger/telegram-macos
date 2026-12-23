@@ -3,6 +3,13 @@ import Foundation
 @testable import Localization
 
 final class ArgumentFormattingTests: XCTestCase {
+    func testNumberedPlaceholdersReuseTheirOwnArguments() {
+        XCTAssertEqual(applyArguments(" is %1$@'s admin tag. %1$@ is an administrator of %2$@.", ["Bob", "Bob’s room"]), " is Bob's admin tag. Bob is an administrator of Bob’s room.")
+        XCTAssertEqual(applyArguments("Style by [@%1$@](https://t.me/%1$@)", ["bob"]), "Style by [@bob](https://t.me/bob)")
+        XCTAssertEqual(applyArguments("%2$@ joined %1$@", ["Bob", "Bob’s room"]), "Bob’s room joined Bob")
+        XCTAssertEqual(applyArguments("%1$@ %3$@", ["Bob", "Ann"]), "Bob ")
+    }
+
     func testCanonicalSpellingsKeepTheirOwnPlaceholderPositions() {
         let composed = "Caf\u{e9}: %@ — Cafe\u{301} (%d)"
         let decomposed = "Cafe\u{301}: %@ — Caf\u{e9} (%d)"
@@ -82,7 +89,7 @@ final class ArgumentFormattingTests: XCTestCase {
             return matches
         }
         func check(_ suffix: String, padding: String, expected: String, count: Int) {
-            XCTAssertEqual(applyArguments("Welcome %10$@", arguments), "Welcome Zoë")
+            XCTAssertEqual(applyArguments("Welcome %64$@", arguments), "Welcome Zoë")
             XCTAssertEqual(render(0..<16, suffix: suffix, padding: padding, expected: expected), 16)
             var before = malloc_statistics_t()
             var after = malloc_statistics_t()
@@ -91,12 +98,12 @@ final class ArgumentFormattingTests: XCTestCase {
             malloc_zone_statistics(nil, &after)
             XCTAssertEqual(matches, count)
             XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), 128 * 1024)
-            XCTAssertEqual(applyArguments("Welcome %10$@", arguments), "Welcome Zoë")
+            XCTAssertEqual(applyArguments("Welcome %64$@", arguments), "Welcome Zoë")
         }
-        check("%10$@", padding: String(repeating: "É😀", count: 1100), expected: "Zoë", count: 96)
+        check("%64$@", padding: String(repeating: "É😀", count: 1100), expected: "Zoë", count: 96)
         check(dense, padding: "", expected: String(repeating: "A", count: 63) + "Zoë", count: 160)
-        check("%10$@", padding: String(repeating: "É😀", count: 12000), expected: "Zoë", count: 8)
-        check("%10$@", padding: String(repeating: "É😀", count: 24000), expected: "Zoë", count: 4)
+        check("%64$@", padding: String(repeating: "É😀", count: 12000), expected: "Zoë", count: 8)
+        check("%64$@", padding: String(repeating: "É😀", count: 24000), expected: "Zoë", count: 4)
     }
 
     func testDenseLayoutsBoundAllocationsBeforeTheAutoreleasePoolDrains() {
@@ -149,8 +156,8 @@ final class ArgumentFormattingTests: XCTestCase {
     func testOrderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
-            ("%@", "Zoë"), ("%d", "Zoë"), ("%f", "Zoë"), ("%1$@", "Zoë"), ("%2$d", "Zoë"), ("%9$f", "Zoë"),
-            ("%@ + %@", "Ann + Zoë"), ("%1$@ + %2$d", "Ann + Zoë"), ("%@ + %@ + %@", "Bob + Ann + Zoë")
+            ("%@", "Zoë"), ("%d", "Zoë"), ("%f", "Zoë"), ("%1$@", "Bob"), ("%2$d", "Ann"), ("%9$f", ""),
+            ("%@ + %@", "Ann + Zoë"), ("%1$@ + %2$d", "Bob + Ann"), ("%@ + %@ + %@", "Bob + Ann + Zoë")
         ]
         checkLayoutAllocations(cases)
     }
@@ -158,10 +165,10 @@ final class ArgumentFormattingTests: XCTestCase {
     func testReorderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
-            ("%2$@ %1$@", "Zoë Ann"),
-            ("%3$@ %1$@ %1$@", "Zoë Bob Ann"),
-            ("%9$d %@ %0$f", "Zoë Ann Bob"),
-            ("%1$@ %0$@ %1$@", "Ann Bob Zoë"),
+            ("%2$@ %1$@", "Ann Bob"),
+            ("%3$@ %1$@ %1$@", "Zoë Bob Bob"),
+            ("%3$@ %2$@ %1$@", "Zoë Ann Bob"),
+            ("%1$@ %3$@ %1$@", "Bob Zoë Bob"),
             ("100% of %@", "100% of Zoë"),
             ("%d%", "Zoë%"),
             ("%%@ %%", "%Zoë %%")
@@ -250,28 +257,27 @@ final class ArgumentFormattingTests: XCTestCase {
     }
 
     private func reference(_ format: String, _ args: [CVarArg]) -> String {
-        var args = args
         let ranges = scanArgumentRanges(format)
-        var formatted = format
-        while ranges.count != args.count, !args.isEmpty {
-            args.removeFirst()
-        }
-        let argIndexes = ranges.sorted(by: { lhs, rhs -> Bool in
-            return lhs.2 < rhs.2
-        })
-        var argValues: [String] = args.map { "\($0)" }
-        for index in argIndexes.map({ $0.0 }) {
-            if !args.isEmpty {
-                argValues[index] = "\(args.removeFirst())"
-            }
-        }
-        for range in ranges.reversed() {
-            if !argValues.isEmpty {
-                let value = argValues.removeLast()
-                formatted = (formatted as NSString).replacingCharacters(in: range.1, with: value)
+        let unnumbered = ranges.filter { $0.2 == 0 }.count
+        let unnumberedOffset = args.count - unnumbered
+        var nextUnnumbered = 0
+        var values: [String] = []
+        values.reserveCapacity(ranges.count)
+        for range in ranges {
+            let index: Int?
+            if range.2 > 0 {
+                index = range.2 - 1
+            } else if range.2 == 0 {
+                index = unnumberedOffset < 0 ? nil : unnumberedOffset + nextUnnumbered
+                nextUnnumbered += 1
             } else {
-                formatted = (formatted as NSString).replacingCharacters(in: range.1, with: "")
+                index = nil
             }
+            values.append(index.flatMap { $0 >= 0 && $0 < args.count ? "\(args[$0])" : nil } ?? "")
+        }
+        var formatted = format
+        for (range, value) in zip(ranges, values).reversed() {
+            formatted = (formatted as NSString).replacingCharacters(in: range.1, with: value)
         }
         return formatted
     }
