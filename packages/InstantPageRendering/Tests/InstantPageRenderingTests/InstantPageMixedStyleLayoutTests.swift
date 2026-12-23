@@ -1,4 +1,6 @@
-import Cocoa
+import Foundation
+import LoomCore
+import LoomUI
 import XCTest
 import Postbox
 import TelegramCore
@@ -59,157 +61,50 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
         return (item.lines.map(\.range.location), item.lines.map(\.frame.maxY))
     }
 
-    private func layout(_ text: InstantPageText, stack: InstantPageTextStyleStack, width: CGFloat) throws -> InstantPageTextItem {
-        let item = layoutTextItemWithString(text, boundingWidth: width, offset: .zero, trueLineBox: true, lineMetrics: InstantPageTextLineMetrics(styleStack: stack)).0
+    private func layout(_ text: InstantPageText, width: CGFloat, lineMetrics: InstantPageTextLineMetrics? = nil) throws -> InstantPageTextItem {
+        let item = layoutTextItemWithString(text, boundingWidth: width, offset: .zero, trueLineBox: true, lineMetrics: lineMetrics).0
         return try XCTUnwrap(item)
     }
 
-    private func previousFont(items: [InstantPageTextStyle<NSColor>]) -> (NSFont?, CGFloat?, Bool, Bool, NSColor?, CGFloat?) {
-        var fontSize: CGFloat?
-        var fontSerif: Bool?
-        var fontFixed: Bool?
-        var bold = false, semibold = false, medium = false, italic = false
-        var strikethrough = false
-        var underline: Bool?
-        var color: NSColor?
-        var lineSpacingFactor: CGFloat?
-        var baselineOffset: CGFloat?
-        var linkColor: NSColor?
-        var linkMarkerColor: NSColor?
-        var link: Bool?
-        for item in items.reversed() {
-            switch item {
-            case let .fontSize(value): fontSize = fontSize ?? value
-            case let .fontSerif(value): fontSerif = fontSerif ?? value
-            case let .fontFixed(value): fontFixed = fontFixed ?? value
-            case .bold: bold = true
-            case .semibold: semibold = true
-            case .medium: medium = true
-            case .italic: italic = true
-            case .strikethrough: strikethrough = true
-            case .underline: underline = underline ?? true
-            case let .textColor(value): color = color ?? value
-            case let .lineSpacingFactor(value): lineSpacingFactor = lineSpacingFactor ?? value
-            case .subscript:
-                if baselineOffset == nil {
-                    baselineOffset = 0.35
-                    underline = false
-                }
-            case .superscript:
-                if baselineOffset == nil { baselineOffset = -0.35 }
-            case let .linkColor(value): linkColor = linkColor ?? value
-            case let .linkMarkerColor(value): linkMarkerColor = linkMarkerColor ?? value
-            case let .link(instant): link = link ?? instant
-            default: break
-            }
+    private func referenceText(_ block: InstantPageBlock, at size: MixedStyleArticleSize) throws -> InstantPageText {
+        var text = InstantPageText()
+        func append(_ string: String, _ font: LoomFont, spacing: CGFloat = 1, baseline: CGFloat? = nil) {
+            var span = InstantPageSpan(face: .init(string, font: font, color: LoomTheme.rgb(0)))
+            span.spacing = spacing
+            span.face.baseline = baseline.map { Double($0) }
+            text.append(span)
         }
-        var parsedFontSize = fontSize ?? 16.0
-        var baseline: CGFloat?
-        if let baselineOffset {
-            baseline = round(parsedFontSize * baselineOffset)
-            parsedFontSize = round(parsedFontSize * 0.85)
+        switch block {
+        case .header:
+            append("Mill ", .normal(size.header), spacing: 0.685)
+            append("Notes", .bold(size.header), spacing: 0.685)
+        case .paragraph:
+            let body = LoomFont.normal(size.paragraph)
+            let bold = LoomFont.bold(size.paragraph)
+            let script = LoomFont.normal(size.script)
+            append("The wheel turned while ", body)
+            append("oak", bold)
+            append("en gears", bold.italicized())
+            append(" hummed beside ", body)
+            append("rpm=48", try XCTUnwrap(LoomFont.named("Menlo", size: size.paragraph)))
+            append(". Steam left H", body)
+            append("2", script, baseline: size.offset)
+            append("O and the lift followed x", body)
+            append("2", script, baseline: -size.offset)
+            append(" along a sentence long enough to wrap across the column more than once at both reader sizes.", body)
+        case .heading:
+            append("After the ", .serif(size.heading, weight: .medium), spacing: 0.685)
+            append("flood", .serif(size.heading, weight: .medium, italic: true), spacing: 0.685)
+        default:
+            XCTFail("Unexpected article block")
         }
-        let font: NSFont?
-        if fontSerif == true, semibold || medium {
-            let weightedFace: NSFont.Weight = semibold ? .semibold : .medium
-            font = NSFont.serif(parsedFontSize, weight: bold ? .bold : weightedFace, italic: italic)
-        } else if fontSerif == true || fontFixed == true {
-            let fontName: String
-            switch (fontSerif == true, bold, italic) {
-            case (true, true, true): fontName = "Georgia-BoldItalic"
-            case (true, true, false): fontName = "Georgia-Bold"
-            case (true, false, true): fontName = "Georgia-Italic"
-            case (true, false, false): fontName = "Georgia"
-            case (false, true, true): fontName = "Menlo-BoldItalic"
-            case (false, true, false): fontName = "Menlo-Bold"
-            case (false, false, true): fontName = "Menlo-Italic"
-            case (false, false, false): fontName = "Menlo"
-            }
-            font = NSFont(name: fontName, size: parsedFontSize)
-        } else {
-            let baseFont: NSFont
-            switch (bold, semibold, medium) {
-            case (true, _, _): baseFont = NSFont.bold(parsedFontSize)
-            case (_, true, _): baseFont = NSFont.semibold(parsedFontSize)
-            case (_, _, true): baseFont = NSFont.medium(parsedFontSize)
-            default: baseFont = NSFont.normal(parsedFontSize)
-            }
-            font = italic ? NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask) : baseFont
-        }
-        let ink = link != nil ? linkColor ?? color : color
-        return (font, baseline, underline == true, strikethrough, ink, lineSpacingFactor)
-    }
-
-    private func previousText(_ rich: RichText, items: [InstantPageTextStyle<NSColor>]) -> InstantPageText {
-        var items = items
-        func walk(_ rich: RichText) -> InstantPageText {
-            switch rich {
-            case .empty:
-                return InstantPageText()
-            case let .plain(string):
-                let resolved = previousFont(items: items)
-                var span = InstantPageSpan(face: .init(string, font: resolved.0, color: resolved.4 ?? .black, underline: resolved.2))
-                span.face.baseline = resolved.1.map { Double($0) }
-                span.strike = resolved.3
-                span.spacing = resolved.5
-                return InstantPageText(span)
-            case let .bold(text):
-                items.append(.bold); defer { items.removeLast() }
-                return walk(text)
-            case let .italic(text):
-                items.append(.italic); defer { items.removeLast() }
-                return walk(text)
-            case let .underline(text):
-                items.append(.underline); defer { items.removeLast() }
-                return walk(text)
-            case let .strikethrough(text):
-                items.append(.strikethrough); defer { items.removeLast() }
-                return walk(text)
-            case let .fixed(text):
-                items.append(.fontFixed(true)); defer { items.removeLast() }
-                return walk(text)
-            case let .concat(texts):
-                var string = InstantPageText()
-                for text in texts { string.append(walk(text)) }
-                return string
-            case let .subscript(text):
-                items.append(.subscript); defer { items.removeLast() }
-                return walk(text)
-            case let .superscript(text):
-                items.append(.superscript); defer { items.removeLast() }
-                return walk(text)
-            case let .marked(text):
-                items.append(.marker); defer { items.removeLast() }
-                return walk(text)
-            default:
-                return InstantPageText()
-            }
-        }
-        return walk(rich)
-    }
-
-    private func seedItems(theme: InstantPageTheme, attributes: InstantPageTextAttributes) -> [InstantPageTextStyle<NSColor>] {
-        var items: [InstantPageTextStyle<NSColor>] = [
-            .textColor(attributes.color),
-            .markerColor(theme.markerColor),
-            .linkColor(theme.linkColor),
-            .linkMarkerColor(theme.linkHighlightColor),
-            .fontSerif(attributes.font.style == .serif),
-        ]
-        switch attributes.font.weight {
-        case .regular: break
-        case .medium: items.append(.medium)
-        case .semibold: items.append(.semibold)
-        }
-        items.append(.fontSize(attributes.font.size))
-        items.append(.lineSpacingFactor(attributes.font.lineSpacingFactor))
-        if attributes.underline { items.append(.underline) }
-        return items
+        return text
     }
 
     func testMixedStyleArticleKeepsLineBreaksAndBaselinesAtTwoTextSizes() throws {
         var counts: [CGFloat: Int] = [:]
-        for size: CGFloat in [17, 24] {
+        for sample in MixedStyleArticleSize.samples {
+            let size = sample.paragraph
             let theme = theme(size: size)
             let page = instantPageTestLayout(article, width: 280, theme: theme)
             let pageItems = page.items.compactMap { item -> InstantPageTextItem? in
@@ -221,16 +116,23 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
             for (block, pageItem) in zip(article, pageItems) {
                 let pair = try XCTUnwrap(attributes(theme: theme, block: block))
                 let currentStack = stack(theme: theme, attributes: pair.1)
-                let current = try layout(instantPageText(pair.0, styleStack: currentStack), stack: currentStack, width: 280)
-                let previous = try layout(previousText(pair.0, items: seedItems(theme: theme, attributes: pair.1)), stack: currentStack, width: 280)
+                let metrics = try XCTUnwrap(InstantPageTextLineMetrics(styleStack: currentStack))
+                let current = try layout(instantPageText(pair.0, styleStack: currentStack), width: 280, lineMetrics: metrics)
+                let reference = try layout(referenceText(block, at: sample), width: 280)
                 let currentLines = lines(current)
-                let previousLines = lines(previous)
+                let referenceLines = lines(reference)
                 let pageLines = lines(pageItem)
-                XCTAssertEqual(currentLines.starts, previousLines.starts, "size \(size)")
-                XCTAssertEqual(currentLines.baselines, previousLines.baselines, "size \(size)")
+                XCTAssertEqual(currentLines.starts, referenceLines.starts, "size \(size)")
+                XCTAssertEqual(currentLines.baselines, referenceLines.baselines, "size \(size)")
                 XCTAssertEqual(pageLines.starts, currentLines.starts, "size \(size)")
                 XCTAssertEqual(pageLines.baselines, currentLines.baselines, "size \(size)")
-                XCTAssertEqual(current.text.string, previous.text.string, "size \(size)")
+                for item in [current, pageItem] {
+                    XCTAssertEqual(item.text.string, reference.text.string, "size \(size)")
+                    XCTAssertEqual(item.text.spans.map(\.range), reference.text.spans.map(\.range), "size \(size)")
+                    XCTAssertEqual(item.text.spans.map { $0.font?.fontName }, reference.text.spans.map { $0.font?.fontName }, "size \(size)")
+                    XCTAssertEqual(item.text.spans.map { $0.font?.pointSize }, reference.text.spans.map { $0.font?.pointSize }, "size \(size)")
+                    XCTAssertEqual(item.text.spans.map(\.face.baseline), reference.text.spans.map(\.face.baseline), "size \(size)")
+                }
                 XCTAssertGreaterThan(current.lines.count, 0, "size \(size)")
                 wrapped += current.lines.count
                 if case .paragraph = block {

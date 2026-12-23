@@ -28,6 +28,12 @@ final class MediaDecodeClientTests: XCTestCase {
         try awaitValue { client.firstFrame(input: input, size: size, identity: identity, resourceIdentity: resource, maximumSize: CGSize(width: 800, height: 800), completion: $0) }
     }
 
+    func testStreamDurationAsMediaTime() {
+        let maxValue = Int64(Int32.max) * 1000
+        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, maxValue, 1000, 0, 1]))?.duration, CMTime(value: maxValue, timescale: 1000))
+        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, 9009, 30000, 0, 1]))?.duration, CMTime(value: 9009, timescale: 30000))
+    }
+
     func testFirstVideoAndAudioArriveWithOpenAndSeekDiscardsThem() throws {
         let record = packet(7, samples: 10)
         let video = opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: frameWords()), try surface())

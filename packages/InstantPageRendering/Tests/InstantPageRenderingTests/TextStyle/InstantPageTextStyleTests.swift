@@ -1,5 +1,15 @@
+import Foundation
 import XCTest
 @testable import InstantPageRendering
+
+struct MixedStyleArticleSize {
+    let paragraph, header, heading, script, offset: CGFloat
+
+    static let samples = [
+        MixedStyleArticleSize(paragraph: 17, header: 24, heading: 17, script: 14, offset: 6),
+        MixedStyleArticleSize(paragraph: 24, header: 33, heading: 23, script: 20, offset: 8),
+    ]
+}
 
 final class InstantPageTextStyleTests: XCTestCase {
     private typealias Style = InstantPageTextStyle<String>
@@ -44,6 +54,35 @@ final class InstantPageTextStyleTests: XCTestCase {
             XCTAssertEqual(style.font.size, size, "\(items)")
             XCTAssertEqual(style.baseline, baseline, "\(items)")
             XCTAssertEqual(style.underline, underline, "\(items)")
+        }
+    }
+
+    func testMixedStyleArticleRestoresTheBodyBetweenRuns() {
+        for size in MixedStyleArticleSize.samples {
+            let body: [Style] = [.fontSize(size.paragraph), .lineSpacingFactor(1), .textColor("ink")]
+            let script = InstantPageFontTraits(size: size.script)
+            let heading: [Style] = [.fontSize(size.heading), .lineSpacingFactor(0.685), .fontSerif(true), .medium]
+            let runs: [([Style], InstantPageFontTraits, CGFloat?, CGFloat)] = [
+                ([.fontSize(size.header), .lineSpacingFactor(0.685), .bold], .init(size: size.header, weight: .bold), nil, 0.685),
+                ([.bold], .init(size: size.paragraph, weight: .bold), nil, 1),
+                ([.bold, .italic], .init(size: size.paragraph, weight: .bold, italic: true), nil, 1),
+                ([.fontFixed(true)], .init(family: .fixed, size: size.paragraph), nil, 1),
+                ([.subscript], script, size.offset, 1),
+                ([.superscript], script, -size.offset, 1),
+                (heading, .init(family: .weightedSerif, size: size.heading, weight: .medium), nil, 0.685),
+                (heading + [.italic], .init(family: .weightedSerif, size: size.heading, weight: .medium, italic: true), nil, 0.685),
+            ]
+            for (items, font, baseline, spacing) in runs {
+                let run = resolve(body + items)
+                XCTAssertEqual(run.font, font, "\(items)")
+                XCTAssertEqual(run.baseline, baseline, "\(items)")
+                XCTAssertEqual(run.lineSpacingFactor, spacing, "\(items)")
+                XCTAssertEqual(run.color, "ink", "\(items)")
+                let restored = resolve(body + items, pops: items.count)
+                XCTAssertEqual(restored.font, .init(size: size.paragraph), "after \(items)")
+                XCTAssertNil(restored.baseline, "after \(items)")
+                XCTAssertEqual(restored.lineSpacingFactor, 1, "after \(items)")
+            }
         }
     }
 
