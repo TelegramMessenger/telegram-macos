@@ -14,6 +14,7 @@ public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
 
 public final class PortalWorkspace: PlatformWorkspace {
     public var linkHandler: DesktopLinkHandler?
+    let fileViewer = DispatchQueue(label: "org.telegram.file-viewer", qos: .userInitiated)
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
     private let processShell: LinuxProcessShell?
@@ -67,10 +68,13 @@ public final class PortalWorkspace: PlatformWorkspace {
 
     public func activateFileViewerSelecting(_ urls: [URL]) {
         let files = urls.compactMap { Self.localPath($0) }.map { URL(fileURLWithPath: $0) }
-        guard !files.isEmpty, !bus.showItems(files.map(\.absoluteString)) else { return }
-        var folders = Set<URL>()
-        for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
-            bus.openDirectory(containing: file.path)
+        guard !files.isEmpty else { return }
+        fileViewer.async { [bus] in
+            guard !bus.showItems(files.map(\.absoluteString)) else { return }
+            var folders = Set<URL>()
+            for file in files where folders.insert(file.deletingLastPathComponent()).inserted {
+                bus.openDirectory(containing: file.path)
+            }
         }
     }
 
