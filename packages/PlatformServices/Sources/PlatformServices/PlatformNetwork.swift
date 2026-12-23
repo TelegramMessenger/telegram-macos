@@ -38,30 +38,30 @@ public final class PlatformNetworkWatch: PlatformObservation {
     deinit { cancel() }
 
     public func follow(_ changes: PlatformObservation) {
-        let unused: PlatformObservation? = lock.withLock {
+        lock.withLock { () -> PlatformObservation? in
             guard handler != nil else { return changes }
             defer { self.changes = changes }
             return self.changes
-        }
-        unused?.cancel()
+        }?.cancel()
     }
 
     public func refresh(_ read: (_ reply: @escaping (PlatformNetworkPath) -> Void) -> Void) {
-        let request: UInt64 = lock.withLock {
+        guard let request = lock.withLock({ () -> UInt64? in
+            guard handler != nil else { return nil }
             lastRequest += 1
             return lastRequest
-        }
+        }) else { return }
         read { [weak self, queue] path in
             queue.async { [weak self] in self?.deliver(path, for: request) }
         }
     }
 
     public func cancel() {
-        let changes: PlatformObservation? = lock.withLock {
-            defer { (self.changes, handler) = (nil, nil) }
-            return self.changes
+        let previous = lock.withLock {
+            defer { (changes, handler) = (nil, nil) }
+            return (changes: changes, handler: handler)
         }
-        changes?.cancel()
+        withExtendedLifetime(previous.handler) { previous.changes?.cancel() }
     }
 
     private func deliver(_ path: PlatformNetworkPath, for request: UInt64) {

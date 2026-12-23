@@ -84,7 +84,8 @@ private final class PortalLocationRequest {
     private var isFinished = false
     private var observations: [PlatformObservation] = []
     private var session: String?
-    private var response: (handle: String, observation: PlatformObservation)?
+    private var responseHandle: String?
+    private var response: PlatformObservation?
     private var pendingCall: (kind: Call, timer: PlatformObservation?)?
 
     init(bus: PortalLocationBus, schedule: @escaping PortalLocation.Schedule, deliver: @escaping (@escaping () -> Void) -> Void, completion: @escaping (Result<PlatformLocationFix, PlatformLocationError>) -> Void) {
@@ -112,32 +113,26 @@ private final class PortalLocationRequest {
     }
 
     private func opened(_ handle: String?) {
-        completeCall(.createSession)
-        guard let handle = handle else { return finish(.failure(.disabled)) }
-        let isOpen: Bool = lock.withLock {
-            if !isFinished { session = handle }
-            return !isFinished
-        }
-        guard isOpen else { return bus.close(session: handle) }
+        guard let handle else { return finish(.failure(.disabled), whileWaitingFor: .createSession) }
+        let token = PortalFileChooserRequest.makeToken()
+        let expected = PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token)
+        guard advance(from: nil, to: expected, opening: handle) else { return bus.close(session: handle) }
         keep(bus.onSessionClosed(session: handle) { [weak self] in self?.finish(.failure(.unavailable)) })
         keep(bus.onLocation(session: handle) { [weak self] update in
             if let fix = update.fix(receivedAt: Date()) { self?.finish(.success(fix)) }
         })
-        let token = PortalFileChooserRequest.makeToken()
-        listen(PortalFileChooserRequest.handlePath(sender: bus.uniqueName, token: token))
+        listen(expected)
         guard beginCall(.start) else { return }
-        bus.start(session: handle, token: token) { [weak self] in self?.started($0) }
-    }
-
-    private func started(_ handle: String?) {
-        completeCall(.start)
-        guard let handle = handle else { return finish(.failure(.unavailable)) }
-        if lock.withLock({ !isFinished && response?.handle != handle }) { listen(handle) }
+        bus.start(session: handle, token: token) { [weak self] actual in
+            guard let self else { return }
+            guard let actual else { return self.finish(.failure(.unavailable), whileWaitingFor: .start) }
+            if self.advance(from: expected, to: actual), actual != expected { self.listen(actual) }
+        }
     }
 
     private func beginCall(_ call: Call) -> Bool {
         let isOpen = lock.withLock {
-            guard !isFinished else { return false }
+            guard !isFinished, call != .start || responseHandle != nil else { return false }
             pendingCall = (call, nil)
             return true
         }
@@ -154,27 +149,33 @@ private final class PortalLocationRequest {
         return isWaiting
     }
 
-    private func completeCall(_ call: Call) {
-        let timer: PlatformObservation? = lock.withLock {
-            guard pendingCall?.kind == call else { return nil }
-            defer { pendingCall = nil }
-            return pendingCall?.timer
+    private func advance(from current: String?, to next: String?, opening session: String? = nil) -> Bool {
+        lock.lock()
+        guard !isFinished, responseHandle == current, next == nil || pendingCall != nil else {
+            lock.unlock()
+            return false
         }
+        if let session { self.session = session }
+        responseHandle = next
+        let timer = pendingCall?.timer
+        pendingCall = nil
+        lock.unlock()
         timer?.cancel()
+        return true
     }
 
     private func listen(_ handle: String) {
-        let observation = bus.onResponse(handle: handle) { [weak self] in self?.answered($0) }
+        let observation = bus.onResponse(handle: handle) { [weak self] in self?.answered($0, on: handle) }
         let unused: PlatformObservation? = lock.withLock {
             guard !isFinished else { return observation }
-            defer { response = (handle, observation) }
-            return response?.observation
+            defer { response = observation }
+            return response
         }
         unused?.cancel()
     }
 
-    private func answered(_ code: UInt32) {
-        completeCall(.start)
+    private func answered(_ code: UInt32, on handle: String) {
+        guard advance(from: handle, to: nil) else { return }
         switch code {
         case 0: keep(schedule(PortalLocation.timeout) { [weak self] in self?.finish(.failure(.unavailable)) })
         case 1: finish(.failure(.denied))
@@ -209,8 +210,9 @@ private final class PortalLocationRequest {
             return false
         }
         isFinished = true
-        let ended = observations + [response?.observation, pendingCall?.timer].compactMap { $0 }, open = session
+        let ended = observations + [response, pendingCall?.timer].compactMap { $0 }, open = session
         observations = []
+        responseHandle = nil
         response = nil
         pendingCall = nil
         session = nil
