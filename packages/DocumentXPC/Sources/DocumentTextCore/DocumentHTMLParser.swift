@@ -215,7 +215,7 @@ public enum DocumentHTMLParser {
             return nil
         }
 
-        func tag(at position: Int) -> (name: String, closing: Bool, selfClosing: Bool, href: String?, css: String?, end: Int)? {
+        func tag(at position: Int) -> (name: String, closing: Bool, selfClosing: Bool, href: String?, css: String?, endsCopy: Bool, end: Int)? {
             guard closer, position < scalars.count, scalars[position] == "<" else { return nil }
             let closing = position + 1 < scalars.count && scalars[position + 1] == "/"
             guard let parsed = name(at: position + (closing ? 2 : 1)) else { return nil }
@@ -237,7 +237,8 @@ public enum DocumentHTMLParser {
                     let inner = scalars[parsed.end ..< cursor]
                     let selfClosing = !closing && voidTags.contains(parsed.name)
                     let href = parsed.name == "a" && !closing ? attribute("href", in: inner) : nil
-                    return (parsed.name, closing, selfClosing, href, attribute("style", in: inner), cursor + 1)
+                    let endsCopy = parsed.name == "br" && attribute("class", in: inner) == "Apple-interchange-newline"
+                    return (parsed.name, closing, selfClosing, href, attribute("style", in: inner), endsCopy, cursor + 1)
                 }
                 cursor += 1
             }
@@ -394,7 +395,7 @@ public enum DocumentHTMLParser {
                     }
                     if dropped.contains(parsed.name) { continue }
                     if parsed.name == "br" {
-                        guard newline(always: true) else { return nil }
+                        guard newline(always: !parsed.endsCopy) else { return nil }
                         continue
                     }
                     if parsed.closing {
