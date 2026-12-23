@@ -5,7 +5,7 @@ import PackageDescription
 
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
 
-#if os(Windows) || os(Linux)
+#if !os(macOS)
 let package = Package(
     name: "CallVideoLayer",
     products: [.library(name: "CallVideoLayer", targets: ["CallVideoLayer"])],
