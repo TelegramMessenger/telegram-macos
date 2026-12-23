@@ -59,6 +59,21 @@ final class PortalNetworkTests: XCTestCase {
         XCTAssertEqual(reported().last, .unknown)
     }
 
+    func testAnotherAddressIsAnotherNetwork() {
+        let cable = Data([10, 0, 0, 2]), radio = Data([192, 168, 1, 7])
+        var address = cable
+        observation = nil
+        observation = PortalNetwork(bus: bus) { address }.observePath(on: queue) { [unowned self] in self.paths.append($0) }
+        for (next, isAvailable) in [(cable, true), (cable, true), (radio, true), (radio, false)] {
+            address = next
+            bus.replies.last?(PortalNetworkStatus(isAvailable: isAvailable, isMetered: false, connectivity: 4))
+            _ = reported()
+            bus.changed?()
+        }
+        XCTAssertEqual(reported().map(\.address), [cable, radio, radio])
+        XCTAssertEqual(reported().map(\.isConnected), [true, true, false])
+    }
+
     func testCancellingStopsListening() {
         observation?.cancel()
         XCTAssertNil(bus.changed)

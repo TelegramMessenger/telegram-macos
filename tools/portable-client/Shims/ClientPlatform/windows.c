@@ -2,10 +2,13 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <winsock2.h>
+#include <ws2ipdef.h>
 #include <appmodel.h>
 #include <dpapi.h>
 #include <fcntl.h>
 #include <io.h>
+#include <iphlpapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <stdlib.h>
@@ -211,6 +214,76 @@ void client_theme_watch(void (*changed)(void)) {
     if (thread != NULL) {
         CloseHandle(thread);
     }
+}
+
+typedef DWORD(WINAPI *NetworkReader)(NL_NETWORK_CONNECTIVITY_HINT *hint);
+typedef DWORD(WINAPI *NetworkWatcher)(PNETWORK_CONNECTIVITY_HINT_CHANGE_CALLBACK changed, PVOID context, BOOLEAN at_once, PHANDLE watch);
+typedef DWORD(WINAPI *AddressWatcher)(ADDRESS_FAMILY family, PUNICAST_IPADDRESS_CHANGE_CALLBACK changed, PVOID context, BOOLEAN at_once, PHANDLE watch);
+
+static NetworkReader network_reader;
+static NetworkWatcher network_watcher;
+static AddressWatcher address_watcher;
+
+static BOOL CALLBACK find_network(PINIT_ONCE once, PVOID parameter, PVOID *context) {
+    (void)once, (void)parameter, (void)context;
+    HMODULE library = LoadLibraryExW(L"iphlpapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (library != NULL) {
+        network_reader = (NetworkReader)(void *)GetProcAddress(library, "GetNetworkConnectivityHint");
+        network_watcher = (NetworkWatcher)(void *)GetProcAddress(library, "NotifyNetworkConnectivityHintChange");
+        address_watcher = (AddressWatcher)(void *)GetProcAddress(library, "NotifyUnicastIpAddressChange");
+    }
+    return TRUE;
+}
+
+static void prepare_network(void) {
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    InitOnceExecuteOnce(&once, find_network, NULL, NULL);
+}
+
+bool client_network_read(uint32_t *connectivity, uint32_t *cost) {
+    enum { local = 0x20, internet = 0x40, fixed = 0x2, variable = 0x4, over_limit = 0x10000, roaming = 0x40000 };
+    NL_NETWORK_CONNECTIVITY_HINT hint;
+    prepare_network();
+    if (network_reader == NULL || network_reader(&hint) != NO_ERROR) {
+        return false;
+    }
+    *cost = (hint.ConnectivityCost == NetworkConnectivityCostHintFixed ? fixed : hint.ConnectivityCost == NetworkConnectivityCostHintVariable ? variable : 0)
+        | (hint.OverDataLimit ? over_limit : 0) | (hint.Roaming ? roaming : 0);
+    switch (hint.ConnectivityLevel) {
+    case NetworkConnectivityLevelHintNone: *connectivity = 0; return true;
+    case NetworkConnectivityLevelHintLocalAccess: *connectivity = local; return true;
+    case NetworkConnectivityLevelHintInternetAccess:
+    case NetworkConnectivityLevelHintConstrainedInternetAccess: *connectivity = internet; return true;
+    default: return false;
+    }
+}
+
+static VOID WINAPI network_changed(PVOID context, NL_NETWORK_CONNECTIVITY_HINT hint) {
+    (void)hint;
+    ((void (*)(void))context)();
+}
+
+static VOID WINAPI address_changed(PVOID context, PMIB_UNICASTIPADDRESS_ROW address, MIB_NOTIFICATION_TYPE type) {
+    (void)address, (void)type;
+    ((void (*)(void))context)();
+}
+
+static BOOL CALLBACK watch_network(PINIT_ONCE once, PVOID changed, PVOID *context) {
+    (void)once, (void)context;
+    HANDLE watch = NULL;
+    if (network_watcher != NULL) {
+        network_watcher(network_changed, changed, FALSE, &watch);
+    }
+    if (address_watcher != NULL) {
+        address_watcher(AF_UNSPEC, address_changed, changed, FALSE, &watch);
+    }
+    return TRUE;
+}
+
+void client_network_watch_once(void (*changed)(void)) {
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    prepare_network();
+    InitOnceExecuteOnce(&once, watch_network, (PVOID)changed, NULL);
 }
 
 bool client_is_packaged(void) {

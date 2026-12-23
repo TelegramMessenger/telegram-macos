@@ -51,6 +51,7 @@ final class ClientPresence {
 
     private static let patience: TimeInterval = 1
     private static weak var followed: ClientPresence?
+    private static var isActive = false
 
     private let ask: Ask
     private let wait: Wait
@@ -83,7 +84,9 @@ final class ClientPresence {
 
     func follow() {
         Self.followed = self
-        loom_host_on_activity { active in
+        loom_host_presence { active, _ in
+            guard active != ClientPresence.isActive else { return }
+            ClientPresence.isActive = active
             if active { ClientServices.inputReceived() }
             ClientPresence.followed?.activate(active)
         }

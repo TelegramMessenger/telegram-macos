@@ -1,3 +1,20 @@
+import Foundation
+
+public final class ImageFormatRestriction {
+    public static let allowedTypes = ["public.jpeg", "public.png", "com.compuserve.gif", "public.heic", "public.heif", "org.webmproject.webp", "public.tiff", "com.apple.icns"]
+    private let lock = NSLock()
+    private var applied = false
+
+    public init() {}
+
+    public func apply(if requested: Bool = true, using install: ([String]) -> Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if requested && !applied { applied = install(Self.allowedTypes) }
+        return applied
+    }
+}
+
 public extension PlatformApplication {
     var readableImageTypes: [String] { mediaTypes.compactMap { $0.parent == "public.image" ? $0.identifier : nil } }
 

@@ -36,10 +36,7 @@ final class ImageDecodeLockdownTests: XCTestCase {
             let source = try String(contentsOf: root.appendingPathComponent(path))
             XCTAssertTrue(source.contains("if LockdownMode.restrictImageFormats() { ImageDecodeImageIOPolicy.restrictFormats() }"), path)
         }
-        let source = try String(contentsOf: root.appendingPathComponent("packages/LockdownMode/Sources/LockdownMode/LockdownImageIO.swift"))
-        let declaration = try XCTUnwrap(source.components(separatedBy: "\n").first { $0.contains("static let allowedImageTypes") })
-        let types = declaration.components(separatedBy: "\"").enumerated().filter { $0.offset % 2 == 1 }.map { $0.element }
-        XCTAssertEqual(ImageDecodeImageIOPolicy.allowedTypes, types)
+        XCTAssertEqual(ImageDecodeImageIOPolicy.allowedTypes, ImageFormatRestriction.allowedTypes)
     }
 
     func testRestrictedServiceRejectsBMPBeforeImageIOParsing() throws {

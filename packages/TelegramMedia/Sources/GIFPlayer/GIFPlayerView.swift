@@ -273,6 +273,10 @@ extension IsolatedVideoSource: GIFPlaybackSource {
     var duration: CMTime { info.duration }
     var displayTransform: CGAffineTransform { info.displayTransform }
 
+    func seek(to time: CMTime) {
+        seek(toTimestamp: MediaDecodeTimestamp(time))
+    }
+
     func takeNextFrame() -> GIFFrameOutput {
         switch takeFrame(loop: false) {
         case let .value(frame):
