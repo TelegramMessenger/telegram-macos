@@ -95,6 +95,37 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         XCTAssertEqual(bus.requests.map(\.flavor), [.doubleExtraLarge])
     }
 
+    func testSharedRequestFitsEachCallerAndDecodesOnce() throws {
+        bus.answers = false
+        var sizes: [CGSize?] = []
+        load(side: 64, scale: 2) { sizes.append($0?.size) }
+        load(side: 96, scale: 1) { sizes.append($0?.size) }
+        load(side: 96, scale: 2) { sizes.append($0?.size) }
+        XCTAssertEqual(bus.requests.map(\.flavor), [.normal, .large])
+        try store(.normal, width: 128, height: 64)
+        bus.finish[0]()
+        XCTAssertEqual(sizes, [CGSize(width: 64, height: 32), CGSize(width: 96, height: 48)])
+        XCTAssertEqual(bus.decoded, ["normal:128"])
+        try store(.large, width: 256, height: 128)
+        timers.forEach { $0() }
+        bus.finish.forEach { $0() }
+        XCTAssertEqual(sizes.count, 3)
+        XCTAssertEqual(bus.cancellations, 2)
+    }
+
+    func testNewVersionDoesNotJoinOlderRequest() throws {
+        bus.answers = false
+        var widths: [Int?] = []
+        load(side: 64, scale: 2) { widths.append($0?.width) }
+        try setModified(1_700_000_100)
+        load(side: 64, scale: 2) { widths.append($0?.width) }
+        try store(.normal, width: 128, height: 64) {
+            LinuxThumbnailPicture(image: $0.image, uri: $0.uri, modificationTime: "1700000100")
+        }
+        bus.finish.forEach { $0() }
+        XCTAssertEqual(widths, [nil, 128])
+    }
+
     func testSilentServiceTimesOutOnceAndIsCancelled() throws {
         bus.answers = false
         var results: [PlatformImage?] = []
@@ -146,10 +177,13 @@ final class LinuxFileThumbnailsTests: XCTestCase {
         bus.pictures[path.path] = change(LinuxThumbnailPicture(image: Self.image(width, height), uri: uri, modificationTime: "1700000000"))
     }
 
+    private lazy var workspace: PortalWorkspace = {
+        let thumbnails = LinuxFileThumbnails(bus: bus, directory: cache, work: { $0() }, deliver: { $0() }, schedule: { [unowned self] in self.timers.append($1) })
+        return PortalWorkspace(bus: bus, base: Platform.current.workspace, processShell: nil, thumbnails: thumbnails)
+    }()
+
     private func load(side: CGFloat, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
-        let thumbnails = LinuxFileThumbnails(bus: bus, directory: cache, work: { $0() }, deliver: { $0() }, schedule: { self.timers.append($1) })
-        PortalWorkspace(bus: bus, base: Platform.current.workspace, processShell: nil, thumbnails: thumbnails)
-            .thumbnail(for: file, size: CGSize(width: side, height: side), scale: scale, completion: completion)
+        workspace.thumbnail(for: file, size: CGSize(width: side, height: side), scale: scale, completion: completion)
     }
 
     private func request(side: CGFloat, scale: CGFloat) -> PlatformImage? {
