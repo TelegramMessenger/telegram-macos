@@ -7,7 +7,11 @@ import SwiftSignalKit
 import TelegramCore
 
 enum ClientSample {
-    private static let own = user(1, "Alex Sample", phone: "15550100123", username: "alexsample")
+    private static let accounts = [
+        user(1, "Alex Sample", phone: "15550100123", username: "alexsample"),
+        user(9, "Sam Sample", phone: "15550100124", username: "samsample"),
+        user(10, "Lee Sample", phone: "15550100125", username: "leesample"),
+    ]
     private static let people = [user(2, "Mira Lindqvist", phone: "15550100145", username: "mira", online: true, photo: portrait), user(3, "Tomas Berg"), user(4, "Ada Park"), user(5, "Noor Haddad", online: true), user(6, "Oskar Holm")]
     private static let talks: [(peer: Int, unread: Int32, lines: [(author: Int, minutes: Int32, text: String)])] = [
         (0, 0, [(0, 190, "Morning! Did the Windows build come up?"), (-1, 186, "Yes. This list and this chat are the same documents the Mac app shows."), (-1, 185, "The text comes from the real message database."),
@@ -140,7 +144,7 @@ enum ClientSample {
                                       messageAutoremoveTimeout: nil)
     }()
 
-    static func fill(_ transaction: Transaction) {
+    private static func fill(_ transaction: Transaction, own: (peer: TelegramUser, online: Bool)) {
         let now = Int32(Date().timeIntervalSince1970)
         let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(7)), title: "Design Review", photo: [], participantCount: 6, role: .member,
                                   membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: now - 900_000, version: 1)
@@ -174,7 +178,7 @@ enum ClientSample {
                                            timestamp: now - item.minutes * 60, flags: item.author < 0 ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: item.text,
                                            attributes: [], media: [attachment(index)]))
             }
-            if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count) }
+            if talk.peer == 100 { stored += detailed(group: peer, now: now, before: stored.count, accountId: own.peer.id) }
             let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
             transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
             transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
@@ -182,7 +186,7 @@ enum ClientSample {
         }
     }
 
-    private static func detailed(group: PeerId, now: Int32, before: Int) -> [StoreMessage] {
+    private static func detailed(group: PeerId, now: Int32, before: Int, accountId: PeerId) -> [StoreMessage] {
         func message(_ id: Int32, _ author: Int, _ minutes: Int32, _ text: String, _ marks: [(String, MessageTextEntityType)] = [], reply: Int32? = nil, forward: Peer? = nil, action: TelegramMediaActionType? = nil, edited: Bool = false) -> StoreMessage {
             let entities = marks.compactMap { part, type -> MessageTextEntity? in
                 let range = (text as NSString).range(of: part)
@@ -193,7 +197,7 @@ enum ClientSample {
             if edited { attributes.append(EditedMessageAttribute(date: now - minutes * 60 + 30, isHidden: false)) }
             let source = forward.map { StoreMessageForwardInfo(authorId: $0.id, sourceId: $0.id, sourceMessageId: nil, date: now - 90_000, authorSignature: nil, psaType: nil, flags: []) }
             let media: [Media] = action.map { [TelegramMediaAction(action: $0)] } ?? [], flags: StoreMessageFlags = author < 0 ? [] : [.Incoming]
-            let writer: PeerId = author < 0 ? own.peer.id : people[author].peer.id, place = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: id)
+            let writer: PeerId = author < 0 ? accountId : people[author].peer.id, place = MessageId(peerId: group, namespace: Namespaces.Message.Cloud, id: id)
             return StoreMessage(id: place, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: now - minutes * 60, flags: flags, tags: [], globalTags: [], localTags: [],
                                 forwardInfo: source, authorId: writer, text: text, attributes: attributes, media: media)
         }
@@ -244,7 +248,13 @@ enum ClientSample {
         for (id, file) in files {
             if let data = sample(file) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
         }
-        let _ = updateProxySettingsInteractively(accountManager: session.manager) { _ in proxySettings }.start()
-        return session.adopt(account, as: own.peer.id, fill)
+        return session.activeAccounts |> take(1) |> mapToSignal { active in
+            let ids = Set(active.accounts.map { $0.1.peerId })
+            guard let own = accounts.first(where: { !ids.contains($0.peer.id) }) else { return .complete() }
+            if active.accounts.isEmpty {
+                let _ = updateProxySettingsInteractively(accountManager: session.manager) { _ in proxySettings }.start()
+            }
+            return session.adopt(account, as: own.peer.id) { fill($0, own: own) }
+        }
     }
 }

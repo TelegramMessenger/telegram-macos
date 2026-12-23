@@ -39,7 +39,9 @@ final class ClientAuth {
             apiId: app.session.apiId, apiHash: app.session.apiHash, appName: "Telegram", languageCode: .single("en"), currentLanguage: { "en" }, formatPhone: ClientPhone.format,
             openProxy: { [weak app] _, _ in app?.proxies?.show() }, pickPhoto: { _, _ in }, removePhoto: {}, presentationAnchor: { nil },
             bindSecret: { key, _, submit, _ in secrets.bind(key, submit) }, phone: phone.hooks)
-        let backend = LoomAppDataAuthBackend(account: account, accountManager: app.session.manager, activeAccounts: .single((nil, [])), otherAccountPhoneNumbers: (nil, []), switchToAccount: { _ in }, hooks: hooks)
+        let backend = LoomAppDataAuthBackend(account: account, accountManager: app.session.manager, activeAccounts: app.session.activeAccounts,
+                                             otherAccountPhoneNumbers: app.session.otherAccountPhoneNumbers,
+                                             switchToAccount: { [weak session = app.session] in session?.switchToAccount($0) }, hooks: hooks)
         let scope: (LoomAppDataScope) -> (any LoomAppDataBackend)? = { [weak backend] in $0 == .auth ? backend : nil }
         let steps = try Self.documents.mapValues { try app.screen($0, backend: scope, libraries: { _ in }) }
         (self.phone, self.secrets, self.backend, self.steps) = (phone, secrets, backend, steps)

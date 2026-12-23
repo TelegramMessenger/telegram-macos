@@ -81,7 +81,7 @@ Warnings go to `<root>/logs` and to the error output if there is one: a windowed
 
 ## Test
 
-`swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests`, `ClientDownloadsTests` and `ClientUploadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.
+`swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests`, `ClientDownloadsTests`, `ClientSessionTests` and `ClientUploadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.
 
 A real window drains only the main dispatch queue, not the run loop, so use `ClientTimer` and never `Foundation.Timer`. `--shot` pumps the run loop too and hides the difference.
 
