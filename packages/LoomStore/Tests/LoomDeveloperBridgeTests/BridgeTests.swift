@@ -1,10 +1,3 @@
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 import Foundation
 import XCTest
 @testable import LoomDeveloperBridge
@@ -24,10 +17,12 @@ final class BridgeTests: XCTestCase {
         return url
     }
 
-    private func mode(of path: String) -> mode_t {
-        var info = stat()
-        XCTAssertEqual(lstat(path, &info), 0)
-        return info.st_mode
+    private func permissions(of url: URL) throws -> Int? {
+        try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+    }
+
+    private func setPermissions(_ permissions: Int, of url: URL) throws {
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path)
     }
 
     func testFramingAndSkinDraftLifetime() throws {
@@ -101,7 +96,7 @@ final class BridgeTests: XCTestCase {
         try folder.write("documents/main.loom", bytes: Data("original".utf8))
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("leaf"), withDestinationURL: outside)
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("dir"), withDestinationURL: outside.deletingLastPathComponent())
-        XCTAssertEqual(link(outside.path, root.appendingPathComponent("hard").path), 0)
+        try FileManager.default.linkItem(at: outside, to: root.appendingPathComponent("hard"))
         for path in ["../private", "documents/../../private", outside.path, "documents//main.loom", "a\u{0}b", "leaf", "dir/private", "hard"] {
             XCTAssertThrowsError(try folder.read(path), path)
             XCTAssertThrowsError(try folder.write(path, bytes: Data()), path)
@@ -120,8 +115,8 @@ final class BridgeTests: XCTestCase {
         XCTAssertEqual(try hidden.files(allowed: { _ in true }, descend: { _ in false }, limit: 2), [])
 
         let modeRoot = try temporary(), modeDir = try DeveloperDirectory(modeRoot), file = modeRoot.appendingPathComponent("main")
-        try modeDir.write("main", bytes: Data()); XCTAssertEqual(chmod(file.path, 0o755), 0)
-        try modeDir.write("main", bytes: Data([1])); XCTAssertEqual(mode(of: file.path) & 0o777, 0o755)
+        try modeDir.write("main", bytes: Data()); try setPermissions(0o755, of: file)
+        try modeDir.write("main", bytes: Data([1])); XCTAssertEqual(try permissions(of: file), 0o755)
         try FileManager.default.createSymbolicLink(at: modeRoot.appendingPathComponent("alias"), withDestinationURL: file)
         XCTAssertEqual(try modeDir.files(allowed: { _ in true }, descend: { _ in true }), ["main"])
         XCTAssertNoThrow(try DeveloperDirectory(URL(fileURLWithPath: "/tmp")))
@@ -135,7 +130,7 @@ final class BridgeTests: XCTestCase {
         try folder.write("plugin.json", bytes: Data("{}".utf8))
         try folder.write("documents/main.loom", bytes: Data())
         try folder.remove("plugin.json")
-        XCTAssertEqual(chmod(root.path, 0o700), 0)
+        try setPermissions(0o700, of: root)
         XCTAssertEqual(try DeveloperDirectory(root).folderIdentity(), identity)
         try FileManager.default.removeItem(at: root)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -180,8 +175,8 @@ final class BridgeTests: XCTestCase {
         try FileManager.default.removeItem(at: url.deletingLastPathComponent())
 
         let server = try start()
-        XCTAssertEqual(mode(of: url.path) & 0o777, 0o600)
-        XCTAssertEqual(mode(of: url.deletingLastPathComponent().path) & 0o777, 0o700)
+        XCTAssertEqual(try permissions(of: url), 0o600)
+        XCTAssertEqual(try permissions(of: url.deletingLastPathComponent()), 0o700)
         XCTAssertThrowsError(try start())
         let idle = try (0..<4).map { _ in try XCTUnwrap(DeveloperSocket(path: url.path, listening: false)) }
         let done = expectation(description: "peers")
@@ -208,11 +203,11 @@ final class BridgeTests: XCTestCase {
         wait(for: [stopped], timeout: 1)
 
         let next = try start()
-        XCTAssertEqual(unlink(url.path), 0)
+        try FileManager.default.removeItem(at: url)
         let replacement = try XCTUnwrap(DeveloperSocket(path: url.path, listening: true))
         try withExtendedLifetime(replacement) {
             next.stop()
-            XCTAssertEqual(mode(of: url.path) & S_IFMT, S_IFSOCK)
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType, .typeSocket)
             XCTAssertThrowsError(try start())
         }
     }
