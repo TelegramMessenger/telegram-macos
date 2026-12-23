@@ -26,7 +26,10 @@ final class ClientSavedMediaTests: XCTestCase {
         XCTAssertTrue(page.send("select", [1]))
         try sample.tap(restrictedKey)
         XCTAssertTrue(sample.page === page)
-        XCTAssertEqual(sample.element(restrictedKey)?.style.accessibilityRole, "staticText")
+        let file = ids[1]
+        let blockedRow = try XCTUnwrap(sample.element(restrictedKey))
+        XCTAssertEqual(blockedRow.style.accessibilityRole, "staticText")
+        XCTAssertEqual(blockedRow.frame.size, try XCTUnwrap(sample.element(ClientSharedRow.key(file))).frame.size)
         let placeholder = try XCTUnwrap(page.value("shared").fields?["rows"]?.asList?.first?.fields)
         XCTAssertEqual(placeholder["id"], .string(restrictedKey))
         XCTAssertEqual(placeholder["restricted"], true)
@@ -34,7 +37,6 @@ final class ClientSavedMediaTests: XCTestCase {
         XCTAssertNil(placeholder["name"])
         XCTAssertNil(placeholder["bytes"])
         XCTAssertEqual(page.emitted?("message", [.string(restrictedKey)]), false)
-        let file = ids[1]
         XCTAssertEqual(page.emitted?("message", [.string(ClientSharedRow.key(file))]), true)
         XCTAssertNil(sample.page)
         try sample.settle("подсветка исходного сообщения") {
@@ -44,7 +46,7 @@ final class ClientSavedMediaTests: XCTestCase {
         XCTAssertEqual(sample.history?.place, PeerAndThreadId(peerId: sample.account.peerId, threadId: nil))
     }
 
-    func testEmptySavedFinishesLoadingAndSettingsStillOpenTheOwnProfile() throws {
+    func testEmptySavedFinishesLoadingAndSettingsPhotoActionOpensOwnProfile() throws {
         let sample = try SampleApp(self, opensSettings: false)
         _ = try seed(sample, withMedia: false)
         let page = try openSaved(sample)
@@ -55,8 +57,7 @@ final class ClientSavedMediaTests: XCTestCase {
         XCTAssertFalse(sample.shows("tabs"))
         XCTAssertFalse(sample.shows("mediaLoading"))
         try sample.leave()
-        try sample.tap("settings-open")
-        try sample.tap("info-avatar-button")
+        try XCTUnwrap(sample.app.main).pages.section("info-photo")
         try sample.settle("свой профиль в настройках") { sample.page?.value("person").fields?["me"] == true && sample.shows("photo") }
         XCTAssertEqual(sample.page?.value("savedMedia"), false)
         XCTAssertEqual(sample.page?.value("bar").fields?["title"], "Navigation.Edit")

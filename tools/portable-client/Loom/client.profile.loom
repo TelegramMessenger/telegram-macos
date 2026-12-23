@@ -167,8 +167,9 @@ component SharedRow(row, hasNext) {
     VStack(spacing: 0) {
         if savedMedia && row.restricted == true {
             let title = l10n("MediaCell.Unsupported")
-            Label(text: title, role: "rowValue", tone: "secondary").lineLimit(1).frame(height: thumb).fillWidth(alignment: .leading)
-                .padding(h: rowInset, v: 12).accessibility(title, role: "staticText").id(row.id)
+            HStack(spacing: 0, alignment: .center) {
+                Label(text: title, role: "rowValue", tone: "secondary").lineLimit(1).frame(height: thumb)
+            }.justify(.start).padding(h: rowInset, v: 12).fillWidth().accessibility(title, role: "staticText").id(row.id)
         } else {
             HStack(spacing: savedMedia ? 10 : 12, alignment: .center) {
                 if tab == "music" || (tab == "voice" && row.image == "") {
