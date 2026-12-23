@@ -16,6 +16,11 @@ public struct AssetThumbnails {
     let asset: AVAsset
     let composition: AVVideoComposition?
 
+    public static func fromPlatformAsset(_ asset: AnyObject, composition: AnyObject) -> AssetThumbnails? {
+        guard let asset = asset as? AVAsset, let composition = composition as? AVVideoComposition else { return nil }
+        return asset.thumbnails(composition: composition)
+    }
+
     public var duration: (value: Int64, timescale: Int32)? {
         let duration = asset.duration
         return duration.isNumeric ? (duration.value, duration.timescale) : nil
