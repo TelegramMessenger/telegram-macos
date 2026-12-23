@@ -1,6 +1,6 @@
-import Darwin
 import Foundation
 import IsolatedXPC
+import ModelPreviewPolicy
 import PlatformServices
 
 public enum ModelPreviewRemoteError: Error, Equatable {
@@ -54,14 +54,12 @@ public final class ModelPreviewRemote {
         guard isAvailable else { return refuse(.unavailable) }
         guard trust.formats.contains(format) else { return refuse(.unreadable) }
         guard let ticket = admission.take() else { return refuse(.busy) }
-        let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { return refuse(.unreadable) }
-        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard let file = ModelInputFile.openReadOnly(path, maximumSize: trust.limits.maxFileSize) else { return refuse(.unreadable) }
         let request = IsolatedMessage(Data(format.utf8), attachments: IsolatedAttachments(files: [file]))
         guard trust.format(of: request) != nil else { return refuse(.unreadable) }
         queue.async { [self] in
             let now = DispatchTime.now(), timeout = deadline.map { $0 > now ? Double($0.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9 : 0 } ?? .infinity
-            guard !failurePolicy.contains(descriptor, format: format) else { return consume(.failure(.quarantined), ticket.finish) }
+            guard !failurePolicy.contains(file.fileDescriptor, format: format) else { return consume(.failure(.quarantined), ticket.finish) }
             guard failurePolicy.allowsConnection() else { return consume(.failure(.busy), ticket.finish) }
             running[id] = service().submit(trust.operation, message: request, timeout: timeout, priority: .user) { [self] result in
                 queue.async { [self] in
