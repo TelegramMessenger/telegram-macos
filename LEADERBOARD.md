@@ -45,7 +45,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 588 | Core | 11 | 3 | 298 |
-| 11 | [@yakushevhk](https://github.com/yakushevhk) | 553 | Core | 42 | 1 | 171 |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 556 | Core | 43 | 1 | 171 |
 | 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
@@ -60,8 +60,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 24 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 25 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 191 | Regular | 31 | 1 | – |
+| 26 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 194 | Regular | 31 | 1 | 3 |
+| 27 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 29 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 30 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
