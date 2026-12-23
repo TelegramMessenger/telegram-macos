@@ -6,7 +6,29 @@ public struct WidgetFrameSlots {
     private var shown: Int?
     private var sent: Set<Int> = []
 
+    public private(set) var pending = true
+    public private(set) var skipped = 0
+    public var rendered: Int { number }
+
+    public enum Decision: Equatable {
+        case unchanged
+        case blocked
+        case draw(Int)
+    }
+
     public init() {}
+
+    public mutating func invalidate() { pending = true }
+
+    public mutating func decide(changed: Bool, available slot: Int?) -> Decision {
+        guard changed || pending else { return .unchanged }
+        pending = true
+        guard let slot else {
+            skipped += 1
+            return .blocked
+        }
+        return .draw(slot)
+    }
 
     public var count: Int {
         return frames.count
@@ -18,6 +40,7 @@ public struct WidgetFrameSlots {
 
     public mutating func reset(count: Int) {
         frames = Array(repeating: nil, count: count)
+        pending = true
         shown = nil
         sent.removeAll()
     }
@@ -46,6 +69,7 @@ public struct WidgetFrameSlots {
     }
 
     public mutating func send(_ slot: Int) -> Int {
+        pending = false
         number += 1
         frames[slot] = number
         sent.insert(slot)
