@@ -1,0 +1,65 @@
+title "PeerInfo.EditGroupTitle"
+requires account
+
+import peers
+import ui
+
+state peerId = ""
+state channel = false
+state link = false
+state barTitle = ""
+state peer = nil from peers.peer(peerId)
+state chat = nil from peers.chat(peerId)
+state data = nil
+state title = ""
+state about = ""
+state saving = false
+state bar = ["title": "Navigation.Done", "enabled": false, "loading": false]
+
+let aboutLimit = 255
+
+func barState() = ["title": "Navigation.Done", "enabled": data != nil && !saving, "loading": saving]
+
+on change(name) {
+    if peer != nil && chat != nil {
+        if data == nil || title == data.title { title = peer.title }
+        if data == nil || about == data.about { about = chat.about }
+        data = ["title": peer.title, "about": chat.about]
+        bar = barState()
+    }
+}
+
+on submit(id) { emit("done") }
+
+on done() {
+    if data != nil && !saving {
+        let name = trim(title)
+        let text = trim(about)
+        if name == "" { ui.shake("title") }
+        else if utf16(text) > aboutLimit { ui.shake("about") }
+        else if name == data.title && text == data.about { ui.done() }
+        else {
+            saving = true
+            bar = barState()
+            var saved = true
+            try {
+                await ui.request(["save", peerId, name == data.title ? nil : name, text == data.about ? nil : text])
+            } catch _ {
+                saved = false
+            }
+            saving = false
+            bar = barState()
+            if saved { ui.done() } else { ui.info(l10n("UnknownError")) }
+        }
+    }
+}
+
+on open(id) { ui.open("channel.visibility", ["peerId": peerId, "isChannel": channel], "push") }
+
+SettingsPage(ready: data != nil, sections: [
+    ["rows": [["kind": "input", "id": "title", "value": $title, "placeholder": l10n(channel ? "PeerInfo.ChannelTitle.Pleceholder" : "PeerInfo.GroupTitle.Pleceholder"), "limit": 128]]],
+    ["footer": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription"), "rows": [
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("PeerInfo.About.Placeholder"), "limit": aboutLimit, "counter": true]]],
+    ["hidden": !link, "rows": [
+        ["kind": "link", "id": "link", "title": l10n(channel ? "PeerInfo.ChannelType" : "PeerInfo.GroupType"), "value": l10n(peer.username == "" ? "PeerInfo.GroupType.Private" : "PeerInfo.GroupType.Public")]]]
+])

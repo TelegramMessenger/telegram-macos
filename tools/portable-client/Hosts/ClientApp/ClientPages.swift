@@ -21,6 +21,7 @@ final class ClientPages {
     let labels: ClientLabels
     let avatars: ClientAvatars
     var chat: (PeerId) -> Void = { _ in }
+    var reveal: (MessageId) -> Void = { _ in }
     var leave: (PeerId) -> Void = { _ in }
     private struct Page {
         let id: String
@@ -55,7 +56,10 @@ final class ClientPages {
     func section(_ id: String) {
         switch id {
         case "headerEdit":
-            app.choose([["id": "proxy", "title": .string(labels.text("AccountSettings.Proxy")), "icon": "menu_lock"], ["id": "headerLogout", "title": .string(labels.text("LogoutOptions.LogOut")), "icon": "menu_leave", "destructive": true]]) { [weak self] in self?.section($0.asString ?? "") }
+            app.choose([["id": "editProfile", "title": .string(labels.text("EditAccount.Title")), "icon": "menu_edit"], ["id": "proxy", "title": .string(labels.text("AccountSettings.Proxy")), "icon": "menu_lock"], ["id": "headerLogout", "title": .string(labels.text("LogoutOptions.LogOut")), "icon": "menu_leave", "destructive": true]]) { [weak self] in self?.section($0.asString ?? "") }
+        case "editProfile":
+            clear()
+            editProfile()
         case "proxy": app.proxies?.show()
         case "headerLogout":
             app.ask(ClientDialog(title: labels.text("Account.Confirm.Logout"), text: labels.text("Account.Confirm.LogoutText"), ok: labels.text("LogoutOptions.LogOut"), destructive: true)) { [weak self] in
@@ -105,9 +109,11 @@ final class ClientPages {
 
     func back() {
         guard let page = stack.popLast()?.screen else { return }
+        _ = page.send("willDisappear")
         _ = page.send("removed")
         focus = stack.last?.focus ?? []
         _ = stack.last?.screen.send("reappear")
+        _ = stack.last?.screen.send("willAppear")
         present()
     }
 
@@ -119,6 +125,20 @@ final class ClientPages {
         while !stack.isEmpty { back() }
     }
 
+    func push(_ id: String, _ screen: Screen) {
+        _ = stack.last?.screen.send("willDisappear")
+        push(Page(id: id, screen: screen))
+        guard screen.value("bar") == .null, screen.value("canSave") != .null, let settled = screen.settled else { return }
+        screen.settled = { [weak self, weak screen] in
+            let isChanged = settled()
+            guard let self, let screen, self.stack.last?.screen === screen else { return isChanged }
+            self.app.show(["page": ["title": .string(self.title), "action": ["title": .string(self.labels.text("Navigation.Done")), "enabled": screen.value("canSave"), "loading": false]]])
+            return isChanged
+        }
+    }
+
+    func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
+
     func closeModal() {
         modal = nil
         app.place(nil, "modal")
@@ -128,6 +148,7 @@ final class ClientPages {
     func handle(_ name: String) -> Bool {
         switch name {
         case "settings": showSettings()
+        case "pageAction" where action == nil: if stack.last?.screen.value("canSave") == true { _ = stack.last?.screen.send("done") }
         case "settingsClosed": leaveSettings()
         case "pageClosed": back()
         case "pageAction": act()
@@ -160,10 +181,12 @@ final class ClientPages {
         case ("action", "leave"): leave(id)
         case ("action", "block"):
             let _ = (account.account.postbox.transaction { ($0.getPeerCachedData(peerId: id) as? CachedUserData)?.isBlocked == true } |> mapToSignal { engine.privacy.requestUpdatePeerIsBlocked(peerId: id, isBlocked: !$0) }).start()
-        default: return false
+        default: return stack.last?.facts?.handle(name, value, on: self) == true
         }
         return true
     }
+
+    func ask(_ dialog: ClientDialog, _ done: @escaping (String) -> Void = { _ in }) { app.ask(dialog, done) }
 
     func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
 

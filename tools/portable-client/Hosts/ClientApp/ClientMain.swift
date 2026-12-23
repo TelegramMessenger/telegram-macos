@@ -50,6 +50,7 @@ final class ClientMain {
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null)), labels: labels, avatars: avatars)
         pages.chat = { [weak self] in self?.open($0) }
+        pages.reveal = { [weak self] in self?.open($0.peerId, message: $0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
         let chats = try ClientChats(app, account: account, avatars: avatars, open: { [weak self] in self?.open($0) }, menu: { [weak self] id in self?.rowMenu(id) })
         self.chats = chats

@@ -27,6 +27,8 @@ final class ClientAccount: LoomAppDataBackend {
     private var listed: [RecentAccountSession] = []
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
     private let watching = DisposableSet()
+    private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
+    lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
     init(_ account: Account, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>) {
         (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
@@ -66,6 +68,8 @@ final class ClientAccount: LoomAppDataBackend {
     private func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
         switch fields {
         case .settingsSidebar: return sidebar()
+        case let .peer(id): return Int64(id).map { people([PeerId($0)]) |> map { $0.asList?.first ?? .null } }
+        case .me, .profile, .chat, .usernames, .checkUsername, .checkPublicName, .visibility: return editing.read(fields)
         case .settingsDestination: return pages?.destination.get()
         case .privacyState: return privacyState()
         case .privacyRule: return rules.value
@@ -177,6 +181,11 @@ final class ClientAccount: LoomAppDataBackend {
         case let .openSectionScreen(screen): if let screen { pages?.section(screen: screen) }
         case let .openPrivacy(kind): open(kind)
         case let .openPeer(id): if let id = Int64(id) { pages?.profile(PeerId(id)) }
+        case let .setUsername(name): let _ = (editing.setUsername(name) |> deliverOnMainQueue).start(error: { [weak pages, labels] in pages?.ask($0.dialog(labels)) })
+        case .profileLimit: pages?.ask(ClientDialog(text: editing.aboutLimit, single: true))
+        case .openBirthdayPrivacy: open("birthday")
+        case .openProfileColors, .pickBirthday, .pickAvatar: pages?.unavailable()
+        case .setAvatarActive, .cancelAvatar, .disposeAvatar: break
         case .refreshTwoStep: refreshTwoStep()
         case .reloadSessions: sessions.loadMore()
         case .loadBlockedPeers: blocked.loadMore()
@@ -207,6 +216,11 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (signal |> deliverOnMainQueue).start(error: { call.fail(.string(code($0))) }, completed: { call.reply(.null) })
         }
         func session(_ error: TerminateSessionError) -> String { error == .freshReset ? "freshReset" : "error" }
+        if let answer = editing.write(request.fields) {
+            var result = Value.null
+            let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
+            return
+        }
         switch request.fields {
         case let .openSettingsHelp(kind, _):
             pages?.help(kind)
