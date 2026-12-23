@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4492 | Legend | 75 | 27 | 2133 |
 | 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4156 | Legend | 117 | 36 | 452 |
 | 7 | [@Zhelobov](https://github.com/Zhelobov) | 3265 | Legend | 66 | 42 | 9 |
-| 8 | [@vedma1337](https://github.com/vedma1337) | 2346 | Legend | 73 | 8 | 621 |
+| 8 | [@vedma1337](https://github.com/vedma1337) | 2396 | Legend | 74 | 9 | 621 |
 | 9 | [@farmneft](https://github.com/farmneft) | 2243 | Legend | 47 | 18 | 346 |
 | 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2122 | Legend | 59 | 21 | – |
 | 11 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
@@ -70,9 +70,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
 | 34 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 35 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
-| 36 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 37 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 38 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
+| 36 | [@TheStalin1](https://github.com/TheStalin1) | 424 | Core | 56 | 1 | 36 |
+| 37 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 38 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 39 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 397 | Core | 11 | 1 | 71 |
 | 40 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 41 | [@v0id-core](https://github.com/v0id-core) | 378 | Core | 21 | 1 | 13 |
