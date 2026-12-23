@@ -558,6 +558,8 @@ extension ClientMain: ClientHistoryDelegate {
             app.ask(ClientDialog(title: labels.text("Chat.Message.OpenLink"), text: target, ok: labels.text("Chat.Message.OpenLink"))) { [weak self] in if $0 == "ok" { self?.app.visit(target) } }
         } else if link.hasPrefix(ClientLink.peer) {
             if let id = Int64(link.dropFirst(ClientLink.peer.count)) { open(PeerId(id)) }
+        } else if link.hasPrefix(ClientLink.person) {
+            if let id = Int64(link.dropFirst(ClientLink.person.count)) { pages.profile(PeerId(id)) }
         } else if link.hasPrefix(ClientLink.name) {
             follow(.name(String(link.dropFirst(ClientLink.name.count))), message: nil)
         } else if !link.hasPrefix(ClientLink.search) {

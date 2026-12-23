@@ -10,9 +10,41 @@ final class ClientHistoryTests: XCTestCase {
     private let mira = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(2))
     private let tomas = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(3))
 
+    private let readers = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(77))
+
+    private func id(_ value: Int32, in peer: PeerId) -> MessageId { MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: value) }
+
     private func open(_ sample: SampleApp, _ peer: PeerId) throws {
         try XCTUnwrap(sample.app.screens["chats"]).send("open", [.string("chat-\(peer.toInt64())")])
         try sample.settle("history") { sample.app.screens["history"]?.value("rows").asList?.isEmpty == false }
+    }
+
+    private func row(_ sample: SampleApp, _ id: MessageId) throws -> CGRect? {
+        let stored = try XCTUnwrap(first(sample.account.postbox.transaction { $0.getMessage(id) }) ?? nil)
+        let screen = try XCTUnwrap(sample.app.screens["history"]), list = try XCTUnwrap(screen.scroller)
+        let rows = screen.value("rows").asList ?? [], heights = rows.map { CGFloat($0.fields?["h"]?.asInt ?? 0) }
+        return rows.firstIndex { $0.fields?["k"]?.asInt == Int(stored.stableId) }.map { index in
+            CGRect(x: 0, y: max(0, list.frame.height - heights.reduce(0, +)) + heights[..<index].reduce(0, +) - list.scrollOffset.y, width: list.frame.width, height: heights[index])
+        }
+    }
+
+    private func isVisible(_ sample: SampleApp, _ id: MessageId) throws -> Bool {
+        let height = try XCTUnwrap(sample.app.screens["history"]?.scroller?.frame.height)
+        return try row(sample, id).map { $0.minY >= 0 && $0.maxY <= height } == true
+    }
+
+    private func fill(_ sample: SampleApp, _ count: Int32, _ last: String, media: [Media] = [], reply: MessageId) {
+        let author = ClientSample.accounts[1].peer, group = TelegramGroup(id: readers, title: "Readers", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [],
+                                                                         defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 1)
+        _ = first(sample.account.postbox.transaction { transaction in
+            transaction.updatePeersInternal([group, author]) { $1 }
+            let messages = (1 ... count).map { value in
+                StoreMessage(id: self.id(value, in: self.readers), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_700_000_000 + value, flags: [.Incoming],
+                             tags: ClientSampleChannels.tags(value == count ? media : []), globalTags: [], localTags: [], forwardInfo: nil, authorId: author.id, text: value == count ? last : "Rule \(value)",
+                             attributes: value == count ? [ReplyMessageAttribute(messageId: reply, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)] : [], media: value == count ? media : [])
+            }
+            ClientSample.keep(messages, in: self.readers, last: count, transaction)
+        })
     }
 
     func testPinIsOfferedOnlyWhereTheChatAllowsIt() throws {
@@ -44,5 +76,26 @@ final class ClientHistoryTests: XCTestCase {
         sample.draw(20)
         XCTAssertEqual(sample.dialog, "")
         XCTAssertFalse(offered())
+    }
+
+    func testTheLineAboutAPinLeadsToTheMessageAndToTheAuthor() throws {
+        let sample = try SampleApp(self, opensSettings: false), pinned = id(1, in: readers), line = id(91, in: readers)
+        fill(sample, line.id, "", media: [TelegramMediaAction(action: .pinnedMessageUpdated)], reply: pinned)
+        try open(sample, readers)
+        try sample.settle("newest message") { (try? isVisible(sample, line)) == true }
+        let history = try XCTUnwrap(sample.app.screens["history"])
+        var links: [(words: String, target: String)] = []
+        history.root.forEachDescendant { line in
+            guard line.kind == .text, line.style.text.contains(" pinned ") else { return }
+            let text = line.textRuns
+            links = text.rich.runs.compactMap { run in run.link.map { ((text.string as NSString).substring(with: NSRange(location: run.location, length: run.length)), $0) } }
+        }
+        XCTAssertEqual(links.map(\.words), ["Sam Sample", "Rule 1"])
+        history.opened?(try XCTUnwrap(links.first).target)
+        try sample.settle("profile of the author") { sample.page?.value("person").fields?["title"]?.asString == "Sam Sample" }
+        try sample.leave()
+        XCTAssertFalse(try isVisible(sample, pinned))
+        history.opened?(try XCTUnwrap(links.last).target)
+        try sample.settle("pinned message") { (try? isVisible(sample, pinned)) == true }
     }
 }

@@ -104,6 +104,11 @@ struct ClientBubble {
         if let icon = event.icon {
             let runs = event.text.components(separatedBy: ClientRun.object).flatMap { part in [(part, ""), (ClientRun.object, ClientMedia.emoji + String(icon))] }.dropLast()
             paragraph.runs = runs.filter { !$0.0.isEmpty }.map { ClientRun(text: $0, size: plain.size, weight: plain.weight, image: $1, color: plain.color) }
+        } else if !event.links.isEmpty {
+            let edges = Set(event.links.flatMap { [$0.words.lowerBound, $0.words.upperBound] } + [event.text.startIndex, event.text.endIndex]).sorted()
+            paragraph.runs = zip(edges, edges.dropFirst()).map { start, end in
+                ClientRun(text: String(event.text[start ..< end]), size: plain.size, weight: plain.weight, link: event.links.first { $0.words.contains(start) }?.target ?? "", color: plain.color)
+            }
         }
         let block = paragraph.measure(screen, max(80, width - 60))
         let plate = CGRect(x: ((width - block.size.width - 18) / 2).rounded(), y: 4, width: ceil(block.size.width) + 18, height: ceil(block.size.height) + 7)

@@ -33,11 +33,17 @@ final class ClientEvents {
 struct ClientEvent {
     let text: String
     var icon: Int64?
+    private(set) var subject = ""
+    private(set) var links: [(words: Range<String.Index>, target: String)] = []
 
     init(_ text: String) { self.text = text }
 
     init?(_ value: Value?) {
         guard var text = value?.asString ?? value?.fields?["text"]?.asString, !text.isEmpty else { return nil }
+        if let fields = value?.fields {
+            let place = fields["valuesStart"]?.asInt.flatMap { start in fields["valuesLength"]?.asInt.flatMap { Range(NSRange(location: start, length: $0), in: text) } }
+            subject = (fields["snippet"]?.asString ?? fields["option"]?.asString ?? place.map { String(text[$0]) } ?? "").replacingOccurrences(of: "**", with: "")
+        }
         if let icon = value?.fields?["icon"]?.asString.flatMap(Int64.init) {
             self.icon = icon
             text = text.replacingOccurrences(of: "~~\(icon)~~", with: ClientRun.object)
@@ -52,6 +58,10 @@ struct ClientEvent {
     }
 
     var line: String { text.replacingOccurrences(of: ClientRun.object, with: "").trimmingCharacters(in: .whitespaces) }
+
+    mutating func link(_ words: String, to target: String, options: String.CompareOptions = []) {
+        if let place = text.range(of: words, options: options) { links.append((place, target)) }
+    }
 }
 
 extension ClientLabels {
@@ -80,6 +90,7 @@ extension ClientLabels {
         case let .photoUpdated(image): return shared("photo", ["hasImage": .bool(image != nil), "hasVideo": .bool(image?.videoRepresentations.isEmpty == false)])
         case .channelMigratedFromGroup, .groupMigratedToChannel: return ClientEvent(events.shared("migrated", [:]))
         case .historyScreenshot: return shared("screenshot")
+        case .pinnedMessageUpdated: return shared("pinned", ["text": .string(replied.map(preview) ?? text("Messages.DeletedMessage")), "restricted": .null])
         case let .geoProximityReached(from, to, distance):
             return shared("proximity", ["from": .string(person(message.peers[from])), "to": .string(person(message.peers[to])), "fromAccount": .bool(from == account), "toAccount": .bool(to == account),
                                         "distance": .string(Platform.current.distanceString(meters: Double(distance)))])

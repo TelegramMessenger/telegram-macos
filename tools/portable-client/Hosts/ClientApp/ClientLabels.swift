@@ -149,7 +149,13 @@ final class ClientLabels {
 
     func event(_ message: Message) -> ClientEvent? {
         guard let action = message.media.lazy.compactMap({ $0 as? TelegramMediaAction }).first?.action else { return nil }
-        return worded(action, message).map { ClientEvent($0) } ?? composed(action, message) ?? ClientEvent(text("ChatList.UnsupportedMessage"))
+        var event = worded(action, message).map { ClientEvent($0) } ?? composed(action, message) ?? ClientEvent(text("ChatList.UnsupportedMessage"))
+        if !event.subject.isEmpty {
+            let source = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId]?.id }
+            if let source { event.link(event.subject, to: ClientLink.message(source), options: .backwards) }
+            if let author = message.author { event.link(person(author), to: ClientLink.person + String(author.id.toInt64())) }
+        }
+        return event
     }
 
     private func worded(_ action: TelegramMediaActionType, _ message: Message) -> String? {
@@ -159,9 +165,6 @@ final class ClientLabels {
         switch action {
         case let .addedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.AddedSelf", author) : text("Chat.Service.Group.AddedMembers1", author, names(ids))
         case let .removedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.RemovedSelf", author) : text("Chat.Service.Group.RemovedMembers1", author, names(ids))
-        case .pinnedMessageUpdated:
-            let pinned = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId] }
-            return text("Chat.Service.Group.UpdatedPinnedMessage1", author, pinned.map { brief($0) } ?? text("Messages.DeletedMessage"))
         case let .messageAutoremoveTimeoutUpdated(period, _):
             if group || channel {
                 let key = "Chat.Service." + (channel ? "Channel." : "Group.")
@@ -190,11 +193,6 @@ final class ClientLabels {
         case .historyCleared: return ""
         default: return nil
         }
-    }
-
-    private func brief(_ message: Message) -> String {
-        let line = preview(message).replacingOccurrences(of: "\n", with: " ")
-        return line.count > 40 ? line.prefix(40) + "…" : line
     }
 
     func kind(_ peer: Peer?) -> String { peer is TelegramGroup ? "group" : isGroup(peer) ? "supergroup" : peer is TelegramChannel ? "channel" : "user" }

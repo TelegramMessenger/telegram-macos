@@ -628,7 +628,9 @@ final class ClientHistory {
     }
 
     private func visit(_ link: String) {
-        if link.hasPrefix(ClientLink.command) {
+        if let id = ClientLink.message(link) {
+            openReply(id)
+        } else if link.hasPrefix(ClientLink.command) {
             delegate?.history(self, command: String(link.dropFirst(ClientLink.command.count)))
         } else {
             delegate?.history(self, visit: link)
