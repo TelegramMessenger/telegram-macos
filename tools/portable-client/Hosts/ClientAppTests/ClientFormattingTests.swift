@@ -25,6 +25,22 @@ final class ClientFormattingTests: XCTestCase {
         XCTAssertEqual(untouched.entities, [])
     }
 
+    func testCodeFencesAcceptWindowsLineEndings() {
+        let cases: [(String, String?)] = [("swift", "swift"), ("", nil)]
+        for ending in ["\n", "\r\n"] {
+            for (marker, language) in cases {
+                let code = "let x = 1" + ending
+                let first = code.utf16.count
+                let formatted = ClientFormatting.parse("```" + marker + ending + code + "``` **next**")
+                XCTAssertEqual(formatted.text, code + " next")
+                XCTAssertEqual(formatted.entities, [
+                    MessageTextEntity(range: 0 ..< first, type: .Pre(language: language)),
+                    MessageTextEntity(range: first + 1 ..< first + 5, type: .Bold),
+                ])
+            }
+        }
+    }
+
     func testPreservesAndShiftsCarriedEntitiesWhenEditingWithMarkdown() {
         let original = "Hello world!"
         let existing = [MessageTextEntity(range: 6 ..< 11, type: .Underline)]
