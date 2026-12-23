@@ -98,4 +98,6 @@ struct ClientDialog {
     var third = ""
     var single = false
     var destructive = false
+    var option = ""
+    var checked = false
 }

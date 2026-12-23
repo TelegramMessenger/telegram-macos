@@ -155,7 +155,7 @@ final class ClientApp {
         toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
                       "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
-                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": "", "selecting": false])
     }
 
     private func apply(_ state: ClientSession.State) {
@@ -267,7 +267,7 @@ final class ClientApp {
         let cancel = dialog.single ? "" : dialog.cancel.isEmpty ? dialog.third.isEmpty ? strings.localized("Alert.Cancel") : "" : dialog.cancel
         window?.show(["dialog": [
             "title": .string(dialog.title), "text": .string(dialog.text), "ok": .string(dialog.ok.isEmpty ? strings.localized("Alert.OK") : dialog.ok),
-            "cancel": .string(cancel), "third": .string(dialog.third), "destructive": .bool(dialog.destructive),
+            "cancel": .string(cancel), "third": .string(dialog.third), "destructive": .bool(dialog.destructive), "option": .string(dialog.option), "checked": .bool(dialog.checked),
         ]])
     }
 

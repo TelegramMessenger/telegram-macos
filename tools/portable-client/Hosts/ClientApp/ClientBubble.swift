@@ -59,6 +59,9 @@ struct ClientRow {
     var uploads: [MessageId] = []
     var tiles: [(frame: CGRect, id: MessageId)] = []
     var actions: [(title: String, action: ClientRegion.Action)] = []
+    var bottom: CGFloat = 0
+    var isOwn = false
+    var selectable: [MessageId] = []
 
     func tile(at point: CGPoint) -> MessageId? {
         if let hit = tiles.first(where: { $0.frame.contains(point) }) { return hit.id }
@@ -374,7 +377,7 @@ struct ClientBubble {
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
         if let chips { data["reactions"] = chips.placed(CGPoint(x: x, y: chipsTop)) }
         return ClientRow(key: Int(album?.first.message.stableId ?? message.stableId), data: .record(LoomRecord(data)),
-                         height: (keys.isEmpty ? frame.maxY : panel.maxY) + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles, actions: actions)
+                         height: (keys.isEmpty ? frame.maxY : panel.maxY) + (joined ? 0 : Self.gap - 2) + 1, regions: regions, todo: todo, file: card == nil ? nil : item, uploads: uploads, tiles: tiles, actions: actions, bottom: frame.maxY + 1)
     }
 
     private static let option: CGFloat = 40, lead: CGFloat = 36
@@ -643,7 +646,7 @@ struct ClientBubble {
             data["reactions"] = chips.placed(CGPoint(x: incoming ? place.minX : place.maxX - chips.size.width, y: place.maxY + 5))
             end += 5 + chips.size.height
         }
-        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: end + bottom, regions: regions)
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: end + bottom, regions: regions, bottom: place.maxY + 1)
     }
 
     private struct Reply {

@@ -86,6 +86,9 @@ final class ClientHistory {
     private var details: [String: Value] = [:]
     private var glow: (key: Int, step: Int, timer: ClientTimer)?
     private static let glowSteps = 25
+    private var selected: Set<MessageId>?
+    private var spacing: CGFloat = 0
+    private var slide: ClientTimer?
 
     var peerId: PeerId { place.peerId }
 
@@ -219,7 +222,7 @@ final class ClientHistory {
         return settings
     }
 
-    private static func copyProtected(_ user: CachedUserData?) -> Bool {
+    static func copyProtected(_ user: CachedUserData?) -> Bool {
         let flags = user?.flags ?? []
         return flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled)
     }
@@ -405,12 +408,14 @@ final class ClientHistory {
                 if let icon = event.icon { media.custom(icon, message) }
                 made.append(bubbles.service(event, key: key, kind: "action"))
             } else {
-                let row = bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
+                var row = bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
                                       next: end < entries.count ? entries[end].message : nil, album: album)
                 if let todo = row.todo { interactions[String(key)] = todo.accessibility(labels) }
                 if !row.actions.isEmpty, album == nil {
                     interactions[String(key)] = ["al": .string(labels.preview(message)), "av": .string(message.text), "aa": .list(row.actions.map { .string($0.title) }), "ah": "", "dx": 0, "dd": 0]
                 }
+                row.isOwn = !message.effectivelyIncoming(account.peerId)
+                row.selectable = entries[index..<end].map(\.message).filter(ClientSelection.takes).map(\.id)
                 made.append(row)
             }
         }
@@ -421,6 +426,7 @@ final class ClientHistory {
                 for index in range { append(index) }
             }
         }
+        if spacing > 0 { made.append(ClientRow(key: Self.spacerKey, data: .null, height: spacing)) }
         rows = made
         media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
@@ -434,17 +440,65 @@ final class ClientHistory {
         }
     }
 
+    func mark(_ ids: Set<MessageId>?, spacing: CGFloat) {
+        guard ids != selected else { return }
+        if (ids == nil) != (selected == nil) {
+            slide = ClientTimer(0.25, repeats: false) { [weak self] in
+                guard let self else { return }
+                self.slide = nil
+                self.screen.show(["ix": self.lit()])
+            }
+        }
+        selected = ids
+        if spacing != self.spacing {
+            self.spacing = spacing
+            layout()
+        } else {
+            screen.show(["ix": lit()])
+        }
+    }
+
+    func selectable(at point: CGPoint) -> [MessageId] {
+        guard let (row, local) = row(at: point) else { return [] }
+        let inside = CGPoint(x: local.x - ClientCheck.slide(row), y: local.y)
+        guard let tile = row.tiles.first(where: { $0.frame.contains(inside) })?.id else { return row.selectable }
+        return row.selectable.filter { $0 == tile }
+    }
+
+    func selectable(in range: ClosedRange<Int>, at point: CGPoint) -> (all: [MessageId], taken: [MessageId]) {
+        let under = index(at: point)
+        return (rows[range].flatMap(\.selectable), range.flatMap { $0 == under ? selectable(at: point) : rows[$0].selectable })
+    }
+
+    func index(at point: CGPoint) -> Int? { row(at: point).flatMap { index(of: $0.row.key) } }
+
+    func index(of key: Int) -> Int? { rows.firstIndex { $0.key == key } }
+
+    func key(at index: Int) -> Int { rows[index].key }
+
+    func selectable(_ id: MessageId, asGroup: Bool) -> [MessageId] {
+        rows.first { $0.selectable.contains(id) }?.selectable.filter { asGroup || $0 == id } ?? []
+    }
+
     private func lit() -> Value {
+        var details = details
+        if selected != nil || slide != nil {
+            for row in rows where !row.selectable.isEmpty {
+                let marks = selected.map { ClientCheck.marks(row, $0, width: width, moves: slide != nil) } ?? ["dx": 0, "dd": 0.2]
+                details[String(row.key)] = .record(LoomRecord(details[String(row.key)]?.fields?.merging(marks) { $1 } ?? marks))
+            }
+        }
         guard let glow, glow.step > 0 else { return .record(LoomRecord(details)) }
         let ink = screen.ink("palette.focusAnimationColor"), share = 0.32 * sin(Double.pi * Double(glow.step) / Double(Self.glowSteps))
         let color = "#" + [ink.r, ink.g, ink.b, share].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
-        let fill: [String: Value] = ["dx": 0, "dd": 0, "mh": .string(color)]
+        let fill: [String: Value] = selected == nil ? ["dx": 0, "dd": 0, "mh": .string(color)] : ["mh": .string(color)]
         var lit = details
         lit[String(glow.key)] = .record(LoomRecord(details[String(glow.key)]?.fields?.merging(fill) { $1 } ?? fill))
         return .record(LoomRecord(lit))
     }
 
     private static let unreadKey = 4_999_999_999
+    private static let spacerKey = 4_999_999_998
 
     private lazy var list = screen.scroller
 
