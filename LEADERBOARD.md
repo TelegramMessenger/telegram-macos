@@ -101,7 +101,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 65 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 66 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
-| 67 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 90 | Contributor | 7 | 0 | 25 |
+| 67 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 100 | Contributor | 8 | 0 | 25 |
 | 68 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 69 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 70 | [@Jevga22](https://github.com/Jevga22) | 78 | Contributor | 8 | 0 | 54 |
