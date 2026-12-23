@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 12673 | Legend | 317 | 55 | 3456 |
-| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9722 | Legend | 266 | 65 | 1291 |
+| 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9725 | Legend | 266 | 65 | 1294 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 8951 | Legend | 638 | 46 | 61 |
 | 4 | [@idkemty](https://github.com/idkemty) | 8647 | Legend | 381 | 27 | 316 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4502 | Legend | 76 | 27 | 2133 |
@@ -75,8 +75,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@TheStalin1](https://github.com/TheStalin1) | 433 | Core | 56 | 1 | 45 |
 | 39 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 40 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 41 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
-| 42 | [@v0id-core](https://github.com/v0id-core) | 378 | Core | 21 | 1 | 13 |
+| 41 | [@v0id-core](https://github.com/v0id-core) | 391 | Core | 22 | 1 | 16 |
+| 42 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 43 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
