@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 12604 | Legend | 315 | 55 | 3450 |
 | 2 🥈 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 9628 | Legend | 262 | 64 | 1285 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 8876 | Legend | 637 | 45 | 61 |
-| 4 | [@idkemty](https://github.com/idkemty) | 8467 | Legend | 378 | 25 | 289 |
+| 4 | [@idkemty](https://github.com/idkemty) | 8520 | Legend | 379 | 26 | 292 |
 | 5 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 4492 | Legend | 75 | 27 | 2133 |
 | 6 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 4156 | Legend | 117 | 36 | 452 |
 | 7 | [@Zhelobov](https://github.com/Zhelobov) | 3265 | Legend | 66 | 42 | 9 |
@@ -65,11 +65,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@markovvii](https://github.com/markovvii) | 503 | Core | 20 | 1 | 121 |
 | 29 | [@MrJackcall](https://github.com/MrJackcall) | 482 | Core | 31 | 1 | 18 |
 | 30 | [@Sspozi](https://github.com/Sspozi) | 459 | Core | 15 | 3 | – |
-| 31 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
-| 32 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
-| 33 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 34 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
-| 35 | [@zetgame123](https://github.com/zetgame123) | 428 | Core | 24 | 2 | 140 |
+| 31 | [@zetgame123](https://github.com/zetgame123) | 456 | Core | 25 | 2 | 143 |
+| 32 | [@ixorium1337](https://github.com/ixorium1337) | 454 | Core | 10 | 5 | – |
+| 33 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 448 | Core | 18 | 3 | 25 |
+| 34 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 35 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
 | 36 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 37 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 38 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
@@ -85,11 +85,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 312 | Core | 11 | 3 | 3 |
 | 49 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 50 | [@Jevga22](https://github.com/Jevga22) | 256 | Regular | 12 | 3 | 57 |
-| 51 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 52 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 216 | Regular | 7 | 1 | 31 |
-| 54 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
-| 55 | [@LDY55](https://github.com/LDY55) | 203 | Regular | 14 | 0 | 81 |
+| 51 | [@LDY55](https://github.com/LDY55) | 253 | Regular | 15 | 1 | 81 |
+| 52 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
+| 53 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 216 | Regular | 7 | 1 | 31 |
+| 55 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
 | 56 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 57 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
 | 58 | [@ded-achtung](https://github.com/ded-achtung) | 193 | Regular | 7 | 1 | – |
