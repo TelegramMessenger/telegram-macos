@@ -94,7 +94,7 @@ final class ClientApp {
     }
 
     func settings(_ id: String) throws -> Options {
-        var made = try Options([folder.appendingPathComponent(id + ".loom").path] + options.rest)
+        var made = try Options([ClientScreens.file(id, in: folder).path] + options.rest)
         made.mock = nil
         if made.size == nil { made.size = CGSize(width: 900, height: 640) }
         return made

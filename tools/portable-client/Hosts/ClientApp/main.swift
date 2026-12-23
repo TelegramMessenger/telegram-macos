@@ -7,10 +7,11 @@ import SwiftSignalKit
 import TelegramCore
 
 struct ClientOptions {
-    static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--production] [--walk chats] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps]"
+    static let usage = "usage: ClientApp [--root folder] [--documents folder] [--sample] [--production] [--walk chats] [--size WxH] [--scale n] [--theme Day|Night] [--verbose] [--shot out.png] [steps] | --compile app"
 
     var root = URL.documentsDirectoryFallback.appendingPathComponent("TelegramPortable").path
     var documents: URL?
+    var compiled: URL?
     var sample = false
     var production = false
     var walk = 0
@@ -22,6 +23,7 @@ struct ClientOptions {
             switch argument {
             case "--root": root = values.popFirst() ?? root
             case "--documents": documents = values.popFirst().map { URL(fileURLWithPath: $0) }
+            case "--compile": compiled = values.popFirst().map { URL(fileURLWithPath: $0) }
             case "--sample": sample = true
             case "--production": production = true
             case "--walk": walk = values.popFirst().flatMap { Int($0) } ?? 0
@@ -52,6 +54,10 @@ client_output_prepare()
 ClientLabels.useSystemTimeZone()
 
 do {
+    if let app = options.compiled {
+        try ClientScreens.compile(app)
+        exit(0)
+    }
     try FileManager.default.createDirectory(atPath: options.root + "/logs", withIntermediateDirectories: true)
     Logger.setSharedLogger(Logger(rootPath: options.root, basePath: options.root + "/logs"))
     Logger.shared.logToConsole = false
