@@ -2,7 +2,7 @@ import Colors
 import InlineStickerLayer
 import LoomUI
 import ChatDrawnRows
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import Postbox
 

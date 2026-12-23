@@ -1,0 +1,294 @@
+import Foundation
+
+final class OpenTypeFormulaFonts: PlatformFormulaFonts {
+    private static let maximumBytes = 1 << 20
+    private let lock = NSLock()
+    private var fonts: [URL: OpenTypeFormulaFont] = [:]
+
+    func font(contentsOf url: URL) -> PlatformFormulaFont? {
+        lock.withLock {
+            if let font = fonts[url] { return font }
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= Self.maximumBytes,
+                  let file = try? Data(contentsOf: url) else { return nil }
+            let font = OpenTypeFormulaFont([UInt8](file))
+            fonts[url] = font
+            return font
+        }
+    }
+}
+
+final class OpenTypeFormulaFont: PlatformFormulaFont {
+    let unitsPerEm: Int
+    private let names: [String]
+    private let glyphs: [String: UInt16]
+    private let characters: [UInt32: UInt16]
+    private let advances: [Int]
+    private let boxes: [CGRect]
+
+    init?(_ bytes: [UInt8]) {
+        let file = FontBytes(bytes: bytes)
+        guard let tables = Self.tables(file), let head = tables["head"], let hhea = tables["hhea"], let hmtx = tables["hmtx"],
+              let maxp = tables["maxp"], let cmap = tables["cmap"], let cff = tables["CFF "],
+              let units = file.uint(head + 18, 2), units > 0, let count = file.uint(maxp + 4, 2), count > 0,
+              let metrics = file.uint(hhea + 34, 2), metrics > 0, let characters = Self.characters(file, at: cmap, glyphs: count),
+              let outlines = GlyphOutlines(file, at: cff, glyphs: count) else { return nil }
+        advances = (0..<count).compactMap { file.uint(hmtx + min($0, metrics - 1) * 4, 2) }
+        var steps = 0
+        boxes = outlines.charstrings.compactMap { outlines.box($0, steps: &steps) }
+        guard advances.count == count, boxes.count == count else { return nil }
+        unitsPerEm = units
+        names = outlines.names
+        glyphs = Dictionary(names.enumerated().map { ($1, UInt16($0)) }, uniquingKeysWith: { first, _ in first })
+        self.characters = characters
+    }
+
+    private static func tables(_ file: FontBytes) -> [String: Int]? {
+        guard let count = file.uint(4, 2) else { return nil }
+        var tables: [String: Int] = [:]
+        for record in 0..<count {
+            let at = 12 + record * 16
+            guard let offset = file.uint(at + 8, 4) else { return nil }
+            tables[file.text(at..<at + 4)] = offset
+        }
+        return tables
+    }
+
+    private static func characters(_ file: FontBytes, at start: Int, glyphs: Int) -> [UInt32: UInt16]? {
+        guard let tables = file.uint(start + 2, 2),
+              let table = (0..<tables).lazy.compactMap({ file.uint(start + 8 + $0 * 8, 4) }).first(where: { file.uint(start + $0, 2) == 12 }),
+              let groups = file.uint(start + table + 12, 4) else { return nil }
+        var characters: [UInt32: UInt16] = [:], next = 0
+        for group in 0..<groups {
+            let at = start + table + 16 + group * 12
+            guard let first = file.uint(at, 4), let last = file.uint(at + 4, 4), let glyph = file.uint(at + 8, 4),
+                  next <= first, first <= last, last <= 0x10FFFF, glyph + last - first < glyphs else { return nil }
+            for character in first...last { characters[UInt32(character)] = UInt16(glyph + character - first) }
+            next = last + 1
+        }
+        return characters
+    }
+
+    func glyph(named name: String) -> UInt16 { glyphs[name] ?? 0 }
+
+    func name(of glyph: UInt16) -> String { Int(glyph) < names.count ? names[Int(glyph)] : "" }
+
+    func glyph(for character: Character) -> UInt16 {
+        let glyphs = character.unicodeScalars.map { characters[$0.value] ?? 0 }
+        return glyphs.contains(0) ? 0 : glyphs[0]
+    }
+
+    func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
+        metrics(of: Int(glyph) < advances.count ? [glyph] : [], size: size)
+    }
+
+    func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
+        metrics(of: text.unicodeScalars.map { characters[$0.value] ?? 0 }, size: size)
+    }
+
+    private func metrics(of glyphs: [UInt16], size: CGFloat) -> PlatformGlyphMetrics {
+        let unit = size / CGFloat(unitsPerEm)
+        var advance = 0, box = CGRect.null
+        for glyph in glyphs.map(Int.init) {
+            box = box.union(boxes[glyph].offsetBy(dx: CGFloat(advance), dy: 0))
+            advance += advances[glyph]
+        }
+        let bounds = box.isNull ? .zero : CGRect(x: box.minX * unit, y: box.minY * unit, width: box.width * unit, height: box.height * unit)
+        return PlatformGlyphMetrics(advance: CGFloat(advance) * unit, bounds: bounds)
+    }
+}
+
+private struct FontBytes {
+    let bytes: [UInt8]
+
+    func uint(_ offset: Int, _ size: Int) -> Int? {
+        guard offset >= 0, offset <= bytes.count - size else { return nil }
+        return bytes[offset..<offset + size].reduce(0) { $0 << 8 | Int($1) }
+    }
+
+    func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
+
+    func index(at start: Int) -> (items: [Range<Int>], end: Int)? {
+        guard let count = uint(start, 2) else { return nil }
+        guard count > 0 else { return ([], start + 2) }
+        guard let size = uint(start + 2, 1), (1...4).contains(size) else { return nil }
+        let base = start + 2 + (count + 1) * size
+        let ends = (0...count).compactMap { uint(start + 3 + $0 * size, size) }.map { base + $0 }
+        guard ends.count == count + 1, ends[count] <= bytes.count, zip(ends, ends.dropFirst()).allSatisfy({ $0 <= $1 }) else { return nil }
+        return (zip(ends, ends.dropFirst()).map { $0..<$1 }, ends[count])
+    }
+
+    func operand(_ at: inout Int) -> Int? {
+        guard let first = uint(at, 1) else { return nil }
+        let size = first == 28 ? 2 : first == 29 ? 4 : first > 246 ? 1 : 0
+        guard let rest = uint(at + 1, size) else { return nil }
+        at += 1 + size
+        switch first {
+        case 28: return Int(Int16(truncatingIfNeeded: rest))
+        case 29: return Int(Int32(truncatingIfNeeded: rest))
+        case 32...246: return first - 139
+        case 247...250: return (first - 247) * 256 + rest + 108
+        case 251...254: return (251 - first) * 256 - rest - 108
+        default: return nil
+        }
+    }
+
+    func dictionary(_ range: Range<Int>) -> [Int: [Int]]? {
+        var entries: [Int: [Int]] = [:], operands: [Int] = [], at = range.lowerBound
+        while at < range.upperBound {
+            var key = Int(bytes[at])
+            guard key < 22 else {
+                guard let value = operand(&at) else { return nil }
+                operands.append(value)
+                continue
+            }
+            at += 1
+            if key == 12 {
+                key = 1200 + (uint(at, 1) ?? 0)
+                at += 1
+            }
+            entries[key] = operands
+            operands = []
+        }
+        return entries
+    }
+}
+
+private struct GlyphOutlines {
+    private static let maximumSteps = 1 << 20
+    private let file: FontBytes
+    private let subroutines: [Range<Int>]
+    let charstrings: [Range<Int>]
+    let names: [String]
+
+    init?(_ file: FontBytes, at start: Int, glyphs: Int) {
+        guard let header = file.uint(start + 2, 1), let fontNames = file.index(at: start + header), let tops = file.index(at: fontNames.end),
+              let strings = file.index(at: tops.end), let top = tops.items.first.flatMap(file.dictionary),
+              let charstrings = top[17]?.last.flatMap({ file.index(at: start + $0) })?.items, charstrings.count == glyphs,
+              let names = top[15]?.last.flatMap({ Self.names(file, at: start + $0, strings: strings.items, count: glyphs) }),
+              let area = top[18], area.count == 2, area[0] >= 0, area[1] >= 0, start + area[1] + area[0] <= file.bytes.count,
+              let local = file.dictionary(start + area[1]..<start + area[1] + area[0]),
+              let subroutines = local[19]?.last.flatMap({ file.index(at: start + area[1] + $0) })?.items else { return nil }
+        self.file = file
+        self.subroutines = subroutines
+        self.charstrings = charstrings
+        self.names = names
+    }
+
+    private static func names(_ file: FontBytes, at start: Int, strings: [Range<Int>], count: Int) -> [String]? {
+        guard file.uint(start, 1) == 2 else { return nil }
+        var ids = [0], at = start + 1
+        while ids.count < count {
+            guard let first = file.uint(at, 2), let left = file.uint(at + 2, 2) else { return nil }
+            ids += first...first + left
+            at += 4
+        }
+        guard ids.count == count, ids.allSatisfy({ $0 < standardNames.count + strings.count }) else { return nil }
+        return ids.map { $0 < standardNames.count ? standardNames[$0] : file.text(strings[$0 - standardNames.count]) }
+    }
+
+    func box(_ charstring: Range<Int>, steps: inout Int) -> CGRect? {
+        var pen = OutlinePen()
+        return run(charstring, pen: &pen, depth: 0, steps: &steps) ? pen.box : nil
+    }
+
+    private func run(_ range: Range<Int>, pen: inout OutlinePen, depth: Int, steps: inout Int) -> Bool {
+        guard depth <= 10 else { return false }
+        var at = range.lowerBound
+        while at < range.upperBound {
+            steps += 1
+            guard steps <= Self.maximumSteps else { return false }
+            let command = file.bytes[at]
+            switch command {
+            case 28, 32...254:
+                guard pen.stack.count < 48, let value = file.operand(&at) else { return false }
+                pen.stack.append(value)
+                continue
+            case 10:
+                let bias = subroutines.count < 1240 ? 107 : subroutines.count < 33900 ? 1131 : 32768
+                guard let number = pen.stack.popLast(), subroutines.indices.contains(number + bias),
+                      run(subroutines[number + bias], pen: &pen, depth: depth + 1, steps: &steps) else { return false }
+            case 11, 14: return true
+            default:
+                guard pen.draw(command) else { return false }
+            }
+            at += 1
+        }
+        return false
+    }
+}
+
+private struct OutlinePen {
+    var stack: [Int] = []
+    private(set) var box = CGRect.null
+    private var x = 0
+    private var y = 0
+
+    mutating func draw(_ command: UInt8) -> Bool {
+        let s = stack
+        stack = []
+        switch command {
+        case 4 where s.count >= 1: y += s[s.count - 1]
+        case 21 where s.count >= 2: (x, y) = (x + s[s.count - 2], y + s[s.count - 1])
+        case 22 where s.count >= 1: x += s[s.count - 1]
+        case 5 where s.count % 2 == 0:
+            for i in stride(from: 0, to: s.count, by: 2) { line(s[i], s[i + 1]) }
+        case 6, 7:
+            for (i, length) in s.enumerated() { (command == 6) == (i % 2 == 0) ? line(length, 0) : line(0, length) }
+        case 8 where s.count % 6 == 0:
+            for i in stride(from: 0, to: s.count, by: 6) { curve(Array(s[i..<i + 6])) }
+        case 30 where s.count % 4 < 2, 31 where s.count % 4 < 2:
+            for i in stride(from: 0, to: s.count - 3, by: 4) {
+                let last = s.count - i == 5 ? s[i + 4] : 0
+                curve((command == 31) == (i % 8 == 0) ? [s[i], 0, s[i + 1], s[i + 2], last, s[i + 3]] : [0, s[i], s[i + 1], s[i + 2], s[i + 3], last])
+            }
+        default: return false
+        }
+        return true
+    }
+
+    private mutating func line(_ dx: Int, _ dy: Int) { curve([0, 0, dx, dy, 0, 0]) }
+
+    private mutating func curve(_ steps: [Int]) {
+        let xs = Self.span(x, steps[0], steps[2], steps[4]), ys = Self.span(y, steps[1], steps[3], steps[5])
+        box = box.union(CGRect(x: xs.low, y: ys.low, width: xs.high - xs.low, height: ys.high - ys.low))
+        (x, y) = (x + steps[0] + steps[2] + steps[4], y + steps[1] + steps[3] + steps[5])
+    }
+
+    private static func span(_ start: Int, _ first: Int, _ second: Int, _ third: Int) -> (low: Double, high: Double) {
+        let a = Double(first - 2 * second + third), b = Double(first - second), c = Double(first), root = (b * b - a * c).squareRoot()
+        let turns = (a == 0 ? [c / (2 * b)] : [(b + root) / a, (b - root) / a]).filter { $0 > 0 && $0 < 1 }
+        let offsets = turns.map { t in t * (3 * c + t * (a * t - 3 * b)) } + [0, Double(first + second + third)]
+        return (Double(start) + (offsets.min() ?? 0), Double(start) + (offsets.max() ?? 0))
+    }
+}
+
+private let standardNames = """
+    .notdef space exclam quotedbl numbersign dollar percent ampersand quoteright parenleft parenright asterisk plus comma hyphen \
+    period slash zero one two three four five six seven eight nine colon semicolon less equal greater question at A B C D E F G H I J \
+    K L M N O P Q R S T U V W X Y Z bracketleft backslash bracketright asciicircum underscore quoteleft a b c d e f g h i j k l m n o \
+    p q r s t u v w x y z braceleft bar braceright asciitilde exclamdown cent sterling fraction yen florin section currency \
+    quotesingle quotedblleft guillemotleft guilsinglleft guilsinglright fi fl endash dagger daggerdbl periodcentered paragraph bullet \
+    quotesinglbase quotedblbase quotedblright guillemotright ellipsis perthousand questiondown grave acute circumflex tilde macron \
+    breve dotaccent dieresis ring cedilla hungarumlaut ogonek caron emdash AE ordfeminine Lslash Oslash OE ordmasculine ae dotlessi \
+    lslash oslash oe germandbls onesuperior logicalnot mu trademark Eth onehalf plusminus Thorn onequarter divide brokenbar degree \
+    thorn threequarters twosuperior registered minus eth multiply threesuperior copyright Aacute Acircumflex Adieresis Agrave Aring \
+    Atilde Ccedilla Eacute Ecircumflex Edieresis Egrave Iacute Icircumflex Idieresis Igrave Ntilde Oacute Ocircumflex Odieresis Ograve \
+    Otilde Scaron Uacute Ucircumflex Udieresis Ugrave Yacute Ydieresis Zcaron aacute acircumflex adieresis agrave aring atilde \
+    ccedilla eacute ecircumflex edieresis egrave iacute icircumflex idieresis igrave ntilde oacute ocircumflex odieresis ograve otilde \
+    scaron uacute ucircumflex udieresis ugrave yacute ydieresis zcaron exclamsmall Hungarumlautsmall dollaroldstyle dollarsuperior \
+    ampersandsmall Acutesmall parenleftsuperior parenrightsuperior twodotenleader onedotenleader zerooldstyle oneoldstyle twooldstyle \
+    threeoldstyle fouroldstyle fiveoldstyle sixoldstyle sevenoldstyle eightoldstyle nineoldstyle commasuperior threequartersemdash \
+    periodsuperior questionsmall asuperior bsuperior centsuperior dsuperior esuperior isuperior lsuperior msuperior nsuperior \
+    osuperior rsuperior ssuperior tsuperior ff ffi ffl parenleftinferior parenrightinferior Circumflexsmall hyphensuperior Gravesmall \
+    Asmall Bsmall Csmall Dsmall Esmall Fsmall Gsmall Hsmall Ismall Jsmall Ksmall Lsmall Msmall Nsmall Osmall Psmall Qsmall Rsmall \
+    Ssmall Tsmall Usmall Vsmall Wsmall Xsmall Ysmall Zsmall colonmonetary onefitted rupiah Tildesmall exclamdownsmall centoldstyle \
+    Lslashsmall Scaronsmall Zcaronsmall Dieresissmall Brevesmall Caronsmall Dotaccentsmall Macronsmall figuredash hypheninferior \
+    Ogoneksmall Ringsmall Cedillasmall questiondownsmall oneeighth threeeighths fiveeighths seveneighths onethird twothirds \
+    zerosuperior foursuperior fivesuperior sixsuperior sevensuperior eightsuperior ninesuperior zeroinferior oneinferior twoinferior \
+    threeinferior fourinferior fiveinferior sixinferior seveninferior eightinferior nineinferior centinferior dollarinferior \
+    periodinferior commainferior Agravesmall Aacutesmall Acircumflexsmall Atildesmall Adieresissmall Aringsmall AEsmall Ccedillasmall \
+    Egravesmall Eacutesmall Ecircumflexsmall Edieresissmall Igravesmall Iacutesmall Icircumflexsmall Idieresissmall Ethsmall \
+    Ntildesmall Ogravesmall Oacutesmall Ocircumflexsmall Otildesmall Odieresissmall OEsmall Oslashsmall Ugravesmall Uacutesmall \
+    Ucircumflexsmall Udieresissmall Yacutesmall Thornsmall Ydieresissmall 001.000 001.001 001.002 001.003 Black Bold Book Light Medium \
+    Regular Roman Semibold
+""".split(separator: " ").map(String.init)

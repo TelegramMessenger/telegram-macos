@@ -1,5 +1,4 @@
-import LoomAppKit
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 
@@ -28,7 +27,7 @@ final class ChatInputDocumentImages: LoomImageSource {
 
 private final class ChatInputDocumentScrollControl: LoomHostedControl, LoomHostFramedControl {}
 
-final class ChatInputDocumentTextControl: LoomHostedControl, LoomNativeTextInput {
+final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
     let editor: InputEditingSession
     let surface: LoomView
     var onSubmit: ((String) -> Void)?
@@ -54,7 +53,7 @@ final class ChatInputDocumentTextControl: LoomHostedControl, LoomNativeTextInput
         }
     }
 
-    var responder: PlatformResponder? { editor.responder }
+    var focusTarget: LoomFocusTarget? { editor.responder }
 
     override func frame(for rect: CGRect) -> CGRect { surface.frame.isEmpty ? rect : surface.frame }
 

@@ -97,7 +97,8 @@ func hasRecentTab() = data.mode == "status" ? count(data.recentStatus) > 0 || co
     : reactionMode() ? count(data.recentReactions) > 0 || count(data.topReactions) > 0
     : data.mode != "messageEffects"
 func hasSegmentsTab() = data.mode == "emoji" || data.mode == "stories"
-func installedTabs() = filterEq(packTabs(), "isInstalled", true)
+func installedTabs() = filter(packTabs(), tab => tab.isInstalled && !tab.isGroup)
+func installedIds() = map(filterEq(data.packs, "kind", "installed"), "id")
 func packRequiresPremium(pack) = packs.requiresPremium(pack, data.mode, data.userIsPremium, data.ignorePremium)
 func packTabBadge(tab) = packRequiresPremium(tab) ? "lock" : tab.isInstalled ? "" : "plus"
 func packHeaderLocked(section) = packs.headerLocked(section, data.mode, data.userIsPremium, data.ignorePremium)
@@ -337,9 +338,10 @@ on selectPackTab(packId) {
 func reordered(items, from, to) = from < to ? slice(items, 0, from) + slice(items, from + 1, to + 1) + [items[from]] + slice(items, to + 1, count(items)) : slice(items, 0, to) + [items[from]] + slice(items, to, from) + slice(items, from + 1, count(items))
 
 on movePack(from, to) {
-    let tabs = installedTabs()
-    if from != to && from >= 0 && to >= 0 && from < count(tabs) && to < count(tabs) {
-        stickers.reorder("emoji", map(reordered(tabs, from, to), "id"))
+    let ids = installedIds()
+    let shown = map(installedTabs(), "id")
+    if from != to && from >= 0 && to >= 0 && from < count(shown) && to < count(shown) {
+        stickers.reorder("emoji", reordered(ids, indexOf(ids, shown[from]), indexOf(ids, shown[to])))
     }
 }
 
@@ -534,6 +536,7 @@ component PackTabButton(tab, removable) {
 
 component TabsBar(footer, entries) {
     let tabs = catalog.packTabs(entries, data.mode, data.customTint)
+    let installed = installedIds()
     let segments = catalog.segmentTabs(data.segments)
     PickerSurface(fill: barFill(), footer: footer) { VStack(spacing: 0) {
         if footer && !usesPickerStyle() {
@@ -586,7 +589,10 @@ component TabsBar(footer, entries) {
                 }
             }
             List(.horizontal, spacing: 0) {
-                for tab in filterEq(tabs, "isInstalled", true) key tab.id {
+                for tab in filterEq(tabs, "isGroup", true) key tab.id {
+                    PackTabButton(tab: tab, removable: contains(installed, tab.id))
+                }.rowHeight(36)
+                for tab in filter(tabs, tab => tab.isInstalled && !tab.isGroup) key tab.id {
                     PackTabButton(tab: tab, removable: true)
                 }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
                 for tab in filterEq(tabs, "isInstalled", false) key tab.id {

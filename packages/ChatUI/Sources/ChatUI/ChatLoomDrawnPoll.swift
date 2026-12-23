@@ -5,7 +5,7 @@ import ColorPalette
 import FoundationUtils
 import InlineStickerLayer
 import InputDataUI
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 import Localization

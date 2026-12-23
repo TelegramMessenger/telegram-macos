@@ -127,7 +127,7 @@ extension DocumentClient {
         let valid: (DocumentPDFPage) -> Bool = { page in
             page.pageCount >= 1 && CGFloat(page.image.width) <= bounds.width && CGFloat(page.image.height) <= bounds.height
         }
-        return parseNativeValue(data: bytes, kind: .boundedImage, decode: { reply in
+        return parseNative(data: bytes, kind: .boundedImage, decode: { reply in
             DocumentNaturalWire.decode(reply).flatMap { valid($0) ? $0 : nil }
         }, completion: completion)
     }

@@ -105,6 +105,8 @@ on appear() {
     if focus != "" { ui.reveal(focus) }
 }
 
+func profileName(typed, old, next) = typed == old ? next : typed
+
 on change(name) {
     if name == "profile" {
         layout = accountInfoLayout
@@ -116,8 +118,9 @@ on change(name) {
             canSave = data != nil && submitted == nil
             bar = profileBar()
             if data != nil {
-                if !initialized || layout == 1 || firstName == old.firstName { firstName = data.firstName }
-                if !initialized || layout == 1 || lastName == old.lastName { lastName = data.lastName }
+                let follows = !initialized || layout == 1
+                firstName = follows ? data.firstName : profileName(firstName, old.firstName, data.firstName)
+                lastName = follows ? data.lastName : profileName(lastName, old.lastName, data.lastName)
                 initialized = true
                 if !aboutEdited && data.aboutKnown {
                     about = data.about

@@ -19,6 +19,9 @@ uint32_t *_Nullable BMWordAddress(IOSurfaceRef surface, size_t offset);
 
 bool BMCrashInstall(uint32_t culprit);
 bool BMCrashInstalled(void);
+uintptr_t BMCrashCurrent(void);
+uintptr_t BMCrashContinue(uintptr_t marker);
+bool BMCrashSetUnattributed(IOSurfaceRef surface, size_t offset);
 uintptr_t BMCrashEnter(IOSurfaceRef _Nullable surface, size_t offset);
 void BMCrashLeave(uintptr_t previous);
 

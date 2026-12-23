@@ -33,7 +33,8 @@ func pendingFromHistory(requests) {
 }
 func pendingRequest(id) = contains(reviewed, id) ? nil : first(filterEq(currentRequests(), "id", id))
 func moreMatches() = searchQuery() != "" && matches?.query == query && matches.loaded && matches.more && matches.count > count(matches.requests)
-func needsSearchPage() = moreMatches() && count(reviewed) >= count(matches.requests) && all(matches.requests, request => contains(reviewed, request.id))
+func allReviewed(requests) = count(reviewed) >= count(requests) && all(requests, request => contains(reviewed, request.id))
+func needsSearchPage() = moreMatches() && allReviewed(matches.requests)
 func approveTitle() = l10n(data?.broadcast == true ? "RequestJoin.List.Approve.Channel" : "RequestJoin.List.Approve.Group")
 func joinedName(user) = trim((user.firstName ?? "") + " " + (user.lastName ?? ""))
 func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
@@ -44,7 +45,7 @@ func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
 on change(name) {
     if name == "data" {
         bar["hidden"] = !hasRequests()
-        if data?.loaded && data.more && data.count > 0 && count(data.requests) == 0 { peers.moreJoinRequests(peerId, "") }
+        if data?.loaded && data.more && data.count > 0 && allReviewed(data.requests) { peers.moreJoinRequests(peerId, "") }
     }
     if name == "matches" && needsSearchPage() { emit("scrollEnd") }
 }

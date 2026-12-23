@@ -1,5 +1,4 @@
-import AppKit
-import LoomUI
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 struct AccessibilityTextMap {
     struct Segment {
@@ -81,7 +80,7 @@ extension DocumentCanvasSession {
     var accessibility: LoomEditorAccessibility {
         let map = accessibilityTextMap
         return LoomEditorAccessibility(label: explicitAccessibilityLabel ?? editorLocalized("RichTextEditor.Accessibility.Label", "Text Editor"),
-                                       placeholder: placeholderDraws(visible: boxes.indices, forAccessibility: true).first?.text,
+                                       placeholder: placeholderDraws(forAccessibility: true).first?.text,
                                        value: map.text, selection: map.flatRange(forGlobal: selFrom, selTo),
                                        selectedText: text(inGlobalRange: selFrom, selTo),
                                        lines: map.segments.indices.map(map.flatRange(forLine:)))
@@ -111,10 +110,10 @@ extension DocumentCanvasSession {
     }
 
     func postAccessibilitySelectionChanged() {
-        NSAccessibility.post(element: view, notification: .selectedTextChanged)
+        Platform.current.accessibility.textChanged(in: view, selection: true)
     }
 
     func postAccessibilityValueChanged() {
-        NSAccessibility.post(element: view, notification: .valueChanged)
+        Platform.current.accessibility.textChanged(in: view, selection: false)
     }
 }

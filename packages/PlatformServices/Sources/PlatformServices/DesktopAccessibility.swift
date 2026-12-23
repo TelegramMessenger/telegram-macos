@@ -74,15 +74,6 @@ open class DesktopAccessibility: PlatformAccessibility {
         sourceObservation?.cancel()
     }
 
-    public func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any] {
-        guard let header = header else { return children }
-        return header.items + children
-    }
-
-    public func audit(_ root: AnyObject) -> [String] {
-        []
-    }
-
     open var reduceMotion: Bool {
         lock.lock()
         defer { lock.unlock() }

@@ -15,7 +15,7 @@ func pick(code) = multiple ? (contains(selected, code) ? filter(selected, c => c
 
 on open(id) {
     if id == "done" {
-        ui.done(selected)
+        ui.done(filter(selected, code => !contains(excluded, code)))
     } else {
         let match = filter(languages(), l => "lang_\(l.code)" == id)
         if count(match) > 0 {

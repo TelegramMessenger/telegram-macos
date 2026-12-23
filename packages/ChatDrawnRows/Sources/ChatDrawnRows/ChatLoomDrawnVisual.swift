@@ -2,7 +2,7 @@ import PlatformServices
 import ChatCore
 import TelegramContext
 import InAppSettings
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 import Postbox

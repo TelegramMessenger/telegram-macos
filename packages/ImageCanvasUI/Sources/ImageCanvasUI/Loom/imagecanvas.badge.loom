@@ -6,6 +6,7 @@ state ink = "#ffffff"
 state alpha = 1
 state lightness = 1
 state image = ""
+state box = nil
 
 func badgeFill() = style == "white" ? "#ffffff" : style == "black" ? "#000000" : style == "transparent" ? "#000000@0.2" : ink + "@" + str(alpha)
 func linkTint() = style == "white" ? "#0a84ff" : style == "black" ? "#64d2ff" : "#ffffff"
@@ -111,8 +112,12 @@ on location(name, length, flag, reference) { plan = locationPlan(name, length, f
 on link(name, length, reference) { plan = [...locationPlan(name, length, nil, reference), "link": true] }
 on card(label, page, picture, reference) { plan = cardPlan(label, page, picture, reference) }
 
-if plan != nil && plan.lines != nil {
-    CanvasLinkCard(plan: plan, fill: style == "black" ? "#1c2630" : "#ffffff", accent: style == "black" ? "#63d1ff" : "#0a85ff", ink: style == "black" ? "#ffffff" : "#222222", image: image).id("card")
-} else if plan != nil {
-    CanvasBadge(plan: plan, fill: badgeFill(), ink: badgeInk(), image: image, tints: plan.emoji == nil ? iconTints() : []).id("badge")
+if plan != nil {
+    ZStack {
+        if plan.lines != nil {
+            CanvasLinkCard(plan: plan, fill: style == "black" ? "#1c2630" : "#ffffff", accent: style == "black" ? "#63d1ff" : "#0a85ff", ink: style == "black" ? "#ffffff" : "#222222", image: image).id("card")
+        } else {
+            CanvasBadge(plan: plan, fill: badgeFill(), ink: badgeInk(), image: image, tints: plan.emoji == nil ? iconTints() : []).id("badge")
+        }
+    }.frame(width: box == nil ? plan.w : box[0], height: box == nil ? plan.h : box[1]).pixelSnap(false)
 }

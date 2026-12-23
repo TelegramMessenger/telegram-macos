@@ -51,7 +51,7 @@ def collect_libraries(output):
             if path == "not found":
                 sys.exit(f"{program} needs {name}")
             if path.startswith("/"):
-                found[name] = path.split(" ")[0]
+                found[name] = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", path)
     for name, path in found.items():
         if name.startswith("libasound."):
             shutil.copy2(path, libraries / "sound" / name)

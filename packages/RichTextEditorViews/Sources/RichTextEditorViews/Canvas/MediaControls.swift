@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 @available(macOS 12, *)
 public enum MediaControlsKind: Equatable { case singleImage, singleVideo, collage, slider }
@@ -13,7 +13,7 @@ public struct MediaControlsContext: Equatable {
 
 @available(macOS 12, *)
 struct HostedMediaControls {
-    let view: NSView
+    let view: LoomHost
     let context: MediaControlsContext
 
     func matchesLayout(kind: MediaControlsKind, size: CGSize, tiles: [CGRect]) -> Bool {

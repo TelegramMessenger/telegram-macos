@@ -8,8 +8,8 @@ import FoundationUtils
 import TelegramUtils
 import TelegramMediaImages
 import MediaPlayerCore
-import TelegramMediaResources
 import PlatformServices
+import TelegramMediaResources
 
 public enum APEntryId: Hashable {
     case message(Message)
@@ -164,7 +164,7 @@ public final class APSongItem: APItem {
     static func fileExtension(mimeType: String, fileName: String?) -> String {
         if mimeType.contains("m4a") { return "m4a" }
         if mimeType.contains("mp4") { return "mp4" }
-        return fileName?.portablePathExtension ?? "mp3"
+        return fileName?.pathWithSingleSlashes.pathExtension ?? "mp3"
     }
 
     static func musicTitles(_ file: TelegramMediaFile) -> (song: String, performer: String) {

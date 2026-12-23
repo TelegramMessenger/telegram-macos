@@ -411,7 +411,8 @@ final class AccessibilityTests: XCTestCase {
                 XCTAssertTrue(try XCTUnwrap(element(view, "Accessibility Only")).accessibilityPerformPress())
                 XCTAssertEqual(actions.last, "accessibilityOnly")
             } else {
-                XCTAssertNil(element(view, "Accessibility Only"))
+                XCTAssertFalse(try XCTUnwrap(element(view, "Accessibility Only")).accessibilityPerformPress())
+                XCTAssertEqual(actions.last, "fallback")
             }
             let button = try XCTUnwrap(view.element(id: "override"))
             let rect = view.rect(of: button)

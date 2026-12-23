@@ -29,7 +29,7 @@ final class IsolatedFrameTests: XCTestCase {
         [(frame(.start), Golden.start), (frame(.ready), Golden.ready),
          (frame(.request, 1, detail: 2000, payload: Golden.payload), Golden.request),
          (frame(.reply, 1, payload: Golden.payload), Golden.reply),
-         (frame(.failure, 2, detail: 1), Golden.malformedInput), (frame(.cancel, 3), Golden.cancel),
+         (frame(.failure, 2, detail: 1), Golden.malformedInput), (frame(.cancel, 3), Golden.cancel), (frame(.message, payload: Golden.payload), Golden.message),
          (IsolatedFrame(IsolatedFrame.Header(kind: .reply, generation: 0x0102030405060708, requestID: 0x1112131415161718,
                                              operation: IsolatedOperationID(rawValue: 0x21222324)), payload: Data([0xa1, 0xb2])), Golden.byteOrder)]
     }
@@ -55,7 +55,7 @@ final class IsolatedFrameTests: XCTestCase {
 
     func testMalformedHeadersAreRejectedWholeOrByteByByte() {
         let malformed: [(Data, IsolatedFrameError)] = [
-            (Golden.unknownVersion, .unknownVersion(2)), (Golden.wrongMagic, .wrongMagic), (Golden.unknownKind, .unknownKind(7)),
+            (Golden.unknownVersion, .unknownVersion(2)), (Golden.wrongMagic, .wrongMagic), (Golden.unknownKind, .unknownKind(9)),
             (Golden.reservedBits, .invalidHeader), (Golden.unknownFailure, .invalidHeader),
             (Golden.shortLength, .shortLength), (Golden.excessLength, .excessLength),
         ]

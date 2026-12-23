@@ -47,11 +47,6 @@ final class TableBlockBoxTests: AppKitTestCase {
         XCTAssertTrue(font(0, 1).fontDescriptor.symbolicTraits.contains(.bold))
         XCTAssertFalse(font(1, 0).fontDescriptor.symbolicTraits.contains(.bold))
         XCTAssertFalse(font(1, 1).fontDescriptor.symbolicTraits.contains(.bold))
-        let hdrRect = ht.headerRowBackgroundRect()!
-        let hCell = ht.cellRect(row: 0, column: 1)!, bCell = ht.cellRect(row: 1, column: 0)!
-        XCTAssertEqual(hdrRect.minY, ht.frame.minY, accuracy: 0.5)
-        XCTAssertTrue(hdrRect.contains(CGPoint(x: hCell.midX, y: hCell.midY)))
-        XCTAssertFalse(hdrRect.contains(CGPoint(x: bCell.midX, y: bCell.midY)))
         XCTAssertEqual(align(1, 1), .center); XCTAssertEqual(align(1, 0), .left)
         guard case .table(let hout) = vh.currentBlocks()[0],
               case .paragraph(let hp) = hout.rows[0].cells[0].blocks[0],

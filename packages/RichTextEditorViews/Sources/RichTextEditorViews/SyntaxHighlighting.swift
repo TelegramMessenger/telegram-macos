@@ -1,6 +1,4 @@
-import Foundation
-import PlatformMac
-import PlatformServices
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 
 public struct RichTextSyntaxToken: Equatable {
     public let range: NSRange
@@ -30,12 +28,12 @@ func richTextSyntaxPaletteToken(_ appearance: EditorAppearance) -> String {
     }
     return [
         appearance.isDark ? "dark" : "light",
-        component(PlatformColor(appearance.defaultForeground)),
-        component(PlatformColor(appearance.secondaryForeground)),
-        component(PlatformColor(appearance.linkColor)),
-        component(appearance.codeAccent.map { PlatformColor($0) }),
-        component(appearance.codeLanguageText.map { PlatformColor($0) }),
-        component(PlatformColor(appearance.inlineCodeBackground)),
+        component(appearance.defaultForeground),
+        component(appearance.secondaryForeground),
+        component(appearance.linkColor),
+        component(appearance.codeAccent),
+        component(appearance.codeLanguageText),
+        component(appearance.inlineCodeBackground),
     ].joined(separator: "|")
 }
 

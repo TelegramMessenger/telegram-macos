@@ -14,8 +14,8 @@ import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
 
-public class InputPasteboardParser: NSObject {
-    public class func richText(_ pasteboard: PlatformPasteboard) -> Signal<RichTextPaste, NoError>? {
+public enum InputPasteboardParser {
+    public static func richText(_ pasteboard: PlatformPasteboard) -> Signal<RichTextPaste, NoError>? {
         let formats: [(PlatformPasteboardType, DocumentTextFormat)] = [(.rtfd, .rtfd), (.rtf, .rtf), (.html, .html)]
         var selected: (Data, DocumentTextFormat)?
         for (type, format) in formats {
@@ -44,7 +44,7 @@ public class InputPasteboardParser: NSObject {
 
 
     
-    public class func getPasteboardUrls(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
+    public static func getPasteboardUrls(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
         let items = pasteboard.pasteboardItems
         guard !items.isEmpty else { return .single([]) }
         let urls = items.compactMap(\.fileURL)
@@ -63,7 +63,7 @@ public class InputPasteboardParser: NSObject {
         }
     }
 
-    public class func canProccessPasteboard(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Bool {
+    public static func canProccessPasteboard(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Bool {
         let items = pasteboard.pasteboardItems
         guard let first = items.first else { return true }
         let urls = items.compactMap(\.fileURL)
@@ -78,7 +78,7 @@ public class InputPasteboardParser: NSObject {
         return files.isEmpty && !hasImage
     }
 
-    public class func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window: PlatformWindow) -> Bool {
+    public static func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window: PlatformWindow) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
@@ -182,7 +182,7 @@ public class InputPasteboardParser: NSObject {
         return true
     }
     
-    private class func acceptedFiles(_ urls: [URL], context: any AccountContextProtocol, onSizeRejection: () -> Void = {}) -> [URL] {
+    private static func acceptedFiles(_ urls: [URL], context: any AccountContextProtocol, onSizeRejection: () -> Void = {}) -> [URL] {
         urls.filter { url in
             guard let size = fileSize(url.path) else { return false }
             let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
@@ -191,7 +191,7 @@ public class InputPasteboardParser: NSObject {
         }
     }
 
-    private class func importImage(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String?, NoError> {
+    private static func importImage(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String?, NoError> {
         if typeIdentifier == "public.svg-image" {
             let rendered: Signal<LoomPixelImage?, NoError> = Signal { subscriber in
                 let request = DocumentClient.fast.renderPDFNatural(data: imageData, includeText: false) { page in

@@ -72,7 +72,7 @@ let package = Package(
             "PremiumDecorationViews.swift", "PremiumStarSceneView.swift", "RadialDustExports.swift", "SceneEffectsHooks.swift",
             "DustLayer/DustLayer.swift", "DustLayer/ThemeDissolve.swift", "DustLayer/DustEffectShaders.metal",
             "DustLayer/ThemeDissolveShaders.metal", "DustLayer/loki.metal",
-            "InteractiveDiamond/DiamondGeometry.swift", "InteractiveDiamond/DiamondRenderer.swift",
+            "InteractiveDiamond/DiamondRenderer.swift",
             "InteractiveDiamond/GramDiamond.metal", "InteractiveDiamond/InteractiveDiamondHostedLayer.swift",
             "InteractiveDiamond/InteractiveDiamondLayer.swift", "InteractiveDiamond/InteractiveDiamondView.swift",
         ]),

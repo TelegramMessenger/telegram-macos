@@ -195,8 +195,12 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                     var image = renderClippedAvatarPhoto(source, size: displayDimensions, scale: scale, corner: corner, bubble: isMonoforum, blur: tiny ? 3 / scale : 0)
                     image = image.map(makeDisplayImage)
                     let filter = theme.contentFilter
-                    if !filter.isIdentity {
-                        image = image.map(filter.apply(to:))
+                    if !filter.isIdentity, let source = image {
+                        let bounds = CGRect(x: 0, y: 0, width: source.width, height: source.height)
+                        image = LoomRaster.image(in: bounds, scale: 1, flipped: false, space: source.colorSpace ?? LoomRasterSpace.sRGB) { context in
+                            context.draw(source, in: bounds)
+                            filter.apply(toNative: context)
+                        } ?? source
                     }
                     guard let image, !tiny else { return .single((image, animated)) }
                     return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }

@@ -125,7 +125,7 @@ component MediaThumb(row) {
             RoundedPicture(name: row.thumb, radius: thumbnailRadius(row)).frame(width: 40, height: 40)
         }
         if row.kind == "voice" {
-            if row.hasVideo && data.onStage { Media("peerMediaVideo:\(row.id)").frame(width: 40, height: 40) }
+            if row.hasVideo && data.onStage { RoundMedia(name: "peerMediaVideo:\(row.id)", size: 40) }
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
                 VoiceStatusDisc(state: row.status == "fetching" ? "fetching" : (row.status == "local" ? (audio.id == row.id && audio.playing ? "icon" : "play") : "remote"),
                     progress: row.progress, offset: row.status == "local" ? [1, 0] : [0, 0],
@@ -227,7 +227,11 @@ func linkDirectory(rows) {
     return map(items, (row, i) => row.kind == "link" ? sharedLink(row, i == 0 ? nil : items[i - 1].postedAt) : row)
 }
 
-func matchesPage(link, pageURL) = pageURL != nil && (link.url == pageURL || link.webURL == pageURL)
+func pageAddress(url) {
+    let page = split(url, "#")[0]
+    return regexExtract(page, "^([A-Za-z]+://)?(.*[^/])/?$", 2) ?? page
+}
+func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || pageAddress(link.url) == pageAddress(pageURL))
 
 func openSharedLink(row, tapped) {
     let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)

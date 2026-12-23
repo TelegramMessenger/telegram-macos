@@ -43,7 +43,7 @@ public final class DocumentImageImport<Image> {
     public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared, bitmap: @escaping (Data) -> Image?, preview: @escaping (DocumentImagePreview) -> Image?) {
         self.init(bitmap: bitmap) { data, completion in
             let input = DocumentFaviconInput(data: data, size: faviconSize, scale: scale, allowSVG: allowSVG)
-            return client.parseNativeValue(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: .favicon, decode: { bytes -> DocumentImagePreview? in
+            return client.parseNative(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: .favicon, decode: { bytes -> DocumentImagePreview? in
                 guard let value = DocumentWire.decode(DocumentImagePreview.self, data: bytes), value.isValid else { return nil }
                 return value
             }, completion: { completion($0.flatMap(preview)) })

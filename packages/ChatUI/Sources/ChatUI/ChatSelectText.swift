@@ -1,4 +1,3 @@
-import LoomAppKit
 import Foundation
 import PlatformServices
 import HostedRows
@@ -55,16 +54,10 @@ struct SelectContainer {
     fileprivate let copyHeader: ChatSelectionCopyHeader?
 }
 
-class SelectManager : PlatformResponder {
+final class SelectManager {
     static let didChangeNotification = Notification.Name("SelectManagerDidChange")
     fileprivate weak var chatInteraction: ChatInteraction?
-    override init() {
-        super.init()
-    }
-    
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    private(set) lazy var focus = focusAnchor(copied: { [weak self] in self?.copy() }, resigned: { [weak self] in self?.removeAll() })
     
     fileprivate final class RangeEntry {
         let stableId: AnyHashable
@@ -226,8 +219,7 @@ class SelectManager : PlatformResponder {
         return (result, copying ? ChatTextCopy(text: copied, attributes: copiedAttributes) : nil)
     }
 
-    @objc public func copy(_ _:Any) {
-        
+    func copy() {
         if let window = self.chatInteraction?.interactionContext.window, let peer = self.chatInteraction?.peer, peer.isCopyProtected(cachedData: self.chatInteraction?.presentation.cachedData) {
             showProtectedCopyAlert(peer, for: window)
             return
@@ -325,14 +317,6 @@ class SelectManager : PlatformResponder {
         }
     }
     
-    override func becomeFirstResponder() -> Bool {
-        return true
-    }
-    
-    override func resignFirstResponder() -> Bool {
-        removeAll()
-        return true
-    }
 }
 
 let selectManager:SelectManager = SelectManager()
@@ -378,7 +362,7 @@ protocol ChatSelectTextRow: AnyObject {
     func toggleSelected(_ select: Bool, in point: NSPoint)
     func canStartTextSelecting() -> Bool
     func selectTextAllowsDoubleAction(windowPoint: NSPoint) -> Bool
-    func selectTextRestoreFocus(in window: Window)
+    func selectTextRestoreFocus(in window: HandlerWindow)
     func canDropSelection() -> Bool
 }
 
@@ -408,7 +392,7 @@ struct ChatMessageDragSelection {
     }
 }
 
-public class ChatSelectText : NSObject {
+public final class ChatSelectText {
 
     private var beginInnerLocation:NSPoint = NSMakePoint(-1, -1)
     private var endInnerLocation:NSPoint = NSMakePoint(-1, -1)
@@ -435,7 +419,7 @@ public class ChatSelectText : NSObject {
         return nil
     }
     
-    public func initializeHandlers(for window:Window, chatInteraction:ChatInteraction) {
+    public func initializeHandlers(for window: HandlerWindow, chatInteraction:ChatInteraction) {
         
         self.reversible = chatInteraction.mode.isSavedMode
         
@@ -447,7 +431,7 @@ public class ChatSelectText : NSObject {
             guard let self, let chatInteraction, let window, self.started, self.isDragConfirmed, !self.inPressedState else {
                 return
             }
-            guard window.firstResponder == selectManager else {
+            guard window.focusTarget === selectManager.focus else {
                 return
             }
             guard self.beginInnerLocation != NSZeroPoint, Platform.current.input.pressedMouseButtons & 1 != 0 else {
@@ -488,7 +472,7 @@ public class ChatSelectText : NSObject {
             }
         }
 
-        window.set(mouseHandler: { [weak self, weak chatInteraction] event -> KeyHandlerResult in
+        window.set(.mouseDown, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
 
             guard let chatInteraction = chatInteraction else { return .rejected }
 
@@ -503,7 +487,7 @@ public class ChatSelectText : NSObject {
                 let documentPoint = coordinates.point(fromWindow: event.locationInWindow)
                 let row = table.selectionRow(at: documentPoint)
                 
-                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || LoomModals.has(in: window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || !table.selectionOwns(window.contentView?.hitTest(event.locationInWindow)) {
+                if row < 0 || (!table.selectionContains(windowPoint: event.locationInWindow) || LoomModals.has(in: window) || (!table.selectionCanMultiselect(at: row, location: event.locationInWindow) && !chatInteraction.presentation.isSelecting)) || !table.selectionOwns(window.host(at: event.locationInWindow)) {
                     self?.beginInnerLocation = NSZeroPoint
                 } else {
                     self?.beginInnerLocation = documentPoint
@@ -531,9 +515,9 @@ public class ChatSelectText : NSObject {
             }
             
             return .invokeNext
-        }, with: self, for: .mouseDown, priority:.medium)
+        }
         
-        window.set(mouseHandler: { [weak self, weak chatInteraction] event -> KeyHandlerResult in
+        window.set(.mouseUp, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
 
             self?.beginInnerLocation = NSZeroPoint
             self?.locationInWindow = nil
@@ -555,7 +539,7 @@ public class ChatSelectText : NSObject {
                     
                     if event.clickCount > 1, selectManager.isEmpty {
                         if !view.selectTextAllowsDoubleAction(windowPoint: event.locationInWindow),
-                           !HTMLInteractiveBubble.hasSelection(in: window.firstResponder) {
+                           !HTMLInteractiveBubble.hasSelection(in: window.focusTarget) {
                             view.selectTextRestoreFocus(in: window)
                         }
                     }
@@ -576,9 +560,9 @@ public class ChatSelectText : NSObject {
                 }
             }
             return .invokeNext
-        }, with: self, for: .mouseUp, priority:.medium)
+        }
         
-        window.set(mouseHandler: { [weak self, weak chatInteraction] event -> KeyHandlerResult in
+        window.set(.mouseDragged, with: self, priority: .medium) { [weak self, weak chatInteraction] event -> KeyHandlerResult in
 
             guard let `self` = self else {return .rejected}
             guard let chatInteraction = chatInteraction else { return .rejected }
@@ -610,8 +594,8 @@ public class ChatSelectText : NSObject {
             switch action {
             case .text:
                 self.runSelector(window: window, chatInteraction: chatInteraction)
-                if window.firstResponder != selectManager {
-                    _ = window.makeFirstResponder(selectManager)
+                if window.focusTarget !== selectManager.focus {
+                    window.makeFirstResponder(selectManager.focus)
                 }
             case .messages:
                 self.runSelector(false, window: window, chatInteraction: chatInteraction)
@@ -619,24 +603,21 @@ public class ChatSelectText : NSObject {
                 break
             }
             return consume ? .invoked : .invokeNext
-        }, with: self, for: .mouseDragged, priority:.medium)
+        }
         
-        window.set(mouseHandler: { [weak self] (event) -> KeyHandlerResult in
+        window.set(.pressure, with: self, priority: .medium) { [weak self] (event) -> KeyHandlerResult in
             guard let `self` = self else { return .rejected }
             if event.stage == 2 && self.lastPressureEventStage < 2 {
                 self.inPressedState = true
             }
             self.lastPressureEventStage = event.stage
             return .rejected
-        }, with: self, for: .pressure, priority: .medium)
+        }
         
-        window.set(handler: { _ -> KeyHandlerResult in
-            
-            return .rejected
-        }, with: self, for: .A, priority: .medium, modifierFlags: [.command])
+        window.set(.A, .command, with: self, priority: .medium) { _ in .rejected }
     }
     
-    private func runSelector(_ selectingText: Bool = true, window: Window, chatInteraction: ChatInteraction) {
+    private func runSelector(_ selectingText: Bool = true, window: HandlerWindow, chatInteraction: ChatInteraction) {
         let anchor = table.selectionRow(at: beginInnerLocation)
         let target = table.selectionRow(at: endInnerLocation)
         guard let coordinates = table.selectionCoordinates else { return }
@@ -728,7 +709,7 @@ public class ChatSelectText : NSObject {
         }
     }
     
-    public func removeHandlers(for window:Window) {
+    public func removeHandlers(for window: HandlerWindow) {
         window.removeAllHandlers(for: self)
         removeScrollListeners()
     }

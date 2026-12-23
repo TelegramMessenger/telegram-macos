@@ -1,5 +1,4 @@
-import LoomAppKit; import FoundationUtils
-import AppKit
+import FoundationUtils; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -130,7 +129,7 @@ extension Updated_ChatTextInputState {
     }
 
     public func storageText(fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, spoilersRevealed: Bool, reusing live: NSAttributedString? = nil) -> NSAttributedString {
-        textAttributedStringForStateText(chatInputStateText(string, attributes: attributes, reusing: live), fontSize: fontSize, textColor: textColor, accentTextColor: accentTextColor, writingDirection: nil, spoilersRevealed: spoilersRevealed, availableEmojis: [])
+        textAttributedStringForStateText(chatInputStateText(string, attributes: attributes, reusing: live), fontSize: fontSize, textColor: textColor, accentTextColor: accentTextColor, spoilersRevealed: spoilersRevealed, availableEmojis: [])
     }
 }
 
@@ -159,17 +158,13 @@ private func composerFont(_ attributes: ChatTextFontAttributes, size: CGFloat) -
     }
 }
 
-public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, writingDirection: NSWritingDirection?, spoilersRevealed: Bool, availableEmojis _: Set<String>) -> NSAttributedString {
+public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, spoilersRevealed: Bool, availableEmojis _: Set<String>) -> NSAttributedString {
     let result = NSMutableAttributedString(string: stateText.string)
     let fullRange = NSRange(location: 0, length: result.length)
     
     result.addAttribute(NSAttributedString.Key.font, value: LoomFont.normal(fontSize), range: fullRange)
-    result.addAttribute(NSAttributedString.Key.foregroundColor, value: textColor.nsColor, range: fullRange)
-    let style = NSMutableParagraphStyle()
-    if let writingDirection = writingDirection {
-        style.baseWritingDirection = writingDirection
-    }
-    result.addAttribute(NSAttributedString.Key.paragraphStyle, value: style, range: fullRange)
+    result.addAttribute(NSAttributedString.Key.foregroundColor, value: textColor.ink, range: fullRange)
+    result.addAttribute(NSAttributedString.Key.paragraphStyle, value: PlatformParagraph().attribute, range: fullRange)
     
     stateText.enumerateAttributes(in: fullRange, options: [], using: { attributes, range, _ in
         var fontAttributes: ChatTextFontAttributes = []
@@ -180,9 +175,9 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 result.addAttribute(key, value: true as NSNumber, range: range)
             } else if key == TextInputAttributes.textMention || key == TextInputAttributes.textUrl {
                 result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.nsColor, range: range)
+                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.ink, range: range)
                 if accentTextColor == textColor {
-                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: NSUnderlineStyle.single.rawValue as NSNumber, range: range)
+                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
                 }
             } else if key == TextInputAttributes.bold {
                 result.addAttribute(key, value: value, range: range)
@@ -198,14 +193,14 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 fontAttributes.insert(.monospace)
             } else if key == TextInputAttributes.strikethrough {
                 result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.strikethroughStyle, value: NSUnderlineStyle.single.rawValue as NSNumber, range: range)
+                result.addAttribute(NSAttributedString.Key.strikethroughStyle, value: PlatformText.singleLine, range: range)
             } else if key == TextInputAttributes.underline {
                 result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.underlineStyle, value: NSUnderlineStyle.single.rawValue as NSNumber, range: range)
+                result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
             } else if key == TextInputAttributes.spoiler {
                 result.addAttribute(key, value: (spoilersRevealed ? 0 : 1) as NSNumber, range: range)
                 if spoilersRevealed {
-                    result.addAttribute(NSAttributedString.Key.backgroundColor, value: textColor.withAlphaComponent(0.15).nsColor, range: range)
+                    result.addAttribute(NSAttributedString.Key.backgroundColor, value: textColor.withAlphaComponent(0.15).ink, range: range)
                 } else {
                     hidesText = true
                 }
@@ -216,15 +211,15 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 result.addAttribute(key, value: value, range: range)
             } else if key == TextInputAttributes.formattedDate {
                 result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.nsColor, range: range)
+                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.ink, range: range)
                 if accentTextColor == textColor {
-                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: NSUnderlineStyle.single.rawValue as NSNumber, range: range)
+                    result.addAttribute(NSAttributedString.Key.underlineStyle, value: PlatformText.singleLine, range: range)
                 }
             }
         }
 
         if hidesText {
-            result.addAttribute(NSAttributedString.Key.foregroundColor, value: NSColor.clear, range: range)
+            result.addAttribute(NSAttributedString.Key.foregroundColor, value: PlatformColor.clear.ink, range: range)
         }
         if !fontAttributes.isEmpty {
             result.addAttribute(.font, value: composerFont(fontAttributes, size: fontSize), range: range)
@@ -472,14 +467,15 @@ struct ComposerAttributeStyle: Equatable {
     let spoilersRevealed: Bool
 }
 
-public func refreshTextInputAttributes(_ textView: any ComposerEditor, theme: InputViewTheme, spoilersRevealed: Bool, availableEmojis: Set<String>) {
+public func refreshTextInputAttributes(_ textView: PlatformTextEditor, theme: InputViewTheme, spoilersRevealed: Bool, availableEmojis: Set<String>) {
     refreshTextInputAttributes(textView: textView, primaryTextColor: theme.textColor, accentTextColor: theme.accentColor, baseFontSize: theme.fontSize, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
 }
 
-func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: PlatformColor, accentTextColor: PlatformColor, baseFontSize: CGFloat, spoilersRevealed: Bool, availableEmojis _: Set<String>) {
+func refreshTextInputAttributes(textView: PlatformTextEditor, primaryTextColor: PlatformColor, accentTextColor: PlatformColor, baseFontSize: CGFloat, spoilersRevealed: Bool, availableEmojis _: Set<String>) {
     
     let normalFont = LoomFont.normal(baseFontSize)
-    guard let textStorage = textView.textStorage, textStorage.length > 0 else {
+    let textStorage = textView.textStorage
+    guard textStorage.length > 0 else {
         textView.font = normalFont
         var typing = textView.typingAttributes
         for key in [TextInputAttributes.quote, TextInputAttributes.bold, TextInputAttributes.italic, TextInputAttributes.monospace, TextInputAttributes.code] { typing.removeValue(forKey: key) }
@@ -489,11 +485,11 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
     let text = textStorage.string as NSString
     let fullRange = NSRange(location: 0, length: textStorage.length)
 
-    var normalFontSubstitutions = [NSString: NSFont]()
-    func matchesSubstitution(_ current: Any?, for expected: NSFont, in range: NSRange) -> Bool {
-        guard let current = current as? NSFont, current.pointSize == expected.pointSize else { return false }
+    var normalFontSubstitutions = [NSString: LoomFont]()
+    func matchesSubstitution(_ current: Any?, for expected: LoomFont, in range: NSRange) -> Bool {
+        guard let current = LoomFont.attribute(current), current.pointSize == expected.pointSize else { return false }
         let string = text.substring(with: range)
-        let cacheable = expected == normalFont as NSFont && range.length <= 32
+        let cacheable = expected == normalFont && range.length <= 32
         if cacheable, let cached = normalFontSubstitutions[string as NSString] {
             return current == cached
         }
@@ -502,14 +498,14 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
         let full = NSRange(location: 0, length: fragment.length)
         fragment.fixFontAttribute(in: full)
         var effective = NSRange()
-        guard let resolved = fragment.attribute(.font, at: 0, effectiveRange: &effective) as? NSFont, effective == full else { return false }
+        guard let resolved = LoomFont.attribute(fragment.attribute(.font, at: 0, effectiveRange: &effective)), effective == full else { return false }
         if cacheable && normalFontSubstitutions.count < 32 {
             normalFontSubstitutions[string as NSString] = resolved
         }
         return current == resolved
     }
 
-    let singleLine = NSUnderlineStyle.single.rawValue as NSNumber
+    let singleLine = PlatformText.singleLine
     let underlineLinks = accentTextColor == primaryTextColor
     textStorage.beginEditing()
     refreshTextMentions(text: text, attributedText: textStorage, fullRange: fullRange)
@@ -523,7 +519,7 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
         styleRange = fullRange
     }
     textStorage.enumerateAttributes(in: styleRange, options: .longestEffectiveRangeNotRequired) { attributes, range, _ in
-        func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: NSObject?) {
+        func update(_ key: NSAttributedString.Key, _ old: Any?, _ value: AnyObject?) {
             if let value {
                 if !value.isEqual(old) {
                     textStorage.addAttribute(key, value: value, range: range)
@@ -568,12 +564,12 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
 
         let hasEmoji = emoji is TextInputTextCustomEmojiAttribute
         let hidden = (spoiler != nil && !spoilersRevealed) || hasEmoji
-        let expectedFont = (font.isEmpty ? normalFont : composerFont(font, size: baseFontSize)) as NSFont
-        if !expectedFont.isEqual(currentFont), !matchesSubstitution(currentFont, for: expectedFont, in: range) {
+        let expectedFont = font.isEmpty ? normalFont : composerFont(font, size: baseFontSize)
+        if LoomFont.attribute(currentFont) != expectedFont, !matchesSubstitution(currentFont, for: expectedFont, in: range) {
             textStorage.addAttribute(.font, value: expectedFont, range: range)
         }
-        update(.foregroundColor, foreground, hidden ? NSColor.clear : (link ? accentTextColor : primaryTextColor).nsColor)
-        update(.backgroundColor, background, spoiler != nil && spoilersRevealed ? primaryTextColor.withAlphaComponent(0.15).nsColor : nil)
+        update(.foregroundColor, foreground, hidden ? PlatformColor.clear.ink : (link ? accentTextColor : primaryTextColor).ink)
+        update(.backgroundColor, background, spoiler != nil && spoilersRevealed ? primaryTextColor.withAlphaComponent(0.15).ink : nil)
         update(.underlineStyle, currentUnderline, underline || (link && underlineLinks) ? singleLine : nil)
         update(.strikethroughStyle, currentStrike, strikethrough ? singleLine : nil)
         if let spoiler {

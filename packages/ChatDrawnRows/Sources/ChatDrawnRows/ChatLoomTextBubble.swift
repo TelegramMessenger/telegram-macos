@@ -784,7 +784,7 @@ public struct ChatLoomTextBubble {
             TextInputAttributes.formattedDate
         ].map(\.rawValue))
 
-        static let prepared = vouched([.links, .entities, .richText]).union([NSAttributedString.Key.runDelegate.rawValue])
+        static let prepared = vouched([.links, .entities, .richText]).union([PlatformText.spacer.rawValue])
 
         static func family(_ name: String) -> ChatLoomBubbleFamilies? {
             if links.contains(name) { return .links }

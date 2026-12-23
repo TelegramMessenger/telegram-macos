@@ -1,7 +1,7 @@
 import Foundation
 import ColorPalette
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 
 final class EditableInputToken {
@@ -69,7 +69,7 @@ final class EditableInputToken {
         let image: LoomPixelImage?
         if #available(macOS 11.0, *),
            let symbol = LoomImage(symbol: "doc.on.clipboard", size: CGFloat(iconFont), weight: .medium) {
-            image = symbol.precomposed(theme.accentColor, scale: scale)
+            image = symbol.precomposed(theme.accentColor.cgColor, scale: scale)
         } else {
             image = nil
         }

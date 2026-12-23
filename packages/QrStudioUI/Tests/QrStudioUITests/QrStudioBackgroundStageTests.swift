@@ -34,6 +34,7 @@ final class QrStudioBackgroundStageTests: XCTestCase {
         }
         func flush() {}
         func openImplicit() {}
+        func beforeCommit(_ body: @escaping () -> Void) {}
     }
 
     private final class Content: QrStudioBackgroundContent {

@@ -8,7 +8,7 @@ import LoomUI
 import TelegramTheme
 
 
-final class StoryRecorderOverlayWindowController: NSObject {
+final class StoryRecorderOverlayWindowController {
     private let overlay: LoomEmbeddedScreen?
     private var previousTime = Date()
     private let window: Window
@@ -65,7 +65,6 @@ final class StoryRecorderOverlayWindowController: NSObject {
         lockWindow = Window(contentRect: lockFrame, styleMask: [], backing: .buffered, defer: true)
         lockWindow.backgroundColor = .clear
         lock = screen(lockFrame)
-        super.init()
         lock?.onEvent = { [weak self] name, _ in
             if name == "hold" { self?.hold() }
         }

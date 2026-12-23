@@ -1,0 +1,5 @@
+component CanvasNeon(path, look, stroke, width, height) {
+    Image(look.image).contentMode("stretch").frame(width: width, height: height)
+    CanvasInk(path: path, ink: mix(look.core, look.glow, 0.25), width: width, height: height, stroke: stroke + look.rim)
+    CanvasInk(path: path, ink: look.core, width: width, height: height, stroke: stroke)
+}

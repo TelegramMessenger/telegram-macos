@@ -14,9 +14,6 @@ CFDataRef _Nullable ImageDecodePDFStringCopyBytes(CGPDFStringRef string) CF_RETU
 bool ImageDecodeFlateMeasure(CFDataRef data, size_t offset, size_t limit, size_t *length, size_t *consumed);
 void ImageDecodePDFDictionaryApply(CGPDFDictionaryRef dictionary, void (^CF_NOESCAPE body)(CFDataRef key, CGPDFObjectRef object));
 
-NSArray<NSString *> *ImageDecodeLoadedFrameworks(void);
-NSArray<NSString *> *ImageDecodeAppKitLoadBacktrace(void);
-
 @interface ImageDecodeWebP : NSObject
 @property (nonatomic, readonly) NSUInteger width;
 @property (nonatomic, readonly) NSUInteger height;

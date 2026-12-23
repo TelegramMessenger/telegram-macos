@@ -5,6 +5,9 @@
     "refused": {
       "libraries": {"boosts.applyGiftCode": {"error": "premiumActive"}}
     },
+    "slow": {
+      "libraries": {"boosts.applyGiftCode": {"error": "premiumActive", "delayMs": 100}}
+    },
     "unused": {
       "state": {
         "viewportWidth": 400,

@@ -101,7 +101,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         let canvas = DocumentCanvasSession()
         var fail = false
         var removed: [NSView] = []
-        canvas.mediaBlockViewWillRemove = { removed.append($0.view) }
+        canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
         canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, _ in
             guard !fail else { return nil }
             let view = Slider(frame: CGRect(x: 0, y: 0, width: width, height: 140))
@@ -115,7 +115,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         layout(canvas)
         XCTAssertEqual(removed.count, 1)
         XCTAssertTrue(removed.first === original)
-        XCTAssertNil(original.superview)
+        XCTAssertNil(original.appKitView?.superview)
         fail = true
         canvas.replaceGroupMedia(groupID: "group", index: 0, newMediaID: "d")
         layout(canvas)
@@ -131,7 +131,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
     func test_legacyRegistrationReplacesUpdateProvider() {
         let editor = RichTextEditorView()
         editor.registerMediaGroupSliderProvider { _, _, _, _ in nil }
-        editor.registerMediaGroupSliderProvider { _, width in NSView(frame: CGRect(x: 0, y: 0, width: width, height: 160)) }
+        editor.registerMediaGroupSliderProvider { _, _, width, _ in NSView(frame: CGRect(x: 0, y: 0, width: width, height: 160)) }
         seed(editor.canvas)
         XCTAssertEqual(editor.canvas.mediaGroupTileViews["group#slider"]?.view.frame.height, 160)
     }
@@ -142,7 +142,7 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         do {
             let token = NSObject()
             retained = token
-            editor.registerMediaGroupSliderProvider { [token] _, _ in
+            editor.registerMediaGroupSliderProvider { [token] _, _, _, _ in
                 XCTFail("Replaced provider called: \(token)")
                 return nil
             }

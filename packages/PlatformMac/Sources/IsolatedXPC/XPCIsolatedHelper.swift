@@ -11,32 +11,35 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
     private let willServe: () -> Void
     private let exit: () -> Void
     private let work: IsolatedHelperHost.MessageWork
+    private let channels: IsolatedChannelHost?
     private let lock = NSLock()
+    private var onRelease: (() -> Void)?
     private var host: IsolatedHelperHost?
     private var board: CrashBoard?
 
-    convenience init(_ helper: IsolatedHelper, exit: @escaping () -> Void, work: @escaping IsolatedHelperHost.Work) {
-        self.init(helper, exit: exit, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
+    convenience init(_ helper: IsolatedHelper, exit: @escaping () -> Void, channels: IsolatedChannelHost? = nil, work: @escaping IsolatedHelperHost.Work) {
+        self.init(helper, exit: exit, channels: channels, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
     }
 
-    init(_ helper: IsolatedHelper, willServe: @escaping () -> Void = {}, exit: @escaping () -> Void, messageWork work: @escaping IsolatedHelperHost.MessageWork) {
+    init(_ helper: IsolatedHelper, willServe: @escaping () -> Void = {}, exit: @escaping () -> Void, channels: IsolatedChannelHost? = nil, messageWork work: @escaping IsolatedHelperHost.MessageWork) {
         self.helper = helper
+        self.channels = channels
         self.willServe = willServe
         self.exit = exit
         self.work = work
     }
 
-    public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, willServe: @escaping () -> Void = {},
+    public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, willServe: @escaping () -> Void = {}, channels: IsolatedChannelHost? = nil,
                            work: @escaping IsolatedHelperHost.Work) -> Never {
-        run(helper, prepare: prepare, willServe: willServe, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
+        run(helper, prepare: prepare, willServe: willServe, channels: channels, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
     }
 
-    public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, willServe: @escaping () -> Void = {},
+    public static func run(_ helper: IsolatedHelper, prepare: () -> Void = {}, willServe: @escaping () -> Void = {}, channels: IsolatedChannelHost? = nil,
                            messageWork work: @escaping IsolatedHelperHost.MessageWork) -> Never {
         guard ServiceSandbox.isActive else { _exit(EXIT_FAILURE) }
         prepare()
         if helper.blamesCrashes { BoardCrashMarker.install(culprit: CrashBoard.crashed) }
-        let service = XPCIsolatedHelper(helper, willServe: willServe, exit: { _exit(EXIT_SUCCESS) }, messageWork: { request, isCancelled in
+        let service = XPCIsolatedHelper(helper, willServe: willServe, exit: { _exit(EXIT_SUCCESS) }, channels: channels, messageWork: { request, isCancelled in
             xpc_transaction_begin()
             defer { xpc_transaction_end() }
             return work(request, isCancelled)
@@ -54,7 +57,7 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
                 let app = connection?.remoteObjectProxy as? IsolatedAppXPC
                 if message.attachments.isEmpty { return app?.receive(message.data) ?? () }
                 app?.receive(message.data, files: message.attachments.files, surfaces: message.attachments.ioSurfaces)
-            }, exit: exit, messageWork: { [weak self, work] request, isCancelled in
+            }, exit: exit, channels: channels, messageWork: { [weak self, work] request, isCancelled in
                 guard let board = self?.board else { return work(request, isCancelled) }
                 return board.track(request.id) { work(request, isCancelled) }
             })
@@ -81,6 +84,17 @@ public final class XPCIsolatedHelper: NSObject, NSXPCListenerDelegate, IsolatedH
     func attach(crashBoard surface: IOSurface) {
         guard helper.blamesCrashes, let board = CrashBoard(surface) else { return exit() }
         self.board = board
+        BoardCrashMarker.markUnattributed(in: board.unattributed)
+    }
+
+    func holdPriority(_ onRelease: @escaping () -> Void) { swapHold(onRelease) }
+    func releasePriority() { swapHold(nil) }
+
+    private func swapHold(_ next: (() -> Void)?) {
+        lock.withLock { () -> (() -> Void)? in
+            defer { onRelease = next }
+            return onRelease
+        }?()
     }
 
     func stop() { exit() }

@@ -173,6 +173,18 @@ final class PollPremiumEmojiTests: XCTestCase {
         XCTAssertTrue(customIds(solution.entities).isEmpty)
     }
 
+    func testQuizSendsAttachmentOnlyExplanation() throws {
+        let media = file(20, premium: false, custom: false)
+        var draft = state(input(file: nil))
+        draft.quizExplanation = ChatTextInputState(inputText: "").textInputState()
+        draft.solutionMedia = .cloud(media)
+        let solution = try XCTUnwrap(draft.media(accountPeerId: accountPeerId).results.solution)
+        XCTAssertEqual(solution.text, "")
+        XCTAssertTrue(solution.media?.isEqual(to: media) == true)
+        draft.mode = .normal(anonymous: false)
+        XCTAssertNil(draft.media(accountPeerId: accountPeerId).results.solution)
+    }
+
     func testAddedOptionPayloadIsSanitizedForNonPremium() throws {
         let original = input(file: file())
         let option = try XCTUnwrap(state(original).addedOption(existingOptionCount: 4, accountPeerId: accountPeerId, timestamp: 100, isPremium: false))

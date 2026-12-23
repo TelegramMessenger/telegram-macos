@@ -9,7 +9,7 @@ public struct InstantPageCodeHighlightKey: ValueEquatable, Hashable {
 
     public init(code: String, language: String) {
         self.code = code
-        self.language = language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.language = CodeSyntax.language(language) ?? language.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var hasher = Hasher()
         hasher.combine(code)
         hasher.combine(self.language)

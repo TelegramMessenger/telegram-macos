@@ -1,94 +1,38 @@
-import AppKit
-import LoomUI; import RichTextEditorCore
+import Colors
+import Foundation
+import LoomCore
+import LoomUI
+import PlatformServices
+import RichTextEditorCore
 
 @available(macOS 12, *)
-public extension RGBAColor {
-    var nsColor: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: alpha) }
+extension RGBAColor {
+    var platformColor: PlatformColor { PlatformColor(red: red, green: green, blue: blue, alpha: alpha) }
 }
 
-@available(macOS 12, *)
-public extension NSColor {
+extension PlatformColor {
     var rgba: RGBAColor {
-        guard let c = usingColorSpace(.sRGB) else { return RGBAColor(red: 0, green: 0, blue: 0, alpha: 1) }
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        c.getRed(&r, green: &g, blue: &b, alpha: &a)
-        return RGBAColor(red: r, green: g, blue: b, alpha: a)
+        let color = sRGB
+        return RGBAColor(red: color.redComponent, green: color.greenComponent, blue: color.blueComponent, alpha: color.alphaComponent)
     }
+
+    public static func system(_ color: PlatformSystemColor) -> PlatformColor { Platform.current.application.systemColor(color, appearance: nil) }
 }
 
-@available(macOS 12, *)
-public extension StyleSheet {
-    func font(for style: ParagraphStyleName, attributes: CharacterAttributes) -> NSFont {
-        let traits = fontTraits(for: style, attributes: attributes)
-        return FontResolver.font(family: attributes.fontFamily, size: traits.size, bold: attributes.bold,
-                                 italic: traits.italic, headingWeight: traits.headingWeight)
-    }
+extension LoomFont {
+    static let editorDefault = LoomFont.systemFont(ofSize: 16)
+    var hasColorGlyphs: Bool { Platform.current.textStyles.isColorGlyphFont(self) }
 
-    func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
-                        list: ListMembership? = nil) -> NSParagraphStyle {
-        let resolved = resolvedParagraph(for: style, attributes: attributes, list: list)
-        let ps = NSMutableParagraphStyle()
-        switch resolved.alignment {
-        case .left: ps.alignment = .left
-        case .center: ps.alignment = .center
-        case .right: ps.alignment = .right
-        case .justified: ps.alignment = .justified
-        case .natural: ps.alignment = .natural
-        }
-        ps.firstLineHeadIndent = CGFloat(resolved.firstLineIndent)
-        ps.headIndent = CGFloat(resolved.headIndent)
-        ps.paragraphSpacingBefore = CGFloat(resolved.paragraphSpacingBefore)
-        ps.paragraphSpacing = CGFloat(resolved.paragraphSpacingAfter)
-        ps.lineHeightMultiple = CGFloat(resolved.lineHeightMultiple)
-        return ps
-    }
-}
-
-@available(macOS 12, *)
-extension StyleSheet {
-    static var quoteButtonInk: CGColor { NSColor.systemBlue.cgColor }
-    static var quoteButtonFill: CGColor { NSColor.systemBlue.withAlphaComponent(0.15).cgColor }
-
-    var bodyLineHeight: CGFloat {
-        let font = self.font(for: .body, attributes: .plain)
-        return font.ascender - font.descender + font.leading
-    }
-
-    func quotePreviewAttributes(foreground: NSColor) -> [NSAttributedString.Key: Any] {
-        let paragraph = paragraphStyle(for: .body, attributes: .default).mutableCopy() as! NSMutableParagraphStyle
-        paragraph.lineBreakMode = .byTruncatingTail
-        return [.font: font(for: .body, attributes: .plain), .foregroundColor: foreground, .paragraphStyle: paragraph]
+    func styled(bold: Bool? = nil, italic: Bool? = nil, weight: LoomFontWeight? = nil) -> LoomFont {
+        .attribute(Platform.current.textStyles.font(self, bold: bold, italic: italic, weight: weight?.rawValue)) ?? self
     }
 }
 
 @available(macOS 12, *)
 enum FontResolver {
-    static func font(family: String?, size: CGFloat, bold: Bool, italic: Bool, headingWeight: StyleSheet.HeadingWeight? = nil) -> NSFont {
-        var descriptor: NSFontDescriptor
-        if let family, let custom = NSFont(name: family, size: size) {
-            descriptor = custom.fontDescriptor
-        } else if headingWeight != nil, let serifDesc = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) {
-            descriptor = serifDesc
-        } else {
-            descriptor = NSFont.systemFont(ofSize: size).fontDescriptor
-        }
-        var traits: NSFontDescriptor.SymbolicTraits = []
-        if bold { traits.insert(.bold) }
-        if italic { traits.insert(.italic) }
-        if !traits.isEmpty {
-            descriptor = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(traits))
-        }
-        if let headingWeight {
-            let weight: NSFont.Weight = headingWeight == .bold ? .bold : .medium
-            descriptor = descriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight]])
-        }
-        return NSFont(descriptor: descriptor, size: size) ?? NSFont.systemFont(ofSize: size)
+    static func font(family: String?, size: CGFloat, bold: Bool, italic: Bool, serif: Bool = false, weight: LoomFontWeight = .regular) -> LoomFont {
+        let system = LoomFont.systemFont(ofSize: size, weight: serif && !bold && !italic ? weight : .regular)
+        let base = family.flatMap { LoomFont.named($0, size: size) } ?? (serif ? system.designed("serif", size: size) : system)
+        return base.styled(bold: bold ? true : nil, italic: italic ? true : nil, weight: weight == .regular ? nil : weight)
     }
-}
-
-@available(macOS 12, *)
-func placeholderLabel(_ text: String, font: NSFont, color: NSColor? = nil, alignment: NSTextAlignment? = nil) -> LoomCoreTextBackend.Label {
-    let text = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color ?? .placeholderTextColor])
-    if let alignment { text.setAlignment(alignment, range: NSRange(location: 0, length: text.length)) }
-    return LoomCoreTextBackend.Label(input: text)
 }

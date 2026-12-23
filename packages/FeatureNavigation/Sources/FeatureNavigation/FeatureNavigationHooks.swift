@@ -177,7 +177,7 @@ public extension AppAction where Input == (Window, Int64, AnalyticsContext, (Boo
     static var featureShowStarsPurchaseForStoryReply: Self { .init("feature.showStarsPurchaseForStoryReply") }
 }
 
-public extension AppAction where Input == (Window, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Output == Void {
+public extension AppAction where Input == (PlatformWindow, Date?, Int32?, DateSelectorRequest, AnalyticsContext?, (Date, Int32?) -> Void, (() -> Void)?, (() -> Void)?), Output == Void {
     static var featureSelectDate: Self { .init("feature.selectDate") }
 }
 
@@ -279,10 +279,10 @@ public extension AppAction where Input == Void, Output == Void {
 }
 
 public enum FeatureNavigationAppActions {
-    public static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: Window, _ source: PremiumBoardingSource?, _ openFeatures: Bool, _ theme: TelegramPresentationTheme?, analyticsContext: AnalyticsContext) {
+    public static func showPremiumBoardingObserved(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ source: PremiumBoardingSource?, _ openFeatures: Bool, _ theme: TelegramPresentationTheme?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
-        AppActions.perform(.featureShowPremiumBoarding, context, (window, source, openFeatures, theme, analyticsContext))
+        if let window = window as? Window { AppActions.perform(.featureShowPremiumBoarding, context, (window, source, openFeatures, theme, analyticsContext)) }
     }
 
     public static func showPremiumLimitObserved(_ context: any AccountContextProtocol, _ kind: PremiumLimitKind, analyticsContext: AnalyticsContext) {

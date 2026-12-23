@@ -168,6 +168,66 @@ let visible = L.alert.ok
             [(2, "chat.title"), (4, "alert.ok")],
         )
 
+    def test_swift_switch_pattern_shadows_l_only_in_its_case(self):
+        for pattern in (".some(let L)", "let L?", "let .some(L)"):
+            with self.subTest(pattern=pattern):
+                source = """func render(_ value: Model?, _ other: Model?) {
+    switch value {
+    case PATTERN where L.item.enabled:
+        if case .some = other { print(L.item.label) }
+        switch other {
+        case .some(let L): print(L.item.label)
+        default: print(L.item.label)
+        }
+    case .none: print(L.common.cancel)
+    default: print(L.common.done)
+    }
+    print(L.chat.title)
+}
+""".replace("PATTERN", pattern)
+                self.assertEqual(
+                    [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+                    [(9, "common.cancel"), (10, "common.done"), (12, "chat.title")],
+                )
+
+    def test_swift_switch_restores_l_after_local_declarations_and_nested_cases(self):
+        source = """func render(_ mode: Int, _ local: Model, _ value: Model?) {
+    switch mode {
+    case 0:
+        let L = local
+        print(L.item.label)
+        _ = "if"
+    case 1:
+        if case .some(let L) = value { print(L.item.label) }
+        print(L.common.cancel)
+    default:
+        switch value {
+        case .some(let L): print(L.item.label)
+        default: print(L.common.done)
+        }
+        print(L.chat.title)
+    }
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(9, "common.cancel"), (13, "common.done"), (15, "chat.title")],
+        )
+
+    def test_swift_switch_distinguishes_bindings_from_labels_and_member_access(self):
+        source = """switch item {
+case let .label(L: value): print(value, L.common.cancel)
+case let .named(value: L) where L.item.kind == .default: print(L.item.label)
+case let .pair(L.common.cancel, L): print(L.item.label)
+case .other(let L, L.common.done): print(L.item.label)
+default: print(L.common.done)
+}
+"""
+        self.assertEqual(
+            [(ref.line, ref.spelling) for ref in scan_source(Path("Swift.swift"), source)],
+            [(2, "common.cancel"), (4, "common.cancel"), (5, "common.done"), (6, "common.done")],
+        )
+
     def test_swift_case_pattern_binding_shadows_l_only_inside_the_block(self):
         source = """func render(_ x: Model?) {
     if case .some(let L) = x { print(L.item.label) }

@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import ImageDecodeXPC
 import ImageIO
+import PlatformServices
 import XCTest
 @testable import TelegramMedia
 
@@ -117,7 +118,8 @@ final class TGGifConverterTests: XCTestCase {
     }
 
     func testUnavailableMalformedAndDoSBoundsRejectWithoutOutput() {
-        for (i, entry) in [(animatedGif(), ImageDecodeClient { nil }), (Data("GIF89a".utf8), xpc.client), (Data(), xpc.client)].enumerated() {
+        let unavailable = IsolatedTransport(helper: .imageDecode, backend: HeadlessIsolatedHelpers())
+        for (i, entry) in [(animatedGif(), ImageDecodeClient { unavailable }), (Data("GIF89a".utf8), xpc.client), (Data(), xpc.client)].enumerated() {
             let path = dir.appendingPathComponent("failed-\(i).mp4").path
             runOffMain(timeout: 15) { done in
                 IsolatedGifConverter.convert(entry.0, exportPath: path, client: entry.1, completion: { _ in XCTFail(); done() }, failure: { done() }, isCancelled: { false })

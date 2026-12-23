@@ -45,6 +45,43 @@ final class ChatListTextTests: XCTestCase {
         }
     }
 
+    func testRemovingMarkersKeepsOneStyleAndMovesRTLText() {
+        var preview = ChatListPreviewText("👩🏽‍💻**שלום**!", style: .italic)
+        preview.mark(NSRange(location: 9, length: 4), .strike)
+        preview.removeBoldMarkers()
+        XCTAssertEqual(preview.text, "👩🏽‍💻שלום!")
+        XCTAssertEqual(preview.marks, [.init(location: 0, length: 12, style: .italic),
+                                      .init(location: 7, length: 4, style: .strike)])
+    }
+
+    func testPreviewPrefixKeepsStyleAndEmojiWhenDroppingExcessAccents() {
+        let emoji = ChatListPreviewText.Style.emoji(fileId: 7, text: "🎉", file: nil)
+        var preview = ChatListPreviewText("a" + String(repeating: "\u{301}", count: 5) + "b🤡cd", style: .italic)
+        preview.mark(NSRange(location: 7, length: 2), emoji)
+        let prefix = preview.previewPrefix(visibleCharacters: 4, markBudget: 5)
+        XCTAssertEqual(prefix.text, "a" + String(repeating: "\u{301}", count: 4) + "b🤡c")
+        XCTAssertEqual(prefix.marks, [.init(location: 0, length: 9, style: .italic),
+                                     .init(location: 6, length: 2, style: emoji)])
+    }
+
+    func testDeletingAnyPartOfACustomEmojiDropsItsMark() {
+        let emoji = "👩🏽‍💻"
+        for range in [0..<2, 2..<4, 5..<7, 0..<7] {
+            var preview = ChatListPreviewText(emoji, style: .emoji(fileId: 7, text: emoji, file: nil))
+            preview.replace(NSRange(range), with: "", inherits: false)
+            XCTAssertTrue(preview.marks.isEmpty, "\(range)")
+        }
+    }
+
+    func testReplacingCurrencyWithAnIconLeavesServiceStyleOnBothSides() {
+        var preview = ChatListPreviewText("aXTRb", style: .service)
+        preview.insertIcon("star", for: "XTR")
+        XCTAssertEqual(preview.text, "a🤡b")
+        XCTAssertEqual(preview.marks, [.init(location: 0, length: 1, style: .service),
+                                      .init(location: 3, length: 1, style: .service),
+                                      .init(location: 1, length: 2, style: .icon("star"))])
+    }
+
     func testFormattedDatesHandleOutOfOrderShrinkingEmptyAndOverlappingRanges() {
         func date(_ range: Range<Int>, earlier: Bool = false) -> MessageTextEntity {
             .init(range: range, type: .FormattedDate(format: .relative, date: earlier ? 1_600_000_000 : 1_700_000_000))

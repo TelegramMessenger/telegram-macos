@@ -26,7 +26,7 @@ extension ChatController {
                 self.themeSelectorPreviewID = nil
                 self.chatThemeTempValue.set(.single(nil))
             }
-            self.genericView.hideChatThemeSelector(animated: true)
+            self.genericView.setThemeSelector(nil)
             self.themeSelector = nil
             self.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedThemeEditing(false) } }
         }) as? LoomScreenController else { return }
@@ -37,10 +37,10 @@ extension ChatController {
         let showIfReady = { [weak self, weak selector] in
             guard let self, let selector, self.themeSelector === selector,
                   selector.currentState["ready"]?.isTruthy == true, selector.view.superview == nil else { return }
-            self.genericView.showChatThemeSelector(.init(selector.view), animated: true)
+            self.genericView.setThemeSelector(.init(selector.view))
         }
         selector.observe("ready") { _ in showIfReady() }
-        selector.loadViewIfNeeded(genericView.selectorPlacement(in: page?.frame ?? genericView.frame, size: nil, animated: true).frame)
+        selector.loadViewIfNeeded(genericView.view.bounds)
         showIfReady()
     }
 }

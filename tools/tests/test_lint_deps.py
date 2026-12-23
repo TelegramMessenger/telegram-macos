@@ -189,6 +189,19 @@ let name = "mac"
         with self.assertRaises(ManifestError):
             evaluate("#if os(macOS) && DEBUG // unsupported\n#endif\n")
 
+    def test_os_conditions_joined_by_or_and_and(self):
+        env = evaluate('''#if os(Linux) || os(Windows)
+let name = "other"
+#elseif !os(Linux) && !os(Windows)
+let name = "mac"
+#endif
+#if os(Windows) || os(macOS)
+let either = "kept"
+#endif
+''')
+        self.assertEqual(env["name"], "mac")
+        self.assertEqual(env["either"], "kept")
+
     def test_qualified_calls_and_raw_strings(self):
         env = evaluate('''let flag = #"-I\\(root)"#
 let other = Target.Dependency.product(name: "Other", package: "Other")
@@ -700,6 +713,30 @@ class SourceScanTests(unittest.TestCase):
     def test_strings_and_block_comments_hide_imports(self):
         text = 'import A\nlet s = """\nimport B\n#if X\n"""\n/* import C\n*/\nlet x = "a/*b"\nimport D\n'
         self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "D"])
+
+    def test_block_comment_anywhere_in_a_line_hides_imports(self):
+        text = 'let x = 1 /* import Gone */\nlet y = 2 /* note\n#if DEBUG\nimport Hidden\n*/\nimport Visible\n'
+        entries = lint_deps.swift_imports(text)
+        self.assertEqual([entry[2] for entry in entries if entry[2]], ["Visible"])
+        self.assertEqual([entry[0] for entry in entries if entry[0]], [])
+
+    def test_nested_block_comments_hide_imports_until_the_outer_close(self):
+        text = '/* outer\n/* inner */\nimport Hidden\n*/\nimport Visible\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["Visible"])
+
+    def test_line_comment_text_is_never_a_comment_or_string_opener(self):
+        text = '// /* note\n// """\nlet s = "x /* y"\nlet t = #"/* raw */"#\nimport Visible\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["Visible"])
+
+    def test_comment_markers_inside_interpolated_strings_hide_nothing(self):
+        text = 'let s = "\\(foo("/*"))"\nlet r = #"\\#(bar("*/ /*"))"#\nimport Visible\n#if DEBUG\n#endif\n'
+        entries = lint_deps.swift_imports(text)
+        self.assertEqual([entry[2] for entry in entries if entry[2]], ["Visible"])
+        self.assertEqual([entry[0] for entry in entries if entry[0]], ["#if", "#endif"])
+
+    def test_raw_multiline_string_hides_imports(self):
+        text = 'let s = #"""\nimport Hidden\n"""#\nimport Visible\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["Visible"])
 
     def test_joined_imports_count_and_other_statements_do_not(self):
         text = 'import A; import B; @testable import C\nlet s = "x; import Fake"\n// note; import Commented\n'

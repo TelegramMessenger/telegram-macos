@@ -53,7 +53,6 @@ public final class LoomChatRows {
     private var drawnRowsList: [ChatHistoryEntry] = []
     private var drawnEpoch = 0
     private var drawnWidth: CGFloat = 0
-    private var frameObserver: NSObjectProtocol?
     public var referencePresentation: TelegramPresentationTheme?
 
     public init(interaction: ChatInteraction) {

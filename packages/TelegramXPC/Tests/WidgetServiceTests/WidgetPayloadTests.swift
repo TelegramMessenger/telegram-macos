@@ -1,7 +1,7 @@
 import XCTest
 import zlib
-import WidgetEngineServer
-import WidgetRenderServer
+import PlatformServices
+import WidgetRenderContract
 import WidgetRenderXPC
 @testable import WidgetServiceServer
 
@@ -11,8 +11,8 @@ final class WidgetPayloadTests: XCTestCase {
 
     override func setUp() {
         rig = WidgetServiceTestRig(installFactories: false)
-        let endpoint = rig.endpoint
-        decoder = WidgetPayloadDecoder { NSXPCConnection(listenerEndpoint: endpoint) }
+        let transport = rig.transport
+        decoder = WidgetPayloadDecoder { transport }
     }
 
     override func tearDown() {
@@ -61,7 +61,8 @@ final class WidgetPayloadTests: XCTestCase {
 
     func testWidgetPayloadRequestReturnsOnMainBeforeConnectionWork() {
         let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
-        let client = WidgetPayloadDecoder { entered.signal(); release.wait(); return nil }
+        let unavailable = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: HeadlessIsolatedHelpers())
+        let client = WidgetPayloadDecoder { entered.signal(); release.wait(); return unavailable }
         let done = expectation(description: "unavailable")
         XCTAssertTrue(Thread.isMainThread)
         client.decode(compress(Data("<div>test</div>".utf8))) { XCTAssertNil($0); done.fulfill() }

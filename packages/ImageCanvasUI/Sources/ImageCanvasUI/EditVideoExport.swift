@@ -1,6 +1,6 @@
 import Foundation
 import AVFoundation
-import CoreImage
+import LoomAppKit
 import SwiftSignalKit
 import TelegramMediaImages
 
@@ -204,75 +204,43 @@ enum EditVideoRenderer {
     }
     """
 
-    private static let kernel: CIColorKernel? = CIColorKernel(source: source)
+    private static let program = Platform.current.pictures.program(source)
+    static let renderer = Platform.current.pictures.renderer(managesColor: false)
 
-    static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+    static func picture(_ image: CGImage) -> PlatformPicture { Platform.current.pictures.picture(PlatformImage(image)) }
 
-    static func components(_ hex: UInt32?) -> CIVector {
-        guard let hex = hex else {
-            return CIVector(x: 0, y: 0, z: 0)
-        }
-        return CIVector(x: CGFloat((hex >> 16) & 0xff) / 255.0, y: CGFloat((hex >> 8) & 0xff) / 255.0, z: CGFloat(hex & 0xff) / 255.0)
+    static func components(_ hex: UInt32?) -> PlatformPictureArgument {
+        .vector([16, 8, 0].map { CGFloat(((hex ?? 0) >> $0) & 0xff) / 255.0 })
     }
 
     static func value(_ tool: EditVideoTool, in tools: [EditVideoTool: Int]) -> CGFloat {
         return CGFloat(tools[tool] ?? 0) / 100.0
     }
 
-    static func adjust(_ image: CIImage, tools: [EditVideoTool: Int], tint: EditVideoTint, enhance: [CIFilter]) -> CIImage {
+    static func adjust(_ image: PlatformPicture, tools: [EditVideoTool: Int], tint: EditVideoTint, enhance: PlatformPictureEnhancer?) -> PlatformPicture {
         var result = image
         let extent = image.extent
         let enhanceValue = value(.enhance, in: tools)
-        if enhanceValue > 0.005, !enhance.isEmpty {
-            var enhanced = image
-            for filter in enhance {
-                filter.setValue(enhanced, forKey: kCIInputImageKey)
-                if let output = filter.outputImage {
-                    enhanced = output
-                }
-            }
-            result = image.applyingFilter("CIDissolveTransition", parameters: [kCIInputTargetImageKey: enhanced.cropped(to: extent), "inputTime": enhanceValue]).cropped(to: extent)
+        if enhanceValue > 0.005, let enhance {
+            result = image.applying(.dissolve(enhance.enhance(image).cropped(to: extent), amount: enhanceValue)).cropped(to: extent)
         }
         let others = EditVideoTool.allCases.filter { $0 != .enhance }
-        guard let kernel = kernel, others.contains(where: { (tools[$0] ?? 0) != 0 }) || !tint.isDefault else {
+        guard let program, others.contains(where: { (tools[$0] ?? 0) != 0 }) || !tint.isDefault else {
             return result
         }
-        let a = CIVector(x: value(.shadows, in: tools), y: value(.highlights, in: tools), z: value(.contrast, in: tools), w: value(.fade, in: tools))
-        let b = CIVector(x: value(.saturation, in: tools), y: value(.exposure, in: tools), z: value(.warmth, in: tools), w: value(.vignette, in: tools))
+        let a = [.shadows, .highlights, .contrast, .fade].map { value($0, in: tools) }
+        let b = [.saturation, .exposure, .warmth, .vignette].map { value($0, in: tools) }
         let shadowsIntensity = tint.shadowsColor == nil ? 0 : CGFloat(tint.shadowsIntensity) / 100.0
         let highlightsIntensity = tint.highlightsColor == nil ? 0 : CGFloat(tint.highlightsIntensity) / 100.0
-        let tintVector = CIVector(x: shadowsIntensity, y: highlightsIntensity, z: 0, w: 0)
-        let size = CIVector(x: extent.width, y: extent.height)
         let shifted = result.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-        guard let output = kernel.apply(extent: shifted.extent, arguments: [shifted, a, b, tintVector, components(tint.shadowsColor), components(tint.highlightsColor), size]) else {
+        guard let output = program.apply(in: shifted.extent, [.picture(shifted), .vector(a), .vector(b), .vector([shadowsIntensity, highlightsIntensity, 0, 0]),
+            components(tint.shadowsColor), components(tint.highlightsColor), .vector([extent.width, extent.height])]) else {
             return result
         }
         return output.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
     }
 
-    static func oriented(_ still: CGImage, _ orientation: EditVideoOrientation) -> CGImage? {
-        let image = orient(CIImage(cgImage: still), orientation)
-        return context.createCGImage(image, from: image.extent)
-    }
-
-    private static func downscaled(_ image: CGImage, maxSide: CGFloat) -> CGImage {
-        let side = CGFloat(max(image.width, image.height))
-        guard side > maxSide else { return image }
-        let scale = maxSide / side
-        let scaled = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return context.createCGImage(scaled, from: scaled.extent) ?? image
-    }
-
-    static func stillRenderer(_ still: CGImage, maxSide: CGFloat) -> (EditVideoRenderSpec) -> CGImage? {
-        let still = CIImage(cgImage: downscaled(still, maxSide: maxSide))
-        let enhance = still.autoAdjustmentFilters(options: [.redEye: false])
-        return { spec in
-            let output = render(still, spec: spec, enhance: enhance, outputSize: nil)
-            return context.createCGImage(output, from: output.extent)
-        }
-    }
-
-    static func orient(_ image: CIImage, _ orientation: EditVideoOrientation) -> CIImage {
+    static func orient(_ image: PlatformPicture, _ orientation: EditVideoOrientation) -> PlatformPicture {
         let extent = image.extent
         let width = extent.width
         let height = extent.height
@@ -313,11 +281,11 @@ enum EditVideoRenderer {
         return CGSize(width: width, height: height)
     }
 
-    static func render(_ source: CIImage, spec: EditVideoRenderSpec, enhance: [CIFilter], outputSize: CGSize?, time: Double = 0) -> CIImage {
+    static func render(_ source: PlatformPicture, spec: EditVideoRenderSpec, enhance: PlatformPictureEnhancer?, outputSize: CGSize?, time: Double = 0) -> PlatformPicture {
         var image = adjust(source, tools: spec.tools, tint: spec.tint, enhance: enhance)
         if let overlay = spec.overlayAtTime?(time) ?? spec.overlay {
             let extent = image.extent
-            let overlayImage = CIImage(cgImage: overlay)
+            let overlayImage = picture(overlay)
             let scaled = overlayImage.transformed(by: CGAffineTransform(scaleX: extent.width / overlayImage.extent.width, y: extent.height / overlayImage.extent.height).concatenating(CGAffineTransform(translationX: extent.minX, y: extent.minY)))
             image = scaled.composited(over: image).cropped(to: extent)
         }
@@ -332,22 +300,21 @@ enum EditVideoRenderer {
         return image
     }
 
-    static func enhanceFilters(for asset: AVAsset, at seconds: Double) -> [CIFilter] {
+    static func enhancer(for asset: AVAsset, at seconds: Double) -> PlatformPictureEnhancer? {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 512, height: 512)
         guard let frame = try? generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil) else {
-            return []
+            return nil
         }
-        return CIImage(cgImage: frame).autoAdjustmentFilters(options: [.redEye: false])
+        return picture(frame).enhancer()
     }
 
     static func videoComposition(for asset: AVAsset, spec: EditVideoRenderSpec, outputSize: CGSize?, enhanceAt seconds: Double = 0) -> AVMutableVideoComposition {
-        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhanceFilters(for: asset, at: seconds) : []
-        let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-            let output = render(request.sourceImage, spec: spec, enhance: enhance, outputSize: outputSize, time: request.compositionTime.seconds)
-            request.finish(with: output, context: context)
-        })
+        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? enhancer(for: asset, at: seconds) : nil
+        let composition = AVMutableVideoComposition.pictures(of: asset, renderer: renderer) {
+            render($0, spec: spec, enhance: enhance, outputSize: outputSize, time: $1.seconds)
+        }
         let display = composition.renderSize
         composition.renderSize = outputSize ?? croppedSize(display: display, spec: spec)
         if outputSize != nil, spec.hasAdjustments || spec.overlay != nil || spec.overlayAtTime != nil {
@@ -435,8 +402,8 @@ enum EditVideoExport {
         guard let still = still(asset, at: spec.trimStart) else {
             return nil
         }
-        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhanceFilters(for: asset, at: spec.trimStart) : []
-        var image = EditVideoRenderer.render(CIImage(cgImage: still), spec: spec, enhance: enhance, outputSize: nil)
+        let enhance = (spec.tools[.enhance] ?? 0) > 0 ? EditVideoRenderer.enhancer(for: asset, at: spec.trimStart) : nil
+        var image = EditVideoRenderer.render(EditVideoRenderer.picture(still), spec: spec, enhance: enhance, outputSize: nil)
         let size = image.extent.size
         guard size.width > 0, size.height > 0 else {
             return nil
@@ -444,7 +411,7 @@ enum EditVideoExport {
         let scale = min(1.0, maxSide / max(size.width, size.height))
         let target = CGSize(width: max(1, floor(size.width * scale)), height: max(1, floor(size.height * scale)))
         image = image.transformed(by: CGAffineTransform(scaleX: target.width / size.width, y: target.height / size.height))
-        return EditVideoRenderer.context.createCGImage(image, from: CGRect(origin: .zero, size: target))
+        return EditVideoRenderer.renderer.image(image, in: CGRect(origin: .zero, size: target))?.cgImage
     }
 
     static func exportProgressively(_ spec: EditVideoRenderSpec, to url: URL, useStreamingWriter: Bool = true) -> Signal<PendingVideoRenderEvent, NoError> {

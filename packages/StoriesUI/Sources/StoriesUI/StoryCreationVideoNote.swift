@@ -1,47 +1,5 @@
 import AVFoundation
-import CoreImage
-
-final class StoryVideoInstruction: NSObject, AVVideoCompositionInstructionProtocol {
-    let timeRange: CMTimeRange
-    let enablePostProcessing = false
-    let containsTweening = true
-    let passthroughTrackID = kCMPersistentTrackID_Invalid
-    let requiredSourceTrackIDs: [NSValue]?
-    let base: CMPersistentTrackID?
-    let render: (AVAsynchronousVideoCompositionRequest, CVPixelBuffer?) -> CIImage?
-
-    init(timeRange: CMTimeRange, base: CMPersistentTrackID? = nil, trackIDs: [CMPersistentTrackID],
-         render: @escaping (AVAsynchronousVideoCompositionRequest, CVPixelBuffer?) -> CIImage?) {
-        self.timeRange = timeRange
-        self.base = base
-        self.requiredSourceTrackIDs = trackIDs.map { NSNumber(value: $0) }
-        self.render = render
-    }
-}
-
-class StoryVideoCompositor: NSObject, AVVideoCompositing {
-    private let context = CIContext()
-    private let format = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-    var sourcePixelBufferAttributes: [String: Any]? { format }
-    var requiredPixelBufferAttributesForRenderContext: [String: Any] { format }
-    var errorDomain: String { "StoryVideoNote" }
-
-    func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
-
-    func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
-        let instruction = request.videoCompositionInstruction as? StoryVideoInstruction
-        let source = instruction?.base.flatMap { request.sourceFrame(byTrackID: $0) }
-        guard let instruction, instruction.base == nil || source != nil,
-              let output = request.renderContext.newPixelBuffer(),
-              let image = instruction.render(request, source) else {
-            request.finish(with: NSError(domain: errorDomain, code: 1))
-            return
-        }
-        let bounds = CGRect(origin: .zero, size: request.renderContext.size)
-        context.render(image, to: output, bounds: bounds, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        request.finish(withComposedVideoFrame: output)
-    }
-}
+import LoomAppKit
 
 struct StoryVideoComposition {
     let asset: AVComposition
@@ -69,28 +27,18 @@ struct StoryVideoComposition {
 
 struct StoryCreationVideoNote {
     struct Frame {
-        let image: CIImage
+        let image: PlatformPicture
         var placement: Placement
 
-        func composited(over base: CIImage) -> CIImage {
+        func composited(over base: PlatformPicture) -> PlatformPicture {
             let crop = base.extent
             let frame = placement.frame(in: crop.size)
             let size = frame.width
             let rect = CGRect(x: crop.minX + frame.minX, y: crop.maxY - frame.maxY, width: size, height: size)
             let foreground = StoryDualCameraVideo.fill(image, in: rect, rotation: placement.rotation ?? 0)
-            if let mask = CIFilter(name: "CIRadialGradient", parameters: [
-                "inputCenter": CIVector(x: rect.midX, y: rect.midY),
-                "inputRadius0": size / 2 - 1,
-                "inputRadius1": size / 2,
-                "inputColor0": CIColor.white,
-                "inputColor1": CIColor.black
-            ])?.outputImage?.cropped(to: rect) {
-                return foreground.applyingFilter("CIBlendWithMask", parameters: [
-                    kCIInputBackgroundImageKey: base,
-                    kCIInputMaskImageKey: mask
-                ])
-            }
-            return base
+            let white = PlatformColor(red: 1, green: 1, blue: 1), black = PlatformColor(red: 0, green: 0, blue: 0)
+            let mask = storyPictures.radialGradient((white, black), center: CGPoint(x: rect.midX, y: rect.midY), radii: (size / 2 - 1, size / 2)).cropped(to: rect)
+            return foreground.applying(.masked(mask, over: base))
         }
     }
 
@@ -132,7 +80,7 @@ struct StoryCreationVideoNote {
 
     private final class FrameCache {
         let lock = NSLock()
-        var frame: (time: Double, image: CIImage?)?
+        var frame: (time: Double, image: PlatformPicture?)?
     }
 
     private let cache = FrameCache()
@@ -149,7 +97,7 @@ struct StoryCreationVideoNote {
             let image = asset.tracks(withMediaType: .video).first.flatMap { track in
                 StoryCreationRendering.videoPreview(asset, at: track.timeRange.start.seconds + time)
             }
-            cache.frame = (time, image.map { CIImage(cgImage: $0) })
+            cache.frame = (time, image.map { storyPicture($0) })
         }
         return cache.frame?.image.map { Frame(image: $0, placement: timing.placement ?? .init()) }
     }
@@ -198,7 +146,7 @@ struct StoryCreationVideoNote {
         }
 
         let output = AVMutableVideoComposition()
-        output.customVideoCompositorClass = StoryVideoCompositor.self
+        output.customVideoCompositorClass = MacVideoCompositor.self
         output.frameDuration = CMTime(value: 1, timescale: 30)
         output.renderSize = processor.size
         let noteEndTime = noteOffset + noteDuration
@@ -212,13 +160,13 @@ struct StoryCreationVideoNote {
             let inset = includesNote ? noteID : nil
             let insetTransform = noteTransform
             let placement = timing.placement ?? .init()
-            return StoryVideoInstruction(timeRange: CMTimeRange(start: from, end: to), base: base, trackIDs: [base] + (inset.map { [$0] } ?? [])) { request, source in
-                guard let source else { return nil }
+            return MacVideoInstruction(timeRange: CMTimeRange(start: from, end: to), trackIDs: [base] + (inset.map { [$0] } ?? [])) { moment, frames in
+                guard let source = frames(base) else { return nil }
                 let main = Self.upright(source, transform: baseTransform)
-                let note = inset.flatMap { request.sourceFrame(byTrackID: $0) }.map {
+                let note = inset.flatMap(frames).map {
                     Frame(image: Self.upright($0, transform: insetTransform), placement: placement)
                 }
-                let time = request.compositionTime.seconds
+                let time = moment.seconds
                 if let dualProcessor {
                     return dualProcessor.render(main: main, inset: note?.image, at: time + startTime - baseStart,
                                                 sourceTime: time + startTime, insetTime: time + insetTimeOffset, placement: placement)
@@ -230,8 +178,8 @@ struct StoryCreationVideoNote {
             soundtrackLevels: soundtrack?.insert(in: asset, storyRange: sourceRange.start.seconds...sourceRange.end.seconds) ?? [:])
     }
 
-    private static func upright(_ buffer: CVPixelBuffer, transform: CGAffineTransform) -> CIImage {
-        let image = CIImage(cvPixelBuffer: buffer).transformed(by: transform)
+    private static func upright(_ frame: PlatformPicture, transform: CGAffineTransform) -> PlatformPicture {
+        let image = frame.transformed(by: transform)
         return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
     }
 

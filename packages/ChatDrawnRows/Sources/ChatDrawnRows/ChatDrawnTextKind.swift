@@ -1,6 +1,7 @@
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import LoomUI
+import TelegramTheme
 
 public typealias ChatDrawnSelectableText = SelectableChatText
 
@@ -15,7 +16,7 @@ enum ChatDrawnTextKind {
             self = .label(label)
         } else {
             assertionFailure("\(type(of: text)) has no drawing code")
-            self = .label(TelegramTextLayout(LoomCoreTextBackend.Label(text.value.string, font: .normal(.text), color: NSColor.textColor.cgColor),
+            self = .label(TelegramTextLayout(LoomCoreTextBackend.Label(text.value.string, font: .normal(.text), color: theme.colors.text.cgColor),
                                                           width: text.layoutSize.width))
         }
     }

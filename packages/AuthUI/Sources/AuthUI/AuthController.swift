@@ -9,7 +9,7 @@ import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 
-public func confirmProxyBeforeSignIn(_ server: ProxyServerSettings, for window: Window, connect: @escaping () -> Void) {
+public func confirmProxyBeforeSignIn(_ server: ProxyServerSettings, for window: PlatformWindow, connect: @escaping () -> Void) {
     var address = "\(server.host):\(server.port)"
     var warning = ""
     switch server.connection {
@@ -23,89 +23,68 @@ public func confirmProxyBeforeSignIn(_ server: ProxyServerSettings, for window: 
 }
 
 public final class AuthStepsHost {
-    public let fields = AuthPhoneFields()
     let signupPhotos = AuthSignupPhotos()
     let qrImages = AuthQrImages()
 
-    private var countries: [Country] = []
-    private var countriesLocale = ""
-    private var countryValues: Value = .list([])
-    private var steps: [String: LoomScreenHost] = [:]
-    private weak var stepHost: LoomScreenHost?
-    private weak var fallbackWindow: Window?
-    private var stepObservers: [ObjectIdentifier: (window: NSKeyValueObservation, parent: NSKeyValueObservation)] = [:]
-    private var shownStep: LoomScreenHost?
-    private weak var stepsTheme: PresentationTheme?
+    private var countries: (list: [Country], locale: String, value: Value) = ([], "", .list([]))
+    private var steps: [String: LoomEmbeddedScreen] = [:]
+    private weak var stepView: LoomView?
+    private weak var fallbackWindow: PlatformWindow?
+    private weak var shownStep: LoomEmbeddedScreen?
 
-    public init(window: Window? = nil) {
+    public init(window: PlatformWindow? = nil) {
         self.fallbackWindow = window
     }
 
-    public var presentationAnchor: Window? {
-        stepHost?.view.window as? Window ?? fallbackWindow
+    public var presentationAnchor: PlatformWindow? {
+        stepView?.hostWindow ?? fallbackWindow
     }
 
     private var media: LoomNativeControlFactory {
         { [weak self] element, _ in
-            guard let self, element.style.image.hasPrefix("authStep:") else { return nil }
-            guard let controller = self.steps[String(element.style.image.dropFirst("authStep:".count))] else { return nil }
-            self.observeStep(controller)
-            self.stepHost = controller
-            return AuthStepControl(host: self, controller: controller)
+            guard let self, element.style.image.hasPrefix("authStep:"),
+                  let step = self.steps[String(element.style.image.dropFirst("authStep:".count))] else { return nil }
+            var shown = false
+            return LoomHostedControl(step.view) { [weak self] _ in
+                guard !shown else { return }
+                shown = true
+                self?.show(step)
+            }
         }
     }
 
-    public func makeScreen(environment: LoomUIEnvironment, backend: LoomScreenLibrary) -> LoomScreenController? {
+    public func makeScreen(environment: LoomUIEnvironment, backend: LoomScreenLibrary & AnyObject) -> LoomScreenController? {
+        let fields = environment.derived {
+            var context = environment.refreshTheme()
+            context.nativeControls.remove(.textField)
+            context.measureNativeControl = nil
+            return context
+        }
         let steps: [(name: String, id: String, environment: LoomUIEnvironment, images: LoomImageSource?)] = [
-            ("loading", "auth.loading", environment, nil), ("token", "auth.qr", environment, qrImages),
-            ("phone", "auth.phone", AuthPhoneFieldLoomControl.environment(environment, fields: fields), nil), ("code", "auth.code", environment, nil),
-            ("password", "auth.password", AuthFieldLoomControl.environment(environment, fields: ["password"]), nil),
-            ("email", "auth.email", environment, nil), ("awaitingReset", "auth.awaitingreset", environment, nil),
-            ("signup", "auth.signup", environment, signupPhotos.images), ("word", "auth.word", environment, nil),
-            ("emailSetup", "auth.emailsetup", AuthFieldLoomControl.environment(environment, fields: ["email"]), nil),
+            ("loading", "auth.loading", environment, nil), ("token", "auth.qr", environment, qrImages), ("phone", "auth.phone", fields, nil),
+            ("code", "auth.code", environment, nil), ("password", "auth.password", fields, nil), ("email", "auth.email", environment, nil),
+            ("awaitingReset", "auth.awaitingreset", environment, nil), ("signup", "auth.signup", environment, signupPhotos.images),
+            ("word", "auth.word", environment, nil), ("emailSetup", "auth.emailsetup", fields, nil),
         ]
         for step in steps {
-            self.steps[step.name] = LoomScreens.controller(step.id, environment: step.environment, native: ["backend": backend, "layers": AuthLoomMedia.layers, "images": step.images as Any]) as? LoomScreenHost
-        }
-        (self.steps["phone"] as? LoomScreenController)?.hostedTextInputResponder = { [weak self] in
-            self.flatMap { ($0.steps["phone"] as? LoomScreenController)?.loomView?.textInputResponder(id: $0.fields.preferredID) }
-        }
-        (self.steps["signup"] as? LoomScreenController)?.hostedTextInputResponder = { [weak self] in
-            guard let view = (self?.steps["signup"] as? LoomScreenController)?.loomView else { return nil }
-            return view.textInputResponder(id: view.runtime.value(of: "first")?.text.isEmpty ?? true ? "first" : "last")
+            let screen = LoomEmbeddedScreen(.bundled(id: step.id, bundle: .module), environment: step.environment, account: backend, frame: .zero, images: step.images, layers: AuthLoomMedia.layers, rendersInitially: false)
+            screen?.view.routesShortcutKeys = true
+            screen?.view.textFieldInset = 0
+            self.steps[step.name] = screen
         }
         return LoomScreens.controller("auth.root", environment: environment, native: ["backend": backend, "media": media]) as? LoomScreenController
     }
 
-    public func setCountries(_ countries: [Country]) {
+    public func countryValues(_ list: [Country]) -> Value {
         let locale = appAppearance.locale
-        if self.countries != countries || countriesLocale != locale.identifier {
-            self.countries = countries
-            countriesLocale = locale.identifier
-            countryValues = .list(countries.map { Self.countryValue($0, locale: locale) })
-            fields.setCountries(countries)
+        if countries.list != list || countries.locale != locale.identifier {
+            countries = (list, locale.identifier, .list(list.map { Self.countryValue($0, locale: locale) }))
         }
-    }
-
-    public func phoneState() -> [String: Value] {
-        let locale = appAppearance.locale
-        if countriesLocale != locale.identifier, !countries.isEmpty {
-            countriesLocale = locale.identifier
-            countryValues = .list(countries.map { Self.countryValue($0, locale: locale) })
-        }
-        return [
-            "countries": countryValues,
-            "country": fields.model.selected.map { Self.countryValue($0, locale: locale) } ?? .null,
-            "countryResolved": .bool(fields.model.hasResolvedCountry),
-            "codeWidth": .double(Double(fields.codeWidth)),
-            "numberPattern": fields.model.numberPattern.map(Value.string) ?? .null,
-            "numberLength": .int(fields.model.number.count),
-            "typed": .bool(fields.typed),
-        ]
+        return countries.value
     }
 
     public func openProxy(call: LoomCall, network: Network, accountManager: AccountManager<TelegramAccountManagerTypes>) {
-        guard let window = ((call.origin as? LoomView)?.window as? Window) ?? (stepHost?.view.window as? Window) ?? fallbackWindow,
+        guard let window = ((call.origin as? LoomView)?.hostWindow ?? presentationAnchor) as? Window,
               let size = (call.origin as? LoomView)?.runtime.pointSize(of: "proxyModalSize"),
               let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
         weak var proxyScreen: LoomScreenController?
@@ -150,79 +129,25 @@ public final class AuthStepsHost {
         )
     }
 
-    fileprivate func updateStepThemes(_ theme: PresentationTheme) {
-        guard stepsTheme !== theme else { return }
-        stepsTheme = theme
-        steps["loading"]?.updateLocalizationAndTheme(theme: theme)
-    }
-
-    private func observeStep(_ controller: LoomScreenHost) {
-        let view = controller.view
-        let id = ObjectIdentifier(view)
-        guard stepObservers[id] == nil else { return }
-        view.autoresizingMask = []
-        let window = view.observe(\.window, options: .new) { [weak controller] view, _ in
-            guard let controller, let window = view.window, window.firstResponder == nil || window.firstResponder === window else { return }
-            _ = window.makeFirstResponder(controller.firstResponder())
-        }
-        let parent = view.observe(\.superview, options: .new) { [weak self, weak controller] view, _ in
-            guard let self, let controller, view.superview == nil, self.shownStep !== controller else { return }
-            controller.viewDidDisappear(true)
-        }
-        stepObservers[id] = (window, parent)
-    }
-
-    fileprivate func stepWillAppear(_ controller: LoomScreenHost) {
-        let slot = controller.view
-        let previous = shownStep
-        shownStep = controller
-        if let host = slot.superview,
-           let own = host.subviews.firstIndex(of: slot),
-           let top = host.subviews.lastIndex(where: { view in view !== slot && stepObservers[ObjectIdentifier(view)] != nil }),
-           top > own {
-            host.addSubview(slot, positioned: .above, relativeTo: host.subviews[top])
-        }
-        controller.viewWillAppear(true)
-        _ = slot.window?.makeFirstResponder(controller.firstResponder())
-        if let previous, previous !== controller {
-            previous.viewWillDisappear(true)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self, weak controller] in
-            guard let self, let controller, controller.view.superview != nil, self.shownStep === controller else { return }
-            controller.viewDidAppear(true)
+    private func show(_ step: LoomEmbeddedScreen) {
+        shownStep = step
+        stepView = step.view
+        DispatchQueue.main.async { [weak self, weak step] in
+            guard let self, let step, self.shownStep === step else { return }
+            step.handle("willAppear")
         }
     }
 
     private static func countryValue(_ country: Country, locale: Locale) -> Value {
-        let names = Auth_CountryManager.localizedNames(for: country, locale: locale, anonymousNumbersName: L.login.anonymousNumbers)
+        let name = country.countryCodes.first?.code == "999" ? country.name : country.id == "FT" ? L.login.anonymousNumbers : locale.localizedString(forRegionCode: country.id) ?? country.name
         return .record([
             "id": .string(country.id),
-            "name": .string(names.display),
-            "sortName": .string(names.sort),
+            "name": .string(name),
+            "sortName": .string(name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)),
+            "englishName": .string(country.name),
             "hidden": .bool(country.hidden),
             "flag": .string(country.countryCodes.first?.code == "999" ? "🛰️" : emojiFlagForISOCountryCode(country.id)),
-            "dialingCodes": .list(country.countryCodes.map { .string($0.code) }),
+            "codes": .list(country.countryCodes.map { .record(["code": .string($0.code), "patterns": .list($0.patterns.map(Value.string)), "prefixes": .list($0.prefixes.map(Value.string))]) }),
         ])
-    }
-}
-
-private final class AuthStepControl: LoomHostProvider {
-    private let controller: LoomScreenHost
-    private weak var host: AuthStepsHost?
-    private var started = false
-
-    var nativeHost: LoomHost { controller.view }
-
-    init(host: AuthStepsHost, controller: LoomScreenHost) {
-        self.host = host
-        self.controller = controller
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let host else { return }
-        host.updateStepThemes(presentation)
-        guard !started else { return }
-        started = true
-        host.stepWillAppear(controller)
     }
 }

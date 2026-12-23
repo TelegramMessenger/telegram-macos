@@ -51,19 +51,17 @@ private func systemPalette() -> ColorPalette {
 private let appStoreURL = URL(string: "macappstore://apps.apple.com/app/id747648890")!
 private let websiteURL = URL(string: "https://macos.telegram.org")!
 
-private final class CrashRecoveryWindowController: NSObject {
+private final class CrashRecoveryWindowController {
     private let update: CrashRecoveryUpdate, window: Window, view: CrashRecoveryView
     private let disposable = MetaDisposable()
     private var state: CrashRecoveryUpdateState = .checking
     private var pendingState: CrashRecoveryUpdateState?
     private var openedExternal = false, confirmingReset = false
-    private let resetConfirmationOwner = NSObject()
     private var result: CrashRecoveryResult = .continueLaunch
     init?(update: CrashRecoveryUpdate, palette: ColorPalette) {
         guard let view = CrashRecoveryView(palette: palette) else { return nil }
         (self.update, self.view) = (update, view)
         self.window = Window(contentRect: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        super.init()
         window.isReleasedWhenClosed = false
         window.title = L.crashRecovery.title
         window.titlebarAppearsTransparent = true
@@ -128,7 +126,7 @@ private final class CrashRecoveryWindowController: NSObject {
         Analytics.shared.screens.showStandalone(.appCrashRecovery, owner: self)
         Platform.current.application.runModal(for: window)
         Analytics.shared.screens.hideStandalone(owner: self)
-        if confirmingReset { Analytics.shared.screens.hideStandalone(owner: resetConfirmationOwner) }
+        if confirmingReset { Analytics.shared.screens.hideStandalone(owner: window) }
         if let quitMonitor { quitMonitor.cancel() }
         disposable.dispose()
         window.removeAllHandlers(for: self)
@@ -166,21 +164,21 @@ private final class CrashRecoveryWindowController: NSObject {
     private func confirmReset() {
         guard !confirmingReset else { return }
         confirmingReset = true
-        Analytics.shared.screens.showStandalone(.appCrashRecoveryResetConfirmation, owner: resetConfirmationOwner)
+        Analytics.shared.screens.showStandalone(.appCrashRecoveryResetConfirmation, owner: window)
         view.setConfirming(true, animated: true)
     }
 
     private func cancelResetConfirmation() {
         guard confirmingReset else { return }
         confirmingReset = false
-        Analytics.shared.screens.hideStandalone(owner: resetConfirmationOwner)
+        Analytics.shared.screens.hideStandalone(owner: window)
         view.setConfirming(false, animated: true)
     }
 
     private func resetLocalData() {
         guard confirmingReset else { return }
         confirmingReset = false
-        Analytics.shared.screens.hideStandalone(owner: resetConfirmationOwner)
+        Analytics.shared.screens.hideStandalone(owner: window)
         finish(.resetLocalData)
     }
     private func finish(_ result: CrashRecoveryResult) {

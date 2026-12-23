@@ -32,7 +32,6 @@ public enum ImageDecodeFormat: Int {
 public enum ImageDecodeLimits {
     public static let maximumPluginImageBytes = 512 * 1024
     public static let maximumPluginImageSide = 1024
-    public static let bundleName = "ImageDecodeService.xpc"
     public static let maximumInputBytes = 64 * 1024 * 1024
     public static let maximumOutputBytes = 64 * 1024 * 1024
     public static let maximumColorSpaceBytes = 1024 * 1024
@@ -43,8 +42,10 @@ public enum ImageDecodeLimits {
     public static let maximumPending = 16
     public static let maximumPendingBytes = 128 * 1024 * 1024
     public static let maximumMainThreadLookupBytes = 256 * 1024
+    public static let maximumPropertyNodes = 4096
+    public static let maximumPropertyDepth = 6
     public static let timeout: TimeInterval = 6
-    public static let watchdog: TimeInterval = 5
+    public static let workerCount = min(8, max(2, ProcessInfo.processInfo.processorCount / 2))
 
     public static func validSource(width: Int, height: Int) -> Bool {
         return width > 0 && height > 0 && width <= 65536 && height <= 65536 && width * height <= maximumSourcePixels

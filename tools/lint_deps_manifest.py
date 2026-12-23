@@ -671,16 +671,21 @@ class Evaluator:
 _DIRECTIVE = re.compile(r"[ \t]*#(if|elseif|else|endif)\b(.*)")
 
 
-def _active_on_macos(condition, start):
-    expression = condition.partition("//")[0].strip()
+def _os_term_on_macos(term, condition, start):
+    expression = term.strip()
     negated = False
     while expression.startswith("!"):
         negated = not negated
         expression = expression[1:].strip()
     match = re.fullmatch(r"os\(\s*(\w+)\s*\)", expression)
     if match is None:
-        raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) conditions are")
+        raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) conditions joined by || or && are")
     return (match.group(1) == "macOS") != negated
+
+
+def _active_on_macos(condition, start):
+    expression = condition.partition("//")[0].strip()
+    return any(all(_os_term_on_macos(term, condition, start) for term in clause.split("&&")) for clause in expression.split("||"))
 
 
 def _blank(line):

@@ -1,4 +1,3 @@
-import LoomAppKit
 import Foundation
 import AppAnalytics; import LoomCore
 import TelegramMedia
@@ -35,21 +34,11 @@ private let installChatInputPanelHooksOnce: Void = {
         if #available(macOS 12, *) { return ChatRichDraftEditorMount() }
         return ChatReadOnlyRichDraftMount()
     }
-    hooks.makeDocumentPasteCoordinator = {
-        ChatDocumentPasteCoordinator()
-    }
-    hooks.processPasteboard = { pasteboard, chatInteraction, window in
-        InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatInteraction, window: window)
-    }
-    hooks.pasteboardRichText = { pasteboard in
-        InputPasteboardParser.richText(pasteboard)
-    }
-    hooks.launchVoiceSendFlight = { interaction, overlay in
-        interaction.voiceSendFlight?.launch(from: overlay) ?? false
-    }
-    hooks.isRecordingNavigationHit = { window, point in
-        ChatScreenChromeHost.isRecordingNavigationHit(in: window, at: point)
-    }
+    hooks.makeDocumentPasteCoordinator = { ChatDocumentPasteCoordinator() }
+    hooks.processPasteboard = { InputPasteboardParser.proccess(pasteboard: $0, chatInteraction: $1, window: $2) }
+    hooks.pasteboardRichText = InputPasteboardParser.richText
+    hooks.launchVoiceSendFlight = { $0.voiceSendFlight?.launch(from: $1) ?? false }
+    hooks.isRecordingNavigationHit = ChatScreenChromeHost.isRecordingNavigationHit(in:at:)
     ChatInputPanelHooks.shared = hooks
 }()
 
@@ -134,7 +123,7 @@ extension ChatInteraction: InputContextInteraction {
     public func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId) {
         guard let mediaSendFlight else { return }
         let rect = view.rect(of: element)
-        if let flight = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: element.renderObject as? CALayer, capture: view.snapshotBitmap(in: rect)?.cgImage) {
+        if let flight = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: element.renderObject as? LoomHostLayer, capture: view.snapshotBitmap(in: rect)?.cgImage) {
             mediaSendFlight.launch(flight, mediaId: mediaId)
         }
     }

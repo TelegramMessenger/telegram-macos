@@ -817,6 +817,7 @@ on volumeSlid(peerId, event, value) {
 
 on peerVolume(peerId, value, final) {
     if value == 0 {
+        calls.setVolume(session, peerId, first(call.participants, p => p.peerId == peerId)?.volume ?? 10000, false)
         calls.mutePeer(session, peerId, true)
         draggedVolume = nil
         refreshCall()

@@ -115,6 +115,14 @@ func installSettingsUIHooks() {
         let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, isLogInteraction: false, disableSelectAbility: true)
         return ChatLoomAppearancePreview(interaction: interaction, layout: editing ? .editor : .theme)
     }
+    hooks.makeRevealEffect = { host, point, cellSize in
+        guard let view = (host as? LoomHost)?.appKitView else { return nil }
+        let effect = RadialDustView(panel: view, host: view, originView: view, origin: point, cellSize: cellSize)
+        return (effect.snapshot, { [weak view] cover in
+            cover.autoresizingMask = [.width, .height]
+            view?.addSubview(cover)
+        }, { effect.start(backdrop: $0, firstFrame: $1, completion: $2) }, effect.cancel)
+    }
     hooks.makeStatusOverlayEffect = { context, name, width, height in
         let parts = name.split(separator: ":"), size = NSSize(width: width, height: height)
         guard parts.count == 2, let fileId = Int64(parts[1]) else { return nil }

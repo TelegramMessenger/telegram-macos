@@ -73,7 +73,7 @@ final class DesktopInputTests: XCTestCase {
     func testEventCopyRemovesOnlyRequestedPlatformModifiers() {
         let window = FakeWindow()
         let original = DesktopInputEvent(typeMask: keyDown, kind: .mouseDown, timestamp: 12.5, hostWindow: window, clickCount: 2, stage: 3, characters: "x", charactersIgnoringModifiers: "x", scrollingDeltaX: 4, scrollingDeltaY: 5, hasPreciseScrollingDeltas: true, keyCode: 13, keyPress: 7, modifiers: [.shift, .control, .alt, .meta, .extended], location: CGPoint(x: 1, y: 2), buttonCount: 1, scrollPhase: .began, momentumScrollPhase: .active, deltaX: 8, deltaY: 9)
-        let copied = original.copy(removing: [.control, .command]) as? DesktopInputEvent
+        let copied = original.removingModifiers([.control, .command]) as? DesktopInputEvent
         XCTAssertEqual(copied?.keyModifiers, [.shift, .alt, .extended])
         XCTAssertEqual(copied?.modifiers, [.shift, .option])
         XCTAssertEqual(copied?.kind, .mouseDown)

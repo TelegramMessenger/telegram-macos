@@ -21,13 +21,13 @@ public struct ChatHeaderPopupPlacement {
 
 public protocol ChatSearchInputContextHelper: AnyObject {
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool)
-    func updateLayout(animated: Bool)
+    func updateLayout(_ transition: ContainedViewLayoutTransition)
     func dismiss()
 }
 
 private final class PlaceholderSearchInputContextHelper: ChatSearchInputContextHelper {
     func present(result: ChatPresentationInputQueryResult?, in document: ChatHeaderDocumentView, anchor: String, selectIndex: Int?, animated: Bool) {}
-    func updateLayout(animated: Bool) {}
+    func updateLayout(_ transition: ContainedViewLayoutTransition) {}
     func dismiss() {}
 }
 

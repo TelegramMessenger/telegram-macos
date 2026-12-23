@@ -7,6 +7,7 @@ import TelegramCoreBackend
 
 func applyExternalProxy(_ server: ProxyServerSettings, accountManager: AccountManager<TelegramAccountManagerTypes>) {
     guard let context = appDelegate?.currentContext else {
+        guard LoomAppDataAccountBackend.acceptsProxy(server) else { return }
         confirmProxyBeforeSignIn(server, for: mainWindow) { LoomAppDataAccountBackend.connectProxy(server, accountManager: accountManager) }
         return
     }

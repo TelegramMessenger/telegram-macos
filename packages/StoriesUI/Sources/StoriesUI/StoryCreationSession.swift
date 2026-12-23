@@ -174,8 +174,7 @@ private final class StoryCollageLayerNode: CALayer {
     var framing = StoryCollageFraming()
 }
 
-final class StoryDualInsetLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class StoryDualInsetLayer: LoomHostedArtwork {
     fileprivate var feed: AVCaptureVideoPreviewLayer? {
         didSet {
             if oldValue !== feed, oldValue?.superlayer === layer { oldValue?.removeFromSuperlayer() }
@@ -187,29 +186,19 @@ final class StoryDualInsetLayer: LoomHostedLayer {
     }
 
     init() {
+        super.init(playsMedia: false)
         layer.isGeometryFlipped = true
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         withoutLayerActions { feed?.frame = CGRect(origin: .zero, size: size) }
     }
-}
-
-private final class StoryCreationOverlayLayer: LoomHostedLayer {
-    let layer = CALayer()
-
-    init() {
-        layer.isGeometryFlipped = true
-        layer.masksToBounds = true
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 }
 
 private final class StoryCreationStageLayer: LoomHostedLayer {
     let layer = CALayer()
     let dualInset = StoryDualInsetLayer()
-    let overlay = StoryCreationOverlayLayer()
+    let overlay = LoomHostedArtwork(playsMedia: false)
     private let previewLayer = CALayer()
     let playerLayer = AVPlayerLayer()
     private let animatedPhotoLayer = CALayer()
@@ -275,6 +264,8 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
 
         [playerLayer, animatedPhotoLayer].forEach(previewLayer.addSublayer)
         layer.addSublayer(previewLayer)
+        overlay.layer.isGeometryFlipped = true
+        overlay.layer.masksToBounds = true
         [collageOverlay, notePreview].forEach(overlay.layer.addSublayer)
     }
 
@@ -404,7 +395,7 @@ private final class StoryCreationStageLayer: LoomHostedLayer {
         let viewfinder = bounds
         let radius = layer.cornerRadius
         Platform.current.compositor.begin(animated: false)
-        CATransaction.setCompletionBlock { [weak self, weak surface] in
+        Platform.current.compositor.afterAnimations { [weak self, weak surface] in
             guard let self, let surface, self.dualSwap?.surface === surface else { return }
             self.finishDualCameraSwap(revealInset: true)
         }
@@ -764,7 +755,6 @@ private final class StoryCreationSession {
         return runtime
     }
     private weak var registeredWindow: Window?
-    private let windowHandlerOwner = NSObject()
     private let canvasHost = NSView(frame: .zero)
 
     private var subscriber: ((Value) -> Void)?
@@ -797,7 +787,6 @@ private final class StoryCreationSession {
     private var adjustmentSnapshot: (adjustments: StoryCreationDrafts.Adjustments, playback: PreviewPlayback)?
 
     private var storyPeriod = 24
-    private var richCaption: Updated_ChatTextInputState?
     private var embeddedCanvas: LoomScreenHost?
     private var canvasEdits: (any StoryCanvasEdits)?
     private var animatedPhotoBase: CGImage?
@@ -966,7 +955,7 @@ private final class StoryCreationSession {
         captionView.interactions.min_height = 27
         captionView.interactions.max_height = 105
         captionView.placeholder = L.previewSender.captionPlaceholder
-        captionView.showsFocusRing = false
+        captionView.inputView.showsFocusRing = false
         captionView.setEditorAccessibilityLabel(L.story.creationViewStoryCaption)
         if let context {
             captionView.context = context
@@ -997,11 +986,8 @@ private final class StoryCreationSession {
             guard let self else { return }
             self.recalculateCaptionHeight()
             self.updateCaptionMentions(state)
-            guard self.isEditingCaption else { return }
-            self.adjustments.caption = state.string
-            if self.clipIndex == 0 {
-                self.richCaption = state
-            }
+            guard !self.busy, self.source != nil else { return }
+            self.adjustments.captionState = state
         }
 
         let beginTimelineEdit: () -> Void = { [weak self] in
@@ -1442,7 +1428,6 @@ private final class StoryCreationSession {
         }
         load(first, imported: true) { [weak self] in
             guard let self else { return }
-            self.richCaption = nil
             self.clips = files.map { Clip(file: $0, needsInitialFraming: true) }
             self.clipIndex = 0
         }
@@ -1615,12 +1600,9 @@ private final class StoryCreationSession {
             self.updateNoteTimeline()
             self.showAdjustment = false
             if !keepOpenedDraft {
-                self.richCaption = nil
                 self.openedDraft = draft
             }
-            let savedCaption = adjustments.caption ?? ""
-            let currentRich = self.clipIndex == 0 && self.richCaption?.string == savedCaption ? self.richCaption : nil
-            self.captionView.set(currentRich?.textInputState() ?? ChatTextInputState(inputText: savedCaption))
+            self.captionView.set(adjustments.captionState.textInputState())
             self.recalculateCaptionHeight()
             self.setupPlayback(source: source)
             self.stageLayer.playerLayer.isHidden = true
@@ -2614,7 +2596,7 @@ private final class StoryCreationSession {
         publishState()
         storeActiveClip()
         let clips = activeClips(for: source)
-        let submission = StoryCreationSubmission(captions: clips.map { $0.adjustments.caption }, render: { [weak self] in
+        let submission = StoryCreationSubmission(captions: clips.map { $0.adjustments.captionState }, render: { [weak self] in
             guard let self else { return .single(nil) }
             return clips.reduce(Signal<[StoryCreationMedia]?, NoError>.single([])) { accumulated, clip in
                 accumulated |> mapToSignal { [weak self] media -> Signal<[StoryCreationMedia]?, NoError> in
@@ -2629,9 +2611,8 @@ private final class StoryCreationSession {
             self.publishState()
             if playback.playingVideo, !self.closing { self.resumePlayback(at: playback.position) }
         }
-        let caption = clips.first?.adjustments.caption
-        let rich = richCaption?.string == caption ? richCaption?.textInputState() : nil
-        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(rich?.inputText ?? caption ?? ""), "entities": LoomRichText.records(rich?.attributes ?? [])]
+        let caption = clips.first?.adjustments.captionState.textInputState()
+        let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(caption?.inputText ?? ""), "entities": LoomRichText.records(caption?.attributes ?? [])]
         let post = StoryPostMedia(context: context, presentation: TelegramThemeHooks.shared.darkAppearance(), reason: .create(submission))
         if LoomScreens.present("stories.privacy", context: context, state: state, native: ["post": post], window: window, onResult: { [weak self] result in
             guard result == .bool(true) else { return }
@@ -2851,12 +2832,11 @@ private final class StoryCreationSession {
                 let still = {
                     let image = canvas?.renderPhoto(base) ?? base
                     return StoryCreationMedia(preview: image, dimensions: PixelDimensions(width: Int32(image.width), height: Int32(image.height)),
-                                              content: .photo, mediaAreas: areas, caption: adjustments.caption)
+                                              content: .photo, mediaAreas: areas)
                 }
                 let photoMetadata: (StoryCreationMedia?) -> StoryCreationMedia? = { result in
                     var result = result
                     result?.mediaAreas = areas
-                    result?.caption = adjustments.caption
                     return result
                 }
                 if var soundtrack = clip.soundtrack {
@@ -3619,7 +3599,6 @@ private final class StoryCreationSession {
         clips = []
         clipIndex = 0
         adjustments = .init()
-        richCaption = nil
         showAdjustment = false
         storyPeriod = 24
         drafts = draftStore?.list() ?? []
@@ -3705,20 +3684,20 @@ extension StoryCreationSession: LoomRuntimeDelegate {
         registeredWindow = window
         window.set(handler: { [weak self] event in
             self?.handlePlaybackKey(event) ?? .rejected
-        }, with: windowHandlerOwner, for: .Space, priority: .modal)
+        }, with: self, for: .Space, priority: .modal)
         window.set(handler: { [weak self] event in
             guard let self, self.isEditingCaption else { return .rejected }
             return event.modifiers.contains(.shift) ? .invokeNext : .rejected
-        }, with: windowHandlerOwner, for: .Return, priority: .supreme)
+        }, with: self, for: .Return, priority: .supreme)
         window.set(escape: { [weak self] _ in
             guard let self, self.isEditingCaption, self.captionMention != nil else { return .rejected }
             self.dismissCaptionMentions()
             return .invoked
-        }, with: windowHandlerOwner, priority: .supreme)
+        }, with: self, priority: .supreme)
     }
 
     func unregisterWindowHandlers() {
-        registeredWindow?.removeAllHandlers(for: windowHandlerOwner)
+        registeredWindow?.removeAllHandlers(for: self)
         registeredWindow = nil
     }
 

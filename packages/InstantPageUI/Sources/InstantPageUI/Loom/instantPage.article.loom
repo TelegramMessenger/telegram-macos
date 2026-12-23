@@ -77,24 +77,27 @@ func blockGap(upper, lower) {
 func markerWidths() = map(doc.lists, numbers => reduce(listNumbers(numbers), 0, (w, n) => max(w, ceil(text.drawingSize(n, ["size": doc.fonts.paragraph.size, "weight": "regular"])[0]))))
 func blockEdges(b, frame) {
     let first = b.index == 0
-    let top = first && frame.kind == "item" ? frame.top : (first && frame.kind == "post" ? 0 : blockGap(b.upper, b.block))
-    let bottom = b.index < b.count - 1 ? 0 : (frame.kind == "item" ? frame.bottom : (frame.kind == "post" ? 4 : blockGap(b.block, "")))
+    let inner = frame.kind == "item" || frame.kind == "quote"
+    let top = first && inner ? frame.top : (first && frame.kind == "post" ? 0 : blockGap(b.upper, b.block))
+    let bottom = b.index < b.count - 1 ? 0 : (inner ? frame.bottom : (frame.kind == "post" ? 4 : blockGap(b.block, "")))
     return ["top": top, "bottom": bottom]
 }
 func itemEdges(b, edges) = ["top": b.item == 0 ? edges.top : 18, "bottom": b.item == b.items - 1 ? edges.bottom : 0]
 func enter(frame, p, markers) {
-    let edges = p.kind == "item" ? itemEdges(p, blockEdges(p, frame)) : ["top": 0, "bottom": 0]
+    let edges = p.kind == "item" ? itemEdges(p, blockEdges(p, frame)) : (p.kind == "quote" ? blockEdges(p, frame) : ["top": 0, "bottom": 0])
+    let embed = p.kind == "post" || p.kind == "quote"
     return [
         "kind": p.kind,
         "top": edges.top,
         "bottom": edges.bottom,
-        "leading": frame.leading + (p.kind == "post" ? 20 : (p.kind == "item" ? (p.ordered ? 12 : 20) + markers[p.list] : 0)),
-        "depth": frame.depth + (p.kind == "post" ? 1 : 0),
-        "bar": p.kind == "post" ? frame.leading : frame.bar
+        "leading": frame.leading + (embed ? 20 : (p.kind == "item" ? (p.ordered ? 12 : 20) + markers[p.list] : 0)),
+        "depth": frame.depth + (embed ? 1 : 0),
+        "bar": embed ? frame.leading : frame.bar
     ]
 }
-func frameOf(b, markers) = reduce(b.path, ["kind": "", "top": 0, "bottom": 0, "leading": 17, "depth": 0, "bar": 0], (frame, p) => enter(frame, p, markers))
-func rowEdges(b, edges) = b.kind == "item" ? itemEdges(b, edges)
+let pageFrame = ["kind": "", "top": 0, "bottom": 0, "leading": 17, "depth": 0, "bar": 0]
+func frameOf(b, markers) = reduce(b.path, pageFrame, (frame, p) => enter(frame, p, markers))
+func rowEdges(b, edges) = b.kind == "item" ? (b.continued == true ? mergeRecord(itemEdges(b, edges), ["bottom": 0]) : itemEdges(b, edges))
     : b.kind == "details" || b.kind == "relatedHeader" ? ["top": edges.top, "bottom": 0]
     : b.kind == "post" ? ["top": edges.top, "bottom": 10]
     : b.kind == "relatedArticle" ? ["top": 0, "bottom": b.item == b.items - 1 ? edges.bottom : 0]
@@ -102,6 +105,11 @@ func rowEdges(b, edges) = b.kind == "item" ? itemEdges(b, edges)
     : b.style == "credit" ? ["top": b.captioned ? 10 : 14, "bottom": edges.bottom]
     : b.kind == "anchor" ? ["top": 0, "bottom": 0]
     : edges
+func barEdges(b, markers) {
+    let frame = reduce(b.path, pageFrame, (frame, p) => mergeRecord(enter(frame, p, markers), frame.depth == 0 && p.kind == "quote" ? ["top": 0, "bottom": 0] : [:]))
+    let inner = rowEdges(b, blockEdges(b, frame))
+    return ["top": b.topSpacing - inner.top, "bottom": b.bottomSpacing - inner.bottom]
+}
 func placed(b, markers) {
     let frame = frameOf(b, markers)
     let edges = rowEdges(b, blockEdges(b, frame))
@@ -254,6 +262,8 @@ func parseLink(url) {
     let idx = indexOf(s, "#")
     return idx < 0 ? ["base": s, "anchor": ""] : ["base": substring(s, 0, idx), "anchor": percentDecode(substring(s, idx + 1))]
 }
+func linksToTop(url, parsed) = contains(url ?? "", "#") && (parsed.base == "" || parsed.base == doc.pageUrl)
+    && (parsed.anchor == "" || (lower(parsed.anchor) == "top" && doc.anchors[parsed.anchor] == nil))
 
 on change(slot) {
     if slot == "slideTicks" && slideTicks > 0 {
@@ -302,7 +312,9 @@ on link(target) {
 on openUrl(url, webpageId) {
     let parsed = parseLink(url)
     let localFragment = parsed.base == "" && doc.anchors[parsed.anchor] != nil
-    if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
+    if linksToTop(url, parsed) {
+        emit("scrollToAnchor", "", true)
+    } else if parsed.anchor != "" && (localFragment || (doc.pageUrl != "" && parsed.base == doc.pageUrl)) {
         emit("scrollToAnchor", parsed.anchor, true)
     } else {
         loaded = 0.07
@@ -329,7 +341,8 @@ on scrollToAnchor(anchor, animated) {
             for p in find(doc.blocks, b => b.id == info.block)?.path ?? [] {
                 if p.kind == "details" { expanded["\(p.details)"] = true }
             }
-            scroll.to(info.block, "top", animated, info.empty ? (tables[info.block]?.anchors[anchor] ?? 0) - 10 : -5)
+            let row = tables[info.block]?.anchors[anchor]
+            scroll.to(row == nil ? info.block : "\(info.block)_body", "top", animated, (row ?? 0) - (info.empty ? 10 : 5))
         } else if !doc.isComplete {
             pendingAnchor = anchor
         }
@@ -815,6 +828,7 @@ component ArticleBlock(b) {
             if hasText(b.runs) {
                 ArticleText(spans: articleSpans(b.runs, "caption"), style: "caption", align: "center").padding(leading: 17, trailing: 17, bottom: 10)
             }
+            InkRect(ink: "clear").frame(height: 0).fillWidth().id("\(b.id)_body")
             ScrollView(.horizontal, reveal: doc.rtl ? "\(b.id)_end" : "", wheel: "horizontal") {
                 if flat {
                     HList(spacing: 0) {
@@ -843,12 +857,15 @@ ArticlePage(fill: doc.colors.background ?? "clear") {
         for raw in visibleBlocks() key raw.id {
             let block = raw.kind == "table" ? mergeRecord(placed(raw, markers), ["grid": tables[raw.id] ?? emptyGrid]) : placed(raw, markers)
             if block.embedDepth > 0 {
+                let bar = barEdges(block, markers)
                 ZStack(alignment: .topLeading) {
                     ArticleBlock(b: block)
                     InkRect(ink: doc.colors.text, radius: 1.5)
                         .frame(width: 3)
                         .fillHeight()
+                        .margin(top: bar.top, bottom: bar.bottom)
                         .offset(x: block.embedBarX)
+                        .id("\(block.id)_bar")
                 }.fillWidth()
             } else {
                 ArticleBlock(b: block)

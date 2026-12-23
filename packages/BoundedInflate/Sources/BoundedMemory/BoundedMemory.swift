@@ -34,9 +34,31 @@ public struct BoardWord: Equatable {
 }
 
 public enum BoardCrashMarker {
+    public struct Owner {
+        fileprivate let marker: UInt
+    }
+
+    public static var current: Owner { Owner(marker: BMCrashCurrent()) }
+
+    public static func adopt(_ owner: Owner) { _ = BMCrashContinue(owner.marker) }
+
     @discardableResult
     public static func install(culprit: UInt32) -> Bool {
         BMCrashInstall(culprit)
+    }
+
+    public static func carrying(_ body: @escaping () -> Void) -> () -> Void {
+        let marker = BMCrashCurrent()
+        return {
+            let previous = BMCrashContinue(marker)
+            defer { BMCrashLeave(previous) }
+            body()
+        }
+    }
+
+    @discardableResult
+    public static func markUnattributed(in word: BoardWord) -> Bool {
+        BMCrashSetUnattributed(word.surface as IOSurfaceRef, word.offset)
     }
 
     public static var installed: Bool {

@@ -1,4 +1,4 @@
-import Foundation; import LoomAppKit
+import Foundation
 import TelegramContext
 import TelegramTheme
 import ChatModeTypes
@@ -119,7 +119,7 @@ final class ChatInputStagedFilesProvider {
             default:
                 facts.duration = duration(file, key).flatMap { $0.isFinite ? $0 : nil }
                 facts.size = file.size
-                facts.extension = file.name.portablePathExtension
+                facts.extension = file.name.pathWithSingleSlashes.pathExtension
             }
             return facts
         }

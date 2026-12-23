@@ -52,6 +52,48 @@ public final class FileSaver {
         }
     }
 
+    public func savePhotos(_ sources: [DownloadSource], stillAvailable: @escaping () -> Bool) {
+        guard sources.count > 1, stillAvailable() else { return }
+        let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, canCreateDirectories: true, directoryURL: folder.url)
+        panels().open(request, host: .floating) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, stillAvailable() else { return }
+                if case .cancelled = result { return }
+                guard case let .chosen(urls) = result, urls.count == 1, let directory = urls.first, directory.isFileURL else {
+                    return self.notify(.failed(CocoaError(.fileWriteUnknown)))
+                }
+                self.fetchPhotos(sources[...], files: [], directory: directory, stillAvailable: stillAvailable)
+            }
+        }
+    }
+
+    private func fetchPhotos(_ sources: ArraySlice<DownloadSource>, files: [ChatPhotoBatchWriter.File], directory: URL, stillAvailable: @escaping () -> Bool) {
+        if let source = sources.first {
+            downloads.fetch(source.resource, source.fetch) { [weak self] result in
+                guard let self, stillAvailable() else { return }
+                do {
+                    let file = ChatPhotoBatchWriter.File(source: URL(fileURLWithPath: try result.get()), name: DownloadName(source.name).text(in: directory))
+                    self.fetchPhotos(sources.dropFirst(), files: files + [file], directory: directory, stillAvailable: stillAvailable)
+                } catch {
+                    self.notify(.failed(error))
+                }
+            }
+            return
+        }
+        queue.async { [weak self] in
+            let result = Result {
+                try ChatPhotoBatchWriter.copy(files, to: directory) { DispatchQueue.main.sync { !stillAvailable() } }
+            }
+            DispatchQueue.main.async {
+                guard let self, stillAvailable() else { return }
+                switch result {
+                case .success: self.notify(.stored(directory))
+                case let .failure(error): self.notify(.failed(error))
+                }
+            }
+        }
+    }
+
     private func show(_ file: URL) {
         let workspace = workspace()
         if workspace.revealsFiles { workspace.activateFileViewerSelecting([file]) } else { notify(.stored(file)) }

@@ -24,4 +24,19 @@ final class MacFilePreviewsTests: XCTestCase {
         previews.endControl(of: nil)
         XCTAssertEqual(closed, 1)
     }
+
+    func testHidingCancelsAPreviewThatWaitsToOpen() {
+        let previews = MacFilePreviews()
+        var opened: [String] = []
+        previews.show { opened.append("first"); return nil }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(opened, ["first"])
+        previews.show { opened.append("second"); return nil }
+        previews.hide()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(opened, ["first"])
+        previews.show { opened.append("third"); return nil }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(opened, ["first", "third"])
+    }
 }

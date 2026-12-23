@@ -17,12 +17,6 @@ final class PreciseSliderTests: WindowTestCase {
         return view
     }
 
-    private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
-        return found
-    }
-
     private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, at fraction: CGFloat) -> NSEvent {
         let r = view.rect(of: e)
         let p = view.convert(NSPoint(x: r.minX + r.width * fraction, y: r.midY), to: nil)

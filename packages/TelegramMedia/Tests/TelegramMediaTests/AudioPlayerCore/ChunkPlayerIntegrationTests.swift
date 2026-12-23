@@ -6,9 +6,34 @@ import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
 import XCTest
+@testable import MediaDecodeServer
 @testable import TelegramMedia
 
 final class ChunkPlayerIntegrationTests: XCTestCase {
+    private static let helpers: HeadlessIsolatedHelpers = {
+        let helpers = HeadlessIsolatedHelpers(), core = MediaDecodeHelperCore()
+        helpers.handle(IsolatedHelper.mediaDecode.name) { request, answer in
+            DispatchQueue.global(qos: .userInitiated).async {
+                switch core.answer(request, isCancelled: { false }) {
+                case let .success(message): answer(.message(message))
+                case let .failure(code): answer(.failure(code))
+                }
+            }
+        }
+        return helpers
+    }()
+
+    private var previous: PlatformServicing?
+
+    override func setUp() {
+        previous = Platform.current
+        Platform.install(Platform.headless(isolatedHelpers: Self.helpers))
+    }
+
+    override func tearDown() {
+        if let previous { Platform.install(previous) }
+    }
+
     private func makeVideo(frameCount: Int) throws -> TempBoxFile {
         ensureTestTempBox()
         let file = TempBox.shared.tempFile(fileName: UUID().uuidString + ".mp4")
@@ -74,9 +99,6 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
 
     func testMediaCommandsPauseAndResumeRealVideoPlayback() throws {
         try withPlayer(frameCount: 120) { player, view, _ in
-            let previous = Platform.current
-            Platform.install(Platform.headless(windows: HeadlessWindows()))
-            defer { Platform.install(previous) }
             let controls = try XCTUnwrap(Platform.current.mediaControls as? MemoryMediaControls)
             let owner = MediaPlaybackControlCenter()
             owner.play = { player.play(); return true }; owner.pause = { player.pause(); return true }

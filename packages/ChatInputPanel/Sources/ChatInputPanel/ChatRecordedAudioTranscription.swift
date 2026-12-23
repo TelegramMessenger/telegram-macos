@@ -1,8 +1,7 @@
 import AppAnalytics
 import Foundation
 import InputDataUI
-import LoomAppKit
-import LoomCore
+import LoomCore; import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramCore
@@ -31,7 +30,7 @@ struct ChatTranscriptionNotice: Equatable {
 
     var prompt: Value { ChatInputRootPlanner.shared.resolve("transcriptionNotice", [.string(kind), .int(seconds)], document: nil, cache: false)["prompt"] ?? .null }
 
-    func show(for window: Window, analyticsContext: AnalyticsContext) {
+    func show(for window: PlatformWindow, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         LoomAsk.present(for: window, spec: prompt, appName: appName, images: nil) { [kind] answer in
             if case let .record(answer) = answer, answer["button"] == .string("third") { openSystemSettings(kind == "microphoneDenied" ? .microphone : .speechRecognition) }

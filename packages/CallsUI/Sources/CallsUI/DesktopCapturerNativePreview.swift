@@ -23,7 +23,8 @@ final class DesktopCaptureCameraLayer: LoomLayerProvider {
     }
 
     init(_ camera: CameraCaptureDevice, gravity: AVLayerVideoGravity, visibility: Signal<Bool, NoError>, startDelay: Double) {
-        let capture = DesktopCaptureCameraPreview(camera.device, isMirrored: shouldBeMirrored(camera.device), gravity: gravity)
+        let device = camera.device as? AVCaptureDevice
+        let capture = DesktopCaptureCameraPreview(input: device.flatMap { try? AVCaptureDeviceInput(device: $0) }, isMirrored: device.map(shouldBeMirrored) ?? false, gravity: gravity)
         self.capture = capture
         gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { capture.setRunning(true) }, stop: { capture.setRunning(false) })
     }

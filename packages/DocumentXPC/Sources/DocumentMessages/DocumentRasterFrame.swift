@@ -5,8 +5,6 @@ public struct DocumentRasterFrame {
     public static let maximumReplyBytes = DocumentLimits.maximumPixelBytes + DocumentLimits.maximumTextUnits * 4 + 1024
     public static let displayColor = Int(UInt32.max)
     private static let magic = Data([68, 79, 67, 82, 65, 83, 84, 1])
-    private static let mappedMagic = Data([68, 79, 67, 82, 65, 83, 84, 2])
-    private static let bufferMagic = Data([68, 79, 67, 82, 65, 83, 84, 3])
     private static let headerSize = 28
     private static let profileSize = 32
 
@@ -24,7 +22,7 @@ public struct DocumentRasterFrame {
     public var pixelCount: Int { row * height }
 
     private init?(_ data: Data, colorSpaces: Int) {
-        guard data.count >= Self.headerSize, data.count <= Self.maximumReplyBytes, Self.isReply(data) else { return nil }
+        guard data.count >= Self.headerSize, data.count <= Self.maximumReplyBytes, data.starts(with: Self.magic) else { return nil }
         var reader = DocumentWireReader(data: data)
         guard let length = try? reader.integer(), let bits = try? reader.integer(), let pixelBits = try? reader.integer(),
               let info = try? reader.integer(), let color = try? reader.integer(),
@@ -48,33 +46,8 @@ public struct DocumentRasterFrame {
         bits == 8 && pixelBits == 32 && [0x2002, 0x4001, 1].contains(info) || bits == 16 && pixelBits == 64 && info == 0x1101
     }
 
-    public static func isReply(_ data: Data) -> Bool {
-        data.starts(with: magic)
-    }
-
-    public static func reply(_ data: Data, colorSpaces: Int) -> DocumentRasterFrame? {
-        guard let frame = DocumentRasterFrame(data, colorSpaces: colorSpaces), data.count - frame.pixelOffset == frame.pixelCount else { return nil }
-        return frame
-    }
-
     public static func header(_ data: Data, colorSpaces: Int) -> DocumentRasterFrame? {
         guard let frame = DocumentRasterFrame(data, colorSpaces: colorSpaces), data.count == frame.pixelOffset else { return nil }
-        return frame
-    }
-
-    public static func split(_ data: Data, colorSpaces: Int, pixels: Int, page: Int) -> (frame: DocumentRasterFrame, offset: Int)? {
-        guard data.starts(with: mappedMagic) else {
-            guard let frame = header(data, colorSpaces: colorSpaces), frame.pixelCount == pixels else { return nil }
-            return (frame, 0)
-        }
-        var reader = DocumentWireReader(data: data)
-        guard data.count <= maximumReplyBytes, let offset = try? reader.integer(), let frame = header(data.dropFirst(12), colorSpaces: colorSpaces),
-              DocumentPixelMapping.isValid(length: pixels, offset: offset, count: frame.pixelCount, page: page) else { return nil }
-        return (frame, offset)
-    }
-
-    public static func buffered(_ data: Data, colorSpaces: Int, capacity: Int) -> DocumentRasterFrame? {
-        guard data.starts(with: bufferMagic), let frame = header(data.dropFirst(bufferMagic.count), colorSpaces: colorSpaces), frame.pixelCount <= capacity else { return nil }
         return frame
     }
 
@@ -89,17 +62,6 @@ public struct DocumentRasterFrame {
         writer.data.append(profile)
         writer.data.append(encoded)
         return writer.data
-    }
-
-    public static func encodeMapped(_ header: Data, offset: Int) -> Data {
-        var writer = DocumentWireWriter(data: mappedMagic)
-        writer.integer(offset)
-        writer.data.append(header)
-        return writer.data
-    }
-
-    public static func encodeBuffered(_ header: Data) -> Data {
-        bufferMagic + header
     }
 }
 
@@ -117,16 +79,6 @@ public enum DocumentNaturalFrame {
         guard let header = try? reader.content(limit: DocumentRasterFrame.maximumReplyBytes), let metadata = DocumentPDFWire.decode(header),
               let size = metadata.rasterSize, data.count - reader.offset == size.width * size.height * 4 else { return nil }
         return (metadata, size.width, size.height, reader.offset)
-    }
-}
-
-public enum DocumentPixelMapping {
-    public static func isValid(length: Int, offset: Int, count: Int, page: Int) -> Bool {
-        offset >= 0 && offset < page && count > 0 && count <= DocumentLimits.maximumPixelBytes && length == (offset + count + page - 1) & ~(page - 1)
-    }
-
-    public static func isValid(length: Int, offset: Int, width: Int, height: Int, bytesPerRow: Int, page: Int) -> Bool {
-        DocumentLimits.validPixels(width: width, height: height, bytesPerRow: bytesPerRow) && bytesPerRow == width * 4 && isValid(length: length, offset: offset, count: bytesPerRow * height, page: page)
     }
 }
 

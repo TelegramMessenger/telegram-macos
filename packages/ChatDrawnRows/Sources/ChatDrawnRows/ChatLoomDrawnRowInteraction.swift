@@ -4,7 +4,7 @@ import PlatformServices
 import InputView
 import SwiftSignalKit
 
-public final class ChatLoomDrawnRowInteraction: NSObject {
+public final class ChatLoomDrawnRowInteraction {
     public struct HoverText {
         public let frame: CGRect
         public let layout: ChatDrawnSelectableText
@@ -111,9 +111,8 @@ public final class ChatLoomDrawnRowInteraction: NSObject {
         return HoverLink(value: link.0, range: link.2, layout: text.layout)
     }
 
-    public override init() {
+    public init() {
         hostsAllRows = Self.assistiveTechnologyRunning
-        super.init()
         assistiveTechnologyObservation = Platform.current.accessibility.observeAssistiveTechnology { [weak self] in
             DispatchQueue.main.async { self?.refreshAssistiveTechnology() }
         }
@@ -139,8 +138,7 @@ public final class ChatLoomDrawnRowInteraction: NSObject {
         }
         if let tooltip, tooltip.key == key, tooltip.tips == tips, tooltipHost === host { return }
         tooltip = nil
-        guard let shown = ChatDrawnRowsHooks.shared.makeTooltip(tips, host, { [weak self] in self?.tooltipText?(key) ?? "" }) else { return }
-        tooltip = (key, tips, shown)
+        tooltip = (key, tips, host.tooltip(tips) { [weak self] in self?.tooltipText?(key) ?? "" })
         tooltipHost = host
     }
 

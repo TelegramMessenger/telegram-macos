@@ -13,8 +13,7 @@ import FeatureScreensUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import CoreLocation
-import MapKit
+import PlatformServices
 import TelegramMedia
 import ChatModeTypes
 import ChatUI
@@ -63,7 +62,7 @@ private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost
     }
 
     func updateLayoutIfVisible(animated: Bool) {
-        if helper.accessoryView != nil { helper.updateLayout(animated: animated) }
+        helper.updateLayout(animated ? .animated(duration: 0.4, curve: .spring) : .immediate)
     }
 
     func showMentions(_ peers: [Peer], in view: PlatformHost, relativeView: PlatformHost, animated: Bool) {
@@ -410,7 +409,7 @@ func installStoriesUIHooks() {
     hooks.makeStoryReactionsList = { context, available, maxCount, allowToAll, presentation, add, reveal in
         let width = ContextAddReactionsListView.width(for: available.count, maxCount: maxCount, allowToAll: allowToAll)
         let rect = NSMakeRect(0, 0, width + 20 + (allowToAll ? 0 : 20), 40 + 20)
-        let panel = MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+        let panel = MenuPanelWindow(popup: rect)
         let revealHandler: ((StickerFrameSource) -> Void)? = reveal.map { reveal in { source in reveal(source.view) } }
         let view = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
             add(value, fromRect)
@@ -436,8 +435,7 @@ private func makeStoryCanvas(context: any AccountContextProtocol, image: CGImage
     var applied = false
     var options = EditImageCanvasOptions(embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
     options.pickStoryLocation = { window, previous, completion in
-        let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) }
-            ?? setup.sourceLocation.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        let coordinate = if let previous { PlatformCoordinate(latitude: previous.venue.latitude, longitude: previous.venue.longitude) } else { setup.sourceLocation }
         let selection: (MediaArea.Venue, String, String?) -> Void = { completion(EditImageCanvasLocation(venue: $0, title: $1, countryCode: $2)) }
         LoomScreens.present("location.picker", context: context, native: ["destination": SelectLocationDestination.story(coordinate), "story": selection], window: window)
     }

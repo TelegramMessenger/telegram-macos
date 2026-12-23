@@ -3,30 +3,61 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta pixelSnap = false
 
-state outline = nil
-state knobs = []
-state handles = []
+state facts = nil
 
+let handleExtent = 17
 let knobDiameter = 8
+let knobReach = 44
+
+func bandStart(sizes, index, border) = reduce(slice(sizes, 0, index), border, (edge, size) => edge + size + border)
+
+func span(table, column, range) {
+    let sizes = column ? table.columns : table.rows
+    let start = (column ? table.x : table.y) + bandStart(sizes, range.first, table.border) - table.border
+    return ["start": start, "length": (column ? table.x : table.y) + bandStart(sizes, range.last + 1, table.border) - start]
+}
+
+func outline(facts) {
+    let column = facts.selection == "columns"
+    let table = facts.table
+    let columns = span(table, true, column ? facts.columns : ["first": 0, "last": count(table.columns) - 1])
+    let rows = span(table, false, column ? ["first": 0, "last": count(table.rows) - 1] : facts.rows)
+    return ["x": columns.start, "y": rows.start, "width": columns.length, "height": rows.length]
+}
+
+func corners(facts) {
+    let column = facts.selection == "columns"
+    let range = column ? facts.columns : facts.rows
+    let first = range.first == 0
+    let last = range.last == count(column ? facts.table.columns : facts.table.rows) - 1
+    let radius = facts.table.radius
+    return [column && first ? radius : 0, (column ? last : first) ? radius : 0, 0, !column && last ? radius : 0]
+}
+
+component Knob(x, y) {
+    ZStack { EditorTableKnob(size: knobDiameter).pixelSnap(false) }
+        .frame(width: knobReach, height: knobReach).offset(x: x - knobReach / 2, y: y - knobReach / 2).pixelSnap(false)
+}
 
 ZStack(alignment: .topLeading) {
-    if outline {
-        let first = outline.first == 0
-        let last = outline.last == outline.count - 1
-        let radius = outline.radius
-        TableSelectionOutline(width: outline.width, height: outline.height,
-                              corners: [outline.isColumn && first ? radius : 0,
-                                        (outline.isColumn ? last : first) ? radius : 0,
-                                        0,
-                                        !outline.isColumn && last ? radius : 0])
-            .offset(x: outline.x, y: outline.y).pixelSnap(false)
+    if facts && facts.selection != "none" {
+        let area = outline(facts)
+        TableSelectionOutline(width: area.width, height: area.height, corners: corners(facts))
+            .offset(x: area.x, y: area.y).pixelSnap(false).id("outline")
     }
-    for handle in handles key handle.id {
-        EditorTableHandle(width: handle.width, height: handle.height, active: handle.active, column: handle.column)
-            .offset(x: handle.x, y: handle.y).pixelSnap(false)
+    if facts && facts.controls {
+        let rows = span(facts.table, false, facts.rows)
+        let columns = span(facts.table, true, facts.columns)
+        let bottom = facts.table.y + bandStart(facts.table.rows, count(facts.table.rows), facts.table.border)
+        EditorTableHandle(width: handleExtent, height: rows.length, active: facts.selection == "rows")
+            .offset(x: 1, y: rows.start).pixelSnap(false).id("handle-rows")
+        EditorTableHandle(width: columns.length, height: handleExtent, active: facts.selection == "columns", column: true)
+            .offset(x: columns.start, y: bottom).pixelSnap(false).id("handle-columns")
     }
-    for knob in slice(knobs, 0, 2) key knob.id {
-        EditorTableKnob(size: knobDiameter)
-            .offset(x: knob.x - knobDiameter / 2, y: knob.y - knobDiameter / 2).pixelSnap(false)
+    if facts && facts.selection != "none" {
+        let area = outline(facts)
+        let column = facts.selection == "columns"
+        Knob(x: column ? area.x : area.x + area.width / 2, y: column ? area.y + area.height / 2 : area.y).id("knob-lower")
+        Knob(x: column ? area.x + area.width : area.x + area.width / 2, y: column ? area.y + area.height / 2 : area.y + area.height).id("knob-upper")
     }
 }.fillWidth().fillHeight().layoutDirection(.leftToRight)
