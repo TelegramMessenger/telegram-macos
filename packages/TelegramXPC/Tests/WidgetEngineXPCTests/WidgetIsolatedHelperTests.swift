@@ -126,7 +126,7 @@ final class WidgetIsolatedHelperTests: XCTestCase {
     }
 
     func testEveryCallOfTheEngineBecomesItsCallback() {
-        let outbox = WidgetCallbackOutbox(NSCondition()), sink = WidgetHelperSink(outbox)
+        let outbox = WidgetCallbackOutbox(WidgetHelperCondition()), sink = WidgetHelperSink(outbox)
         let drawn = SandboxRemoteCoding.encode(canvas: [0: .init(words: [1], strings: ["a"])]), stats = (1 ... 10).map(Double.init)
         sink.remoteTaskStarted()
         sink.remoteTaskCompleted()
@@ -163,7 +163,7 @@ final class WidgetIsolatedHelperTests: XCTestCase {
     }
 
     func testAnEngineRunsUnderTheWatchdogAndAValidatorOnlyOnNova() {
-        let engine = WidgetHelperSandbox(features: [], backend: .nova, resources: .shared, outbox: WidgetCallbackOutbox(NSCondition()))
+        let engine = WidgetHelperSandbox(features: [], backend: .nova, resources: .shared, outbox: WidgetCallbackOutbox(WidgetHelperCondition()))
         XCTAssertNotNil(engine.server.engine.queue.operationWatchdog)
         engine.close()
         let core = WidgetHelperSandbox.core(sandboxed: true), usual = QuickJSBackend.validatorDefault
@@ -179,8 +179,39 @@ final class WidgetIsolatedHelperTests: XCTestCase {
         wait(for: [refused], timeout: 5)
     }
 
+    func testAValidatorHasTheThemeAndTheIconsItWasOpenedWith() {
+        let core = WidgetHelperSandbox.core(sandboxed: true)
+        let service = HeadlessIsolatedHelpers.service(.widgetEngine) { request, _ in core.answer(request) }, client = WidgetIsolatedClient { service }
+        let page = #"[{"op":"el","id":2,"tag":"html"},{"op":"ins","parent":1,"id":2,"before":null},{"op":"el","id":3,"tag":"body"},{"op":"ins","parent":2,"id":3,"before":null}]"#
+        let image = #"[{"op":"el","id":4,"tag":"img","attrs":{"src":"icon:airplane"}},{"op":"ins","parent":3,"id":4,"before":null}]"#
+        let requests: [WidgetValidatorRequest] = [
+            .init(call: .rewriteMediaQuery, text: "(prefers-color-scheme: dark)"), .init(call: .ops, text: page), .init(call: .ops, text: image),
+            .init(call: .binary, words: Data([0x31, 0x4f, 0x57, 0x54, 0, 0, 0, 0]), strings: Data()),
+        ]
+        func replies(theme: String, icons: Bool) -> [WidgetValidatorReply] {
+            let done = expectation(description: theme)
+            done.expectedFulfillmentCount = requests.count
+            var replies: [WidgetValidatorReply] = []
+            let session = client.open(.validator(theme: theme, shared: !icons, icons: icons)) { XCTFail("\($0) \($1)") }
+            for request in requests {
+                client.validate(request, in: session) {
+                    replies += $0.map { [$0] } ?? []
+                    done.fulfill()
+                }
+            }
+            wait(for: [done], timeout: 20)
+            return replies
+        }
+        let dark = replies(theme: "dark", icons: true), light = replies(theme: "light", icons: false)
+        XCTAssertEqual([dark.count, light.count], [4, 4])
+        XCTAssertNotEqual(dark.first?.text, light.first?.text)
+        XCTAssertTrue(dark.contains { $0.text?.contains("data:image/png") == true })
+        XCTAssertEqual([dark, light].map { $0.contains { $0.text?.contains("data-tg-placeholder") == true } }, [false, true])
+        for reply in [dark.last, light.last] { XCTAssertEqual(reply?.diagnostics, [["protocol-violation", "binary ops without the native model"]]) }
+    }
+
     func testAWalletCallWithAFieldThatDoesNotFitIsNotSent() throws {
-        let outbox = WidgetCallbackOutbox(NSCondition()), sink = WidgetHelperSink(outbox)
+        let outbox = WidgetCallbackOutbox(WidgetHelperCondition()), sink = WidgetHelperSink(outbox)
         let intact: [String: Any] = ["valid_until": 7, "network": "-239", "from": "a", "messages": [["address": "b", "amount": "1"]]]
         let misfits: [(String, Any)] = [
             ("valid_until", 1.5), ("valid_until", "7"), ("network", -239), ("from", NSNull()), ("messages", [["amount": 1]]), ("messages", "b"), ("added", 1),

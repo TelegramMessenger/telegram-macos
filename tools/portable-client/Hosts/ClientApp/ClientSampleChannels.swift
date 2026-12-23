@@ -28,6 +28,10 @@ enum ClientSampleChannels {
         .link(link: "https://t.me/+sample-" + name, title: nil, isPermanent: true, requestApproval: false, isRevoked: false, adminId: flyers[0].id, date: 1_700_000_000, startDate: nil, expireDate: nil, usageLimit: nil, count: nil, requestedCount: nil, pricing: nil)
     }
 
+    static func invited(_ hash: String) -> ExternalJoiningChatState {
+        ["sample-kite-club": club, "sample-cloud-diary": diary][hash].map { ExternalJoiningChatState.alreadyJoined(EnginePeer($0)) } ?? .invalidHash
+    }
+
     static func renamed(_ peer: Peer, _ title: String) -> Peer? {
         if let group = peer as? TelegramGroup {
             return TelegramGroup(id: group.id, title: title, photo: group.photo, participantCount: group.participantCount, role: group.role, membership: group.membership, flags: group.flags, defaultBannedRights: group.defaultBannedRights,

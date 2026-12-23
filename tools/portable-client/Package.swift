@@ -48,12 +48,19 @@ let api: [SwiftSetting] = [
 
 let commonCrypto = Target.Dependency.target(name: "CommonCrypto", condition: .when(platforms: [.windows, .linux]))
 
+let linux = Target.Dependency.target(name: "PlatformLinux", condition: .when(platforms: [.linux]))
+let windows = Target.Dependency.target(name: "PlatformWindows", condition: .when(platforms: [.windows]))
+
 func module(_ name: String, _ dependencies: [Target.Dependency] = [], settings: [SwiftSetting] = []) -> Target {
     return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", swiftSettings: portable + settings)
 }
 
 func loom(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], linker: [LinkerSetting] = []) -> Target {
     return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", resources: resources, swiftSettings: [.swiftLanguageMode(.v5), .unsafeFlags(["-suppress-warnings"])], linkerSettings: linker)
+}
+
+func service(_ name: String, _ dependencies: [Target.Dependency] = []) -> Target {
+    return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", swiftSettings: [.swiftLanguageMode(.v5)])
 }
 
 let package = Package(
@@ -67,6 +74,9 @@ let package = Package(
         .target(name: "PortablePOSIX", path: "Sources/PortablePOSIX", publicHeadersPath: "include"),
         .target(name: "ClientPlatform", path: "Sources/ClientPlatform", publicHeadersPath: "include", linkerSettings: [
             .linkedLibrary("crypt32", .when(platforms: [.windows])),
+            .linkedLibrary("shell32", .when(platforms: [.windows])),
+            .linkedLibrary("advapi32", .when(platforms: [.windows])),
+            .linkedLibrary("user32", .when(platforms: [.windows])),
         ]),
         .target(name: "ClientNative", path: "Sources/ClientNative", publicHeadersPath: "include", linkerSettings: [
             .unsafeFlags(["-L\(nativeLibrary)"]),
@@ -205,11 +215,17 @@ let package = Package(
         loom("LoomCore", ["LoomCoreAnimation", "LoomGeometry", "LoomSIMD", "LoomGame", "LoomWireBytes"]),
         loom("LoomCompiler", ["LoomGeometry", "LoomCore", "LoomGame", "LoomTiledImport"], resources: [.copy("Docs")]),
         module("LoomTelegramAPI", ["LoomCore"]),
-        .target(name: "PlatformServices", path: "Sources/PlatformServices", swiftSettings: [.swiftLanguageMode(.v5)]),
+        service("PlatformServices"),
+        service("PlatformLinux", ["PlatformServices"]),
+        service("PlatformWindows", ["PlatformServices"]),
+        module("ColorLiterals"),
+        module("IdentifiedEquatable"),
+        module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
+        module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
-        .target(name: "IsolatedProcess", dependencies: ["IsolatedProcessNative", "PlatformServices"], path: "Sources/IsolatedProcess", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "ImageDecodeIsolated", dependencies: ["PlatformServices"], path: "Sources/ImageDecodeIsolated", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .target(name: "ImageDecodeHelperCore", dependencies: ["ImageDecodeIsolated", "PlatformServices"], path: "Sources/ImageDecodeHelperCore", swiftSettings: [.swiftLanguageMode(.v5)]),
+        service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
+        service("ImageDecodeIsolated", ["PlatformServices"]),
+        service("ImageDecodeHelperCore", ["ImageDecodeIsolated", "PlatformServices"]),
         .target(name: "CLoomMedia", path: "Sources/CLoomMedia", publicHeadersPath: "include", linkerSettings: mediaLink),
         .executableTarget(
             name: "ImageDecodeHelper",
@@ -218,7 +234,7 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(name: "CLoomPlayback", path: "Sources/CLoomPlayback", publicHeadersPath: "include", linkerSettings: playbackLink),
-        .target(name: "MediaPlayback", dependencies: ["PlatformServices"], path: "Sources/MediaPlayback", swiftSettings: [.swiftLanguageMode(.v5)]),
+        service("MediaPlayback", ["PlatformServices"]),
         .executableTarget(
             name: "MediaPlaybackHelper",
             dependencies: ["CLoomPlayback", "MediaPlayback", "IsolatedProcess", "PlatformServices"],
@@ -234,10 +250,10 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices",
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
-            swiftSettings: portable + [.define("LOOM_CAPTURE")],
+            swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],
             linkerSettings: [
                 .unsafeFlags(["-L", hostLibrary] + hostLink.flatMap { ["-Xlinker", $0] }), .linkedLibrary("loom_gpui"),
                 .unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows], configuration: .release)),
@@ -245,7 +261,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientPlatform", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation"],
+            dependencies: ["ClientApp", "ClientPlatform", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),

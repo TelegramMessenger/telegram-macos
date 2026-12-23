@@ -1,5 +1,6 @@
 import AVFoundation
 import LoomAppKit
+import SwiftSignalKit
 
 struct StoryVideoComposition {
     let asset: AVComposition
@@ -330,5 +331,128 @@ extension StoryCreationVideoNote {
                   (try? layer.insertTimeRange(clip, of: track, at: time + clip.start - range.start)) != nil else { return nil }
             return layer
         }
+    }
+}
+
+extension StoryCreationAudioTrack {
+    init?(file: StoryDraftFile, start: Double = 0, maximumDuration: Double, title: String? = nil) {
+        let asset = AVURLAsset(url: file.url)
+        guard let track = asset.tracks(withMediaType: .audio).first else { return nil }
+        let duration = track.timeRange.duration.seconds
+        let sourceStart = track.timeRange.start.seconds
+        guard duration.isFinite, duration > 0, sourceStart.isFinite, maximumDuration > 0 else { return nil }
+        self.file = file
+        self.duration = duration
+        self.sourceStart = sourceStart
+        self.title = title ?? asset.commonMetadata.first { $0.commonKey == .commonKeyTitle }?.stringValue
+            ?? file.url.deletingPathExtension().lastPathComponent
+        self.timing = Timing(start: start, trim: 0...min(duration, maximumDuration))
+    }
+
+    func insert(in asset: AVMutableComposition, storyRange: ClosedRange<Double>) -> [CMPersistentTrackID: Float] {
+        guard let clip = timing.clip(in: storyRange, sourceStart: sourceStart) else { return [:] }
+        let source = AVURLAsset(url: file.url)
+        let range = CMTimeRange(start: CMTime(seconds: clip.sourceTime, preferredTimescale: 600),
+                                duration: CMTime(seconds: clip.duration, preferredTimescale: 600))
+        let destination = CMTime(seconds: clip.storyTime, preferredTimescale: 600)
+        let tracks = StoryCreationVideoNote.insertAudio(from: source, range: range, in: asset, at: destination)
+        return Dictionary(uniqueKeysWithValues: tracks.map { ($0.trackID, volume) })
+    }
+
+    func waveform() -> [Double] {
+        let asset = AVURLAsset(url: file.url)
+        guard let track = asset.tracks(withMediaType: .audio).first,
+              let reader = try? AVAssetReader(asset: asset) else { return [] }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 8000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+        ])
+        guard reader.canAdd(output) else { return [] }
+        reader.add(output)
+        guard reader.startReading() else { return [] }
+        var waveform = StoryWaveform(duration: duration)
+        while let sample = output.copyNextSampleBuffer(), let data = CMSampleBufferGetDataBuffer(sample) {
+            var bytes = [UInt8](repeating: 0, count: CMBlockBufferGetDataLength(data) / 2 * 2)
+            guard !bytes.isEmpty,
+                  CMBlockBufferCopyDataBytes(data, atOffset: 0, dataLength: bytes.count, destination: &bytes) == noErr else { continue }
+            waveform.add(bytes, at: CMSampleBufferGetPresentationTimeStamp(sample).seconds - sourceStart)
+        }
+        return waveform.levels
+    }
+
+    static func makePhotoVideo(_ image: CGImage, duration: Double) -> Signal<StoryDraftFile?, NoError> {
+        return Signal { subscriber in
+            let complete: (StoryDraftFile?) -> Void = { subscriber.putNext($0); subscriber.putCompletion() }
+
+            let file = StoryDraftFile.temporary("mp4")
+            let size = StoryPhotoVideoSize(imageWidth: image.width)
+            guard duration.isFinite, duration > 0, let writer = try? AVAssetWriter(outputURL: file.url, fileType: .mp4) else {
+                complete(nil)
+                return EmptyDisposable
+            }
+            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height
+            ])
+            let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height
+            ])
+            guard writer.canAdd(input) else {
+                complete(nil)
+                return EmptyDisposable
+            }
+            writer.add(input)
+            guard writer.startWriting() else {
+                complete(nil)
+                return EmptyDisposable
+            }
+            writer.startSession(atSourceTime: .zero)
+            var buffer: CVPixelBuffer?
+            if let pool = adaptor.pixelBufferPool {
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+            }
+            guard let buffer else {
+                writer.cancelWriting()
+                complete(nil)
+                return EmptyDisposable
+            }
+            storyPictures.renderer(managesColor: true).draw(storyPicture(image, stretchedTo: CGSize(width: size.width, height: size.height)), into: buffer)
+            let queue = DispatchQueue(label: "StoryAudioPhotoWriter")
+            let frames = StoryPhotoVideoSize.frameCount(duration: duration)
+            var index = 0
+            var finished = false
+            input.requestMediaDataWhenReady(on: queue) {
+                guard !finished else { return }
+                guard writer.status == .writing else {
+                    finished = true
+                    complete(nil)
+                    return
+                }
+                while input.isReadyForMoreMediaData, index < frames {
+                    guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: CMTimeScale(StoryPhotoVideoSize.framesPerSecond))) else {
+                        finished = true
+                        writer.cancelWriting()
+                        complete(nil)
+                        return
+                    }
+                    index += 1
+                }
+                if index == frames {
+                    finished = true
+                    writer.endSession(atSourceTime: CMTime(seconds: duration, preferredTimescale: 600))
+                    input.markAsFinished()
+                    writer.finishWriting {
+                        complete(writer.status == .completed ? file : nil)
+                    }
+                }
+            }
+            return ActionDisposable {
+                queue.async {
+                    if writer.status == .writing {
+                        writer.cancelWriting()
+                    }
+                }
+            }
+        } |> runOn(Queue.concurrentDefaultQueue())
     }
 }

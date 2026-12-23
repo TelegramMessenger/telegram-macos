@@ -38,6 +38,16 @@ final class ClientProxies: LoomAppDataBackend {
         open("proxy.list", nil)
     }
 
+    func offer(_ server: ProxyServerSettings) {
+        func line(_ name: String, _ value: String) -> String { app.strings.localized(name) + ": " + value }
+        var lines = [line("Proxy.Server", server.host), line("Proxy.Port", String(server.port))]
+        if case let .socks5(user?, _) = server.connection { lines.append(line("Proxy.Username", user)) }
+        let text = lines.joined(separator: "\n") + "\n\n" + app.strings.localized("Proxy.WarningInfo")
+        app.ask(ClientDialog(title: app.strings.localized("Telegram.ProxySettingsViewController"), text: text, ok: app.strings.localized("Proxy.ForceEnable.Connect"))) { [weak self] in
+            if $0 == "ok" { self?.change(.save(server, over: nil)) }
+        }
+    }
+
     func close() {
         (watch, pages, mistake) = (nil, [], "")
         app.place(nil, "modal")

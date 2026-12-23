@@ -1,5 +1,5 @@
+import Foundation
 import XCTest
-import AppKit
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
@@ -121,11 +121,11 @@ final class BlockStackTests: AppKitTestCase {
             default: return para("p\(i)", "Paragraph \(i) quick brown fox jumps over the lazy dog.")
             }
         }
-        let editor = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
+        let viewport = CGRect(x: 0, y: 0, width: 320, height: 240)
+        let editor = RichTextEditorView(frame: viewport)
         editor.document = Document(blocks: blocks)
         editor.layoutSubtreeIfNeeded()
         let canvas = editor.canvas
-        let viewport = NSRect(x: 0, y: 0, width: 320, height: 240)
         let visible = canvas.root.visibleRange(in: viewport)
         XCTAssertTrue(visible.count > 0 && visible.count < canvas.boxes.count)
         for i in canvas.boxes.indices {

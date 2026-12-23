@@ -35,6 +35,7 @@ public protocol PlatformServicing: AnyObject {
     func image(_ nativeImage: AnyObject) -> PlatformImage?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data?
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
@@ -67,6 +68,7 @@ public extension PlatformServicing {
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
         preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
     }
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
@@ -136,8 +138,12 @@ public enum Platform {
 
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
                                 isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
-                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
+                                speech: PlatformSpeech = HeadlessSpeech(),
+                                workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
+                                notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
+                                appearance: PlatformAppearanceSource? = nil) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, workspace: workspace, pasteboard: pasteboard, screens: screens,
+                         notifications: notifications, filePanels: filePanels, appearance: appearance)
     }
 
     public static func install(_ services: PlatformServicing) {

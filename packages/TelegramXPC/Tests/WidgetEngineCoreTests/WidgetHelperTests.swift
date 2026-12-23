@@ -110,7 +110,8 @@ final class WidgetHelperTests: XCTestCase {
         let changes: [(inout WidgetEngineConfiguration) -> Void] = [
             { $0.width = 4097 }, { $0.height = .nan }, { $0.scale = 0.5 }, { $0.theme = long }, { $0.locale = long }, { $0.cpuQuota = -1 },
             { $0.memoryLimitBytes = 0 }, { $0.maximumTimers = 4097 }, { $0.contentSafeArea = [0] }, { $0.chatType = "secret" },
-            { $0.features = Set((0 ... 256).map(String.init)) }, { $0.localStorage = ["": String(repeating: "x", count: (1 << 20) + 1)] },
+            { $0.features = Set((0 ... 256).map(String.init)) }, { $0.features = [String(repeating: "x", count: 4097)] },
+            { $0.localStorage = ["": String(repeating: "x", count: (1 << 20) + 1)] },
             { $0.publicData = String(repeating: "x", count: (1 << 20) + 1) }, { $0.viewerUsername = String(repeating: "x", count: 4097) },
         ]
         let lab = WidgetHelperLab(), trusting = WidgetHelperLab(helper: WidgetHelperLab.unchecked())
@@ -135,11 +136,22 @@ final class WidgetHelperTests: XCTestCase {
         XCTAssertEqual(trusting.engines.last?.configuration, .small)
     }
 
-    func testAStartOverTheRequestLimitIsNotSent() {
-        let value = String(repeating: "x", count: 1 << 20), lab = WidgetHelperLab(), session = lab.open()
-        lab.start(in: session, .small.with { $0.themeParameters = Dictionary(uniqueKeysWithValues: (0 ..< 16).map { ("\($0)", value) }) })
-        waitUntil { lab.callbacks(session) == [.died("invalid widget options")] && lab.engines[0].log == ["close"] }
-        XCTAssertNil(lab.engines[0].html)
+    func testRequestsOverTheirLimitsAreNotSent() {
+        let lab = WidgetHelperLab(), value = String(repeating: "x", count: 1 << 20)
+        func themed(_ count: Int) -> WidgetEngineConfiguration {
+            .small.with { $0.themeParameters = Dictionary(uniqueKeysWithValues: (0 ..< count).map { ("\($0)", value) }) }
+        }
+        let large = lab.open()
+        lab.start(in: large, themed(15))
+        waitUntil { lab.callbacks(large) == [loaded] }
+        let session = lab.open()
+        lab.start(in: session, themed(16))
+        waitUntil { lab.callbacks(session) == [.died("invalid widget options")] && lab.engines.last?.log == ["close"] }
+        XCTAssertEqual(lab.engines.map(\.html), ["", nil])
+        let validator = lab.open(WidgetHelperLab.validator)
+        lab.client.validate(WidgetValidatorRequest(call: .warm, texts: Array(repeating: "", count: 4097)), in: validator) { XCTAssertNil($0) }
+        waitUntil { lab.callbacks(validator) == [.died("invalid widget options")] }
+        XCTAssertEqual(lab.received(.widgetValidate), 0)
     }
 
     func testExcessOperationsEndTheSessionOnBothSides() {
@@ -172,6 +184,8 @@ final class WidgetHelperTests: XCTestCase {
         let validator = lab.open(WidgetHelperLab.validator)
         lab.client.validate(batch, in: validator) { XCTAssertNil($0) }
         waitUntil { lab.callbacks(validator) == [ended] }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual(lab.launches, 1)
     }
 
     func testValidatorRepliesOutsideTheirLimitsNeverReachTheHost() {
@@ -198,13 +212,15 @@ final class WidgetHelperTests: XCTestCase {
     }
 
     func testAClientThatGoesAwayClosesItsWidgets() {
-        let lab = WidgetHelperLab(), kept = lab.open()
+        var limits = IsolatedLimits()
+        limits.maximumRequests = 4
+        let lab = WidgetHelperLab(limits: limits), kept = lab.open()
         waitUntil { lab.engines.count == 1 }
         var client: WidgetIsolatedClient? = WidgetIsolatedClient { [service = lab.service] in service }
-        _ = client?.open(WidgetHelperLab.engine) { XCTFail("\($0) \($1)") }
-        waitUntil { lab.engines.count == 2 && lab.received(.widgetEvents) >= 2 }
+        for _ in 0 ..< 8 { _ = client?.open(WidgetHelperLab.engine) { XCTFail("\($0) \($1)") } }
+        waitUntil { lab.engines.count == 9 && lab.received(.widgetEvents) >= 2 }
         client = nil
-        waitUntil { lab.engines[1].log == ["close"] }
+        waitUntil { lab.engines.dropFirst().allSatisfy { $0.log == ["close"] } }
         XCTAssertEqual(lab.callbacks(kept), [])
         XCTAssertEqual(lab.engines[0].log, [])
     }
@@ -330,6 +346,21 @@ final class WidgetHelperTests: XCTestCase {
         XCTAssertEqual(reply.flatMap(WidgetIsolatedPayload.batches)?.map(\.callbacks), [[.died("limit")]])
     }
 
+    func testAQuestionEndsWithItsWidget() {
+        let lab = WidgetHelperLab { engine, _ in for _ in 0 ..< 2 { engine.note(engine.outbox.query("{}")) } }
+        func send(_ input: WidgetEngineInput) { XCTAssertEqual(lab.submit(.widgetSend, IsolatedWriter.payload([7, input])), .success(Data())) }
+        func heard() -> [[WidgetEngineCallback]]? {
+            (try? lab.submit(.widgetEvents, IsolatedWriter.payload([1])).get()).flatMap(WidgetIsolatedPayload.batches)?.map(\.callbacks)
+        }
+        send(.open(WidgetHelperLab.engine, client: 1))
+        send(.message(.start(html: "", config: .small)))
+        XCTAssertEqual(heard(), [[.query(id: 1, "{}")]])
+        send(.answer(query: 1, "answer"))
+        XCTAssertEqual(heard(), [[.query(id: 2, "{}")]])
+        lab.engines.first?.outbox.emit(.died("limit"))
+        waitUntil { lab.engines.first?.log == ["answer", "{\"error\":\"dead\"}"] }
+    }
+
     func testClosingDropsTheReplyOnItsWayAndTheRequestsBehindIt() {
         let entered = DispatchSemaphore(value: 0), goOn = DispatchSemaphore(value: 0), done = expectation(description: "replies")
         done.expectedFulfillmentCount = 2
@@ -412,6 +443,28 @@ final class WidgetHelperTests: XCTestCase {
         XCTAssertEqual(lab.launches, 1)
     }
 
+    func testManyClientsLeaveRoomForNewWidgets() {
+        let lab = WidgetHelperLab(), kept = lab.open()
+        var others: [WidgetIsolatedClient] = []
+        for _ in 0 ..< 10 {
+            let client = WidgetIsolatedClient { [service = lab.service] in service }, heard = expectation(description: "loaded")
+            let widget = client.open(WidgetHelperLab.engine) { [loaded] in if $1 == loaded { heard.fulfill() } }
+            client.send(.message(.start(html: "", config: .small)), to: widget)
+            wait(for: [heard], timeout: 10)
+            others.append(client)
+        }
+        XCTAssertEqual(lab.engines.flatMap(\.log), [])
+        others.removeAll()
+        waitUntil { lab.engines.filter { $0.log == ["close"] }.count == 10 }
+        waitUntil {
+            let asked = lab.received(.widgetEvents)
+            Thread.sleep(forTimeInterval: 0.2)
+            return lab.received(.widgetEvents) - asked < 3
+        }
+        XCTAssertEqual(lab.callbacks(kept), [])
+        XCTAssertEqual(lab.launches, 1)
+    }
+
     func testALostHelperEndsItsSessionsOnce() {
         let lab = WidgetHelperLab(), alone = lab.open()
         waitUntil { lab.received(.widgetEvents) == 1 }
@@ -431,6 +484,17 @@ final class WidgetHelperTests: XCTestCase {
         XCTAssertEqual(lost.map(lab.callbacks), [[ended], [ended]])
         XCTAssertEqual(lab.launches, 3)
         XCTAssertTrue(IsolatedHelper.widgetEngine.completesInOrder)
+    }
+
+    func testACallThatTakesTooLongEndsTheHelper() {
+        let goOn = DispatchSemaphore(value: 0), lab = WidgetHelperLab(helper: WidgetHelperLab.unchecked(timeLimit: 1), onBatch: { goOn.wait() })
+        let widget = lab.open(), validator = lab.open(WidgetHelperLab.validator)
+        lab.client.validate(batch, in: validator) { XCTAssertNil($0) }
+        waitUntil { [widget, validator].allSatisfy { lab.callbacks($0) == [ended] } }
+        goOn.signal()
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertEqual([widget, validator].map(lab.callbacks), [[ended], [ended]])
+        XCTAssertEqual(lab.launches, 1)
     }
 
     func testAWidgetClosedWhileItsLossIsReportedHearsNothing() {
@@ -557,6 +621,23 @@ final class WidgetHelperTests: XCTestCase {
         XCTAssertEqual(lab.callbacks(first), [loaded])
     }
 
+    func testAFullReplyStaysWithinItsLimit() {
+        let large = WidgetEngineCallback.binaryOps(words: operations(0, words: 0), strings: Data(count: (32 << 20) - 136), canvas: nil)
+        let log = WidgetEngineCallback.log(level: "", String(repeating: "x", count: 4000)), small = WidgetEngineCallback.log(level: "", "").record.count
+        let left = IsolatedOperation.widgetEvents.maximumReplyBytes - large.record.count - 4 - 16 * (log.record.count + 4) - 4 - small
+        let callbacks = [large] + Array(repeating: log, count: 16) + [.log(level: "", String(repeating: "x", count: left))]
+        let lab = WidgetHelperLab { engine, _ in
+            callbacks.forEach(engine.outbox.emit)
+            engine.note("done")
+        }
+        for input in [WidgetEngineInput.open(WidgetHelperLab.engine, client: 1), .message(.start(html: "", config: .small))] {
+            XCTAssertEqual(lab.submit(.widgetSend, IsolatedWriter.payload([7, input])), .success(Data()))
+        }
+        waitUntil { lab.engines.first?.log == ["done"] }
+        let replies = (0 ..< 2).compactMap { _ in try? lab.submit(.widgetEvents, IsolatedWriter.payload([1])).get() }
+        XCTAssertEqual(replies.compactMap(WidgetIsolatedPayload.batches).flatMap { $0.flatMap(\.callbacks) }, callbacks)
+    }
+
     func testAHelperTakesALimitedNumberOfSessions() {
         let lab = WidgetHelperLab(), widget = lab.open(), validators = (0 ..< 255).map { _ in lab.open(WidgetHelperLab.validator) }
         let done = expectation(description: "open")
@@ -575,10 +656,22 @@ final class WidgetHelperTests: XCTestCase {
     }
 
     func testAQuietWidgetOutlivesItsWaitingRequests() {
-        let lab = WidgetHelperLab(helper: WidgetHelperLab.unchecked(timeLimit: 2)), session = lab.open()
-        waitUntil { lab.received(.widgetEvents) == 3 }
-        lab.start(in: session)
-        waitUntil { lab.callbacks(session) == [loaded] }
+        let lab = WidgetHelperLab(helper: WidgetHelperLab.unchecked(timeLimit: 1.5), script: { [loaded] engine, _ in
+            for _ in 0 ..< 20 {
+                engine.outbox.emit(loaded)
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        })
+        let other = WidgetIsolatedClient { [service = lab.service] in service }, heard = expectation(description: "loaded")
+        heard.expectedFulfillmentCount = 20
+        let quiet = lab.open(), busy = other.open(WidgetHelperLab.engine) { _, _ in heard.fulfill() }
+        other.send(.message(.start(html: "", config: .small)), to: busy)
+        wait(for: [heard], timeout: 10)
+        other.close(busy)
+        waitUntil { lab.engines.contains { $0.log == ["close"] } }
+        let asked = lab.received(.widgetEvents)
+        waitUntil { lab.received(.widgetEvents) >= asked + 2 }
+        XCTAssertEqual(lab.callbacks(quiet), [])
         XCTAssertEqual(lab.launches, 1)
     }
 

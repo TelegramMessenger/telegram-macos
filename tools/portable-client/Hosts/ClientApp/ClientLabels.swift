@@ -14,14 +14,18 @@ final class ClientLabels {
     private let year = DateFormatter()
     private let grouped = NumberFormatter()
 
-    init(_ strings: Environment, account: PeerId) {
+    init(_ strings: Environment, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
         self.strings = strings
         self.account = account
-        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy"), (day, "MMMM d"), (year, "MMMM d, yyyy")] {
-            formatter.locale = Locale(identifier: "en_US_POSIX")
+        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy")] {
+            formatter.locale = locale
             formatter.dateFormat = format
         }
-        grouped.locale = Locale(identifier: "en_US")
+        for (formatter, template) in [(day, "MMMMd"), (year, "yMMMMd")] {
+            formatter.locale = locale
+            formatter.setLocalizedDateFormatFromTemplate(template)
+        }
+        grouped.locale = locale
         grouped.numberStyle = .decimal
     }
 

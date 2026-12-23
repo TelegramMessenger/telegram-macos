@@ -131,7 +131,7 @@ enum ClientSample {
         let now = Int32(Date().timeIntervalSince1970)
         return LoomAppData.sessionDetails(device: device.model, renamedDevice: nil, customName: nil, limit: 32, monochrome: false, app: device.app, apiId: device.apiId, version: device.version, platform: device.platform,
                                           system: device.system, official: true, ip: "192.0.2.\(device.minutes % 200 + 1)", country: "Norway", region: device.place, secret: true, calls: true, activityDate: now - device.minutes * 60,
-                                          creationDate: now - 8_000_000, languageCode: "en", simBindPrimary: false)
+                                          creationDate: now - 8_000_000, languageCode: ClientLanguage.system.identifier, simBindPrimary: false)
     }
 
     static let privacy: AccountPrivacySettings = {
@@ -161,6 +161,10 @@ enum ClientSample {
         let presences = [own] + people
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : .recently(isHidden: false), lastActivity: now)) }), merge: { $1 })
         transaction.replaceContactPeerIds(Set(people.map(\.peer.id)))
+        for (name, id) in [("mira", people[0].peer.id), ("cloud_diary_sample", ClientSampleChannels.diary.id)] {
+            let place = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: name))
+            if let entry = CodableEntry(CachedResolvedByNamePeer(peerId: id, timestamp: now)) { transaction.putItemCacheEntry(id: place, entry: entry) }
+        }
         transaction.replaceChatListHole(groupId: .root, index: MessageIndex(id: MessageId(peerId: PeerId(namespace: Namespaces.Peer.Empty, id: PeerId.Id._internalFromInt64Value(0)), namespace: Namespaces.Message.Cloud, id: 1), timestamp: Int32.max - 1), hole: nil)
         animate(transaction)
         var id: Int32 = 300

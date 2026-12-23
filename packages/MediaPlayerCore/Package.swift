@@ -2,6 +2,7 @@
 
 import PackageDescription
 
+#if os(macOS)
 let package = Package(
     name: "MediaPlayerCore",
     platforms: [.macOS(.v10_13)],
@@ -34,3 +35,20 @@ let package = Package(
             ]),
     ]
 )
+#else
+let package = Package(
+    name: "MediaPlayerCore",
+    products: [
+        .library(name: "MediaPlayerCore", targets: ["MediaPlayerCore"]),
+    ],
+    targets: [
+        .target(name: "MediaPlayerCore", path: "Sources/MediaPlayerCore",
+                exclude: ["IsolatedMediaFrameSource.swift", "LocalMediaFrameSource.swift", "MediaPlaybackStoredState.swift",
+                          "MediaPlayer.swift", "MediaPlayerAudioRenderer.swift", "MediaPlayerAudioTap.swift",
+                          "MediaPlayerView.swift", "QueueHandoff.swift", "VideoGravity.swift", "VideoPlayerProxy.swift"],
+                sources: ["IsolatedMediaFrameBuffer.swift"]),
+        .testTarget(name: "FrameBufferTests", dependencies: ["MediaPlayerCore"],
+                    path: "Tests/MediaPlayerCoreTests/Buffering")
+    ]
+)
+#endif

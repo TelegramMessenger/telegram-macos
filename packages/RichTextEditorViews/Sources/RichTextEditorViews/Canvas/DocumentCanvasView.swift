@@ -1,4 +1,3 @@
-import class AppKit.NSEvent
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import struct RichTextEditorCore.Document
 import RichTextEditorCore
@@ -226,9 +225,10 @@ final class DocumentCanvasSession {
         return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
     }
 
-    func handleKey(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 36 || event.keyCode == 76 else { return false }
-        insertReturn(leavingBlock: event.modifierFlags.contains(.shift))
+    @_implements(LoomDocumentTextInput, handleKey(_:))
+    func handleDocumentKey(_ event: some LoomInputEvent) -> Bool {
+        guard LoomView.keyName(event) == "return" else { return false }
+        insertReturn(leavingBlock: event.eventModifiers.contains(.shift))
         return true
     }
 

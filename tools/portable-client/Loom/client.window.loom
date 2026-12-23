@@ -175,7 +175,7 @@ ZStack(alignment: .topLeading) {
                         Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
                         ZStack(alignment: .trailing) {
                             if page.action != nil {
-                                TextButton(title: page.action.title, weight: "medium", hover: "track", radius: 10, enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
+                                TextButton(title: page.action.title, weight: "medium", hover: "track", radius: 10, padH: 10, padV: 14, enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
                                     .onTap { emit("pageAction") }
                             }
                         }.frame(minWidth: 32, height: 32)

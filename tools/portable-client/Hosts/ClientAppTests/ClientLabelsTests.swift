@@ -6,19 +6,21 @@ import TelegramCore
 import XCTest
 
 final class ClientLabelsTests: XCTestCase {
-    private func labels() throws -> ClientLabels {
+    private func labels(_ locale: String = "en_US") throws -> ClientLabels {
         let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized
-        return ClientLabels(try Environment(strings), account: SamplePeers.id(1))
+        return ClientLabels(try Environment(strings), account: SamplePeers.id(1), locale: Locale(identifier: locale))
     }
 
     func testCountsOfMembersHaveSeparators() throws {
-        let sample = try SampleApp(self), postbox = sample.account.postbox, labels = try labels()
-        func status(_ members: Int) throws -> String {
+        let sample = try SampleApp(self), postbox = sample.account.postbox
+        func status(_ members: Int, _ labels: ClientLabels) throws -> String {
             let group = SamplePeers.group(9, members: members)
             let view = postbox.transaction { transaction in transaction.updatePeersInternal([group]) { $1 } } |> mapToSignal { postbox.peerView(id: group.id) }
             return labels.status(try XCTUnwrap(first(view)))
         }
-        XCTAssertEqual(try [6, 12_345, 1_234_567].map(status), ["6 members", "12,345 members", "1,234,567 members"])
+        let english = try labels()
+        XCTAssertEqual(try [6, 12_345, 1_234_567].map { try status($0, english) }, ["6 members", "12,345 members", "1,234,567 members"])
+        XCTAssertEqual(try status(12_345, labels("de_DE")), "12.345 members")
     }
 
     func testAChannelIsNotCreatedAsAGroup() throws {

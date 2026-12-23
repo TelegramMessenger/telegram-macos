@@ -64,7 +64,7 @@ final class HiddenSpaceGateTests: XCTestCase {
     private func waitUntilDerivationStarts(_ store: HiddenSpaceStore, count: Int = 1) {
         let deadline = Date().addingTimeInterval(10)
         while store.derivationCount < count && Date() < deadline {
-            usleep(500)
+            Thread.sleep(forTimeInterval: 0.0005)
         }
     }
 

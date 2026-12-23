@@ -65,3 +65,9 @@ test "birthday privacy saves the selected date, reports failures and stays silen
     expectCall("account.setBirthday", count: 4)
     expectCall("ui.toast", count: 3)
 }
+
+test "allowed exceptions name mini apps beside users" {
+    expect(exceptionValue(0, false, true) == "Mini-apps")
+    expect(exceptionValue(2, true, false) == "2 users, Premium")
+    expect(exceptionValue(2, false, true) == "2 users, Mini-apps")
+}
