@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 14 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
-| 15 | [@vedma1337](https://github.com/vedma1337) | 468 | Core | 27 | 1 | 50 |
+| 14 | [@vedma1337](https://github.com/vedma1337) | 493 | Core | 28 | 1 | 50 |
+| 15 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
 | 16 | [@Alkury](https://github.com/Alkury) | 452 | Core | 23 | 2 | 43 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
@@ -102,10 +102,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 84 | Contributor | 6 | 0 | 22 |
 | 66 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 67 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 68 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 69 | [@shttrkk](https://github.com/shttrkk) | 65 | Contributor | 6 | 0 | 18 |
-| 70 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
-| 71 | [@scarexx](https://github.com/scarexx) | 60 | Contributor | 2 | 0 | 10 |
+| 68 | [@scarexx](https://github.com/scarexx) | 70 | Contributor | 2 | 0 | 20 |
+| 69 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
+| 70 | [@shttrkk](https://github.com/shttrkk) | 65 | Contributor | 6 | 0 | 18 |
+| 71 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 72 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 73 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 74 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
