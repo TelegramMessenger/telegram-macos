@@ -123,6 +123,8 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
     func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
     var signingCertificateDigest: String? { get }
+    func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow?
+    func makeTypedField(label: String, rule: PlatformTypedTextRule, changed: @escaping (String) -> Void) -> PlatformTypedField?
 }
 
 public extension PlatformApplication {
@@ -220,10 +222,12 @@ public protocol PlatformInputEvent: AnyObject {
     var deltaX: CGFloat { get }
     var deltaY: CGFloat { get }
     func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent?
+    var isFromHardware: Bool { get }
 }
 
 public extension PlatformInputEvent {
     func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? { modifiers.isDisjoint(with: removed) ? self : nil }
+    var isFromHardware: Bool { false }
 
     func isReturn(withCommand: Bool) -> Bool {
         guard keyPress == 0x24 || keyPress == 0x4C else { return false }

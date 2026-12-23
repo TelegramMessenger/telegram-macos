@@ -214,14 +214,20 @@ public protocol PlatformWindow: AnyObject {
     func convertFromScreen(_ rect: CGRect) -> CGRect
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
+    var hasSheet: Bool { get }
+    var titlebarButtonFrames: [CGRect] { get }
     func host(at point: CGPoint) -> PlatformHost?
     func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint)
     func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation
+    func replaceEditedText(of field: AnyObject, with text: String)
 }
 
 public extension PlatformWindow {
+    var hasSheet: Bool { false }
+    var titlebarButtonFrames: [CGRect] { [] }
     func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {}
     func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func replaceEditedText(of field: AnyObject, with text: String) {}
 }
 
 public extension PlatformHost {
@@ -244,6 +250,7 @@ public protocol PlatformHost: AnyObject {
     func isWithin(_ ancestor: PlatformHost) -> Bool
     var parentHost: PlatformHost? { get }
     var subhosts: [PlatformHost] { get }
+    var compositingSurface: PlatformSurface? { get }
     var isHidden: Bool { get set }
     var alphaValue: CGFloat { get set }
     func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint
@@ -255,4 +262,8 @@ public protocol PlatformHost: AnyObject {
     func deliver(_ event: PlatformInputEvent)
     func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation
     func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation
+}
+
+public extension PlatformHost {
+    var compositingSurface: PlatformSurface? { nil }
 }

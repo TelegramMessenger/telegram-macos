@@ -201,7 +201,7 @@
   "LoomAppsHost -> PlatformMac": "Install the macOS platform provider for the standalone process",
   "WidgetRenderServer -> PlatformMac": "Install the macOS platform provider for the standalone process",
   "LoomUpdates -> PlatformServices": "Observe activation and termination for update checks",
-  "LoomPlugins -> PlatformMac": "Bind the platform input event to a native menu",
+  "LoomPlugins -> PlatformMac": "Link the macOS platform provider that the sources reach through Platform.current; no source imports it",
   "InstantPageRendering -> LoomAppKit": "Uses the window and layer bridge directly; it came through InputView before",
   "LoomAppKit -> PlatformMac": "LoomAppKit re-exports PlatformMac and PlatformLoom through SharedCore after LoomNative deletion",
   "Strings -> PlatformServices": "Count glyphs and measure plain text through the platform font service instead of CoreText",

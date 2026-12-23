@@ -1,6 +1,5 @@
-import PlatformServices
-import AppKit
 import LoomUI
+import PlatformServices
 
 public struct LoomPluginPanelPlacement: Codable, Equatable {
     public var frame: CGRect
@@ -22,9 +21,10 @@ public struct LoomPluginPanelPlacement: Codable, Equatable {
 }
 
 public final class LoomPluginPanels {
-    public typealias Dock = (_ content: NSView?, _ peer: LoomPluginPeer?) -> Bool
+    public typealias Dock = (_ content: LoomView?, _ peer: LoomPluginPeer?) -> Bool
 
-    private weak var parent: NSWindow?
+    var makeWindow = Platform.current.application.makeAuxiliaryWindow
+    private weak var parent: PlatformWindow?
     private let theme: () -> LoomTheme
     private let localize: (String) -> String
     private let persistence: URL
@@ -37,7 +37,7 @@ public final class LoomPluginPanels {
         try LoomPluginMetadata.readOptional([String: LoomPluginPanelPlacement].self, at: url, upTo: 256 << 10) ?? [:]
     }
 
-    public init(parent: NSWindow, persistence: URL, theme: @escaping () -> LoomTheme,
+    public init(parent: PlatformWindow, persistence: URL, theme: @escaping () -> LoomTheme,
                 localize: @escaping (String) -> String = { Bundle.main.localizedString(forKey: $0, value: nil, table: nil) },
                 placements: [String: LoomPluginPanelPlacement]? = nil, dock: @escaping Dock) {
         self.parent = parent; self.persistence = persistence; self.theme = theme; self.localize = localize; self.dock = dock
@@ -50,7 +50,7 @@ public final class LoomPluginPanels {
     public func open(_ contribution: LoomPluginContribution, session: LoomPluginSession, docked preferDock: Bool = false) throws -> UUID {
         guard panels.count < 12, let parent else { throw LoomPluginError.budget("Close a panel before opening another") }
         let key = contribution.pluginID + ":" + contribution.entryID
-        let screen = parent.screen?.visibleFrame ?? parent.frame.insetBy(dx: -400, dy: -400)
+        let screen = parent.visibleScreenFrame ?? parent.frame.insetBy(dx: -400, dy: -400)
         let fallback = CGRect(x: parent.frame.maxX - 360 - CGFloat(panels.count * 18),
                               y: parent.frame.maxY - 460 - CGFloat(panels.count * 18), width: 340, height: 420)
         var placement = placements[key] ?? LoomPluginPanelPlacement(frame: fallback)
@@ -59,7 +59,10 @@ public final class LoomPluginPanels {
         guard let view = session.makeView(theme: theme(), frame: CGRect(x: 0, y: 0, width: frame.width, height: frame.height - 72)) else {
             throw LoomPluginError.unavailable("The plugin document could not be opened")
         }
-        let panel = LoomPluginPanel(key: key, contribution: contribution, session: session,
+        guard let window = makeWindow(.panel, placement.frame, session.manifest.name) else {
+            throw LoomPluginError.unavailable("The plugin panel could not be opened")
+        }
+        let panel = LoomPluginPanel(key: key, contribution: contribution, session: session, window: window,
                                     placement: placement, view: view, parent: parent, theme: theme(), localize: localize)
         panels[panel.id] = panel
         panel.onSave = { [weak self, weak panel] in if let panel { self?.save(panel) } }
@@ -68,8 +71,10 @@ public final class LoomPluginPanels {
         panel.onUndockDrag = { [weak self, weak panel] event in
             guard let panel, self?.setDocked(panel.id, false) == true else { return }
             let mouse = Platform.current.input.mouseLocation
-            panel.window.setFrameTopLeftPoint(NSPoint(x: mouse.x - 80, y: mouse.y + 14))
-            panel.window.performDrag(with: event)
+            var frame = panel.window.frame
+            frame.origin = CGPoint(x: mouse.x - 80, y: mouse.y + 14 - frame.height)
+            panel.window.setFrame(frame)
+            panel.window.drag(with: event)
         }
         panel.onDragEnded = { [weak self, weak panel] in if let panel { self?.endDrag(panel) } }
         session.onCancel = panel.onClose
@@ -145,7 +150,7 @@ public final class LoomPluginPanels {
         guard let panel = panels.values.first(where: { $0.key == key && $0.session.active }) else { return false }
         panel.session.reinvoke(context)
         if !panel.placement.docked {
-            panel.window.orderFront(nil)
+            panel.window.show(makingKey: false)
         }
         return true
     }
@@ -186,7 +191,7 @@ public final class LoomPluginPanels {
         guard let parent, !panel.placement.docked else { return }
         let point = Platform.current.input.mouseLocation
         if parent.frame.contains(point), point.x >= parent.frame.maxX - 64, setDocked(panel.id, true) { return }
-        guard let screen = panel.window.screen?.visibleFrame else { return }
+        guard let screen = panel.window.visibleScreenFrame else { return }
         var frame = panel.placement.frame
         if abs(frame.minX - screen.minX) < 24 { frame.origin.x = screen.minX }
         if abs(screen.maxX - frame.maxX) < 24 { frame.origin.x = screen.maxX - frame.width }
@@ -197,34 +202,35 @@ public final class LoomPluginPanels {
     }
 }
 
-private final class LoomPluginPanel: NSObject, NSWindowDelegate {
+private final class LoomPluginPanel {
     let id = UUID()
     let key: String
     let contribution: LoomPluginContribution
     let session: LoomPluginSession
-    let window: NSPanel
+    let window: PlatformAuxiliaryWindow
     let body: PluginPanelBody
     var placement: LoomPluginPanelPlacement
     var onSave: (() -> Void)?
     var onDock: (() -> Void)?
     var onClose: (() -> Void)?
-    var onUndockDrag: ((NSEvent) -> Void)?
+    var onUndockDrag: ((PlatformInputEvent) -> Void)?
     var onDragEnded: (() -> Void)?
-    private weak var parent: NSWindow?
+    private weak var parent: PlatformWindow?
     private var saveWork: DispatchWorkItem?
     private var managingFrame = false
     private var dragging = false
 
-    init(key: String, contribution: LoomPluginContribution, session: LoomPluginSession, placement: LoomPluginPanelPlacement,
-         view: LoomView, parent: NSWindow, theme: LoomTheme, localize: @escaping (String) -> String) {
-        self.key = key; self.contribution = contribution; self.session = session; self.placement = placement; self.parent = parent
-        window = LoomPluginWindow(contentRect: placement.frame, styleMask: [.titled, .closable, .resizable, .utilityWindow], backing: .buffered, defer: false)
+    init(key: String, contribution: LoomPluginContribution, session: LoomPluginSession, window: PlatformAuxiliaryWindow,
+         placement: LoomPluginPanelPlacement, view: LoomView, parent: PlatformWindow, theme: LoomTheme, localize: @escaping (String) -> String) {
+        self.key = key; self.contribution = contribution; self.session = session; self.window = window; self.placement = placement; self.parent = parent
         body = PluginPanelBody(view: view, session: session, title: contribution.title, author: session.manifest.name, theme: theme,
                                ownsHeader: session.manifest.extensions.first { $0.id == contribution.entryID }?.drawsOwnHeader == true,
                                localize: localize)
-        super.init()
-        window.delegate = self; window.title = session.manifest.name; window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 250, height: 44); window.maxSize = NSSize(width: 1000, height: 900); window.hidesOnDeactivate = false
+        window.minimumContentSize = CGSize(width: 250, height: 44)
+        window.maximumContentSize = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: 1000, height: 900)).size
+        window.onClose = { [weak self] in self?.onClose?() }
+        window.onFrameChange = { [weak self] in self?.frameChanged() }
+        window.onResizeEnd = { [weak self] in self?.onSave?() }
         body.onAction = { [weak self] action in
             guard let self else { return }
             switch action {
@@ -237,7 +243,7 @@ private final class LoomPluginPanel: NSObject, NSWindowDelegate {
         }
         body.onDrag = { [weak self] event in
             guard let self else { return }
-            if self.placement.docked { self.onUndockDrag?(event) } else { self.window.performDrag(with: event) }
+            if self.placement.docked { self.onUndockDrag?(event) } else { self.window.drag(with: event) }
         }
     }
 
@@ -253,27 +259,28 @@ private final class LoomPluginPanel: NSObject, NSWindowDelegate {
         managingFrame = true
         defer { managingFrame = false }
         body.root.removeFromSuperview()
-        window.contentView = body.root
+        window.content = body.root.platformHost
         setPinned(placement.pinned, persist: false)
-        window.orderFront(nil)
+        window.show(makingKey: false)
     }
 
     func detachFloating() {
-        window.parent?.removeChildWindow(window)
-        window.contentView = nil
-        window.orderOut(nil)
+        window.owner = nil
+        window.content = nil
+        window.hide()
     }
 
     func finish() {
-        saveWork?.cancel(); window.delegate = nil; detachFloating(); window.close(); session.onCancel = nil; session.cancel()
+        saveWork?.cancel(); window.onClose = nil; window.onFrameChange = nil; window.onResizeEnd = nil; detachFloating(); window.close(); session.onCancel = nil; session.cancel()
     }
 
     func setPinned(_ pinned: Bool, persist: Bool = true) {
         placement.pinned = pinned
         if !placement.docked {
             withManagingFrame {
-                if pinned { window.parent?.removeChildWindow(window); window.level = .floating }
-                else { window.level = .normal; if window.parent == nil { parent?.addChildWindow(window, ordered: .above) } }
+                if pinned { window.owner = nil }
+                window.isFloating = pinned
+                if !pinned, window.owner == nil { window.owner = parent }
                 applyFrame()
             }
         }
@@ -297,19 +304,14 @@ private final class LoomPluginPanel: NSObject, NSWindowDelegate {
                 frame.origin.y = frame.maxY - height; frame.size.height = height
             }
             let minimum = window.contentRect(forFrameRect: CGRect(x: 0, y: 0, width: 250, height: 200)).size
-            window.contentMinSize = NSSize(width: minimum.width, height: placement.collapsed ? 50 : minimum.height)
-            window.setFrame(frame, display: true)
+            window.minimumContentSize = CGSize(width: minimum.width, height: placement.collapsed ? 50 : minimum.height)
+            window.setFrame(frame)
         }
     }
 
     func updateChrome() {
         body.update(pinned: placement.pinned, collapsed: placement.collapsed, docked: placement.docked)
     }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool { onClose?(); return false }
-    func windowDidMove(_ notification: Notification) { frameChanged() }
-    func windowDidResize(_ notification: Notification) { frameChanged() }
-    func windowDidEndLiveResize(_ notification: Notification) { onSave?() }
 
     private func frameChanged() {
         guard !managingFrame, !placement.docked else { return }
@@ -343,7 +345,7 @@ private final class LoomPluginPanel: NSObject, NSWindowDelegate {
 
 private final class PluginPanelBody {
     let root: LoomView
-    var onDrag: ((NSEvent) -> Void)?
+    var onDrag: ((PlatformInputEvent) -> Void)?
     private let view: LoomView
     private weak var session: LoomPluginSession?
     private let floating: LoomPluginFloatingChrome?
@@ -384,7 +386,7 @@ private final class PluginPanelBody {
         }
         let dragHost = floating?.host ?? root
         dragHost.onHostPrimaryPointer = { [weak self] event, point in
-            guard event.type == .leftMouseDown, let self else { return false }
+            guard let self, let event = event as? PlatformInputEvent, event.kind == .mouseDown else { return false }
             if self.floating == nil {
                 guard let title = self.root.element(id: "titleDrag"), self.root.rect(of: title).contains(point) else { return false }
             }
@@ -423,12 +425,5 @@ private final class PluginPanelBody {
             floating.host.updateNow()
             session?.chromeInsetsChanged(floating.layout(width: root.bounds.width, leadingObstruction: 0))
         }
-    }
-}
-
-class LoomPluginWindow: NSPanel {
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        guard screen != nil || !Platform.current.screens.all.isEmpty else { return frameRect }
-        return super.constrainFrameRect(frameRect, to: screen)
     }
 }

@@ -312,6 +312,14 @@ final class MacApplication: PlatformApplication, PlatformInput {
 
     var signingCertificateDigest: String? { MacCodeSignature.certificateDigest(of: Bundle.main.bundleURL) }
 
+    func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow? {
+        MacAuxiliaryWindow.make(kind, contentRect: contentRect, title: title)
+    }
+
+    func makeTypedField(label: String, rule: PlatformTypedTextRule, changed: @escaping (String) -> Void) -> PlatformTypedField? {
+        LoomPluginConfirmationField.make(label: label, rule: rule, changed: changed)
+    }
+
     func hasWindow(named name: String) -> Bool {
         application?.windows.contains { ($0 as? PlatformNamedWindow)?.name == name } == true
     }

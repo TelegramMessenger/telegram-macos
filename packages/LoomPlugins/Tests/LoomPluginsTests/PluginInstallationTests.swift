@@ -324,7 +324,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         defer { interface.dismiss() }
         func sheet(for package: LoomPluginPackage, in reg: LoomPluginRegistry) throws -> (LoomView, LoomPluginInterface.ReviewSheet) {
             let presentation = interface.makeReviewSheet(try reg.prepare(package, replaceGrants: true), review: try review(package), attribution: nil)
-            let view = LoomPluginInterface.view("plugin.install", theme: .light, state: presentation.state, size: NSSize(width: 440, height: 1200), media: presentation.media)
+            let view = LoomPluginInterface.view("plugin.install", theme: .light, state: presentation.state, size: CGSize(width: 440, height: 1200), media: presentation.media)
             presentation.attach(view)
             view.onEmit = { _ = presentation.update($0, $1) }
             view.handle("appear"); view.updateNow()
@@ -358,7 +358,6 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let registry = try LoomPluginRegistry(pluginTestRoot: root, requireTrustedInstall: true, compile: compile)
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let window = pluginTestWindow(NSRect(x: 0, y: 0, width: 620, height: 640))
-        window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: root.appendingPathComponent("panels.json"),
                                             theme: { .light }, compile: compile, dock: { _, _ in false })
@@ -553,8 +552,8 @@ final class PluginConfirmationFieldTests: XCTestCase {
         _ = NSApplication.shared
         let phrase = "I understand the risks and want to install this plugin anyway"
         var consent = LoomPluginReviewConsent(offered: [], required: [])
-        let control = LoomPluginConfirmationControl(label: "Type confirmation") { consent.type($0) }
-        let field = control.field
+        let control = try XCTUnwrap(LoomPluginConfirmationControl(label: "Type confirmation") { consent.type($0) })
+        let field = try XCTUnwrap(control.field.host as? NSTextView)
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         pasteboard.setString(phrase, forType: .string)

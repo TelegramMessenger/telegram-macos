@@ -101,6 +101,18 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
+    public var hasSheet: Bool { attachedSheet != nil }
+    public var titlebarButtonFrames: [CGRect] {
+        [ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { kind in
+            guard let button = standardWindowButton(kind), !button.isHidden else { return nil }
+            return button.superview?.convert(button.frame, to: nil)
+        }
+    }
+    public func replaceEditedText(of field: AnyObject, with text: String) {
+        guard let editor = firstResponder as? NSTextView, (editor.delegate as AnyObject?) === field, editor.string != text else { return }
+        editor.string = text
+        editor.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+    }
     public func hasFocus(in host: PlatformHost) -> Bool {
         (firstResponder as? PlatformHost)?.isWithin(host) == true
     }
@@ -187,6 +199,7 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     public func isWithin(_ ancestor: PlatformHost) -> Bool { nativeHost(ancestor).map(isDescendant(of:)) ?? false }
     public var parentHost: PlatformHost? { superview }
     public var subhosts: [PlatformHost] { subviews }
+    public var compositingSurface: PlatformSurface? { layer }
     public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: nativeHost(target)) }
     public func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { convert(point, from: nativeHost(source)) }
     public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: nativeHost(target)) }

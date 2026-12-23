@@ -1,4 +1,3 @@
-import PlatformMac
 import Foundation
 import PlatformServices
 import LoomCompilerXPC
@@ -520,9 +519,9 @@ public final class LoomPluginRuntime {
         }
     }
 
-    func composerFrames(in window: PlatformWindow) -> [NSRect] {
-        sessions.flatMap { item -> [NSRect] in
-            var frames: [NSRect] = []
+    func composerFrames(in window: PlatformWindow) -> [CGRect] {
+        sessions.flatMap { item -> [CGRect] in
+            var frames: [CGRect] = []
             if let chrome = item.value?.hostChrome, chrome.badge.window === window { frames.append(contentsOf: chrome.controlFrames) }
             guard let composer = item.value?.composer, composer.isEmbedded ? composer.showsEmbedded : composer.isShown else { return frames }
             let view = composer.activeView
@@ -560,7 +559,7 @@ public final class LoomPluginRuntime {
             registry.access(session.id, permission: grant, operation: "composer.target", allowed: false)
             return
         }
-        let focus = requested && Self.isComposerFocusGesture(currentEvent(), window: session.liveView?.window)
+        let focus = requested && Self.isComposerFocusGesture(currentEvent(), window: session.liveView?.platformWindow)
         if requested, !focus {
             registry.access(session.id, permission: grant, operation: "composer.focus", allowed: false)
         }

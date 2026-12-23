@@ -2,6 +2,7 @@ import AppKit
 import LoomAssetServer
 import LoomStore
 import LoomUI
+import PlatformMac
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
 
@@ -43,6 +44,7 @@ extension XCTestCase {
         let interface = LoomPluginInterface(runtime: runtime, parent: window, placementFile: directory.appendingPathComponent("panels.json"),
                                             theme: { theme }, localize: { $0 }, dock: { _, _ in false })
         addTeardownBlock { interface.dismiss() }
+        interface.panels.makeWindow = PluginMemoryWindows().make
         return (interface, window)
     }
 
