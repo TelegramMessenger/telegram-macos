@@ -89,9 +89,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
 | 53 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 269 | Regular | 9 | 1 | 34 |
-| 55 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
-| 56 | [@roxyash](https://github.com/roxyash) | 238 | Regular | 10 | 2 | 6 |
-| 57 | [@ded-achtung](https://github.com/ded-achtung) | 231 | Regular | 8 | 1 | – |
+| 55 | [@ded-achtung](https://github.com/ded-achtung) | 269 | Regular | 9 | 1 | – |
+| 56 | [@RealMidnightman](https://github.com/RealMidnightman) | 250 | Regular | 4 | 4 | – |
+| 57 | [@roxyash](https://github.com/roxyash) | 238 | Regular | 10 | 2 | 6 |
 | 58 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 59 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 60 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
