@@ -194,6 +194,7 @@
   "ModelPreviewCore -> ContentDigest": "Fingerprints quarantined model bytes with SHA-256 without CommonCrypto",
   "LoomStore -> ContentDigest": "Derives store namespace ids with SHA-256 without CommonCrypto",
   "LoomUpdates -> ContentDigest": "Checks downloaded screens against the SHA-256 in the index without CommonCrypto",
+  "LoomWidgets -> PlatformServices": "Routes captured keys and gestures as portable input events instead of NSEvent",
   "LoomWidgets -> ContentDigest": "Keys multi-document widget packages by SHA-256 without CommonCrypto",
   "WidgetEngineXPC -> ContentDigest": "Remembers failing widget pages by the SHA-256 of their HTML without CommonCrypto",
   "loomc-telegram -> ContentDigest": "Writes the SHA-256 of the skin layers and the prelude into the compiled package without CommonCrypto",

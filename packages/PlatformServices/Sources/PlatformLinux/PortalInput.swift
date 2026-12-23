@@ -94,10 +94,12 @@ public final class LinuxInputEvent: PlatformInputEvent {
         case .keyDown: type = 10
         case .keyUp: type = 11
         case .modifiersChanged: type = 12
+        case .rotate: type = 18
         case .scroll: type = 22
         case .otherMouseDown: type = 25
         case .otherMouseUp: type = 26
         case .otherMouseDragged: type = 27
+        case .magnify: type = 30
         case .swipe: type = 31
         case .pressure: type = 34
         case .other: return 0

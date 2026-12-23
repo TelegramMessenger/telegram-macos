@@ -1,7 +1,7 @@
 import LottiePlayer
 import GIFTiming
 import Strings
-import Cocoa
+import Foundation
 import PlatformServices; import FoundationUtils
 import LoomUI
 import LoomCore

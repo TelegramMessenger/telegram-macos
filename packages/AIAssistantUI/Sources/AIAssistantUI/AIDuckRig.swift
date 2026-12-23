@@ -1,6 +1,5 @@
 import Foundation
 import LoomAppKit
-import QuartzCore
 import simd
 
 final class AIDuckRig {
@@ -78,7 +77,7 @@ final class AIDuckRig {
         }
     }
 
-    let layer = CALayer()
+    let layer = SimpleLayer()
 
     init() {
         layer.isOpaque = false

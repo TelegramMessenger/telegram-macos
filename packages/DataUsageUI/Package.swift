@@ -2,6 +2,20 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "DataUsageUI",
+    targets: [
+        .target(
+            name: "DataUsageUI",
+            path: "Sources/DataUsageUI/Portable"),
+        .testTarget(
+            name: "DataUsageUITests",
+            dependencies: ["DataUsageUI"],
+            path: "Tests/DataUsageUITests/Portable"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -47,3 +61,4 @@ let package = Package(
             ]),
     ]
 )
+#endif

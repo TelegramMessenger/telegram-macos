@@ -14,7 +14,7 @@ import TelegramUtils
 import HostedRows
 import LoomAppKit; import FoundationUtils; import Colors
 import InputView
-import Quartz.ImageKit
+import Foundation
 
 class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactMediaChromeRow, ChatReactionsRow, ChatCompactListRow {
     let chatInteraction: ChatInteraction
@@ -199,7 +199,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         let paid = media as? TelegramMediaPaidContent
         self.paid = paid
         if let paid, paid.extendedMedia.count > 1 {
-            let maxSize = NSMakeSize(320, 320)
+            let maxSize = CGSize(width: 320, height: 320)
             let items: [Message] = paid.extendedMedia.enumerated().map { index, value in
                 let media: Media
                 switch value {
@@ -747,7 +747,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     }
 
     static func albumMenuTarget(at point: CGPoint, tileFrames: [CGRect], captionIndex: Int?) -> (index: Int, useGroupIfNeeded: Bool) {
-        if let index = tileFrames.firstIndex(where: { NSPointInRect(point, $0.insetBy(dx: -20, dy: 0)) }) {
+        if let index = tileFrames.firstIndex(where: { $0.insetBy(dx: -20, dy: 0).contains(point) }) {
             return (index, false)
         }
         return (captionIndex ?? 0, true)
@@ -760,7 +760,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
 
     private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? captionLayout?.menuText }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         let target: (message: Message, useGroupIfNeeded: Bool)
         if let grid {
             let point = CGPoint(x: location.x - geometry.media.minX, y: location.y - geometry.media.minY)

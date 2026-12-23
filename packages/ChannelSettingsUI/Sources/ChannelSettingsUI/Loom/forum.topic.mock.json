@@ -1,6 +1,7 @@
 {
   "width": 400, "height": 512,
   "state": {"purpose": "create", "peer": "1", "name": "", "pickerReady": true, "editor": {"ready": true}, "forumInfo": {"ready": true, "channel": {"canManageTopics": true}}},
+  "libraries": {"app.now": {"value": 1700000000}},
   "scenarios": {
     "emoji": {"state": {"purpose": "edit", "threadId": "7", "name": "Design", "originalName": "Design", "originalIcon": "88"}},
     "general": {"state": {"purpose": "edit", "threadId": "1", "name": "General", "originalName": "General", "general": true}}

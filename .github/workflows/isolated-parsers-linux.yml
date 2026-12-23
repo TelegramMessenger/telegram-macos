@@ -10,6 +10,7 @@ on:
       - 'packages/BoundedInflate/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
+      - 'packages/LoomStore/**'
       - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
       - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'
       - 'packages/LoomTelegramAPI/**'

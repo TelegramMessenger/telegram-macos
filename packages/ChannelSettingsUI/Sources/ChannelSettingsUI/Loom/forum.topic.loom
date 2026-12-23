@@ -10,6 +10,7 @@ meta analytics = "chat.forum_topic_editor"
 meta priority = "medium"
 
 import account
+import app
 import ui
 import navigate
 import peers
@@ -44,6 +45,7 @@ state iconBox = [:]
 let iconDuration = 0.2
 let flightSize = 26
 let samples = map(range(10), i => i / 9)
+let letterColors = [7322096, 16766590, 13338331, 9367192, 16749490, 16478047]
 
 func canManage() = forumInfo?.channel?.canManageTopics == true
 func iconInk(kind) = kind == "general" ? "chatBadgeMuted" : kind == "emoji" ? "accent" : ""
@@ -90,6 +92,7 @@ on appear() {
         originalHidden = hidden
         titleKey = purpose == "create" ? "ForumTopic.Title.Create" : "ForumTopic.Title.Edit"
         if purpose != "create" { icon = originalIconRecord() }
+        else { icon = [...icon, "color": letterColors[random(floor(app.now() * 1000), count(letterColors))]] }
     }
     bar = doneBar()
     canSave = savable()
@@ -155,7 +158,7 @@ on done() {
             bar = doneBar()
             try {
                 if purpose == "create" {
-                    let thread = await peers.createForumTopic(peer, name, emojiId())
+                    let thread = await peers.createForumTopic(peer, name, emojiId(), icon.kind == "letter" ? icon.color : nil)
                     saving = false
                     bar = doneBar()
                     navigate.openTopic(peer, thread)

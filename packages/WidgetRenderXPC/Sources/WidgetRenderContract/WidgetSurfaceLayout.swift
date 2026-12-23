@@ -4,6 +4,7 @@ public enum WidgetSurfaceLayout {
     public static let maximumAxis = 16384
     public static let maximumBytes = 256 << 20
     public static let maximumRetainedBytes = 512 << 20
+    public static let bgraPixelFormat: UInt32 = 0x42475241
 
     public static func pixelSize(width: Double, height: Double, scale: Double) -> (width: Int, height: Int)? {
         guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, scale >= 1, scale <= 4,

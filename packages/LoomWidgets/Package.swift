@@ -10,6 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
@@ -26,12 +27,14 @@ let package = Package(
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomWidgets"),
         .testTarget(
             name: "LoomWidgetsTests",
             dependencies: [
                 "LoomWidgets",
+                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomAssetServer", package: "Loom"),

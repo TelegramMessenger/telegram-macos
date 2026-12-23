@@ -3,6 +3,12 @@
 import PackageDescription
 import Foundation
 
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
 let mozjpegLibraryPath = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/Mozjpeg/build").standardized.path
 
 let deps: [(String, String)] = [
@@ -17,10 +23,10 @@ let deps: [(String, String)] = [
 let package = Package(
     name: "HTMLBubbles",
     platforms: [.macOS(.v10_13)],
-    products: [
+    products: portableOnly ? [] : [
         .library(name: "HTMLBubbles", targets: ["HTMLBubbles"]),
     ],
-    dependencies: [
+    dependencies: portableOnly ? [] : [
         .package(name: "twidget", path: "../../third-party/twidget"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
@@ -28,9 +34,13 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
+        .target(name: "HTMLBubblePolicy"),
+        .testTarget(name: "HTMLBubblePolicyTests", dependencies: ["HTMLBubblePolicy"]),
+    ] + (portableOnly ? [] : [
         .target(
             name: "HTMLBubbles",
             dependencies: [
+                "HTMLBubblePolicy",
                 .product(name: "WidgetSandbox", package: "WidgetSandbox", condition: nil),
                 .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: nil),
                 .product(name: "LoomUI", package: "Loom"),
@@ -56,5 +66,5 @@ let package = Package(
             path: "Tests/HTMLBubblesTests",
             exclude: ["Fixtures"],
             linkerSettings: [.unsafeFlags(["-L" + mozjpegLibraryPath, "-ljpeg"])]),
-    ]
+    ])
 )
