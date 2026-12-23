@@ -2,6 +2,7 @@ import Foundation
 import CoreMedia
 import MediaDecodeTransport
 import BoundedMemory
+import PlatformServices
 @_exported import MediaDecodeValidation
 
 public protocol MediaDecodeInputSource: AnyObject {
@@ -45,6 +46,38 @@ extension MediaDecodeInfo {
     }
 }
 
+extension MediaDecodeTimestamp {
+    public init?(_ time: CMTime) {
+        guard time.isNumeric else { return nil }
+        self.init(value: time.value, timescale: time.timescale, epoch: time.epoch)
+    }
+
+    fileprivate var coreMediaTime: CMTime { CMTime(value: value, timescale: timescale, flags: .valid, epoch: epoch) }
+
+    public func adding(_ time: Self) -> Self? {
+        Self(CMTimeAdd(coreMediaTime, time.coreMediaTime))
+    }
+}
+
+extension MediaDecodeStream {
+    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
+        seek(to: time?.coreMediaTime ?? .invalid, completion: completion)
+    }
+}
+
+public struct MediaDecodeVideoSampleTiming {
+    public let position: MediaDecodeTimestamp?
+    public let duration: MediaDecodeTimestamp?
+    public let endSeconds: Double
+
+    public init(_ sample: AnyObject) {
+        let timing = (Platform.current as? PlatformVideoSamples)?.videoSampleTiming(of: sample, as: CMTime.self)
+        position = timing.flatMap { MediaDecodeTimestamp($0.position) }
+        duration = timing.flatMap { MediaDecodeTimestamp($0.duration) }
+        endSeconds = timing.map { $0.position.seconds + $0.duration.seconds } ?? .nan
+    }
+}
+
 public enum MediaDecodeStreamState {
     case ready, recovering, failed(MediaDecodeError)
 }
@@ -58,6 +91,13 @@ public struct MediaDecodeVideoFrame {
         self.pixelBuffer = pixelBuffer
         self.pts = pts
         self.duration = duration
+    }
+
+    public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
+
+    public func displaySample<Sample: AnyObject>(pixelBuffer: AnyObject, offset: MediaDecodeTimestamp) -> Sample? {
+        let samples = Platform.current as? PlatformVideoSamples
+        return samples?.makeVideoSample(pixelBuffer: pixelBuffer, position: pts, duration: duration, offset: offset.coreMediaTime, as: Sample.self)
     }
 }
 

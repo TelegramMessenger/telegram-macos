@@ -1475,11 +1475,12 @@ private final class WebmEndFrame {
 
 private let webmUnpremultiplyAlpha = (LoomBitmap.bgra & CGImageAlphaInfo.premultipliedFirst.rawValue) == 0
 
-private final class WebmExportRenderer: RenderContainer {
+final class WebmExportRenderer: RenderContainer {
     private let animation: LottieAnimation
     private var reader: WebmExportReader
     private let fileSupplyment: LottieFileSupplyment?
     private let end: WebmEndFrame
+    private(set) var hasTerminalFailure = false
 
     init(animation: LottieAnimation, reader: WebmExportReader, fileSupplyment: LottieFileSupplyment?) {
         self.animation = animation
@@ -1489,6 +1490,7 @@ private final class WebmExportRenderer: RenderContainer {
     }
 
     func render(at frameIndex: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
+        guard !hasTerminalFailure else { return nil }
         let cached = fileSupplyment?.readFrame(frame: Int(frameIndex))
         switch reader.frame(cached: cached, finished: fileSupplyment?.isFinished == true) {
         case let .pixels(pixels, fromCache):
@@ -1497,8 +1499,15 @@ private final class WebmExportRenderer: RenderContainer {
             end.reached(at: frameIndex, fps: fps)
             return nil
         case .unavailable:
+            hasTerminalFailure = true
+            reader.releaseDecoder()
             return nil
         }
+    }
+
+    func renderResult(at frame: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderFrameResult {
+        if let result = render(at: frame, frames: frames, previousFrame: previousFrame) { return .value(result) }
+        return hasTerminalFailure ? .failed : .end
     }
 
     func cacheFrame(_ current: RenderedFrame) {
@@ -1993,7 +2002,8 @@ public final class LottieAnimation : ValueEquatable {
                 case .none:
                     fileSupplyment = nil
                 }
-                let reader = WebmExportReader(path: path, layout: layout, unpremultiply: webmUnpremultiplyAlpha, reusePixelBuffers: fileSupplyment == nil)
+                let reader = WebmExportReader(path: path, layout: layout, unpremultiply: webmUnpremultiplyAlpha,
+                                              cachedFps: Int(fileSupplyment?.fps ?? 0), cacheFinished: fileSupplyment?.isFinished == true)
                 return .ready(WebmExportRenderer(animation: self, reader: reader, fileSupplyment: fileSupplyment))
             }
         }
