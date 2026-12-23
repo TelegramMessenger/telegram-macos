@@ -78,6 +78,8 @@ final class PaletteJSONFormatTests: XCTestCase {
         XCTAssertEqual(components(PaletteFile.color("darker(#3366cc, 0.1)")), components(PlatformColor(rgb: 0x3366cc).darker(amount: 0.1)))
         XCTAssertEqual(components(PaletteFile.color("darker(#3366cc:0.5,0.2)")), components(PlatformColor(0x3366cc, 0.5).darker(amount: 0.2)))
         for invalid in ["", "#", "3366cc", "#3366c", "#3366ccd", "#3366cg", "#3366cc:", "#3366cc:1.5", "#3366cc:-0.1", "#3366cc:x", "#3366cc;0.5",
+                        "darker(,#3366cc,0.1)", "darker(#3366cc,,0.1)", "darker(#3366cc,0.1,)",
+                        "darker(#3366cc,NaN)", "darker(#3366cc,inf)", "darker(#3366cc,-1e999)",
                         "darker(#3366cc)", "darker(#33, 0.1)", "darker(#3366cc, x)", "lighter(#3366cc, 0.1)", "red"] {
             XCTAssertNil(PaletteFile.color(invalid), invalid)
         }

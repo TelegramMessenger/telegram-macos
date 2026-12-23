@@ -135,9 +135,9 @@ public struct PaletteFile {
         guard text.hasPrefix("darker("), text.hasSuffix(")") else {
             return nil
         }
-        let arguments = text.dropFirst("darker(".count).dropLast().split(separator: ",")
+        let arguments = text.dropFirst("darker(".count).dropLast().split(separator: ",", omittingEmptySubsequences: false)
         guard arguments.count == 2, let base = color(arguments[0].trimmingCharacters(in: .whitespaces)),
-              let amount = Double(arguments[1].trimmingCharacters(in: .whitespaces)) else {
+              let amount = Double(arguments[1].trimmingCharacters(in: .whitespaces)), amount.isFinite else {
             return nil
         }
         return base.darker(amount: CGFloat(amount))
