@@ -168,76 +168,15 @@ public protocol LinuxDisplaySource: AnyObject {
     func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation
 }
 
-public final class LinuxScreens: PlatformScreens {
-    private let source: LinuxDisplaySource
-    private let lock = NSLock()
-    private var layout: LinuxDisplayLayout
-    private var observers: [UInt64: () -> Void] = [:]
-    private var nextObserverID: UInt64 = 1
-    private var sourceObservation: PlatformObservation?
+public typealias LinuxScreens = PlatformScreensStore<LinuxDisplayLayout>
 
-    public init(source: LinuxDisplaySource) {
-        self.source = source
-        self.layout = LinuxDisplayLayout([])
-        self.sourceObservation = source.observeDisplayChanges { [weak self] in
-            self?.refresh()
-        }
-        refresh()
-    }
-
-    deinit {
-        sourceObservation?.cancel()
-    }
-
-    public var main: PlatformScreen? {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screens.first
-    }
-
-    public var all: [PlatformScreen] {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout.screens
-    }
-
-    public func currentLayout() -> LinuxDisplayLayout {
-        lock.lock()
-        defer { lock.unlock() }
-        return layout
-    }
-
-    public func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation {
-        let id: UInt64
-        lock.lock()
-        id = nextObserverID
-        nextObserverID &+= 1
-        if nextObserverID == 0 { nextObserverID = 1 }
-        observers[id] = handler
-        lock.unlock()
-        return PlatformBlockObservation { [weak self] in
-            self?.removeObserver(id: id)
-        }
-    }
-
-    public func refresh() {
-        let updated = LinuxDisplayLayout(source.currentMonitors())
-        let handlers: [() -> Void]
-        lock.lock()
-        guard updated != layout else {
-            lock.unlock()
-            return
-        }
-        layout = updated
-        handlers = Array(observers.values)
-        lock.unlock()
-        for handler in handlers {
-            handler()
-        }
-    }
-
-    private func removeObserver(id: UInt64) {
-        let removed = lock.withLock { observers.removeValue(forKey: id) }
-        withExtendedLifetime(removed) {}
+public extension PlatformScreensStore where Layout == LinuxDisplayLayout {
+    convenience init(source: LinuxDisplaySource) {
+        self.init(
+            initial: LinuxDisplayLayout([]),
+            readLayout: { LinuxDisplayLayout(source.currentMonitors()) },
+            readScreens: { $0.screens },
+            observeChanges: source.observeDisplayChanges
+        )
     }
 }

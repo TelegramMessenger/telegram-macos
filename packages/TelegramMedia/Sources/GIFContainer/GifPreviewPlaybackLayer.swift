@@ -1,10 +1,9 @@
 import Foundation
 import PlatformServices
-import CoreMedia
+import GIFTiming
 import LoomCore
 import FoundationUtils; import Colors
 import LoomUI
-import ObjcUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages
@@ -53,7 +52,7 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
     private let account: Account
     private let reference: FileMediaReference
     private let fetch = MetaDisposable()
-    private let timebase = createTimebase()?.takeRetainedValue()
+    private let playbackClock = GIFPlaybackClock()
     private weak var host: PlatformHost?
     private var size: CGSize = .zero
     private var scale: CGFloat = 0
@@ -70,7 +69,6 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
 
     public init(account: Account, reference: FileMediaReference, playbackVisibleAncestorID: String? = nil) {
         (self.account, self.reference, self.playbackVisibleAncestorID) = (account, reference, playbackVisibleAncestorID)
-        if let timebase { CMTimebaseSetRate(timebase, rate: 0) }
         if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
         layer.addSublayer(thumbnail.layer)
     }
@@ -116,7 +114,7 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: start)
         } else {
             start?.cancel(); start = nil; clock?.invalidate(); clock = nil
-            if let timebase { CMTimebaseSetRate(timebase, rate: 0) }
+            playbackClock.pause()
             guard host?.hostWindow != nil, layer.superlayer != nil else { release?.cancel(); release = nil; removeMovie(); return }
             guard movie != nil, release == nil else { return }
             let release = DispatchWorkItem { [weak self] in
@@ -130,7 +128,6 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
     }
 
     private func startMovie() {
-        guard let timebase else { return }
         release?.cancel(); release = nil
         if movie == nil {
             let display = takeSampleBufferLayer()
@@ -148,8 +145,11 @@ public final class GifPreviewPlaybackLayer: LoomLayerProvider {
             manager.onFailure = { [weak self, weak manager] in guard let self, self.movie?.manager === manager else { return }; self.restoreThumbnail() }
             manager.start()
         }
-        clock = LoomScreenFrames.shared.link(maxFps: 25, { [weak self] _ in self?.movie?.manager.tick(timestamp: CMTimebaseGetTime(timebase).seconds) })
-        CMTimebaseSetRate(timebase, rate: 1)
+        clock = LoomScreenFrames.shared.link(maxFps: 25, { [weak self] _ in
+            guard let self else { return }
+            self.movie?.manager.tick(timestamp: self.playbackClock.seconds)
+        })
+        playbackClock.resume()
     }
 
     private func removeMovie() { movie?.display.layer.removeFromSuperlayer(); movie = nil; restoreThumbnail() }
