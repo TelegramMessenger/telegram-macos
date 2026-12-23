@@ -486,7 +486,7 @@ final class PreviewSenderArchiveReadiness {
     }
 }
 
-private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
+private final class PreviewSenderSession: LoomAttachmentDraft {
     fileprivate var preferences: (() -> (Bool, CGFloat))?
     fileprivate var filePath: ((TelegramMediaFile) -> Signal<String, NoError>)?
     fileprivate var logImageEdit: (() -> Void)?
@@ -635,7 +635,6 @@ private final class PreviewSenderSession: NSObject, LoomAttachmentDraft {
         self.emojies = AppActions.perform(.previewSenderMakeEmojies, context, presentation ?? theme) ?? nil
         let captionSize = NSMakeSize(202, 34)
         self.textView = InputEditingSession(size: captionSize)
-        super.init()
 
         self.chatSession.setInheritedAnalyticsContext(resolvedAnalytics)
         self.emoji?.analyticsContext = resolvedAnalytics
