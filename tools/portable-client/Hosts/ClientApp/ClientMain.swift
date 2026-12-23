@@ -79,9 +79,13 @@ final class ClientMain {
             self?.pages.leaveSettings()
             self?.chats?.enter(.folder(id))
         }
+        pages.topic = { [weak self] in self?.open($0) }
+        pages.icon = { [weak self] in self?.chats?.topics.draw($0, $1, $2, on: $3) == true }
+        pages.media = media
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
         let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
+        connect(chats)
         attachments.changed = { [weak self] in if $0 == self?.place { self?.showFiles() } }
         attachments.refused = { [weak self] in self?.refused($0, $1) }
         let data = engine.data
@@ -128,6 +132,7 @@ final class ClientMain {
         pages.reloadSkin()
         if let rebuilt = try? ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) }) {
             chats = rebuilt
+            connect(rebuilt)
             app.place(rebuilt.screen, "chats")
         }
         if let current = place {
@@ -279,6 +284,20 @@ final class ClientMain {
 
     private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
+    private func connect(_ chats: ClientChats) { chats.command = { [weak self] in self?.perform($1, inForum: $0) } }
+
+    private func perform(_ action: String, inForum id: PeerId) {
+        switch action {
+        case "forumNewTopic": pages.createTopic(in: id)
+        case "forumInfo": pages.profile(id)
+        case "manage": facts.set((account.postbox.transaction { $0.getPeer(id) } |> deliverOnMainQueue).start(next: { [weak self] in if let peer = $0 { self?.pages.edit(peer) } }))
+        case "join": let _ = engine.peers.joinChannel(peerId: id, hash: nil).start()
+        case "leave": pages.leave(id)
+        case "disable": let _ = (pages.account.topics.store.setForum(id, false, tabs: true, sidebar: false) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
+        default: break
+        }
+    }
+
     private func draft(_ change: (inout Draft) -> Void) {
         guard let place else { return }
         change(&drafts[place, default: Draft()])
@@ -427,7 +446,7 @@ final class ClientMain {
         case "forwardClosed":
             forwarding = []
             app.show(["forwarding": ""])
-        case "chatInfo": if let peerId { pages.profile(peerId) }
+        case "chatInfo": if let place { pages.profile(place.peerId, topic: place.threadId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }

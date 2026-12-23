@@ -47,6 +47,17 @@ extension ClientSample {
             for thread in Set([nil, thread]) { transaction.closeHistoryRange(peerId: peer, threadId: thread, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1) }
         }
 
+        func keep(_ title: String, _ color: Int32, _ icon: Int64?, author: PeerId, created: Int32, last: Int32, _ topic: Topic? = nil) {
+            let isMuted = topic?.isMuted == true, unread = topic?.unread ?? 0
+            let settings = TelegramPeerNotificationSettings(muteState: isMuted ? .muted(until: Int32.max) : .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
+            let data = MessageHistoryThreadData(creationDate: created, isOwnedByMe: topic?.isMine ?? true, author: author, info: EngineMessageHistoryThread.Info(title: title, icon: icon, iconColor: color),
+                                                incomingUnreadCount: unread, isMarkedUnread: false, maxIncomingReadId: last - unread, maxKnownMessageId: last, maxOutgoingReadId: last, isClosed: topic?.isClosed == true, isHidden: false,
+                                                notificationSettings: settings, isMessageFeeRemoved: false)
+            guard let thread, let entry = CodableEntry(data) else { return }
+            let summary = StoredMessageHistoryThreadInfo.Summary(totalUnreadCount: unread, isMarkedUnread: false, mutedUntil: isMuted ? Int32.max : nil, maxOutgoingReadId: last)
+            transaction.setMessageHistoryThreadInfo(peerId: peer, threadId: thread, info: StoredMessageHistoryThreadInfo(data: entry, summary: summary))
+        }
+
         func list(_ group: PeerGroupId = .root, last: Int32, unread: Int32 = 0) {
             transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: group, pinningIndex: nil, minTimestamp: nil))
             transaction.resetIncomingReadStates([peer: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: last - unread, maxOutgoingReadId: last, maxKnownId: last, count: unread, markedUnread: false)]])
@@ -81,15 +92,9 @@ extension ClientSample {
                 last += 1
                 lines.append((last, author(line.author), line.minutes, line.text, []))
             }
-            Writer(transaction: transaction, now: now, own: own, peer: forum.id, thread: Int64(topic.id)).write(lines)
-            let settings = TelegramPeerNotificationSettings(muteState: topic.isMuted ? .muted(until: Int32.max) : .default, messageSound: .default, displayPreviews: .default, storySettings: .default)
-            let data = MessageHistoryThreadData(creationDate: now - first.minutes * 60, isOwnedByMe: topic.isMine, author: author(first.author), info: EngineMessageHistoryThread.Info(title: topic.title, icon: topic.icon, iconColor: topic.color),
-                                                incomingUnreadCount: topic.unread, isMarkedUnread: false, maxIncomingReadId: last - topic.unread, maxKnownMessageId: last, maxOutgoingReadId: last, isClosed: topic.isClosed, isHidden: false,
-                                                notificationSettings: settings, isMessageFeeRemoved: false)
-            if let entry = CodableEntry(data) {
-                let summary = StoredMessageHistoryThreadInfo.Summary(totalUnreadCount: topic.unread, isMarkedUnread: false, mutedUntil: topic.isMuted ? Int32.max : nil, maxOutgoingReadId: last)
-                transaction.setMessageHistoryThreadInfo(peerId: forum.id, threadId: Int64(topic.id), info: StoredMessageHistoryThreadInfo(data: entry, summary: summary))
-            }
+            let writer = Writer(transaction: transaction, now: now, own: own, peer: forum.id, thread: Int64(topic.id))
+            writer.write(lines)
+            writer.keep(topic.title, topic.color, topic.icon, author: author(first.author), created: now - first.minutes * 60, last: last, topic)
         }
         transaction.setPeerPinnedThreads(peerId: forum.id, threadIds: [pinnedTopic])
         transaction.setPeerThreadCombinedState(peerId: forum.id, state: StoredPeerThreadCombinedState(data: CodableEntry(data: Data()), validIndexBoundary: StoredPeerThreadCombinedState.Index(timestamp: 0, threadId: 1, messageId: 1)))
@@ -100,6 +105,21 @@ extension ClientSample {
         let chat = Writer(transaction: transaction, now: Int32(Date().timeIntervalSince1970), own: accounts[0].peer.id, peer: peer.id)
         chat.write([(1, peer.id, 40, "Welcome! The plan for this week is pinned", [])])
         chat.list(last: 1)
+    }
+
+    static func addTopic(_ transaction: Transaction, _ peer: PeerId, own: PeerId, title: String, color: Int32, icon: Int64?) -> Int64 {
+        let id = (transaction.getTopPeerMessageId(peerId: peer, namespace: Namespaces.Message.Cloud)?.id ?? 1) + 1, now = Int32(Date().timeIntervalSince1970)
+        let writer = Writer(transaction: transaction, now: now, own: own, peer: peer, thread: Int64(id))
+        writer.write([(id, own, 0, "", [TelegramMediaAction(action: .topicCreated(title: title, iconColor: color, iconFileId: icon))])])
+        writer.keep(title, color, icon, author: own, created: now, last: id)
+        return Int64(id)
+    }
+
+    static func topicIcons(_ transaction: Transaction) -> [StickerPackItem] {
+        (0 ..< 3).compactMap { index in
+            let file = transaction.getMedia(MediaId(namespace: Namespaces.Media.CloudFile, id: emoji + Int64(index))) as? TelegramMediaFile
+            return file.map { StickerPackItem(index: ItemCollectionItemIndex(index: Int32(index), id: $0.fileId.id), file: $0, indexKeys: []) }
+        }
     }
 
     static func arrange(_ engine: TelegramEngine) {

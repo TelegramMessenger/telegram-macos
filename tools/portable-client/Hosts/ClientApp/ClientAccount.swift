@@ -34,6 +34,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
+    private(set) lazy var topics = ClientTopicWrites(engine, store: sample ? ClientSampleTopics(account) : ClientEngineTopics(engine))
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
     init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, skins: ClientSkins) {
@@ -107,7 +108,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .notificationPreferences: return notifications()
         case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
-        default: return settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields)
+        default: return settings.read(fields) ?? contacts.read(fields) ?? categories.read(fields) ?? topics.read(fields)
         }
     }
 
@@ -246,7 +247,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (signal |> deliverOnMainQueue).start(error: { call.fail(.string(code($0))) }, completed: { call.reply(.null) })
         }
         func session(_ error: TerminateSessionError) -> String { error == .freshReset ? "freshReset" : "error" }
-        if let answer = editing.write(request.fields) {
+        if let answer = editing.write(request.fields) ?? topics.write(request.fields) {
             var result = Value.null
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return

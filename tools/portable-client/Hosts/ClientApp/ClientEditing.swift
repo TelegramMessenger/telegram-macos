@@ -34,7 +34,9 @@ final class ClientEditing {
 
     func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
         switch fields {
-        case .me: return .single(["id": .string(String(account.peerId.toInt64()))])
+        case .me:
+            let id = String(account.peerId.toInt64())
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)) |> map { $0?.isPremium == true } |> distinctUntilChanged |> map { ["id": .string(id), "premium": .bool($0)] }
         case .profile:
             return combineLatest(queue: .mainQueue(), view(account.peerId), birthdayRule, limits) |> map { [weak self, avatars] view, rule, limits in
                 self?.limit = Int(limits.plain.maxAboutLength)

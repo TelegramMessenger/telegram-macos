@@ -27,11 +27,21 @@ struct ClientTopicIcon: Equatable {
     let isGeneral: Bool
     let title: String
 
+    private init(isActive: Bool, file: Int64 = 0, color: Int32 = 0, isGeneral: Bool = false, title: String = "") {
+        (self.isActive, self.file, self.color, self.isGeneral, self.title) = (isActive, file, color, isGeneral, title)
+    }
+
     init?(_ name: String) {
-        guard name.hasPrefix(Self.prefix) else { return nil }
-        let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
-        guard parts.count == 5, let file = Int64(parts[1]), let color = Int32(parts[2]) else { return nil }
-        (isActive, self.file, self.color, isGeneral, title) = (parts[0] == "1", file, color, parts[3] == "1", String(parts[4]))
+        switch ClientTopicMark(name: name) {
+        case let .emoji(id)?: self.init(isActive: false, file: id)
+        case let .letter(color, title)?: self.init(isActive: false, color: color, title: title)
+        case .general?: self.init(isActive: false, isGeneral: true)
+        case nil:
+            guard name.hasPrefix(Self.prefix) else { return nil }
+            let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 4, omittingEmptySubsequences: false)
+            guard parts.count == 5, let file = Int64(parts[1]), let color = Int32(parts[2]) else { return nil }
+            self.init(isActive: parts[0] == "1", file: file, color: color, isGeneral: parts[3] == "1", title: String(parts[4]))
+        }
     }
 
     static func suffix(_ id: Int64, _ info: EngineMessageHistoryThread.Info) -> String { ":\(info.icon ?? 0):\(info.iconColor):\(id == 1 ? 1 : 0):\(info.title)" }
