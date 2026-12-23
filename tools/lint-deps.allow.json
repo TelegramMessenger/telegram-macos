@@ -200,6 +200,7 @@
   "Strings -> PlatformServices": "Count glyphs and measure plain text through the platform font service instead of CoreText",
   "Colors -> PlatformServices": "The color helpers extend PlatformColor, the portable color value that replaced NSColor",
   "LoomTelegram -> Colors": "Encodes PlatformColor values for documents below SharedCore, without AppKit",
+  "ImageCanvasUI -> PlatformServices": "Encodes streaming AAC audio through PlatformAACEncoder instead of AVFoundation",
   "InAppSettings -> PlatformServices": "Reads the send shortcut from portable input events instead of NSEvent",
   "TelegramHelpers -> LoomAppKit": "QR codes render through LoomAppKit's document images, backing scale and device color space",
   "AppAnalytics -> LoomAppKit": "Names the screens it reports through the controller attachments LoomAppKit declares",

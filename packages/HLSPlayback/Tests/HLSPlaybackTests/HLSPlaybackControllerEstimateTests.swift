@@ -29,8 +29,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
 
     func testANetworkClassChangeSwitchesEstimators() {
         let h = ControllerHarness(networkClass: self.wifi)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
         h.play(to: 5.0)
         XCTAssertNotNil(h.store.estimator(for: self.wifi))
         XCTAssertGreaterThan(h.segmentLoads.last?.level ?? 0, 2)
@@ -47,9 +46,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
     // A load that began on Wi-Fi and finished on cellular measured neither.
     func testALoadThatSpansANetworkChangeIsNotSampled() {
         let h = ControllerHarness(networkClass: self.wifi)
-        h.environment.bandwidth = 1_000_000.0
-        h.setPlaylists()
-        h.controller.start()
+        h.start(bandwidth: 1_000_000.0)
         h.environment.advance(by: 0.5)
         XCTAssertEqual(h.environment.loads.count, 1)
         h.controller.setNetworkClass(self.cellular)
@@ -120,8 +117,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
     // on a fast link, the top level.
     func testAColdStartOnAFastLinkStartsAtTheEstimatesLevel() {
         let h = ControllerHarness(priorEstimate: 20_000_000.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
 
         XCTAssertEqual(h.environment.loads.first?.level, 3)
         XCTAssertTrue(h.logLines.contains("start level=1080 reason=estimate position=0.0"), "\(h.logLines)")
@@ -131,8 +127,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
     // An estimate that picks 480p or lower leaves the start at the preload quality (the owner's rule, 2026-10-22).
     func testAColdStartWhoseEstimatePicksAtMost480StartsAtThePreloadLevel() {
         let h = ControllerHarness(priorEstimate: 700_000.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
 
         XCTAssertEqual(h.environment.loads.first?.level, 2)
         XCTAssertTrue(h.logLines.contains("start level=720 reason=preload position=0.0"), "\(h.logLines)")
@@ -142,8 +137,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
     func testTheEstimatesStartKeepsTheCap() {
         let h = ControllerHarness(priorEstimate: 20_000_000.0)
         h.controller.setCap(2)
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
 
         XCTAssertEqual(h.environment.loads.first?.level, 2)
         h.assertInvariants()
@@ -151,9 +145,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
 
     func testACachedOpeningWinsOverTheEstimatesStart() {
         let h = ControllerHarness(priorEstimate: 20_000_000.0)
-        h.cache(level: 1, seconds: 5.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(cache: (level: 1, seconds: 5.0))
 
         XCTAssertEqual(h.appendedKeys.first, HLSSegmentKey(level: 1, index: 0))
         h.assertInvariants()
@@ -165,8 +157,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
         let store = HLSBandwidthStore()
         store.seedPrior(bitsPerSecond: 20_000_000.0, networkClass: HLSNetworkClass("wifi"))
         let h = ControllerHarness(store: store, networkClass: HLSNetworkClass("wifi"))
-        h.setPlaylists()
-        h.controller.start()
+        h.start()
 
         XCTAssertEqual(h.environment.loads.first?.level, 3)
         XCTAssertTrue(h.logLines.contains("start level=1080 reason=estimate position=0.0"), "\(h.logLines)")

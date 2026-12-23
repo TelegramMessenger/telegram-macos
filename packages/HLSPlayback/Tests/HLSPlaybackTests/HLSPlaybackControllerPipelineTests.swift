@@ -12,11 +12,8 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
 
     func testTheNextLoadStartsWhenTheRestOfTheCurrentIsInFlight() {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration())
-        h.environment.bandwidth = 4_000_000.0
-        h.environment.progressChunk = 131_072
-        h.setPlaylists()
-        h.controller.setManualLevel(3)
-        h.controller.start()
+        h.configureNetwork(bandwidth: 4_000_000.0, progressChunk: 131_072)
+        h.start(manualLevel: 3)
         h.environment.advance(by: 10.0)
 
         // The opening loads alone; segments 1 and 2 overlap.
@@ -34,11 +31,8 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
 
     func testNoMoreThanTwoSegmentLoadsAreInFlight() {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration())
-        h.environment.bandwidth = 2_000_000.0
-        h.environment.progressChunk = 131_072
-        h.setPlaylists()
-        h.controller.updatePlayback(position: 0.0, isPlaying: true, rate: 1.0)
-        h.controller.start()
+        h.configureNetwork(bandwidth: 2_000_000.0, progressChunk: 131_072)
+        h.start(playback: (position: 0.0, isPlaying: true, rate: 1.0))
         h.play(to: 60.0, step: 0.1)
 
         let loads = h.segmentLoads
@@ -53,9 +47,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
     func testTheNextLoadStartsWhileThePartIsAppended() {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration())
         h.environment.appendDelay = 0.2
-        h.setPlaylists()
-        h.controller.setManualLevel(3)
-        h.controller.start()
+        h.start(manualLevel: 3)
         h.environment.advance(by: 3.0)
 
         // After the opening, segment 2 starts as segment 1's load completes, while its part is made.
@@ -72,9 +64,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         let segments = h.playlists[2].segments
         h.cache(level: 2, seconds: 5.0)
         h.environment.markOnDisk(level: 2, range: segments[2].byteRange.lowerBound ..< (segments[2].byteRange.upperBound - 1000))
-        h.setPlaylists()
-        h.controller.setManualLevel(2)
-        h.controller.start()
+        h.start(manualLevel: 2)
         h.environment.advance(by: 1.0)
 
         XCTAssertEqual(Array(h.appendedKeys.prefix(3)), [HLSSegmentKey(level: 2, index: 0), HLSSegmentKey(level: 2, index: 2), HLSSegmentKey(level: 2, index: 1)])
@@ -92,11 +82,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         var configuration = HLSPlaybackController.Configuration()
         configuration.pipelineWindowBytes = 2_000_000
         let h = ControllerHarness(configuration: configuration)
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0]
-        h.environment.progressChunk = 65_536
-        h.setPlaylists()
-        h.controller.start()
+        h.start(bandwidth: 20_000_000.0, progressChunk: 65_536, bandwidthForLevel: [3: 300_000.0])
         h.environment.advance(by: 0.4)
         XCTAssertEqual(h.segmentLoads.filter({ $0.level == 3 && !$0.completed }).count, 2)
         h.play(to: 3.5, step: 0.1)
@@ -118,9 +104,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         let h = ControllerHarness(configuration: configuration, priorEstimate: 1_000_000.0)
         h.environment.bandwidth = 1_000_000.0
         h.cache(level: 3, seconds: 5.0)
-        h.setPlaylists()
-        h.controller.setManualLevel(3)
-        h.controller.start()
+        h.start(manualLevel: 3)
         h.environment.advance(by: 0.5)
         XCTAssertEqual(h.segmentLoads.filter({ !$0.completed }).count, 2)
         h.controller.setManualLevel(1)
@@ -137,9 +121,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration(), priorEstimate: 4_000_000.0)
         h.environment.bandwidth = 4_000_000.0
         h.cache(level: 2, seconds: 20.0)
-        h.setPlaylists()
-        h.controller.setManualLevel(2)
-        h.controller.start()
+        h.start(manualLevel: 2)
         XCTAssertEqual(h.appendedKeys.count, 4)
         XCTAssertEqual(h.segmentLoads.map(\.range), [h.playlists[2].segments[4].byteRange, h.playlists[2].segments[5].byteRange])
         return h
@@ -177,9 +159,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         h.environment.failingLoadFilter = { level, range in
             return level == 2 && range == fifth
         }
-        h.setPlaylists()
-        h.controller.setManualLevel(2)
-        h.controller.start()
+        h.start(manualLevel: 2)
         h.environment.advance(by: 0.5)
 
         XCTAssertTrue(h.segmentLoads[1].failed)
@@ -194,10 +174,8 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         var configuration = HLSPlaybackController.Configuration()
         configuration.maxBufferAhead = 20.0
         let h = ControllerHarness(configuration: configuration)
-        h.environment.bandwidth = 50_000_000.0
-        h.environment.progressChunk = 131_072
-        h.setPlaylists()
-        h.controller.start()
+        h.configureNetwork(bandwidth: 50_000_000.0, progressChunk: 131_072)
+        h.start()
         h.environment.advance(by: 10.0)
 
         for load in h.segmentLoads {
@@ -211,9 +189,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
     func testAManualSwitchDuringAnAppendLoadsFromThePlayhead() {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration())
         h.environment.appendDelay = 0.5
-        h.cache(level: 2, seconds: 20.0)
-        h.setPlaylists()
-        h.controller.start()
+        h.start(cache: (level: 2, seconds: 20.0))
         XCTAssertEqual(h.environment.appends.count, 1)
         h.controller.setManualLevel(3)
         h.environment.advance(by: 0.6)
@@ -243,9 +219,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         ], roundTrip: 0.3)
         h.environment.appendDelay = 0.05
         h.cache(level: 1, seconds: 5.0)
-        h.setPlaylists()
-        h.controller.updatePlayback(position: 0.0, isPlaying: true, rate: 1.0)
-        h.controller.start()
+        h.start(playback: (position: 0.0, isPlaying: true, rate: 1.0))
         h.play(to: 90.0, step: 0.25)
         
         let picked = h.segmentLoads.filter({ !$0.cancelled }).map(\.level)
@@ -272,9 +246,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         h.environment.failingLoadFilter = { level, range in
             return level == 2 && range == fourth
         }
-        h.setPlaylists()
-        h.controller.setManualLevel(2)
-        h.controller.start()
+        h.start(manualLevel: 2)
         XCTAssertEqual(h.segmentLoads.map(\.range), [fourth, h.playlists[2].segments[5].byteRange])
         h.environment.advance(by: 3.0)
 
@@ -289,9 +261,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration(), priorEstimate: 1_500_000.0)
         h.environment.link = SimulatedLink(bitsPerSecond: 1_500_000.0, roundTrip: 0.05)
         h.cache(level: 2, seconds: 20.0)
-        h.setPlaylists()
-        h.controller.setManualLevel(2)
-        h.controller.start()
+        h.start(manualLevel: 2)
         XCTAssertEqual(h.appendedKeys.count, 4)
         h.environment.failingAppends = 1
         // Segment 4 lands at ~4.1 s and fails; segment 5 is still loading at the retry, ~5.1 s. Segment 6 may load only
@@ -318,15 +288,12 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
     // loads at the playhead, not after the kept load.
     func testASeekBackBeforeAKeptLoadLoadsAtThePlayhead() {
         let h = ControllerHarness(configuration: HLSPlaybackController.Configuration(), priorEstimate: 4_000_000.0)
-        h.environment.bandwidth = 4_000_000.0
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 4_000_000.0, progressChunk: 65_536)
         h.environment.markOnDisk(level: 2, range: h.playlists[2].initSegment)
         h.environment.markOnDisk(level: 2, range: h.playlists[2].segments[8].byteRange)
         h.environment.markOnDisk(level: 2, range: h.playlists[2].segments[9].byteRange)
         h.controller.seek(to: 40.0)
-        h.setPlaylists()
-        h.controller.setManualLevel(2)
-        h.controller.start()
+        h.start(manualLevel: 2)
         let tenth = h.playlists[2].segments[10].byteRange
         XCTAssertEqual(h.segmentLoads.first?.range, tenth)
         // 11 of segment 10's chunks are in: 29,104 bytes left, within 0.15 s at 4 Mbit/s.
@@ -348,9 +315,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         var configuration = HLSPlaybackController.Configuration()
         configuration.pipelineWindowBytes = 2_000_000
         let h = ControllerHarness(configuration: configuration, priorEstimate: 20_000_000.0)
-        h.environment.bandwidth = 20_000_000.0
-        h.environment.bandwidthForLevel = [3: 300_000.0]
-        h.environment.progressChunk = 65_536
+        h.configureNetwork(bandwidth: 20_000_000.0, bandwidthForLevel: [3: 300_000.0], progressChunk: 65_536)
         h.environment.appendDelay = 3.0
         h.cache(level: 2, seconds: 5.0)
         // Level 3's segments 2 and 3 are on disk but for their last 1000 bytes: their loads end at once.
@@ -359,9 +324,7 @@ final class HLSPlaybackControllerPipelineTests: XCTestCase {
         for index in [2, 3] {
             h.environment.markOnDisk(level: 3, range: top.segments[index].byteRange.lowerBound ..< (top.segments[index].byteRange.upperBound - 1000))
         }
-        h.setPlaylists()
-        h.controller.updatePlayback(position: 0.0, isPlaying: true, rate: 1.0)
-        h.controller.start()
+        h.start(playback: (position: 0.0, isPlaying: true, rate: 1.0))
         h.play(to: 6.5, step: 0.1)
 
         XCTAssertTrue(h.logLines.contains(where: { $0.hasPrefix("abandon level=1080 index=1") }), "\(h.logLines)")
