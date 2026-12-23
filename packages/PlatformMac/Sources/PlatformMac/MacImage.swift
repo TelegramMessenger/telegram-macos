@@ -56,10 +56,20 @@ public extension PlatformImage {
 
     var cgImage: CGImage? {
         if let native = storage as? MacImage { return native.image }
-        guard let pixels, pixels.premultipliedRGBA.count == width * height * 4, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb,
-              let provider = CGDataProvider(data: pixels.premultipliedRGBA as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
+        guard let pixels, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb else { return nil }
+        return Self.makeImage(width, height, pixels.premultipliedRGBA, space, .premultipliedLast)
+    }
+
+    static func straightRGBA(width: Int, height: Int, bytes: Data) -> CGImage? {
+        makeImage(width, height, bytes, CGColorSpaceCreateDeviceRGB(), .last)
+    }
+
+    private static func makeImage(_ width: Int, _ height: Int, _ bytes: Data, _ space: CGColorSpace, _ alpha: CGImageAlphaInfo) -> CGImage? {
+        let row = width.multipliedReportingOverflow(by: 4), count = row.partialValue.multipliedReportingOverflow(by: height)
+        guard width > 0, height > 0, !row.overflow, !count.overflow, count.partialValue == bytes.count,
+              let provider = CGDataProvider(data: bytes as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row.partialValue, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider,
                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

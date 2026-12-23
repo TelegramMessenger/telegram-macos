@@ -128,6 +128,14 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
             XCTAssertTrue(CFEqual(try XCTUnwrap(screen.colorSpace?.cgColorSpace), try XCTUnwrap(native.colorSpace?.cgColorSpace)))
         }
     }
+    func testStraightRGBAKeepsTransparentColorsAndChecksDimensions() throws {
+        let bytes = Data([230, 85, 12, 64, 127, 30, 20, 0])
+        let image = try XCTUnwrap(PlatformImage.straightRGBA(width: 2, height: 1, bytes: bytes))
+        XCTAssertEqual(image.alphaInfo, .last)
+        XCTAssertEqual((image.dataProvider?.data).map { $0 as Data }, bytes)
+        XCTAssertNil(PlatformImage.straightRGBA(width: 1, height: 1, bytes: bytes))
+        XCTAssertNil(PlatformImage.straightRGBA(width: Int.max, height: 2, bytes: bytes))
+    }
     func testImagesRoundTripTransparencyScaleAndDimensions() throws {
         let bytes = Data([255, 0, 0, 255, 0, 64, 0, 64, 0, 0, 0, 0, 10, 20, 30, 255, 0, 0, 128, 128, 1, 1, 1, 1])
         for space in [PlatformColorSpace.sRGB, .displayP3] {

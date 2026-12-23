@@ -145,7 +145,6 @@
   "OnDeviceSpeech -> LiveCaptions": "CallCaptions merged into OnDeviceSpeech",
   "PollResultsUI -> ChatModeTypes": "MediaSenderTypes merged into ChatModeTypes",
   "FeatureScreensUI -> HiddenChats": "NotificationsCore merged into FeatureScreensUI",
-  "SettingsUI -> SceneEffects": "RadialDust merged into SceneEffects",
   "StarsUI -> TelegramHelpers": "InAppPurchaseManager merged into TelegramHelpers",
   "DocumentNative -> BoundedMemory": "The native crash markers resolve board words through the shared bounds-checked word address; the C half comes only with BoundedMemory, so a process links one copy of its crash-marker state",
   "ImageDecodeTransport -> BoundedMemory": "Board words, surface and heap bytes, and callback contexts go through the shared bounds-checked helper instead of raw pointers",

@@ -63,6 +63,11 @@ public extension View {
     var _window: Window? { super.window as? Window }
 }
 public extension LoomHost {
+    func clipToBounds() {
+        appKitView?.wantsLayer = true
+        appKitView?.layer?.masksToBounds = true
+    }
+
     func observeFrame(_ changed: @escaping () -> Void) -> () -> Void {
         let observer = NotificationCenter.default.addObserver(forName: View.frameDidChangeNotification, object: self, queue: nil) { _ in changed() }
         return { NotificationCenter.default.removeObserver(observer) }
@@ -110,11 +115,50 @@ public extension LoomController {
     var atomicSize: Atomic<NSSize> { signals.atomicSize }
 }
 
+public extension LoomScreenHost {
+    func focusHostedInput() {
+        guard let window = view.window else { return }
+        let inner = (self as? LoomNavigationHost)?.controller ?? self
+        guard let target = inner.firstResponder() ?? firstResponder(), window.focusTarget !== target else { return }
+        window.makeFirstResponder(target)
+    }
+}
+
 public extension LoomNavigationHost {
     var controllerChanges: Signal<Void, NoError> { signals.changes.signal() }
 }
 
 public extension Window {
+    static func makeDocumentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> Window {
+        let window = Window(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.name = name
+        window.title = title
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.minSize = minimum
+        return window
+    }
+
+    func markDocumentEdited(_ edited: Bool) { isDocumentEdited = edited }
+
+    func presentDocument(_ content: LoomScreenHost, installHandlers: () -> Void) {
+        content._frameRect = contentView?.bounds ?? .zero
+        contentView = content.view
+        initSaver()
+        installHandlers()
+        content.viewWillAppear(false)
+        content.viewDidAppear(false)
+        center()
+        makeKeyAndOrderFront(nil)
+    }
+
+    func detachDocument(_ content: LoomScreenHost) {
+        content.viewWillDisappear(false)
+        content.viewDidDisappear(false)
+        contentView = nil
+    }
+
     func performDrag(_ event: PlatformInputEvent) { (event as? NSEvent).map(performDrag(with:)) }
 
     static func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool {

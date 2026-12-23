@@ -167,7 +167,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 588,
+  "drawing_total": 585,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -290,13 +290,7 @@
     "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondView.swift": {"types": 1},
     "packages/SceneEffects/Sources/PremiumDecorationViews.swift": {"types": 1},
     "packages/SceneEffects/Sources/PremiumStarSceneView.swift": {"types": 9},
-    "packages/SettingsUI/Sources/SettingsUI/AppearanceSupport.swift": {"CoreGraphics": 1},
     "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift": {"types": 1},
-    "packages/SettingsUI/Sources/SettingsUI/LoomThemeThumbnails.swift": {"CoreGraphics": 1},
-    "packages/SettingsUI/Sources/SettingsUI/ProxyUI/ProxyCredentials.swift": {"CoreGraphics": 1},
-    "packages/SettingsUI/Sources/SettingsUI/SelectColorUI/SelectColorSession.swift": {"types": 1},
-    "packages/SettingsUI/Sources/SettingsUI/SettingsRootData.swift": {"CoreGraphics": 1},
-    "packages/SettingsUI/Sources/SettingsUI/SkinReview.swift": {"CoreGraphics": 1},
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationAudioTrack.swift": {"CoreImage": 1, "types": 2},
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationRendering.swift": {"CoreImage": 1, "types": 53},
     "packages/StoriesUI/Sources/StoriesUI/StoryCreationSession.swift": {"types": 12},
@@ -333,7 +327,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 255,
+  "objc_total": 254,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
@@ -375,7 +369,7 @@
     "PrivateCallScreen": 1,
     "RichTextEditorViews": 2,
     "SceneEffects": 8,
-    "SettingsUI": 4,
+    "SettingsUI": 3,
     "StoriesUI": 9,
     "SwiftMath": 2,
     "TelegramCallsCore": 3,
