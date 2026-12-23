@@ -119,7 +119,7 @@ final class ChatInputStagedFilesProvider {
             default:
                 facts.duration = duration(file, key).flatMap { $0.isFinite ? $0 : nil }
                 facts.size = file.size
-                facts.extension = (file.name as NSString).pathExtension
+                facts.extension = file.name.portablePathExtension
             }
             return facts
         }

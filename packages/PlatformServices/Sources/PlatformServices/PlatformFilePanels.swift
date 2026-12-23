@@ -42,8 +42,8 @@ public struct PlatformSavePanelRequest {
                 message: String? = nil, prompt: String? = nil, appearanceName: String? = nil, fallbackFileExtension: String? = nil) {
         self.nameFieldStringValue = nameFieldStringValue
         if let ext = fallbackFileExtension, !ext.isEmpty, !nameFieldStringValue.isEmpty,
-           (nameFieldStringValue as NSString).pathExtension.isEmpty,
-           let suggested = (nameFieldStringValue as NSString).appendingPathExtension(ext) {
+           nameFieldStringValue.portablePathExtension.isEmpty,
+           let suggested = nameFieldStringValue.portableAppendingPathExtension(ext) {
             self.nameFieldStringValue = suggested
         }
         (self.allowedFileExtensions, self.canCreateDirectories) = (allowedFileExtensions, canCreateDirectories)
