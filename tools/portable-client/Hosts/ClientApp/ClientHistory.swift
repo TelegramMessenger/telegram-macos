@@ -12,13 +12,14 @@ struct ClientChatHeader {
     var typing = ""
     var writable = true
     var attachable = false
-    var photosBanned = false
-    var filesBanned = false
+    var bannedAttachments = TelegramChatBannedRightsFlags()
     var isSlow = false
     var muted = false
     var isClosed = false
     var isBot = false
     var isEmpty = false
+
+    func canAttach(offersStart: Bool) -> Bool { writable && attachable && !isClosed && !offersStart }
 }
 
 protocol ClientHistoryDelegate: AnyObject {
@@ -161,10 +162,9 @@ final class ClientHistory {
             self?.header.title = labels.title(peerViewMainPeer(view))
             self?.header.status = labels.status(view)
             self?.header.writable = peerViewMainPeer(view).map { canSendMessagesToPeer(EnginePeer($0)) } ?? false
-            self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat
             self?.header.isBot = (peerViewMainPeer(view) as? TelegramUser)?.botInfo != nil
-            self?.header.photosBanned = Self.isBanned(peerViewMainPeer(view), .banSendPhotos)
-            self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
+            self?.header.attachable = peerId.namespace != Namespaces.Peer.SecretChat && (self?.place.threadId == nil || topic != nil)
+            self?.header.bannedAttachments = Self.bannedAttachments(peerViewMainPeer(view))
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             if let topic {
@@ -256,8 +256,11 @@ final class ClientHistory {
         advance()
     }
 
-    private static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
-        (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
+    static func bannedAttachments(_ peer: Peer?) -> TelegramChatBannedRightsFlags {
+        let rights: [TelegramChatBannedRightsFlags] = [.banSendPhotos, .banSendVideos, .banSendFiles]
+        return TelegramChatBannedRightsFlags(rights.filter { right in
+            (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
+        })
     }
 
     private func present() { delegate?.history(self, header: header) }

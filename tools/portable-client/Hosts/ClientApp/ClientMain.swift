@@ -380,25 +380,25 @@ final class ClientMain {
         if let last = ids.last, !staged.contains(last) { app.show(["attachedLast": .string(String(last))]) } else if ids.count < staged.count { app.show(["attachedLast": ""]) }
         staged = ids
         app.show(["attached": .list(files.map { item in
-            ["id": .string(String(item.id)), "name": .string(item.name), "info": .string(item.ready.map { labels.bytes($0.bytes) } ?? ""), "ready": .bool(item.ready != nil), "photo": .bool(item.ready?.photo != nil)]
+            ["id": .string(String(item.id)), "name": .string(item.name), "info": .string(item.ready.map { labels.bytes($0.bytes) } ?? ""), "ready": .bool(item.ready != nil), "photo": .bool(item.ready?.preview != nil)]
         })])
     }
 
     private func thumbnail(_ name: String, _ canvas: Canvas, _ rect: CGRect) -> Bool {
-        guard name.hasPrefix(Self.thumbnail), let place, let made = attachments.items(place).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.photo else { return false }
+        guard name.hasPrefix(Self.thumbnail), let place, let made = attachments.items(place).first(where: { String($0.id) == name.dropFirst(Self.thumbnail.count) })?.ready, let size = made.preview else { return false }
         let scale = max(rect.width / CGFloat(size.width), rect.height / CGFloat(size.height)), whole = CGSize(width: CGFloat(size.width) * scale, height: CGFloat(size.height) * scale)
         let picture = CGRect(x: rect.midX - whole.width / 2, y: rect.midY - whole.height / 2, width: whole.width, height: whole.height)
-        media.picture(attachments.file(made))?.draw(canvas, rect, picture: picture)
+        media.picture(attachments.previewFile(made))?.draw(canvas, rect, picture: picture)
         return true
     }
 
     private static let thumbnail = "client-attached:"
 
     private func attach(_ files: [URL]? = nil) {
-        guard let place, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
+        guard let place, header.canAttach(offersStart: offersStart) else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
         if let files { return attachments.add(files, to: place, asPhotos: true) }
-        let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
+        let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.PhotoOrVideo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
         app.choose(choices) { [weak self] in self?.attachments.choose(for: place, asPhotos: $0.asString == "photo") }
     }
 
@@ -420,8 +420,10 @@ final class ClientMain {
         if files.isEmpty { return nil }
         if header.isSlow, Attachments.exceedsSlowMode(files, forwards: drafts[place]?.forward.count ?? 0) { return labels.text("SlowMode.Multiple.Error") }
         if caption.utf16.count > Int(limits.maxCaptionLength) { return labels.text("Premium.Limit.Locked.Caption.Info", String(limits.maxCaptionLength)).replacingOccurrences(of: "**", with: "") }
-        if header.photosBanned, files.contains(where: { $0.photo != nil }) { return labels.text("Channel.Persmission.Denied.SendPhoto.DefaultRestrictedText") }
-        if header.filesBanned, files.contains(where: { $0.photo == nil }) { return labels.text("Channel.Persmission.Denied.SendFile.DefaultRestrictedText") }
+        let denied = header.bannedAttachments.intersection(TelegramChatBannedRightsFlags(files.map(\.restriction)))
+        if denied.contains(.banSendPhotos) { return labels.text("Channel.Persmission.Denied.SendPhoto.DefaultRestrictedText") }
+        if denied.contains(.banSendVideos) { return labels.text("Channel.Persmission.Denied.SendVideo.DefaultRestrictedText") }
+        if denied.contains(.banSendFiles) { return labels.text("Channel.Persmission.Denied.SendFile.DefaultRestrictedText") }
         return nil
     }
 
@@ -486,6 +488,7 @@ final class ClientMain {
                 |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
             drafts[place]?.edit = nil
         } else {
+            guard header.canAttach(offersStart: offersStart) || attachments.items(place).isEmpty else { return showDraft() }
             if let obstacle = obstacle(formatted.text, place) {
                 showDraft()
                 return app.ask(ClientDialog(text: obstacle, single: true)) { _ in }

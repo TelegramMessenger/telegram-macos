@@ -3,6 +3,7 @@
 mod audio;
 mod pictures;
 mod store;
+mod upload;
 mod video;
 mod webm;
 
@@ -224,6 +225,21 @@ impl Registry {
     fn answer(&mut self, request: &[u8]) -> Option<Reply> {
         let mut input = Input(request);
         let (command, id) = (input.u64()?, input.u64()?);
+        if command == 7 {
+            let size = input.u64()?;
+            if !input.0.is_empty() || !(1..=4 << 30).contains(&size) {
+                return None;
+            }
+            if !self.players.contains_key(&id) && self.players.len() >= MAX_PLAYERS {
+                return None;
+            }
+            let player = self.players.entry(id).or_insert_with(|| Player { store: Store::new(size), edge: 320, fps: 1, opened: None });
+            if player.store.size() != size || player.opened.is_some() {
+                return None;
+            }
+            let reply = upload::inspect(&player.store);
+            return player.store.missing().map(Reply::Missing).or_else(|| reply.map(Reply::Done));
+        }
         if command == 1 {
             let (size, edge, fps) = (input.u64()?, input.u32()?, input.u32()?);
             if size == 0 || !(1..=MAX_EDGE).contains(&edge) || !(1..=60).contains(&fps) || self.players.len() >= MAX_PLAYERS {

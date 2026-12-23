@@ -1,5 +1,6 @@
 import Foundation
 import ImageDecodeIsolated
+import MediaPlayback
 import PlatformServices
 import Postbox
 import TelegramCore
@@ -10,6 +11,16 @@ public struct Attachment {
     public let bytes: Int64
     public let photo: PixelDimensions?
 
+    struct Video {
+        let attribute: TelegramMediaFileAttribute
+        let thumbnail: LocalFileMediaResource
+        let dimensions: PixelDimensions
+    }
+
+    var video: Video?
+    public var preview: PixelDimensions? { photo ?? video?.dimensions }
+    public var restriction: TelegramChatBannedRightsFlags { photo != nil ? .banSendPhotos : video != nil ? .banSendVideos : .banSendFiles }
+    var resources: [LocalFileMediaResource] { [resource, video?.thumbnail].compactMap { $0 } }
     public var resource: LocalFileMediaResource { LocalFileMediaResource(fileId: id, size: bytes) }
 
     public var media: Media {
@@ -17,8 +28,10 @@ public struct Attachment {
             let picture = TelegramMediaImageRepresentation(dimensions: photo, resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
             return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [picture], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
-        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
-                                 mimeType: Self.mimeType(name), size: bytes, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+        let previews = video.map { [TelegramMediaImageRepresentation(dimensions: $0.dimensions, resource: $0.thumbnail, progressiveSizes: [], immediateThumbnailData: nil)] } ?? []
+        let attributes: [TelegramMediaFileAttribute] = [.FileName(fileName: name)] + (video.map { [$0.attribute] } ?? [])
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: previews, videoThumbnails: [], immediateThumbnailData: nil,
+                                 mimeType: Self.mimeType(name), size: bytes, attributes: attributes, alternativeRepresentations: [])
     }
 
     static func mimeType(_ name: String) -> String { types[URL(fileURLWithPath: name).pathExtension.lowercased()] ?? "application/octet-stream" }
@@ -37,11 +50,12 @@ struct AttachmentMaker {
 
     let box: MediaBox
     let photos: ImageDecodeIsolatedClient
+    let videos: () -> IsolatedService
     let folder: URL
 
     func copy(_ id: Int64) -> URL { folder.appendingPathComponent(String(id)) }
 
-    func make(_ file: URL, id: Int64, asPhoto: Bool, limit: Int64) -> Result<Attachment, Attachments.Refusal> {
+    func make(_ file: URL, id: Int64, asPhoto: Bool, probe: VideoProbe?, limit: Int64) -> Result<Attachment, Attachments.Refusal> {
         let name = file.lastPathComponent, source = file.resolvingSymlinksInPath()
         guard let size = Self.size(source), size > 0, FileManager.default.isReadableFile(atPath: source.path) else { return .failure(.unreadable(name)) }
         if asPhoto, Self.pictures.contains(file.pathExtension.lowercased()) {
@@ -55,7 +69,20 @@ struct AttachmentMaker {
             }
         }
         guard size <= limit else { return .failure(.tooLarge(limit)) }
-        return stored(id, limit) { try FileManager.default.copyItem(at: source, to: $0) }.map { Attachment(id: id, name: name, bytes: $0, photo: nil) }
+        return stored(id, limit) { try FileManager.default.copyItem(at: source, to: $0) }.map { bytes in
+            var made = Attachment(id: id, name: name, bytes: bytes, photo: nil)
+            if let probe, !probe.isCancelled, let preview = probe.inspect(copy(id), size: bytes, service: videos()),
+               case let .success(count) = stored(-id, 128 << 10, { try preview.jpeg.write(to: $0) }) {
+                let size = PixelDimensions(width: preview.width, height: preview.height)
+                let attribute = TelegramMediaFileAttribute.Video(duration: preview.duration, size: size, flags: preview.streamable ? [.supportsStreaming] : [], preloadSize: nil, coverTime: nil, videoCodec: "h264")
+                made.video = Attachment.Video(attribute: attribute, thumbnail: LocalFileMediaResource(fileId: -id, size: count), dimensions: PixelDimensions(width: preview.thumbnailWidth, height: preview.thumbnailHeight))
+            }
+            return made
+        }
+    }
+
+    func discard(_ made: Attachment) {
+        for resource in made.resources { try? FileManager.default.removeItem(at: copy(resource.fileId)) }
     }
 
     private func stored(_ id: Int64, _ limit: Int64, _ write: (URL) throws -> Void) -> Result<Int64, Attachments.Refusal> {

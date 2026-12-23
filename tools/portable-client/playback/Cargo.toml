@@ -13,7 +13,7 @@ crate-type = ["staticlib", "rlib"]
 bytemuck = "1"
 client-vp9 = { path = "vp9" }
 flate2 = "1"
-image = { version = "0.25", default-features = false, features = ["gif"] }
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg"] }
 openh264 = "0.9"
 opus-decoder = "0.1"
 re_mp4 = "0.6"

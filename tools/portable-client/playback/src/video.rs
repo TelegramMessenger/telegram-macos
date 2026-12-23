@@ -108,6 +108,27 @@ impl Video {
         None
     }
 
+    pub fn poster(&mut self, store: &Store, original: (u32, u32)) -> Option<Vec<u8>> {
+        self.unit(store)?;
+        let size = self.size;
+        let hd = self.is_hd;
+        let draw = |frame: &DecodedYUV<'_>| {
+            let dimensions = frame.dimensions();
+            if dimensions != (original.0 as usize, original.1 as usize) {
+                return None;
+            }
+            let (sy, su, sv) = frame.strides();
+            let luma = Plane::new(frame.y(), sy, dimensions, size)?;
+            let mut pixels = Vec::new();
+            rgba(luma, None, [(frame.u(), su), (frame.v(), sv)], hd, false, &mut pixels)?;
+            Some(pixels)
+        };
+        match self.decoder.decode(&self.unit).ok()? {
+            Some(frame) => draw(&frame),
+            None => draw(self.decoder.flush_remaining().ok()?.first()?),
+        }
+    }
+
     fn time(&self, index: usize) -> u64 {
         micros(self.samples[index].composition_timestamp, self.samples[index].timescale)
     }
@@ -314,11 +335,16 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
     let (width, height) = (colour.width, colour.height);
     let [sy, su, sv] = colour.strides;
     let [y, u, v] = &colour.planes;
-    let mut luma = Plane::new(y, sy, (width, height), size)?;
-    let mut mask = match alpha {
+    let luma = Plane::new(y, sy, (width, height), size)?;
+    let mask = match alpha {
         Some(a) => Some(Plane::new(&a.planes[0], a.strides[0], (a.width, a.height), size)?),
         None => None,
     };
+    rgba(luma, mask, [(u, su), (v, sv)], colour.is_bt709, colour.is_full_range, out)
+}
+
+fn rgba(mut luma: Plane<'_>, mut mask: Option<Plane<'_>>, [(u, su), (v, sv)]: [(&[u8], usize); 2], hd: bool, full: bool, out: &mut Vec<u8>) -> Option<()> {
+    let (width, height) = (luma.width, luma.height);
     let (cols, rows) = (luma.cols, luma.rows);
     let direct = (width, height) == (cols, rows);
     let middle = |at, from, to| {
@@ -326,7 +352,7 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
         (first + end) / 4
     };
     let columns: Vec<_> = (0..if direct { 0 } else { cols }).map(|x| middle(x, width, cols)).collect();
-    let (floor, scale, red, green_u, green_v, blue) = match (colour.is_bt709, colour.is_full_range) {
+    let (floor, scale, red, green_u, green_v, blue) = match (hd, full) {
         (false, false) => (16, 298, 409, 100, 208, 516),
         (true, false) => (16, 298, 459, 55, 136, 541),
         (false, true) => (0, 256, 359, 88, 183, 454),
