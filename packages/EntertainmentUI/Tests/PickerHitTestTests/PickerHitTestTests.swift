@@ -25,6 +25,17 @@ final class PickerHitTestTests: XCTestCase {
         XCTAssertNil(hit(cells, x: 20))
     }
 
+    func testCellsCoverThePointsTheirRectanglesContain() {
+        let sizes: [CGFloat] = [-15, 0, 15], steps = Array(stride(from: CGFloat(-25), through: 25, by: 5))
+        for rect in sizes.flatMap({ width in sizes.map { CGRect(x: 5, y: -5, width: width, height: $0) } }) + [.null, .infinite] {
+            for point in steps.flatMap({ x in steps.map { CGPoint(x: x, y: $0) } }) {
+                let hit = pickerHit(at: point, visible: rect, root: Cell(key: "cell", frame: rect), cellPrefix: nil,
+                                    mediaKey: \.key, frame: \.frame, children: \.children) { $0 }
+                XCTAssertEqual(hit != nil, rect.contains(point), "\(rect) \(point)")
+            }
+        }
+    }
+
     func testFirstResolvedSiblingWinsWithoutSearchingInsideAMatchingCell() {
         let cells = [Cell(key: "missing", children: [Cell(key: "inner")]), Cell(key: "emoji"), Cell(key: "pack")]
         XCTAssertEqual(hit(cells), "missing")
