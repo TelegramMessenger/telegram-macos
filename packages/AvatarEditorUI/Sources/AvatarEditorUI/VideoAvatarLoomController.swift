@@ -1,5 +1,6 @@
 import AVFoundation
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -90,9 +91,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         }
         screen.layers = { [player] element in
             guard element.style.image == "videoAvatar:player" else { return nil }
-            let layer = AVPlayerLayer(player: player)
-            layer.videoGravity = .resizeAspectFill
-            return VideoAvatarMediaLayer(layer)
+            return PlayerHostedLayer(player)
         }
         screen.images = images
     }
@@ -244,16 +243,16 @@ private final class VideoAvatarSession: LoomScreenLibrary {
 }
 
 private final class VideoAvatarLoomImages: LoomImageSource {
-    var thumbnails: [CGImage] = []
-    var cover: CGImage?
-    var coverSmall: CGImage?
+    var thumbnails: [LoomPixelImage] = []
+    var cover: LoomPixelImage?
+    var coverSmall: LoomPixelImage?
 
     func handles(_ name: String) -> Bool { name.hasPrefix("videoAvatar:") }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.split(separator: ":")
         guard parts.count > 1 else { return nil }
-        let image: CGImage?
+        let image: LoomPixelImage?
         switch parts[1] {
         case "cover": image = cover
         case "coverSmall": image = coverSmall
@@ -264,12 +263,4 @@ private final class VideoAvatarLoomImages: LoomImageSource {
         update(image, parts[1] == "thumb")
         return nil
     }
-}
-
-private final class VideoAvatarMediaLayer: LoomHostedLayer {
-    let layer: CALayer
-
-    init(_ layer: CALayer) { self.layer = layer }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 }

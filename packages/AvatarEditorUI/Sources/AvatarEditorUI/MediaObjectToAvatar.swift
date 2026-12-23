@@ -2,7 +2,7 @@ import ImageDecodeXPC
 import Foundation
 import TelegramCore
 import SwiftSignalKit
-import FoundationUtils; import LoomUI; import TelegramTheme
+import FoundationUtils; import LoomAppKit; import LoomUI; import TelegramTheme
 import Postbox
 import ColorPalette
 import ThemeSettings
@@ -150,7 +150,7 @@ private final class StickerToMp4Context {
                 return .failed
             }
             previousFrame = rendered
-            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background), let pixelBuffer = avatarPixelBuffer(still) else { return .failed }
+            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background), let pixelBuffer = PlatformImage(still).opaquePixelBuffer else { return .failed }
             self.status = .converting(sample.progress)
             return .frame(pixelBuffer, sample.time)
         }, completed: { [weak self] path in

@@ -1,10 +1,9 @@
 {
-  "total": 321,
+  "total": 320,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
     "AuthUI": 4,
-    "AvatarEditorUI": 1,
     "CallVideoLayer": 3,
     "CallsUI": 3,
     "ChatCompactRows": 4,
@@ -73,7 +72,6 @@
     "packages/AuthUI/Sources/AuthUI/AuthFieldLoomControl.swift": ["Cocoa"],
     "packages/AuthUI/Sources/AuthUI/AuthLoomMedia.swift": ["QuartzCore"],
     "packages/AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneFieldLoomControl.swift": ["Cocoa"],
-    "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarImageRendering.swift": ["CoreVideo"],
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": ["Cocoa"],
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": ["QuartzCore"],
     "packages/CallVideoLayer/Sources/VideoSource.swift": ["CoreVideo", "MetalKit"],
@@ -374,7 +372,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 724,
+  "drawing_total": 720,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -387,8 +385,6 @@
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingPanelView.swift": {"types": 2},
     "packages/AuthUI/Sources/AuthUI/AuthLoomMedia.swift": {"QuartzCore": 1, "types": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarConstructorController.swift": {"CoreGraphics": 1},
-    "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarImageRendering.swift": {"CoreGraphics": 1, "types": 1},
-    "packages/AvatarEditorUI/Sources/AvatarEditorUI/VideoAvatarLoomController.swift": {"types": 2},
     "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": {"CoreGraphics": 1, "types": 2},
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": {"types": 1},
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": {"QuartzCore": 1, "types": 2},
