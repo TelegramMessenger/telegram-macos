@@ -9,12 +9,7 @@ func makeButtonTestView(_ source: String, windows: inout [NSWindow], size: NSSiz
     let document = try LoomCompiler.compile(source, prelude: prelude)
     let frame = NSRect(origin: .zero, size: size)
     let view = LoomView(document: try Document(data: document.encoded()), theme: theme, frame: frame)
-    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
-    window.isReleasedWhenClosed = false
-    window.contentView = view
-    windows.append(window)
-    view.updateNow()
-    return view
+    return mountTestView(view, windows: &windows)
 }
 
 func mouse(_ type: NSEvent.EventType, at element: Element, in view: LoomView, dx: CGFloat = 0) -> NSEvent {

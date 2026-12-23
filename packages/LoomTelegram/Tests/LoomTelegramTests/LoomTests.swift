@@ -1,9 +1,11 @@
 import Foundation
+#if os(macOS)
 import LoomTools
+import LoomUI
+#endif
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
-import LoomUI
 import LoomTelegram
 
 final class FixedMeasurer: TextMeasurer {
@@ -294,25 +296,48 @@ final class BundledScreensTests: XCTestCase {
             guard url.pathExtension == "loom", url.deletingLastPathComponent().lastPathComponent == "Loom",
                   !url.lastPathComponent.hasSuffix(".test.loom"), !url.lastPathComponent.hasSuffix(".mock.loom") else { continue }
             let source = try String(contentsOf: url, encoding: .utf8)
-            let compiled: Data
+            var compiled: Document
             do {
                 let file = url.standardizedFileURL.resolvingSymlinksInPath()
                 let directory = file.deletingLastPathComponent()
+                #if os(macOS)
+                let modules = LoomModules.fileResolver(root: directory)
+                #else
+                let modules = LoomScreenBuild.moduleFiles(root: directory)
+                #endif
                 compiled = try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: .app,
-                                                    resources: LoomSVG.fileResolver(base: directory), modules: LoomModules.fileResolver(root: directory), sourceID: file.path, warnings: { warning in
+                                                    resources: LoomSVG.fileResolver(base: directory), modules: modules, sourceID: file.path, warnings: { warning in
                     if warning.strict { strict.append("\(warning.file ?? url.lastPathComponent):\(warning.line): \(warning.message)") }
-                }).encoded()
+                })
             } catch let error as CompileError where error.message == "no views" && LoomCompiler.isModuleSource(source) {
                 continue
             }
-            let binary = try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary
-            XCTAssertEqual(binary, compiled, "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
+            let shaders = LoomShaderCode.shaders(in: compiled.meta)
+            #if os(Linux)
+            if !shaders.isEmpty {
+                XCTAssertThrowsError(try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries)) { error in
+                    XCTAssertEqual((error as? LoomScreenBuild.Failure)?.description, metalToolchainError(for: url))
+                }
+                let bundled = try Document(data: compiled.encoded(), limits: .bundled)
+                XCTAssertEqual(LoomShaderCode.shaders(in: bundled.meta), shaders)
+                continue
+            }
+            #endif
+            let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
+            if !shaders.isEmpty {
+                let bundled = try Document(data: binary, limits: .bundled)
+                let library = try XCTUnwrap(bundled.meta["shaderLibrary"]?.text)
+                XCTAssertFalse(try XCTUnwrap(Data(base64Encoded: library)).isEmpty)
+                compiled.meta["shaderLibrary"] = .string(library)
+            }
+            XCTAssertEqual(binary, compiled.encoded(), "loom-screens compiles \(url.lastPathComponent) differently from LoomCompiler")
             checked += 1
         }
         XCTAssertGreaterThanOrEqual(checked, 2)
         XCTAssertEqual(Set(strict).sorted(), [], "loops over records without an id that move or animate need an explicit key")
     }
 
+    #if os(macOS)
     func testBundledScreenFixtures() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
@@ -330,6 +355,7 @@ final class BundledScreensTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(report.passed, 3)
     }
+    #endif
 }
 
 final class EditorSupportTests: XCTestCase {

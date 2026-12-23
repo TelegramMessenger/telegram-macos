@@ -37,9 +37,9 @@ final class VoiceBlobTests: XCTestCase {
     }
 
     func testStartMorphsWithOneKeyframeAnimationPerCycleAndStopFreezesTheShape() throws {
-        var seed: UInt32 = 7
-        VoiceBlobGeometry.randomOverride = { n in seed = seed &* 1103515245 &+ 12345; return (seed >> 8) % n }
-        defer { VoiceBlobGeometry.randomOverride = nil }
+        let previous = VoiceBlobShape.random
+        VoiceBlobShape.random = LoomVoiceBlobRandom(seed: 7)
+        defer { VoiceBlobShape.random = previous }
         let v = try view("""
         state level = 0
         state on = false
@@ -78,14 +78,14 @@ final class VoiceBlobTests: XCTestCase {
 
     func testBlobPathMatchesTheLegacySmoothCurveShape() {
         let points = [CGPoint(x: 0, y: 20), CGPoint(x: 14, y: 14), CGPoint(x: 20, y: 0), CGPoint(x: 14, y: -14), CGPoint(x: 0, y: -20), CGPoint(x: -14, y: -14), CGPoint(x: -20, y: 0), CGPoint(x: -14, y: 14)]
-        let path = VoiceBlobGeometry.path(points)
+        let path = VoiceBlobShape.path(points)
         var elements = 0
         path.applyWithBlock { _ in elements += 1 }
         XCTAssertEqual(elements, 10)
         XCTAssertEqual(path.boundingBoxOfPath.width, 40, accuracy: 1.5)
-        XCTAssertEqual(VoiceBlobGeometry.easeOut(0), 0, accuracy: 1e-6)
-        XCTAssertEqual(VoiceBlobGeometry.easeOut(1), 1, accuracy: 1e-6)
-        XCTAssertEqual(VoiceBlobGeometry.easeOut(0.5), Double(CAMediaTimingFunction(name: .easeOut).value(at: 0.5)), accuracy: 1e-4)
+        XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0), 0, accuracy: 1e-6)
+        XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(1), 1, accuracy: 1e-6)
+        XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0.5), Double(CAMediaTimingFunction(name: .easeOut).value(at: 0.5)), accuracy: 1e-4)
     }
 
     func testVoiceBlobIsFreedWithTheView() throws {

@@ -2,7 +2,6 @@ import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTelegram
-import LoomUI
 
 func featureLoomFile(_ path: String) -> URL {
     var root = URL(fileURLWithPath: #filePath)
