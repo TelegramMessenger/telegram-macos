@@ -57,20 +57,19 @@ public final class AnalyticsContext {
 
 public final class AnalyticsPresentation: AnalyticsRevocable {
     private let context: AnalyticsContext
-    private let owner = NSObject()
     private var active = true
 
     fileprivate init(context: AnalyticsContext) {
         self.context = context
         context.policy.sync {
-            context.policy.setExcluded(context.isExcluded || !context.policy.accepts(context.scope), owner: ObjectIdentifier(owner))
+            context.policy.setExcluded(context.isExcluded || !context.policy.accepts(context.scope), owner: ObjectIdentifier(self))
             context.scope?.observePrivacy(self)
         }
     }
 
     func revokeAnalytics() {
         guard active, context.isExcluded else { return }
-        context.policy.setExcluded(true, owner: ObjectIdentifier(owner))
+        context.policy.setExcluded(true, owner: ObjectIdentifier(self))
     }
 
     public func end() {
@@ -78,7 +77,7 @@ public final class AnalyticsPresentation: AnalyticsRevocable {
             guard active else { return }
             active = false
             context.scope?.removePrivacyObserver(self)
-            context.policy.setExcluded(false, owner: ObjectIdentifier(owner))
+            context.policy.setExcluded(false, owner: ObjectIdentifier(self))
         }
     }
 
