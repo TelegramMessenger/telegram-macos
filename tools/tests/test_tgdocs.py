@@ -105,7 +105,7 @@ def evaluate_ios():
     rows = []
     for query, ios_expected, mac_expected in IOS_EVALS:
         started = time.perf_counter()
-        result = subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         latency = time.perf_counter() - started
         lines = result.stdout.decode("utf-8", "replace").split("\n")
         ios_rank = next((n for n, line in enumerate((l for l in lines if "telegram-ios/" in l), 1) if any(e in line for e in ios_expected)), None)
@@ -160,7 +160,7 @@ def matches(target, expected):
 
 def run_cli(command, query):
     started = time.perf_counter()
-    result = subprocess.run([str(TGDOCS), command, query], cwd=str(ROOT / "packages"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), command, query], cwd=str(ROOT / "packages"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return time.perf_counter() - started, len(result.stdout), result.returncode
 
 
@@ -239,7 +239,7 @@ class TgdocsRecipeRankingTests(unittest.TestCase):
 class TgdocsEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run([str(TGDOCS), "search", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "search", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.rows = evaluate()
         cls.summary = summary(cls.rows)
 
@@ -260,7 +260,7 @@ class TgdocsEvalTests(unittest.TestCase):
 class TgdocsIosEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run([str(TGDOCS), "ios", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", "warm"], cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.rows = evaluate_ios()
         cls.summary = ios_summary(cls.rows)
 
@@ -278,7 +278,7 @@ class TgdocsIosEvalTests(unittest.TestCase):
         self.assertTrue(any("Conversation.StatusMembers_3_10" in line and "_one and _other" in line for line in lines), lines)
 
     def test_json_shape(self):
-        result = subprocess.run([str(TGDOCS), "ios", "Conversation.Pin", "--json"], cwd=str(ROOT), stdout=subprocess.PIPE, check=True)
+        result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", "Conversation.Pin", "--json"], cwd=str(ROOT), stdout=subprocess.PIPE, check=True)
         value = json.loads(result.stdout)
         self.assertEqual(value["kinds"], ["ios string"])
         self.assertTrue(value["ios_root"])
@@ -287,7 +287,7 @@ class TgdocsIosEvalTests(unittest.TestCase):
 class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
     def run_without_ios(self, query):
         environment = dict(os.environ, TGDOCS_IOS="none")
-        return subprocess.run([str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
+        return subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), "ios", query], cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=environment)
 
     def test_degrades_to_the_macos_half(self):
         result = self.run_without_ios("FreezeAccount.Title")
@@ -304,12 +304,13 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
     def test_ios_lookup_keeps_unicode_paths_with_git_quoting_enabled(self):
         from unittest.mock import patch
         import tgdocs_ios
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, TGDOCS_IOS=root):
+        with tempfile.TemporaryDirectory() as root, patch.object(os, "environ", dict(os.environ, TGDOCS_IOS=root)):
             def git(*args):
                 subprocess.run(["git", "-C", root, *args], check=True)
 
             git("init", "-q")
             git("config", "core.quotePath", "true")
+            git("config", "grep.column", "true")
             strings = Path(root, tgdocs_ios.IOS_STRINGS)
             strings.parent.mkdir(parents=True)
             strings.touch()
@@ -326,7 +327,7 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
             self.assertEqual(data["files"], [file])
             self.assertEqual(data["guides"], [guide])
             lines, _ = tgdocs_ios.declaration_lines(data, "Panel")
-            self.assertTrue(lines[0].startswith("submodules/telegram-ios/" + file + ":1:"))
+            self.assertTrue(lines[0].startswith("submodules/telegram-ios/" + file + ":1:class Panel"))
             self.assertEqual(tgdocs_ios.files_using_prefix(data, "Panel"), [(1, file)])
             self.assertTrue(tgdocs_ios.mac_users(root, ["Panel.Title"])[0].startswith(screen + "  "))
 
@@ -386,6 +387,21 @@ class TgdocsMcpServerTests(unittest.TestCase):
         self.assertTrue(replies[5]["result"]["isError"])
         self.assertEqual(replies[6]["error"]["code"], -32601)
         self.assertNotIn(None, replies)
+
+    def test_positive_search_limit_and_show_page(self):
+        for name, args, key in (("search", {"query": "linux"}, "limit"), ("show", {"id": "START_HERE"}, "page")):
+            with self.subTest(tool=name):
+                invalid = [0, -1, 1.5, True, False, None, "2", [], {}]
+                cases = [{**args, key: value} for value in invalid] + [args, {**args, key: 1}, {**args, key: 1.0}]
+                replies = self.session(*(
+                    {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": case}}
+                    for i, case in enumerate(cases)
+                ))
+                for i in range(len(invalid)):
+                    self.assertEqual(replies[i]["error"]["code"], -32602)
+                    self.assertIn(key, replies[i]["error"]["message"])
+                for i in range(len(invalid), len(cases)):
+                    self.assertFalse(replies[i]["result"]["isError"])
 
     def test_invalid_params_and_flag_like_queries(self):
         replies = self.session(
@@ -708,6 +724,19 @@ class TgdocsCommandTests(unittest.TestCase):
                         "    Telegram-Mac/View.swift:" + usage,
                     ])
 
+    def test_utf8_bom_in_heading_and_preview(self):
+        import tgdocs_where
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "demo.md"
+            path.write_bytes("# Title\nBody\ufefftext".encode("utf-8-sig"))
+            text = tgdocs_core.read_text(path)
+            sections = list(tgdocs_core.markdown_sections(text, "demo", path.name, "guide", 1))
+            preview = tgdocs_where.path_result(root, {"modules": {}}, "demo.md:1")
+            with self.subTest("index"):
+                self.assertEqual(sections[0]["title"], "Title")
+            with self.subTest("preview"):
+                self.assertEqual(preview[0]["lines"][1:], ["    1> # Title", "    2  Body\ufefftext"])
+
     def test_where_utf16_previews(self):
         import tempfile
         import tgdocs_where
@@ -957,7 +986,11 @@ class TgdocsShowPathTests(unittest.TestCase):
             ("", "START_HERE", 1),
             (f":{line}", "START_HERE/9-common-bugs-and-how-to-avoid-them", line),
         )
-        for spelling in (str(ROOT / path), "./" + path.as_posix(), "docs/../" + path.as_posix()):
+        spellings = [str(ROOT / path), "./" + path.as_posix(), "docs/../" + path.as_posix()]
+        alternate = ROOT / "DOCS/START_HERE.MD"
+        if os.name == "nt" and alternate.exists() and alternate.samefile(ROOT / path):
+            spellings.extend([str(alternate), "./DOCS/START_HERE.MD"])
+        for spelling in spellings:
             for suffix, section_id, expected_line in sections:
                 target = spelling + suffix
                 with self.subTest(target=target):
@@ -965,7 +998,7 @@ class TgdocsShowPathTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     value = json.loads(result.stdout)
                     self.assertEqual(value["id"], section_id)
-                    self.assertEqual(Path(value["path"]), path)
+                    self.assertEqual(value["path"], path.as_posix())
                     self.assertEqual(value["line"], expected_line)
 
     def test_show_unknown_path_keeps_original_spelling(self):

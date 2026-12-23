@@ -3,6 +3,64 @@ import XCTest
 @testable import SceneEffects
 
 final class DiamondAnimationTests: XCTestCase {
+    func testBurstBudgetExpiryAndMotionPolicy() {
+        var style = DiamondStyle()
+        var bursts = DiamondBursts(style: style)
+        XCTAssertEqual(bursts.items.map { $0.seed }, [0])
+        for i in 1...4 {
+            bursts.emit(at: Float(i), tap: i == 3, style: style, completing: false, reduced: false)
+        }
+        XCTAssertEqual(bursts.items.map { $0.seed }, [2, 3, 4])
+        bursts.expire(at: 8.5)
+        XCTAssertEqual(bursts.items.map { $0.seed }, [3, 4])
+        bursts.clear(taps: false)
+        XCTAssertEqual(bursts.items.map { $0.seed }, [3])
+        bursts.clear(taps: true)
+        XCTAssertTrue(bursts.items.isEmpty)
+        style.backgroundStars = false
+        style.tapToSpin = true
+        bursts.emit(at: 9, tap: true, style: style, completing: false, reduced: true)
+        bursts.emit(at: 9, tap: false, style: style, completing: false, reduced: false)
+        XCTAssertTrue(bursts.items.isEmpty)
+        bursts.emit(at: 9, tap: true, style: style, completing: false, reduced: false)
+        bursts.emit(at: 9, tap: false, style: style, completing: true, reduced: false)
+        XCTAssertEqual(bursts.items.map { $0.seed }, [5, 6])
+        bursts.expire(at: 16)
+        XCTAssertTrue(bursts.items.isEmpty)
+    }
+
+    func testDragGrowthFrameBudgetAndRelease() {
+        var style = DiamondStyle()
+        style.dragGrow = 1.5
+        var growth = DiamondGrowth(), replay = DiamondGrowth()
+        growth.advance(10, dragging: true, style: style, reduced: false)
+        replay.advance(0.05, dragging: true, style: style, reduced: false)
+        XCTAssertEqual(growth.scale, replay.scale)
+        XCTAssertGreaterThan(growth.scale, 1)
+        for _ in 0..<240 { growth.advance(1 / 60, dragging: false, style: style, reduced: false) }
+        XCTAssertFalse(growth.active)
+        growth.advance(0, dragging: true, style: style, reduced: true)
+        XCTAssertEqual(growth.scale, style.dragGrow)
+        growth.advance(0, dragging: false, style: style, reduced: true)
+        XCTAssertFalse(growth.active)
+    }
+
+    func testDiamondTargetsRoundUpAndIncludeTheCompositeBorderInTheBudget() throws {
+        func target(_ width: Double, _ height: Double) -> EffectPixelSize? {
+            EffectPixelSize(width, height, scale: 2, rounding: .up, inset: 2)
+        }
+        let size = try XCTUnwrap(target(100.1, 50.5))
+        XCTAssertEqual(size.width, 201)
+        XCTAssertEqual(size.height, 101)
+        XCTAssertNotNil(target(2046, 2046))
+        XCTAssertNil(target(2046.1, 2046))
+        XCTAssertNil(target(4094.1, 1))
+        for value in [Double.nan, .infinity, .greatestFiniteMagnitude, 0, -1] {
+            XCTAssertNil(target(value, 1))
+            XCTAssertNil(target(1, value))
+        }
+    }
+
     private func placement(yaw: Float, speed: Float = 0, triggered: Bool = false) -> DiamondSparkleAnimation.MainPlacement {
         let pitch = DiamondMotion.referencePitch
         let x = SIMD4<Float>(cos(yaw), sin(pitch) * sin(yaw), -cos(pitch) * sin(yaw), 0)

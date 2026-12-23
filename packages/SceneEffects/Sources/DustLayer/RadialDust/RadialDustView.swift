@@ -1,202 +1,39 @@
-import PlatformServices
-import Metal
-import MetalKit
-import QuartzCore
+import Foundation
+import LoomGeometry
+import SceneSimulation
 
-public final class RadialDustView {
-    private let attach: (CALayer) -> Void
-    private var bounds: CGRect { metal.bounds }
-    private let metal = CAMetalLayer()
-    private var texture: MTLTexture?
-    private var pipeline: MTLRenderPipelineState?
-    private var queue: MTLCommandQueue?
-    private var timer: Timer?
-    private weak var backdrop: NSView?
-    private var finished: (() -> Void)?
-    private var started: CFTimeInterval = 0
-    private var panelRect: CGRect
-    private var origin: CGPoint
-    private var reach: CGFloat = 1
-    private var resolution = SIMD2<UInt32>(1, 1)
-    public private(set) var snapshot: CGImage?
+public struct RadialDustProgram {
+    public static let vertex = "panelVertex"
+    public static let fragment = "panelFragment"
+    public static let defaultCellSize: CGFloat = 1.25
 
-    public init(panel: NSView, host: NSView, originView: NSView, origin: CGPoint, cellSize: CGFloat = 1.25, prepareFallback: (() -> Void)? = nil) {
-        panelRect = .zero
-        self.origin = .zero
-        let reduced = Platform.current.accessibility.reduceMotion
-        attach = { [weak host] layer in
-            host?.wantsLayer = true
-            host?.layer?.addSublayer(layer)
-        }
-        panelRect = host.convert(panel.bounds, from: panel).offsetBy(dx: -host.bounds.minX, dy: -host.bounds.minY)
-        let point = host.convert(origin, from: originView)
-        self.origin = CGPoint(x: point.x - host.bounds.minX, y: point.y - host.bounds.minY)
-        if !host.isFlipped {
-            panelRect.origin.y = host.bounds.height - panelRect.maxY
-            self.origin.y = host.bounds.height - self.origin.y
-        }
-        metal.frame = host.bounds
-        metal.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        reach = [CGPoint(x: panelRect.minX, y: panelRect.minY), CGPoint(x: panelRect.maxX, y: panelRect.minY), CGPoint(x: panelRect.minX, y: panelRect.maxY), CGPoint(x: panelRect.maxX, y: panelRect.maxY)].map { hypot($0.x - self.origin.x, $0.y - self.origin.y) }.max() ?? 1
-        let scale = host.window?.backingScaleFactor ?? 2
-        if let image = capture(source: panel, radius: panel.layer?.cornerRadius ?? 0, prepareFallback: prepareFallback) {
-            snapshot = image
-            if !reduced { prepare(image: image, scale: scale, cellSize: max(1, cellSize)) }
-        }
+    public let instances: Int
+    private let reach: Float
+    private let rect: SIMD4<Float>
+    private let center: SIMD4<Float>
+
+    public init?(panel: CGRect, origin: CGPoint, cellSize: CGFloat) {
+        guard let grid = DustGrid(size: panel.size, block: cellSize, limit: 1_048_576) else { return nil }
+        let dx = max(abs(panel.minX - origin.x), abs(panel.maxX - origin.x))
+        let dy = max(abs(panel.minY - origin.y), abs(panel.maxY - origin.y))
+        reach = Float(hypot(dx, dy))
+        guard reach.isFinite, Float(panel.minX).isFinite, Float(panel.minY).isFinite,
+              Float(origin.x).isFinite, Float(origin.y).isFinite else { return nil }
+        instances = grid.count + 1
+        rect = SIMD4(Float(panel.minX), Float(panel.minY), Float(panel.width), Float(panel.height))
+        center = SIMD4(Float(origin.x), Float(origin.y), Float(grid.columns), Float(grid.rows))
     }
 
-    private func capture(source: NSView, radius: CGFloat, prepareFallback: (() -> Void)?) -> CGImage? {
-        source.layoutSubtreeIfNeeded()
-        source.displayIfNeeded()
-        let rect = source.bounds
-        var image: CGImage?
-        if let window = source.window, let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") {
-            typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-            let capture = unsafeBitCast(symbol, to: Capture.self)
-            let screenRect = window.convertToScreen(source.convert(rect, to: nil))
-            let screenHeight = Platform.current.screens.primary?.frame.height ?? screenRect.maxY
-            let captureRect = CGRect(x: screenRect.minX, y: screenHeight - screenRect.maxY, width: screenRect.width, height: screenRect.height)
-            image = capture(captureRect, CGWindowListOption.optionIncludingWindow.rawValue, CGWindowID(window.windowNumber), CGWindowImageOption.bestResolution.union(.boundsIgnoreFraming).rawValue)?.takeRetainedValue()
-        }
-        if image == nil {
-            prepareFallback?()
-            if let bitmap = source.bitmapImageRepForCachingDisplay(in: rect) {
-                source.cacheDisplay(in: rect, to: bitmap)
-                if let context = NSGraphicsContext(bitmapImageRep: bitmap) {
-                    NSGraphicsContext.saveGraphicsState()
-                    NSGraphicsContext.current = context
-                    func drawView(_ view: NSView) {
-                        guard !view.isHidden else { return }
-                        let children = view.subviews
-                        if let root = view.layer {
-                            let childLayers = Set(children.compactMap { $0.layer.map(ObjectIdentifier.init) })
-                            func drawContents(_ layer: CALayer) {
-                                guard !layer.isHidden, layer.opacity > 0 else { return }
-                                if let contents = layer.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
-                                    let frame = layer.convert(layer.bounds, to: root)
-                                    let target = source.convert(frame, from: view)
-                                    NSImage(cgImage: contents as! CGImage, size: frame.size).draw(in: target, from: .zero, operation: .sourceOver, fraction: CGFloat(layer.opacity), respectFlipped: true, hints: nil)
-                                }
-                                for child in layer.sublayers ?? [] where !childLayers.contains(ObjectIdentifier(child)) {
-                                    drawContents(child)
-                                }
-                            }
-                            drawContents(root)
-                        }
-                        children.forEach { drawView($0) }
-                    }
-                    drawView(source)
-                    NSGraphicsContext.restoreGraphicsState()
-                }
-                image = bitmap.cgImage
-            }
-        }
-        guard let image, let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        let corner = radius * CGFloat(image.width) / rect.width
-        context.addPath(CGPath(roundedRect: bounds, cornerWidth: corner, cornerHeight: corner, transform: nil))
-        context.clip()
-        context.draw(image, in: bounds)
-        return context.makeImage()
+    public func uniforms(size: CGSize, elapsed: Double) -> [SIMD4<Float>]? {
+        guard size.width > 0, size.height > 0, size.width <= 65536, size.height <= 65536,
+              elapsed >= 0, Float(elapsed).isFinite else { return nil }
+        return [SIMD4(Float(size.width), Float(size.height), Float(elapsed), reach), rect, center]
+    }
+    public static func opacity(elapsed: Double, animated: Bool) -> Double {
+        DustClock.fade(elapsed: elapsed, particles: animated)
     }
 
-
-    private func prepare(image: CGImage, scale: CGFloat, cellSize: CGFloat) {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let texture = try? MTKTextureLoader(device: device).newTexture(cgImage: image, options: [.SRGB: false, .origin: MTKTextureLoader.Origin.topLeft]) else { return }
-        guard let library = try? device.makeLibrary(source: Self.source, options: nil) else { return }
-        let render = MTLRenderPipelineDescriptor()
-        render.vertexFunction = library.makeFunction(name: "panelVertex")
-        render.fragmentFunction = library.makeFunction(name: "panelFragment")
-        let color = render.colorAttachments[0]!
-        color.pixelFormat = .bgra8Unorm
-        color.isBlendingEnabled = true
-        color.sourceRGBBlendFactor = .one
-        color.sourceAlphaBlendFactor = .one
-        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        guard let pipeline = try? device.makeRenderPipelineState(descriptor: render) else { return }
-        self.texture = texture
-        self.pipeline = pipeline
-        self.queue = queue
-        resolution = SIMD2(UInt32(ceil(panelRect.width / cellSize)), UInt32(ceil(panelRect.height / cellSize)))
-        metal.device = device
-        metal.pixelFormat = .bgra8Unorm
-        metal.isOpaque = false
-        metal.presentsWithTransaction = true
-        metal.contentsScale = scale
-        metal.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-    }
-
-    public func start(backdrop: NSView, firstFrame: (() -> Void)? = nil, completion: @escaping () -> Void) {
-        self.backdrop = backdrop
-        finished = completion
-        started = ProcessInfo.processInfo.systemUptime
-        Platform.current.compositor.begin(animated: false)
-        if texture != nil {
-            attach(metal)
-            if draw(elapsed: 0) {
-                if let firstFrame {
-                    firstFrame()
-                } else {
-                    backdrop.subviews.forEach { $0.isHidden = true }
-                }
-            } else {
-                texture = nil
-            }
-        }
-        Platform.current.compositor.commit()
-        timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(timer!, forMode: .common)
-    }
-
-    public func cancel() {
-        timer?.invalidate()
-        timer = nil
-        finished = nil
-        metal.removeFromSuperlayer()
-    }
-
-    private func tick() {
-        let elapsed = ProcessInfo.processInfo.systemUptime - started
-        let duration = texture == nil ? 0.2 : 0.78
-        backdrop?.alphaValue = max(0, 1 - elapsed / duration)
-        if texture != nil { _ = draw(elapsed: elapsed) }
-        if elapsed >= duration || backdrop?.window == nil {
-            let callback = finished
-            cancel()
-            callback?()
-        }
-    }
-
-    private func draw(elapsed: Double) -> Bool {
-        let pixels = CGSize(width: bounds.width * metal.contentsScale, height: bounds.height * metal.contentsScale)
-        if metal.drawableSize != pixels { metal.drawableSize = pixels }
-        guard let pipeline, let queue, let drawable = metal.nextDrawable(), let command = queue.makeCommandBuffer() else { return false }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
-        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return false }
-        let uniforms = [SIMD4<Float>(Float(bounds.width), Float(bounds.height), Float(elapsed), Float(reach)), SIMD4(Float(panelRect.minX), Float(panelRect.minY), Float(panelRect.width), Float(panelRect.height)), SIMD4(Float(origin.x), Float(origin.y), Float(resolution.x), Float(resolution.y))]
-        encoder.setRenderPipelineState(pipeline)
-        let uniformsLength = uniforms.count * MemoryLayout<SIMD4<Float>>.stride
-        encoder.setVertexBytes(uniforms, length: uniformsLength, index: 0)
-        encoder.setFragmentBytes(uniforms, length: uniformsLength, index: 0)
-        encoder.setFragmentTexture(texture, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: Int(resolution.x * resolution.y) + 1)
-        encoder.endEncoding()
-        command.commit()
-        command.waitUntilCompleted()
-        guard command.status == .completed else { return false }
-        drawable.present()
-        return true
-    }
-
-    deinit { cancel() }
-
-    private static let source = """
+    public static let source = """
     #include <metal_stdlib>
     using namespace metal;
     struct Pixel { float4 position [[position]]; float2 uv; float alpha; float solid [[flat]]; };
