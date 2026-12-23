@@ -9,7 +9,8 @@ final class NotificationObservationTests: XCTestCase {
         let center = NotificationCenter()
         var calls = 0
         let observation = center.observe(names) { calls += 1 }
-        names.forEach { center.post(name: $0, object: nil) }
+        center.post(name: names[0], object: nil)
+        center.post(name: names[1], object: NSObject())
         center.post(name: Notification.Name("org.telegram.test.other"), object: nil)
         XCTAssertEqual(calls, 2)
         observation.cancel()
@@ -32,4 +33,33 @@ final class NotificationObservationTests: XCTestCase {
         center.post(name: names[1], object: sender)
         XCTAssertEqual(calls, 1)
     }
+
+    func testNSObjectLimitsTheNotifications() {
+        let center = NotificationCenter(), sender = NSObject()
+        var calls = 0
+        let observation = center.observe(names, object: sender) { calls += 1 }
+        center.post(name: names[0], object: NSObject())
+        center.post(name: names[0], object: nil)
+        XCTAssertEqual(calls, 0)
+        center.post(name: names[1], object: sender)
+        XCTAssertEqual(calls, 1)
+        observation.cancel()
+    }
+
+    #if !canImport(ObjectiveC)
+    func testObservationDoesNotKeepASwiftSenderAlive() {
+        final class Sender {}
+        let center = NotificationCenter()
+        var sender: Sender? = Sender()
+        weak var weakSender = sender
+        var calls = 0
+        let observation = center.observe(names, object: sender) { calls += 1 }
+        sender = nil
+        XCTAssertNil(weakSender)
+        center.post(name: names[0], object: nil)
+        center.post(name: names[1], object: Sender())
+        XCTAssertEqual(calls, 0)
+        observation.cancel()
+    }
+    #endif
 }
