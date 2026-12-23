@@ -346,10 +346,9 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         var liveAccounts: Set<Int64> = []
         record["accounts"] = .list((picker.support ? [] : picker.accounts).map { info in
             let id = info.account.id
-            let premium = Value.bool(info.peer.isPremium)
-            guard picker.canManage(id) else { return ["id": .string(String(id.int64)), "premium": premium] }
+            guard picker.canManage(id) else { return ["id": .string(String(id.int64)), "premium": .bool(info.peer.isPremium)] }
             liveAccounts.insert(id.int64)
-            return accountRecord(info, premium: premium)
+            return accountRecord(info)
         })
         let bots = source.attachedBots.map { attach in
             let bot = attach.bot
@@ -412,51 +411,51 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }
     }
 
-    private func headerRecord(_ peer: TelegramUser) -> Value {
-        let account = context.account.id.int64
-        images.avatars(for: context.account).update([peer])
-        return .record([
-            "user": .record(LoomPeerRecord.user(peer)),
-            "emojiStatus": .bool(peer.emojiStatus != nil),
-            "avatar": .string(SettingsRootImages.avatarName(account: account, peerId: peer.id)),
-            "video": .string(headerVideo?.resource.id.stringRepresentation ?? ""),
-            "premium": .bool(peer.isPremium), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-            "emojiStatusId": peer.emojiStatus.map { .string(String($0.fileId)) } ?? .null, "emojiStatusExpiry": peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null,
-            "statusKey": .string("\(account):\(peer.id.toInt64())"),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, true, left: false)?.width ?? 0)),
-            "story": storyRecord(),
-            "username": peer.username.map(Value.string) ?? .null,
-        ])
-    }
-
-    private func accountRecord(_ info: AccountWithInfo, premium: Value) -> Value {
-        let id = info.account.id.int64
-        let peer = info.peer
-        images.avatars(for: info.account).update([peer])
-        if unreadDisposables[id] == nil {
-            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
-                self?.setUnreadCount(count, account: id)
-            })
-        }
+    private func peerFields(_ peer: Peer, account: Account, big: Bool) -> [String: Value] {
+        let id = account.id.int64
+        images.avatars(for: account).update([peer])
+        let status = peer.emojiStatus
         var fields: [String: Value] = [
-            "id": .string(String(id)),
-            "premium": premium,
             "avatar": .string(SettingsRootImages.avatarName(account: id, peerId: peer.id)),
-            "testing": .bool(info.account.testingEnvironment),
-            "scam": .bool(peer.isScam),
-            "fake": .bool(peer.isFake),
-            "verified": .bool(peer.isVerified),
-            "verificationIcon": .bool(peer.verificationIconFileId != nil),
-            "emojiStatusId": peer.emojiStatus.map { .string(String($0.fileId)) } ?? .null, "emojiStatusExpiry": peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null,
+            "premium": .bool(peer.isPremium), "verified": .bool(peer.isVerified), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
+            "emojiStatusId": status.map { .string(String($0.fileId)) } ?? .null,
+            "emojiStatusExpiry": status?.expirationDate.map { .int(Int($0)) } ?? .null,
             "statusKey": .string("\(id):\(peer.id.toInt64())"),
-            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, false, left: false)?.width ?? 0)),
-            "unread": .int(Int(unreadCounts[id] ?? 0)),
+            "markWidth": .double(Double(PremiumStatusControl.controlSize(peer, big, left: false)?.width ?? 0)),
         ]
+        if case let .starGift(giftId, _, _, _, _, innerColor, _, _, _)? = status?.content {
+            fields["emojiStatusGiftId"] = .string(String(giftId))
+            fields["emojiStatusGiftColor"] = .int(Int(innerColor))
+        }
         if let user = peer as? TelegramUser {
             fields["user"] = .record(LoomPeerRecord.user(user))
         } else {
             fields["title"] = .string(peer.compactDisplayTitle)
         }
+        return fields
+    }
+
+    private func headerRecord(_ peer: TelegramUser) -> Value {
+        var fields = peerFields(peer, account: context.account, big: true)
+        fields["emojiStatus"] = .bool(peer.emojiStatus != nil)
+        fields["video"] = .string(headerVideo?.resource.id.stringRepresentation ?? "")
+        fields["story"] = storyRecord()
+        fields["username"] = peer.username.map(Value.string) ?? .null
+        return .record(fields)
+    }
+
+    private func accountRecord(_ info: AccountWithInfo) -> Value {
+        let id = info.account.id.int64
+        var fields = peerFields(info.peer, account: info.account, big: false)
+        if unreadDisposables[id] == nil {
+            unreadDisposables[id] = (AppActions.perform(.settingsAccountUnreadCount, context, info.account) ?? .single(0)).start(next: { [weak self] count in
+                self?.setUnreadCount(count, account: id)
+            })
+        }
+        fields["id"] = .string(String(id))
+        fields["testing"] = .bool(info.account.testingEnvironment)
+        fields["verificationIcon"] = .bool(info.peer.verificationIconFileId != nil)
+        fields["unread"] = .int(Int(unreadCounts[id] ?? 0))
         return .record(fields)
     }
 
