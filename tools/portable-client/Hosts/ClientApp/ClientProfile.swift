@@ -39,7 +39,8 @@ final class ClientProfile {
     private func update(_ view: PeerView) {
         guard let peer = peerViewMainPeer(view) else { return }
         self.peer = peer
-        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars)])
+        let isEditable = id == account.peerId || ClientRights(peer, account: account.peerId).editsInfo
+        screen?.show(["person": Self.facts(view, peer, account: account.peerId, labels: labels, avatars: avatars), "bar": isEditable ? ["title": "Navigation.Edit", "enabled": true] : .null])
         members?.update(view)
     }
 
@@ -53,13 +54,14 @@ final class ClientProfile {
     }
 
     func handle(_ name: String, _ value: String, on pages: ClientPages) -> Bool {
-        switch name {
-        case "more": more(on: pages)
-        case "tab":
+        switch (name, value) {
+        case ("more", _): more(on: pages)
+        case ("tab", _):
             picked = value
             present()
-        case "message": if let message = ClientSharedRow.id(value) { pages.reveal(message) }
-        case "add": add()
+        case ("message", _): if let message = ClientSharedRow.id(value) { pages.reveal(message) }
+        case ("add", _): add()
+        case ("action", "edit"): if let peer { pages.edit(peer) }
         default:
             guard let action = ClientMemberAction(rawValue: name), let member = Int64(value) else { return false }
             members?.change(action, PeerId(member))

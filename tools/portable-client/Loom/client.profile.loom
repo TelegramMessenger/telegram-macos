@@ -11,6 +11,7 @@ import "./peermedia.window.loom"
 import "./peermedia.track.loom"
 
 state person = nil
+state bar = nil
 state members = []
 state management = nil
 state copied = false
@@ -76,6 +77,7 @@ on open(id) {
         after(2) { copied = false }
     } else { emit("member", id) }
 }
+on done() { emit("action", "edit") }
 on select(index) { emit("tab", tabs[index]) }
 on tap() {}
 on menu(id) {

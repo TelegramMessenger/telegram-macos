@@ -76,6 +76,14 @@ final class ClientRightsTests: XCTestCase {
         XCTAssertEqual(peers.map { ClientRights($0, account: own).listsMembers }, [true, false, true, true])
     }
 
+    func testOnlyThoseWhoMayChangeInfoEditIt() {
+        let admin = TelegramGroupRole.admin(TelegramChatAdminRights(rights: []), rank: nil)
+        XCTAssertEqual([group(.member), group(.member, banned: .banChangeInfo), group(admin, banned: .banChangeInfo), group(.creator(rank: nil), .Left)].map { ClientRights($0, account: own).editsInfo }, [true, false, true, false])
+        XCTAssertEqual([channel(nil), channel(nil, banned: .banChangeInfo), channel([.canChangeInfo], banned: .banChangeInfo), channel([.canBanUsers], banned: .banChangeInfo)].map { ClientRights($0, account: own).editsInfo }, [true, false, true, false])
+        XCTAssertEqual([channel(nil, broadcast: true), channel([.canPostMessages], broadcast: true), channel([.canChangeInfo], broadcast: true)].map { ClientRights($0, account: own).editsInfo }, [false, false, true])
+        XCTAssertEqual([channel(.all), channel(nil, owner: true), channel(nil, owner: true, .left)].map { ClientRights($0, account: own).editsLink }, [false, true, false])
+    }
+
     func testANewAdminNeverGetsMoreThanTheirPromoterHas() {
         let own = own
         func granted(_ peer: Peer) -> TelegramChatAdminRightsFlags { ClientRights(peer, account: own).promotion }

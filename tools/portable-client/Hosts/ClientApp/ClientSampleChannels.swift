@@ -28,6 +28,15 @@ enum ClientSampleChannels {
         .link(link: "https://t.me/+sample-" + name, title: nil, isPermanent: true, requestApproval: false, isRevoked: false, adminId: flyers[0].id, date: 1_700_000_000, startDate: nil, expireDate: nil, usageLimit: nil, count: nil, requestedCount: nil, pricing: nil)
     }
 
+    static func renamed(_ peer: Peer, _ title: String) -> Peer? {
+        if let group = peer as? TelegramGroup {
+            return TelegramGroup(id: group.id, title: title, photo: group.photo, participantCount: group.participantCount, role: group.role, membership: group.membership, flags: group.flags, defaultBannedRights: group.defaultBannedRights,
+                                 migrationReference: group.migrationReference, creationDate: group.creationDate, version: group.version + 1)
+        }
+        guard let old = peer as? TelegramChannel else { return nil }
+        return channel(old.id.id._internalGetInt64Value(), title, username: old.addressName, info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])
+    }
+
     private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
         TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: [], creationDate: 0, version: 0,
                         participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
@@ -93,6 +102,9 @@ enum ClientSampleChannels {
             let count = Int32(flyers.count + 1), data = CachedChannelData().withUpdatedParticipantsSummary(CachedChannelParticipantsSummary(memberCount: count, adminCount: 5, bannedCount: 0, kickedCount: 0))
             guard id == club.id else { return data.withUpdatedAbout("One sky a day, no forecasts.").withUpdatedExportedInvitation(invitation("cloud-diary")) }
             return data.withUpdatedAbout("Open field on Saturdays, string and tape provided.").withUpdatedExportedInvitation(invitation("kite-club"))
+        }
+        transaction.updatePeerCachedData(peerIds: [PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(1))]) { _, _ in
+            CachedUserData().withUpdatedAbout("Made up for screenshots and tests").withUpdatedBirthday(TelegramBirthday(day: 2, month: 3, year: nil))
         }
         let names = ["frame-plan", "wind-table", "field-map", "string-order"], types = ["pdf", "zip", "csv", "docx"]
         var posts: [(minutes: Int, author: PeerId, item: Item)] = (0 ..< 150).map { (20_000 + $0 * 4000, flyers[$0 % 12].id, $0 % 7 == 3 ? .video : .photo($0 % 3 == 1 ? 1 : 0)) }
