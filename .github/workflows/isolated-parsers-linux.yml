@@ -7,13 +7,51 @@ on:
     branches: [loom]
     paths:
       - 'packages/*XPC/**'
+      - 'packages/AIAssistantUI/**'
+      - 'packages/AssistantStudio/**'
+      - 'packages/ApiCredentials/**'
+      - 'packages/AvatarEditorUI/**'
       - 'packages/BoundedInflate/**'
+      - 'packages/ChatCore/**'
+      - 'packages/ChatDrawnRows/**'
+      - 'packages/ChatExportUI/**'
+      - 'packages/ChatHeaderPanels/**'
+      - 'packages/ChatHistoryPosition/**'
+      - 'packages/ChatListUI/**'
+      - 'packages/ChatModeTypes/**'
+      - 'packages/ColorPalette/**'
+      - 'packages/DataUsageUI/**'
+      - 'packages/EntertainmentUI/**'
+      - 'packages/FoundationUtils/**'
+      - 'packages/GalleryUI/**'
+      - 'packages/GroupCallScreenUI/**'
+      - 'packages/HLSPlayback/**'
+      - 'packages/HTMLBubbles/**'
+      - 'packages/HotKey/**'
+      - 'packages/ImageCanvasUI/**'
+      - 'packages/ImageDecodePortable/**'
+      - 'packages/InstantPageRendering/**'
+      - 'packages/LottiePlayer/**'
+      - 'packages/MediaRecorder/**'
+      - 'packages/ModelPreviewUI/**'
+      - 'packages/NumberPluralization/**'
+      - 'packages/PeerInfoUI/**'
+      - 'packages/RichTextEditorViews/**'
+      - 'packages/SettingsUI/**'
+      - 'packages/Strings/**'
+      - 'packages/Svg/**'
+      - 'packages/SwiftMath/**'
+      - 'packages/TelegramCallsCore/**'
+      - 'packages/TelegramMedia/**'
+      - 'packages/TelegramMediaImages/**'
+      - 'packages/UniqueGiftRenderer/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
       - 'packages/LoomStore/**'
       - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
       - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'
       - 'packages/LoomTelegramAPI/**'
+      - 'packages/PlatformIsolation/**'
       - 'packages/PlatformServices/**'
       - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
@@ -32,6 +70,10 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     timeout-minutes: 20
     env:
       SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
@@ -41,13 +83,16 @@ jobs:
           persist-credentials: false
       - name: Parser sources
         run: |
-          mapfile -t modules < <(tools/test-linux-parsers --submodules)
-          for try in 1 2 3 4; do
-            git submodule update --init --depth 1 -- "${modules[@]}" && break
-            [ $try = 4 ] && exit 1
-            sleep $((try * 10))
-          done
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          mapfile -t modules < <(tools/test-linux-parsers --submodules --shard ${{ matrix.shard }} --shards 4)
+          if [ ${#modules[@]} -ne 0 ]; then
+            for try in 1 2 3 4; do
+              git submodule update --init --depth 1 -- "${modules[@]}" && break
+              [ $try = 4 ] && exit 1
+              sleep $((try * 10))
+            done
+          fi
       - name: Build and test
         run: |
           docker pull --quiet "$SWIFT_IMAGE"
-          tools/test-linux-parsers --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+          tools/test-linux-parsers --shard ${{ matrix.shard }} --shards 4 --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
