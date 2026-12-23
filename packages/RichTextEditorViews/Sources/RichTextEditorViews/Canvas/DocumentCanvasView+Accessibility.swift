@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import PlatformServices
 import LoomUI
 
 struct AccessibilityTextMap {
@@ -96,13 +97,13 @@ extension DocumentCanvasSession {
         selectedGlobalRange = (lo, hi)
     }
 
-    func accessibilityRange(at point: NSPoint) -> NSRange {
+    func accessibilityRange(at point: CGPoint) -> NSRange {
         let map = accessibilityTextMap
         let index = map.flatIndex(forGlobal: closestGlobalPosition(to: point))
         return NSRange(location: index, length: index < map.length ? 1 : 0)
     }
 
-    func accessibilityRect(for range: NSRange) -> NSRect {
+    func accessibilityRect(for range: NSRange) -> CGRect {
         let map = accessibilityTextMap
         let lo = map.globalIndex(forFlat: range.location)
         let hi = map.globalIndex(forFlat: range.location + range.length)
@@ -111,10 +112,10 @@ extension DocumentCanvasSession {
     }
 
     func postAccessibilitySelectionChanged() {
-        NSAccessibility.post(element: view, notification: .selectedTextChanged)
+        Platform.current.accessibility.textDidChange(.selection, in: view)
     }
 
     func postAccessibilityValueChanged() {
-        NSAccessibility.post(element: view, notification: .valueChanged)
+        Platform.current.accessibility.textDidChange(.value, in: view)
     }
 }
