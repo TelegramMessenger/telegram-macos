@@ -5,7 +5,7 @@ import PlatformServices
 import XCTest
 
 final class MacAACEncoderTests: XCTestCase {
-    private func readSampleBuffers(url: URL, int16: Bool) throws -> [CMSampleBuffer] {
+    static func readSampleBuffers(url: URL, int16: Bool) throws -> [CMSampleBuffer] {
         let asset = AVURLAsset(url: url)
         let track = try XCTUnwrap(asset.tracks(withMediaType: .audio).first)
         let reader = try AVAssetReader(asset: asset)
@@ -45,7 +45,7 @@ final class MacAACEncoderTests: XCTestCase {
         for int16 in [false, true] {
             let encoder = try XCTUnwrap(MacPlatform().makeAACEncoder(config))
             var packets: [Data] = []
-            for sample in try readSampleBuffers(url: url, int16: int16) {
+            for sample in try Self.readSampleBuffers(url: url, int16: int16) {
                 let prepared = try XCTUnwrap(encoder.prepareBuffer(from: sample))
                 XCTAssertEqual(prepared.sampleRate, 48000)
                 XCTAssertGreaterThan(prepared.frameCount, 0)

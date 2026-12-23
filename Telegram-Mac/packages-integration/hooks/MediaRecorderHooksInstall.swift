@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftSignalKit
 import MediaRecorder
+import PlatformServices
 import TelegramMedia
 import ChatUI
 
@@ -22,58 +23,48 @@ public extension VideoCameraGLRenderer where Self: TGVideoCameraGLRenderer {
     }
 }
 
-private final class TGVideoCameraMovieRecorderBridge: NSObject, VideoCameraMovieRecorder, TGVideoCameraMovieRecorderDelegate {
-    private var recorder: TGVideoCameraMovieRecorder!
-    private weak var delegate: (any VideoCameraMovieRecorderDelegate)?
+private final class VideoMessageRecorder: VideoCameraMovieRecorder {
+    private var writer: PlatformVideoMessageWriter!
+    private var audioFormat: CMFormatDescription?
+    private var audioSettings: [String: Any]?
+    private var videoFormat: CMFormatDescription?
+    private var transform = CGAffineTransform.identity
+    private var videoSettings: [String: Any]?
 
     init?(url: URL, delegate: any VideoCameraMovieRecorderDelegate, callbackQueue: DispatchQueue) {
-        self.delegate = delegate
-        super.init()
-        guard let recorder = TGVideoCameraMovieRecorder(url: url, delegate: self, callbackQueue: callbackQueue) else {
-            return nil
+        guard let movies = Platform.current.videoMessageMovies else { return nil }
+        writer = movies.writer(url: url, callbackQueue: callbackQueue) { [weak self, weak delegate] event in
+            guard let self, let delegate else { return }
+            switch event {
+            case .prepared: delegate.movieRecorderDidFinishPreparing(self)
+            case .finished: delegate.movieRecorderDidFinishRecording(self)
+            case let .failed(error): delegate.movieRecorder(self, didFailWithError: error)
+            }
         }
-        self.recorder = recorder
     }
 
     func addAudioTrack(withSourceFormatDescription formatDescription: CMFormatDescription?, settings: [AnyHashable: Any]?) {
-        recorder.addAudioTrack(withSourceFormatDescription: formatDescription, settings: settings)
+        audioFormat = formatDescription
+        audioSettings = settings as? [String: Any]
     }
 
     func addVideoTrack(withSourceFormatDescription formatDescription: CMFormatDescription?, transform: CGAffineTransform, settings: [AnyHashable: Any]?) {
-        recorder.addVideoTrack(withSourceFormatDescription: formatDescription, transform: transform, settings: settings)
+        videoFormat = formatDescription
+        self.transform = transform
+        videoSettings = settings as? [String: Any]
     }
 
     func prepareToRecord() {
-        recorder.prepareToRecord()
+        writer.prepare(videoFormat: videoFormat, transform: transform, videoSettings: videoSettings, audioFormat: audioFormat, audioSettings: audioSettings)
     }
 
     func appendVideoPixelBuffer(_ pixelBuffer: CVPixelBuffer, withPresentationTime presentationTime: CMTime) {
-        recorder.appendVideoPixelBuffer(pixelBuffer, withPresentationTime: presentationTime)
+        writer.append(pixelBuffer: pixelBuffer, presentationTime: presentationTime)
     }
 
-    func appendAudioSampleBuffer(_ sampleBuffer: CMSampleBuffer) {
-        recorder.appendAudioSampleBuffer(sampleBuffer)
-    }
-
-    func finishRecording() {
-        recorder.finishRecording()
-    }
-
-    func videoDuration() -> TimeInterval {
-        return recorder.videoDuration()
-    }
-
-    func movieRecorderDidFinishPreparing(_ recorder: TGVideoCameraMovieRecorder!) {
-        delegate?.movieRecorderDidFinishPreparing(self)
-    }
-
-    func movieRecorder(_ recorder: TGVideoCameraMovieRecorder!, didFailWithError error: Error!) {
-        delegate?.movieRecorder(self, didFailWithError: error)
-    }
-
-    func movieRecorderDidFinishRecording(_ recorder: TGVideoCameraMovieRecorder!) {
-        delegate?.movieRecorderDidFinishRecording(self)
-    }
+    func appendAudioSampleBuffer(_ sampleBuffer: CMSampleBuffer) { writer.append(audio: sampleBuffer) }
+    func finishRecording() { writer.finish() }
+    func videoDuration() -> TimeInterval { writer.duration }
 }
 
 private final class TGVideoRecorderExporter: VideoRecorderExporter {
@@ -158,13 +149,8 @@ func installMediaRecorderUIHooks() {
         renderer.mirror = true
         return renderer
     }
-    hooks.makeVideoCameraMovieRecorder = TGVideoCameraMovieRecorderBridge.init
-    hooks.videoMessageAudioSettings = { bitrate in
-        return TGMediaVideoConversionPresetSettings.audioSettings(for: TGMediaVideoConversionPresetVideoMessage, bitrate: bitrate)
-    }
-    hooks.videoMessageVideoSettings = { bitrate in
-        let size = TGMediaVideoConversionPresetSettings.maximumSize(for: TGMediaVideoConversionPresetVideoMessage)
-        return TGMediaVideoConversionPresetSettings.videoSettings(for: TGMediaVideoConversionPresetVideoMessage, dimensions: size, bitrate: bitrate)
-    }
+    hooks.makeVideoCameraMovieRecorder = VideoMessageRecorder.init
+    hooks.videoMessageAudioSettings = { Platform.current.videoMessageMovies?.audioSettings(bitrate: $0) }
+    hooks.videoMessageVideoSettings = { Platform.current.videoMessageMovies?.videoSettings(bitrate: $0) }
     MediaRecorderHooks.install(hooks)
 }

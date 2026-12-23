@@ -274,7 +274,7 @@ final class HeadlessPictures: PlatformPictures {
         }
     }
 
-    func picture(ofNative source: AnyObject) -> PlatformPicture? { nil }
+    func picture(ofNative source: AnyObject) -> PlatformPicture? { PlatformImage(memory: source).map(picture) }
 
     func color(_ color: PlatformColor) -> PlatformPicture {
         Picture(.infinite) { space in

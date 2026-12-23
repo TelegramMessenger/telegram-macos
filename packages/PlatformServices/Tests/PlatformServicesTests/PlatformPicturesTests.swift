@@ -72,6 +72,64 @@ final class PlatformPicturesTests: XCTestCase {
         try assertPixels(pictures.renderer(managesColor: false), rotated, in: extent, equal: [green, yellow, cyan, red, blue, magenta])
     }
 
+    func testMemoryImageShadesPremultipliedPixelsAndPreservesTheSource() throws {
+        let original = Data([1, 0, 0, 0, 0, 16, 32, 64, 128, 255, 130, 9, 255]).dropFirst()
+        let pixels = PlatformPixels(premultipliedRGBA: original, colorSpace: .displayP3)
+        let image = try XCTUnwrap(PlatformImage(width: 3, height: 1, scale: 2, pixels: pixels))
+        let shaded = try XCTUnwrap(image.storage.blackOverlay(opacity: 0.5, asMask: false))
+        XCTAssertEqual(shaded.size, image.size)
+        XCTAssertEqual(shaded.pixels, PlatformPixels(premultipliedRGBA: Data([0, 0, 0, 128, 8, 16, 32, 192, 127, 65, 4, 255]), colorSpace: .displayP3))
+        XCTAssertEqual(image.pixels, pixels)
+        XCTAssertEqual(image.storage.blackOverlay(opacity: -1, asMask: false)?.pixels, pixels)
+        XCTAssertNil(image.storage.blackOverlay(opacity: .nan, asMask: true))
+        XCTAssertNil(image.storage.blackOverlay(opacity: .infinity, asMask: false))
+    }
+
+    func testPatternCoversTheLastBatchAndRoundsWallpaperIntensityLikeTheMac() throws {
+        let count = 16_385
+        var bytes = Data(count: count * 4)
+        bytes[bytes.endIndex - 1] = 12
+        let image = try XCTUnwrap(PlatformImage(width: 5, height: count / 5, pixels: PlatformPixels(premultipliedRGBA: bytes)))
+        let shaded = try XCTUnwrap(image.storage.blackOverlay(opacity: 1 - CGFloat(90) / 100, asMask: false)?.pixels)
+        XCTAssertEqual(shaded.premultipliedRGBA.firstIndex(of: 26), 3)
+        let mask = try XCTUnwrap(image.storage.blackOverlay(opacity: 1, asMask: true)?.pixels)
+        XCTAssertEqual(mask.premultipliedRGBA.count, bytes.count)
+        XCTAssertEqual(Array(mask.premultipliedRGBA.suffix(8)), [0, 0, 0, 255, 0, 0, 0, 243])
+    }
+
+    func testPNGExportConvertsDisplayP3AndRefusesAnUnknownProfile() throws {
+        let platform = Platform.headless()
+        func handle(_ colorSpace: PlatformColorSpace) throws -> AnyObject {
+            let pixels = PlatformPixels(premultipliedRGBA: Data([170, 90, 45, 255]), colorSpace: colorSpace)
+            return try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels)).storage.identity
+        }
+        let native = try handle(.displayP3)
+        let png = try XCTUnwrap(platform.pngData(native))
+        let picture = try XCTUnwrap(platform.pictures.picture(ofNative: native))
+        let srgb = try XCTUnwrap(platform.pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.pixels)
+        XCTAssertEqual(srgb.colorSpace, .sRGB)
+        XCTAssertNotEqual(srgb.premultipliedRGBA, platform.image(native)?.pixels?.premultipliedRGBA)
+        XCTAssertEqual(png, PlatformPNG.encode(width: 1, height: 1, pixels: srgb))
+        XCTAssertNil(platform.pngData(try handle(.named("unknown"))))
+    }
+
+    func testPatternClipsBothTheClearAndTheBlackFill() throws {
+        let image = try image(width: 2, height: 2, rgba: [[0, 0, 0, 0], [0, 64, 32, 64], [75, 0, 0, 128], green])
+        for (opacity, expected): (CGFloat, [UInt8]) in [(0, [255, 191, 127, 0]), (0.5, [255, 199, 159, 128]), (1, [255, 207, 191, 255])] {
+            let output = try XCTUnwrap(image.storage.blackOverlay(opacity: opacity, asMask: true))
+            let bytes = Data(expected.flatMap { [0, 0, 0, $0] })
+            XCTAssertEqual(output.pixels?.premultipliedRGBA, bytes)
+            let platform = Platform.headless(), native = output.storage.identity
+            XCTAssertEqual(platform.image(native), output)
+            let picture = try XCTUnwrap(platform.pictures.picture(ofNative: native))
+            XCTAssertEqual(platform.pictures.renderer(managesColor: false).image(picture, in: picture.extent)?.pixels, output.pixels)
+            let png = try XCTUnwrap(PlatformPNG.encode(width: 2, height: 2, pixels: PlatformPixels(premultipliedRGBA: bytes)))
+            XCTAssertEqual(platform.pngData(native), png)
+            XCTAssertEqual(platform.imageData(native, typeIdentifier: "public.png"), png)
+            XCTAssertNil(platform.imageData(native, typeIdentifier: "public.jpeg"))
+        }
+    }
+
     func testResizeFillsEveryPixelOfTheFlatPicture() throws {
         let picture = pictures.picture(try image(width: 2, height: 2, rgba: Array(repeating: red, count: 4)))
         let extent = CGRect(x: 0, y: 0, width: 5, height: 3)

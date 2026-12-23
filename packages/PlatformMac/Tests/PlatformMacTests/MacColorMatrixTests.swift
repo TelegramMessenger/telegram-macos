@@ -1,8 +1,60 @@
+import AssetBytes
 import CoreVideo
 import XCTest
 @testable import PlatformMac
 
 final class MacColorMatrixTests: XCTestCase {
+    func frame(_ format: OSType, _ size: Int) throws -> CVPixelBuffer {
+        var result: CVPixelBuffer?
+        XCTAssertEqual(CVPixelBufferCreate(nil, size, size, format, nil, &result), kCVReturnSuccess)
+        return try XCTUnwrap(result)
+    }
+
+    func testPooledFramesKeepTheInputFormatOnlyForChroma() throws {
+        let pool = try XCTUnwrap(MacPlatform().makeVideoFramePool())
+        let wide = try frame(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, 32)
+        CVBufferSetAttachment(wide, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
+        XCTAssertNil(pool.filtered(wide, tinted: true, neutral: false) { _, _ in XCTFail(); return true })
+        let table = [UInt16](repeating: 0x4800, count: 65536)
+        for neutral in [true, false] {
+            let frame = pool.filtered(wide, tinted: false, neutral: neutral) { operation, target in
+                XCTAssertEqual(operation, .chroma10)
+                XCTAssertFalse(pool.mapChroma16(from: wide, to: target, table: []))
+                return pool.mapChroma16(from: wide, to: target, table: table)
+            }
+            let output = try XCTUnwrap(frame) as! CVPixelBuffer
+            XCTAssertEqual(CVPixelBufferGetPixelFormatType(output), CVPixelBufferGetPixelFormatType(wide))
+            XCTAssertEqual(CVBufferGetAttachment(output, kCVImageBufferTransferFunctionKey, nil)?.takeUnretainedValue() as? String, kCVImageBufferTransferFunction_ITU_R_2100_HLG as String)
+            guard CVPixelBufferGetBytesPerRowOfPlane(output, 1) >= 64, CVPixelBufferLockBaseAddress(output, .readOnly) == kCVReturnSuccess else { return XCTFail() }
+            defer { CVPixelBufferUnlockBaseAddress(output, .readOnly) }
+            let row = Data(bytes: try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(output, 1)), count: 64)
+            XCTAssertEqual(row, Data((0 ..< 32).flatMap { _ -> [UInt8] in [0, neutral ? 0x80 : 0x48] }))
+        }
+        let rgb = try frame(kCVPixelFormatType_32BGRA, 16)
+        XCTAssertNil(pool.filtered(rgb, tinted: false, neutral: false) { operation, _ in XCTAssertEqual(operation, .copyBGRA); return false })
+        XCTAssertNotNil(pool.filtered(rgb, tinted: false, neutral: false) { _, _ in true })
+    }
+
+    func testTransferReusesTheSessionAfterRejectedInputsAndReleasesItWithTheClosure() throws {
+        let input = try frame(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, 32)
+        let target = try frame(kCVPixelFormatType_32BGRA, 16)
+        let invalid = try frame(kCVPixelFormatType_DepthFloat32, 16)
+        var session = MacVideoTransfer()
+        weak var owner = session
+        var transfer: PlatformVideoTransfer? = session?.transfer
+        session = nil
+        XCTAssertNotNil(owner)
+        XCTAssertEqual(transfer?(input, target), true)
+        XCTAssertEqual(transfer?(target, target), false)
+        XCTAssertEqual(transfer?(target, input), false)
+        XCTAssertEqual(transfer?(NSObject(), target), false)
+        XCTAssertEqual(transfer?(input, NSObject()), false)
+        XCTAssertEqual(transfer?(invalid, target), false)
+        XCTAssertEqual(transfer?(input, target), true)
+        transfer = nil
+        XCTAssertNil(owner)
+    }
+
     private let monochrome = PlatformColorMatrix(rows: Array(repeating: [0.299, 0.587, 0.114], count: 3))
     private let sepia = PlatformColorMatrix(rows: [[0.299, 0.587, 0.114], [0.15, 0.295, 0.057], [0, 0, 0]])
     private let bgra = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue

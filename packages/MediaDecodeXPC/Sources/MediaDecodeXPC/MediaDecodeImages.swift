@@ -1,5 +1,4 @@
 import Foundation
-import VideoToolbox
 import MediaDecodeTransport
 import PlatformServices
 
@@ -118,43 +117,35 @@ public enum MediaDecodeImages {
     }
 
     public static func firstFrameGeometry(size: CGSize, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize) -> (CGAffineTransform, CGSize)? {
-        guard aspect.isFinite, aspect > 0 else { return nil }
+        guard aspect.isFinite, aspect > 0, size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+              transform.a.isFinite, transform.b.isFinite, transform.c.isFinite, transform.d.isFinite, transform.tx.isFinite, transform.ty.isFinite else { return nil }
         let display = CGAffineTransform(scaleX: aspect, y: 1).concatenating(CGAffineTransform(a: transform.a, b: -transform.b, c: -transform.c, d: transform.d, tx: transform.tx, ty: -transform.ty))
+        guard display.a.isFinite, display.b.isFinite else { return nil }
         let bounds = CGRect(origin: .zero, size: size).applying(display)
-        guard !bounds.isInfinite, !bounds.isNull, bounds.width > 0, bounds.height > 0 else { return nil }
-        let scale = min(1, Double(maximumSize.width / bounds.width), Double(maximumSize.height / bounds.height))
-        guard scale.isFinite, scale > 0 else { return nil }
-        let width: Int
-        let height: Int
-        if scale == 1 {
-            width = max(1, Int(bounds.width))
-            height = max(1, Int(bounds.height))
-        } else if bounds.width / maximumSize.width >= bounds.height / maximumSize.height {
-            width = max(1, Int(min(bounds.width, maximumSize.width)))
-            height = max(1, Int(Double(width) / Double(Float(bounds.width / bounds.height))))
-        } else {
-            height = max(1, Int(min(bounds.height, maximumSize.height)))
-            width = max(1, Int(Double(height) / Double(Float(bounds.height / bounds.width))))
-        }
+        guard !bounds.isInfinite, !bounds.isNull, bounds.origin.x.isFinite, bounds.origin.y.isFinite,
+              let (scale, output) = MediaDecodeFramePlan.fit(bounds.size, within: maximumSize) else { return nil }
         let normalized = display.concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
-        return (normalized.concatenating(CGAffineTransform(scaleX: scale, y: scale)), CGSize(width: width, height: height))
+        return (normalized.concatenating(CGAffineTransform(scaleX: scale, y: scale)), output)
     }
 
-    public static func firstFrameImage(_ buffer: CVPixelBuffer, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize) -> CGImage? {
-        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
-        guard let (display, outputSize) = firstFrameGeometry(size: size, transform: transform, aspect: aspect, maximumSize: maximumSize) else { return nil }
-        guard outputSize.width <= 2048, outputSize.height <= 2048 else { return nil }
-        let width = CVPixelBufferGetWidth(buffer)
-        let height = CVPixelBufferGetHeight(buffer)
-        guard width > 0, height > 0, width <= 8192, height <= 8192, width * height <= 16_777_216 else { return nil }
-        var sourceSize = size
+    public static func firstFrameImage(_ buffer: CVPixelBuffer, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize,
+                                       makeTransfer: () -> PlatformVideoTransfer? = { Platform.current.makeVideoTransfer() }) -> CGImage? {
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        let format: MediaDecodeFramePlan.Format
+        switch CVPixelBufferGetPixelFormatType(buffer) {
+        case kCVPixelFormatType_32BGRA: format = .bgra
+        case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange: format = .videoRangeNV12
+        default: format = .other
+        }
+        guard let (display, outputSize) = firstFrameGeometry(size: CGSize(width: width, height: height), transform: transform, aspect: aspect, maximumSize: maximumSize),
+              let plan = MediaDecodeFramePlan(width: width, height: height, output: outputSize, format: format,
+                                              a: transform.a, b: transform.b, c: transform.c, d: transform.d) else { return nil }
+        let sourceSize = plan.transferSize
         var imageTransform = display
         let decoded: CGImage
-        let ownsDecoded: Bool
-        if CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA {
+        if plan.conversion == .bgra {
             guard let image = thumbnailImage(buffer) else { return nil }
             decoded = image
-            ownsDecoded = false
         } else {
             let defaults: [(CFString, CFString)] = [
                 (kCVImageBufferColorPrimariesKey, width >= 1280 || height > 576 ? kCVImageBufferColorPrimaries_ITU_R_709_2 : kCVImageBufferColorPrimaries_SMPTE_C),
@@ -167,30 +158,22 @@ public enum MediaDecodeImages {
             guard let attachments = CVBufferGetAttachments(buffer, .shouldPropagate),
                   let colorSpace = MediaDecodeVideoColor.displayColorSpace(attachments: attachments) ?? CVImageBufferCreateColorSpaceFromAttachments(attachments)?.takeRetainedValue() else { return nil }
             var transferSource = buffer
-            if CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-               (transform.b == 0 && transform.c == 0) || (transform.a == 0 && transform.d == 0) {
-                let rotated = transform.a == 0 && transform.d == 0
-                let targetWidth = Int(rotated ? outputSize.height : outputSize.width), targetHeight = Int(rotated ? outputSize.width : outputSize.height)
-                guard let (orientation, _) = firstFrameGeometry(size: CGSize(width: targetWidth, height: targetHeight), transform: transform, aspect: 1, maximumSize: outputSize) else { return nil }
-                if targetWidth == width && targetHeight == height {
-                    guard let sampled = resampledYUV(buffer, width: targetWidth, height: targetHeight, rotated: rotated) else { return nil }
+            if case let .orientedNV12(rotated, resample) = plan.conversion {
+                guard let (orientation, _) = firstFrameGeometry(size: sourceSize, transform: transform, aspect: 1, maximumSize: outputSize) else { return nil }
+                imageTransform = orientation
+                if resample {
+                    guard let sampled = resampledYUV(buffer, width: width, height: height, rotated: rotated) else { return nil }
                     transferSource = sampled
                 }
-                sourceSize = CGSize(width: targetWidth, height: targetHeight)
-                imageTransform = orientation
             }
             var rgb: CVPixelBuffer?
-            guard CVPixelBufferCreate(nil, Int(sourceSize.width), Int(sourceSize.height), kCVPixelFormatType_32BGRA, nil, &rgb) == kCVReturnSuccess, let rgb else { return nil }
-            var transfer: VTPixelTransferSession?
-            guard VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &transfer) == noErr, let transfer else { return nil }
-            defer { VTPixelTransferSessionInvalidate(transfer) }
-            guard VTPixelTransferSessionTransferImage(transfer, from: transferSource, to: rgb) == noErr else { return nil }
+            guard CVPixelBufferCreate(nil, Int(sourceSize.width), Int(sourceSize.height), kCVPixelFormatType_32BGRA, nil, &rgb) == kCVReturnSuccess, let rgb,
+                  let transfer = makeTransfer(), transfer(transferSource, rgb) else { return nil }
             CVBufferSetAttachment(rgb, kCVImageBufferCGColorSpaceKey, colorSpace, .shouldPropagate)
             guard let image = thumbnailImage(rgb) else { return nil }
             decoded = image
-            ownsDecoded = true
         }
-        if ownsDecoded, imageTransform.isIdentity,
+        if plan.conversion != .bgra, imageTransform.isIdentity,
            decoded.width == Int(outputSize.width),
            decoded.height == Int(outputSize.height),
            Int(sourceSize.width) == decoded.width,
