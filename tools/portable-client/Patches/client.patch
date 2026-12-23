@@ -379,7 +379,16 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -973,7 +1029,7 @@
+@@ -930,6 +986,8 @@
+ 
+     var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
+ 
++    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
++
+     func show(_ values: [String: Value]) {
+         updates.merge(values) { $1 }
+         loom_host_redraw()
+@@ -973,7 +1031,7 @@
          switch name {
          case "enter":
              if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
@@ -419,6 +428,15 @@
  }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
+@@ -55,7 +55,7 @@
+ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
+     if kind == 0, Int(code) < Screen.keys.count {
+         let name = Screen.keys[Int(code)]
+-        if name == "escape", Desktop.screen?.editing != true, Desktop.back?() == true { return }
++        if name == "escape", Desktop.screen?.composing != true, Desktop.back?() == true { return }
+         Desktop.screen?.key(name, modifiers: modifiers)
+     }
+ }
 @@ -88,6 +88,8 @@
      }
      switch step {
