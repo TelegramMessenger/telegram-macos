@@ -75,11 +75,19 @@ final class LinuxGeocoderTests: XCTestCase {
     func testPlacesAreNamedInTheLanguageOfTheSession() {
         let sessions: [([String: String], String?)] = [
             (["LANG": "de_DE.UTF-8"], "de-DE"),
+            (["LANG": "EN_us.UTF-8"], "en-US"),
+            (["LANG": "sr-Latn-RS"], "sr-Latn-RS"),
+            (["LANG": "zh-Hant-TW"], "zh-Hant-TW"),
             (["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8"], "pt-BR"),
             (["LANG": "de_DE.UTF-8", "LC_MESSAGES": "pt_BR.UTF-8", "LC_ALL": "uk_UA"], "uk-UA"),
             (["LANG": "sr_RS.UTF-8@latin", "LC_ALL": ""], "sr-Latn-RS"),
+            (["LANG": "en_US_ABCD.UTF-8@latin"], "en-Latn-US-abcd"),
+            (["LANG": "de_DE.UTF-8", "LANGUAGE": "sr-Latn-RS:en-US"], "sr-Latn-RS,en-US;q=0.9,de-DE;q=0.8"),
+            (["LANG": "EN_us.UTF-8", "LANGUAGE": "en-US:EN_us:fr"], "en-US,fr;q=0.9"),
             (["LANG": "de_AT.UTF-8", "LANGUAGE": "de_AT:de::en"], "de-AT,de;q=0.9,en;q=0.8"),
-            (["LANG": "C.UTF-8", "LANGUAGE": "de"], nil), (["LANG": "POSIX"], nil), (["LANG": "de\r\nX: y"], nil), ([:], nil),
+            (["LANG": "sr_RS.UTF-8@cyrillic"], "sr-Cyrl-RS"),
+            (["LANG": "C.UTF-8", "LANGUAGE": "de"], nil), (["LANG": "POSIX"], nil), (["LANG": "de\r\nX: y"], nil),
+            (["LANG": "en--US"], nil), (["LANG": "en-u"], nil), (["LANG": "english_US"], nil), ([:], nil),
         ]
         for (environment, languages) in sessions {
             response = Data(reverseJSON.utf8)
