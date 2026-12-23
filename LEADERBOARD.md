@@ -59,7 +59,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 22 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 23 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 24 | [@null00x](https://github.com/null00x) | 399 | Core | 8 | 0 | 353 |
-| 25 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
+| 25 | [@zetgame123](https://github.com/zetgame123) | 397 | Core | 23 | 2 | 134 |
 | 26 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 27 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
 | 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
