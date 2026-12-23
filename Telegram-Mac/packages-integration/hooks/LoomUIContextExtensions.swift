@@ -4,7 +4,6 @@ import FoundationUtils
 import Strings
 import MapKit
 import PlatformServices
-import AVFoundation
 import ApiCredentials
 import AppAnalytics
 import AuthUI
@@ -416,8 +415,8 @@ enum LoomAppDataInstall {
                     }
                     return LoomCallDevices(cameras: devices.camera.map(capture), inputs: devices.audioInput.map(capture),
                                            outputs: devices.audioOutput.map { .init($0.uniqueID, $0.localizedName) },
-                                           defaultCamera: AVCaptureDevice.default(for: .video)?.uniqueID,
-                                           defaultInput: defaultAudioCaptureDevice()?.uniqueID)
+                                           defaultCamera: Platform.current.captureDevices.defaultCamera?.uniqueID,
+                                           defaultInput: Platform.current.captureDevices.defaultMicrophone?.uniqueID)
                 }
             },
             inputLevel: { id in

@@ -7,6 +7,11 @@ public protocol PlatformCaptureInput: AnyObject {
     var isSuspended: Bool { get }
     var capturesVideo: Bool { get }
     var capturesMuxedMedia: Bool { get }
+    var mirrorsPreview: Bool { get }
+}
+
+public extension PlatformCaptureInput {
+    var mirrorsPreview: Bool { false }
 }
 
 public struct PlatformAudioOutput: Equatable {

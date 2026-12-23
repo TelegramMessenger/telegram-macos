@@ -1,12 +1,29 @@
 import AVFoundation
 import CoreAudio
+import ObjectiveC
 import PlatformServices
 import UniformTypeIdentifiers
 import XCTest
 @testable import PlatformMac
 
+private final class VideoCamera: AVCaptureDevice {
+    static let shared = class_createInstance(VideoCamera.self, 0) as! VideoCamera
+    override func hasMediaType(_ mediaType: AVMediaType) -> Bool { mediaType == .video }
+    override func value(forKey key: String) -> Any? { nil }
+}
+
+private final class MuxedCamera: AVCaptureDevice {
+    static let shared = class_createInstance(MuxedCamera.self, 0) as! MuxedCamera
+    override func hasMediaType(_ mediaType: AVMediaType) -> Bool { mediaType == .muxed }
+}
+
 final class MacCaptureDevicesTests: XCTestCase {
     private let devices = MacCaptureDevices()
+
+    func testOnlyVideoCamerasAreMirrored() {
+        XCTAssertTrue(VideoCamera.shared.mirrorsPreview)
+        XCTAssertFalse(MuxedCamera.shared.mirrorsPreview)
+    }
 
     func testListsMatchTheSystem() {
         let usable = { (type: AVMediaType) in AVCaptureDevice.devices(for: type).filter { $0.isConnected && !$0.isSuspended }.map(\.uniqueID) }

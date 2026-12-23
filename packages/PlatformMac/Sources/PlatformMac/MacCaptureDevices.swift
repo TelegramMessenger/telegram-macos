@@ -1,10 +1,22 @@
 import AVFoundation
 import CoreAudio
+import CoreMediaIO
 import PlatformServices
 
 extension AVCaptureDevice: @retroactive PlatformCaptureInput {
     public var capturesVideo: Bool { hasMediaType(.video) }
     public var capturesMuxedMedia: Bool { hasMediaType(.muxed) }
+    public var mirrorsPreview: Bool {
+        guard hasMediaType(.video) else { return false }
+        guard let id = value(forKey: "_connectionID") as? CMIOObjectID else { return true }
+        var address = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyLatency),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard)
+        )
+        var dataSize: UInt32 = 0
+        return CMIOObjectGetPropertyDataSize(id, &address, 0, nil, &dataSize) != OSStatus(kCMIOHardwareNoError)
+    }
 }
 
 private extension Notification.Name {

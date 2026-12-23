@@ -1,7 +1,16 @@
 import PlatformServices
 import XCTest
 
+private final class VirtualCamera: PlatformCaptureInput {
+    let uniqueID = "virtual", localizedName = "Virtual camera"
+    let isConnected = true, isSuspended = false, capturesVideo = true, capturesMuxedMedia = false
+}
+
 final class PlatformCaptureDevicesTests: XCTestCase {
+    func testAPreviewIsNotMirroredUnlessThePlatformAsksForIt() {
+        XCTAssertFalse(VirtualCamera().mirrorsPreview)
+    }
+
     func testWithoutAProviderThereAreNoDevices() {
         let platform = Platform.headless(), devices = platform.captureDevices
         XCTAssertTrue(devices.cameras(includingMuxed: true).isEmpty)
