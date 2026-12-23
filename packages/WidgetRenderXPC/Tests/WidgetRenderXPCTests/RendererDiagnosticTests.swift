@@ -35,7 +35,7 @@ final class RendererDiagnosticTests: XCTestCase {
     private func checkStalledMainQueueGraphemeFlood(bridged: Bool) {
         withRenderer { renderer in
             let receiver = renderer.receiver
-            let callback: (String, String) -> Void = bridged ? { (receiver as WidgetRenderClientXPC).diag($0, detail: $1) } : { receiver.diag($0, detail: $1) }
+            let callback: (String, String) -> Void = bridged ? { (receiver as any WidgetRenderClientXPC).diag($0, detail: $1) } : { receiver.diag($0, detail: $1) }
             var delivered = 0
             var retainedBytes = 0
             renderer.onDiag = { kind, detail in

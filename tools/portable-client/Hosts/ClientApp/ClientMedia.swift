@@ -233,9 +233,25 @@ final class ClientMedia {
         wanted = []
     }
 
+    static func emojiFallback(_ name: String, draw: (Int64) -> Bool) -> String? {
+        let parts = name.dropFirst(emoji.count).split(separator: ":", maxSplits: 1)
+        guard let first = parts.first, let id = Int64(first), !draw(id), parts.count == 2 else { return nil }
+        return String(parts[1])
+    }
+
     func draw(_ name: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen?) -> Bool {
         if name.hasPrefix(Self.emoji) {
-            if let id = Int64(name.dropFirst(Self.emoji.count)), let item = customs[id] { draw(item, canvas, rect) }
+            let fallback = Self.emojiFallback(name) { id in
+                guard let item = customs[id] else { return false }
+                return draw(item, canvas, rect)
+            }
+            if let fallback, let screen {
+                let font = FontSpec(size: rect.width / 1.25, weight: "regular")
+                let line = screen.type.line(fallback, screen.face(font), screen.ink("text"))
+                canvas.clipping(rect, Radii()) {
+                    $0.text(line, x: Double(rect.minX), y: Double(rect.midY - line.size.height / 2), width: Double(rect.width), align: .center)
+                }
+            }
             return true
         }
         if name.hasPrefix(Self.button) {

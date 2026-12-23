@@ -730,17 +730,6 @@ struct RendererInbound {
     }
 }
 
-public protocol WidgetRenderClientXPC: AnyObject {
-    func preparedMessage(_ payload: Data, sourceBytes: Int)
-    func diag(_ kind: String, detail: String)
-    func reset()
-    func surface(_ slot: Int, surface: IOSurface)
-    func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int)
-    func state(_ data: Data)
-    func surfaces(_ data: Data)
-    func menu(_ data: Data, reply: @escaping (Int) -> Void)
-}
-
 final class Receiver: WidgetRenderClientXPC {
     weak var owner: RemoteWidgetRenderer?
     weak var channel: IsolatedChannel?
