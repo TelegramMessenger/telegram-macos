@@ -71,6 +71,20 @@ final class PlatformRegularFileTests: XCTestCase {
         }
     }
 
+    func testOnlyTheAccessModeDecidesWhetherADescriptorIsReadOnly() throws {
+        let file = root.appendingPathComponent("input")
+        try Data([1, 2]).write(to: file)
+        for (mode, size) in [(O_RDONLY, 2), (O_WRONLY, nil), (O_RDWR, nil)] as [(Int32, Int64?)] {
+            for status in [0, O_APPEND, O_NONBLOCK, O_APPEND | O_NONBLOCK] {
+                let descriptor = open(file.path, mode | status)
+                XCTAssertGreaterThanOrEqual(descriptor, 0)
+                defer { close(descriptor) }
+                XCTAssertEqual(files.readOnlySize(descriptor, maximumBytes: 2), size, "\(mode) \(status)")
+            }
+        }
+        XCTAssertNil(files.readOnlySize(-1, maximumBytes: 2))
+    }
+
     func testChunkReadsPreserveTheOffsetAndFailOnTruncation() throws {
         let file = root.appendingPathComponent("input")
         let bytes = Data(repeating: 42, count: 65_536) + Data([1])
