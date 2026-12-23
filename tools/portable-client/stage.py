@@ -281,7 +281,7 @@ def credentials(text, environment):
 def build_base(base, cache):
     for name in ("Package.swift", "package.py"):
         copy(HERE / name, base / name)
-    for name in ("native", "playback"):
+    for name in (".cargo", "native", "playback"):
         copy(HERE / name, base / name)
     for name, source in SWIFT_SOURCES.items():
         copy(source, base / "Sources" / name)
@@ -411,7 +411,7 @@ def build_app(base, cache):
 
 def shimmed(name):
     parts = Path(name).parts
-    if parts[0] in {"Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
+    if parts[0] in {".cargo", "Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
         return True
     if parts[0] != "Sources" or len(parts) < 3:
         return False
