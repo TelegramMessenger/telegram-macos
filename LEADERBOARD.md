@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
 | 20 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 21 | [@Asofwar](https://github.com/Asofwar) | 237 | Regular | 7 | 0 | 84 |
-| 22 | [@Alkury](https://github.com/Alkury) | 224 | Regular | 15 | 2 | – |
+| 21 | [@Alkury](https://github.com/Alkury) | 249 | Regular | 16 | 2 | – |
+| 22 | [@Asofwar](https://github.com/Asofwar) | 237 | Regular | 7 | 0 | 84 |
 | 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 24 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 25 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 33 | [@set-night](https://github.com/set-night) | 160 | Regular | 9 | 0 | 76 |
 | 34 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 35 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
-| 36 | [@zetgame123](https://github.com/zetgame123) | 150 | Regular | 18 | 0 | 25 |
+| 36 | [@zetgame123](https://github.com/zetgame123) | 153 | Regular | 19 | 0 | 25 |
 | 37 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 38 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 39 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 140 | Contributor | 5 | 2 | 9 |
