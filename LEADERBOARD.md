@@ -147,11 +147,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 110 | [@korolevpavel](https://github.com/korolevpavel) | 63 | Contributor | 2 | 0 | – |
 | 111 | [@vexi1es](https://github.com/vexi1es) | 60 | Contributor | 3 | 0 | – |
 | 112 | [@Saidkamron123](https://github.com/Saidkamron123) | 53 | Contributor | 2 | 0 | – |
-| 113 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 114 | [@DemidPT](https://github.com/DemidPT) | 50 | Contributor | 1 | 1 | – |
-| 115 | [@bozzhik](https://github.com/bozzhik) | 50 | Contributor | 2 | 0 | – |
-| 116 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
-| 117 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 43 | Newcomer | 4 | 0 | 3 |
+| 113 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 53 | Contributor | 5 | 0 | 3 |
+| 114 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
+| 115 | [@DemidPT](https://github.com/DemidPT) | 50 | Contributor | 1 | 1 | – |
+| 116 | [@bozzhik](https://github.com/bozzhik) | 50 | Contributor | 2 | 0 | – |
+| 117 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 118 | [@maximivanow2000-tech](https://github.com/maximivanow2000-tech) | 40 | Newcomer | 3 | 0 | 9 |
 | 119 | [@offkoenig](https://github.com/offkoenig) | 35 | Newcomer | 2 | 0 | – |
 | 120 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
