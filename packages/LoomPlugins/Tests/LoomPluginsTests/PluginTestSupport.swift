@@ -23,6 +23,17 @@ extension XCTestCase {
         return directory
     }
 
+    func pluginTestRegistry(directoryPrefix: String) throws -> LoomPluginRegistry {
+        _ = NSApplication.shared
+        return try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: directoryPrefix))
+    }
+
+    func pluginTestRuntime(directoryPrefix: String, files: [String: Data], consent: Set<String>) throws -> LoomPluginRuntime {
+        let registry = try pluginTestRegistry(directoryPrefix: directoryPrefix)
+        try registry.install(registry.prepare(LoomPluginPackage(files: files)), consent: consent)
+        return LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
+    }
+
     func pluginTestInterface(_ runtime: LoomPluginRuntime, directoryPrefix: String, theme: LoomTheme = .light,
                              size: CGSize = CGSize(width: 700, height: 500)) throws -> (interface: LoomPluginInterface, window: NSWindow) {
         _ = NSApplication.shared
