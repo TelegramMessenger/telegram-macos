@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import AudioToolbox
 import CoreImage
 import SwiftSignalKit
 import TelegramMediaImages
