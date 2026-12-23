@@ -1,4 +1,4 @@
-import PlatformServices; import Foundation; import LoomAppKit
+import PlatformServices; import Foundation; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
