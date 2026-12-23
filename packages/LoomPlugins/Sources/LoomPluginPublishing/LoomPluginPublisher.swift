@@ -1,5 +1,5 @@
 import AudioDecodeServer
-import CryptoKit
+import ContentDigest
 import Foundation
 import LoomAssetServer
 import LoomGLTF
@@ -34,21 +34,21 @@ public struct LoomPluginPublisher {
     }
 
     public let root: URL
-    private let key: Curve25519.Signing.PrivateKey
+    private let key: Ed25519.SigningKey
     private let secrets: [String: String]
     private let compile: LoomPluginPackage.Compile
     private let importModel: LoomPluginPackage.ImportModel = Self.importModel
     private let decodeAudio: LoomPluginPackage.DecodeAudio = Self.decodeAudio
     private let repository: LoomPluginRepository
 
-    public init(repository root: URL, key: Curve25519.Signing.PrivateKey, secrets: [String: String] = [:],
+    public init(repository root: URL, key: Ed25519.SigningKey, secrets: [String: String] = [:],
                 compile: LoomPluginPackage.Compile? = nil) {
         LoomPluginArchive.installLocalParser(archive: LoomAssetArchiveParser.files, installed: LoomAssetArchiveParser.installedFiles)
         self.root = root.standardizedFileURL; self.key = key; self.secrets = secrets
         self.compile = compile ?? LoomPluginPackage.largeStackCompiler(fallback: LoomPluginPublishFailure("The compiler did not finish"))
         let local = self.root
         repository = LoomPluginRepository(base: URL(string: "https://repository.example.com")!,
-                                          verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey.rawRepresentation])) { url, limit, complete in
+                                          verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey])) { url, limit, complete in
             complete(Result { try Self.read(local.appendingPathComponent(String(url.path.dropFirst())), limit: limit) })
             return {}
         }
@@ -60,19 +60,19 @@ public struct LoomPluginPublisher {
             throw LoomPluginPublishFailure("\(privateURL.path) already exists; a publisher key is never replaced in place")
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
         guard FileManager.default.createFile(atPath: privateURL.path, contents: Data((key.rawRepresentation.base64EncodedString() + "\n").utf8),
                                              attributes: [.posixPermissions: 0o600]) else {
             throw LoomPluginPublishFailure("Cannot write \(privateURL.path)")
         }
-        let publicText = key.publicKey.rawRepresentation.base64EncodedString()
+        let publicText = key.publicKey.base64EncodedString()
         try Data((publicText + "\n").utf8).write(to: directory.appendingPathComponent(publicKeyFile))
         return publicText
     }
 
-    public static func privateKey(at url: URL) throws -> Curve25519.Signing.PrivateKey {
+    public static func privateKey(at url: URL) throws -> Ed25519.SigningKey {
         let text = String(decoding: try read(url, limit: 4096), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let raw = Data(base64Encoded: text), let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) else {
+        guard let raw = Data(base64Encoded: text), let key = Ed25519.SigningKey(rawRepresentation: raw) else {
             throw LoomPluginPublishFailure("\(url.path) does not hold a base64 raw ed25519 private key")
         }
         return key
@@ -129,8 +129,8 @@ public struct LoomPluginPublisher {
                 throw LoomPluginPublishFailure("sources/\(id) is at \(manifest.version), below the published \(latest); raise \"version\" above it")
             }
             let export = try LoomPluginArchive.export(files: files, sign: { digest in
-                LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: try key.signature(for: digest))
-            }, verifier: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey.rawRepresentation]), compile: compile,
+                LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: key.signature(for: digest))
+            }, verifier: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey]), compile: compile,
                importModel: importModel, decodeAudio: decodeAudio)
             let entry = LoomPluginRepository.Entry(id: id, name: manifest.name, author: manifest.author, version: manifest.version, digest: export.digest)
             try LoomPluginEngine.check(repository.package(export.archive, entry: entry, compile: compile, importModel: importModel, decodeAudio: decodeAudio))
@@ -143,7 +143,7 @@ public struct LoomPluginPublisher {
         let indexURL = root.appendingPathComponent("index.json")
         let current = (try? Self.read(indexURL, limit: 1024 * 1024)).flatMap { try? repository.decodeIndex($0) }
         let index = try LoomPluginRepository.signedIndex(entries) { input in
-            LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: try key.signature(for: input))
+            LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: key.signature(for: input))
         }
         guard try repository.decodeIndex(index).sorted(by: { $0.id < $1.id }) == entries else {
             throw LoomPluginPublishFailure("The signed index does not read back")
@@ -182,7 +182,7 @@ public struct LoomPluginPublisher {
     }
 
     private func scanPublished() throws -> [String: [LoomPluginVersion: LoomPluginRepository.Entry]] {
-        let verify = LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey.rawRepresentation])
+        let verify = LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey])
         var result: [String: [LoomPluginVersion: LoomPluginRepository.Entry]] = [:]
         for id in try children(of: "packages") {
             let folder = "packages/\(id)"

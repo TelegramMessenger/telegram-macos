@@ -42,6 +42,7 @@ let package = Package(
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .target(name: "LoomPluginPublishing", dependencies: [
             "LoomPlugins",
+            .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "LoomAssetServer", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
@@ -49,6 +50,7 @@ let package = Package(
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"]),
         .testTarget(name: "LoomPluginsTests", dependencies: [
+            .product(name: "ContentDigest", package: "BoundedInflate"),
             "LoomPlugins",
             "LoomPluginPublishing",
             .product(name: "LoomAssetHelper", package: "LoomCompilerXPC"),
