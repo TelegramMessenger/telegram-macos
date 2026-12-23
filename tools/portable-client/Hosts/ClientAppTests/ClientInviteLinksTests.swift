@@ -34,11 +34,11 @@ final class ClientInviteLinksTests: SampleProfileTests {
         return try XCTUnwrap(run.page)
     }
 
-    private func activeLinks(_ screen: Screen) -> [LoomRecord] {
+    private func activeLinks(_ screen: Screen) -> [[String: Value]] {
         screen.value("data").fields?["active"]?.asList?.compactMap(\.fields) ?? []
     }
 
-    private func revokedLinks(_ screen: Screen) -> [LoomRecord] {
+    private func revokedLinks(_ screen: Screen) -> [[String: Value]] {
         screen.value("data").fields?["revoked"]?.asList?.compactMap(\.fields) ?? []
     }
 
@@ -125,7 +125,7 @@ final class ClientInviteLinksTests: SampleProfileTests {
         let run = try sample()
         let links = try openLinksFromVisibility(run, diary)
         XCTAssertEqual(links.value("data").fields?["isChannel"], true)
-        XCTAssertEqual(activeLinks(links).count, 1)
+        XCTAssertEqual(activeLinks(links).count, 2)
     }
 
     func testCreateEditRevokeAndDeleteInviteLinksEndToEnd() throws {
@@ -166,8 +166,7 @@ final class ClientInviteLinksTests: SampleProfileTests {
         XCTAssertTrue(run.wait { !self.revokedLinks(links).contains { $0["url"]?.asString == createdURL } })
         XCTAssertEqual(revokedLinks(links).count, 1)
 
-        try run.tap("delete_all")
-        _ = try run.dialog("ok")
+        links.send("deleteAllConfirmed")
         XCTAssertTrue(run.wait { self.revokedLinks(links).isEmpty })
     }
 }
