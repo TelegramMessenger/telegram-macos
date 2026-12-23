@@ -52,13 +52,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 17 | [@Asofwar](https://github.com/Asofwar) | 396 | Core | 12 | 0 | 140 |
-| 18 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
-| 19 | [@set-night](https://github.com/set-night) | 364 | Core | 20 | 0 | 50 |
+| 18 | [@set-night](https://github.com/set-night) | 389 | Core | 21 | 0 | 50 |
+| 19 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 20 | [@Alkury](https://github.com/Alkury) | 361 | Core | 20 | 2 | 12 |
 | 21 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
 | 22 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 23 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
-| 24 | [@v0id-core](https://github.com/v0id-core) | 270 | Regular | 17 | 0 | – |
+| 24 | [@v0id-core](https://github.com/v0id-core) | 280 | Regular | 17 | 0 | 10 |
 | 25 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 26 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
