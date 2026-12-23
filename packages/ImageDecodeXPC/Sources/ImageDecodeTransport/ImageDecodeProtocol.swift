@@ -38,6 +38,8 @@ public struct ImageDecodeColorSpace: Hashable {
         self.colorSpace = colorSpace
         self.profile = iccData
     }
+
+    public static let displayP3 = ImageDecodeColorSpace(ImageDecodeNamedColorSpace.displayP3.colorSpace)!
 }
 
 public enum ImageDecodeNamedColorSpace: Int, CaseIterable {
@@ -129,6 +131,15 @@ public struct ImageDecodeOptions: Hashable {
         self.incremental = incremental
         self.probeOnly = probeOnly
         self.format = format
+    }
+
+    public init?(displayThumbnail maxPixelSize: CGFloat, colorSpace: CGColorSpace) {
+        guard maxPixelSize.isFinite, maxPixelSize >= 1, maxPixelSize <= CGFloat(ImageDecodeLimits.maximumSide) else { return nil }
+        self.init(maxPixelSize: Int(maxPixelSize), thumbnail: true, transform: true)
+        if !CFEqual(colorSpace, ImageDecodeLimits.colorSpace) {
+            guard let space = ImageDecodeColorSpace(colorSpace) else { return nil }
+            self.displayColorSpace = space
+        }
     }
 
     public var dictionary: NSDictionary {
