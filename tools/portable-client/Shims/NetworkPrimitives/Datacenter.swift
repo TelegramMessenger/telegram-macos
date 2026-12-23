@@ -118,10 +118,6 @@ public final class MTDatacenterAddressSet: NSObject, NSCoding {
     public override var description: String {
         return "[" + self.addresses.map(\.description).joined(separator: ", ") + "]"
     }
-
-    public func firstAddress() -> MTDatacenterAddress! {
-        return self.addresses.first
-    }
 }
 
 public final class MTDatacenterAuthKey: NSObject, NSCoding {
@@ -182,10 +178,6 @@ public final class MTDatacenterSaltInfo: NSObject, NSCoding {
         coder.encode(self.lastValidMessageId, forKey: "lastValidMessageId")
     }
 
-    public func validMessageCount(afterId messageId: Int64) -> Int64 {
-        return messageId < self.firstValidMessageId ? 0 : max(0, self.lastValidMessageId - messageId)
-    }
-
     public func isValidFutureSalt(forMessageId messageId: Int64) -> Bool {
         return self.lastValidMessageId > messageId
     }
@@ -224,10 +216,6 @@ public final class MTDatacenterAuthInfo: NSObject, NSCoding {
 
     private var salts: [MTDatacenterSaltInfo] {
         return (self.saltSet ?? []).compactMap { $0 as? MTDatacenterSaltInfo }
-    }
-
-    public func authSalt(forMessageId messageId: Int64) -> Int64 {
-        return self.salts.last { $0.validMessageCount(afterId: messageId) > 0 }?.salt ?? 0
     }
 
     public func mergeSaltSet(_ updated: [Any]!, forTimestamp timestamp: Double) -> MTDatacenterAuthInfo! {
