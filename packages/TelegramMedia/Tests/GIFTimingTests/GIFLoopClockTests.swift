@@ -51,6 +51,37 @@ final class GIFLoopClockTests: XCTestCase {
         XCTAssertEqual(calls.count, 3)
     }
 
+    func testPausedSeekPastDeadlineCanBeReversedBeforeResume() {
+        for attached in [false, true] {
+            let clock = GIFLoopClock(duration: 2)
+            var removals = 0
+            XCTAssertFalse(clock.install(attach: { attached }, arm: { false }, remove: { removals += 1 }))
+            clock.finishDecoding()
+            XCTAssertEqual(clock.nextCheck(position: 2, rate: 0), 0.25)
+            XCTAssertEqual(clock.nextCheck(position: 3, rate: .nan), 0.25)
+            XCTAssertFalse(clock.readyToLoop)
+            XCTAssertEqual(clock.nextCheck(position: 1.75, rate: 2), 0.125)
+            XCTAssertNil(clock.nextCheck(position: 2, rate: 1))
+            XCTAssertTrue(clock.readyToLoop)
+            clock.stop()
+            clock.stop()
+            XCTAssertEqual(removals, attached ? 1 : 0)
+        }
+    }
+
+    func testCancellationIgnoresLateDecoderAndTimerCallbacks() {
+        let clock = GIFLoopClock(duration: 1)
+        var removals = 0
+        XCTAssertTrue(clock.install(attach: { true }, arm: { true }, remove: { removals += 1 }))
+        clock.stop()
+        clock.finishDecoding()
+        clock.timerFired()
+        clock.stop()
+        XCTAssertFalse(clock.ended)
+        XCTAssertFalse(clock.readyToLoop)
+        XCTAssertEqual(removals, 1)
+    }
+
     func testStopInvalidatesOutstandingFallback() {
         let clock = GIFLoopClock(duration: 2)
         clock.finishDecoding()
