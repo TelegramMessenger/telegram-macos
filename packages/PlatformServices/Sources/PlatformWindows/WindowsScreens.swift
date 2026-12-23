@@ -72,17 +72,18 @@ public final class WindowsScreens: PlatformScreens {
 
     public func refresh() {
         let updated = WindowsDisplayLayout(source.currentMonitors())
-        let handlers: [() -> Void]
+        let observerIDs: [UInt64]
         lock.lock()
         guard updated != layout else {
             lock.unlock()
             return
         }
         layout = updated
-        handlers = Array(observers.values)
+        observerIDs = observers.keys.sorted()
         lock.unlock()
-        for handler in handlers {
-            handler()
+        for id in observerIDs {
+            let handler = lock.withLock { observers[id] }
+            handler?()
         }
     }
 
