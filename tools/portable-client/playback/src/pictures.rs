@@ -13,6 +13,8 @@ const MAX_FRAMES: usize = 900;
 const MAX_STORED: usize = 160 << 20;
 const MAX_RENDERERS: usize = 32;
 const SECOND: f64 = 1_000_000.;
+const SHORTEST_GIF_DELAY: u64 = 11_000;
+const DEFAULT_GIF_DELAY: u64 = 100_000;
 
 struct CachedRenderer {
     token: Weak<()>,
@@ -220,7 +222,8 @@ impl Gif {
                 break;
             }
             frames.push(Frame { start: duration, pixels });
-            duration += (u64::from(delay) * 1000 / u64::from(unit.max(1))).max(20_000);
+            let delay = u64::from(delay) * 1000 / u64::from(unit.max(1));
+            duration += if delay < SHORTEST_GIF_DELAY { DEFAULT_GIF_DELAY } else { delay };
         }
         (!frames.is_empty()).then_some(Self { size, duration, frames })
     }
