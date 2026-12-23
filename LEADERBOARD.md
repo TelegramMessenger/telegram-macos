@@ -39,7 +39,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5131 | Legend | 62 | 21 | 3447 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3264 | Legend | 36 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2173 | Legend | 34 | 11 | 1270 |
+| 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 2182 | Legend | 34 | 11 | 1279 |
 | 6 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 7 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
@@ -110,8 +110,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@weeik28](https://github.com/weeik28) | 81 | Contributor | 3 | 0 | 28 |
 | 74 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 75 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
-| 76 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 77 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 61 | Contributor | 3 | 0 | 3 |
+| 76 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 71 | Contributor | 4 | 0 | 3 |
+| 77 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 78 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 79 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 80 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 56 | Contributor | 4 | 0 | – |
