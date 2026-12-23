@@ -58,6 +58,46 @@ final class CaptionResamplerReferenceTests: XCTestCase {
         }
     }
 
+    func testRecordingPreservesBothEndsAndDurationAcrossPacketSizes() throws {
+        for rate in [22_050, 44_100, 48_000, 192_000] {
+            let padding = [Double](repeating: 0, count: 8 * Int(ceil(Double(rate) / 16_000)))
+            for length in [1, 16, rate / 10, rate / 10 + 1] {
+                let input = speechLikeInt16(count: length, rate: rate)
+                let samples = CaptionResampler.floats(fromInt16: input).map(Double.init)
+                let count = (length * 16_000 + rate - 1) / rate
+                let expected = reference(padding + samples + padding + [0], rate: rate, count: count)
+                for size in [1, 173, length] {
+                    var recording = CaptionResampler.Recording()
+                    var output: [Float] = []
+                    for start in stride(from: 0, to: length, by: size) {
+                        let end = min(start + size, length)
+                        output += try XCTUnwrap(recording.append(int16: input[start * 2 ..< end * 2], sampleCount: end - start, channels: 1, sampleRate: rate))
+                    }
+                    output += recording.finish()
+                    XCTAssertEqual(output.count, count, "\(rate) / \(length) / \(size)")
+                    for (actual, value) in zip(output, expected) {
+                        XCTAssertEqual(Double(actual), value, accuracy: 0.0000005, "\(rate) / \(length) / \(size)")
+                    }
+                    XCTAssertTrue(recording.finish().isEmpty)
+                }
+            }
+        }
+    }
+
+    func testRecordingDownmixAndFrameValidation() {
+        var recording = CaptionResampler.Recording()
+        let stereo = Data([0, 128, 0, 64, 255, 127, 1, 128])
+        XCTAssertEqual(recording.append(int16: stereo, sampleCount: 2, channels: 2, sampleRate: 16_000), [-0.25, 0])
+        XCTAssertNil(recording.append(int16: stereo, sampleCount: 2, channels: 2, sampleRate: 48_000))
+        XCTAssertNil(recording.append(int16: stereo.dropLast(), sampleCount: 2, channels: 2, sampleRate: 16_000))
+        for (count, channels) in [(2, 0), (1, 2), (1, 3), (Int.max, 2)] {
+            XCTAssertNil(recording.append(int16: stereo, sampleCount: count, channels: channels, sampleRate: 16_000))
+        }
+        XCTAssertTrue(recording.finish().isEmpty)
+        XCTAssertEqual(recording.append(int16: Data([0, 64]), sampleCount: 1, channels: 1, sampleRate: 8_000), [])
+        XCTAssertEqual(recording.finish(), [0.5, 0.25])
+    }
+
     func testFilteredSpeechMatchesDoublePrecisionReferenceAcrossPacketSizes() throws {
         for (rate, count) in [(22_050, 3_203), (24_000, 3_203), (32_000, 3_203), (44_100, 3_196), (48_000, 3_197), (96_000, 3_191), (192_000, 3_188)] {
             let input = speechLikeInt16(count: rate / 5 + 37, rate: rate)

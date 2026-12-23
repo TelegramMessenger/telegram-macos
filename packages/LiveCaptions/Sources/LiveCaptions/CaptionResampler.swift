@@ -129,4 +129,36 @@ public struct CaptionResampler {
         let energy = samples.reduce(0.0) { $0 + Double($1) * Double($1) }
         return Float((energy / Double(samples.count)).squareRoot())
     }
+
+    public struct Recording {
+        private var resampler: CaptionResampler?
+
+        public init() {}
+
+        public mutating func append(int16 data: Data, sampleCount: Int, channels: Int, sampleRate: Int) -> [Float]? {
+            let count = data.count / MemoryLayout<Int16>.size
+            guard sampleCount > 0, UInt32(exactly: sampleCount) != nil, channels > 0,
+                  data.count.isMultiple(of: MemoryLayout<Int16>.size), count.isMultiple(of: channels),
+                  count / channels == sampleCount else { return nil }
+            if resampler == nil {
+                guard var first = CaptionResampler(inputRate: sampleRate) else { return nil }
+                first.pending = Array(repeating: 0, count: first.tapCount / 2)
+                resampler = first
+            }
+            guard resampler?.inputRate == sampleRate else { return nil }
+            let samples = CaptionResampler.floats(fromInt16: data)
+            if channels == 1 { return resampler?.process(samples) }
+            let mono = stride(from: 0, to: count, by: channels).map { start in
+                samples[start ..< start + channels].reduce(0, +) / Float(channels)
+            }
+            return resampler?.process(mono)
+        }
+
+        public mutating func finish() -> [Float] {
+            guard var resampler else { return [] }
+            self.resampler = nil
+            let padding = resampler.tapCount / 2 + (resampler.factor == 0 ? 1 : 0)
+            return resampler.process(Array(repeating: 0, count: padding))
+        }
+    }
 }

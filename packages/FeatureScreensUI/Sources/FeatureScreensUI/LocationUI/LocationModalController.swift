@@ -2,15 +2,17 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils
+import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import MapKit
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
 public enum SelectLocationDestination: Equatable {
-    case chat, select, business(CLLocationCoordinate2D?), story(CLLocationCoordinate2D?)
+    case chat, select, business(PlatformCoordinate?), story(PlatformCoordinate?)
     var isStory: Bool { if case .story = self { true } else { false } }
     var loomName: String {
         switch self { case .chat: return "chat"; case .business: return "business"; case .select: return "select"; case .story: return "story" }
@@ -53,8 +55,7 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["destination"] = .string(destination.loomName)
         switch destination {
-        case let .story(coordinate?) where CLLocationCoordinate2DIsValid(coordinate): screen.state["initialFocus"] = coordinate.loomValue
-        case let .business(coordinate?): screen.state["initialFocus"] = coordinate.loomValue
+        case let .business(point?), let .story(point?): screen.state["initialFocus"] = ["latitude": point.latitude, "longitude": point.longitude].loomValue
         default: break
         }
         screen.meta["analytics"] = .string((destination == .chat ? AnalyticsScreen.chatAttachLocation : .appLocationPicker).rawValue)

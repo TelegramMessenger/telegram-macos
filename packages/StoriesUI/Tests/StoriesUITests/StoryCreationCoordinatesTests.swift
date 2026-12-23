@@ -13,12 +13,12 @@ final class StoryCreationCoordinatesTests: XCTestCase {
         }
     }
 
-    func testPhotoHemisphereReferencesDoNotDoubleNegateCoordinates() throws {
-        let location = try XCTUnwrap(StoryCreationSourceLocation(latitude: 12.5, longitude: -34.25, latitudeRef: "s", longitudeRef: "w"))
-        XCTAssertEqual(location.latitude, -12.5)
-        XCTAssertEqual(location.longitude, -34.25)
-        XCTAssertEqual(StoryCreationSourceLocation(latitude: -12.5, longitude: 34.25)?.latitude, -12.5)
-        XCTAssertNil(StoryCreationSourceLocation(latitude: .infinity, longitude: 0))
+    func testPhotoMetadataRequiresBothCoordinatesAndAppliesHemisphereReferencesOnce() {
+        func photo(_ gps: [String: Any]) -> StoryCreationSourceLocation? { .init(photoProperties: ["{GPS}": gps]) }
+        XCTAssertEqual(photo(["Latitude": 12.5, "Longitude": 34.25, "LatitudeRef": "s", "LongitudeRef": "w"]), .init(latitude: -12.5, longitude: -34.25))
+        XCTAssertEqual(photo(["Latitude": -12.5, "Longitude": 34.25, "LatitudeRef": "S"]), .init(latitude: -12.5, longitude: 34.25))
+        XCTAssertNil(photo(["Latitude": 12.5]))
+        XCTAssertNil(photo(["Latitude": Double.infinity, "Longitude": 0]))
     }
 
     func testDraftsKeepTheirCoordinateKeysAndIgnoreInvalidStoredPoints() throws {

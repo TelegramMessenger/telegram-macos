@@ -13,8 +13,7 @@ import FeatureScreensUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import CoreLocation
-import MapKit
+import PlatformServices
 import TelegramMedia
 import ChatModeTypes
 import ChatUI
@@ -440,8 +439,7 @@ private func makeStoryCanvas(context: any AccountContextProtocol, image: CGImage
     var applied = false
     var options = EditImageCanvasOptions(embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
     options.pickStoryLocation = { window, previous, completion in
-        let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) }
-            ?? setup.sourceLocation.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        let coordinate = if let previous { PlatformCoordinate(latitude: previous.venue.latitude, longitude: previous.venue.longitude) } else { setup.sourceLocation }
         let selection: (MediaArea.Venue, String, String?) -> Void = { completion(EditImageCanvasLocation(venue: $0, title: $1, countryCode: $2)) }
         LoomScreens.present("location.picker", context: context, native: ["destination": SelectLocationDestination.story(coordinate), "story": selection], window: window)
     }

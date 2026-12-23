@@ -1,6 +1,6 @@
 import ApiCredentials
 import Cocoa
-import CoreLocation
+import PlatformServices
 import FeatureScreensUI
 import Postbox
 import TelegramUtils
@@ -736,7 +736,7 @@ let telegramLoomLibraries: LoomLibraries = {
     }
     libraries.implementAction("ui.pickLocation") { args, call in
         guard args.count == 3, let context = account(call) else { return }
-        let current = args[1].asDouble.flatMap { lat in args[2].asDouble.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } }
+        let current = args[1].asDouble.flatMap { lat in args[2].asDouble.flatMap { PlatformCoordinate(latitude: lat, longitude: $0) } }
         LocationNavigation.showBusinessPicker(context: context, current: current) { call.send(args[0].text, [.double($0.latitude), .double($0.longitude)]) }
     }
     libraries.implementAsync("app.geocode") { args, call in

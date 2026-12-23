@@ -1,17 +1,17 @@
 import XCTest
-import AppKit
+import Foundation
 import IOSurface
 @testable import DocumentXPC
 
 private final class NativeDeliveryService: FakeDocumentService {
     var response: Data?
     var receive: ((Data, @escaping (Data?) -> Void) -> Void)?
-    private(set) var requests = 0
-    private(set) var prewarms = 0
+    private(set) var requests = 0, prewarms = 0
 
     @objc func prewarm(_ recognition: Bool, reply: @escaping (Bool) -> Void) { prewarms += 1; reply(false) }
     override func parseNative(_ data: Data, request: Int64, kind: Int32, surface: IOSurface?, reply: @escaping (Data?) -> Void) {
         XCTAssertFalse(Thread.isMainThread)
+        XCTAssertNil(surface)
         requests += 1
         if let receive { receive(data, reply) } else { reply(response) }
     }

@@ -134,7 +134,8 @@ class LocationMapView: NSObject, LoomNativeControl, MKMapViewDelegate {
     private var changed: ((Value) -> Void)?
     private var request = ""
     private var pending: (CLLocationCoordinate2D, Double, Bool)?
-    convenience init(pin: CLLocationCoordinate2D, changed: @escaping (Value) -> Void) {
+    convenience init?(venue: Value, changed: @escaping (Value) -> Void) {
+        guard let pin = CLLocationCoordinate2D(loomValue: venue) else { return nil }
         self.init()
         self.changed = changed
         let annotation = MKPointAnnotation()
