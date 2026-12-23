@@ -52,6 +52,7 @@
   "ChatUI -> ChatHeaderPanels": "Splits the chat header bar, panels, search, pinned, group call, promo, and translation menu slice out of ChatUI for parallel compilation.",
   "ChatUI -> ChatInputPanel": "Splits the message input panel, recording, dictation, and input context slice out of ChatUI for parallel compilation.",
   "ChatUI -> ChatMessageContent": "Mounts media content views and uses service-message presentation and layout.",
+  "ChatUI -> LiveCaptions": "Resamples voice transcription to 16 kHz with the portable CaptionResampler instead of AVFoundation (#1542)",
   "ColorPalette -> small package": "Palette model under the TGUIKit and SharedCore hubs, also linked by the share extension; the built-in palettes moved out of Swift into JSON resources",
   "LocalizedDateFormatting -> SharedCore": "Formats precise dates using Telegram's localized month strings.",
   "LoomApps -> small package": "The Telegram Apps helper process links only LoomAppsHost, with no TelegramCore, Postbox or app hubs, so its code can't live in LoomPlugins or the app target",
