@@ -167,9 +167,21 @@ impl Audio {
 
     pub fn write_chunk(&mut self, store: &Store, from: u64, frames: usize) -> Step {
         let resume = match self.position {
-            Position::Playing(at) => at.abs_diff(from) < 2000,
+            Position::Playing(at) if at.abs_diff(from) < 2000 => true,
+            Position::Playing(at) if from > at && self.available() > 0 => {
+                let skip_frames = usize::try_from((from - at) as u128 * u128::from(self.rate) / 1_000_000).ok();
+                if let Some(skip_samples) = skip_frames.and_then(|n| n.checked_mul(self.channels))
+                    && skip_samples < self.available()
+                {
+                    self.offset += skip_samples;
+                    self.position = Position::Playing(from);
+                    true
+                } else {
+                    false
+                }
+            }
             Position::Seeking(at) => at == from,
-            Position::Unknown => false,
+            _ => false,
         };
         if !resume {
             let found = self.seek(from);
@@ -207,7 +219,16 @@ impl Audio {
         put(&mut out, ended.into());
         put(&mut out, self.rate.into());
         put(&mut out, self.channels as u64);
-        out.extend(self.pending[self.offset..self.offset + count].iter().flat_map(|sample| sample.to_le_bytes()));
+        let samples = &self.pending[self.offset..self.offset + count];
+        if cfg!(target_endian = "little") {
+            out.extend_from_slice(bytemuck::cast_slice(samples));
+        } else {
+            let start_byte = out.len();
+            out.resize(start_byte + count * 2, 0);
+            for (dst, sample) in out[start_byte..].as_chunks_mut::<2>().0.iter_mut().zip(samples) {
+                *dst = sample.to_le_bytes();
+            }
+        }
         self.offset += count;
         if remaining == 0 {
             self.pending.clear();
@@ -269,5 +290,52 @@ fn append_decoded(pending: &mut Vec<i16>, position: &mut Position, rate: u32, ch
         pending.extend_from_slice(&samples[early * channels..]);
     } else {
         pending.extend_from_slice(samples);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store_for(bytes: &[u8]) -> Store {
+        let store = Store::new(bytes.len() as u64);
+        assert!(store.provide(0, bytes));
+        store
+    }
+
+    #[test]
+    fn forward_micro_seek_within_pending_matches_full_seek_without_reset() {
+        let data = include_bytes!("../tests/media/voice.ogg");
+        let store = store_for(data);
+        let mut fast = Audio::file(&store).unwrap();
+        let Step::Reply(first) = fast.write_chunk(&store, 0, 120) else { panic!("expected reply") };
+        assert_eq!(first.len(), 40 + 120 * 2);
+        assert!(fast.available() > 480);
+        let before_offset = fast.offset;
+        let jump_us = 5_000u64;
+        let Step::Reply(jumped) = fast.write_chunk(&store, jump_us, 240) else { panic!("expected reply") };
+        assert!(fast.offset > before_offset);
+        assert_eq!(u64::from_le_bytes(jumped[8..16].try_into().unwrap()), jump_us);
+
+        let mut fresh = Audio::file(&store).unwrap();
+        let Step::Reply(reference) = fresh.write_chunk(&store, jump_us, 240) else { panic!("expected reply") };
+        assert_eq!(jumped, reference);
+
+        let Step::Reply(huge) = fast.write_chunk(&store, u64::MAX / 2, 120) else { panic!("expected reply") };
+        assert_eq!(u64::from_le_bytes(huge[16..24].try_into().unwrap()), 1);
+    }
+
+    #[test]
+    fn bulk_pcm_serialization_matches_le_bytes() {
+        let data = include_bytes!("../tests/media/tone.mp4");
+        let store = store_for(data);
+        let mp4 = Mp4::read(Reader::new(&store), store.size()).unwrap();
+        let mut audio = Audio::track(&mp4).unwrap();
+        let Step::Reply(reply) = audio.write_chunk(&store, 0, 513) else { panic!("expected reply") };
+        let channels = u64::from_le_bytes(reply[32..40].try_into().unwrap()) as usize;
+        assert_eq!(reply.len(), 40 + 513 * channels * 2);
+        let samples: Vec<i16> = reply[40..].as_chunks::<2>().0.iter().map(|&b| i16::from_le_bytes(b)).collect();
+        let expected: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        assert_eq!(&reply[40..], expected.as_slice());
     }
 }
