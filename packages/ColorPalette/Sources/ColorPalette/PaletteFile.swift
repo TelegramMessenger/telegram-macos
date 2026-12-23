@@ -172,10 +172,9 @@ public struct PaletteFile {
     }
 
     static func builtin(_ resource: String) -> ColorPalette {
-        let file = "Palettes/\(resource).json"
         do {
-            let embedded = Bundle.main.resourceURL?.appendingPathComponent("ColorPalette_ColorPalette.bundle/Contents/Resources/\(file)", isDirectory: false)
-            let data = try embedded.flatMap { try? Data(contentsOf: $0) } ?? Data(contentsOf: required(resourceBundle.resourceURL, file).appendingPathComponent(file, isDirectory: false))
+            let embedded = Bundle.main.resourceURL?.appendingPathComponent("ColorPalette_ColorPalette.bundle/Contents/Resources/Palettes/\(resource).json", isDirectory: false)
+            let data = try embedded.flatMap { try? Data(contentsOf: $0) } ?? Data(contentsOf: required(resourceBundle.url(forResource: resource, withExtension: "json", subdirectory: "Palettes"), resource))
             return try PaletteFile(json: data).builtinPalette()
         } catch {
             fatalError("Built-in palette \(resource) can't be loaded: \(error)")
@@ -183,10 +182,11 @@ public struct PaletteFile {
     }
 
     private static let resourceBundle: Bundle = {
-        func resources(in host: Bundle) -> Bundle? {
-            return host.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("ColorPalette_ColorPalette.bundle")) }
-        }
-        return resources(in: Bundle(for: ColorPalette.self)) ?? (Bundle.allBundles + Bundle.allFrameworks).lazy.compactMap(resources(in:)).first ?? Bundle.module
+        #if canImport(Darwin)
+        let nested = { (host: Bundle) in host.resourceURL.flatMap { Bundle(url: $0.appendingPathComponent("ColorPalette_ColorPalette.bundle")) } }
+        if let bundle = nested(Bundle(for: ColorPalette.self)) ?? (Bundle.allBundles + Bundle.allFrameworks).lazy.compactMap(nested).first { return bundle }
+        #endif
+        return .module
     }()
 
     private static func accent(_ value: PaletteJSON) throws -> PaletteAccentColor {
