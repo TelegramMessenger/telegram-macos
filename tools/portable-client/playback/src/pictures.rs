@@ -1,13 +1,27 @@
-use crate::video::Frame;
+use crate::{put, start_reply, video::Frame};
 use flate2::read::GzDecoder;
 use image::{AnimationDecoder, ImageDecoder, Limits, codecs::gif::GifDecoder};
-use std::{io::Cursor, io::Read, sync::Arc};
+use std::{
+    cell::RefCell,
+    io::{Cursor, Read},
+    sync::{Arc, Weak},
+};
 use tlottie::{CPURenderer, Composition};
 
 const MAX_JSON: u64 = 4 << 20;
 const MAX_FRAMES: usize = 900;
 const MAX_STORED: usize = 160 << 20;
+const MAX_RENDERERS: usize = 32;
 const SECOND: f64 = 1_000_000.;
+
+struct CachedRenderer {
+    token: Weak<()>,
+    renderer: CPURenderer,
+}
+
+thread_local! {
+    static RENDERERS: RefCell<Vec<CachedRenderer>> = const { RefCell::new(Vec::new()) };
+}
 
 pub fn fit(width: u32, height: u32, edge: u32) -> (u32, u32) {
     let longest = width.max(height).max(1);
@@ -18,21 +32,60 @@ pub fn fit(width: u32, height: u32, edge: u32) -> (u32, u32) {
     (scaled(width), scaled(height))
 }
 
+#[inline(always)]
+fn premultiply_word(word: u32) -> u32 {
+    let alpha = word >> 24;
+    let rb = (word & 0x00ff_00ff) * alpha + 0x0080_0080;
+    let rb = ((rb + ((rb >> 8) & 0x00ff_00ff)) >> 8) & 0x00ff_00ff;
+    let g = ((word >> 8) & 0xff) * alpha + 128;
+    let g = (g + (g >> 8)) & 0xff00;
+    (word & 0xff00_0000) | rb | g
+}
+
 pub fn premultiply(pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
-        let alpha = u16::from(pixel[3]);
-        for channel in &mut pixel[..3] {
-            *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+    let chunks = pixels.as_chunks_mut::<4>().0;
+    let (blocks, tail) = chunks.as_chunks_mut::<16>();
+    for block in blocks {
+        let mut all_opaque = 0xff00_0000u32;
+        let mut any_alpha = 0u32;
+        for pixel in block.iter() {
+            let word = u32::from_le_bytes(*pixel);
+            all_opaque &= word;
+            any_alpha |= word;
         }
+        if all_opaque == 0xff00_0000 {
+            continue;
+        }
+        if (any_alpha & 0xff00_0000) == 0 {
+            block.fill([0, 0, 0, 0]);
+            continue;
+        }
+        for pixel in block.iter_mut() {
+            *pixel = premultiply_word(u32::from_le_bytes(*pixel)).to_le_bytes();
+        }
+    }
+    for pixel in tail {
+        *pixel = premultiply_word(u32::from_le_bytes(*pixel)).to_le_bytes();
     }
 }
 
 pub struct Sticker {
+    token: Arc<()>,
     composition: Arc<Composition>,
+    words: Vec<u32>,
     pub size: (u32, u32),
     rate: f64,
     count: u32,
     step: u32,
+}
+
+impl Drop for Sticker {
+    fn drop(&mut self) {
+        let key = Arc::as_ptr(&self.token);
+        let _ = RENDERERS.try_with(|cache| {
+            cache.borrow_mut().retain(|entry| entry.token.as_ptr() != key && entry.token.strong_count() > 0);
+        });
+    }
 }
 
 impl Sticker {
@@ -52,7 +105,7 @@ impl Sticker {
         let scaled = |side: u32| ((u64::from(side) * u64::from(edge.min(1024)) / u64::from(longest)) as u32).max(1);
         let size = (scaled(composition.width), scaled(composition.height));
         let step = (rate / f64::from(fps.max(1))).ceil().max(1.) as u32;
-        Some(Self { composition: Arc::new(composition), size, rate, count, step })
+        Some(Self { token: Arc::new(()), composition: Arc::new(composition), words: Vec::new(), size, rate, count, step })
     }
 
     pub fn duration(&self) -> u64 {
@@ -63,20 +116,50 @@ impl Sticker {
         (f64::from(index) / self.rate * SECOND).round() as u64
     }
 
-    pub fn frames(&self, from: u64, count: usize) -> Option<(Vec<Frame>, bool)> {
-        let mut renderer = CPURenderer::from_shared(Arc::clone(&self.composition));
+    pub fn write_frames(&mut self, from: u64, count: usize) -> Option<Vec<u8>> {
         let mut index = (from as f64 / SECOND * self.rate).floor() as u32 / self.step * self.step;
-        while self.start(index) < from {
+        while index < self.count && self.start(index) < from {
             index += self.step;
         }
-        let mut frames = Vec::new();
-        while frames.len() < count && index < self.count {
-            let mut words = vec![0; self.size.0 as usize * self.size.1 as usize];
-            renderer.render(index as f32, &mut words, self.size.0, self.size.1, Default::default()).ok()?;
-            frames.push(Frame { start: self.start(index), pixels: words.iter().flat_map(|word| word.to_le_bytes()).collect() });
-            index += self.step;
+        let available = if index < self.count { ((self.count - 1 - index) / self.step + 1) as usize } else { 0 };
+        let found = count.min(available);
+        let ended = found == available;
+        let pixel_count = self.size.0 as usize * self.size.1 as usize;
+        let frame_bytes = pixel_count * 4;
+        let mut out = start_reply(16 + found * (frame_bytes + 8));
+        put(&mut out, ended.into());
+        put(&mut out, found as u64);
+        for offset in 0..found {
+            put(&mut out, self.start(index + offset as u32 * self.step));
         }
-        Some((frames, index >= self.count))
+        if found == 0 {
+            return Some(out);
+        }
+        let key = Arc::as_ptr(&self.token);
+        let mut renderer = RENDERERS
+            .with(|cache| {
+                let mut cache = cache.borrow_mut();
+                cache.retain(|entry| entry.token.strong_count() > 0);
+                cache.iter().position(|entry| entry.token.as_ptr() == key).map(|pos| cache.remove(pos).renderer)
+            })
+            .unwrap_or_else(|| CPURenderer::from_shared(Arc::clone(&self.composition)));
+        if self.words.len() != pixel_count {
+            self.words.resize(pixel_count, 0);
+        }
+        for offset in 0..found {
+            let frame_index = index + offset as u32 * self.step;
+            renderer.render(frame_index as f32, &mut self.words, self.size.0, self.size.1, Default::default()).ok()?;
+            out.extend(self.words.iter().flat_map(|word| word.to_le_bytes()));
+        }
+        RENDERERS.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            cache.retain(|entry| entry.token.strong_count() > 0);
+            while cache.len() >= MAX_RENDERERS {
+                cache.remove(0);
+            }
+            cache.push(CachedRenderer { token: Arc::downgrade(&self.token), renderer });
+        });
+        Some(out)
     }
 }
 
@@ -96,14 +179,34 @@ impl Gif {
         decoder.set_limits(limits).ok()?;
         let (width, height) = decoder.dimensions();
         let size = fit(width, height, edge);
+        let frame_bytes = size.0 as usize * size.1 as usize * 4;
+        let same_size = (width, height) == size;
+        let x_indices: Vec<usize> = if same_size {
+            Vec::new()
+        } else {
+            (0..size.0).map(|x| (u64::from(x) * u64::from(width) / u64::from(size.0)) as usize).collect()
+        };
+        let y_rows: Vec<usize> = if same_size {
+            Vec::new()
+        } else {
+            (0..size.1).map(|y| (u64::from(y) * u64::from(height) / u64::from(size.1)) as usize).collect()
+        };
         let (mut frames, mut duration, mut stored) = (Vec::new(), 0, 0);
         for frame in decoder.into_frames() {
             let Ok(frame) = frame else { break };
+            if frames.len() >= MAX_FRAMES || stored + frame_bytes > MAX_STORED {
+                break;
+            }
             let (delay, unit) = frame.delay().numer_denom_ms();
-            let mut pixels = scale(frame.buffer(), (width, height), size);
-            premultiply(&mut pixels);
+            let pixels = if same_size {
+                let mut pixels = frame.into_buffer().into_raw();
+                premultiply(&mut pixels);
+                pixels
+            } else {
+                scale_and_premultiply(frame.buffer(), width as usize, &x_indices, &y_rows)
+            };
             stored += pixels.len();
-            if frames.len() >= MAX_FRAMES || stored > MAX_STORED {
+            if stored > MAX_STORED {
                 break;
             }
             frames.push(Frame { start: duration, pixels });
@@ -112,24 +215,93 @@ impl Gif {
         (!frames.is_empty()).then_some(Self { size, duration, frames })
     }
 
-    pub fn frames(&self, from: u64, count: usize) -> (Vec<Frame>, bool) {
+    pub fn frames(&self, from: u64, count: usize) -> (&[Frame], bool) {
         let first = self.frames.partition_point(|frame| frame.start < from);
         let last = (first + count).min(self.frames.len());
-        (self.frames[first..last].to_vec(), last == self.frames.len())
+        (&self.frames[first..last], last == self.frames.len())
     }
 }
 
-fn scale(source: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
-    if from == to {
-        return source.to_vec();
-    }
-    let mut out = Vec::with_capacity(to.0 as usize * to.1 as usize * 4);
-    for y in 0..to.1 {
-        let row = (u64::from(y) * u64::from(from.1) / u64::from(to.1)) as usize * from.0 as usize;
-        for x in 0..to.0 {
-            let at = (row + (u64::from(x) * u64::from(from.0) / u64::from(to.0)) as usize) * 4;
-            out.extend_from_slice(&source[at..at + 4]);
-        }
+fn scale_and_premultiply(source: &[u8], src_width: usize, x_indices: &[usize], y_rows: &[usize]) -> Vec<u8> {
+    let src_pixels = source.as_chunks::<4>().0;
+    let mut out = Vec::with_capacity(x_indices.len() * y_rows.len() * 4);
+    for &src_y in y_rows {
+        let src_row = &src_pixels[src_y * src_width..src_y * src_width + src_width];
+        out.extend(x_indices.iter().flat_map(|&src_x| premultiply_word(u32::from_le_bytes(src_row[src_x])).to_le_bytes()));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn premultiply_matches_reference_for_all_pairs() {
+        let mut pixels = Vec::with_capacity(65_536 * 4);
+        let mut expected = Vec::with_capacity(65_536 * 4);
+        for alpha in 0u16..=255 {
+            for channel in 0u16..=255 {
+                let c = channel as u8;
+                let a = alpha as u8;
+                let r = c;
+                let g = c.wrapping_mul(3).wrapping_add(17);
+                let b = c ^ 0xa5;
+                pixels.extend_from_slice(&[r, g, b, a]);
+                expected.extend_from_slice(&[
+                    ((u16::from(r) * alpha + 127) / 255) as u8,
+                    ((u16::from(g) * alpha + 127) / 255) as u8,
+                    ((u16::from(b) * alpha + 127) / 255) as u8,
+                    a,
+                ]);
+            }
+        }
+        premultiply(&mut pixels);
+        assert_eq!(pixels, expected);
+        let mut tail = vec![173, 91, 240, 128, 255, 255, 255, 0, 42, 84, 126, 255];
+        let mut tail_expected = tail.clone();
+        for pixel in tail_expected.as_chunks_mut::<4>().0 {
+            let alpha = u16::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+            }
+        }
+        premultiply(&mut tail);
+        assert_eq!(tail, tail_expected);
+    }
+
+    #[test]
+    fn scale_and_premultiply_matches_two_pass() {
+        for (from, to) in [((37u32, 29u32), (19u32, 13u32)), ((64, 48), (32, 24)), ((17, 17), (5, 5)), ((9, 7), (1, 1))] {
+            let mut src = Vec::with_capacity(from.0 as usize * from.1 as usize * 4);
+            let mut state = 0x51a7_3c19u32;
+            for _ in 0..from.0 * from.1 {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                let alpha = match state & 7 {
+                    0 => 0,
+                    1 => 255,
+                    _ => ((state >> 24) as u8).clamp(1, 254),
+                };
+                src.extend_from_slice(&[(state >> 16) as u8, (state >> 8) as u8, state as u8, alpha]);
+            }
+            let x_indices: Vec<usize> = (0..to.0).map(|x| (u64::from(x) * u64::from(from.0) / u64::from(to.0)) as usize).collect();
+            let y_rows: Vec<usize> = (0..to.1).map(|y| (u64::from(y) * u64::from(from.1) / u64::from(to.1)) as usize).collect();
+            let got = scale_and_premultiply(&src, from.0 as usize, &x_indices, &y_rows);
+            let mut expected = Vec::with_capacity(to.0 as usize * to.1 as usize * 4);
+            for y in 0..to.1 {
+                let row = (u64::from(y) * u64::from(from.1) / u64::from(to.1)) as usize * from.0 as usize;
+                for x in 0..to.0 {
+                    let at = (row + (u64::from(x) * u64::from(from.0) / u64::from(to.0)) as usize) * 4;
+                    expected.extend_from_slice(&src[at..at + 4]);
+                }
+            }
+            for pixel in expected.as_chunks_mut::<4>().0 {
+                let alpha = u16::from(pixel[3]);
+                for channel in &mut pixel[..3] {
+                    *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+                }
+            }
+            assert_eq!(got, expected);
+        }
+    }
 }
