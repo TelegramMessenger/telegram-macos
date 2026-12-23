@@ -48,13 +48,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@set-night](https://github.com/set-night) | 544 | Core | 23 | 0 | 155 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 14 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
+| 14 | [@Asofwar](https://github.com/Asofwar) | 499 | Core | 14 | 0 | 193 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 468 | Core | 27 | 1 | 50 |
 | 16 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 17 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 18 | [@farmneft](https://github.com/farmneft) | 437 | Core | 3 | 1 | 359 |
-| 19 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
-| 20 | [@Alkury](https://github.com/Alkury) | 386 | Core | 21 | 2 | 12 |
+| 19 | [@Alkury](https://github.com/Alkury) | 411 | Core | 22 | 2 | 12 |
+| 20 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 21 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 22 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
 | 23 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
