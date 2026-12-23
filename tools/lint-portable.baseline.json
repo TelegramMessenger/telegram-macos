@@ -49,7 +49,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 200,
+  "drawing_total": 198,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -79,7 +79,6 @@
     "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeDisplayColorSpace.swift": {"CoreGraphics": 1},
     "packages/InputTextView/Sources/InputTextView/LoomInputControl.swift": {"types": 1},
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": {"types": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginGallery.swift": {"CoreGraphics": 1, "types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"CoreGraphics": 1, "types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"types": 8},
     "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": {"CoreImage": 1, "types": 9},

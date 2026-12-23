@@ -1,32 +1,13 @@
-import ImageIO
+import Foundation
+import LoomCore
+import PlatformServices
 import FoundationUtils
 import ObjcUtils
 
 public extension CGImage {
     func saveToFile(_ path:String) -> Bool {
-//        var randomId: Int64 = 0
-//        arc4random_buf(&randomId, 8)
-//        let path = NSTemporaryDirectory() + "\(randomId)"
-        let url = URL(fileURLWithPath: path)
-        
-        
-        
-        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
-            
-                        
-            let colorQuality: Float = 0.8
-            
-            let options = NSMutableDictionary()
-            options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-            
-            
-            
-            CGImageDestinationAddImage(colorDestination, self, nil)
-            if CGImageDestinationFinalize(colorDestination) {
-                return true
-            }
-        }
-        return false
+        guard let data = Platform.current.pngData(self) else { return false }
+        return (try? data.write(to: URL(fileURLWithPath: path))) != nil
     }
     
     var blurred: CGImage {

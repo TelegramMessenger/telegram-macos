@@ -86,6 +86,7 @@ public extension MacPlatform {
 
     func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, type: "public.tiff") }
     func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, type: "public.png") }
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { imageData(nativeImage, type: typeIdentifier) }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
