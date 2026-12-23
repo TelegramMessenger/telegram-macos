@@ -58,6 +58,7 @@ SUITES = [
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
     {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "submodules": []},
     {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "submodules": []},
+    {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
