@@ -72,13 +72,12 @@ public struct LinuxDisplayLayout: Equatable {
             let monitor = active[index]
             func frame(_ rect: LinuxRect) -> CGRect {
                 guard let origins else {
-                    return CGRect(x: rect.x - primary.geometry.x, y: primary.geometry.y + primary.geometry.height - rect.y - rect.height,
-                                  width: rect.width, height: rect.height)
+                    return NSMakeRect(rect.x - primary.geometry.x, primary.geometry.y + primary.geometry.height - rect.y - rect.height,
+                                      rect.width, rect.height)
                 }
-                let x = origins[index].x + (rect.x - monitor.geometry.x) / monitor.scale
-                let bottom = origins[index].y + (rect.y + rect.height - monitor.geometry.y) / monitor.scale
-                return CGRect(x: x, y: primary.geometry.height / primary.scale - bottom,
-                              width: rect.width / monitor.scale, height: rect.height / monitor.scale)
+                return PlatformScreen.logicalFrame(left: rect.x - monitor.geometry.x, bottom: rect.y + rect.height - monitor.geometry.y,
+                                                   width: rect.width, height: rect.height, topY: primary.geometry.height / primary.scale,
+                                                   origin: origins[index], scale: monitor.scale)
             }
             return PlatformScreen(displayID: ids[index], frame: frame(monitor.geometry), visibleFrame: frame(monitor.workArea),
                                   backingScaleFactor: monitor.scale, maximumFramesPerSecond: monitor.framesPerSecond,
@@ -89,7 +88,7 @@ public struct LinuxDisplayLayout: Equatable {
     private static func origins(_ monitors: [LinuxMonitor]) -> [CGPoint] {
         guard let primary = monitors.first else { return [] }
         var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
-        origins[0] = .zero
+        origins[0] = CGPoint()
         var reached = [0]
         var deferredCorners: [(index: Int, origin: CGPoint)] = []
         var next = 0

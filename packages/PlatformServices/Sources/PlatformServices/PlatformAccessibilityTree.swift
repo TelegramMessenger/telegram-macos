@@ -4,9 +4,10 @@ public extension PlatformAccessibility {
     func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any] {
         let isRightToLeft = Platform.current.application.isRightToLeft
         if let header {
+            let headerFrame = header.frame.normalized
             let split = Dictionary(grouping: children) { child -> Bool in
                 let frame = finiteFrame(of: child)
-                return frame.height > 0 && frame.height <= header.frame.height + 4 && frame.midY >= header.frame.minY && frame.midY <= header.frame.maxY
+                return NSHeight(frame) > 0 && NSHeight(frame) <= NSHeight(headerFrame) + 4 && NSMidY(frame) >= NSMinY(headerFrame) && NSMidY(frame) <= NSMaxY(headerFrame)
             }
             guard let inline = split[true] else { return header.items + children }
             let line = header.items + inline
@@ -38,26 +39,26 @@ public extension PlatformAccessibility {
     }
 
     private func finiteFrame(of element: Any) -> CGRect {
-        let frame = screenFrame(of: element)
-        return [frame.minX, frame.maxX, frame.minY, frame.maxY].allSatisfy(\.isFinite) ? frame : .zero
+        let frame = screenFrame(of: element).normalized
+        return [NSMinX(frame), NSMaxX(frame), NSMinY(frame), NSMaxY(frame)].allSatisfy(\.isFinite) ? frame : CGRect()
     }
 }
 
 private func leadingFirst(_ line: [Int], _ frames: [CGRect], _ isRightToLeft: Bool) -> [Int] {
-    func edge(_ index: Int) -> CGFloat { isRightToLeft ? -frames[index].maxX : frames[index].minX }
+    func edge(_ index: Int) -> CGFloat { isRightToLeft ? -NSMaxX(frames[index]) : NSMinX(frames[index]) }
     return line.sorted { (edge($0), $0) < (edge($1), $1) }
 }
 
 private func rowsFromTop(_ frames: [CGRect], _ isRightToLeft: Bool) -> [Int] {
     func isAbove(_ a: CGRect, _ b: CGRect) -> Bool {
-        a.minY >= b.maxY + 2 && min(a.maxX, b.maxX) - max(a.minX, b.minX) >= min(a.width, b.width) / 2
+        NSMinY(a) >= NSMaxY(b) + 2 && min(NSMaxX(a), NSMaxX(b)) - max(NSMinX(a), NSMinX(b)) >= min(NSWidth(a), NSWidth(b)) / 2
     }
     func isBeside(_ a: CGRect, _ b: CGRect) -> Bool {
-        min(a.maxY, b.maxY) - max(a.minY, b.minY) >= min(a.height, b.height) / 2
+        min(NSMaxY(a), NSMaxY(b)) - max(NSMinY(a), NSMinY(b)) >= min(NSHeight(a), NSHeight(b)) / 2
     }
     let isOutOfOrder = frames.indices.contains { index in frames[..<index].contains { isAbove(frames[index], $0) } }
-    guard isOutOfOrder, frames.allSatisfy({ $0.width >= 1 && $0.height >= 1 }) else { return Array(frames.indices) }
-    var remaining = frames.indices.sorted { (-frames[$0].midY, $0) < (-frames[$1].midY, $1) }
+    guard isOutOfOrder, frames.allSatisfy({ NSWidth($0) >= 1 && NSHeight($0) >= 1 }) else { return Array(frames.indices) }
+    var remaining = frames.indices.sorted { (-NSMidY(frames[$0]), $0) < (-NSMidY(frames[$1]), $1) }
     var order = [Int]()
     while let first = remaining.first {
         let row = remaining.filter { $0 == first || isBeside(frames[$0], frames[first]) }

@@ -2,6 +2,7 @@ import AppKit
 import IsolatedXPC
 import LocalAuthentication
 import MapKit
+@_exported import PlatformColorMac
 import PlatformFormulaMac
 import PlatformMacSystem
 @_exported import PlatformServices

@@ -72,6 +72,7 @@ public struct PlatformTextFragment: Equatable {
     public let rect: CGRect
 
     public init(range: NSRange, rect: CGRect) { (self.range, self.rect) = (range, rect) }
+    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.range == rhs.range && NSEqualRects(lhs.rect.normalized, rhs.rect.normalized) }
 }
 
 public protocol PlatformTextLayout: AnyObject {

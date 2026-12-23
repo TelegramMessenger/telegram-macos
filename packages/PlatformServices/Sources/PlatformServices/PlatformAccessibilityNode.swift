@@ -42,7 +42,7 @@ public extension PlatformAccessibilityNode {
     var isEnabled: Bool { true }
     var isSelected: Bool { false }
     var isFocused: Bool { false }
-    var screenFrame: CGRect { .zero }
+    var screenFrame: CGRect { CGRect() }
     var children: [Any]? { nil }
     var index: Int { 0 }
     var actions: [PlatformAccessibilityAction]? { nil }
@@ -56,7 +56,7 @@ public extension PlatformAccessibility {
     func exposed(_ elements: [Any]) -> [Any] { elements }
     func exposedAncestor(of element: Any) -> Any? { element }
     func role(of element: Any) -> PlatformAccessibilityRole? { (element as? PlatformAccessibilityNode)?.role }
-    func screenFrame(of element: Any) -> CGRect { (element as? PlatformAccessibilityNode)?.screenFrame ?? .zero }
+    func screenFrame(of element: Any) -> CGRect { (element as? PlatformAccessibilityNode)?.screenFrame ?? CGRect() }
     func spokenText(of element: Any) -> String? { (element as? PlatformAccessibilityNode).flatMap { $0.value as? String ?? $0.label } }
     func children(of element: Any) -> [Any] { (element as? PlatformAccessibilityNode)?.children?.filter { ($0 as? PlatformAccessibilityNode)?.isElement == true } ?? [] }
 }

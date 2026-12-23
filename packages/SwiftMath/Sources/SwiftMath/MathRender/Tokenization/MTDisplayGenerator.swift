@@ -286,7 +286,7 @@ class MTDisplayGenerator {
                 let scriptPosition = CGPoint(x: position.x + baseWidth + deltaOffset, y: position.y + scriptShift)
 
                 let mutableScript = scriptDisplay
-                mutableScript.position = CGPoint.zero
+                mutableScript.position = CGPoint()
 
                 let wrappedScript = MTMathListDisplay(
                     withDisplays: [mutableScript],

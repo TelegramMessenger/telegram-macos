@@ -1,6 +1,9 @@
-#if canImport(CoreGraphics)
 import CoreGraphics
 import Foundation
+import PlatformServices
+
+private let standardSpace = CGColorSpace(name: CGColorSpace.sRGB)
+private let noColor = CGColor(gray: 0, alpha: 0)
 
 public extension PlatformColorSpace {
     init?(_ space: CGColorSpace) {
@@ -22,19 +25,19 @@ public extension PlatformColorSpace {
     }
 }
 
-public extension PlatformPicture {
-    func transformed(by transform: CGAffineTransform) -> PlatformPicture {
-        transformed(by: AffineTransform(m11: transform.a, m12: transform.b, m21: transform.c, m22: transform.d, tX: transform.tx, tY: transform.ty))
-    }
-}
-
-private let standardSpace = CGColorSpace(name: CGColorSpace.sRGB)
-private let noColor = CGColor(colorSpace: CGColorSpaceCreateDeviceGray(), components: [0, 0])!
-
 public extension PlatformColor {
     init(_ color: CGColor) {
-        let space = color.colorSpace.flatMap(PlatformColorSpace.init)
-        self.init(space: space ?? .sRGB, components: space.flatMap { _ in color.components } ?? [0, 0, 0, 0])
+        guard let space = color.colorSpace.flatMap(PlatformColorSpace.init), let values = color.components else {
+            self.init(red: 0, green: 0, blue: 0, alpha: 0)
+            return
+        }
+        self.init(space: space, components: values)
+    }
+
+    func convertedToSRGBUsingColorSync() -> PlatformColor? {
+        guard let target = standardSpace,
+              let components = cgColor.converted(to: target, intent: .defaultIntent, options: nil)?.components else { return nil }
+        return PlatformColor(space: .sRGB, components: components)
     }
 
     var cgColor: CGColor {
@@ -42,4 +45,3 @@ public extension PlatformColor {
         return CGColor(colorSpace: space, components: components) ?? noColor
     }
 }
-#endif

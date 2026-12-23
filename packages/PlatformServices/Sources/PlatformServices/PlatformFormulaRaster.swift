@@ -90,7 +90,7 @@ private struct FormulaCanvas {
         func point(_ p: CGPoint) throws -> CGPoint {
             try device(CGPoint(x: origin.x + unit * stretch * p.x, y: origin.y + unit * p.y))
         }
-        var first = CGPoint.zero, current = CGPoint.zero
+        var first = CGPoint(), current = CGPoint()
         for element in path {
             switch element {
             case let .move(p):
@@ -142,7 +142,7 @@ private struct FormulaCanvas {
         }
         if round {
             try cap(a, radius: radius)
-            if a != b { try cap(b, radius: radius) }
+            if !NSEqualPoints(a, b) { try cap(b, radius: radius) }
         }
     }
 
