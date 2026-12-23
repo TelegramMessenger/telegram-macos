@@ -46,7 +46,7 @@ public final class WindowsApplication: PlatformApplication {
     public private(set) var isHidden = false
     public weak var delegate: AnyObject?
 
-    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = nil) {
+    public init(host: WindowsApplicationHost, center: NotificationCenter = .default, displayAwake: WindowsDisplayAwake? = .system) {
         self.host = host
         self.center = center
         self.displayAwake = displayAwake

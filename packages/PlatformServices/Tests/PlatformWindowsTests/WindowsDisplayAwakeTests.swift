@@ -83,6 +83,6 @@ final class WindowsDisplayAwakeTests: XCTestCase {
         XCTAssertEqual(made[0].held, [.system, .display])
         request.cancel()
         XCTAssertEqual(made[0].held, [])
-        XCTAssertNil(WindowsApplication(host: WindowsApplicationTests.Host()).keepDisplayAwake(reason: "Video Playing"))
+        XCTAssertNil(WindowsApplication(host: WindowsApplicationTests.Host(), displayAwake: nil).keepDisplayAwake(reason: "Video Playing"))
     }
 }
