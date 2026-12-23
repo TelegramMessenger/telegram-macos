@@ -154,6 +154,18 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(MacWorkspace.name(of: .didWake), NSWorkspace.didWakeNotification); XCTAssertEqual(MacWorkspace.name(of: .sessionDidResignActive), NSWorkspace.sessionDidResignActiveNotification)
         XCTAssertEqual(Set(PlatformWorkspaceEvent.allCases.map(MacWorkspace.name)).count, PlatformWorkspaceEvent.allCases.count)
     }
+    func testTheScreenLockComesFromTheDistributedCenter() {
+        let workspace = MacWorkspace(), center = NotificationCenter()
+        workspace.distributed = center
+        var events: [PlatformWorkspaceEvent] = []
+        let observations = PlatformWorkspaceEvent.allCases.map { event in workspace.observe(event) { events.append(event) } }
+        func toggle() { ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"].forEach { center.post(name: Notification.Name($0), object: nil) } }
+        toggle()
+        XCTAssertEqual(events, [.screenDidLock, .screenDidUnlock])
+        observations.forEach { $0.cancel() }
+        toggle()
+        XCTAssertEqual(events.count, 2)
+    }
     func testAppearanceObservationRefreshesOncePerChangeUntilCancelled() throws {
         guard #available(macOS 10.14, *) else { return MacApplication().observeAppearance { XCTFail() }.cancel() }
         let application = NSApplication.shared, previous = application.appearance
