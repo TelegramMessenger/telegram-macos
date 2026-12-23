@@ -1,5 +1,4 @@
 import CoreMedia
-import CoreVideo
 import XCTest
 @testable import TelegramMedia
 

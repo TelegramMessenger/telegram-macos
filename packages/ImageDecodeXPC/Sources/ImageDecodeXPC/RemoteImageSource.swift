@@ -43,7 +43,7 @@ public final class RemoteImageSource {
         self.client = client
     }
 
-    fileprivate func update(_ data: Data, complete: Bool) {
+    func update(_ data: Data, complete: Bool) {
         let bounded = data.count <= ImageDecodeLimits.maximumInputBytes ? data : Data()
         let nextIncremental = !complete
         lock.lock()
@@ -147,14 +147,6 @@ public func remoteImageSourceCreateWithURL(_ url: CFURL, _ options: CFDictionary
     let fileURL = url as URL
     guard let data = isolatedImageData(contentsOf: fileURL) else { return nil }
     return remoteImageSourceCreateWithData(data as CFData, options, sourceIdentity: isolatedFileIdentity(fileURL, count: data.count))
-}
-
-public func remoteImageSourceCreateIncremental(_ _: CFDictionary?) -> RemoteImageSource {
-    return RemoteImageSource(data: Data(), incremental: true)
-}
-
-public func remoteImageSourceUpdateData(_ source: RemoteImageSource, _ data: CFData, _ complete: Bool) {
-    source.update(data as Data, complete: complete)
 }
 
 public func remoteImageSourceCreateImageAtIndex(_ source: RemoteImageSource, _ index: Int, _ options: CFDictionary?) -> CGImage? {

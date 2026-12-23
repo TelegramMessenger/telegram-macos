@@ -1,6 +1,5 @@
 import XCTest
 import AppKit
-import ImageIO
 @testable import DocumentXPC
 @testable import DocumentServer
 

@@ -1,5 +1,4 @@
 import XCTest
-import CoreImage
 import AVFoundation
 import CoreVideo
 import IOSurface
