@@ -107,7 +107,6 @@ impl Player {
             let audio = Audio::track(&mp4);
             return (picture.is_some() || audio.is_some()).then_some(Opened { picture, audio });
         }
-        self.store.whole(MAX_WHOLE)?;
         Some(Opened { picture: None, audio: Some(Audio::file(&self.store)?) })
     }
 }
@@ -173,6 +172,7 @@ impl Opened {
         let out = match self.audio.as_mut()?.write_chunk(store, from, count.clamp(1, MAX_PCM) as usize) {
             audio::Step::Reply(out) => out,
             audio::Step::Missing => return store.missing().map(Reply::Missing),
+            audio::Step::Failed => return None,
         };
         store.missing();
         Some(Reply::Done(out))

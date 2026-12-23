@@ -13,13 +13,17 @@ fn word(bytes: &[u8], index: usize) -> u64 {
 }
 
 fn ask(data: &[u8], id: u64, body: Vec<u8>) -> Option<Vec<u8>> {
+    serve(id, body, |offset, length| &data[offset..offset + length])
+}
+
+fn serve<B: AsRef<[u8]>>(id: u64, body: Vec<u8>, mut read: impl FnMut(usize, usize) -> B) -> Option<Vec<u8>> {
     let mut reply = answer(&body)?;
     for _ in 0..40 {
         if word(&reply, 0) == 0 {
             return Some(reply[8..].to_vec());
         }
         let (offset, length) = (word(&reply, 1) as usize, word(&reply, 2) as usize);
-        answer(&request(2, id, &[&(offset as u64).to_le_bytes(), &data[offset..offset + length]]))?;
+        answer(&request(2, id, &[&(offset as u64).to_le_bytes(), read(offset, length).as_ref()]))?;
         reply = if u64::from_le_bytes(body[..8].try_into().unwrap()) == 1 { answer(&request(3, id, &[]))? } else { answer(&body)? };
     }
     None
@@ -154,6 +158,170 @@ fn plays_music() {
     assert!((tone(data, 4, 0).2 - 440.).abs() < 5.);
 }
 
+const WAV_FRAMES: u32 = 300 * 48_000;
+const WAV_BYTES: u64 = 44 + WAV_FRAMES as u64 * 4;
+
+fn wav(offset: usize, length: usize) -> Vec<u8> {
+    assert!(offset + length <= WAV_BYTES as usize && length <= 2 << 20);
+    let mut data = Vec::with_capacity(length);
+    if offset == 0 {
+        data.extend(b"RIFF");
+        data.extend((WAV_BYTES as u32 - 8).to_le_bytes());
+        data.extend(b"WAVEfmt ");
+        data.extend(16u32.to_le_bytes());
+        data.extend(1u16.to_le_bytes());
+        data.extend(2u16.to_le_bytes());
+        data.extend(48_000u32.to_le_bytes());
+        data.extend(192_000u32.to_le_bytes());
+        data.extend(4u16.to_le_bytes());
+        data.extend(16u16.to_le_bytes());
+        data.extend(b"data");
+        data.extend((WAV_FRAMES * 4).to_le_bytes());
+    }
+    let first = offset.saturating_sub(44) as u32 / 4;
+    let end = (offset + length - 44) as u32 / 4;
+    data.extend((first..end).flat_map(u32::to_le_bytes));
+    data
+}
+
+fn open_wav(id: u64) {
+    let start = request(1, id, &[&WAV_BYTES.to_le_bytes(), &160u32.to_le_bytes(), &30u32.to_le_bytes()]);
+    let mut bytes = 0;
+    let info = serve(id, start, |offset, length| {
+        bytes += length;
+        assert!(bytes <= 2 * BLOCK);
+        wav(offset, length)
+    }).expect("open a 300-second WAV");
+    assert_eq!((word(&info, 2), word(&info, 3)), (300_000_000, 1));
+}
+
+#[test]
+fn opens_large_audio_without_downloading_the_body() {
+    let id = 80;
+    open_wav(id);
+    let sound = |at: u64| request(5, id, &[&at.to_le_bytes(), &24_000u32.to_le_bytes()]);
+    let missing = answer(&sound(250_000_000)).unwrap();
+    assert_eq!(word(&missing, 0), 1);
+    assert!(word(&missing, 1) > 40 << 20);
+    assert_eq!(answer(&sound(250_000_000)).unwrap(), missing);
+    let start = answer(&sound(0)).unwrap();
+    assert_eq!((word(&start, 0), word(&start, 1), word(&start, 2)), (0, 0, 0));
+    assert!(start[40..].iter().copied().eq((0..24_000u32).flat_map(u32::to_le_bytes)));
+    answer(&request(6, id, &[])).unwrap();
+}
+
+#[test]
+fn streams_large_audio_without_losing_samples() {
+    let id = 81;
+    open_wav(id);
+    let (mut at, mut frame, mut reads) = (0u64, 0u32, 0);
+    loop {
+        let reply = serve(id, request(5, id, &[&at.to_le_bytes(), &24_000u32.to_le_bytes()]), |offset, length| {
+            reads += 1;
+            wav(offset, length)
+        }).unwrap();
+        assert_eq!((word(&reply, 0), word(&reply, 2), word(&reply, 3)), (at, 48_000, 2));
+        let pcm = &reply[32..];
+        let (samples, tail) = pcm.as_chunks::<4>();
+        assert!(tail.is_empty());
+        for &sample in samples {
+            assert_eq!(u32::from_le_bytes(sample), frame);
+            frame += 1;
+        }
+        if word(&reply, 1) == 1 {
+            break;
+        }
+        assert!(!pcm.is_empty());
+        at += pcm.len() as u64 / 4 * 1_000_000 / 48_000;
+    }
+    assert_eq!(frame, WAV_FRAMES);
+    assert!(reads < 40, "{reads} range requests");
+    let mut bytes = 0;
+    for at in [0u64, 267_133_000, 42_457_000, 300_000_000, 9_210_000, 299_987_000] {
+        let reply = serve(id, request(5, id, &[&at.to_le_bytes(), &24_000u32.to_le_bytes()]), |offset, length| {
+            bytes += length;
+            wav(offset, length)
+        }).unwrap();
+        if at == 0 {
+            assert_eq!(bytes, BLOCK);
+        }
+        assert_eq!(word(&reply, 0), at);
+        let first = (at / 1000) as u32 * 48;
+        let last = (first + 24_000).min(WAV_FRAMES);
+        assert_eq!(reply.len(), 32 + (last - first) as usize * 4);
+        assert_eq!(word(&reply, 1), u64::from(last == WAV_FRAMES));
+        assert!(reply[32..].iter().copied().eq((first..last).flat_map(u32::to_le_bytes)));
+    }
+    assert!(bytes <= 8 * BLOCK);
+    answer(&request(6, id, &[])).unwrap();
+}
+
+#[test]
+fn seeks_in_streaming_mp3_like_a_cached_file() {
+    let music = include_bytes!("media/tone.mp3");
+    let first_frame = places(music, &[0xff, 0xfb, 0x10, 0xc4])[0];
+    let data = music[first_frame..].repeat(250);
+    let (stream, cached) = (82, 83);
+    open(&data, stream, 160).unwrap();
+    open(&data, cached, 160).unwrap();
+    answer(&request(2, cached, &[&0u64.to_le_bytes(), &data])).unwrap();
+    for at in [93_800_000u64, 20_000_000, 183_200_000, 0] {
+        let sound = |id| ask(&data, id, request(5, id, &[&at.to_le_bytes(), &9600u32.to_le_bytes()])).unwrap();
+        let expected = sound(cached);
+        assert!(expected.len() > 32);
+        let actual = sound(stream);
+        assert_eq!(actual.len(), expected.len());
+        assert!(actual == expected, "different PCM at {at}");
+    }
+    for id in [stream, cached] {
+        answer(&request(6, id, &[])).unwrap();
+    }
+}
+
+#[test]
+fn seeks_near_the_end_of_an_ogg_without_scanning_the_file() {
+    use symphonia::core::{checksum::Crc32, io::Monitor};
+
+    let voice = include_bytes!("media/voice.ogg");
+    let pages = places(voice, b"OggS");
+    let mut data = voice[..pages[2]].to_vec();
+    let mut page = voice[pages[2]..pages[3]].to_vec();
+    for second in 1..=3000u32 {
+        page[5] = if second == 3000 { 4 } else { 0 };
+        page[6..14].copy_from_slice(&(u64::from(second) * 48_000).to_le_bytes());
+        page[18..22].copy_from_slice(&(second + 1).to_le_bytes());
+        page[22..26].fill(0);
+        let mut checksum = Crc32::new(0);
+        checksum.process_buf_bytes(&page);
+        page[22..26].copy_from_slice(&checksum.crc().to_le_bytes());
+        data.extend_from_slice(&page);
+    }
+
+    let id = 85;
+    open(&data, id, 160).unwrap();
+    let at = 2_800_000_000u64;
+    let mut bytes = 0;
+    let reply = serve(id, request(5, id, &[&at.to_le_bytes(), &9600u32.to_le_bytes()]), |offset, length| {
+        bytes += length;
+        &data[offset..offset + length]
+    }).unwrap();
+    assert_eq!((word(&reply, 0), word(&reply, 1)), (at, 0));
+    assert!(reply.len() > 32 && bytes < data.len() / 2, "read {bytes} bytes");
+    answer(&request(6, id, &[])).unwrap();
+}
+
+#[test]
+fn reports_a_truncated_audio_page_as_an_error() {
+    let voice = include_bytes!("media/voice.ogg");
+    let data = &voice[..voice.len() - 1];
+    let id = 86;
+    open(data, id, 160).unwrap();
+    let sound = |at: u64| ask(data, id, request(5, id, &[&at.to_le_bytes(), &96_000u32.to_le_bytes()]));
+    assert_eq!(word(&sound(0).unwrap(), 1), 0);
+    assert!(sound(2_000_000).is_none());
+    answer(&request(6, id, &[])).unwrap();
+}
+
 #[test]
 fn plays_a_gif() {
     let data = include_bytes!("media/count.gif");
@@ -235,7 +403,8 @@ fn plays_a_flagged_sticker_without_alpha_as_opaque() {
     let additions = places(&data, &[0x75, 0xa1]);
     assert_eq!(additions.len(), 30);
     data[additions[7]] = 0x74;
-    assert!(!opens(&data));
+    assert!(open(&data, 9, 64).is_none());
+    answer(&request(6, 9, &[])).unwrap();
     additions.iter().for_each(|at| data[*at] = 0x74);
     assert_eq!(open(&data, 9, 64), Some([64, 47, 1_000_000, 0]));
     let (ended, starts, pixels) = frames(&data, 9, 0, 32).unwrap();

@@ -7,13 +7,14 @@ use opus_decoder::OpusDecoder;
 use re_mp4::{Mp4, Sample, StsdBoxContent};
 use symphonia::core::{
     codecs::audio::{AudioCodecParameters, AudioDecoder, well_known},
-    errors::Error,
     formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
     io::{MediaSource, MediaSourceStream},
     packet::Packet,
     units::{Duration, Time, TimeBase, Timestamp},
 };
 
+const MP3_PREROLL: u64 = 250_000;
+const READ_AHEAD: u64 = 128 << 10;
 const OPUS_RATE: u32 = 48_000;
 const OPUS_FRAME: usize = 5760;
 const MAX_SAMPLE: u64 = 1 << 20;
@@ -31,7 +32,7 @@ impl MediaSource for Reader {
 
 enum Input {
     Samples { samples: Vec<Sample>, next: usize },
-    Format { reader: Box<dyn FormatReader>, track: u32, base: TimeBase },
+    Format { source: Reader, reader: Box<dyn FormatReader>, track: u32, base: TimeBase, mp3: bool },
 }
 
 enum Coder {
@@ -54,6 +55,7 @@ pub struct Audio {
 pub enum Step {
     Reply(Vec<u8>),
     Missing,
+    Failed,
 }
 
 impl Audio {
@@ -73,7 +75,8 @@ impl Audio {
     }
 
     pub fn file(store: &Store) -> Option<Self> {
-        let stream = MediaSourceStream::new(Box::new(Reader::new(store)), Default::default());
+        let source = Reader::new(store);
+        let stream = MediaSourceStream::new(Box::new(source.clone()), Default::default());
         let reader = symphonia::default::get_probe().probe(&Hint::new(), stream, Default::default(), Default::default()).ok()?;
         let track = reader.default_track(TrackType::Audio)?;
         let params = track.codec_params.as_ref()?.audio()?;
@@ -86,7 +89,8 @@ impl Audio {
         };
         let length = track.duration.or(track.num_frames.map(Duration::new)).and_then(|duration| base.calc_duration(duration));
         let id = track.id;
-        Some(Self::new(Input::Format { reader, track: id, base }, coder, length.map_or(0, |time| (time.as_secs_f64() * 1e6) as u64)))
+        let mp3 = params.codec == well_known::CODEC_ID_MP3;
+        Some(Self::new(Input::Format { source, reader, track: id, base, mp3 }, coder, length.map_or(0, |time| (time.as_secs_f64() * 1e6) as u64)))
     }
 
     fn new(input: Input, coder: Coder, duration: u64) -> Self {
@@ -97,7 +101,7 @@ impl Audio {
         self.pending.len() - self.offset
     }
 
-    fn seek(&mut self, time: u64) -> bool {
+    fn seek(&mut self, store: &Store, time: u64) -> bool {
         self.pending.clear();
         self.offset = 0;
         self.position = None;
@@ -111,9 +115,15 @@ impl Audio {
                 *next = samples.partition_point(|sample| micros(sample.decode_timestamp, sample.timescale) <= time).saturating_sub(1);
                 true
             }
-            Input::Format { reader, track, .. } => {
-                let Some(time) = Time::try_from_secs_f64(time as f64 / 1e6) else { return false };
-                reader.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(*track) }).is_ok()
+            Input::Format { reader, track, mp3, .. } => {
+                let target = if *mp3 { time.saturating_sub(MP3_PREROLL) } else { time };
+                let Some(time) = Time::try_from_secs_f64(target as f64 / 1e6) else { return false };
+                let mode = if *mp3 && self.duration > 0 && store.size() > crate::MAX_WHOLE { SeekMode::Coarse } else { SeekMode::Accurate };
+                let result = reader.seek(mode, SeekTo::Time { time, track_id: Some(*track) });
+                if *mp3 && matches!(mode, SeekMode::Accurate) && store.has_missing() {
+                    let _ = reader.seek(mode, SeekTo::Time { time: Time::ZERO, track_id: Some(*track) });
+                }
+                result.is_ok()
             }
         }
     }
@@ -126,14 +136,23 @@ impl Audio {
                 *next += 1;
                 Ok(Some((micros(sample.decode_timestamp, sample.timescale), Packet::new(0, Timestamp::new(sample.decode_timestamp), Duration::new(sample.duration), data))))
             }
-            Input::Format { reader, track, base } => loop {
-                match reader.next_packet() {
+            Input::Format { source, reader, track, base, .. } => loop {
+                if !source.ready(READ_AHEAD) {
+                    return Err(());
+                }
+                let result = reader.next_packet();
+                if store.has_missing() {
+                    self.position = None;
+                    return Err(());
+                }
+                match result {
                     Ok(Some(packet)) if packet.track_id == *track => {
                         let time = base.calc_time_saturating(packet.pts).as_secs_f64().max(0.);
                         return Ok(Some(((time * 1e6) as u64, packet)));
                     }
-                    Ok(Some(_)) | Err(Error::DecodeError(_)) => {}
-                    Ok(None) | Err(_) => return Ok(None),
+                    Ok(Some(_)) => {}
+                    Ok(None) => return Ok(None),
+                    Err(_) => return Err(()),
                 }
             },
         }
@@ -143,9 +162,11 @@ impl Audio {
         let near = self.position.is_some_and(|position| position.abs_diff(from) < 2000);
         let mut skip = None;
         if !near {
-            if !self.seek(from) {
-                self.ended = true;
+            let found = self.seek(store, from);
+            if store.has_missing() {
+                return Step::Missing;
             }
+            self.ended = !found;
             skip = Some(from);
         }
         while self.available() < frames * self.channels && !self.ended {
@@ -155,13 +176,9 @@ impl Audio {
                     self.ended = true;
                     break;
                 }
-                Err(()) if self.available() == 0 => {
-                    if skip.is_some() {
-                        self.position = None;
-                    }
-                    return Step::Missing;
-                }
-                Err(()) => break,
+                Err(()) if !store.has_missing() => return Step::Failed,
+                Err(()) if matches!(self.input, Input::Samples { .. }) && self.available() != 0 => break,
+                Err(()) => return Step::Missing,
             };
             self.decode_packet(&packet, time, &mut skip);
         }

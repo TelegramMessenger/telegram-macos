@@ -1,7 +1,7 @@
 use std::{
     collections::HashMap,
     io::{self, Read, Seek, SeekFrom},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, atomic::{AtomicU64, Ordering}},
 };
 
 pub const BLOCK: u64 = 256 << 10;
@@ -55,6 +55,10 @@ impl Store {
             blocks.items.remove(&oldest);
         }
         true
+    }
+
+    pub fn has_missing(&self) -> bool {
+        self.lock().missing.is_some()
     }
 
     pub fn missing(&self) -> Option<Missing> {
@@ -111,6 +115,9 @@ impl Store {
 
 impl Blocks {
     fn miss(&mut self, offset: u64, wanted: u64) {
+        if self.missing.is_some() {
+            return;
+        }
         let grown = match self.last {
             Some(last) if last.offset + last.length == offset => last.length * 2,
             _ => BLOCK,
@@ -121,25 +128,47 @@ impl Blocks {
     }
 }
 
+#[derive(Clone)]
 pub struct Reader {
     store: Store,
-    position: u64,
+    position: Arc<AtomicU64>,
 }
 
 impl Reader {
     pub fn new(store: &Store) -> Self {
-        Self { store: store.clone(), position: 0 }
+        Self { store: store.clone(), position: Arc::default() }
     }
 
     pub fn size(&self) -> u64 {
         self.store.size()
     }
+
+    fn position(&self) -> u64 {
+        self.position.load(Ordering::Relaxed)
+    }
+
+    pub fn ready(&self, ahead: u64) -> bool {
+        let mut blocks = self.store.lock();
+        let start = self.position();
+        if start >= blocks.size {
+            return true;
+        }
+        let end = blocks.size.min(start.saturating_add(ahead));
+        for index in start / BLOCK..end.div_ceil(BLOCK) {
+            if !blocks.items.contains_key(&index) {
+                blocks.miss(index * BLOCK, end);
+                return false;
+            }
+        }
+        true
+    }
 }
 
 impl Read for Reader {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        let count = self.store.read(self.position, out)?;
-        self.position += count as u64;
+        let position = self.position();
+        let count = self.store.read(position, out)?;
+        self.position.store(position + count as u64, Ordering::Relaxed);
         Ok(count)
     }
 }
@@ -149,10 +178,11 @@ impl Seek for Reader {
         let target = match to {
             SeekFrom::Start(at) => Some(at),
             SeekFrom::End(delta) => self.store.size().checked_add_signed(delta),
-            SeekFrom::Current(delta) => self.position.checked_add_signed(delta),
+            SeekFrom::Current(delta) => self.position().checked_add_signed(delta),
         };
-        self.position = target.ok_or(io::ErrorKind::InvalidInput)?;
-        Ok(self.position)
+        let position = target.ok_or(io::ErrorKind::InvalidInput)?;
+        self.position.store(position, Ordering::Relaxed);
+        Ok(position)
     }
 }
 
