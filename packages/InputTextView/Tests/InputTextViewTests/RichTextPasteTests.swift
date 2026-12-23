@@ -12,6 +12,20 @@ final class RichTextPasteTests: XCTestCase {
         XCTAssertEqual(paste.state.attributes, [.url(24 ..< 29, "https://telegram.org")])
     }
 
+    func testDistinctUnicodeLinksSurvivePasteAndSendPreparation() {
+        let first = "https://example.org/café", second = "https://example.org/cafe\u{301}"
+        let paste = RichTextPaste(runs: [.init(text: "😀", link: first), .init(text: "b", link: second)]).state
+        let sent = paste.textInputState().subInputState(from: NSRange(location: 0, length: paste.length))
+        let overlap = Updated_ChatTextInputState(string: "😀b", attributes: [.url(0 ..< 3, first), .url(2 ..< 3, second)])
+        for attributes in [paste.attributes, sent.attributes, overlap.attributes] {
+            XCTAssertEqual(attributes, [.url(0 ..< 2, first), .url(2 ..< 3, second)])
+            guard case let .url(_, target)? = attributes.last else { return XCTFail() }
+            XCTAssertEqual(Array(target.utf8), Array(second.utf8))
+        }
+        XCTAssertNotEqual(TextInputTextUrlAttribute(url: first), TextInputTextUrlAttribute(url: second))
+        XCTAssertEqual(TextInputTextUrlAttribute(url: first), TextInputTextUrlAttribute(url: first))
+    }
+
     func testKeepsTabsFollowedByZero() {
         XCTAssertEqual(RichTextPaste(text: "a\t0\t0\n\t0x01").state.string, "a\t0\t0\n\t0x01")
     }
