@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 353 | Core | 51 | 1 | 24 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 356 | Core | 52 | 1 | 24 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
@@ -69,8 +69,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 33 | [@set-night](https://github.com/set-night) | 160 | Regular | 9 | 0 | 76 |
 | 34 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
-| 35 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
-| 36 | [@zetgame123](https://github.com/zetgame123) | 153 | Regular | 19 | 0 | 25 |
+| 35 | [@zetgame123](https://github.com/zetgame123) | 156 | Regular | 19 | 0 | 28 |
+| 36 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 37 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 38 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 39 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 140 | Contributor | 5 | 2 | 9 |
