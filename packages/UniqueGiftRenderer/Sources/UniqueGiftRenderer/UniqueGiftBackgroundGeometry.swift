@@ -63,15 +63,59 @@ public struct UniqueGiftColors: Hashable {
 public struct UniqueGiftEllipse: Equatable {
     public let center: CGPoint
     public let radii: CGSize
+
+    public static func == (lhs: UniqueGiftEllipse, rhs: UniqueGiftEllipse) -> Bool {
+        return lhs.center.coordinates == rhs.center.coordinates && lhs.radii.lengths == rhs.radii.lengths
+    }
 }
 
 public struct UniqueGiftPatternItem: Equatable {
     public let frame: CGRect
     public let alpha: CGFloat
+
+    public static func == (lhs: UniqueGiftPatternItem, rhs: UniqueGiftPatternItem) -> Bool {
+        return lhs.frame.edges == rhs.frame.edges && lhs.alpha == rhs.alpha
+    }
+}
+
+extension CGPoint {
+    var coordinates: [CGFloat] {
+        return [self.x, self.y]
+    }
+}
+
+extension CGSize {
+    var lengths: [CGFloat] {
+        return [self.width, self.height]
+    }
+
+    var isDrawable: Bool {
+        return self.width > 0.0 && self.height > 0.0
+    }
+}
+
+extension CGRect {
+    var edges: [CGFloat] {
+        return self.origin.coordinates + self.size.lengths
+    }
+
+    init(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) {
+        self.init(origin: CGPoint(x: left, y: top), size: CGSize(width: width, height: height))
+    }
+
+    var left: CGFloat { return self.origin.x }
+    var top: CGFloat { return self.origin.y }
+    var right: CGFloat { return self.origin.x + self.size.width }
+    var bottom: CGFloat { return self.origin.y + self.size.height }
+
+    func overlap(with other: CGRect) -> CGRect {
+        let origin = CGPoint(x: max(self.left, other.left), y: max(self.top, other.top))
+        return CGRect(left: origin.x, top: origin.y, width: max(0.0, min(self.right, other.right) - origin.x), height: max(0.0, min(self.bottom, other.bottom) - origin.y))
+    }
 }
 
 public struct UniqueGiftBackgroundGeometry: Hashable {
-    public enum Gradient: Hashable {
+    public enum Gradient {
         case gift
         case profile(center: CGPoint)
     }
@@ -121,6 +165,33 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
         self.patternDensity = patternDensity ?? .forWidth(size.width)
     }
 
+    private struct Identity: Hashable {
+        let lengths: [CGFloat]
+        let gradientCenter: [CGFloat]?
+        let gradientOnTop: Bool
+        let patternDensity: PatternDensity
+        let patternOnly: Bool
+    }
+
+    private var identity: Identity {
+        let gradientCenter: [CGFloat]?
+        switch self.gradient {
+        case .gift:
+            gradientCenter = nil
+        case let .profile(center):
+            gradientCenter = center.coordinates
+        }
+        return Identity(lengths: self.size.lengths + self.patternCenter.coordinates + [self.defaultHeight, self.avatarSize, self.topExtension, self.patternIconScale, self.cornerRadius], gradientCenter: gradientCenter, gradientOnTop: self.gradientOnTop, patternDensity: self.patternDensity, patternOnly: self.patternOnly)
+    }
+
+    public static func == (lhs: UniqueGiftBackgroundGeometry, rhs: UniqueGiftBackgroundGeometry) -> Bool {
+        return lhs.identity == rhs.identity
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(self.identity)
+    }
+
     public static func item(size: CGSize, giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false) -> UniqueGiftBackgroundGeometry {
         var geometry = UniqueGiftBackgroundGeometry(size: size, patternCenter: CGPoint(x: size.width / 2.0, y: giftCenterY), defaultHeight: size.height, cornerRadius: cornerRadius, patternDensity: size.width <= 60.0 ? .small : .compact)
         geometry.patternOnly = patternOnly
@@ -148,7 +219,7 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
         case .profile:
             gradientWidth = self.size.width
         }
-        return CGRect(x: (self.size.width - gradientWidth) / 2.0, y: self.gradientOnTop ? 0.0 : self.size.height - gradientHeight, width: gradientWidth, height: gradientHeight)
+        return CGRect(left: (self.size.width - gradientWidth) / 2.0, top: self.gradientOnTop ? 0.0 : self.size.height - gradientHeight, width: gradientWidth, height: gradientHeight)
     }
 
     public var gradientEllipse: UniqueGiftEllipse {
@@ -156,16 +227,16 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
         let start: CGPoint
         switch self.gradient {
         case .gift:
-            start = CGPoint(x: 0.5, y: frame.height > 0.0 ? self.patternCenter.y / frame.height : 0.5)
+            start = CGPoint(x: 0.5, y: frame.size.height > 0.0 ? self.patternCenter.y / frame.size.height : 0.5)
         case let .profile(center):
             start = center
         }
-        return UniqueGiftEllipse(center: CGPoint(x: frame.minX + start.x * frame.width, y: frame.minY + start.y * frame.height), radii: CGSize(width: abs(1.0 - start.x) * frame.width, height: abs(1.0 - start.y) * frame.height))
+        return UniqueGiftEllipse(center: CGPoint(x: frame.left + start.x * frame.size.width, y: frame.top + start.y * frame.size.height), radii: CGSize(width: abs(1.0 - start.x) * frame.size.width, height: abs(1.0 - start.y) * frame.size.height))
     }
 
     public var patternTintFrame: CGRect {
         let height = floor(self.defaultHeight)
-        return CGRect(x: self.patternCenter.x - UniqueGiftBackgroundGeometry.patternTintWidth / 2.0, y: self.patternCenter.y - height / 2.0, width: UniqueGiftBackgroundGeometry.patternTintWidth, height: height)
+        return CGRect(left: self.patternCenter.x - UniqueGiftBackgroundGeometry.patternTintWidth / 2.0, top: self.patternCenter.y - height / 2.0, width: UniqueGiftBackgroundGeometry.patternTintWidth, height: height)
     }
 
     public func patternItems() -> [UniqueGiftPatternItem] {
@@ -201,7 +272,7 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
                 let position = CGPoint(x: self.patternCenter.x + cos(angle) * distance, y: self.patternCenter.y + sin(angle) * distance)
                 let scale = 0.7 + CGFloat(random.next()) * (1.0 - 0.7)
                 let itemSize = floor(baseItemSize * scale)
-                items.append(UniqueGiftPatternItem(frame: CGRect(x: position.x - itemSize / 2.0, y: position.y - itemSize / 2.0, width: itemSize, height: itemSize), alpha: UniqueGiftBackgroundGeometry.patternGlyphAlpha))
+                items.append(UniqueGiftPatternItem(frame: CGRect(left: position.x - itemSize / 2.0, top: position.y - itemSize / 2.0, width: itemSize, height: itemSize), alpha: UniqueGiftBackgroundGeometry.patternGlyphAlpha))
             }
         }
         return items

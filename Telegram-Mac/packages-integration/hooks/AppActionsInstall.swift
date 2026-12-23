@@ -1220,7 +1220,7 @@ private func installQrStudioAppActions() {
         LoomScreens.present("share.modal", context: context, native: ["share": LoomShareObject(context, path: input.0, link: input.1)], window: window)
     }
     AppActions.register(.qrStudioCachedPatternGlyph) { _, file in UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: UniqueGiftBackgroundContent.Pattern.file(file).fileId)?.template }
-    AppActions.register(.qrStudioLoadPatternGlyph) { UniqueGiftPatternGlyphs.shared.glyph(context: $0, pattern: .file($1)) |> map(\.template) }
+    AppActions.register(.qrStudioLoadPatternGlyph) { UniqueGiftPatternGlyphs.shared.glyph(context: $0, pattern: .file($1)) |> mapToSignal { $0.template.map { .single($0) } ?? .complete() } }
     AppActions.register(.qrStudioGiftImages) { context, _ in
         let images = UniqueGiftLoomImages(context: context)
         return (images, { gift, height in UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, giftCenterY: height * 0.5, cornerRadius: 16) } })

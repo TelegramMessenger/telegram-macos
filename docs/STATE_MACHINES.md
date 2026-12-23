@@ -1312,7 +1312,7 @@ Regression harness: `python3 tools/tests/avatar-clip-cache/run.py --scratch-path
 | Any | Memory pressure warning or critical | — | Release idle AI chat contents; purge every image cache, the clip, gift and 3D caches, `URLCache`, Postbox table caches; trim the allocator |
 | Any | Monitor deinit | — | Invalidate both timers; a pending trim log is skipped |
 
-Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.swift` against stub modules (`MonitorTests`, nine cases). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftGlyphTests` (UniqueGiftRenderer).
+Regression lab: a scratch package that compiles the real `MemoryPressureMonitor.swift` against stub modules (`MonitorTests`, nine cases). Release actions: `ScopedImageCacheTests` (Loom, LoomUITests), `ModelPreviewSnapshotCacheTests` (ModelPreviewUI), `UniqueGiftCacheTests` (UniqueGiftRenderer).
 
 ### 3D preview and gift glyph caches
 

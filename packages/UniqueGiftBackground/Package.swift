@@ -4,6 +4,8 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("UniqueGiftRenderer", "../UniqueGiftRenderer"),
+    ("PlatformMac", "../PlatformMac"),
+    ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramContext", "../TelegramContext"),

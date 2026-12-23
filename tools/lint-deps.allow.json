@@ -40,6 +40,7 @@
   "ChatCore -> MediaRecorder": "Exposes ChatRecordingState on ChatPresentationInterfaceState.",
   "ChatCore -> TelegramCallsCore": "Exposes active group call state and call hooks on ChatPresentationInterfaceState and ChatInterfaceInteraction.",
   "ChatCore -> UniqueGiftBackground": "Builds unique gift background payloads in ChatServicePayloads.",
+  "WalletUI -> UniqueGiftBackground": "Draws gift backdrops through the shared native image bridge instead of UniqueGiftRenderer, which is portable now",
   "ChatDrawnRows -> ChatCore": "Uses shared chat interaction, row base types, and media layout parameters in drawn rows.",
   "ChatExportUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "ChatHeaderPanels -> ChatCore": "Uses shared chat interaction, presentation state, hooks, and base media view types.",

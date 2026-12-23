@@ -9,14 +9,13 @@ let package = Package(
         .library(name: "UniqueGiftRenderer", targets: ["UniqueGiftRenderer"]),
     ],
     targets: [
-        .target(name: "UniqueGiftRenderer"),
+        .target(name: "UniqueGiftRenderer", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .testTarget(name: "UniqueGiftRendererTests", dependencies: ["UniqueGiftRenderer"]),
     ]
 )
 
 #if !os(macOS)
-package.targets.first { $0.name == "UniqueGiftRenderer" }?.exclude = ["UniqueGiftBackgroundRenderer.swift"]
 package.targets.first { $0.name == "UniqueGiftRendererTests" }?.exclude = [
-    "UniqueGiftBackgroundRendererTests.swift", "UniqueGiftGlyphTests.swift",
+    "UniqueGiftCoreAnimationReferenceTests.swift",
 ]
 #endif
