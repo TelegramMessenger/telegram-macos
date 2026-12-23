@@ -16,9 +16,15 @@ public final class PortalWorkspace: PlatformWorkspace {
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
     private let processShell: LinuxProcessShell?
+    private let thumbnails: LinuxFileThumbnails?
 
-    public init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil) {
+    public convenience init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil) {
+        self.init(bus: bus, base: base, processShell: processShell, thumbnails: (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0) })
+    }
+
+    init(bus: PortalWorkspaceBus, base: PlatformWorkspace, processShell: LinuxProcessShell?, thumbnails: LinuxFileThumbnails?) {
         self.processShell = processShell
+        self.thumbnails = thumbnails
         self.bus = bus
         self.base = base
     }
@@ -100,6 +106,10 @@ public final class PortalWorkspace: PlatformWorkspace {
     public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
         guard let theme = bus as? LinuxFileIconBus else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
         return LinuxFileIcons.image(for: .fileExtension(ext), size: pixelSize, theme: theme, load: theme.loadIcon)
+    }
+    public func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
+        guard let thumbnails else { return base.thumbnail(for: url, size: size, scale: scale, completion: completion) }
+        thumbnails.thumbnail(forPath: localPath(url, allowDirectory: false), size: size, scale: scale, completion: completion)
     }
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
