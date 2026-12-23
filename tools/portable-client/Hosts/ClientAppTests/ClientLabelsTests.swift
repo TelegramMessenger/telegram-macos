@@ -87,6 +87,21 @@ final class ClientLabelsTests: XCTestCase {
         }
     }
 
+    func testASignedInAccountGroupsPhoneNumbers() throws {
+        let known = ClientPhone.countries
+        ClientPhone.countries = []
+        defer { ClientPhone.countries = known }
+        let sample = try SampleApp(self)
+        XCTAssertTrue(sample.texts().contains { $0.contains("+15550100123") })
+        let list = CountriesList(countries: [Country(id: "US", name: "USA", localizedName: nil, countryCodes: [.init(code: "1", prefixes: [], patterns: ["XXX XXX XXXX"])], hidden: false)], hash: 1)
+        _ = first(sample.app.session.manager.transaction { $0.updateSharedData(SharedDataKeys.countriesList) { _ in PreferencesEntry(list) } })
+        try sample.tap("addAccount")
+        try sample.settle("new account") { sample.shows("settings-open") && sample.app.screens["chats"] != nil }
+        sample.draw(20)
+        try sample.tap("settings-open")
+        try sample.settle("grouped phone number") { sample.texts().contains { $0.contains("+1 555 010 0124") } }
+    }
+
     func testSpoilersAndLoginCodesAreHiddenInPreviews() throws {
         let labels = try labels(), ada = SamplePeers.user(2, "Ada"), text = "The gift is a red kite", spoiler = [MessageTextEntity(range: 14 ..< 22, type: .Spoiler)]
         func message(_ text: String, _ entities: [MessageTextEntity] = [], in peer: Peer = ada, media: [Media] = []) -> Message {
