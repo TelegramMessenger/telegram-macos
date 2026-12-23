@@ -68,7 +68,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 32 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
 | 33 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 193 | Regular | 7 | 0 | 18 |
+| 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 196 | Regular | 7 | 0 | 21 |
 | 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
 | 36 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 37 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
@@ -106,8 +106,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 70 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 71 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 72 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
-| 73 | [@Jevga22](https://github.com/Jevga22) | 60 | Contributor | 5 | 0 | 45 |
+| 72 | [@Jevga22](https://github.com/Jevga22) | 63 | Contributor | 6 | 0 | 45 |
+| 73 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
 | 74 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 75 | [@ZHURIk29](https://github.com/ZHURIk29) | 59 | Contributor | 3 | 0 | 28 |
 | 76 | [@LDY55](https://github.com/LDY55) | 58 | Contributor | 6 | 0 | 18 |
