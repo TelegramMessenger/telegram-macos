@@ -75,7 +75,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@weeik28](https://github.com/weeik28) | 498 | Core | 24 | 3 | 37 |
 | 37 | [@Breakdownx](https://github.com/Breakdownx) | 479 | Core | 12 | 5 | 3 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
-| 39 | [@linkoln-1](https://github.com/linkoln-1) | 449 | Core | 9 | 5 | – |
+| 39 | [@linkoln-1](https://github.com/linkoln-1) | 474 | Core | 10 | 5 | – |
 | 40 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 41 | [@ZHURIk29](https://github.com/ZHURIk29) | 440 | Core | 11 | 4 | 31 |
 | 42 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
