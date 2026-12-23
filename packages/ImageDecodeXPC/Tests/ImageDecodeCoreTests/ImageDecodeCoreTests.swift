@@ -27,7 +27,7 @@ final class ImageDecodeCoreTests: XCTestCase {
     func testStillWebPHasExactPremultipliedPixels() throws {
         let source = try XCTUnwrap(self.source(fixture(Self.still)))
         XCTAssertEqual([source.width, source.height, source.frameCount], [3, 2, 1])
-        let expected = red + green + blue + [255, 255, 255, 255] + [0, 0, 128, 128] + [0, 0, 0, 0]
+        let expected: [UInt8] = [red, green, blue, [255, 255, 255, 255], [0, 0, 128, 128], [0, 0, 0, 0]].flatMap { $0 }
         XCTAssertEqual(try frame(source, 0), expected)
         XCTAssertEqual(try frame(source, 0), expected)
     }
