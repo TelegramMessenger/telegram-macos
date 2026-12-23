@@ -1,11 +1,10 @@
 import Foundation
-import PlatformServices
 import BoundedMemory
 import ImageDecodeTransportNative
 
-enum RemoteImageOption {
-    static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
-    static let transform = "kCGImageSourceCreateThumbnailWithTransform"
+public enum RemoteImageOption {
+    public static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
+    public static let transform = "kCGImageSourceCreateThumbnailWithTransform"
 }
 
 public final class RemoteImageSource {
@@ -178,14 +177,6 @@ public func isolatedCGImage(data: Data, maxPixelSize: Int = 4096, client: ImageD
     options.preserveSourceColorSpace = preservingSourceColorSpace
     options.preserveSourceBitDepth = preservingSourceColorSpace && preservingSourceBitDepth
     return client.decodeSynchronously(data, options: options)?.image
-}
-
-public func isolatedPlatformImage(data: Data, preservingSourceColorSpace: Bool) -> PlatformImage? {
-    isolatedCGImage(data: data, preservingSourceColorSpace: preservingSourceColorSpace).flatMap { Platform.current.image($0) }
-}
-
-public func isolatedImageChannelDepth(data: Data) -> Int? {
-    remoteImageSourceCreateWithData(data as CFData, nil)?.probeMetadata(index: 0, options: nil)?.properties["Depth"] as? Int
 }
 
 public func isolatedCGImage(contentsOf url: URL, displayColorSpace: ImageDecodeColorSpace? = nil) -> CGImage? {

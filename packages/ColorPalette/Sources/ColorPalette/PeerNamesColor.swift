@@ -152,6 +152,12 @@ public class PeerNameColors: ValueEquatable {
         if lhs.profileDisplayOrder != rhs.profileDisplayOrder {
             return false
         }
+        if lhs.nameColorsChannelMinRequiredBoostLevel != rhs.nameColorsChannelMinRequiredBoostLevel {
+            return false
+        }
+        if lhs.nameColorsGroupMinRequiredBoostLevel != rhs.nameColorsGroupMinRequiredBoostLevel {
+            return false
+        }
         return true
     }
 }

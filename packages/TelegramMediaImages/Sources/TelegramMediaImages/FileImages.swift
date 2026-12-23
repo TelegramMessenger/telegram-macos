@@ -6,7 +6,7 @@ import ObjcUtils
 import Postbox
 import LoomUI
 import RangeSet
-import ImageIO
+import PlatformServices
 import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils
@@ -95,23 +95,15 @@ public func putToTemp(image: LoomPixelImage, compress: Bool = true, typeIdentifi
             }
         } else {
             
-            var utType = typeIdentifier.map { $0 as CFString } ?? image.utType ?? ("public.jpeg" as CFString)
+            var utType = typeIdentifier ?? (image.utType as String?) ?? "public.jpeg"
             if typeIdentifier != nil, image.bitmapInfo.contains(.floatComponents) {
-                utType = "public.tiff" as CFString
+                utType = "public.tiff"
             }
-            let ext = imageFilenameExtension(for: utType as String, fallback: (utType as String).nsstring.pathExtension)
-            
+            let ext = imageFilenameExtension(for: utType, fallback: utType.nsstring.pathExtension)
             let path = NSTemporaryDirectory() + "tg_image_\(arc4random()).\(ext)"
-            let options = NSMutableDictionary()
-            let mutableData: CFMutableData = NSMutableData() as CFMutableData
-            
-            
-            if let colorDestination = CGImageDestinationCreateWithData(mutableData, utType, 1, nil) {
-                CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                if CGImageDestinationFinalize(colorDestination) {
-                    try? (mutableData as Data).write(to: URL(fileURLWithPath: path))
-                    subscriber.putNext(path)
-                }
+            if let data = Platform.current.imageData(image, typeIdentifier: utType) {
+                try? data.write(to: URL(fileURLWithPath: path))
+                subscriber.putNext(path)
             }
         }
         
@@ -134,7 +126,7 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
 func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
     func decode(_ bytes: Data?, identity: String?, transform: Bool) -> CGImage? {
         guard let bytes, let source = remoteImageSourceCreateWithData(bytes as CFData, nil, sourceIdentity: identity) else { return nil }
-        return remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailWithTransform: transform] as CFDictionary)
+        return remoteImageSourceCreateThumbnailAtIndex(source, 0, [RemoteImageOption.transform: transform] as CFDictionary)
             ?? (transform ? nil : remoteImageSourceCreateImageAtIndex(source, 0, nil))
     }
     let image = decode(data.fullSizeData, identity: data.fullSizeIdentity, transform: false)
