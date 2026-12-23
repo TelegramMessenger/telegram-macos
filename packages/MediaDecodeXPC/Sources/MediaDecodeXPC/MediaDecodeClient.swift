@@ -724,9 +724,9 @@ public final class MediaDecodeClient {
         submit(.release(stream: entry.id, frames: entry.takeReleased()), to: active) { _ in }
     }
 
-    private func probe(_ command: MediaDecodeCommand, path: String, completion: @escaping (Result<[Int64], MediaDecodeError>) -> Void) {
+    private func probe(_ command: MediaDecodeCommand, path: String, completion: @escaping (Result<MediaDecodeReply, MediaDecodeError>) -> Void) {
         guard admit() else { return queue.async { completion(.failure(.busy)) } }
-        let finish: (Result<[Int64], MediaDecodeError>) -> Void = { result in
+        let finish: (Result<MediaDecodeReply, MediaDecodeError>) -> Void = { result in
             self.releaseAdmission()
             completion(result)
         }
@@ -748,12 +748,12 @@ public final class MediaDecodeClient {
         }
     }
 
-    private func probe(_ command: MediaDecodeCommand, file: MediaDecodeFile, completion: @escaping (Result<[Int64], MediaDecodeError>) -> Void) {
+    private func probe(_ command: MediaDecodeCommand, file: MediaDecodeFile, completion: @escaping (Result<MediaDecodeReply, MediaDecodeError>) -> Void) {
         submit(command, file: file.handle, priority: .background, to: active) { result in
             switch result {
             case let .success(message):
                 guard let reply = MediaDecodeReply(message.data) else { return completion(.failure(.invalidReply)) }
-                completion(reply.status == .facts ? .success(reply.values) : .failure(.rejected))
+                completion(reply.status == .facts ? .success(reply) : .failure(.rejected))
             case let .failure(error):
                 if error.isBlame { self.attribute(key: file.key, file: file) }
                 completion(.failure(MediaDecodeError(error)))
@@ -763,7 +763,10 @@ public final class MediaDecodeClient {
 
     public func timing(path: String, fragment: Bool = false, completion: @escaping (Result<MediaDecodeTiming, MediaDecodeError>) -> Void) {
         probe(.timing(fragment: fragment), path: path) { result in
-            completion(result.flatMap { values in MediaDecodeTiming(values: values).map { .success($0) } ?? .failure(.invalidReply) })
+            completion(result.flatMap { reply in
+                guard reply.title == nil, reply.performer == nil else { return .failure(.invalidReply) }
+                return MediaDecodeTiming(values: reply.values).map { .success($0) } ?? .failure(.invalidReply)
+            })
         }
     }
 
@@ -777,7 +780,9 @@ public final class MediaDecodeClient {
             guard self.metadataWaiters[waiting] == nil else { return self.metadataWaiters[waiting, default: []].append(completion) }
             self.metadataWaiters[waiting] = [completion]
             self.probe(.metadata(fileExtension: fileExtension), path: path) { result in
-                let metadata = result.flatMap { values in MediaDecodeMetadata(values: values).map { .success($0) } ?? .failure(MediaDecodeError.invalidReply) }
+                let metadata = result.flatMap { reply in
+                    MediaDecodeMetadata(values: reply.values, title: reply.title, performer: reply.performer).map { .success($0) } ?? .failure(MediaDecodeError.invalidReply)
+                }
                 if let key = cached.key, case let .success(value) = metadata { self.metadataCache.store(value, key: key) }
                 for waiter in self.metadataWaiters.removeValue(forKey: waiting) ?? [] { waiter(metadata) }
             }

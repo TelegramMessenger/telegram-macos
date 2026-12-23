@@ -26,6 +26,7 @@ public enum MediaDecodeLimits {
     public static let maximumPixels = 4096 * 4096
     public static let maximumSurfaceBytes = 128 * 1024 * 1024
     public static let audioCapacity = 1024 * 1024
+    public static let maximumMetadataStringBytes = 4096
     public static let maximumTimeSeconds = Int64(Int32.max)
     public static func acceptsTime(value: Int64, timescale: Int64) -> Bool {
         guard timescale > 0, timescale <= Int32.max else { return false }

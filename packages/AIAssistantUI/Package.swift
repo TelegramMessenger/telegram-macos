@@ -16,6 +16,7 @@ let package = Package(
 #else
 let deps: [(String, String)] = [
     ("DocumentXPC", "../DocumentXPC"),
+    ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("SharedCore", "../SharedCore"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -68,6 +69,7 @@ let package = Package(
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/AIAssistantUITests")
