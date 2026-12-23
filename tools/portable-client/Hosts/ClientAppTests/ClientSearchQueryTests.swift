@@ -93,7 +93,7 @@ final class ClientSearchQueryTests: XCTestCase {
         query.tab = .files
         XCTAssertTrue(query.isActive && !query.findsPeers)
         query = ClientSearchQuery()
-        query.limit(to: person, sender: person)
+        query.limit(to: person)
         XCTAssertTrue(query.isActive && !query.findsPeers)
     }
 

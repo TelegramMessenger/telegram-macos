@@ -74,7 +74,7 @@ final class ClientSearch {
 
     func find(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        change { $0.text = text }
+        if text != query.text { change { $0.text = text } }
     }
 
     private func change(_ edit: (inout ClientSearchQuery) -> Void) {
@@ -167,7 +167,7 @@ final class ClientSearch {
     private func row(_ message: Message, _ id: String) -> Value {
         let peer = message.peers[message.id.peerId], own = message.id.peerId == account.peerId, outgoing = !message.effectivelyIncoming(account.peerId) && !own
         let authored = labels.isGroup(peer), title = own ? labels.text("Peer.SavedMessages") : labels.person(peer), preview = labels.preview(message).replacingOccurrences(of: "\n", with: " ")
-        let author = authored ? message.author.map { $0.id == account.peerId ? labels.text("ChatList.You") : labels.person($0) } ?? "" : "", date = labels.brief(message.timestamp)
+        let author = authored ? message.author.map(labels.sender) ?? "" : "", date = labels.brief(message.timestamp)
         let read = feed.isRead(message)
         return ["id": .string(id), "token": 0, "kind": "message", "height": 70, "divider": true, "title": .string(title), "titleColor": "text", "date": .string(date), "avatar": .string(own ? ClientAvatars.saved : peer.map(avatars.name) ?? ""),
                 "hasAuthor": .bool(!author.isEmpty), "author": [["text": .string(author)]], "preview": [["text": .string(preview)]], "messageState": .string(outgoing ? read ? "icon.chatListRead" : "icon.chatListSent" : ""),
@@ -188,7 +188,7 @@ final class ClientSearch {
                 return true
             }
             if let hit = [found.local, found.known, found.global].lazy.compactMap({ $0?.first { $0.peer.id == peer } }).first {
-                filters.limit(to: hit.peer)
+                filters.limit(to: hit.peer, text: "")
                 app.show(["search": ""])
             }
         case "separator":

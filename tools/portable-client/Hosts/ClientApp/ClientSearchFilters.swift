@@ -9,7 +9,6 @@ final class ClientSearchFilters {
 
     private struct Place {
         let title: String
-        let isPerson: Bool
         let isGroup: Bool
         let isChannel: Bool
     }
@@ -24,6 +23,7 @@ final class ClientSearchFilters {
     private let listing = MetaDisposable()
     private var calendar: Screen?
     private var places: [PeerId: Place] = [:]
+    private var senderTitle = ""
     private var query = ClientSearchQuery()
 
     init(_ app: ClientApp, account: Account, engine: TelegramEngine, labels: ClientLabels, results: Screen, change: @escaping Change) throws {
@@ -53,26 +53,18 @@ final class ClientSearchFilters {
         tabs.send("configureTabs", [["selected": .string(query.tab.rawValue), "isCommunity": true, "hasPeerTag": .bool(chat != nil)]])
         screen.show(["picking": "", "filters": .list([
             chip("chat", labels.text("Chat.Accessory.Forward.From"), chat.map { labels.text("Search.Filter.From", $0.title) }),
-            chat?.isGroup == true ? chip("sender", labels.text("Wallet.TransactionController.Sender"), query.sender.flatMap { places[$0]?.title }) : nil,
+            chat?.isGroup == true ? chip("sender", labels.text("Wallet.TransactionController.Sender"), query.sender == nil ? nil : senderTitle) : nil,
             chip("dates", labels.text("VoiceOver.Common.Date"), dates()),
         ].compactMap { $0 })])
     }
 
-    func limit(to peer: Peer) {
-        add(peer)
-        let isPerson = places[peer.id]?.isPerson == true
+    func limit(to peer: Peer, text: String? = nil) {
+        places[peer.id] = Place(title: labels.title(peer), isGroup: labels.isGroup(peer), isChannel: peer is TelegramChannel)
         change {
-            $0.text = ""
-            $0.limit(to: peer.id, sender: isPerson ? peer.id : nil)
+            $0.text = text ?? $0.text
+            $0.limit(to: peer.id)
         }
     }
-
-    private func add(_ peer: Peer) {
-        let isGroup = labels.isGroup(peer)
-        places[peer.id] = Place(title: title(peer), isPerson: peer is TelegramUser && peer.id != account.peerId, isGroup: isGroup, isChannel: peer is TelegramChannel)
-    }
-
-    private func title(_ peer: Peer) -> String { query.chat != nil && peer.id == account.peerId ? labels.text("ChatList.You") : labels.title(peer) }
 
     private func chip(_ id: String, _ name: String, _ value: String?) -> Value { ["id": .string(id), "title": .string(value ?? name), "active": .bool(value != nil)] }
 
@@ -89,12 +81,12 @@ final class ClientSearchFilters {
         case ("pick", "chat"):
             offer(account.viewTracker.tailChatListView(groupId: .root, count: 50) |> map { view, _ in
                 view.entries.reversed().compactMap { if case let .MessageEntry(data) = $0 { return data.renderedPeer.peer } else { return nil } }
-            }) { [weak self] in self?.limit(to: $0) }
+            }, labels.title) { [weak self] in self?.limit(to: $0) }
         case ("pick", "sender"):
             guard let chat = query.chat else { return true }
             let members = places[chat]?.isChannel == true ? engine.peers.channelMembers(peerId: chat) |> map { ($0 ?? []).map { $0.peer._asPeer() } } : engine.peers.searchGroupMembers(peerId: chat, query: "") |> map { $0.map { $0._asPeer() } }
-            offer(members) { [weak self] peer in
-                self?.add(peer)
+            offer(members, labels.sender) { [weak self, labels] peer in
+                self?.senderTitle = labels.sender(peer)
                 self?.change { $0.limit(to: chat, sender: peer.id) }
             }
         case ("pick", "dates"): offerDates()
@@ -107,10 +99,9 @@ final class ClientSearchFilters {
         return true
     }
 
-    private func offer(_ peers: Signal<[Peer], NoError>, _ done: @escaping (Peer) -> Void) {
+    private func offer(_ peers: Signal<[Peer], NoError>, _ title: @escaping (Peer) -> String, _ done: @escaping (Peer) -> Void) {
         listing.set((peers |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] peers in
-            guard let self else { return }
-            self.app?.choose(peers.map { ["id": .string(String($0.id.toInt64())), "title": .string(self.title($0))] }) { id in
+            self?.app?.choose(peers.map { ["id": .string(String($0.id.toInt64())), "title": .string(title($0))] }) { id in
                 if let peer = peers.first(where: { String($0.id.toInt64()) == id.asString }) { done(peer) }
             }
         }))
