@@ -21,19 +21,19 @@ struct QrStudioExportPatternItem {
 struct QrStudioExportScene {
     enum Background {
         case mesh([QrStudioColor])
-        case image(CGImage)
+        case image(LoomPixelImage)
         case emoji(colors: [QrStudioColor], stickers: [QrStudioExportSticker], items: [QrStudioExportPatternItem])
-        case gift(inner: QrStudioColor, outer: QrStudioColor, symbol: CGImage?, model: QrStudioExportSticker?, items: [QrStudioExportPatternItem])
+        case gift(inner: QrStudioColor, outer: QrStudioColor, symbol: LoomPixelImage?, model: QrStudioExportSticker?, items: [QrStudioExportPatternItem])
     }
 
     var background: Background
-    var card: CGImage
+    var card: LoomPixelImage
     var screenSize: CGSize
     var screenCard: CGRect
     var isLight: Bool
 }
 
-func qrStudioTinted(_ image: CGImage, color: PlatformColor) -> CGImage? {
+func qrStudioTinted(_ image: LoomPixelImage, color: PlatformColor) -> LoomPixelImage? {
     var drawing = qrStudioDrawing(width: image.width, height: image.height)
     drawing.draw(image, in: drawing.bounds)
     drawing.fill(drawing.bounds, color.cgColor, blend: .sourceIn)
@@ -54,7 +54,7 @@ private let qrStudioExportDocument: Document? = Bundle.module.url(forResource: "
     .flatMap { try? Data(contentsOf: $0) }
     .flatMap { try? Document(data: $0, limits: .bundled) }
 
-func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCanvas) -> CGImage? {
+func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCanvas) -> LoomPixelImage? {
     guard let document = qrStudioExportDocument else { return nil }
     let size = canvas.size
     let pixel = canvas.pixelSize
@@ -63,13 +63,13 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
     let squeeze = QrStudioEdgeSqueeze(size: size)
     let motion = LoomMotionPlan("qr.motion", bundle: .module)
 
-    var images: [String: CGImage] = ["card": scene.card]
+    var images: [String: LoomPixelImage] = ["card": scene.card]
     var sprites: [QrStudioExportSprite] = []
     var fill = "#000000"
     var backdrop = CGRect(origin: .zero, size: size)
     var backdropMode = "stretch"
 
-    func place(_ item: QrStudioExportPatternItem, key: String, image: @autoclosure () -> CGImage?) {
+    func place(_ item: QrStudioExportPatternItem, key: String, image: @autoclosure () -> LoomPixelImage?) {
         let (point, scale) = squeeze.apply(QrStudioExportLayout.map(item.point, screenCard: scene.screenCard, card: card))
         let alpha = squeeze.alpha(scale)
         guard alpha > 0.0, let picture = images[key] ?? image() else { return }
