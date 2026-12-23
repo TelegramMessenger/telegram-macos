@@ -51,11 +51,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 13 | [@Alkury](https://github.com/Alkury) | 1302 | Legend | 46 | 6 | 108 |
 | 14 | [@farmneft](https://github.com/farmneft) | 1248 | Legend | 50 | 20 | 346 |
-| 15 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1046 | Legend | 28 | 6 | 80 |
-| 16 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
-| 17 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
-| 18 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
-| 19 | [@markovvii](https://github.com/markovvii) | 978 | Legend | 29 | 7 | 121 |
+| 15 | [@markovvii](https://github.com/markovvii) | 1053 | Legend | 30 | 8 | 121 |
+| 16 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1046 | Legend | 28 | 6 | 80 |
+| 17 | [@TysikGG](https://github.com/TysikGG) | 1038 | Legend | 60 | 10 | 150 |
+| 18 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
+| 19 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 20 | [@null00x](https://github.com/null00x) | 812 | Legend | 17 | 7 | 353 |
 | 21 | [@lexeler](https://github.com/lexeler) | 781 | Legend | 12 | 10 | 6 |
 | 22 | [@savvax](https://github.com/savvax) | 773 | Legend | 24 | 5 | 93 |
