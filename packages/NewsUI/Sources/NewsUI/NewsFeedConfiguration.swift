@@ -40,12 +40,12 @@ func isNewsFeedEnabled(appConfiguration: AppConfiguration, isPremium: Bool, apiI
     return newsFeedAvailability(appConfiguration: appConfiguration, isPremium: isPremium, apiIsAvailable: apiIsAvailable) == .available
 }
 
-func newsFeedAvailability(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<NewsFeedAvailability, NoError> {
+func newsFeedEnabled(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<Bool, NoError> {
     let premium = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
     |> map { $0?.isPremium ?? false }
     |> distinctUntilChanged
     return combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()), premium)
-    |> map { config, isPremium in newsFeedAvailability(appConfiguration: config, isPremium: isPremium) }
+    |> map { config, isPremium in isNewsFeedEnabled(appConfiguration: config, isPremium: isPremium) }
     |> distinctUntilChanged
 }
 

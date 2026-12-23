@@ -49,6 +49,28 @@ final class ClientNews {
         }
     }
 
+    struct AddedTop {
+        private var position: EngineFeedPosition?
+        private var anchor: Int?
+
+        mutating func load(_ first: EngineFeedPosition?, key: Int?) -> Bool {
+            guard let first, first != position else { return false }
+            position = first
+            anchor = key
+            return true
+        }
+
+        mutating func restore(_ first: EngineFeedPosition?, atTop: Bool) -> Int? {
+            guard atTop else {
+                self = AddedTop()
+                return nil
+            }
+            guard first != position else { return nil }
+            defer { self = AddedTop() }
+            return anchor
+        }
+    }
+
     private struct Page {
         let entries: [EngineFeedEntry]
         let loading: Bool
@@ -70,14 +92,14 @@ final class ClientNews {
     private let rows = [ClientSource([]), ClientSource([])]
     private let matches = ClientSource(.null)
     private let pill = ClientSource(["unreadAbove": .null, "phase": "idle", "animated": false])
-    private let access = MetaDisposable()
+    private let settings = MetaDisposable()
     private let content = MetaDisposable()
     private let opening = MetaDisposable()
     private var recommended: ForYouFeedContext?
     private var subscriptions: AddedFeedContext?
     private var added = false
     private var selected = false
-    private var available = false
+    private var started = false
     private var active = true
     private var visible = true
     private var expanded = true
@@ -92,11 +114,12 @@ final class ClientNews {
     private var offer = false
     private var toTop = false
     private var loadingAfter: EngineFeedPosition?
+    private var addedTop = AddedTop()
     private var width: CGFloat = 600
     private var height: CGFloat = 440
     private var tab: Int { added ? 1 : 0 }
 
-    init(_ app: ClientApp, main: ClientMain, avatars: ClientAvatars, media: ClientMedia, access state: Signal<NewsFeedAvailability, NoError>) throws {
+    init(_ app: ClientApp, main: ClientMain, avatars: ClientAvatars, media: ClientMedia) throws {
         (self.app, self.main, engine, labels) = (app, main, main.engine, main.labels)
         let account = main.account
         reactions = ClientNewsReactions(engine: engine, media: media)
@@ -131,14 +154,14 @@ final class ClientNews {
         }
         screen.settled = { [weak self] in self?.settle() ?? false }
         if app.sample {
-            update(.available, added: false)
+            update(added: false)
         } else {
-            access.set((combineLatest(state, engine.feed.settings(), app.presence.changes) |> deliverOnMainQueue).start(next: { [weak self] value, settings, active in
+            settings.set((combineLatest(engine.feed.settings(), app.presence.changes) |> deliverOnMainQueue).start(next: { [weak self] settings, active in
                 guard let self else { return }
-                let changed = self.active != active && self.available
+                let changed = self.active != active && self.started
                 self.active = active
-                self.update(value, added: settings?.openAdded)
-                guard changed, self.visible, self.available, self.query.isEmpty else { return }
+                self.update(added: settings?.openAdded)
+                guard changed, self.visible, self.started, self.query.isEmpty else { return }
                 if active {
                     if self.added { self.subscriptions?.revalidate() } else { self.checkForYou() }
                 } else if !self.added, !self.posts.isEmpty {
@@ -149,28 +172,14 @@ final class ClientNews {
     }
 
     deinit {
-        access.dispose()
+        settings.dispose()
         opening.dispose()
         content.dispose()
     }
 
-    private func update(_ value: NewsFeedAvailability, added: Bool?) {
-        guard value == .available else {
-            stopReading()
-            available = false
-            if !query.isEmpty {
-                query = ""
-                screen.send("clearReaderQuery")
-                screen.show(["feed": .int(tab)])
-            }
-            recommended = nil
-            subscriptions = nil
-            let key = value == .needsPremium ? "GlobalSearch.Empty.Title.PremiumRequired" : "UserInfo.Entries.Unavailable"
-            rows[tab].send(.list([notice(key)]))
-            return
-        }
-        let first = !available
-        available = true
+    private func update(added: Bool?) {
+        let first = !started
+        started = true
         if let added, !selected {
             selected = true
             if first || self.added != added { select(added: added, query: query) }
@@ -181,7 +190,7 @@ final class ClientNews {
     }
 
     func clearSearch() -> Bool {
-        guard visible, available, !query.isEmpty else { return false }
+        guard visible, started, !query.isEmpty else { return false }
         screen.send("clearReaderQuery")
         select(added: added)
         return true
@@ -189,13 +198,13 @@ final class ClientNews {
 
     func pause() {
         visible = false
-        if available { stopReading() }
+        if started { stopReading() }
     }
 
     func resume() {
         guard !visible else { return }
         visible = true
-        if available { select(added: added, query: query) }
+        if started { select(added: added, query: query) }
     }
 
     private func stopReading() {
@@ -206,6 +215,7 @@ final class ClientNews {
         target = nil
         reactionAccess = .init()
         loadingAfter = nil
+        addedTop = AddedTop()
         offer = false
         newPosts(false)
         page = nil
@@ -215,7 +225,7 @@ final class ClientNews {
     }
 
     private func handle(_ action: String, _ args: [Value]) {
-        guard visible, available else { return }
+        guard visible, started else { return }
         switch action {
         case "ui.menu":
             if args.count == 2, args[0].asString == "postMenu", let items = args[1].asList { menu(items) }
@@ -288,13 +298,14 @@ final class ClientNews {
     }
 
     private func jump(_ success: Bool, added: Bool) {
-        guard visible, available, self.added == added, query.isEmpty else { return }
+        guard visible, started, self.added == added, query.isEmpty else { return }
         guard success else {
             if !added { offer = true; newPosts(true) }
             return
         }
         offer = false
         toTop = true
+        addedTop = AddedTop()
         newPosts(false)
     }
 
@@ -406,7 +417,7 @@ final class ClientNews {
             }
         }
         content.set((resolved |> deliverOnMainQueue).start(next: { [weak self] page, posts, permissions in
-            guard let self, self.visible, self.available, self.added == added, self.query == query else { return }
+            guard let self, self.visible, self.started, self.added == added, self.query == query else { return }
             self.page = page
             self.posts = posts
             self.reactionAccess = permissions
@@ -432,7 +443,7 @@ final class ClientNews {
     }
 
     private func render() {
-        guard visible, available, let page else { return }
+        guard visible, started, let page else { return }
         var values = posts.compactMap { post -> Value? in
             guard let key = keys[post.key] else { return nil }
             let chips = expanded ? reactionAccess.state(post.body, media: reactions.media).record() : .null
@@ -451,7 +462,7 @@ final class ClientNews {
     }
 
     private func settle() -> Bool {
-        guard visible, available, let page else { return false }
+        guard visible, started, let page else { return false }
         var list: Element?
         screen.root.forEachDescendant { if $0.style.id == "feed\(tab)" { list = $0 } }
         guard let list else { return false }
@@ -461,7 +472,10 @@ final class ClientNews {
             list.sticksToBottom = false
             return true
         }
-        if let key = target {
+        let atTop = list.scrollOffset.y <= 0.5
+        let first = page.entries.first?.position
+        let anchor = addedTop.restore(first, atTop: atTop)
+        if let key = target ?? anchor {
             target = nil
             let values = screen.value(added ? "rows1" : "rows").asList ?? []
             let above = values.prefix { $0.fields?["key"]?.asInt != key }
@@ -472,7 +486,10 @@ final class ClientNews {
                 return true
             }
         }
-        if page.more, !page.loading, !page.failed, list.maxScrollOffset - list.scrollOffset.y < 500,
+        guard !page.loading, !page.failed else { return false }
+        if added, page.newer, atTop, addedTop.load(first, key: posts.first.flatMap({ keys[$0.key] })) {
+            subscriptions?.loadNewer()
+        } else if page.more, list.maxScrollOffset - list.scrollOffset.y < 500,
            let last = page.entries.last?.position, loadingAfter != last {
             loadingAfter = last
             if added { subscriptions?.loadOlder() } else { recommended?.loadMore() }

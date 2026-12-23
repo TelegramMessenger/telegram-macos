@@ -9,8 +9,7 @@ public func isNewsFeedEnabled(context: any AccountContextProtocol) -> Bool {
 }
 
 public func newsFeedEnabled(context: any AccountContextProtocol) -> Signal<Bool, NoError> {
-    let live = newsFeedAvailability(engine: context.engine, peerId: context.peerId)
-    |> map { $0 == .available }
+    let live = newsFeedEnabled(engine: context.engine, peerId: context.peerId)
     let current: Signal<Bool, NoError> = deferred {
         return .single(isNewsFeedEnabled(context: context))
     }

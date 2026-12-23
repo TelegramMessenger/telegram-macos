@@ -20,11 +20,19 @@ struct ClientNewsReactions {
         }
     }
 
+    static var catalogKey: EngineDataBuffer {
+        let key = EngineDataBuffer(length: MemoryLayout<Int64>.size)
+        key.setInt64(0, value: 0)
+        return key
+    }
+
     func observe(_ peers: Set<PeerId>) -> Signal<Access, NoError> {
         typealias Item = TelegramEngine.EngineData.Item
         let allowed = EngineDataMap(peers.map { Item.Peer.AllowedReactions(id: $0) })
         let data = engine.data.subscribe(allowed, Item.Peer.Peer(id: engine.account.peerId), Item.Configuration.UserLimits(isPremium: true))
-        return combineLatest(data, engine.stickers.availableReactions()) |> map { [engine] data, catalog in
+        let catalog = engine.data.subscribe(Item.ItemCache.Item(collectionId: Namespaces.CachedItemCollection.availableReactions, id: Self.catalogKey))
+            |> map { $0?.get(AvailableReactions.self) }
+        return combineLatest(data, catalog) |> map { [engine] data, catalog in
             let (access, account, limits) = data
             let entries = catalog?.reactions ?? []
             let all = Self.options(.all, catalog: entries)

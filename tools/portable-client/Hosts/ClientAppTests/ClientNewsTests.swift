@@ -23,6 +23,31 @@ final class ClientNewsTests: XCTestCase {
         return ClientNews.Post.resolve(entries, in: resolved, hidden: hidden, settings: settings)
     }
 
+    func testAddedLoadsOncePerEdgeAndKeepsThePreviousPostAfterAPrepend() {
+        let channel = SamplePeers.channel(7)
+        let first = EngineFeedPosition(date: 99, peerId: channel.id, id: 2)
+        let newer = EngineFeedPosition(date: 100, peerId: channel.id, id: 3)
+        var top = ClientNews.AddedTop()
+        XCTAssertFalse(top.load(nil, key: nil))
+        XCTAssertTrue(top.load(first, key: 12))
+        XCTAssertNil(top.restore(first, atTop: true))
+        XCTAssertFalse(top.load(first, key: 13))
+        XCTAssertEqual(top.restore(newer, atTop: true), 12)
+        XCTAssertNil(top.restore(newer, atTop: true))
+        XCTAssertTrue(top.load(first, key: 12))
+        XCTAssertNil(top.restore(newer, atTop: false))
+        XCTAssertNil(top.restore(newer, atTop: true))
+        XCTAssertTrue(top.load(first, key: 12))
+    }
+
+    func testOnlyEligibleAccountsHaveANewsEntry() {
+        var config = AppConfiguration.defaultValue
+        config.data = .dictionary([newsFeedAppConfigurationKey: .string("premium")])
+        XCTAssertFalse(isNewsFeedEnabled(appConfiguration: config, isPremium: false, apiIsAvailable: true))
+        XCTAssertTrue(isNewsFeedEnabled(appConfiguration: config, isPremium: true, apiIsAvailable: true))
+        XCTAssertFalse(isNewsFeedEnabled(appConfiguration: config, isPremium: true, apiIsAvailable: false))
+    }
+
     func testAddedRetriesOnlyWhenTheSameWindowDidNotAdvance() {
         let channel = SamplePeers.channel(7)
         let first = EngineFeedPosition(date: 99, peerId: channel.id, id: 2)

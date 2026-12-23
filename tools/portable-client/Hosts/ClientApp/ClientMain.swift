@@ -40,7 +40,7 @@ final class ClientMain {
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private var news: ClientNews?
-    private let newsAccess = Promise<NewsFeedAvailability>()
+    private let newsAccess = Promise<Bool>()
     private let newsButton = MetaDisposable()
     private(set) var history: ClientHistory?
     private var header = ClientChatHeader()
@@ -112,15 +112,14 @@ final class ClientMain {
         app.window?.editors[ClientComposer.field] = composer
         app.place(chats.screen, "chats")
         app.show(app.skinChromeState.merging(["stage": "main"]) { $1 })
-        newsAccess.set(app.sample ? .single(.available) : newsFeedAvailability(engine: engine, peerId: account.peerId))
-        newsButton.set((newsAccess.get() |> deliverOnMainQueue).start(next: { [weak self] value in
+        newsAccess.set(app.sample ? .single(true) : newsFeedEnabled(engine: engine, peerId: account.peerId))
+        newsButton.set((newsAccess.get() |> deliverOnMainQueue).start(next: { [weak self] enabled in
             guard let self else { return }
-            if value == .unavailable {
+            if !enabled {
+                self.closeNews()
                 self.news = nil
-                self.app.place(nil, "news")
-                self.app.show(["news": false])
             }
-            self.app.show(["hasNews": .bool(value != .unavailable)])
+            self.app.show(["hasNews": .bool(enabled)])
         }))
         if app.sample { ClientSample.arrange(engine) }
     }
@@ -143,7 +142,7 @@ final class ClientMain {
         pages.reloadSkin()
         news = nil
         if app.screens["news"] != nil {
-            if let rebuilt = try? ClientNews(app, main: self, avatars: avatars, media: media, access: newsAccess.get()) {
+            if let rebuilt = try? ClientNews(app, main: self, avatars: avatars, media: media) {
                 news = rebuilt
                 app.place(rebuilt.screen, "news")
             } else {
@@ -199,7 +198,7 @@ final class ClientMain {
                             "premium": .bool(current?.isPremium == true),
                             "status": false,
                             "night": .bool(Screen.theme == "Night"),
-                            "news": .bool(access != .unavailable),
+                            "news": .bool(access),
                             "version": .string(ClientApp.version),
                             "current": .string(String(self.account.id.int64)),
                             "canAdd": .bool(accounts.count < ClientSession.normalAccountLimit),
@@ -338,7 +337,7 @@ final class ClientMain {
             if let news {
                 news.resume()
             } else {
-                news = try ClientNews(app, main: self, avatars: avatars, media: media, access: newsAccess.get())
+                news = try ClientNews(app, main: self, avatars: avatars, media: media)
             }
             pages.clear()
             history?.type(false)

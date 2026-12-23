@@ -1,6 +1,7 @@
 @testable import ClientApp
 import LoomCore
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 
@@ -110,13 +111,35 @@ final class ClientNewsReactionsTests: XCTestCase {
         XCTAssertFalse(readOnly.toggle("b:👏"))
     }
 
-    func testChannelOptionsRespectCatalogAndKeepForbiddenCountsReadOnly() throws {
+    private func item(_ emoji: String, enabled: Bool = true, premium: Bool = false) -> AvailableReactions.Reaction {
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: 1), partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
-        func item(_ emoji: String, enabled: Bool = true, premium: Bool = false) -> AvailableReactions.Reaction {
-            .init(isEnabled: enabled, isPremium: premium, value: .builtin(emoji), title: emoji, staticIcon: file, appearAnimation: file, selectAnimation: file,
-                  activateAnimation: file, effectAnimation: file, aroundAnimation: nil, centerAnimation: nil)
-        }
+        return .init(isEnabled: enabled, isPremium: premium, value: .builtin(emoji), title: emoji, staticIcon: file, appearAnimation: file, selectAnimation: file,
+                     activateAnimation: file, effectAnimation: file, aroundAnimation: nil, centerAnimation: nil)
+    }
+
+    func testOpenPageEnablesReactionsWhenTheCatalogArrives() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        let engine = TelegramEngine(account: sample.account)
+        let media = ClientMedia(sample.account, engine: engine, pictures: ClientPictures(sample.account))
+        let reactions = ClientNewsReactions(engine: engine, media: media)
+        let message = post([.init(value: .builtin("👍"), count: 2, chosenOrder: nil)])
+        var state: State?
+        let watching = (reactions.observe([message.id.peerId]) |> deliverOnMainQueue).start(next: { state = $0.state(message, menu: true) })
+        defer { watching.dispose() }
+        try sample.settle("empty reaction catalog") { state != nil }
+        XCTAssertEqual(state?.chips.first?.fields?["canReact"], false)
+        XCTAssertEqual(state?.allowed.count, 0)
+
+        let catalog = AvailableReactions(hash: 1, reactions: [item("👍")])
+        _ = engine.itemCache.put(collectionId: Namespaces.CachedItemCollection.availableReactions, id: ClientNewsReactions.catalogKey, item: catalog).startStandalone()
+        try sample.settle("reaction catalog") { state?.canReact == true }
+        XCTAssertEqual(state?.chips.first?.fields?["canReact"], true)
+        XCTAssertEqual(state?.allowed.first?.fields?["id"], "b:👍")
+        XCTAssertEqual((first(engine.stickers.availableReactions()) ?? nil)?.hash, catalog.hash)
+    }
+
+    func testChannelOptionsRespectCatalogAndKeepForbiddenCountsReadOnly() throws {
         let catalog = [item("👍"), item("🔥", premium: true), item("👏", enabled: false)]
         XCTAssertNil(ClientNewsReactions.options(.empty, catalog: catalog))
         XCTAssertEqual(ClientNewsReactions.options(.all, catalog: catalog), [.builtin("👍")])
