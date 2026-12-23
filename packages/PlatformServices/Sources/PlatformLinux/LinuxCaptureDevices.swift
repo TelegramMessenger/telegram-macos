@@ -140,7 +140,7 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
     }
 
     private func sound(_ direction: String) -> [(number: UInt32, device: LinuxDevice)] {
-        let found = soundDevices.filter { $0.directions.contains(direction) }
+        let found = soundDevices.filter { $0.directions.contains(direction) }.sorted { ($0.card, $0.number) < ($1.card, $1.number) }
         let counts = Dictionary(found.map { ($0.card, 1) }, uniquingKeysWith: +)
         return found.map { device in
             let name = counts[device.card] == 1 || device.name.isEmpty ? device.cardName : "\(device.cardName), \(device.name)"
@@ -150,20 +150,42 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
 
     private var soundDevices: [LinuxSoundDevice] {
         let folder = root.appendingPathComponent("proc/asound")
+        guard let listings = text(folder.appendingPathComponent("cards")), let pcm = text(folder.appendingPathComponent("pcm")) else {
+            return soundNodes
+        }
         var cards: [UInt32: (id: String, name: String)] = [:]
-        for line in (text(folder.appendingPathComponent("cards")) ?? "").split(separator: "\n") {
+        for line in listings.split(separator: "\n") {
             guard let open = line.firstIndex(of: "["), let number = UInt32(line[..<open].trimmingCharacters(in: .whitespaces)),
                   let close = line[open...].range(of: "]: ") else { continue }
             let id = line[line.index(after: open)..<close.lowerBound].trimmingCharacters(in: .whitespaces)
             let name = line[close.upperBound...].range(of: " - ").map { line[$0.upperBound...].trimmingCharacters(in: .whitespaces) } ?? ""
             if !id.isEmpty { cards[number] = (id, name.isEmpty ? id : name) }
         }
-        return (text(folder.appendingPathComponent("pcm")) ?? "").split(separator: "\n").compactMap { line in
+        return pcm.split(separator: "\n").compactMap { line in
             let fields = line.components(separatedBy: ": ").map { $0.trimmingCharacters(in: .whitespaces) }
             let numbers = fields[0].split(separator: "-").map { UInt32($0) }
             guard fields.count > 3, numbers.count == 2, let card = numbers[0], let number = numbers[1], card < 256, number < 256, let owner = cards[card] else { return nil }
             let directions = fields[3...].compactMap { $0.split(separator: " ").first.map(String.init) }
             return LinuxSoundDevice(card: card, number: number, cardID: owner.id, cardName: owner.name, name: fields[2].isEmpty ? fields[1] : fields[2], directions: Set(directions))
-        }.sorted { ($0.card, $0.number) < ($1.card, $1.number) }
+        }
+    }
+
+    private var soundNodes: [LinuxSoundDevice] {
+        let folder = root.appendingPathComponent("sys/class/sound")
+        let entries = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        var cards: [UInt32: String] = [:]
+        for entry in entries where entry.hasPrefix("card") {
+            guard let card = UInt32(entry.dropFirst(4)), card < 256,
+                  let id = line(folder.appendingPathComponent(entry + "/id")), !id.isEmpty else { continue }
+            cards[card] = id
+        }
+        return entries.compactMap { entry in
+            guard entry.hasPrefix("pcmC"), entry.last == "p" || entry.last == "c" else { return nil }
+            let pair = entry.dropFirst(4).dropLast().split(separator: "D", omittingEmptySubsequences: false)
+            guard pair.count == 2, let card = UInt32(pair[0]), let id = cards[card],
+                  let number = UInt32(pair[1]), number < 256 else { return nil }
+            return LinuxSoundDevice(card: card, number: number, cardID: id, cardName: id, name: "PCM \(number)",
+                                    directions: [entry.last == "p" ? "playback" : "capture"])
+        }
     }
 }
