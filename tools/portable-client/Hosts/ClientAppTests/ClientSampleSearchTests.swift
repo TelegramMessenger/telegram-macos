@@ -52,7 +52,7 @@ final class ClientSampleSearchTests: XCTestCase {
     }
 
     func testEveryTabHasMatchingResultsNewestFirst() {
-        for tab in ClientSearchTab.allCases where tab != .chats {
+        for tab in ClientSearchTab.allCases where tab.tags != nil {
             let found = find { $0.tab = tab }
             XCTAssertFalse(found.isEmpty, "\(tab)")
             XCTAssertTrue(found.allSatisfy { $0.tags.isSuperset(of: tab.tags!) }, "\(tab)")

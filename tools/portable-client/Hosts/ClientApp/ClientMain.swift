@@ -70,7 +70,11 @@ final class ClientMain {
     private var available: AvailableReactions?
     private var isPremium = false
     var keyboard: ClientReplyKeyboard?
-    private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
+    private lazy var saver: FileSaver = {
+        let saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
+        saver.finished = { [weak self] in self?.remember($0) }
+        return saver
+    }()
 
     init(_ app: ClientApp, account: Account) throws {
         self.app = app
@@ -507,6 +511,12 @@ final class ClientMain {
         }
         history.type(false)
         showDraft()
+    }
+
+    private func remember(_ source: DownloadSource) {
+        guard let message = source.message else { return }
+        let item = RecentDownloadItem(messageId: message, resourceId: source.resource.id.stringRepresentation, timestamp: Int32(Date().timeIntervalSince1970), isSeen: true)
+        let _ = addRecentDownloadItem(postbox: account.postbox, item: item).start()
     }
 
     private func saved(_ notice: FileSaver.Notice) {

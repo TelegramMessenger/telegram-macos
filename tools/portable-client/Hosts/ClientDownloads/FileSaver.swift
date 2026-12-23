@@ -6,9 +6,10 @@ import SwiftSignalKit
 public struct DownloadSource {
     public let resource: MediaResource
     public let name: String
+    public let message: MessageId?
     public let fetch: Signal<FetchResourceSourceType, FetchResourceError>
 
-    public init(_ resource: MediaResource, name: String, fetch: Signal<FetchResourceSourceType, FetchResourceError>) { (self.resource, self.name, self.fetch) = (resource, name, fetch) }
+    public init(_ resource: MediaResource, name: String, message: MessageId? = nil, fetch: Signal<FetchResourceSourceType, FetchResourceError>) { (self.resource, self.name, self.message, self.fetch) = (resource, name, message, fetch) }
 }
 
 public final class FileSaver {
@@ -17,6 +18,7 @@ public final class FileSaver {
         case failed(Error)
     }
 
+    public var finished: (DownloadSource) -> Void = { _ in }
     private let downloads: Downloads
     private let workspace: () -> PlatformWorkspace
     private let panels: () -> PlatformFilePanels
@@ -109,12 +111,14 @@ public final class FileSaver {
     }
 
     private func store<Stored>(_ source: DownloadSource, _ write: @escaping (String) throws -> Stored, _ done: @escaping (Stored) -> Void) {
-        downloads.fetch(source.resource, source.fetch) { [queue, notify] fetched in
+        downloads.fetch(source.resource, source.fetch) { [weak self, queue, notify] fetched in
             queue.async {
                 let stored = Result { try write(fetched.get()) }
                 DispatchQueue.main.async {
                     switch stored {
-                    case let .success(value): done(value)
+                    case let .success(value):
+                        self?.finished(source)
+                        done(value)
                     case let .failure(error): notify(.failed(error))
                     }
                 }

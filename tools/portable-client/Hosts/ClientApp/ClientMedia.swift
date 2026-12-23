@@ -115,7 +115,7 @@ final class ClientMedia {
     }
 
     func source(_ item: ClientItem) -> DownloadSource? {
-        item.isGuarded ? nil : item.original.map { DownloadSource($0.resource, name: item.fileName, fetch: $0.fetch(account.postbox.mediaBox)) }
+        item.isGuarded ? nil : item.original.map { DownloadSource($0.resource, name: item.fileName, message: item.message, fetch: $0.fetch(account.postbox.mediaBox)) }
     }
 
     private static let stamp: DateFormatter = {

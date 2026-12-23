@@ -41,9 +41,11 @@ enum ClientSampleChannels {
         return channel(old.id.id._internalGetInt64Value(), title, username: old.addressName, info: old.info, flags: old.flags, rights: old.adminRights?.rights ?? [])
     }
 
-    private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
+    static func suggestion(_ id: Int64, _ title: String, username: String) -> Peer { channel(id, title, username: username, info: .broadcast(TelegramChannelBroadcastInfo(flags: [])), flags: [], rights: [], isMember: false) }
+
+    private static func channel(_ id: Int64, _ title: String, username: String? = nil, info: TelegramChannelInfo, flags: TelegramChannelFlags, rights: TelegramChatAdminRightsFlags, isMember: Bool = true) -> TelegramChannel {
         TelegramChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id)), accessHash: .personal(id), title: title, username: username, photo: [], creationDate: 0, version: 0,
-                        participationStatus: .member, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
+                        participationStatus: isMember ? .member : .left, info: info, flags: flags, restrictionInfo: nil, adminRights: TelegramChatAdminRights(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
                         storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
                         verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
     }
@@ -54,7 +56,7 @@ enum ClientSampleChannels {
 
     private static func media(_ item: Item, _ id: Int64) -> [Media] {
         func file(_ type: String, _ resource: Int64, size: Int64? = nil, preview: TelegramMediaImageRepresentation? = nil, _ attributes: [TelegramMediaFileAttribute]) -> [Media] {
-            [TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: resource), previewRepresentations: preview.map { [$0] } ?? [], videoThumbnails: [],
+            [TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: resource, size: size), previewRepresentations: preview.map { [$0] } ?? [], videoThumbnails: [],
                                immediateThumbnailData: nil, mimeType: type, size: size, attributes: attributes, alternativeRepresentations: [])]
         }
         switch item {
@@ -119,7 +121,7 @@ enum ClientSampleChannels {
         history(club.id, posts, now: now, transaction)
         history(diary.id, (0 ..< 24).map { (16_000 + $0 * 2900, diary.id, .photo($0 % 2)) } + [
             (17_000, diary.id, .file("clouds-by-shape.pdf", 2_400_000)), (31_000, diary.id, .link("https://example.org/cumulus", "Why cumulus has a flat base", "Warm air rises until the water in it can be seen.")),
-            (32_000, diary.id, .voice(12)), (15_900, diary.id, .text("Mostly stratus today")),
+            (32_000, diary.id, .voice(12)), (15_900, diary.id, .text("Mostly stratus today #clouds")),
         ], now: now, transaction)
     }
 }
