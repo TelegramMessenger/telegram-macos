@@ -10,13 +10,8 @@ final class LinuxScreensTests: XCTestCase {
         private var handlers: [() -> Void] = []
         var cancelledObservations = 0
 
-        init(_ monitors: [LinuxMonitor]) {
-            self.monitors = monitors
-        }
-
-        func currentMonitors() -> [LinuxMonitor] {
-            monitors
-        }
+        init(_ monitors: [LinuxMonitor]) { self.monitors = monitors }
+        func currentMonitors() -> [LinuxMonitor] { monitors }
 
         func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
             if let monitorsAtSubscription { monitors = monitorsAtSubscription }
@@ -44,9 +39,7 @@ final class LinuxScreensTests: XCTestCase {
             name: "HDMI-1",
             geometry: LinuxRect(x: -1920, y: -120, width: 1920, height: 1200),
             workArea: LinuxRect(x: -2500, y: -500, width: 500, height: 500),
-            scale: 1.0,
-            refreshRate: 0,
-            isPrimary: false
+            refreshRate: 0
         )
         let empty = LinuxMonitor(name: "VIRTUAL-1", geometry: LinuxRect(x: 0, y: 0, width: 0, height: 1080))
         let layout = LinuxDisplayLayout([left, empty, primary])
@@ -75,11 +68,16 @@ final class LinuxScreensTests: XCTestCase {
         XCTAssertEqual(Set(twins.screens.map(\.displayID)).count, 2)
     }
 
-    func testInitialLayoutIncludesAnOutputConnectedBeforeSubscription() {
-        let monitor = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080))
+    func testInitialLayoutKeepsLogicalBoundsOfOutputsConnectedAtSubscription() {
         let source = DisplaySource([])
-        source.monitorsAtSubscription = [monitor]
-        XCTAssertEqual(LinuxScreens(source: source).all, LinuxDisplayLayout([monitor]).screens)
+        let primary = LinuxMonitor(name: "DP-1", geometry: LinuxRect(x: 1920, y: 200, width: 2560, height: 1440),
+                                   workArea: LinuxRect(x: 1920, y: 232, width: 2560, height: 1408), scale: 1.5, isPrimary: true)
+        let left = LinuxMonitor(name: "DP-2", geometry: LinuxRect(x: 0, y: 0, width: 1920, height: 1080), scale: 2)
+        source.monitorsAtSubscription = [left, primary]
+        let screens = LinuxScreens(source: source)
+        XCTAssertEqual(screens.main?.frame, CGRect(x: 0, y: 0, width: 2560, height: 1440))
+        XCTAssertEqual(screens.main?.visibleFrame, CGRect(x: 0, y: 0, width: 2560, height: 1408))
+        XCTAssertEqual(screens.screen(containing: CGPoint(x: -1800, y: 600))?.frame, CGRect(x: -1920, y: 560, width: 1920, height: 1080))
     }
 
     func testNotifiesOnlyOnChangesAndCancelsCleanly() {
@@ -99,6 +97,7 @@ final class LinuxScreensTests: XCTestCase {
             source.emitChange()
             XCTAssertEqual(calls, 1)
             XCTAssertEqual(screens.main?.backingScaleFactor, 2)
+            XCTAssertEqual(screens.main?.frame.size, CGSize(width: 1920, height: 1080))
 
             obs.cancel()
             source.monitors = []
