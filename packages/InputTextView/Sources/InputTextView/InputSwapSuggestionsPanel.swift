@@ -5,7 +5,6 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import InAppSettings
-import QuartzCore
 import Strings
 import TelegramContext
 import InputView

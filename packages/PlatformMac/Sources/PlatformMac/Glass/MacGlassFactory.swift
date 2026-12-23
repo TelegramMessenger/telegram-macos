@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import PlatformServices
 
 final class MacGlassFactory: PlatformGlassFactory {

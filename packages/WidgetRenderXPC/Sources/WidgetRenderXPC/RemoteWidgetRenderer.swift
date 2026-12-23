@@ -2,7 +2,6 @@ import PlatformServices
 import BoundedMemory
 import LoomAssetWire
 import AppKit
-import QuartzCore
 import IOSurface
 import WidgetSandbox
 import WidgetSandboxProtocol

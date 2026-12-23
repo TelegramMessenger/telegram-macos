@@ -1,6 +1,5 @@
 import AppKit
 import IOSurface
-import QuartzCore
 
 final class RemoteWidgetView: NSView {
     weak var owner: RemoteWidgetRenderer?

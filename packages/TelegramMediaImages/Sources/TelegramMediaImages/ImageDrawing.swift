@@ -1,5 +1,5 @@
 import ImageDecodeXPC
-import CoreServices; import Foundation; import LoomCore
+import Foundation; import LoomCore
 import SwiftSignalKit
 import TelegramCore
 import LoomUI
@@ -30,7 +30,7 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
                 if let scaledImage = LoomRaster.image(in: representations[i].dimensions.size.bounds, scale: 1.0, flipped: false, space: deviceColorSpace, draw: { $0.draw(image, in: representations[i].dimensions.size.bounds) }) {
                     
                     let mutableData: CFMutableData = NSMutableData() as CFMutableData
-                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, kUTTypeJPEG, 1, options) {
+                    if let colorDestination = CGImageDestinationCreateWithData(mutableData, "public.jpeg" as CFString, 1, options) {
                         CGImageDestinationSetProperties(colorDestination, nil)
                         
                         CGImageDestinationAddImage(colorDestination, scaledImage, options as CFDictionary)
