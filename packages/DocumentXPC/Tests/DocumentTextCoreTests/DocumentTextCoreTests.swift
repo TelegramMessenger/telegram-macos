@@ -37,6 +37,37 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertNil(DocumentInlineMarkdownParser.parse(data: Data([0xff, 0x00, 0xff]), arriving: false))
     }
 
+    func testDoubleUnderscoresInsideNamesAndLinksStay() throws {
+        func parse(_ source: String) throws -> (text: String, italic: [String]) {
+            let value = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false))
+            let units = Array(value.text.utf16)
+            return (value.text, value.entities.filter { $0.type == .Italic }.map { String(decoding: units[$0.range], as: UTF16.self) })
+        }
+        for source in [
+            "Use card__title and card__body.", "filter(author__name=1, author__email=2)", "A__B__C", "1__2 and 3__4", "foo__bar__", "__foo__bar",
+            "https://github.com/python/cpython/blob/main/Lib/asyncio/__init__.py", "(https://example.org/__a__/__b__), tg://resolve?domain=__a__",
+        ] {
+            let value = try parse(source)
+            XCTAssertEqual(value.text, source)
+            XCTAssertEqual(value.italic, [], source)
+        }
+        for (source, text, italic) in [
+            ("__one__ and (__two words__).", "one and (two words).", ["one", "two words"]),
+            ("__card__title__", "card__title", ["card__title"]),
+            ("a__b __c__", "a__b c", ["c"]),
+            ("note:__one__", "note:one", ["one"]),
+            ("да__важно__да", "даважнода", ["важно"]),
+            ("https://example.org/ __one__\nhttps://example.org/\n__two__", "https://example.org/ one\nhttps://example.org/\ntwo", ["one", "two"]),
+            ("https://example.org/，__one__", "https://example.org/，one", ["one"]),
+        ] {
+            let value = try parse(source)
+            XCTAssertEqual(value.text, text)
+            XCTAssertEqual(value.italic, italic, source)
+        }
+        let line = String(repeating: " __a", count: 100_000)
+        XCTAssertEqual(try parse(line).text, line)
+    }
+
     func testInlineLinkKeepsParenthesesInItsDestination() throws {
         let base = "https://en.wikipedia.org/wiki/"
         for (written, expected) in [
