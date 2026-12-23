@@ -1,0 +1,50 @@
+test "ordered markers preserve nesting styles, digit carry and Roman overflow" {
+    expect(orderedLabel(27, 0) == "27.")
+    expect(orderedLabel(26, 1) == "z.")
+    expect(orderedLabel(27, 4) == "aa.")
+    expect(orderedLabel(702, 7) == "zz.")
+    expect(orderedLabel(703, 1) == "aaa.")
+    expect(orderedLabel(3999, 2) == "mmmcmxcix.")
+    expect(orderedLabel(4000, 5) == "mmmm.")
+    expect(orderedLabel(944, 8) == "cmxliv.")
+    expect(orderedLabel(3, -2) == "3.")
+}
+
+test "bullets cycle by level, checklists draw a box and both follow the first baseline" {
+    set(facts: ["layer": "marks", "dark": false, "hints": [], "blocks": [["id": 0, "kind": "marker", "frame": ["x": 16, "y": 80, "width": 200, "height": 20], "marker": ["kind": "bullet", "font": "body", "inset": 8, "baseline": 13, "multiple": 1.1,
+        "ascent": 12, "descent": -4, "cap": 10, "step": 24, "box": 15, "checked": false, "ordinal": 0, "level": 0]]]])
+    expect(element("marker-0").text == "•")
+    expect(bulletLabel(1) == "◦" && bulletLabel(2) == "▪" && bulletLabel(3) == "•")
+    set(facts: [...facts, "blocks": [[...facts.blocks[0], "marker": [...facts.blocks[0].marker, "kind": "checklist", "level": 2]]]])
+    expect(!element("marker-0").exists && element("hit-0").frame.width == 23)
+    expect(markerLeft(facts.blocks[0]) == 64 && markerBaseline(facts.blocks[0]) == 101 && checklistTop(facts.blocks[0]) == 88.5)
+    expect(abs(markerBaseline([...facts.blocks[0], "marker": [...facts.blocks[0].marker, "baseline": nil]]) - 101.6) < 0.0001)
+    expect(markerBaseline([...facts.blocks[0], "marker": [...facts.blocks[0].marker, "baseline": nil, "multiple": 0]]) == 100)
+}
+
+test "a quote folds only when collapsed or longer than three lines" {
+    set(facts: ["layer": "marks", "dark": false, "hints": [], "blocks": [["id": 0, "kind": "quote", "frame": ["x": 16, "y": 10, "width": 200, "height": 90],
+        "quote": ["collapsed": false, "content": 60, "line": 17]]]])
+    expect(element("hit-0").exists && !element("block-0").exists)
+    expect(toggleArea(facts.blocks[0].frame) == ["x": 190, "y": 8, "width": 28, "height": 28])
+    expect(!quoteToggles([...facts.blocks[0], "quote": ["collapsed": false, "content": 51, "line": 17]]) && !quoteToggles([...facts.blocks[0], "kind": "code"]))
+    expect(quoteToggles([...facts.blocks[0], "quote": ["collapsed": true, "content": 5, "line": 17]]))
+    set(facts: [...facts, "layer": "quotes"])
+    expect(!element("hit-0").exists && element("block-0").frame.width == 200)
+}
+
+test "a pull quote keeps a minimum width inside its column" {
+    set(facts: ["layer": "quotes", "dark": false, "hints": [], "blocks": [["id": 0, "kind": "pullQuote", "frame": ["x": 20, "y": 10, "width": 400, "height": 80],
+        "pullQuote": ["height": 60, "content": 100]]]])
+    expect(element("block-0").frame.width == 160)
+    expect(pullQuoteWidth([...facts.blocks[0], "pullQuote": ["height": 60, "content": 200]], 12) == 224)
+    expect(pullQuoteWidth([...facts.blocks[0], "pullQuote": ["height": 60, "content": 395]], 12) == 400)
+    expect(pullQuoteWidth([...facts.blocks[0], "frame": ["x": 20, "y": 10, "width": 90, "height": 80]], 12) == 90)
+}
+
+test "a prompt shows only for empty text and an author prompt waits for the quote" {
+    set(facts: ["layer": "hints", "dark": false, "blocks": [], "hints": [["text": "Language", "font": "captionBlockHeader", "x": 32, "y": 18, "length": 0]]])
+    expect(element("hint-0").exists)
+    expect(!hintShows([...facts.hints[0], "length": 2]) && !hintShows([...facts.hints[0], "ownerLength": 0]) && hintShows([...facts.hints[0], "ownerLength": 3]))
+    set(facts: [...facts, "hints": [[...facts.hints[0], "clip": ["x": 20, "y": 10, "width": 90, "height": 40]]]])
+}

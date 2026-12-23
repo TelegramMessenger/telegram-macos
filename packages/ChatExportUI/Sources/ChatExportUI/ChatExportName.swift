@@ -64,7 +64,7 @@ struct ChatExportName {
     private static func clean(_ name: String) -> String {
         var result = name
         for character in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"] {
-            result = result.replacingOccurrences(of: character, with: "_")
+            result = result.replacingOccurrences(of: character, with: "_", options: .literal)
         }
         result = result.trimmingCharacters(in: .whitespaces)
         return result.isEmpty ? "chat" : result

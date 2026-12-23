@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public enum WidgetValidatorXPCInterface {
     public static let callTimeout: TimeInterval = 10
@@ -13,16 +14,11 @@ public enum WidgetValidatorXPCInterface {
     package static let replySlack = (2 << 20) + (64 << 10)
 
     public static func encode(_ value: WidgetValidatorRequest) -> Data {
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        return (try? encoder.encode(value)) ?? Data()
+        IsolatedWriter.payload([value])
     }
 
-    public static func decode(_ type: WidgetValidatorRequest.Type, from data: Data, max: Int) -> WidgetValidatorRequest? {
-        guard !data.isEmpty, data.count <= max else {
-            return nil
-        }
-        return try? PropertyListDecoder().decode(type, from: data)
+    public static func decode(_: WidgetValidatorRequest.Type, from data: Data, max: Int) -> WidgetValidatorRequest? {
+        data.count <= max ? IsolatedReader.read(data) { try WidgetValidatorRequest(&$0) } : nil
     }
 
     public static func encode(_ reply: WidgetValidatorReply) -> Data {
@@ -52,8 +48,8 @@ public enum WidgetValidatorXPCInterface {
     }
 }
 
-public struct WidgetValidatorRequest: Codable, Equatable {
-    public enum Call: String, Codable {
+public struct WidgetValidatorRequest: Equatable {
+    public enum Call: String {
         case reset
         case setTheme
         case ops
@@ -99,6 +95,20 @@ public struct WidgetValidatorRequest: Codable, Equatable {
     }
 }
 
+extension WidgetValidatorRequest: WidgetWireValue {
+    package func write(to writer: inout IsolatedWriter) {
+        writer.put([call.rawValue, text, texts, flag, words, strings, canvas])
+    }
+
+    init(_ reader: inout IsolatedReader) throws {
+        typealias Limits = WidgetValidatorXPCInterface
+        self.init(call: try reader.name(), text: try reader.text(maximum: Limits.maxRequestBytes),
+                  texts: try reader.optional { try $0.array(maximum: Limits.maxListEntries) { try $0.string(maximum: Limits.maxRequestBytes) } },
+                  flag: try reader.optional { try $0.bool() })
+        for part in [\Self.words, \.strings, \.canvas] { self[keyPath: part] = try reader.optional { try $0.slice(maximum: Limits.maxRequestBytes) } }
+    }
+}
+
 public struct WidgetValidatorReply: Codable, Equatable {
     public var text: String?
     public var canvasIds: [Int]?
@@ -116,5 +126,14 @@ public struct WidgetValidatorReply: Codable, Equatable {
         self.stopped = stopped
         self.cpuMs = cpuMs
         self.diagnostics = diagnostics
+    }
+}
+
+extension WidgetValidatorReply {
+    func answers(_ call: WidgetValidatorRequest.Call, requestBytes: Int) -> Bool {
+        typealias Limits = WidgetValidatorXPCInterface
+        return (call == .rewriteMediaQuery || text?.isBoundedJSON ?? true) && (![.ops, .binary].contains(call) || Limits.replyFits(self, requestBytes: requestBytes))
+            && canvasIds?.count == canvasKeys?.count && (text == nil || canvasIds == nil)
+            && (0 ... Limits.maxNodes).contains(nodes) && cpuMs.isFinite && cpuMs >= 0
     }
 }

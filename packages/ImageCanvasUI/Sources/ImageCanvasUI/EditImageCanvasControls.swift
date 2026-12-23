@@ -26,7 +26,6 @@ final class ImageCanvasHost: LoomBoundLibrary {
     private var context: (any AccountContextProtocol)?
     private var cutout = false
     private weak var window: Window?
-    private let keyOwner = NSObject()
     private var copyHandler: (() -> Void)?
     private var pasteHandler: (() -> Bool)?
     private var edits: Atomic<(any Equatable)?>?
@@ -93,7 +92,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             return
         }
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
-            let result = data.raster(image)
+            let result = data.composed(image, overlays: false)
             DispatchQueue.main.async {
                 guard let self, ticket == self.generation, !self.closed else { return }
                 guard let result else { self.fail(); return }
@@ -153,7 +152,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         status(["elementsHidden": true])
         let restore: () -> Void = { [weak self] in self?.status(["elementsHidden": false]) }
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
-            let bitmap = operation == "openDraw" ? data.raster(image, paint: false) : data.raster(image, crop: crop)
+            let bitmap = operation == "openDraw" ? data.composed(image, paint: false, overlays: false) : data.composed(image, crop: crop)
             DispatchQueue.main.async {
                 guard let self, !self.closed else { return }
                 guard let bitmap else { restore(); self.fail(); return }
@@ -220,7 +219,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
 
     private func attach(_ next: Window?) {
         guard next !== window else { return }
-        window?.removeAllHandlers(for: keyOwner)
+        window?.removeAllHandlers(for: self)
         window?.copyhandler = copyHandler
         window?.pastehandler = pasteHandler
         window = next
@@ -228,7 +227,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let take: (String, Bool) -> Bool = { [weak self] name, shift in self?.screen?.loomView?.handleTaking("windowShortcut", [.string(name), .bool(shift)]) == true }
         let bindings: [(KeyboardKey, String, PlatformModifierFlags?)] = [(.R, "rotate", .command), (.D, "draw", .command), (.Delete, "delete", nil), (.Z, "undo", .command), (.Z, "redo", [.command, .shift])]
         for (key, name, flags) in bindings {
-            next.set(handler: { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }, with: keyOwner, for: key, priority: .modal, modifierFlags: flags)
+            next.set(handler: { take(name, $0.modifiers.contains(.shift)) ? .invoked : .rejected }, with: self, for: key, priority: .modal, modifierFlags: flags)
         }
         copyHandler = next.copyhandler
         pasteHandler = next.pastehandler

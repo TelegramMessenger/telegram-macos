@@ -1,5 +1,6 @@
 import Foundation
 import Colors
+import PlatformServices
 
 public struct ContentFilter: Hashable, Codable {
     public let saturation: Double
@@ -68,18 +69,11 @@ public struct ContentFilter: Hashable, Codable {
         return (output[0] << 16) | (output[1] << 8) | output[2]
     }
 
-    private static let divisor: Int32 = 1024
+    private var colorMatrix: PlatformColorMatrix { PlatformColorMatrix(rows: matrix) }
 
-    private func coefficients(channels: [Int]) -> [Int16] {
-        let rows = matrix
-        var coefficients = [Int16](repeating: 0, count: 16)
-        for source in 0 ..< 3 {
-            for destination in 0 ..< 3 {
-                coefficients[source * 4 + destination] = Int16((rows[channels[destination]][channels[source]] * Double(ContentFilter.divisor)).rounded())
-            }
-        }
-        coefficients[15] = Int16(ContentFilter.divisor)
-        return coefficients
+    @discardableResult
+    public func apply(toNative bitmap: AnyObject) -> Bool {
+        return isIdentity || Platform.current.multiplyColors(of: bitmap, by: colorMatrix)
     }
 
     public func applyBGRA(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
@@ -89,7 +83,7 @@ public struct ContentFilter: Hashable, Codable {
         guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else { return }
         let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
         guard !end.overflow, end.partialValue <= pixels.count else { return }
-        let weights = coefficients(channels: [2, 1, 0]).map { Int32($0) }
+        let weights = colorMatrix.coefficients(channels: [2, 1, 0]).map { Int32($0) }
         for row in 0 ..< height {
             var index = row * bytesPerRow
             for _ in 0 ..< width {
@@ -106,60 +100,9 @@ public struct ContentFilter: Hashable, Codable {
     }
 
     private static func channel(_ sum: Int32) -> UInt8 {
-        return UInt8(clamping: (sum + divisor / 2) / divisor)
+        return UInt8(clamping: (sum + PlatformColorMatrix.divisor / 2) / PlatformColorMatrix.divisor)
     }
 }
-
-#if canImport(CoreGraphics) && canImport(Accelerate)
-import CoreGraphics
-import Accelerate
-
-extension ContentFilter {
-    public func apply(to image: CGImage) -> CGImage {
-        guard !isIdentity, image.width > 0, image.height > 0 else {
-            return image
-        }
-        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let data = context.data else {
-            return image
-        }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        applyBGRA(bytes: data, width: image.width, height: image.height, bytesPerRow: context.bytesPerRow)
-        return context.makeImage() ?? image
-    }
-
-    public func applyBGRA(bytes data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int) {
-        apply(data, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
-    }
-
-    @discardableResult
-    public func apply(_ data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int, bitsPerPixel: Int, bitsPerComponent: Int, bitmapInfo: CGBitmapInfo) -> Bool {
-        guard bitsPerPixel == 32, bitsPerComponent == 8, !bitmapInfo.contains(.floatComponents) else {
-            return false
-        }
-        let alpha = CGImageAlphaInfo(rawValue: bitmapInfo.rawValue & CGBitmapInfo.alphaInfoMask.rawValue) ?? .none
-        let littleEndian = bitmapInfo.rawValue & CGBitmapInfo.byteOrderMask.rawValue == CGBitmapInfo.byteOrder32Little.rawValue
-        let alphaFirst = alpha == .premultipliedFirst || alpha == .first || alpha == .noneSkipFirst
-        let alphaLast = alpha == .premultipliedLast || alpha == .last || alpha == .noneSkipLast
-        let channels: [Int]
-        if littleEndian && alphaFirst {
-            channels = [2, 1, 0]
-        } else if !littleEndian && alphaLast {
-            channels = [0, 1, 2]
-        } else {
-            return false
-        }
-        guard !isIdentity, width > 0, height > 0, bytesPerRow >= width * 4 else {
-            return true
-        }
-        let coefficients = self.coefficients(channels: channels)
-        var buffer = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
-        let flags = width * height > 256 * 256 ? vImage_Flags(kvImageNoFlags) : vImage_Flags(kvImageDoNotTile)
-        vImageMatrixMultiply_ARGB8888(&buffer, &buffer, coefficients, ContentFilter.divisor, nil, nil, flags)
-        return true
-    }
-}
-#endif
 
 public enum ThemeFontFamily: String, CaseIterable {
     case system

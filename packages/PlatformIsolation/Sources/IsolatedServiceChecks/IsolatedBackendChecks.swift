@@ -72,8 +72,12 @@ public final class IsolatedBackendChecks {
         race()
         concurrency()
         concurrentCrash()
+        threadCrash()
+        progress()
         concurrentCancel()
         priorities()
+        channels()
+        channelCrash()
         return failures
     }
 
@@ -217,6 +221,26 @@ public final class IsolatedBackendChecks {
         expect(results.count == 6, "concurrent crash: \(results.count) completions")
     }
 
+    public func threadCrash() {
+        let service = makeConcurrentService(), record = Record<(Int, Outcome)>()
+        expect(outcome(service) == .success(Data([1])), "thread crash: warm up")
+        let alone = outcome(service, IsolatedFixture.threadCrash)
+        expect(alone == .failure(blamesCrashes ? .crashed : .connectionLost), "thread crash: alone \(String(describing: alone))")
+        _ = pause(service, 3000, .user) { record.add((0, $0)) }
+        service.submit(IsolatedFixture.threadCrash, payload: Data([1]), timeout: 20, priority: .user) { record.add((1, $0)) }
+        let results = record.wait(seconds: 25) { $0.count == 2 }
+        expect(results.map(\.1) == [.failure(.connectionLost), .failure(.connectionLost)], "thread crash: together \(results)")
+        expect(outcome(service) == .success(Data([1])), "thread crash: the next request")
+    }
+
+    public func progress() {
+        let service = makeConcurrentService(), fractions = Record<Double>(), record = Record<Outcome>()
+        service.submit(IsolatedFixture.progress, message: IsolatedMessage(Data([1])), timeout: 20, priority: .user, progress: fractions.add) { record.add($0.map(\.data)) }
+        expect(record.wait { !$0.isEmpty } == [.success(Data(count: 4))], "progress: the reply")
+        let received = fractions.wait(seconds: 0) { _ in true }
+        expect(received.last == 1 && received == received.sorted(), "progress: \(received)")
+    }
+
     public func concurrentCancel() {
         let service = makeConcurrentService(), cancelled = Record<Outcome>(), other = Record<Outcome>()
         expect(outcome(service) == .success(Data([1])), "concurrent cancel: warm up")
@@ -238,6 +262,41 @@ public final class IsolatedBackendChecks {
         let seconds = Date().timeIntervalSince(started)
         expect(seconds < 0.5, "priority: the user request waited \(seconds) s")
         expect(background.wait { $0.count == 9 } == Array(repeating: .success(Data(count: 4)), count: 9), "priority: the background requests")
+    }
+
+    public func channels() {
+        let service = makeConcurrentService(), channels = IsolatedChannels(limits: IsolatedFixture.channelLimits) { service }
+        let record = Record<Data>(), ends = Record<Int>()
+        func open(_ index: Int, _ body: Data) -> IsolatedChannel {
+            channels.open(1, body, onMessage: { message in
+                message.reply.map { $0(message.body + message.body) } ?? record.add(message.body)
+            }, onEnd: { ends.add(index) })
+        }
+        let first = open(0, Data([7])), large = Data((0..<IsolatedFixture.largeReplyBytes - 1).map { UInt8(truncatingIfNeeded: $0) })
+        for index in 0..<200 { first.send(IsolatedFixture.channelEcho, Data([UInt8(index)])) }
+        first.send(IsolatedFixture.channelEcho, large)
+        expect(record.wait { $0.count == 201 } == (0..<200).map { Data([7, UInt8($0)]) } + [Data([7]) + large], "channels: order")
+        expect(first.callAndWait(IsolatedFixture.channelEcho, Data([5]), timeout: 10) == Data([5]), "channels: call")
+        first.send(IsolatedFixture.channelQuestion, Data([6]))
+        expect(record.wait { $0.count == 202 }.last == Data([6, 6]), "channels: question")
+        let refused = open(1, Data()), second = open(2, Data([8]))
+        expect(ends.wait { !$0.isEmpty } == [1] && !refused.isOpen, "channels: a refused channel")
+        second.send(IsolatedFixture.channelEnd)
+        expect(ends.wait { $0.count == 2 } == [1, 2] && first.isOpen, "channels: a channel the helper closed")
+        expect(outcome(service) == .success(Data([1])), "channels: a request beside them")
+        first.close()
+        expect(ends.wait { $0.count == 3 } == [1, 2, 0] && channels.openCount == 0, "channels: close")
+    }
+
+    public func channelCrash() {
+        let service = makeConcurrentService(), channels = IsolatedChannels(limits: IsolatedFixture.channelLimits) { service }, ends = Record<Int>()
+        let first = channels.open(1, Data([1]), onMessage: { _ in }, onEnd: { ends.add(0) }), second = channels.open(1, Data([1]), onMessage: { _ in }, onEnd: { ends.add(1) })
+        expect(second.callAndWait(IsolatedFixture.channelEcho, Data([5]), timeout: 10) == Data([5]), "channel crash: warm up")
+        first.send(IsolatedFixture.channelCrash)
+        expect(second.callAndWait(IsolatedFixture.channelQuestion, Data([5]), timeout: 10) == nil, "channel crash: a call into it")
+        expect(ends.wait { $0.count == 2 }.sorted() == [0, 1], "channel crash: every channel ends once")
+        let next = channels.open(1, Data([9]), onMessage: { _ in }, onEnd: { ends.add(2) })
+        expect(next.callAndWait(IsolatedFixture.channelEcho, Data([4]), timeout: 10) == Data([4]), "channel crash: a fresh helper")
     }
 
     private static func bytes(_ events: [IsolatedConnectionEvent]) -> Data {

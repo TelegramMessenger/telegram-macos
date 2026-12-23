@@ -29,7 +29,7 @@ final class CanvasLinkTests: XCTestCase {
         XCTAssertEqual(linked.attributes.link, "https://x.com")
         XCTAssertFalse(linked.attributes.underline); XCTAssertNil(linked.attributes.foreground)
 
-        let liveAttrs = region(v, .paragraph(BlockID("h")))!.layout.contentStorage.textStorage!.attributes(at: 2, effectiveRange: nil)
+        let liveAttrs = region(v, .paragraph(BlockID("h")))!.layout.flow.text.attributes(at: 2, effectiveRange: nil)
         XCTAssertEqual(liveAttrs[.link] as? String, "https://x.com")
         XCTAssertNotNil(liveAttrs[.foregroundColor]); XCTAssertNil(liveAttrs[.underlineStyle])
 

@@ -1250,7 +1250,7 @@ private final class WebpageModalSession: NSObject, WKNavigationDelegate, WKUIDel
                 if rule == .ask {
                     do {
                         try data.write(to: fileURL, options: .atomic)
-                        BrowserHooks.shared.markFileQuarantine(tempFile.path)
+                        Platform.current.workspace.markDownloaded(fileURL)
                         self.downloadedFile = fileURL
                         self.notice("downloaded")
                     } catch {

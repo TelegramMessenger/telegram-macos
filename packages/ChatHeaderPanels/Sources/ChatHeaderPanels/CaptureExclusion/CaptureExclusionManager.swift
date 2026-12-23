@@ -3,35 +3,38 @@ import Foundation
 import PlatformServices
 
 public final class CaptureExclusionManager {
-
-    public init() {
-    }
+    public init() {}
 
     public struct Token: Hashable {
         public let id: UUID
-        public init(id: UUID) {
-            self.id = id
-        }
+        public init(id: UUID) { self.id = id }
     }
 
     private var regions = CaptureRegions<WindowKey, Token>()
     private var entries: [Token: Entry] = [:]
+    private var resizeObservers: [WindowKey: PlatformObservation] = [:]
 
     public func addExclusion(for window: PlatformWindow, view: PlatformHost) -> Token {
-        let token = Token(id: UUID()), window = WindowKey(window: window)
-        let observation = view.observeLayout { [weak self, weak target = window.window] in
-            if let target { self?.reapply(for: WindowKey(window: target)) }
+        let token = Token(id: UUID()), key = WindowKey(window: window)
+        let refresh = { [weak self, weak window] in
+            if let window { self?.reapply(for: WindowKey(window: window)) }
         }
-        regions.add(token, to: window)
+        if resizeObservers[key] == nil {
+            let center = NotificationCenter.default, resize = Platform.current.application.notification(.windowDidResize)
+            let observer = center.addObserver(forName: resize, object: window, queue: .main) { _ in refresh() }
+            resizeObservers[key] = PlatformBlockObservation { center.removeObserver(observer) }
+        }
+        let observation = view.observeLayout { [weak self] in
+            if self?.entries[token] != nil { refresh() }
+        }
+        regions.add(token, to: key)
         entries[token] = Entry(view: view, observation: observation)
-        reapply(for: window)
+        reapply(for: key)
         return token
     }
 
     public func forceReapply(for window: PlatformWindow) {
-        DispatchQueue.main.async {
-            self.reapply(for: WindowKey(window: window))
-        }
+        DispatchQueue.main.async { self.reapply(for: WindowKey(window: window)) }
     }
 
     public func removeExclusion(_ token: Token, for window: PlatformWindow) {
@@ -42,12 +45,8 @@ public final class CaptureExclusionManager {
     }
 
     public func cleanup() {
-        for window in regions.removeAll() {
-            perform(.clear, for: window)
-        }
-        for entry in entries.values {
-            entry.observation.cancel()
-        }
+        for window in regions.removeAll() { perform(.clear, for: window) }
+        for entry in entries.values { entry.observation.cancel() }
         entries.removeAll()
     }
 
@@ -64,18 +63,16 @@ public final class CaptureExclusionManager {
     }
 
     private func perform(_ update: CaptureRegionUpdate, for window: WindowKey) {
+        let frame: CGRect?
         switch update {
-        case .unchanged:
-            break
+        case .unchanged: return
         case let .apply(rect):
-            DispatchQueue.main.async {
-                window.window.setCaptureExclusion(CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
-            }
+            frame = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
         case .clear:
-            DispatchQueue.main.async {
-                window.window.setCaptureExclusion(nil)
-            }
+            resizeObservers.removeValue(forKey: window)?.cancel()
+            frame = nil
         }
+        DispatchQueue.main.async { window.window.setCaptureExclusion(frame) }
     }
 }
 

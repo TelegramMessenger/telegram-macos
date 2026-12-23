@@ -2,7 +2,7 @@ import InlineStickerLayer
 import ChatCore; import ChatWalletTransferMotion
 import Foundation
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices; import FoundationUtils; import Colors
 import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
@@ -150,7 +150,7 @@ public final class ChatWalletTransferSurface {
     private var arrivalDidGlint = false
 
     public init?(frame: CGRect) {
-        guard let slot = LoomNativeSlots.slot("wallet.card", CGRect(origin: .zero, size: ChatServicePayloads.WalletTransferData.cardSize)), let owner = slot.owner as? any ChatWalletCardView else { return nil }
+        guard let slot = nativeSlot("wallet.card", CGRect(origin: .zero, size: ChatServicePayloads.WalletTransferData.cardSize)), let owner = slot.owner as? any ChatWalletCardView else { return nil }
         let card = LoomHostedControl(slot.view, opacity: true, motion: true, transforms: true)
         let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
         guard let screen = LoomEmbeddedScreen(
@@ -457,7 +457,7 @@ public final class ChatWalletTransferSurface {
             return
         }
         isPreparedForArrival = true
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             view.superview?.layer?.masksToBounds = false
             view.superview?.layer?.zPosition = 1
             stopCardMotion()
@@ -476,13 +476,13 @@ public final class ChatWalletTransferSurface {
             cancelIncomingTransferAnimation()
             return nil
         }
-        return withoutLayerActions {
+        return Platform.current.compositor.batch(animated: false) {
             prepareIncomingTransferAnimation(rise: rise)
             let finish = cardView.updateIncomingTransferAnimation(startTime: startTime, at: timestamp)
             let motion = ChatWalletTransferArrivalMotion.card(time: max(0, timestamp - startTime), finish: finish, rise: rise, height: frame.height)
             view.layer?.opacity = Float(motion.opacity)
             let center = NSMakePoint(frame.width / 2, frame.height / 2)
-            view.layer?.transform = Self.cardTransform(center: center, offset: motion.offset, scale: motion.scale)
+            view.layer?.setAffineTransform(Self.cardTransform(center: center, offset: motion.offset, scale: motion.scale))
             if finish >= 0, badge.arrival <= 0 {
                 badge.arrival = timestamp - finish
             }
@@ -508,10 +508,10 @@ public final class ChatWalletTransferSurface {
         }
         isPreparedForArrival = false
         arrivalDidGlint = false
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             cardView.finishIncomingTransferAnimation()
             view.layer?.opacity = 1
-            view.layer?.transform = CATransform3DIdentity
+            view.layer?.setAffineTransform(.identity)
             view.superview?.layer?.masksToBounds = true
             view.superview?.layer?.zPosition = 0
             var next = badge
@@ -585,10 +585,8 @@ public final class ChatWalletTransferSurface {
         badge = next
     }
 
-    private static func cardTransform(center: CGPoint, offset: CGFloat, scale: CGFloat) -> CATransform3D {
-        let translation = CATransform3DMakeTranslation(center.x, center.y + offset, 0)
-        let scaled = CATransform3DScale(translation, scale, scale, 1)
-        return CATransform3DTranslate(scaled, -center.x, -center.y, 0)
+    private static func cardTransform(center: CGPoint, offset: CGFloat, scale: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(translationX: center.x, y: center.y + offset).scaledBy(x: scale, y: scale).translatedBy(x: -center.x, y: -center.y)
     }
 
 

@@ -1,6 +1,10 @@
 import AppKit
 import PDFKit
+import DocumentMessages
+import DocumentRecords
 import FuzzDriver
+import IsolatedBulk
+import PlatformServices
 @testable import DocumentXPC
 @testable import DocumentServer
 
@@ -22,14 +26,18 @@ let surfaces: [IOSurface] = {
     for (width, height) in [(4, 4), (16, 8), (64, 64), (100, 50)] {
         if let surface = DocumentLimits.makeSurface(width: width, height: height) { result.append(surface) }
     }
-    if let buffer = DocumentReceivedPDFWire.makeBuffer() { result.append(buffer) }
     return result
 }()
+
+let replyKinds: [(DocumentRequest.Kind, IOSurface?)] = [
+    (.warmUp(.pdf), nil), (.receivedPDF, nil), (.naturalPDF(page: 0, includeText: true), nil), (.text(.inlineMarkdown, nil), nil), (.native(.contact), nil),
+    (.recognize(.text, reportsProgress: false), surfaces.first), (.liftSubject(nil), surfaces.first),
+]
 
 func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
     guard let pointer, count >= 1 else { return 0 }
     let buffer = UnsafeBufferPointer(start: pointer, count: count)
-    let selector = Int(buffer[0]) % 24
+    let selector = Int(buffer[0]) % 23
     let payload = Data(buffer.dropFirst())
     autoreleasepool {
         switch selector {
@@ -40,31 +48,30 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
         case 4: _ = DocumentWire.decode(DocumentImagePreview.self, data: payload)
         case 5: _ = DocumentWire.decode(DocumentWallpaperInput.self, data: payload)
         case 6: _ = DocumentWire.decode(DocumentWallpaperResult.self, data: payload)
-        case 7: _ = DocumentNaturalWire.decode(payload); _ = DocumentNaturalWire.diagnostic(payload)
+        case 7: _ = DocumentNaturalWire.decode(payload)
         case 8:
-            let (metadata, pixels) = split(payload)
-            _ = DocumentReceivedPDFWire.decode(metadata: metadata, pixels: pixels as NSData)
-            _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(metadata: metadata, pixels: pixels as NSData)
+            let (message, extra) = split(payload)
+            for surface in [nil] + surfaces.map(Optional.some) {
+                for operation in DocumentOperation.allCases {
+                    let request = DocumentRequest(IsolatedMessage(message, attachments: IsolatedAttachments(ioSurfaces: [surface].compactMap { $0 })), as: operation.id)
+                    _ = request?.message
+                }
+            }
+            for (kind, surface) in replyKinds {
+                let request = DocumentRequest(kind, data: extra, surface: surface)
+                for picture in surfaces {
+                    _ = DocumentReply.accepts(IsolatedMessage(message, attachments: IsolatedAttachments(ioSurfaces: [picture])), to: request)
+                }
+                _ = DocumentReply.accepts(IsolatedMessage(message), to: request)
+            }
         case 9:
             let (metadata, _) = split(payload)
-            for surface in surfaces {
-                _ = DocumentReceivedPDFWire.decode(metadata: metadata, surface: surface)
-                _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(metadata: metadata, surface: surface)
-            }
+            for surface in surfaces { _ = DocumentReceivedPDFWire.decode(metadata: metadata, surface: surface) }
         case 10:
-            let (metadata, pixels) = split(payload)
-            if let mappedPixels = DocumentMappedData(snapshot: pixels as CFData) {
-                var offset = UInt32(truncatingIfNeeded: mappedPixels.offset + Int(metadata.first ?? 0) % 3).littleEndian
-                var header = Data([68, 79, 67, 82, 65, 83, 84, 2])
-                withUnsafeBytes(of: &offset) { header.append(contentsOf: $0) }
-                let body = metadata.dropFirst(min(1, metadata.count))
-                _ = DocumentReceivedPDFWire.decode(metadata: header + body, pixels: mappedPixels.data)
-                _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(metadata: header + body, pixels: mappedPixels.data)
-            }
-        case 11:
-            _ = DocumentReceivedPDFWire.decode(payload)
-            _ = DocumentReceivedPDFWire.hasDisplayProfileMismatch(payload)
-        case 12: _ = DocumentParser.renderReceivedPDFPreviewReply(data: payload)
+            let (metadata, _) = split(payload)
+            for surface in surfaces { _ = DocumentSubjectWire.lifted(metadata, surface: surface) }
+        case 11: _ = DocumentRecordWire.decodeRecognitions(payload)
+        case 12: _ = DocumentParser.renderReceivedPDFSurface(data: payload)
         case 13: _ = DocumentParser.renderNaturalReply(data: payload, page: Int(payload.first ?? 0) % 4, includeText: true)
         case 14:
             let (head, body) = split(payload)
@@ -87,25 +94,18 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             _ = DocumentNativeParser.parsePassportText(String(decoding: payload, as: UTF8.self))
             _ = DocumentNativeParser.formatPhone(String(decoding: payload.prefix(256), as: UTF8.self))
         case 21:
-            let kinds: [Int32] = [1, 3, 4, 5, 6, 7]
+            let kinds: [DocumentNativeKind] = [.contact, .phone, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage]
             let (head, body) = split(payload)
             _ = DocumentNativeParser.parse(data: body, kind: kinds[Int(head.first ?? 0) % kinds.count], surface: nil)
-        case 22:
-            let (head, body) = split(payload)
-            let page = Int(head.first ?? 0) % 3
-            let width = Int(head.last ?? 8) % 256 + 1
-            if let surface = DocumentLimits.makeSurface(width: width, height: width) {
-                _ = DocumentParser.renderPDF(data: body, page: page, width: width, height: width, surface: surface)
-            }
-            _ = DocumentParser.renderPDFNatural(data: body, page: page)
         default:
-            _ = DocumentParser.renderReceivedPDFPreviewParts(data: payload)
-            _ = DocumentParser.renderReceivedPDFMappedPreviewParts(data: payload)
-            _ = DocumentParser.renderReceivedPDFSurface(data: payload)
+            let (head, body) = split(payload)
+            _ = DocumentParser.renderPDFNaturalImage(data: body, page: Int(head.first ?? 0) % 3)
         }
     }
     return 0
 }
+
+func prefixed(_ data: Data) -> Data { Data([UInt8(data.count & 255), UInt8(data.count >> 8 & 255)]) + data }
 
 func write(_ selector: UInt8, _ payload: Data?, into directory: String, name: String) {
     guard let payload else { return }
@@ -135,7 +135,6 @@ func makeSeeds(_ directory: String) {
     write(12, pdf, into: directory, name: "pdf-preview")
     write(13, pdf, into: directory, name: "pdf-natural")
     write(22, Data([0, 0, 0, 32]) + pdf, into: directory, name: "pdf-render")
-    write(23, pdf, into: directory, name: "pdf-parts")
     let metadata = DocumentPDFMetadata(text: "seed text", pageCount: 2, pageSize: CGSize(width: 72, height: 72), renderedSize: CGSize(width: 4, height: 4), imageSize: CGSize(width: 72, height: 72))
     write(0, DocumentWire.encode(metadata), into: directory, name: "pdf-meta")
     let natural = DocumentNaturalWire.encode(metadata: metadata) { context in
@@ -145,18 +144,16 @@ func makeSeeds(_ directory: String) {
     }
     write(7, natural, into: directory, name: "natural")
     if let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let image = context.makeImage() {
-        if let encoded = DocumentReceivedPDFWire.encode(metadata: metadata, image: image) {
-            write(7, encoded, into: directory, name: "received")
-            write(11, encoded, into: directory, name: "received-raw")
-        }
-        if let parts = DocumentReceivedPDFWire.encodeParts(metadata: metadata, image: image) {
-            let meta = parts.metadata
-            let prefix = Data([UInt8(meta.count & 255), UInt8(meta.count >> 8)])
-            write(8, prefix + meta + (parts.pixels as Data), into: directory, name: "received-parts")
-            write(9, prefix + meta, into: directory, name: "received-surface")
-            write(10, prefix + meta + (parts.pixels as Data), into: directory, name: "received-mapped")
+        if let parts = DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: image) {
+            write(9, prefixed(parts.metadata), into: directory, name: "received-surface")
+            write(8, prefixed(DocumentReply.picture(parts.metadata, surface: parts.surface).data), into: directory, name: "received-reply")
         }
     }
+    write(10, DocumentWire.encode(DocumentSubject(width: 4, height: 4, rect: CGRect(x: 0, y: 0, width: 1, height: 1))).map(prefixed), into: directory, name: "subject")
+    write(11, DocumentWire.encode([DocumentRecognition(kind: .qr, text: "a", topLeft: .zero, topRight: .zero, bottomLeft: .zero, bottomRight: .zero, boundingBox: .zero)]), into: directory, name: "recognition")
+    let requests = [DocumentRequest(.warmUp([.pdf, .text])), DocumentRequest(.naturalPDF(page: 1, includeText: true), data: Data([1])), DocumentRequest(.native(.contact), data: Data([1])),
+                    DocumentRequest(.text(.inlineMarkdown, .init(imageWithAlt: "{alt}", image: "{host}")), data: Data("md".utf8)), DocumentRequest(.recognize(.text, reportsProgress: true), surface: surfaces.first)]
+    for request in requests { write(8, request.message.map { prefixed($0.data) }, into: directory, name: "request-\(request.operation)") }
     write(1, DocumentWire.encode(DocumentAttributedText(text: "hello world", runs: [DocumentTextRun(location: 0, length: 5, bold: true, italic: false)])), into: directory, name: "text")
     let markdownRun = DocumentMarkdownText.Run(location: 0, length: 5, components: [.init(identity: 1, kind: 1, value: 2), .init(identity: 2, kind: 8, columns: [0, 1])], inline: 1, link: "https://example.com", image: nil, alternate: nil)
     write(2, DocumentWire.encode(DocumentMarkdownText(text: "hello world", runs: [markdownRun])), into: directory, name: "markdown")

@@ -1,12 +1,11 @@
-import AppKit
-import LoomUI
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class PullQuoteBox {
-    static let horizontalPadding: CGFloat = 12
-    static let verticalPadding: CGFloat = 8
-    static let authorSpacing: CGFloat = 2
+    static let horizontalPadding = BlockMetrics.shared["pullQuoteSide"]
+    static let verticalPadding = BlockMetrics.shared["pullQuoteEdge"]
+    static let authorSpacing = BlockMetrics.shared["pullQuoteAuthor"]
 
     let id: BlockID
     let layout: BlockLayout
@@ -50,8 +49,11 @@ final class PullQuoteBox {
         return max(height, font.ascender - font.descender + font.leading)
     }
 
-    private var authorFont: NSFont {
-        mapper.styleSheet.font(for: .caption, attributes: CharacterAttributes(bold: true, italic: true))
+    private(set) lazy var authorFont = mapper.styleSheet.font(for: .caption, attributes: CharacterAttributes(bold: true, italic: true))
+
+    private(set) lazy var authorHintWidth = LoomCoreTextBackend.Label(quoteAuthorPlaceholderText, font: authorFont).size.width
+    var authorHintRect: CGRect {
+        CGRect(origin: authorOrigin, size: CGSize(width: Self.innerWidth(frame.width), height: authorEmptyLineHeight))
     }
 
     private var authorEmptyLineHeight: CGFloat {
@@ -64,7 +66,7 @@ final class PullQuoteBox {
         var ca = CharacterAttributes(); ca.bold = true; ca.italic = true
         ca.foreground = PullQuoteBox.authorColor(mapper)
         var attrs = mapper.attributes(for: ca, style: .caption)
-        attrs[.paragraphStyle] = mapper.styleSheet.paragraphStyle(for: .caption, attributes: PullQuoteBox.authorParagraph)
+        attrs[.paragraphStyle] = mapper.styleSheet.paragraphStyle(for: .caption, attributes: PullQuoteBox.authorParagraph).attribute
         return attrs
     }
 
@@ -72,8 +74,7 @@ final class PullQuoteBox {
         guard shouldShowAuthor else { return 0 }
         let width = layout.maxSelectionWidth
         if authorLength > 0 { return max(width, authorLayout.maxSelectionWidth) }
-        let placeholderWidth = authorPlaceholder.size.width
-        return max(width, placeholderWidth)
+        return max(width, authorHintWidth)
     }
 
     static func pullQuoteTypingAttributes(_ mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
@@ -131,15 +132,6 @@ extension PullQuoteBox: CanvasBlock {
     }
     func contextualPaint() -> [LoomContextPaint] {
         let quote = layout.textPaint(at: textOrigin)
-        guard shouldShowAuthor else { return [quote] }
-        let origin = authorOrigin
-        let author = authorLayout.textPaint(at: origin)
-        guard authorLength == 0 else { return [quote, author] }
-        let rect = CGRect(origin: origin, size: CGSize(width: Self.innerWidth(frame.width), height: authorEmptyLineHeight))
-        return [quote, author, .text(LoomContextText(authorPlaceholder, in: rect))]
-    }
-
-    private var authorPlaceholder: LoomCoreTextBackend.Label {
-        placeholderLabel(quoteAuthorPlaceholderText, font: authorFont, alignment: .center)
+        return shouldShowAuthor ? [quote, authorLayout.textPaint(at: authorOrigin)] : [quote]
     }
 }

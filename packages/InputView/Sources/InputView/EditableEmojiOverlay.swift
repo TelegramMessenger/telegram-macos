@@ -1,14 +1,14 @@
 import ColorPalette
 import Foundation
 import LoomCore
-import LoomAppKit
+import PlatformServices
 import LoomUI
 
 public protocol InputEmojiLayerAttachment: AnyObject {
     var attachmentLayer: SimpleLayer { get }
     var renderSize: CGSize { get }
 
-    func hosted(in view: PlatformHost?)
+    func hosted(in view: LoomView?)
     func setRenderFrame(_ frame: CGRect)
 }
 

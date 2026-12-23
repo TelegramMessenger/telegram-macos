@@ -1,4 +1,4 @@
-import LoomAppKit; import Foundation
+import Foundation; import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -41,11 +41,11 @@ enum ChatInputMetrics {
 public func chatInputResolvedTheme(_ chatTheme: TelegramPresentationTheme?) -> TelegramPresentationTheme { chatTheme ?? theme }
 
 func inCATransaction(animated: Bool = false, _ body: () -> Void) {
-    withoutLayerActions(unless: animated, body)
+    Platform.current.compositor.batch(animated: animated, body)
 }
 
 func inRunLoopTransaction(_ body: () -> Void) {
-    LayerBatch.joinFrame()
+    Platform.current.compositor.openImplicit()
     body()
 }
 

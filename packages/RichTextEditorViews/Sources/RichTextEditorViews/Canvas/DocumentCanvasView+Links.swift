@@ -14,13 +14,13 @@ extension DocumentCanvasSession {
         if selectionIsEntirelyInCodeLanguageRegion() { return }
         editLinks { target in
             target.storage.addAttribute(.link, value: url, range: target.range)
-            target.storage.addAttribute(.foregroundColor, value: editorAppearance.linkColor, range: target.range)
+            target.storage.addAttribute(.foregroundColor, value: editorAppearance.linkColor.ink, range: target.range)
         }
     }
 
     func removeLink() {
         editLinks { target in
-            let color = editorAppearance.unlinkedForeground(for: target.ref)
+            let color = editorAppearance.unlinkedForeground(for: target.ref).ink
             target.storage.enumerateAttribute(.link, in: target.range) { link, range, _ in
                 guard link != nil else { return }
                 target.storage.removeAttribute(.link, range: range)

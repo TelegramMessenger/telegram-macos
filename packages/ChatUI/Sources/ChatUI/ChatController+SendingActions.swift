@@ -778,7 +778,7 @@ extension ChatController {
 
                 let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
                 
-                let panel = ChatHistoryRowActions.makePopupPanel(rect)
+                let panel = popupPanel(rect)
 
                 var selectedItems: [ChatHistoryEmojiSelectedItem] = []
                 
@@ -820,7 +820,7 @@ extension ChatController {
                     }
                 }, revealReactions: reveal, aboveText: aboveHint)
 
-                panel.contentView?.addSubview(view)
+                panel.contentHost?.attachSlot(view, below: nil)
                 view.autoresizingMask = [.width, .height]
                 
                 return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: peer.isUser && peer.id != context.peerId ? panel : nil)

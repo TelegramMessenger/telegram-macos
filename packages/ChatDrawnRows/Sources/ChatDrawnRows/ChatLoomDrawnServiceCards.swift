@@ -1,6 +1,6 @@
 import Colors
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomUI; import PlatformServices
 import SwiftSignalKit

@@ -84,10 +84,8 @@ final class CanvasEditingTests: XCTestCase {
 
     func test_undoRedo_ofTyping_onCanvas() {
         let v = canvas(["Alpha", "Beta"])
-        let um = UndoManager(); um.groupsByEvent = false
-        v.undoManagerOverride = um
         caret(v, v.boxes[0].textStart + 5)
-        um.beginUndoGrouping(); v.commitText("!"); um.endUndoGrouping()
+        let um = withUndo(v) { v.commitText("!") }
         XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Alpha!")
         um.undo()
         XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Alpha")
@@ -97,43 +95,23 @@ final class CanvasEditingTests: XCTestCase {
         XCTAssertEqual(v.head, v.boxes[0].textStart + 6)
     }
 
-    func test_crossBlockSelectionDelete_mergesEndpoints() {
-        let v = canvas(["Alpha", "Beta", "Gamma"])
-        v.anchor = v.boxes[0].textStart + 2
-        v.head = v.boxes[1].textStart + 2
-        v.performDeleteBackward()
-        XCTAssertEqual(v.boxes.count, 2)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Alta")
-        XCTAssertEqual(v.boxes[0].id, BlockID("p0"))
-        XCTAssertEqual((v.boxes[1] as! BlockBox).currentParagraph().text, "Gamma")
-        XCTAssertEqual(v.head, v.boxes[0].textStart + 2)
-    }
-
-    func test_crossBlockDelete_removesFullyCoveredMiddleBlock() {
-        let v = canvas(["Alpha", "Beta", "Gamma"])
-        v.anchor = v.boxes[0].textStart + 2
-        v.head = v.boxes[2].textStart + 2
-        v.performDeleteBackward()
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "Almma")
-    }
-
-    func test_typeOverCrossBlockSelection_insertsInMergedBlock() {
-        let v = canvas(["Alpha", "Beta"])
-        v.anchor = v.boxes[0].textStart + 2
-        v.head = v.boxes[1].textStart + 2
-        v.commitText("X")
-        XCTAssertEqual(v.boxes.count, 1)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).currentParagraph().text, "AlXta")
-        XCTAssertEqual(v.head, v.boxes[0].textStart + 3)
+    func test_crossBlockSelectionEdits_mergeEndpoints() {
+        for (texts, last, typed, expected) in [(["Alpha", "Beta", "Gamma"], 1, "", ["Alta", "Gamma"]), (["Alpha", "Beta", "Gamma"], 2, "", ["Almma"]),
+                                               (["Alpha", "Beta"], 1, "X", ["AlXta"])] {
+            let v = canvas(texts)
+            v.anchor = v.boxes[0].textStart + 2
+            v.head = v.boxes[last].textStart + 2
+            if typed.isEmpty { v.performDeleteBackward() } else { v.commitText(typed) }
+            XCTAssertEqual(v.boxes.map { ($0 as! BlockBox).currentParagraph().text }, expected)
+            XCTAssertEqual(v.boxes[0].id, BlockID("p0"))
+            XCTAssertEqual(v.head, v.boxes[0].textStart + 2 + typed.count)
+        }
     }
 
     func test_undo_ofCrossBlockDelete_restoresAllBlocks() {
         let v = canvas(["Alpha", "Beta"])
-        let um = UndoManager(); um.groupsByEvent = false
-        v.undoManagerOverride = um
         v.anchor = v.boxes[0].textStart + 2; v.head = v.boxes[1].textStart + 2
-        um.beginUndoGrouping(); v.performDeleteBackward(); um.endUndoGrouping()
+        let um = withUndo(v) { v.performDeleteBackward() }
         XCTAssertEqual(v.boxes.count, 1)
         um.undo()
         XCTAssertEqual(v.boxes.count, 2)

@@ -316,13 +316,6 @@ final class LeakTests: XCTestCase {
     }
 
     func testCounterWithLeavingDigitsIsFreedBeforeItsSweep() throws {
-        let originalSchedule = CounterSweeper.shared.schedule
-        var scheduledSweeps: [() -> Void] = []
-        CounterSweeper.shared.schedule = { _, block in scheduledSweeps.append(block) }
-        defer {
-            CounterSweeper.shared.schedule = originalSchedule
-            for block in scheduledSweeps { block() }
-        }
         try assertViewFreed("state n = 18\nVStack { Text(\"\\(n)\").counter().id(\"c\") }", prelude: nil, size: NSSize(width: 200, height: 60)) { v, _ in
             let l = try XCTUnwrap(v.element(id: "c")?.renderObject as? CounterLayer)
             let eight = l.clip.sublayers?.last
@@ -331,11 +324,6 @@ final class LeakTests: XCTestCase {
             XCTAssertEqual(l.outgoingCount, 1)
             return [WeakBox(l, "CounterLayer"), WeakBox(eight, "digit")]
         }
-        XCTAssertFalse(scheduledSweeps.isEmpty)
-        let pending = scheduledSweeps
-        scheduledSweeps = []
-        for block in pending { block() }
-        XCTAssertTrue(CounterSweeper.shared.isIdle)
     }
 
     func testPendingHostTextLayoutIsFreedBeforeItsFlush() throws {
@@ -448,9 +436,9 @@ final class LeakTests: XCTestCase {
         }
         """, prelude: nil, size: NSSize(width: 300, height: 400)) { v, w in
             let ax = v.accessibilityChildren()?.first as? NSAccessibilityElement
-            v.gestureMouseDown(CGPoint(x: 150, y: 20))
-            _ = v.gestureMouseDragged(CGPoint(x: 190, y: 20))
-            _ = v.gestureMouseUp(CGPoint(x: 190, y: 20))
+            v.mouseDown(with: mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: 150, y: 20)))
+            v.mouseDragged(with: mouse(.leftMouseDragged, in: v, window: w, at: CGPoint(x: 190, y: 20)))
+            v.mouseUp(with: mouse(.leftMouseUp, in: v, window: w, at: CGPoint(x: 190, y: 20)))
             v.runtime.set("a", .bool(false))
             v.updateNow()
             return [WeakBox(ax, "accessibility"), WeakBox(v.renderer, "renderer"), WeakBox(w, "window")]
@@ -459,7 +447,7 @@ final class LeakTests: XCTestCase {
         try assertViewFreed("ScrollView { VStack(spacing: 0) { for i in range(60) { Text(\"Row \\(i)\").frame(height: 40).fillWidth().id(\"r\\(i)\") } } }", prelude: nil, size: NSSize(width: 300, height: 400)) { v, _ in
             XCTAssertTrue(v.reveal(id: "r40"))
             let scroll = try XCTUnwrap(v.firstScroll()?.renderObject as? ScrollLayer)
-            XCTAssertNotNil(scroll.content.animationKeys()?.first { $0.hasPrefix(LoomView.revealKey) })
+            XCTAssertNotNil(scroll.content.animationKeys()?.first { $0.hasPrefix(LoomRevealMotion.key) })
             let flash = scroll.content.sublayers?.first { $0.zPosition == 999 }
             XCTAssertNotNil(flash)
             return [WeakBox(scroll, "ScrollLayer"), WeakBox(flash, "flash")]

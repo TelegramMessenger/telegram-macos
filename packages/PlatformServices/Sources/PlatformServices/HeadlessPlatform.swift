@@ -5,7 +5,7 @@ final class HeadlessPlatform: PlatformServicing {
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
     let pasteboard: PlatformPasteboard = MemoryPasteboard()
     let screens: PlatformScreens = HeadlessScreens()
-    let formulaFonts: PlatformFormulaFonts = HeadlessFormulaFonts()
+    let formulaFonts: PlatformFormulaFonts = OpenTypeFormulaFonts()
     let cursor: PlatformCursor = HeadlessFeedback()
     let haptics: PlatformHaptics = HeadlessFeedback()
     let sounds: PlatformSounds = HeadlessFeedback()
@@ -59,6 +59,7 @@ private final class HeadlessCompositor: PlatformCompositor {
     func commit() {}
     func flush() {}
     func openImplicit() {}
+    func beforeCommit(_ body: @escaping () -> Void) { body() }
 }
 
 private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility {
@@ -75,6 +76,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { return nil }
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], CocoaError(.featureUnsupported)) }
+    func markDownloaded(_ file: URL) {}
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
 
@@ -173,10 +175,6 @@ private final class HeadlessScreens: PlatformScreens {
     func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
 }
 
-private final class HeadlessFormulaFonts: PlatformFormulaFonts {
-    func font(contentsOf url: URL) -> PlatformFormulaFont? { nil }
-}
-
 private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
     func set(_ shape: PlatformCursorShape) {}
     func push(_ shape: PlatformCursorShape) {}
@@ -251,6 +249,7 @@ public final class HeadlessWindows {
 
     public var applicationIsActive = false
     public var applicationIsHidden = false
+    public var applicationIsRightToLeft = false
     private var records: [Record] = []
     private var surfaces: [Surface] = []
     private var observers: [Int: Observer] = [:]
@@ -343,7 +342,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     }
 
     var isRunning: Bool { false }
-    var isRightToLeft: Bool { false }
+    var isRightToLeft: Bool { windows.applicationIsRightToLeft }
     weak var delegate: AnyObject?
     func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { nil }
     func runModal(for window: AnyObject) -> Int { -1 }

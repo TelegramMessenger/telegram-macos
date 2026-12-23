@@ -1,6 +1,6 @@
 import ChatCore
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 import Postbox

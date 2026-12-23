@@ -4,7 +4,7 @@ import PlatformServices
 public enum ModelPreviewFiles {
 
     public static func preparedURL(sourcePath: String, fileName: String?, fileExtension: String, key: String) throws -> URL {
-        if sourcePath.portablePathExtension.lowercased() == fileExtension.lowercased() {
+        if sourcePath.pathWithSingleSlashes.pathExtension.lowercased() == fileExtension.lowercased() {
             return URL(fileURLWithPath: sourcePath)
         }
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("model-preview", isDirectory: true).appendingPathComponent(sanitize(key), isDirectory: true)

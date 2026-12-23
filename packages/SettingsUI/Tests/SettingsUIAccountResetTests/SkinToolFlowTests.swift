@@ -8,7 +8,7 @@ import LoomCore
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI
-import PlatformServices
+import LoomAppKit
 import XCTest
 @testable import SettingsUI
 
@@ -43,7 +43,7 @@ final class SkinToolFlowTests: XCTestCase {
         skins = TelegramSkins()
         let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
         skins.compiler = LoomCompilerClient { service }
-        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
+        skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram), makeImage: PlatformImage.straightRGBA)
         drafts = try DeveloperDirectory.privateFolder(root.appendingPathComponent("Drafts", isDirectory: true))
     }
 

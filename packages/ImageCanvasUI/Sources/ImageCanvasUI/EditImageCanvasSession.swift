@@ -143,7 +143,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     private var stickerDragImageSize: CGSize?
     private var isStickerDragCancelled = false
 
-    private let keyHandlerOwner = NSObject()
     private weak var loomView: LoomView?
     private weak var attachedWindow: Window?
 
@@ -391,7 +390,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
                     guard let self, self.currentWindow?.hasTextResponder != true, canHandle() else { return .invokeNext }
                     guard let loomView = self.loomView else { return .invoked }
                     return loomView.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
-                }, with: keyHandlerOwner, for: key, priority: .modal, modifierFlags: modifiers)
+                }, with: self, for: key, priority: .modal, modifierFlags: modifiers)
             }
         }
         bind([.Z], modifiers: [.command], shortcut: "undo")
@@ -404,7 +403,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func detachWindowHandlers() {
-        attachedWindow?.removeAllHandlers(for: keyHandlerOwner)
+        attachedWindow?.removeAllHandlers(for: self)
         attachedWindow = nil
     }
 

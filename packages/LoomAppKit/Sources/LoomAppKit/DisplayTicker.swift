@@ -41,7 +41,27 @@ public final class DisplayTicker: NSObject {
 
 public typealias LayerGlide = (begin: CFTimeInterval, duration: CFTimeInterval, isAdditive: Bool, offsets: [CGFloat], times: [Double])
 
+public extension LoomView {
+    func dropAppearAnimations() {
+        layer?.dropAppearAnimations()
+        var pending = subviews
+        while let view = pending.popLast() {
+            if let layer = view.layer, !NSStringFromClass(type(of: view)).hasPrefix("NS") { layer.dropAppearAnimations() }
+            pending += view.subviews
+        }
+    }
+}
+
 public extension CALayer {
+    fileprivate func dropAppearAnimations() {
+        for key in animationKeys() ?? [] {
+            guard let animation = animation(forKey: key), animation.isRemovedOnCompletion, animation.delegate == nil, animation.repeatCount == 0,
+                  animation.repeatDuration == 0, !animation.autoreverses else { continue }
+            removeAnimation(forKey: key)
+        }
+        for sublayer in sublayers ?? [] where !(sublayer.delegate is NSResponder) { sublayer.dropAppearAnimations() }
+    }
+
     var glide: LayerGlide? {
         guard let animation = animation(forKey: LoomView.glideAnimationKey) as? CAKeyframeAnimation, animation.calculationMode == .discrete,
               let offsets = animation.values?.compactMap({ ($0 as? NSValue)?.pointValue.y }), let times = animation.keyTimes?.map(\.doubleValue),

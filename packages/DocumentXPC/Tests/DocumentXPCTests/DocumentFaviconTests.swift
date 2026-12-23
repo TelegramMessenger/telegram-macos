@@ -8,8 +8,8 @@ final class DocumentFaviconTests: XCTestCase {
         let data = Data("%PDF-external".utf8)
         let small = DocumentFaviconInput(data: data, size: CGSize(width: 20, height: 20), scale: 2, allowSVG: true)
         let large = DocumentFaviconInput(data: data, size: CGSize(width: 40, height: 40), scale: 1, allowSVG: false)
-        XCTAssertEqual(DocumentClient.nativeIdentityData(try XCTUnwrap(DocumentWire.encode(small)), kind: DocumentNativeKind.favicon.rawValue), data)
-        XCTAssertEqual(DocumentClient.nativeIdentityData(try XCTUnwrap(DocumentWire.encode(large)), kind: DocumentNativeKind.favicon.rawValue), data)
+        XCTAssertEqual(DocumentNativeKind.favicon.content(of: try XCTUnwrap(DocumentWire.encode(small))), data)
+        XCTAssertEqual(DocumentNativeKind.favicon.content(of: try XCTUnwrap(DocumentWire.encode(large))), data)
     }
 
     func testPDFFaviconMatchesNativePixelsAndHasOnlyRasterOutput() throws {
@@ -25,7 +25,7 @@ final class DocumentFaviconTests: XCTestCase {
         XCTAssertEqual(preview.width, expected.width)
         XCTAssertEqual(preview.height, expected.height)
         XCTAssertNotNil(preview.makeImage())
-        let wire = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: DocumentNativeKind.favicon.rawValue, surface: nil))
+        let wire = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: .favicon, surface: nil))
         let decoded = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: wire))
         XCTAssertEqual(decoded.data, preview.data)
     }
@@ -55,7 +55,7 @@ final class DocumentFaviconTests: XCTestCase {
         preview.addRepresentation(try XCTUnwrap(native.bestRepresentation(for: CGRect(origin: .zero, size: size), context: nil, hints: nil)))
         let expected = try XCTUnwrap(preview.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let input = DocumentFaviconInput(data: bytes, size: size, scale: 1, allowSVG: false)
-        let reply = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: 6, surface: nil))
+        let reply = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: .sizedImage, surface: nil))
         let output = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
         XCTAssertEqual(output.size, size)
         XCTAssertEqual(output.width, expected.width)
@@ -67,7 +67,7 @@ final class DocumentFaviconTests: XCTestCase {
         let bytes = Data("fatal icon PDF".utf8)
         for size in [CGSize(width: 60, height: 60), CGSize(width: 120, height: 120)] {
             let input = DocumentFaviconInput(data: bytes, size: size, scale: 1, allowSVG: false)
-            XCTAssertEqual(DocumentClient.nativeIdentityData(try XCTUnwrap(DocumentWire.encode(input)), kind: 6), bytes)
+            XCTAssertEqual(DocumentNativeKind.sizedImage.content(of: try XCTUnwrap(DocumentWire.encode(input))), bytes)
         }
     }
 

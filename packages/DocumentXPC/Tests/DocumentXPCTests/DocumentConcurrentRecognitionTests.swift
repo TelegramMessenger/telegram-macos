@@ -1,3 +1,4 @@
+import BoundedMemory
 import XCTest
 import Vision
 import Darwin
@@ -21,26 +22,21 @@ final class DocumentConcurrentRecognitionTests: XCTestCase {
         }
     }
 
-    func testQRWorkerKeepsCrashMarkerAlternateStackAndOverlapsText() {
+    func testQRWorkerCarriesTheCrashMarkerAndOverlapsText() {
         onBackground {
-            let marker = DocumentMarker(DocumentLimits.makeBoard()!)!
-            marker.value = DocumentLimits.boardSlotIdle
-            let watchdog = DocumentWatchdog(limit: 2, terminate: { XCTFail("Unexpected timeout") })
             let requests = DocumentParser.recognitionRequests()
-            var guardError: Error?
-            watchdog.guarded(marker: marker) {
-                do {
-                    try DocumentParser.performRecognitionRequests(mode: .textAndQR, text: requests.text, qr: requests.qr, performQR: { _ in
-                        var stack = stack_t()
-                        XCTAssertEqual(sigaltstack(nil, &stack), 0)
-                        XCTAssertEqual(stack.ss_flags & SS_DISABLE, 0)
-                        XCTAssertGreaterThanOrEqual(stack.ss_size, DocumentCrashMarker.alternateStackSize)
-                        DocumentCrashMarker.markCurrentAsCulprit()
-                    }, perform: { _ in })
-                } catch { guardError = error }
+            BoardCrashMarker.install(culprit: 2)
+            let board = try XCTUnwrap(DocumentLimits.makeSurface(width: 16, height: 1)), word = try XCTUnwrap(BoardWord(board, offset: 0))
+            try word.withCrashMarker {
+                let marker = BMCrashCurrent()
+                XCTAssertNotEqual(marker, 0)
+                try DocumentParser.performRecognitionRequests(mode: .textAndQR, text: requests.text, qr: requests.qr, performQR: { _ in
+                    var stack = stack_t()
+                    XCTAssertEqual(sigaltstack(nil, &stack), 0)
+                    XCTAssertEqual(stack.ss_flags & SS_DISABLE, 0)
+                    XCTAssertEqual(BMCrashCurrent(), marker)
+                }, perform: { _ in })
             }
-            if let guardError { throw guardError }
-            XCTAssertEqual(marker.value, DocumentLimits.boardSlotCulprit)
 
             let qrStarted = DispatchSemaphore(value: 0), textStarted = DispatchSemaphore(value: 0)
             try DocumentParser.performRecognitionRequests(mode: .textAndQR, text: requests.text, qr: requests.qr, performQR: { batch in

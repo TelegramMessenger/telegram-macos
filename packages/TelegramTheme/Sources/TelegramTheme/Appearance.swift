@@ -10,6 +10,8 @@ import ThemeSettings
 import LoomUI
 import ThemeInk
 
+public typealias TelegramIconsTheme = ThemeIconStore<LoomPixelImage>
+
 private func themeAssetImage(_ name: String) -> LoomImage? {
     #if SHARE
     return LoomImageNames.named(name)
@@ -581,7 +583,7 @@ public enum ThemeIconRoles {
 #if !SHARE
 public func generateBundledIcons(from palette: ColorPalette, bubbled _: Bool) -> TelegramIconsTheme {
     let roles = ThemeIconRoles.current
-    return TelegramIconsTheme { key in TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue]) } }
+    return TelegramIconsTheme { key in displayIconImage(TelegramVectorIcons.bundled { themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue]) }) }
 }
 #endif
 
@@ -590,13 +592,13 @@ public func generateIcons(from palette: ColorPalette, bubbled _: Bool) -> Telegr
     #if !SHARE
     if let skin = TelegramVectorIcons.skin {
         return TelegramIconsTheme { key in
-            TelegramVectorIcons.drawing(with: skin) {
+            displayIconImage(TelegramVectorIcons.drawing(with: skin) {
                 themeIconRecipes[key.rawValue].render(palette, role: roles[key.rawValue], replacement: skin.image(named: ThemeIconRoles.names[key.rawValue]))
-            }
+            })
         }
     }
     #endif
-    return TelegramIconsTheme { themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue]) }
+    return TelegramIconsTheme { displayIconImage(themeIconRecipes[$0.rawValue].render(palette, role: roles[$0.rawValue])) }
 }
 
 #if !SHARE
@@ -637,7 +639,7 @@ private extension ThemeFontFamily {
 
 public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.enabled, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
     
-    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon.cgColor), TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(palette.grayIcon.cgColor), { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
+    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, palette.grayIcon, { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
 }
 
 

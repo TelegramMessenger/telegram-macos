@@ -6,14 +6,7 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasSelectionTests: XCTestCase {
     private func canvas() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setParagraphs([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-            ParagraphBlock(id: BlockID("c"), runs: [TextRun(text: "Gamma")]),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 240); v.layoutSubtreeIfNeeded()
-        return v
+        makeCanvas([para("a", "Alpha"), para("b", "Beta"), para("c", "Gamma")], width: 300, height: 240)
     }
 
     func test_crossBlockSelection_producesRectsFromEachCoveredBlock() {

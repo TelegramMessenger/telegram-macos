@@ -5,18 +5,14 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class BlockBoxTests: XCTestCase {
-    func test_emptyParagraphHeight_matchesOneTypedLine() {
+    func test_emptyParagraphAndBullet_reserveOneTypedLine() {
         let mapper = AttributedStringMapper()
-        let empty = BlockBox(paragraph: ParagraphBlock(id: BlockID("e"), runs: []), mapper: mapper, width: 300)
-        let typed = BlockBox(paragraph: ParagraphBlock(id: BlockID("t"), runs: [TextRun(text: "x")]), mapper: mapper, width: 300)
-        XCTAssertEqual(empty.height, typed.height, accuracy: 0.5, "an empty paragraph reserves exactly one typed line's height")
-    }
-
-    func test_emptyBulletHeight_matchesOneTypedLine() {
-        let mapper = AttributedStringMapper()
-        let empty = BlockBox(paragraph: ParagraphBlock(id: BlockID("e"), list: ListMembership(marker: .bullet), runs: []), mapper: mapper, width: 300)
-        let typed = BlockBox(paragraph: ParagraphBlock(id: BlockID("t"), list: ListMembership(marker: .bullet), runs: [TextRun(text: "x")]), mapper: mapper, width: 300)
-        XCTAssertEqual(empty.height, typed.height, accuracy: 0.5, "an empty bullet reserves exactly one typed line's height")
+        for list in [nil, ListMembership(marker: .bullet)] {
+            let heights = [[], [TextRun(text: "x")]].map {
+                BlockBox(paragraph: ParagraphBlock(id: BlockID("e"), list: list, runs: $0), mapper: mapper, width: 300).height
+            }
+            XCTAssertEqual(heights[0], heights[1], accuracy: 0.5)
+        }
     }
 
     func test_buildsAndRoundTripsParagraph() {
@@ -32,37 +28,21 @@ final class BlockBoxTests: XCTestCase {
         XCTAssertEqual(out.runs.map(\.text).joined(), "Hi bold")
         XCTAssertTrue(out.runs.last?.attributes.bold ?? false)
     }
-}
 
-@available(macOS 12, *)
-extension BlockBoxTests {
-    private func boldBox(text: String) -> BlockBox {
-        let mapper = AttributedStringMapper()
-        let p = ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: text)])
-        return BlockBox(paragraph: p, mapper: mapper, width: 200)
-    }
-
-    func test_applyDisplayOverride_setsParagraphAlignmentOnDisplayOnly() {
-        let box = boldBox(text: "Hi")
-        box.applyDisplayOverride(alignment: .center, forceBold: false, mapper: AttributedStringMapper())
-        let ps = box.layout.attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
-        XCTAssertEqual(ps?.alignment, .center)
-        XCTAssertEqual(box.currentParagraph().paragraph.alignment, .natural)
-    }
-
-    func test_applyDisplayOverride_forceBoldAddsBoldTraitOnDisplay() {
-        let box = boldBox(text: "Hi")
-        box.applyDisplayOverride(alignment: .left, forceBold: true, mapper: AttributedStringMapper())
-        let font = box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-        XCTAssertTrue(font.fontDescriptor.symbolicTraits.contains(.bold))
-    }
-
-    func test_applyDisplayOverride_nonBoldLeavesFontUntouched() {
-        let box = boldBox(text: "Hi")
-        let before = box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-        box.applyDisplayOverride(alignment: .left, forceBold: false, mapper: AttributedStringMapper())
-        let after = box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil) as! NSFont
-        XCTAssertFalse(after.fontDescriptor.symbolicTraits.contains(.bold))
-        XCTAssertEqual(before.pointSize, after.pointSize)
+    func test_applyDisplayOverride_changesOnlyTheDisplay() throws {
+        for (alignment, bold) in [(TextAlignment.center, false), (.left, true), (.left, false)] {
+            let mapper = AttributedStringMapper()
+            let box = BlockBox(paragraph: ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Hi")]), mapper: mapper, width: 200)
+            func attribute<T>(_ key: NSAttributedString.Key) throws -> T {
+                try XCTUnwrap(box.layout.attributedString.attribute(key, at: 0, effectiveRange: nil) as? T)
+            }
+            let before: NSFont = try attribute(.font)
+            box.applyDisplayOverride(alignment: alignment, forceBold: bold, mapper: mapper)
+            let after: NSFont = try attribute(.font), style: NSParagraphStyle = try attribute(.paragraphStyle)
+            XCTAssertEqual(style.alignment, alignment == .center ? .center : .left)
+            XCTAssertEqual(box.currentParagraph().paragraph.alignment, .natural)
+            XCTAssertEqual(after.fontDescriptor.symbolicTraits.contains(.bold), bold)
+            XCTAssertEqual(before.pointSize, after.pointSize)
+        }
     }
 }

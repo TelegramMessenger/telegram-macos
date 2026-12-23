@@ -281,9 +281,25 @@ test "a gift code the server refuses keeps the screen open and says why" {
     scenario("refused-code")
     set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
     handle("buy")
-    advance(10)
+    expect(!closable)
+    handle("close")
+    expectCall("ui.done", count: 0)
+    advance(100)
     expectCall("boosts.applyGiftCode", args: ["abc123"], count: 1)
     expectCall("ui.confetti", count: 0)
     expectCall("ui.toast", args: ["You are already Telegram Premium subscriber."], count: 1)
     expect(accepting == false)
+    expect(closable)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "the screen closes by itself once the server accepts a gift code" {
+    scenario("accepted-code")
+    set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    handle("buy")
+    expect(!closable)
+    advance(100)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
 }

@@ -201,7 +201,7 @@ public final class LoomPluginSurfaceView {
         if let composer, focused.isDescendant(of: composer.activeView) {
             return (name == "up" || name == "down") && composer.routeKey(name)
         }
-        return pluginView.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifierFlags)])
+        return pluginView.handleTaking("key", [.string(name), LoomView.keyModifiers(event.eventModifiers)])
     }
 
     public func takeTyping() -> Bool {

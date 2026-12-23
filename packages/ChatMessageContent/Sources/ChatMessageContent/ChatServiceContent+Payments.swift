@@ -1,6 +1,5 @@
 import ChatCore
 import Foundation
-import LoomAppKit
 import TelegramCore
 import Postbox
 import CurrencyFormat

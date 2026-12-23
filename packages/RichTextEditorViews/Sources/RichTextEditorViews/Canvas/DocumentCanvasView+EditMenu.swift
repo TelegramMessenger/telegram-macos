@@ -1,6 +1,4 @@
-import PlatformServices
-import AppKit
-import LoomCore
+import Colors; import Foundation; import LoomCore; import LoomTelegram; import LoomUI; import PlatformServices
 import RichTextEditorCore
 import struct RichTextEditorCore.Document
 
@@ -46,13 +44,21 @@ public struct RichTextEditorMenuRequest {
     public static var bundle: Bundle { .module }
 
     public let facts: Value
-    public let event: NSEvent
+    public let event: PlatformInputEvent
     public let pick: (String) -> Void
 }
 
 @available(macOS 12, *)
+private struct EditMenuFacts: LoomEncodableRecord {
+    let kind = "edit"
+    let selection: Bool
+    let canPaste: Bool
+    let hasText: Bool
+}
+
+@available(macOS 12, *)
 extension DocumentCanvasSession {
-    func presentContextMenu(for event: NSEvent) {
+    func presentContextMenu(for event: PlatformInputEvent) {
         if tableSelection != nil {
             guard let facts = tableMenuFacts() else { return }
             presentMenu(facts, event: event) { [weak self] id in self?.performTableMenuAction(id) }
@@ -67,17 +73,12 @@ extension DocumentCanvasSession {
             if handler(p, mediaContext(atCanvasPoint: p), selFrom != selTo, event) { return }
         }
 
-        let facts: Value = .record([
-            "kind": .string("edit"),
-            "selection": .bool(selFrom != selTo),
-            "canPaste": .bool(pasteboard.hasStrings),
-            "hasText": .bool(documentSize > 0),
-        ])
+        let facts = EditMenuFacts(selection: selFrom != selTo, canPaste: pasteboard.hasStrings, hasText: documentSize > 0)
         presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, at: pointInWindow) }
     }
 
-    func presentMenu(_ facts: Value, event: NSEvent, pick: @escaping (String) -> Void) {
-        menuPresenter?(RichTextEditorMenuRequest(facts: facts, event: event, pick: pick))
+    func presentMenu(_ facts: any LoomValueConvertible, event: PlatformInputEvent, pick: @escaping (String) -> Void) {
+        menuPresenter?(RichTextEditorMenuRequest(facts: facts.loomValue, event: event, pick: pick))
     }
 
     func performEditMenuAction(_ id: String, at pointInWindow: CGPoint) {

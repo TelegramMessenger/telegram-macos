@@ -3,8 +3,11 @@ import CoreGraphics
 import ImageIO
 import IOSurface
 import libwebp
+import ImageDecodeCore
+import PlatformServices
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
+@testable import ImageDecodeTransport
 
 final class Locked<Value> {
     private let lock = NSLock()
@@ -20,134 +23,167 @@ final class LogCollector {
     var messages: [String] { lines.current }
 }
 
-final class FakeImageDecodeService: NSObject, NSXPCListenerDelegate, ImageDecodeServiceXPC {
-    typealias Reply = (IOSurface?, Data?, NSDictionary?) -> Void
+final class FakeImageDecodeService {
+    typealias Answer = HeadlessIsolatedHelpers.Answer
+    typealias Reply = (Answer) -> Void
     private struct State {
-        var connections: [NSXPCConnection] = []
-        var accepted = 0, calls = 0, pings = 0
-        var slots: [Int32] = [], inputs: [UInt8] = [], visibility: [Bool] = [], times: [TimeInterval] = []
-        var connectionPings: [ObjectIdentifier: Int] = [:]
-        var held: [() -> Void] = []
+        var requests: [ImageDecodeRequest] = []
+        var held: [(reply: Reply, answer: Answer)] = []
         var holding = false
+        var warmUps = 0
     }
     private let state = Locked(State())
-    var onPing: ((Int, @escaping (Bool) -> Void) -> Void)?
-    var onDecode: ((Int, Data, NSDictionary, Int32, @escaping Reply) -> Void)?
-    var onDisconnect: (() -> Void)?
+    private let helpers = HeadlessIsolatedHelpers()
+    let transport: IsolatedService
+    var onDecode: ((Int, ImageDecodeRequest, @escaping Reply) -> Void)?
 
-    var callCount: Int { state.current.calls }
-    var pingCount: Int { state.current.pings }
-    var connectionCount: Int { state.current.accepted }
-    var visibleStates: [Bool] { state.current.visibility }
-    var connectionTimes: [TimeInterval] { state.current.times }
-    var usedSlots: [Int32] { state.current.slots }
-    var receivedInputs: [UInt8] { state.current.inputs }
+    init(workers: Int = 8, holding: Bool = false, _ change: (inout IsolatedLimits) -> Void = { _ in }) {
+        var limits = IsolatedHelper.imageDecodeLimits
+        change(&limits)
+        transport = IsolatedTransport(helper: .imageDecode(workers: workers), backend: helpers, limits: limits)
+        state.withLock { $0.holding = holding }
+        helpers.handle("ImageDecodeService") { [weak self] in self?.receive($0, $1) }
+    }
 
-    static func onePixelReply(_ data: Data = Data(), options: NSDictionary = [:], count: Int = 1, type: String? = nil) -> (IOSurface?, Data?, NSDictionary) {
-        let pixels = (options["probe"] as? NSNumber)?.boolValue == true ? nil : Data([0, 0, 0, 255])
-        var metadata: [String: Any] = ["width": 1, "height": 1, "count": count, "orientation": 1, "pixelWidth": 1, "pixelHeight": 1, "rowBytes": 4, "properties": ["input": Int(data.first ?? 0)]]
-        if let type { metadata["type"] = type }
-        return (nil, pixels, metadata as NSDictionary)
+    var callCount: Int { state.current.requests.count }
+    var warmUpCount: Int { state.current.warmUps }
+    var connectionCount: Int { helpers.launchCount(of: "ImageDecodeService") }
+    var requests: [ImageDecodeRequest] { state.current.requests }
+    var receivedInputs: [UInt8] { requests.map { $0.source.first ?? 0 } }
+
+    static func onePixelReply(_ request: ImageDecodeRequest, count: Int = 1, type: String? = nil) -> Answer {
+        var reply = ImageDecodeReply(width: 1, height: 1)
+        reply.count = count
+        reply.type = type
+        reply.properties = ["input": Int(request.source.first ?? 0)]
+        if request.options.expectsPixels {
+            reply.pixels = Data([0, 0, 0, 255])
+            (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (1, 1, 4)
+        }
+        return .message(reply.message)
     }
 
     static var photoSized: FakeImageDecodeService {
         let service = FakeImageDecodeService()
-        service.onDecode = { _, _, options, _, reply in
-            let w = max(1, (options["maximum"] as? NSNumber)?.intValue ?? 1), h = max(1, w * 3 / 4)
-            reply(nil, Data(count: w * h * 4), ["width": w, "height": h, "count": 1, "orientation": 1, "pixelWidth": w, "pixelHeight": h, "rowBytes": w * 4, "properties": [:]])
+        service.onDecode = { _, request, answer in
+            let width = request.options.maxPixelSize, height = max(1, width * 3 / 4)
+            var reply = ImageDecodeReply(width: width, height: height)
+            reply.pixels = Data(count: width * height * 4)
+            (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (width, height, width * 4)
+            answer(.message(reply.message))
         }
         return service
     }
 
-    static func fixed(surface: IOSurface? = nil, pixels: Data? = nil, metadata: NSDictionary?) -> FakeImageDecodeService {
+    static func fixed(_ answer: Answer) -> FakeImageDecodeService {
         let service = FakeImageDecodeService()
-        service.onDecode = { _, _, _, _, reply in reply(surface, pixels, metadata) }
+        service.onDecode = { _, _, reply in reply(answer) }
         return service
     }
 
-    static var holding: FakeImageDecodeService {
-        let service = FakeImageDecodeService()
-        service.state.withLock { $0.holding = true }
-        return service
-    }
+    func hold(_ reply: @escaping Reply, _ answer: Answer) { state.withLock { $0.held.append((reply, answer)) } }
+    var isHolding: Bool { state.current.holding }
 
-    static var unsandboxed: FakeImageDecodeService {
-        let service = FakeImageDecodeService()
-        service.onPing = { _, reply in reply(false) }
-        service.onDecode = { _, _, _, _, reply in reply(nil, nil, nil) }
-        return service
-    }
-
-    func hold(_ action: @escaping () -> Void) { state.withLock { $0.held.append(action) } }
-    func isHolding() -> Bool { state.current.holding }
-    func releaseHeld(stopHolding: Bool = true) {
-        let actions = state.withLock { s -> [() -> Void] in
-            if stopHolding { s.holding = false }
-            let list = s.held; s.held.removeAll(); return list
+    func releaseHeld(stopHolding: Bool = true, with answer: Answer? = nil) {
+        let held = state.withLock { state -> [(reply: Reply, answer: Answer)] in
+            if stopHolding { state.holding = false }
+            defer { state.held = [] }
+            return state.held
         }
-        actions.forEach { $0() }
+        for item in held { item.reply(answer ?? item.answer) }
     }
 
-    func ping(reply: @escaping (Bool) -> Void) {
-        let count = state.withLock { s -> Int in
-            s.pings += 1
-            guard let connection = NSXPCConnection.current() else { return s.pings }
-            let id = ObjectIdentifier(connection)
-            let next = (s.connectionPings[id] ?? 0) + 1
-            s.connectionPings[id] = next
-            return next
+    private func receive(_ request: IsolatedHelperRequest, _ answer: @escaping Reply) {
+        guard let decode = ImageDecodeRequest(request.message) else {
+            state.withLock { $0.warmUps += 1 }
+            return answer(.reply(Data()))
         }
-        if let onPing { onPing(count, reply) } else { reply(true) }
-    }
-
-    func setVisibleConsumer(_ visible: Bool) { state.withLock { $0.visibility.append(visible) } }
-    func memory(reply: @escaping (UInt64) -> Void) { reply(0) }
-    func loadedFrameworks(reply: @escaping ([String], [String]) -> Void) { reply([], []) }
-    func attachBoard(_ board: IOSurface) {}
-
-    func decode(_ data: Data, options: NSDictionary, slot: Int32, reply: @escaping Reply) {
-        let (call, isHeld) = state.withLock { s -> (Int, Bool) in
-            s.calls += 1; s.slots.append(slot); s.inputs.append(data.first ?? 0)
-            return (s.calls, s.holding)
+        let (call, isHeld) = state.withLock { state -> (Int, Bool) in
+            state.requests.append(decode)
+            return (state.requests.count, state.holding)
         }
-        if let onDecode { onDecode(call, data, options, slot, reply); return }
-        let send = { let r = Self.onePixelReply(data, options: options); reply(r.0, r.1, r.2) }
-        if isHeld, state.withLock({ s -> Bool in guard s.holding else { return false }; s.held.append(send); return true }) { return }
-        send()
+        if let onDecode { return onDecode(call, decode, answer) }
+        if isHeld { hold(answer, Self.onePixelReply(decode)) } else { answer(Self.onePixelReply(decode)) }
+    }
+}
+
+final class StuckBackend: IsolatedBackend {
+    private final class Connection: IsolatedConnection {
+        func send(_: Data) {}
+        func terminate() {}
     }
 
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = ImageDecodeLimits.interface()
-        connection.exportedObject = ImageDecodeServiceTransport(self)
-        connection.invalidationHandler = { [weak self] in self?.onDisconnect?() }
-        state.withLock { $0.connections.append(connection); $0.accepted += 1; $0.times.append(ProcessInfo.processInfo.systemUptime) }
-        connection.resume()
-        return true
+    private let closes: Bool
+    let launches = Locked(0)
+
+    init(closes: Bool = false) { self.closes = closes }
+
+    func launch(_: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
+        launches.withLock { $0 += 1 }
+        if closes { DispatchQueue.global().async { events(.closed) } }
+        return Connection()
     }
 
-    func close() {
-        let active = state.withLock { s -> [NSXPCConnection] in
-            let list = s.connections; s.connections.removeAll(); s.held.removeAll(); return list
+    func client(startupTime: TimeInterval = 0.1) -> ImageDecodeClient {
+        var limits = IsolatedHelper.imageDecodeLimits
+        limits.startupTime = startupTime
+        let transport = IsolatedTransport(helper: .imageDecode, backend: self, limits: limits)
+        return ImageDecodeClient(cachesResults: false) { transport }
+    }
+}
+
+extension ImageDecodeClient {
+    static func unavailable(onUse: @escaping () -> Void = {}) -> ImageDecodeClient {
+        let transport = IsolatedTransport(helper: .imageDecode, backend: HeadlessIsolatedHelpers())
+        return ImageDecodeClient {
+            onUse()
+            return transport
         }
-        active.forEach { $0.invalidate() }
+    }
+}
+
+extension ImageDecodeEngine {
+    static func reply(_ data: Data, options: ImageDecodeOptions = ImageDecodeOptions()) -> ImageDecodeReply? { try? decode(data, options: options).get() }
+
+    static func reply(_ data: Data, options: DecodeOptions, session: SourceSession? = nil,
+                      retainOutput: ((ImageDecodeServiceAdmission.Ticket) -> Void)? = nil) -> ImageDecodeReply? {
+        try? decode(data, options: options, session: session, retainOutput: retainOutput).get()
+    }
+
+    static func isBusy(_ data: Data, options: ImageDecodeOptions) -> Bool { failure(decode(data, options: options)) == .resourceLimit }
+    static func isBusy(_ data: Data, options: DecodeOptions, session: SourceSession? = nil) -> Bool { failure(decode(data, options: options, session: session)) == .resourceLimit }
+
+    private static func failure(_ output: Output) -> IsolatedFailureCode? {
+        if case let .failure(code) = output { return code }
+        return nil
+    }
+}
+
+extension DecodeOptions {
+    init?(_ options: ImageDecodeOptions) { self.init(ImageDecodeRequest(Data([0]), options: options)) }
+}
+
+extension ImageDecodeResult {
+    init?(_ reply: ImageDecodeReply, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
+        var options = ImageDecodeOptions(maxPixelSize: ImageDecodeLimits.maximumSide)
+        options.displayColorSpace = displayColorSpace
+        options.preserveSourceColorSpace = preserveSourceColorSpace
+        options.preserveSourceBitDepth = preserveSourceBitDepth
+        self.init(reply, options: options)
     }
 }
 
 class ImageDecodeLiveTestCase: XCTestCase {
-    var listener: NSXPCListener!
-    var service: ImageDecodeService!
     var client: ImageDecodeClient!
 
     override func setUp() {
         super.setUp()
-        service = ImageDecodeService(); service.requiresSandbox = false
-        listener = NSXPCListener.anonymous(); listener.delegate = service; listener.resume()
-        let endpoint = listener.endpoint
-        client = ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) }
+        let service = ImageDecodeService.headless()
+        client = ImageDecodeClient { service }
     }
 
     override func tearDown() {
-        client = nil; service.invalidateAll(); listener.invalidate(); listener = nil; service = nil
+        client = nil
         super.tearDown()
     }
 
@@ -180,23 +216,9 @@ extension XCTestCase {
     }
 }
 
-func withFakeClient(_ service: FakeImageDecodeService = FakeImageDecodeService(), cachesResults: Bool = false, disableBoard: Bool = true, _ body: (ImageDecodeClient, FakeImageDecodeService, NSXPCListenerEndpoint) throws -> Void) rethrows {
-    let listener = NSXPCListener.anonymous(); listener.delegate = service; listener.resume()
-    let endpoint = listener.endpoint
-    let client = ImageDecodeClient(cachesResults: cachesResults) { NSXPCConnection(listenerEndpoint: endpoint) }
-    if disableBoard { client.makeBoard = { nil } }
-    defer { service.close(); listener.invalidate() }
-    try body(client, service, endpoint)
-}
-
-func withFakeClient(_ service: FakeImageDecodeService = FakeImageDecodeService(), cachesResults: Bool = false, disableBoard: Bool = true, _ body: (ImageDecodeClient, FakeImageDecodeService) throws -> Void) rethrows {
-    try withFakeClient(service, cachesResults: cachesResults, disableBoard: disableBoard) { client, service, _ in try body(client, service) }
-}
-
-func withPoisonBoard(for client: ImageDecodeClient, _ body: (@escaping (Int32?) -> Void) throws -> Void) rethrows {
-    let culprit = Locked<Int32?>(nil)
-    client.readBoard = { _, slot in culprit.current == slot ? 2 : 0 }
-    try body { slot in culprit.withLock { $0 = slot } }
+func withFakeClient(_ service: FakeImageDecodeService = FakeImageDecodeService(), cachesResults: Bool = false, _ body: (ImageDecodeClient, FakeImageDecodeService) throws -> Void) rethrows {
+    let transport = service.transport
+    try body(ImageDecodeClient(cachesResults: cachesResults) { transport }, service)
 }
 
 func makeBitmap(width: Int = 160, height: Int? = nil, space: CGColorSpace = ImageDecodeLimits.colorSpace, bitsPerComponent: Int = 8, bitmapInfo: UInt32? = nil, red: CGFloat = 0.1, green: CGFloat = 0.4, blue: CGFloat = 0.8, alpha: CGFloat = 1, overlay: Bool = false) throws -> CGImage {

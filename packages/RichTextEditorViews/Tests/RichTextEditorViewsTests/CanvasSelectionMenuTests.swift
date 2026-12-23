@@ -6,14 +6,10 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class CanvasSelectionMenuTests: XCTestCase {
     func canvas() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setBlocks([
-            .paragraph(ParagraphBlock(id: BlockID("h"), runs: [TextRun(text: "Hello world")])),
-            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)],
-                rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])])),
-        ], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
-        v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            para("h", "Hello world"),
+            .table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120), ColumnSpec(width: 120)], rows: [Row(id: BlockID("r0"), cells: [cell("a", "Alpha"), cell("b", "Beta")])]))
+        ], width: 320, height: 600)
         return v
     }
     func region(_ v: DocumentCanvasSession, _ id: String) -> LeafTextRegion {
@@ -48,13 +44,7 @@ final class CanvasSelectionMenuTests: XCTestCase {
         XCTAssertLessThan(v.selFrom, v.selTo)
     }
     func test_selectWordParagraph_atImageGap_isNoOp() throws {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .core(.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Hi")]))),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x")),
-        ], width: 320)
-        v.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
-        v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([.core(para("p", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 320, height: 600)
         let gap = try XCTUnwrap(v.boxes.first { $0 is MediaBlockBox }).nodeStart
         v.anchor = gap; v.head = gap
         v.selectWord(at: gap)

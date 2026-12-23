@@ -166,6 +166,13 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(save(PlatformSavePanelRequest(allowedFileExtensions: ["tgskin"]), "t").options["current_name"])
     }
 
+    func testADisguisedNameShowsItsRealExtension() {
+        for (received, extensions, expected) in [("photo_\u{202E}gnp.js", nil, "photo__gnp.js"), ("photo\u{202E}gnp", ["sh"], "photo_gnp.sh")] as [(String, [String]?, String)] {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: received, allowedFileExtensions: extensions), "t")
+            XCTAssertEqual(request.options["current_name"], .string(expected))
+        }
+    }
+
     func testSaveNameReplacesBidiControlsAndPreservesRtlText() {
         let disguised = save(PlatformSavePanelRequest(nameFieldStringValue: "photo_\u{202E}gnp.js"), "t")
         XCTAssertEqual(disguised.options["current_name"], .string("photo__gnp.js"))

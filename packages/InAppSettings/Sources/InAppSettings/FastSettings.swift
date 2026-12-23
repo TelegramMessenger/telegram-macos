@@ -736,18 +736,3 @@ public class FastSettings {
         }
     }
 }
-
-public extension String {
-    var fixedFileName: String {
-        var string = self.replacingOccurrences(of: "/", with: "_")
-
-        var range = string.nsstring.range(of: ".")
-        while range.location == 0 {
-            string = string.nsstring.replacingCharacters(in: range, with: "_")
-            range = string.nsstring.range(of: ".")
-        }
-        return string
-    }
-}
-
-

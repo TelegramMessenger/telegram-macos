@@ -296,7 +296,7 @@ final class ChatInputAttachModel {
         ai.handle("update", [["role": "ai", "off": .bool(!visible), "anim": .bool(transition.isAnimated)]])
     }
 
-    func setGlassPress(_ press: @escaping (CATransform3D?, LoomGlassPressMotion) -> Void) {
+    func setGlassPress(_ press: @escaping ChatInputGlassPress) {
         glassDrag.press = press
         glassDrag.size = { [weak self] in NSMakeSize(self?.width ?? ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize) }
     }

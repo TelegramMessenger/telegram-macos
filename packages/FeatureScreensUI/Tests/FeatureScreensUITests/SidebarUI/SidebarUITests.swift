@@ -38,6 +38,12 @@ final class SidebarUITests: XCTestCase {
         XCTAssertEqual(sidebarMenuAddingPeers(data, peerIds: ids, limit: 100).includePeers.peers, Array(ids.prefix(150)))
     }
 
+    func testMenuAddingPeersKeepsUnlistedChatsAtTheLimit() {
+        let ids = (1...105).map { peer(Int64($0)) }, hidden = Array(ids[95..<100]), picked = Array(ids.prefix(95) + ids.suffix(5))
+        let added = sidebarMenuAddingPeers(filter(include: Array(ids.prefix(100))).data!, peerIds: picked, limit: 100, keepsUnlisted: { hidden.contains($0) })
+        XCTAssertEqual(added.includePeers.peers, Array(ids.prefix(95)) + hidden)
+    }
+
     func testSharingLimitsEmojiSessionAndMenuActions() {
         let folders = [filter(shared: true)]
         for (cur, prem, fLim, iLim, expF, expI) in [

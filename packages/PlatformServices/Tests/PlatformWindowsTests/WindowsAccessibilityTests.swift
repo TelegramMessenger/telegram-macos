@@ -60,6 +60,21 @@ final class WindowsAccessibilityTests: XCTestCase {
         }
     }
 
+    private final class Node: PlatformAccessibilityNode {
+        let label: String?
+        let role: PlatformAccessibilityRole
+        let screenFrame: CGRect
+        let parent: Any? = nil
+        var children: [Any]?
+
+        init(_ label: String?, _ role: PlatformAccessibilityRole = .group, screenFrame: CGRect = .zero, children: [Any]? = nil) {
+            self.label = label
+            self.role = role
+            self.screenFrame = screenFrame
+            self.children = children
+        }
+    }
+
     func testReadsChangesMadeWhileInstallingSourceObservers() {
         let settings = SettingsSource()
         settings.beforeObserving = { [weak settings] in settings?.snapshot.clientAreaAnimation = false }
@@ -190,5 +205,45 @@ final class WindowsAccessibilityTests: XCTestCase {
 
         let ordered = accessibility.readingOrder(["a", "b"], header: (items: ["h1"], frame: .zero)) as? [String]
         XCTAssertEqual(ordered, ["h1", "a", "b"])
+    }
+
+    private func labels(_ elements: [Any]) -> [String] {
+        elements.map { ($0 as? Node)?.label ?? "?" }
+    }
+
+    func testReadingOrderFollowsTheWindowInBothDirections() {
+        let previous = Platform.current
+        let application = HeadlessWindows()
+        Platform.install(Platform.headless(windows: application))
+        defer { Platform.install(previous) }
+        let bounds = WindowsRect(left: 0, top: 0, right: 2880, bottom: 1620)
+        let screen = WindowsDisplayLayout([WindowsMonitor(devicePath: "main", bounds: bounds, workArea: bounds, dpi: 144, refreshRate: 60, isPrimary: true)])
+        func frame(left: Int, top: Int, right: Int, bottom: Int) -> CGRect {
+            screen.frame(of: WindowsRect(left: left, top: top, right: right, bottom: bottom)) ?? .zero
+        }
+        let back = Node("back", screenFrame: frame(left: 11, top: 13, right: 71, bottom: 55))
+        let title = Node("title", screenFrame: frame(left: 91, top: 16, right: 451, bottom: 52))
+        let badge = Node("badge", screenFrame: frame(left: 405, top: 22, right: 435, bottom: 46))
+        let menu = Node("menu", screenFrame: frame(left: 469, top: 13, right: 529, bottom: 55))
+        let list = Node("list", screenFrame: frame(left: 0, top: 67, right: 541, bottom: 818))
+        let header = (items: [menu, back] as [Any], frame: frame(left: 0, top: 0, right: 541, bottom: 67))
+        let accessibility = WindowsAccessibility(appearance: WindowsAppearanceCenter(source: SettingsSource()), assistive: AssistiveSource())
+        for (isRightToLeft, expected) in [(false, ["back", "title", "badge", "menu", "list"]), (true, ["menu", "title", "badge", "back", "list"])] {
+            application.applicationIsRightToLeft = isRightToLeft
+            XCTAssertEqual(labels(accessibility.readingOrder([list, menu, badge, title, back], header: nil)), expected)
+            XCTAssertEqual(labels(accessibility.readingOrder([list, badge, title], header: header)), expected)
+        }
+    }
+
+    func testAuditReportsEachUnlabeledNodeOnce() {
+        let window = Node("Chats")
+        let photo = Node(nil, .image)
+        window.children = [photo, Node(nil, .button, children: [window, photo]), Node("Back", .button), Node(nil, .staticText)]
+        let accessibility = WindowsAccessibility(appearance: WindowsAppearanceCenter(source: SettingsSource()), assistive: AssistiveSource())
+        XCTAssertEqual(accessibility.audit(window), [
+            "unlabeledImage: Node(Chats) > Node",
+            "unlabeledControl: Node(Chats) > Node",
+            "emptyText: Node(Chats) > Node",
+        ])
     }
 }

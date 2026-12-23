@@ -1,7 +1,6 @@
 import Foundation
 import InlineStickerLayer
 import InputView
-import LoomAppKit
 import LoomUI; import PlatformServices; import FoundationUtils
 
 public struct ChatAttributedTextValue: ChatTextValue {
@@ -17,7 +16,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
 
     public var linkRuns: [(range: NSRange, value: Any)] {
         var result: [(range: NSRange, value: Any)] = []
-        text.enumerateAttribute(PlatformTextAttributes.link, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+        text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, range, _ in
             if let value { result.append((range, value)) }
         }
         return result
@@ -42,7 +41,8 @@ public struct ChatAttributedTextValue: ChatTextValue {
     }
 
     public func color(at index: Int) -> PlatformColor? {
-        PlatformTextAttributes.foreground(in: text, at: index)
+        guard index >= 0, index < text.length else { return nil }
+        return PlatformColor.attribute(text.attribute(.foregroundColor, at: index, effectiveRange: nil))
     }
 
     public var markKeys: Set<String> {
@@ -69,7 +69,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
     }
 
     public func link(at index: Int) -> (value: Any, range: NSRange)? {
-        value(PlatformTextAttributes.link, at: index)
+        value(.link, at: index)
     }
 
     public func textUrl(at index: Int) -> String? {
@@ -114,7 +114,7 @@ public struct ChatAttributedTextValue: ChatTextValue {
         let modified = NSMutableAttributedString(attributedString: chatTextInputCopyText(string))
         var replaceRanges: [(NSRange, String)] = []
         string.enumerateAttributes(in: NSRange(location: 0, length: string.length), options: [.reverse]) { attributes, range, _ in
-            if let value = attributes[PlatformTextAttributes.link], let url = linkURL(value), url != (modified.string as NSString).substring(with: range) {
+            if let value = attributes[.link], let url = linkURL(value), url != (modified.string as NSString).substring(with: range) {
                 modified.addAttribute(TextInputAttributes.textUrl, value: TextInputTextUrlAttribute(url: url), range: range)
             }
             if let sticker = attributes[TextInputAttributes.embedded] as? InlineStickerItem, case let .attribute(emoji) = sticker.source {

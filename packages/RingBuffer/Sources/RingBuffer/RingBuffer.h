@@ -1,7 +1,8 @@
-#import <Foundation/Foundation.h>
-
-#include <string.h>
 #include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {

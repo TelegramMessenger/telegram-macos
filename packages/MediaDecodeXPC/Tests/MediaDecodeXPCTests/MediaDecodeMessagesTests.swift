@@ -1,0 +1,69 @@
+import MediaDecodeValidation
+import PlatformServices
+import XCTest
+@testable import MediaDecodeXPC
+
+final class MediaDecodeMessagesTests: XCTestCase {
+    private let commands: [MediaDecodeCommand] = [
+        .warmUp, .open(stream: 1, size: 2, audio: true, hardware: false, ignoreEditList: true), .read(stream: .max, released: [1, 2]),
+        .supply(stream: 3, offset: 4, bytes: Data([5])), .supply(stream: 3, offset: 0, bytes: nil), .supply(stream: 3, offset: 0, bytes: Data()),
+        .seek(stream: 1, value: 0, timescale: 600, released: []), .release(stream: 1, frames: Array(1 ... 16)), .close(stream: 9),
+        .firstFrame(stream: 1, size: MediaDecodeLimits.maximumInputBytes, width: 2048, height: 1), .timing(fragment: true), .metadata(fileExtension: "mp4"),
+    ]
+
+    func testCommandsRoundTripAndTruncatedOrPaddedOnesAreRefused() {
+        for command in commands {
+            XCTAssertEqual(MediaDecodeCommand(command.kind, command.data), command)
+            XCTAssertNil(MediaDecodeCommand(command.kind, command.data + Data([0])))
+            for length in 0 ..< min(command.data.count, 64) { XCTAssertNil(MediaDecodeCommand(command.kind, command.data.prefix(length))) }
+        }
+        XCTAssertEqual(Set(commands.map(\.kind)).count, MediaDecodeCommand.Kind.allCases.count)
+    }
+
+    func testCommandsOutsideTheirBoundsAreRefused() {
+        let hostile: [MediaDecodeCommand] = [
+            .open(stream: 0, size: 1, audio: false, hardware: false, ignoreEditList: false), .open(stream: 1, size: 0, audio: false, hardware: false, ignoreEditList: false),
+            .open(stream: 1, size: MediaDecodeLimits.maximumInputBytes + 1, audio: false, hardware: false, ignoreEditList: false),
+            .read(stream: -1, released: []), .read(stream: 1, released: [0]), .read(stream: 1, released: Array(1 ... 17)),
+            .supply(stream: 1, offset: -1, bytes: nil), .supply(stream: 1, offset: 0, bytes: Data(count: MediaDecodeNeed.maximumBytes + 1)),
+            .seek(stream: 1, value: -1, timescale: 1, released: []), .seek(stream: 1, value: 0, timescale: 0, released: []),
+            .firstFrame(stream: 1, size: 1, width: 0, height: 1), .firstFrame(stream: 1, size: 1, width: 1, height: 2049), .metadata(fileExtension: String(repeating: "a", count: 17)),
+        ]
+        for command in hostile { XCTAssertNil(MediaDecodeCommand(command.kind, command.data), "\(command)") }
+    }
+
+    func testRepliesRoundTripAndMalformedBytesAreRefused() {
+        let reply = MediaDecodeReply(.audio, need: MediaDecodeNeed(offset: 7, count: 8), values: [1, 0], bytes: Data([1, 2]))
+        let decoded = MediaDecodeReply(reply.data)
+        XCTAssertEqual(decoded?.need, reply.need); XCTAssertEqual(decoded?.values, reply.values); XCTAssertEqual(decoded?.bytes, reply.bytes); XCTAssertEqual(decoded?.status, .audio)
+        for length in 0 ..< reply.data.count { XCTAssertNil(MediaDecodeReply(reply.data.prefix(length))) }
+        XCTAssertNil(MediaDecodeReply(reply.data + Data([0])))
+        XCTAssertNil(MediaDecodeReply(Data([200]) + reply.data.dropFirst()))
+        for hostile in [MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: -1, count: 1)), MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: 0)),
+                        MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: MediaDecodeNeed.maximumBytes + 1)), MediaDecodeReply(.facts, values: Array(repeating: 0, count: 17)),
+                        MediaDecodeReply(.audio, values: [1, 0], bytes: Data(count: MediaDecodeLimits.audioCapacity + 1))] {
+            XCTAssertNil(MediaDecodeReply(hostile.data))
+        }
+    }
+
+    func testEachOperationAcceptsOnlyItsOwnAnswers() {
+        let info = Array(repeating: Int64(0), count: MediaDecodeReply.infoWords), frame = Array(repeating: Int64(0), count: MediaDecodeReply.frameWords), need = MediaDecodeNeed(offset: 0, count: 1)
+        let accepted: [(MediaDecodeCommand.Kind, MediaDecodeReply, Int)] = [
+            (.warmUp, MediaDecodeReply(.done), 0), (.open, MediaDecodeReply(.opened, info: info), 0), (.open, MediaDecodeReply(.opened, info: info, values: frame), 1),
+            (.open, MediaDecodeReply(.opened, info: info, values: [1, 0], bytes: Data([1])), 0), (.read, MediaDecodeReply(.frame, values: frame), 1), (.supply, MediaDecodeReply(.waiting, need: need), 0),
+            (.read, MediaDecodeReply(.audio, need: need, values: [1, 0], bytes: Data([1])), 0), (.seek, MediaDecodeReply(.sought), 0), (.firstFrame, MediaDecodeReply(.picture, values: [0, 0, 0]), 1),
+            (.timing, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 7)), 0), (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9)), 0),
+        ]
+        for (kind, reply, surfaces) in accepted {
+            XCTAssertTrue(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)")
+            XCTAssertFalse(reply.answers(kind, surfaces: 1 - surfaces), "\(kind) \(reply)")
+        }
+        let refused: [(MediaDecodeCommand.Kind, MediaDecodeReply, Int)] = [
+            (.warmUp, MediaDecodeReply(.rejected), 0), (.open, MediaDecodeReply(.frame, values: frame), 1), (.open, MediaDecodeReply(.opened, info: [1]), 0), (.open, MediaDecodeReply(.unknownStream), 0),
+            (.open, MediaDecodeReply(.opened, info: info, values: [1]), 0), (.read, MediaDecodeReply(.opened, info: info), 0), (.read, MediaDecodeReply(.waiting), 0), (.read, MediaDecodeReply(.ended, need: need), 0),
+            (.read, MediaDecodeReply(.audio, values: [1, 0]), 0), (.read, MediaDecodeReply(.frame, values: frame, bytes: Data([1])), 1), (.supply, MediaDecodeReply(.done), 0),
+            (.seek, MediaDecodeReply(.ended), 0), (.firstFrame, MediaDecodeReply(.frame, values: frame), 1), (.timing, MediaDecodeReply(.facts, values: frame), 0), (.close, MediaDecodeReply(.busy), 0),
+        ]
+        for (kind, reply, surfaces) in refused { XCTAssertFalse(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)") }
+    }
+}

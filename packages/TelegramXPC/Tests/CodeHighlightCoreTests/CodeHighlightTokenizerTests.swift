@@ -22,6 +22,26 @@ final class CodeHighlightTokenizerTests: XCTestCase {
         return data
     }
 
+    func testLanguageLabelsWithPunctuationResolveToBundledGrammars() throws {
+        let tokenizer = try tokenizer()
+        for (label, identifier, code) in [("C++", "cpp", "int answer = 42;"), ("C#", "csharp", "int answer = 42;"), ("F#", "fsharp", "let answer = 42")] {
+            let expected = try XCTUnwrap(tokenizer.tokenize(language: identifier, code: code))
+            XCTAssertFalse(expected.isEmpty, identifier)
+            XCTAssertEqual(CodeHighlightLimits.normalizedLanguage(label), identifier)
+            XCTAssertEqual(tokenizer.tokenize(language: label, code: code), expected, label)
+            let diff = "@@ -1 +1 @@\n \(code)\n+\(code)\n"
+            let diffID = "diff-" + identifier
+            let expectedDiff = try XCTUnwrap(tokenizer.tokenize(language: diffID, code: diff))
+            XCTAssertFalse(expectedDiff.isEmpty, diffID)
+            XCTAssertEqual(CodeHighlightLimits.normalizedLanguage("DiFf-" + label), diffID)
+            XCTAssertEqual(tokenizer.tokenize(language: "diff-" + label, code: diff), expectedDiff, label)
+        }
+        XCTAssertNil(CodeHighlightLimits.normalizedLanguage("C+++"))
+        XCTAssertNil(CodeHighlightLimits.normalizedLanguage("F##"))
+        XCTAssertNil(CodeHighlightLimits.normalizedLanguage("diff-C+++"))
+        XCTAssertNil(CodeHighlightLimits.normalizedLanguage("diff-diff-C++"))
+    }
+
     func testLanguagesUnicodePaletteLimitsConcurrencyAndLargeBlocks() throws {
         let tokenizer = try tokenizer()
         for (lang, code) in [("swift", "let value = 42\n"), ("javascript", "const value = true;\n"), ("python", "value = True\n")] {

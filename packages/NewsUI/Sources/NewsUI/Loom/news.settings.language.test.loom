@@ -16,6 +16,14 @@ test "excluded languages cannot be picked or returned with a visible selection" 
     expectCall("ui.done", args: [["de", "es"]], count: 1)
 }
 
+test "Done drops excluded languages but keeps selections outside the search results" {
+    set(multiple: true, selected: ["de", "en", "es", "fr", "ar"], excluded: ["en", "fr"], query: "ger")
+    expect(element("lang_de").exists && !element("lang_es").exists)
+    tap("lang_de")
+    tap("done")
+    expectCall("ui.done", args: [["es", "ar"]], count: 1)
+}
+
 test "Arabic rows keep multiple selection open until Done" {
     scenario("rtlMultiple")
     expect(!element("lang_de").exists && count(rows()) == 3)

@@ -7,6 +7,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
+        .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
@@ -21,8 +22,15 @@ let package = Package(
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
         .target(
+            name: "IsolatedBulk",
+            dependencies: [
+                .product(name: "BoundedMemory", package: "BoundedInflate"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
             name: "IsolatedXPC",
             dependencies: [
+                "IsolatedBulk",
                 "ServiceSandbox",
                 .product(name: "BoundedMemory", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),

@@ -1,6 +1,4 @@
-import AppKit
-import LoomUI
-import PlatformMac
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -12,23 +10,21 @@ final class CodeBlockBox {
 
     var frame: CGRect = .zero
     var nodeStart: Int = 0
-    private static var codeFont: NSFont { NSFont.monospacedSystemFont(ofSize: 14, weight: .regular) }
-    private static var languageFont: NSFont { NSFont.boldSystemFont(ofSize: 12) }
-    static let languageSpacing: CGFloat = 4
-    private static let leftInset: CGFloat = 16
-    private static let rightInset: CGFloat = 8
+    private static var codeFont: LoomFont { .monospacedSystemFont(ofSize: 14, weight: .regular) }
+    static var languageFont: LoomFont { .boldSystemFont(ofSize: 12) }
+    static let languageSpacing = BlockMetrics.shared["codeLanguage"]
+    private static let leftInset = BlockMetrics.shared["codeLeading"]
+    private static let rightInset = BlockMetrics.shared["codeTrailing"]
 
     static func codeAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
-        let ps = NSMutableParagraphStyle()
-        ps.lineBreakMode = .byWordWrapping
-        return [.font: Self.codeFont,
-                .paragraphStyle: ps,
-                .foregroundColor: appearance.defaultForeground]
+        [.font: Self.codeFont,
+                .paragraphStyle: PlatformParagraph().attribute,
+                .foregroundColor: appearance.defaultForeground.ink]
     }
 
     static func languageAttributes(appearance: EditorAppearance) -> [NSAttributedString.Key: Any] {
         [.font: languageFont,
-         .foregroundColor: appearance.codeLanguageText ?? appearance.codeAccent ?? appearance.linkColor]
+         .foregroundColor: (appearance.codeLanguageText ?? appearance.codeAccent ?? appearance.linkColor).ink]
     }
 
     init(code: CodeBlock, mapper: AttributedStringMapper, width: CGFloat) {
@@ -80,7 +76,7 @@ final class CodeBlockBox {
 
         syntaxHighlight = accepted
         return layout.setText(text as String, attributes: Self.codeAttributes(appearance: mapper.appearance),
-                              foreground: accepted.map { ($0.range, $0.color.nsColor) })
+                              foreground: accepted.map { ($0.range, $0.color) })
     }
 
     func currentCode() -> CodeBlock {
@@ -119,11 +115,6 @@ extension CodeBlockBox: CanvasBlock {
                         ref: .code(id), canvasOrigin: textOrigin)]
     }
     func contextualPaint() -> [LoomContextPaint] {
-        let language = languageLayout.textPaint(at: languageOrigin)
-        let body = layout.textPaint(at: textOrigin)
-        guard languageLength == 0 else { return [language, body] }
-        let hint = placeholderLabel(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: Self.languageFont,
-                                    color: mapper.appearance.codeLanguagePlaceholder)
-        return [language, .text(LoomContextText(hint, at: languageOrigin)), body]
+        [languageLayout.textPaint(at: languageOrigin), layout.textPaint(at: textOrigin)]
     }
 }

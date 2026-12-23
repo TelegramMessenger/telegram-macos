@@ -17,6 +17,9 @@ final class AIFloatingPhysicsTests: XCTestCase {
         XCTAssertEqual(target.y, 381.85, accuracy: 1e-9)
         physics.beginDrag()
         XCTAssertNil(physics.target)
+        for _ in 0 ..< 6 { physics.step(dt: 1.0 / 120) }
+        physics.release(in: screen, size: size, margin: 16)
+        XCTAssertEqual(physics.target, physics.position)
     }
 
     func testReleaseStopsInsideTheSecondaryScreenAtBothFrameRates() {

@@ -41,6 +41,30 @@ def png(width, height, colour, rows):
     return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data)) for kind, data in chunks)
 
 
+class LinuxLibraryTests(unittest.TestCase):
+    def test_library_paths_with_spaces_are_preserved(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run, patch("shutil.copy2") as copy:
+            output = Path(scratch)
+            library = "/opt/SDK Linux (debug)/libexample.so.1"
+            sound = "/usr/lib/libasound.so.2"
+            run.return_value.stdout = (
+                f"\tlibexample.so.1 => {library} (0x00007f4d6395e000)\n"
+                f"\tlibasound.so.2 => {sound} (0x00007f4d6396e000)\n"
+                "\tlibc.so.6 => /usr/lib/libc.so.6 (0x00007f4d6397e000)\n"
+            )
+            package.collect_libraries(output)
+            copy.assert_any_call(library, output / "lib/libexample.so.1")
+            copy.assert_any_call(sound, output / "lib/sound/libasound.so.2")
+            self.assertEqual(copy.call_count, 2)
+
+    def test_missing_library_is_named(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+            run.return_value.stdout = "\tlibmissing.so.1 => not found\n"
+            with self.assertRaises(SystemExit) as stopped:
+                package.collect_libraries(Path(scratch))
+            self.assertEqual(str(stopped.exception), f"{package.PROGRAMS[0]} needs libmissing.so.1")
+
+
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()

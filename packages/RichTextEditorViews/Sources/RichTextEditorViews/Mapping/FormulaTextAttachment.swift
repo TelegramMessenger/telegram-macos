@@ -1,11 +1,12 @@
-import AppKit
+import Foundation
+import PlatformServices
 
 public struct RichTextFormulaRenderResult {
-    public let image: NSImage
+    public let image: AnyObject
     public let size: CGSize
     public let descent: CGFloat
 
-    public init(image: NSImage, size: CGSize, descent: CGFloat) {
+    public init(image: AnyObject, size: CGSize, descent: CGFloat) {
         self.image = image
         self.size = size
         self.descent = descent
@@ -13,27 +14,20 @@ public struct RichTextFormulaRenderResult {
 }
 
 public enum RichTextFormulaRenderer {
-    public static var render: ((String, CGFloat, NSColor) -> RichTextFormulaRenderResult?)?
+    public static var render: ((String, CGFloat, PlatformColor) -> RichTextFormulaRenderResult?)?
 }
 
 @available(macOS 12, *)
-final class FormulaTextAttachment: NSTextAttachment {
-    private let imageSize: CGSize
-    private let descent: CGFloat
+final class FormulaTextAttachment: PlatformTextAttachment {
+    private let rendered: RichTextFormulaRenderResult
+    var attachmentImage: AnyObject? { rendered.image }
 
-    init?(latex: String, fontSize: CGFloat, color: NSColor) {
-        guard !latex.isEmpty,
-              let r = RichTextFormulaRenderer.render?(latex, fontSize, color)
-        else { return nil }
-        self.imageSize = r.size
-        self.descent = r.descent
-        super.init(data: nil, ofType: nil)
-        self.image = r.image
+    init?(latex: String, fontSize: CGFloat, color: PlatformColor) {
+        guard !latex.isEmpty, let rendered = RichTextFormulaRenderer.render?(latex, fontSize, color) else { return nil }
+        self.rendered = rendered
     }
-    required convenience init?(coder: NSCoder) { fatalError("init(coder:) not used") }
 
-    override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: NSTextLocation,
-                                   textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
-        return CGRect(x: 0, y: -descent, width: imageSize.width, height: imageSize.height)
+    func attachmentBounds(for _: [NSAttributedString.Key: Any]) -> CGRect {
+        CGRect(x: 0, y: -rendered.descent, width: rendered.size.width, height: rendered.size.height)
     }
 }

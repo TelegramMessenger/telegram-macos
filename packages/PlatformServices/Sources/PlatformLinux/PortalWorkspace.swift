@@ -13,6 +13,7 @@ public protocol LinuxFileIconBus: PortalWorkspaceBus, LinuxIconTheme {
 }
 
 public final class PortalWorkspace: PlatformWorkspace {
+    public var linkHandler: DesktopLinkHandler?
     private let bus: PortalWorkspaceBus
     private let base: PlatformWorkspace
     private let processShell: LinuxProcessShell?
@@ -113,8 +114,13 @@ public final class PortalWorkspace: PlatformWorkspace {
         thumbnails.thumbnail(forPath: Self.localPath(url, allowDirectory: false), size: size, scale: scale, completion: completion)
     }
     public func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { base.recycle(urls, completion: completion) }
+    public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
+    }
+    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let linkHandler = linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+        linkHandler.register(scheme: scheme)
     }
     public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { base.observe(event, handler) }
 }

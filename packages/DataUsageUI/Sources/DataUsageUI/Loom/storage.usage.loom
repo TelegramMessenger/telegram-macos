@@ -63,7 +63,7 @@ func clearTitle(size) = size > 0 && count(unselected) == 0 ? l10n("StorageUsage.
 
 func keepText(t) = t < 604800 ? l10n("Timer.Days_other", max(1, floor(t / 86400))) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
 func keepMenu(category, exceptions) = [["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"], ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"]] + (category == "stories" ? [] : [["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"]]) + [["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"]] + (category == "stories" ? [] : [["separator": true], ["title": l10n("StorageUsage.KeepMedia.Exceptions_other", exceptions), "id": -1, "icon": exceptions == 0 ? "menu_add" : "menu_report"]])
-func exceptionCount(id) = count(where(data.exceptions, id == "channels" ? "channel" : id == "groups" ? "group" : "user", true))
+func exceptionCount(id) = id == "stories" ? 0 : count(where(data.exceptions, id == "channels" ? "channel" : id == "groups" ? "group" : "user", true))
 func exceptionsTitle(category) = category == "channels" ? "StorageExceptions.Title.Channel" : category == "groups" ? "StorageExceptions.Title.Group" : category == "stories" ? "StorageExceptions.Title.Stories" : "StorageExceptions.Title.Private"
 func limitIndex(limit) = limit == 5 ? 0 : limit == 16 ? 1 : limit == 32 ? 2 : 3
 

@@ -95,6 +95,7 @@ let package = Package(
                 "TelegramMedia",
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "LockdownMode", package: "LockdownMode"),
+                .product(name: "MediaDecodeServer", package: "MediaDecodeXPC"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"),

@@ -1,3 +1,4 @@
+import PlatformServices
 import AppKit
 import InputView
 import XCTest
@@ -28,7 +29,7 @@ final class EditingSessionEditorAPITests: XCTestCase {
         let session = InputEditingSession(size: NSSize(width: 300, height: 80))
         session.set(ChatTextInputState(inputText: "hello", selectionRange: 5 ..< 5, attributes: []))
         XCTAssertEqual(session.editorString, "hello")
-        XCTAssertEqual(session.textStorage?.string, "hello")
+        XCTAssertEqual(session.textStorage.string, "hello")
         session.select(NSRange(location: 1, length: 2))
         XCTAssertEqual(session.selectedRange, NSRange(location: 1, length: 2))
         session.select(NSRange(location: 5, length: 0))
@@ -43,14 +44,14 @@ final class EditingSessionEditorAPITests: XCTestCase {
         XCTAssertFalse(session.isEditable)
         session.isSelectable = false
         XCTAssertFalse(session.isSelectable)
-        session.maximumNumberOfLines = 1
-        session.lineBreakMode = .byTruncatingTail
-        XCTAssertEqual(session.maximumNumberOfLines, 1)
-        XCTAssertEqual(session.lineBreakMode, .byTruncatingTail)
-        session.showsFocusRing = false
-        XCTAssertFalse(session.showsFocusRing)
-        session.editorAppearance = NSAppearance(named: .darkAqua)
-        XCTAssertEqual(session.editorAppearance?.name, .darkAqua)
+        (session.layout.lineLimit, session.layout.truncatesTail) = (1, true)
+        let container = session.inputView.native.textLayout.container
+        XCTAssertEqual(container.maximumNumberOfLines, 1)
+        XCTAssertEqual(container.lineBreakMode, .byTruncatingTail)
+        session.inputView.showsFocusRing = false
+        XCTAssertEqual(session.inputView.native.view.focusRingType, .none)
+        session.inputView.appearance = .dark
+        XCTAssertEqual(session.inputView.native.view.appearance?.name, PlatformAppearance.dark.nsAppearance.name)
         session.setEditorAccessibilityLabel("Caption")
         XCTAssertEqual((session.responder as? NSView)?.accessibilityLabel(), "Caption")
     }

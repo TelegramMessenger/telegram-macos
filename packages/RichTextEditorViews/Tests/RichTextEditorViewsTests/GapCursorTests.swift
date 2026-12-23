@@ -6,13 +6,9 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class GapCursorTests: AppKitTestCase {
     private func canvas() -> DocumentCanvasSession {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .core(.paragraph(ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Above")]))),
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
-                              caption: [TextRun(text: "Cap")])),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 300); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            .core(para("a", "Above")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")]))
+        ], width: 300, height: 300)
         return v
     }
 
@@ -115,13 +111,9 @@ final class GapCursorTests: AppKitTestCase {
     }
 
     func test_leftFromGapBeforeFirstImage_returnsDocStart() {
-        let v = DocumentCanvasSession()
-        v.setModelBlocks([
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x",
-                              caption: [TextRun(text: "Cap")])),
-            .core(.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "After")]))),
-        ], width: 300)
-        v.frame = CGRect(x: 0, y: 0, width: 300, height: 300); v.layoutSubtreeIfNeeded()
+        let v = makeCanvas([
+            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])), .core(para("p", "After"))
+        ], width: 300, height: 300)
         let prev = v.prevTextPosition(before: v.boxes[0].nodeStart)
         XCTAssertEqual(prev, 0)
     }

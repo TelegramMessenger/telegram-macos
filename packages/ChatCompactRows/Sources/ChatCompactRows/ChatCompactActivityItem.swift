@@ -3,7 +3,7 @@ import ChatDrawnRows
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
-import InputTextView
+import Foundation; import InputTextView
 import LoomCore
 import LoomUI
 import Postbox

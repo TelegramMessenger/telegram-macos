@@ -36,11 +36,14 @@ public protocol PlatformWorkspace: AnyObject {
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void)
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
+    func markDownloaded(_ file: URL)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String)
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
 }
 
 public extension PlatformWorkspace {
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {}
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { completion(nil) }
 }
 
@@ -58,7 +61,10 @@ public protocol PlatformAccessibility: AnyObject {
     var reduceTransparency: Bool { get }
     var voiceOverEnabled: Bool { get }
     func announce(_ text: String)
+    func textChanged(in element: AnyObject, selection: Bool)
     var switchControlEnabled: Bool { get }
     func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation
     func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation
 }
+
+public extension PlatformAccessibility { func textChanged(in _: AnyObject, selection _: Bool) {} }

@@ -1,69 +1,51 @@
 import LoomAssetWire
 import LoomWireBytes
 import Foundation
+import PlatformServices
+import WidgetEngineContract
+import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
 
 final class WidgetEngineXPCChannel: SandboxRemoteChannel {
-    private let connection: NSXPCConnection
+    static let openTimeout: TimeInterval = 15
+    static let closeTimeout: TimeInterval = 15
+    private let channel: IsolatedChannel
     private let receiver: Receiver
     private let features: Set<String>
     private let backend: QuickJSBackend
-    private var proxy: WidgetEngineServiceXPC?
     fileprivate var initialHTML: String?
     private let priority: WidgetEnginePriority
     private let recovery: WidgetEngineRecoverySession
     private let shared: WidgetEngineRecovery
 
-    convenience init(serviceName: String, features: Set<String>, backend: QuickJSBackend = .default) {
-        self.init(connection: NSXPCConnection(serviceName: serviceName), scope: serviceName, features: features, backend: backend)
-    }
-
-    convenience init(endpoint: NSXPCListenerEndpoint, features: Set<String>, backend: QuickJSBackend = .default) {
-        self.init(endpoint: endpoint, features: features, backend: backend, recovery: .shared)
-    }
-
-    convenience init(endpoint: NSXPCListenerEndpoint, features: Set<String>, backend: QuickJSBackend, recovery: WidgetEngineRecovery) {
-        self.init(connection: NSXPCConnection(listenerEndpoint: endpoint), scope: recovery.scope(for: endpoint), features: features, backend: backend, recovery: recovery)
-    }
-
-    private init(connection: NSXPCConnection, scope: String, features: Set<String>, backend: QuickJSBackend, recovery shared: WidgetEngineRecovery = .shared) {
+    init(channels: IsolatedChannels, features: Set<String>, backend: QuickJSBackend = .default, recovery shared: WidgetEngineRecovery = .shared) {
         self.features = features
         self.backend = backend
         self.shared = shared
-        let recovery = WidgetEngineRecoverySession(scope: "\(scope)|\(backend.rawValue)", recovery: shared)
+        let recovery = WidgetEngineRecoverySession(scope: backend.rawValue, recovery: shared)
         self.recovery = recovery
-        self.receiver = Receiver(recovery: recovery)
-        self.connection = connection
-        connection.remoteObjectInterface = WidgetEngineXPCInterface.service()
-        let priorityProxy = connection.remoteObjectProxyWithErrorHandler { _ in } as? WidgetEngineServiceXPC
-        self.priority = WidgetEnginePriority { change in
-            switch change {
-            case .hold: priorityProxy?.holdPriority {}
-            case .release: priorityProxy?.releasePriority()
-            }
+        let receiver = Receiver(recovery: recovery)
+        self.receiver = receiver
+        let channel = channels.open(.engine, onMessage: receiver.receive, onEnd: { receiver.disconnected() })
+        self.channel = channel
+        self.priority = WidgetEnginePriority { channels.holdPriority($0 == .hold, for: channel) }
+    }
+
+    private func send(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
+        guard message.isAdmitted else {
+            guard case .start = message else { return }
+            receiver.disconnected(reason: "invalid widget start options")
+            return channel.close()
         }
-        connection.exportedInterface = WidgetEngineXPCInterface.client()
-        connection.exportedObject = receiver
-        let receiver = self.receiver
-        connection.interruptionHandler = { [weak connection] in
-            receiver.disconnected()
-            connection?.invalidate()
-        }
-        connection.invalidationHandler = {
-            receiver.disconnected()
-        }
-        connection.resume()
-        proxy = connection.remoteObjectProxyWithErrorHandler { _ in
-            receiver.disconnected()
-        } as? WidgetEngineServiceXPC
+        channel.send(WidgetEngineWire.input, WidgetEngineWire.encode(message))
     }
 
     private let closeOnce = Once()
     private var closing = false
-    var openTimeout: TimeInterval = WidgetEngineXPCInterface.openTimeout
+    var openTimeout: TimeInterval = WidgetEngineXPCChannel.openTimeout
     var requestTimeout: TimeInterval = 5
-    var closeTimeout: TimeInterval = WidgetEngineXPCInterface.closeTimeout
+    var closeTimeout: TimeInterval = WidgetEngineXPCChannel.closeTimeout
     private let wakeupLock = NSLock()
     private var wakeups = 0
     var timeoutWakeups: Int {
@@ -78,137 +60,118 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
     }
 
     deinit {
-        if !closing { connection.invalidate() }
+        if !closing { channel.close() }
     }
 
     func attach(_ sink: SandboxRemoteSink) {
         guard receiver.attach(sink) else { return }
         guard shared.allowsConnection else {
             receiver.disconnected(reason: "the widget engine restart budget was exceeded")
-            connection.invalidate()
+            channel.close()
             return
         }
         let receiver = self.receiver
         let recovery = self.recovery
+        let channel = self.channel
         let opened = Once()
-        proxy?.open(features: WidgetEngineXPCInterface.encode(features: features), backend: backend.rawValue) { [weak connection] error in
-            guard opened.claim() else { return }
-            if let error {
-                receiver.disconnected(reason: error)
-                connection?.invalidate()
+        channel.call(WidgetEngineWire.input, WidgetEngineWire.encodeOpen(features: WidgetEngineXPCInterface.encode(features: features), backend: backend.rawValue)) { answer in
+            guard let answer, opened.claim() else { return }
+            if case .some(nil) = WidgetEngineWire.text(answer) {
+                recovery.opened(generation: channel.generation)
             } else {
-                recovery.opened(processIdentifier: connection?.processIdentifier ?? 0)
+                receiver.disconnected(reason: (WidgetEngineWire.text(answer) ?? nil) ?? "invalid widget engine answer")
+                channel.close()
             }
         }
-        let openWork = DispatchWorkItem { [weak self, weak connection] in
+        let openWork = DispatchWorkItem { [weak self] in
             self?.recordTimeoutWakeup()
             guard opened.claim() else { return }
             receiver.disconnected()
-            connection?.invalidate()
+            channel.close()
         }
         opened.attachTimeout(openWork)
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + openTimeout, execute: openWork)
     }
 
-    func prewarm(features: Set<String>) { proxy?.prewarm() }
+    func prewarm(features: Set<String>) { send(.prewarm) }
     func start(html: String, config: SandboxConfig) {
         let html = initialHTML ?? html
         initialHTML = nil
         guard recovery.start(html) else {
             receiver.disconnected(reason: "the widget content is quarantined")
-            connection.invalidate()
+            channel.close()
             return
         }
-        proxy?.start(html: html, config: SandboxConfigWire(config))
+        send(.start(html: html, config: WidgetEngineConfiguration(config)))
         priority.started(visible: config.visible)
     }
 
-    func event(_ json: String) { proxy?.event(json) }
-    func activationEvent(_ json: String, gesture: Int) { proxy?.activationEvent(json, gesture: gesture) }
-    func frame(_ time: Double) { proxy?.frame(time) }
-    func viewport(innerWidth: Double, innerHeight: Double, dpr: Double) { proxy?.viewport(width: innerWidth, height: innerHeight, dpr: dpr) }
-    func resize(_ entriesJson: String) { proxy?.resize(entriesJson) }
-    func theme(_ theme: String, params: [String: String]) { proxy?.theme(theme, params: params as NSDictionary) }
-    func contentSafeArea(_ area: WidgetContentSafeArea) { proxy?.contentSafeArea(WidgetEngineXPCInterface.encode(doubles: SandboxRemoteCoding.values(safeArea: area))) }
-    func setData(_ data: WidgetData) { proxy?.setData(chatData: data.chatData, publicData: data.publicData) }
+    func event(_ json: String) { send(.event(json)) }
+    func activationEvent(_ json: String, gesture: Int) { send(.activationEvent(json, gesture: gesture)) }
+    func frame(_ time: Double) { send(.frame(time)) }
+    func viewport(innerWidth: Double, innerHeight: Double, dpr: Double) { send(.viewport(width: innerWidth, height: innerHeight, dpr: dpr)) }
+    func resize(_ entriesJson: String) { send(.resize(entriesJson)) }
+    func theme(_ theme: String, params: [String: String]) { send(.theme(theme, params: params)) }
+    func contentSafeArea(_ area: WidgetContentSafeArea) { send(.contentSafeArea(SandboxRemoteCoding.values(safeArea: area))) }
+    func setData(_ data: WidgetData) { send(.data(chat: data.chatData, public: data.publicData)) }
     func setVisible(_ visible: Bool) {
-        proxy?.setVisible(visible)
+        send(.visible(visible))
         priority.visible(visible)
     }
 
-    func pressBegan() { proxy?.press(began: true) }
-    func pressEnded() { proxy?.press(began: false) }
+    func pressBegan() { send(.press(began: true)) }
+    func pressEnded() { send(.press(began: false)) }
     func stop(reason: String) {
         if reason == "the widget engine callback budget was exceeded" { recovery.failed(attributed: true) }
-        proxy?.stop(reason)
+        send(.stop(reason))
         priority.stopped()
     }
 
     func answer(request id: Int, outcome: SandboxRemoteOutcome) {
         let wire = SandboxRemoteCoding.wire(outcome: outcome)
-        proxy?.answer(request: id, answered: wire.answered, result: wire.result, failure: wire.failure)
+        send(.answer(request: id, answered: wire.answered, result: wire.result, failure: wire.failure))
     }
-    func collectGarbage() { proxy?.collectGarbage() }
+    func collectGarbage() { send(.collectGarbage) }
 
-    func morph(html: String, completion: @escaping (Bool) -> Void) {
-        guard recovery.start(html) else { return completion(false) }
-        let once = Once()
-        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
-            if once.claim() { completion(false) }
-        } as? WidgetEngineServiceXPC
-        guard let proxy = proxy else {
-            return completion(false)
-        }
-        let morphWork = DispatchWorkItem { [weak self, weak connection] in
-            self?.recordTimeoutWakeup()
-            guard once.claim() else { return }
-            completion(false)
-            connection?.invalidate()
-        }
-        once.attachTimeout(morphWork)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + requestTimeout, execute: morphWork)
-        proxy.morph(html) { applied in
-            if once.claim() { completion(applied) }
-        }
-    }
-
-    func evaluateTrusted(_ code: String, completion: @escaping (String?) -> Void) {
-        let once = Once()
-        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
-            if once.claim() { completion(nil) }
-        } as? WidgetEngineServiceXPC
-        guard let proxy = proxy else {
-            return completion(nil)
-        }
-        let evaluateWork = DispatchWorkItem { [weak self, weak connection] in
+    private func request<Answer>(_ call: WidgetEngineCall, decode: @escaping (Data) -> Answer?, completion: @escaping (Answer?) -> Void) {
+        let once = Once(), channel = self.channel
+        let work = DispatchWorkItem { [weak self] in
             self?.recordTimeoutWakeup()
             guard once.claim() else { return }
             completion(nil)
-            connection?.invalidate()
+            channel.close()
         }
-        once.attachTimeout(evaluateWork)
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + requestTimeout, execute: evaluateWork)
-        proxy.evaluate(code) { [weak connection] value in
+        once.attachTimeout(work)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + requestTimeout, execute: work)
+        channel.call(WidgetEngineWire.input, WidgetEngineWire.encode(call)) { data in
             guard once.claim() else { return }
-            guard (value?.utf8.count ?? 0) <= 1 << 20 else {
-                completion(nil)
-                connection?.invalidate()
-                return
-            }
-            completion(value)
+            let answer = data.flatMap(decode)
+            completion(answer)
+            if data != nil, answer == nil { channel.close() }
         }
+    }
+
+    func morph(html: String, completion: @escaping (Bool) -> Void) {
+        guard recovery.start(html) else { return completion(false) }
+        request(.morph(html), decode: WidgetEngineWire.flag) { completion($0 == true) }
+    }
+
+    func evaluateTrusted(_ code: String, completion: @escaping (String?) -> Void) {
+        request(.evaluate(code), decode: { data in
+            WidgetEngineWire.text(data).flatMap { ($0?.utf8.count ?? 0) <= 1 << 20 ? .some($0) : nil }
+        }, completion: { (answer: String??) in completion(answer ?? nil) })
     }
 
     func close() {
         guard closeOnce.claim() else { return }
         priority.closed()
-        guard let processIdentifier = recovery.closing() else {
+        guard recovery.closing() else {
             receiver.close()
-            connection.invalidate()
+            channel.close()
             return
         }
         closing = true
-        let connection = self.connection
+        let channel = self.channel
         let recovery = self.recovery
         let receiver = self.receiver
         let settled = Once()
@@ -216,19 +179,16 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             guard settled.claim() else { return }
             receiver.forgetLoss()
             if alive { recovery.closed() } else { recovery.failed() }
-            connection.invalidate()
+            channel.close()
         }
         receiver.close(onLoss: { settle(false) })
-        guard let probe = connection.remoteObjectProxyWithErrorHandler({ _ in settle(false) }) as? WidgetEngineServiceXPC else {
-            return settle(true)
-        }
         let closeWork = DispatchWorkItem { [weak self] in
             self?.recordTimeoutWakeup()
             settle(true)
         }
         settled.attachTimeout(closeWork)
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + closeTimeout, execute: closeWork)
-        probe.ping { settle($0 == processIdentifier) }
+        channel.call(WidgetEngineWire.ping) { settle($0 != nil) }
     }
 
     private final class Once {
@@ -263,7 +223,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         }
     }
 
-    private final class Receiver: NSObject, WidgetEngineClientXPC {
+    private final class Receiver {
         private let lock = NSLock()
         private weak var sink: SandboxRemoteSink?
         private var gone = false
@@ -329,15 +289,43 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             }
         }
 
-        func taskStarted() {
+        func receive(_ message: IsolatedChannel.Message) {
+            guard message.attachments.isEmpty else { return disconnected(reason: "invalid widget engine message") }
+            if let reply = message.reply {
+                guard message.kind == WidgetEngineEvent.query, case let .some(.some(json)) = WidgetEngineWire.text(message.body) else {
+                    return disconnected(reason: "invalid widget engine message")
+                }
+                let answer: (json: String, binary: Data?) = current?.remoteQuery(json) ?? ("{\"error\":\"dead\"}", nil)
+                return reply(WidgetEngineWire.encode(answer: answer.json, binary: answer.binary))
+            }
+            guard let event = WidgetEngineEvent(kind: message.kind, body: message.body) else { return disconnected(reason: "invalid widget engine message") }
             guard let sink = current else { return }
-            recovery.taskStarted()
-            sink.remoteTaskStarted()
-        }
-        func taskCompleted() {
-            guard let sink = current else { return }
-            recovery.taskCompleted()
-            sink.remoteTaskCompleted()
+            switch event {
+            case .taskStarted:
+                recovery.taskStarted()
+                sink.remoteTaskStarted()
+            case .taskCompleted:
+                recovery.taskCompleted()
+                sink.remoteTaskCompleted()
+            case let .ops(json, canvas): ops(json, canvas: canvas, to: sink)
+            case let .binaryOps(words, strings, canvas): binaryOps(words: words, strings: strings, canvas: canvas, to: sink)
+            case let .listen(json): sink.remoteListen(json)
+            case let .preventDefault(json): sink.remotePreventDefault(json)
+            case let .anim(json): sink.remoteAnim(json)
+            case .requestsFrame: sink.remoteRequestsFrame()
+            case let .log(level, text): sink.remoteLog(level: level, text: text)
+            case let .diag(kind, detail): sink.remoteDiag(kind: kind, detail: detail)
+            case let .bridge(method, args): bridge(method, args: args)
+            case let .copyText(text): sink.remoteCopyText(text)
+            case let .request(id, data, wallet): sink.remoteRequest(id: id, data: data, wallet: wallet)
+            case let .wallet(id, payload): wallet(id, payload: payload)
+            case let .storage(payload): storage(payload)
+            case let .resizeAnchor(edge): sink.remoteResizeAnchor(edge)
+            case let .watchesPublicData(on): sink.remoteWatchesPublicData(on)
+            case .loaded: sink.remoteLoaded()
+            case let .stats(values): stats(values, to: sink)
+            case let .died(reason): disconnected(reason: reason)
+            }
         }
 
         private func decode(on sink: SandboxRemoteSink, bytes: Int, _ body: @escaping () -> Void) {
@@ -348,8 +336,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             }
         }
 
-        func ops(_ json: String, canvas: Data?) {
-            guard let sink = current else { return }
+        private func ops(_ json: String, canvas: Data?, to sink: SandboxRemoteSink) {
             guard json.utf8.count <= 32 << 20, (canvas?.count ?? 0) <= 32 << 20,
                   json.utf8.count + (canvas?.count ?? 0) <= 32 << 20 else { return disconnected(reason: "the widget callback payload was too large") }
             decode(on: sink, bytes: json.utf8.count + (canvas?.count ?? 0)) { [self] in
@@ -358,8 +345,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             }
         }
 
-        func binaryOps(words: Data, strings: Data, canvas: Data?) {
-            guard let sink = current else { return }
+        private func binaryOps(words: Data, strings: Data, canvas: Data?, to sink: SandboxRemoteSink) {
             guard words.count <= 32 << 20, strings.count <= 32 << 20, (canvas?.count ?? 0) <= 32 << 20,
                   words.count + strings.count + (canvas?.count ?? 0) <= 32 << 20 else { return disconnected(reason: "the widget callback payload was too large") }
             decode(on: sink, bytes: words.count + strings.count + (canvas?.count ?? 0)) { [self] in
@@ -382,19 +368,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
             return SandboxRemoteCoding.decodeCanvas(data)
         }
 
-        func query(_ json: String, reply: @escaping (String, Data?) -> Void) {
-            guard let sink = current else { return reply("{\"error\":\"dead\"}", nil) }
-            let answer = sink.remoteQuery(json)
-            reply(answer.json, answer.binary)
-        }
-
-        func listen(_ json: String) { current?.remoteListen(json) }
-        func preventDefault(_ json: String) { current?.remotePreventDefault(json) }
-        func anim(_ json: String) { current?.remoteAnim(json) }
-        func requestsFrame() { current?.remoteRequestsFrame() }
-        func log(_ level: String, text: String) { current?.remoteLog(level: level, text: text) }
-        func diag(_ kind: String, detail: String) { current?.remoteDiag(kind: kind, detail: detail) }
-        func bridge(_ method: String, args: Data) {
+        private func bridge(_ method: String, args: Data) {
             guard let client = current as? SandboxRemoteClient, method.utf8.count <= 64 else { return }
             guard args.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
                 return disconnected(reason: "the widget bridge payload was too large")
@@ -403,9 +377,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
                 (try? LoomAssetValuePayload.decode(args, limits: .widgetCallback))?.foundationObject as? [Any]
             }
         }
-        func copyText(_ text: String) { current?.remoteCopyText(text) }
-        func request(_ id: Int, data: String, wallet: Bool) { current?.remoteRequest(id: id, data: data, wallet: wallet) }
-        func wallet(_ id: Int, payload: Data) {
+        private func wallet(_ id: Int, payload: Data) {
             guard let client = current as? SandboxRemoteClient else { return }
             guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
                 return disconnected(reason: "the widget wallet payload was too large")
@@ -414,7 +386,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
                 (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? [Any]
             }
         }
-        func storage(_ payload: Data) {
+        private func storage(_ payload: Data) {
             guard let client = current as? SandboxRemoteClient else { return }
             guard payload.count <= LoomAssetValuePayload.Limits.widgetCallback.replyBytes else {
                 return disconnected(reason: "the widget storage payload was too large")
@@ -423,20 +395,34 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
                 (try? LoomAssetValuePayload.decode(payload, limits: .widgetCallback))?.foundationObject as? [String: Any]
             }
         }
-        func resizeAnchor(_ edge: String) { current?.remoteResizeAnchor(edge) }
-        func watchesPublicData(_ on: Bool) { current?.remoteWatchesPublicData(on) }
-        func loaded() { current?.remoteLoaded() }
-
-        func stats(_ values: Data) {
-            guard let sink = current else { return }
+        private func stats(_ values: Data, to sink: SandboxRemoteSink) {
             guard values.count <= 512 else { return disconnected(reason: "the widget stats payload was too large") }
             decode(on: sink, bytes: values.count) {
                 guard let doubles = WidgetEngineXPCInterface.decode(doubles: values, max: 64), let stats = SandboxRemoteCoding.decodeStats(doubles) else { return }
                 sink.remoteStats(stats)
             }
         }
+    }
+}
 
-        func died(_ reason: String) { disconnected(reason: reason) }
+extension WidgetEngineConfiguration {
+    init(_ source: SandboxConfig) {
+        self.init(width: source.innerWidth, height: source.innerHeight, scale: source.devicePixelRatio, theme: source.theme)
+        (locale, features, themeParameters) = (source.locale, source.features, source.themeParams)
+        (memoryLimitBytes, maximumTimers) = (source.memoryLimitBytes, source.maxTimers)
+        (cpuLimit, cpuQuota, cpuQuotaWindow) = (source.cpuLimitMs, source.cpuQuotaMs, source.cpuQuotaWindowMs)
+        (cpuKillAfter, mainThreadQuota) = (source.cpuKillAfterMs, source.mainThreadQuotaMs)
+        (isVisible, isStrict) = (source.visible, source.policy == .strict)
+        contentSafeArea = SandboxRemoteCoding.values(safeArea: source.contentSafeArea)
+        (localStorage, sessionStorage) = (source.storage.local, source.storage.session)
+        (chatData, publicData) = (source.data.chatData, source.data.publicData)
+        let context = source.context
+        (isCopy, isPreview, isProfile) = (context.isCopy, context.preview, context.surface == .profile)
+        (canQuery, canQueryInBackground, hasWallet) = (context.canQuery, context.backgroundQuery, context.wallet)
+        chatType = context.chatType?.rawValue
+        guard let viewer = context.viewer else { return }
+        (viewerID, viewerFirstName, viewerLastName) = (viewer.id, viewer.firstName, viewer.lastName)
+        (viewerUsername, isViewerPremium) = (viewer.username, viewer.isPremium)
     }
 }
 
@@ -488,37 +474,18 @@ final class WidgetEnginePriority {
 }
 
 public enum WidgetEngineXPC {
-    public static func embeddedServiceName(in bundle: Bundle = .main) -> String? {
-        let url = bundle.bundleURL.appendingPathComponent("Contents/XPCServices", isDirectory: true).appendingPathComponent(WidgetEngineXPCInterface.bundleName, isDirectory: true)
-        return Bundle(url: url)?.bundleIdentifier
-    }
-
-    public static func install(resolvingServiceName serviceName: @escaping () -> String) {
-        let name = ResolvedServiceName(serviceName)
-        install(engine: { WidgetEngineXPCChannel(serviceName: name.value, features: $0, backend: $1) },
-                validator: { RemoteWidgetValidator(serviceName: name.value, theme: $0, shared: $1, onDiag: $2) })
-    }
-
-    private final class ResolvedServiceName {
-        private let lock = NSLock()
-        private var resolve: (() -> String)?
-        private var resolved: String?
-
-        init(_ resolve: @escaping () -> String) {
-            self.resolve = resolve
-        }
-
-        var value: String {
-            lock.lock()
-            defer { lock.unlock() }
-            if let resolved {
-                return resolved
+    public static func install(channels: IsolatedChannels = WidgetServiceHelper.channels) {
+        QuickJSBackend.default = .nova
+        SandboxEngine.remoteChannelFactory = { features, backend in
+            let channel = WidgetEngineXPCChannel(channels: channels, features: features, backend: backend)
+            if let initial = Thread.current.threadDictionary[initialHTMLKey] as? InitialHTML {
+                channel.initialHTML = initial.source
+                initial.source = nil
             }
-            let name = resolve?() ?? ""
-            resolved = name
-            resolve = nil
-            return name
+            return channel
         }
+        WidgetValidators.factory = { theme, _, shared, onDiag in RemoteWidgetValidator(channels: channels, theme: theme, shared: shared, onDiag: onDiag) }
+        installed = true
     }
 
     private final class InitialHTML {
@@ -531,21 +498,6 @@ public enum WidgetEngineXPC {
 
     private static let initialHTMLKey = "Telegram.WidgetEngineXPC.InitialHTML"
     private static var installed = false
-
-    private static func install(engine: @escaping (Set<String>, QuickJSBackend) -> WidgetEngineXPCChannel,
-                                validator: @escaping (String, Bool, @escaping (String, String) -> Void) -> RemoteWidgetValidator) {
-        QuickJSBackend.default = .nova
-        SandboxEngine.remoteChannelFactory = { features, backend in
-            let channel = engine(features, backend)
-            if let initial = Thread.current.threadDictionary[initialHTMLKey] as? InitialHTML {
-                channel.initialHTML = initial.source
-                initial.source = nil
-            }
-            return channel
-        }
-        WidgetValidators.factory = { theme, _, shared, onDiag in validator(theme, shared, onDiag) }
-        installed = true
-    }
 
     public static func makePreviewHost(html: String, theme: WidgetTheme, width: CGFloat, options: WidgetHost.Options, renderer: Renderer) -> WidgetHost? {
         precondition(Thread.isMainThread)

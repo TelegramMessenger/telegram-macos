@@ -79,7 +79,7 @@ final class MediaDecodeVideoColorTests: XCTestCase {
     }
 
     func testPlaybackFramesShowTheSourceCodeValuesInBothRanges() throws {
-        let info = try XCTUnwrap(MediaDecodeInfo(wire: videoInfoWire(width: Int64(width), height: Int64(height), durationValue: 1, durationTimescale: 30)))
+        let info = try XCTUnwrap(MediaDecodeInfo(wire: MediaDecodeWire.encode(infoWords(width: Int64(width), height: Int64(height), duration: 1, timescale: 30))))
         let cases: [(String, OSType, CFString, Int64, Int64)] = [
             ("709 video", kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVImageBufferYCbCrMatrix_ITU_R_709_2, 2, 1),
             ("709 full", kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVImageBufferYCbCrMatrix_ITU_R_709_2, 2, 1),
@@ -229,6 +229,24 @@ final class MediaDecodeVideoColorTests: XCTestCase {
         XCTAssertLessThanOrEqual(abs(sample(bytes4444, column: 0, row: 1, channel: 3, patchSize: p) - 128), 2)
         if #available(macOS 10.15, *) {
             XCTAssertEqual(CVBufferGetAttachment(buffer4444, kCVImageBufferAlphaChannelModeKey, nil)?.takeUnretainedValue() as? String, kCVImageBufferAlphaChannelMode_StraightAlpha as String)
+        }
+    }
+
+    func testSoftwareVP9PreservesPackedBytesDespiteTheARGBLabel() throws {
+        let buffer = try makePixelBuffer(width: 16, height: 8, format: kCVPixelFormatType_32ARGB, surfaceBacked: false)
+        let bounds = CGRect(x: 0, y: 0, width: 16, height: 8)
+        let image = CIImage(color: CIColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 0.5))
+        raw.render(image.cropped(to: bounds), to: buffer, bounds: bounds, colorSpace: nil)
+        XCTAssertNil(MediaDecodePixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: false))
+        for unpremultiply in [false, true] {
+            let pixels = try XCTUnwrap(MediaDecodePixels.webm(buffer, width: 8, height: 4, bytesPerRow: 48, unpremultiply: unpremultiply, softwareVP9: true))
+            XCTAssertEqual(pixels.count, 48 * 4)
+            for row in 0 ..< 4 {
+                for (offset, value) in [128, 26, 51, 102].enumerated() {
+                    XCTAssertEqual(Int(pixels[48 * row + offset]), value, accuracy: 1)
+                }
+                XCTAssertEqual(pixels[(48 * row + 32) ..< (48 * row + 48)], Data(repeating: 0, count: 16))
+            }
         }
     }
 

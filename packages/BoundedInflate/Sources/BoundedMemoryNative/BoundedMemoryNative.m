@@ -58,6 +58,7 @@ static bool BMKeysCreated;
 static pthread_once_t BMKeysOnce = PTHREAD_ONCE_INIT;
 static _Atomic bool BMInstalled;
 static _Atomic uint32_t BMCulprit = 2;
+static _Atomic(uint32_t *) BMUnattributed;
 static const size_t BMAlternateStackSize = 128 * 1024;
 
 static void BMFreeStack(void *memory) {
@@ -73,6 +74,7 @@ static void BMCreateKeys(void) {
 
 static void BMFatalSignal(int number) {
     uint32_t *marker = BMKeysCreated ? pthread_getspecific(BMMarkerKey) : NULL;
+    if (!marker) marker = atomic_load_explicit(&BMUnattributed, memory_order_acquire);
     if (marker) atomic_store_explicit((_Atomic uint32_t *)marker, atomic_load_explicit(&BMCulprit, memory_order_relaxed), memory_order_release);
     signal(number, SIG_DFL);
     raise(number);
@@ -99,21 +101,44 @@ bool BMCrashInstalled(void) {
     return atomic_load_explicit(&BMInstalled, memory_order_acquire);
 }
 
+bool BMCrashSetUnattributed(IOSurfaceRef surface, size_t offset) {
+    static IOSurfaceRef retained;
+    uint32_t *marker = BMWordAddress(surface, offset);
+    if (!marker || retained) return false;
+    retained = (IOSurfaceRef)CFRetain(surface);
+    atomic_store_explicit(&BMUnattributed, marker, memory_order_release);
+    return true;
+}
+
+static void BMCrashPrepareThread(void) {
+    if (!BMCrashInstalled() || pthread_getspecific(BMStackKey)) return;
+    void *memory = malloc(BMAlternateStackSize);
+    if (!memory) return;
+    stack_t stack = { .ss_sp = memory, .ss_size = BMAlternateStackSize, .ss_flags = 0 };
+    if (sigaltstack(&stack, NULL) == 0) pthread_setspecific(BMStackKey, memory);
+    else free(memory);
+}
+
 uintptr_t BMCrashEnter(IOSurfaceRef surface, size_t offset) {
     pthread_once(&BMKeysOnce, BMCreateKeys);
     if (!BMKeysCreated) return 0;
     void *previous = pthread_getspecific(BMMarkerKey);
     uint32_t *marker = surface ? BMWordAddress(surface, offset) : NULL;
-    if (marker && BMCrashInstalled() && !pthread_getspecific(BMStackKey)) {
-        void *memory = malloc(BMAlternateStackSize);
-        if (memory) {
-            stack_t stack = { .ss_sp = memory, .ss_size = BMAlternateStackSize, .ss_flags = 0 };
-            if (sigaltstack(&stack, NULL) == 0) pthread_setspecific(BMStackKey, memory);
-            else free(memory);
-        }
-    }
+    if (marker) BMCrashPrepareThread();
     pthread_setspecific(BMMarkerKey, marker);
     return (uintptr_t)previous;
+}
+
+uintptr_t BMCrashCurrent(void) {
+    pthread_once(&BMKeysOnce, BMCreateKeys);
+    return BMKeysCreated ? (uintptr_t)pthread_getspecific(BMMarkerKey) : 0;
+}
+
+uintptr_t BMCrashContinue(uintptr_t marker) {
+    uintptr_t previous = BMCrashCurrent();
+    BMCrashPrepareThread();
+    BMCrashLeave(marker);
+    return previous;
 }
 
 void BMCrashLeave(uintptr_t previous) {

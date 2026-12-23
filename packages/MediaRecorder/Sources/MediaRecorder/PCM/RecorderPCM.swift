@@ -81,6 +81,14 @@ func recorderFillEncoderPacket(_ packet: inout [UInt8], from bytes: [UInt8], off
     return packet.count >= recorderEncoderPacketByteCount
 }
 
+func recorderFinishEncoderPacket(_ tail: inout [UInt8], write: (inout [UInt8]) -> Bool, end: () -> Bool) -> Bool {
+    if !tail.isEmpty {
+        guard write(&tail) else { return false }
+        tail.removeAll()
+    }
+    return end()
+}
+
 struct RecorderWaveformMeter {
     var samples: [Int16] = []
     var peak: Int16 = 0

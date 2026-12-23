@@ -40,40 +40,26 @@ final class CanvasChecklistTests: AppKitTestCase {
         let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
-        let um = UndoManager(); um.groupsByEvent = false; v.undoManagerOverride = um
         let box = v.boxes[0] as! BlockBox
         XCTAssertEqual(box.listMembership?.checked, false)
 
-        um.beginUndoGrouping(); v.toggleChecklist(box); um.endUndoGrouping()
+        let um = withUndo(v) { v.toggleChecklist(box) }
         XCTAssertEqual((v.boxes[0] as? BlockBox)?.listMembership?.checked, true, "toggle checks it")
 
         um.undo()
         XCTAssertEqual((v.boxes[0] as? BlockBox)?.listMembership?.checked, false, "undo restores unchecked")
     }
 
-    func test_checklistDraw_usesEighteenPointBox_notGlyph() {
+    func test_tapInsideCheckbox_resolvesChecklistBox() throws {
         let v = seeded()
         v.setCaret(global: v.boxes[0].textStart + 2)
         v.setList(.checklist)
-        let draw = v.listMarkerDraws().first
-        XCTAssertNotNil(draw?.checkboxRect, "a checklist item draws a custom box, not a label glyph")
-        XCTAssertEqual(draw?.checkboxRect?.size, CGSize(width: StyleSheet.checkboxSize, height: StyleSheet.checkboxSize))
-    }
-
-    func test_bulletDraw_hasNoCheckbox() {
-        let v = seeded()
-        v.setCaret(global: v.boxes[0].textStart + 2)
+        let area = try XCTUnwrap(v.decorationFrame("hit", of: v.boxes[0]))
+        XCTAssertEqual(area.width, StyleSheet.checkboxSize + 8, "the box and 4 points around it take the click")
+        XCTAssertNotNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.midX, y: area.midY)), "tapping the box resolves its item")
+        XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.maxX + 100, y: area.midY)), "tapping far away resolves nothing")
         v.setList(.bullet)
-        XCTAssertNil(v.listMarkerDraws().first?.checkboxRect, "bullets draw a label glyph, not a checkbox")
-    }
-
-    func test_tapInsideCheckbox_resolvesChecklistBox() {
-        let v = seeded()
-        v.setCaret(global: v.boxes[0].textStart + 2)
-        v.setList(.checklist)
-        guard let rect = v.listMarkerDraws().first?.checkboxRect else { return XCTFail("no checkbox rect") }
-        XCTAssertNotNil(v.checklistBox(atCanvasPoint: CGPoint(x: rect.midX, y: rect.midY)), "tapping the box resolves its item")
-        XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: rect.maxX + 100, y: rect.midY)), "tapping far away resolves nothing")
+        XCTAssertNil(v.checklistBox(atCanvasPoint: CGPoint(x: area.midX, y: area.midY)), "bullets have no box to tap")
     }
 
     func test_checklistMembership_codableRoundTrips() throws {

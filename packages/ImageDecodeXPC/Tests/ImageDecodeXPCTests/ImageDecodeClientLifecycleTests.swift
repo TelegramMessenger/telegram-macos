@@ -1,51 +1,36 @@
 import XCTest
-import IOSurface
+import PlatformServices
 @testable import ImageDecodeXPC
 
 final class ImageDecodeClientLifecycleTests: XCTestCase {
     private enum Behavior {
-        case busy(Int), delayed(TimeInterval), disconnect(Int), silent, noHandshake, refusedSandbox
-        case staggered, poisonFrame(Int), poisonConversion, disconnectEach(Int), disconnectTogether(Int), invalid
+        case busy(Int), delayed(TimeInterval), disconnect(Int), silent, staggered, poisonFrame(Int), poisonConversion, disconnectEach(Int), invalid
     }
 
-    private func fixture(_ behavior: Behavior, cachesResults: Bool = false, onDelayed: (() -> Void)? = nil, attributeSlot: ((Int32) -> Void)? = nil, _ body: (ImageDecodeClient, FakeImageDecodeService) -> Void) {
-        let service = FakeImageDecodeService()
-        service.onPing = { count, reply in
+    private func fixture(_ behavior: Behavior, cachesResults: Bool = false, workers: Int = 8, limits: (inout IsolatedLimits) -> Void = { _ in },
+                         onHeld: (() -> Void)? = nil, _ body: (ImageDecodeClient, FakeImageDecodeService) -> Void) {
+        let service = FakeImageDecodeService(workers: workers, limits)
+        service.onDecode = { [weak service] call, request, reply in
+            let frame = request.options.frameIndex
             switch behavior {
-            case .noHandshake: return
-            case .refusedSandbox: reply(false)
-            case .silent where count > 1: return
-            default: reply(true)
-            }
-        }
-        service.onDecode = { [weak service] call, data, options, slot, reply in
-            switch behavior {
-            case .poisonConversion where (options["probe"] as? Bool) != true: attributeSlot?(slot); NSXPCConnection.current()?.invalidate()
-            case let .poisonFrame(frame) where (options["index"] as? NSNumber)?.intValue == frame: attributeSlot?(slot); NSXPCConnection.current()?.invalidate()
-            case .invalid: reply(nil, nil, nil)
-            case let .busy(count) where call <= count: reply(nil, nil, ["status": "busy"])
-            case let .disconnectTogether(count) where call <= count: if call == count { service?.close() }
-            case let .disconnectEach(count) where call <= count: NSXPCConnection.current()?.invalidate()
-            case let .disconnect(count) where call <= count: if call == count { NSXPCConnection.current()?.invalidate() }
+            case .poisonConversion where !request.options.probeOnly: reply(.blamedCrash)
+            case let .poisonFrame(poisoned) where frame == poisoned: reply(.blamedCrash)
+            case .poisonFrame where frame == 2:
+                service?.hold(reply, FakeImageDecodeService.onePixelReply(request, count: 3))
+                onHeld?()
+            case .poisonFrame: reply(FakeImageDecodeService.onePixelReply(request, count: 3))
+            case .poisonConversion: reply(FakeImageDecodeService.onePixelReply(request, type: "public.tiff"))
+            case .invalid: reply(.failure(.unsupportedInput))
+            case let .busy(count) where call <= count: reply(.failure(.resourceLimit))
+            case let .disconnectEach(count) where call <= count: reply(.crash)
+            case let .disconnect(count) where call <= count: if call == count { reply(.crash) }
             case .silent: break
-            default:
-                let count: Int = { if case .poisonFrame = behavior { return 3 }; return 1 }()
-                let type: String? = { if case .poisonConversion = behavior { return "public.tiff" }; return nil }()
-                let send = { let r = FakeImageDecodeService.onePixelReply(data, options: options, count: count, type: type); reply(r.0, r.1, r.2) }
-                if case .poisonFrame = behavior, (options["index"] as? NSNumber)?.intValue == 2 { service?.hold(send); onDelayed?() }
-                else if case let .delayed(delay) = behavior { DispatchQueue.global().asyncAfter(deadline: .now() + delay, execute: send) }
-                else if case .staggered = behavior, data.first == 1 { service?.hold(send) }
-                else { send() }
+            case let .delayed(delay) where delay > 0: DispatchQueue.global().asyncAfter(deadline: .now() + delay) { reply(FakeImageDecodeService.onePixelReply(request)) }
+            case .staggered where request.source.first == 1: service?.hold(reply, FakeImageDecodeService.onePixelReply(request))
+            default: reply(FakeImageDecodeService.onePixelReply(request))
             }
         }
         withFakeClient(service, cachesResults: cachesResults) { body($0, $1) }
-    }
-
-    private func poisonFixture(_ behavior: Behavior, cachesResults: Bool = false, onDelayed: (() -> Void)? = nil, _ body: (ImageDecodeClient, FakeImageDecodeService, @escaping (Int32?) -> Void) -> Void) {
-        let mark = Locked<((Int32?) -> Void)?>(nil)
-        fixture(behavior, cachesResults: cachesResults, onDelayed: onDelayed, attributeSlot: { mark.current?($0) }) { client, service in
-            withPoisonBoard(for: client) { setter in mark.withLock { $0 = setter }; body(client, service, setter) }
-        }
     }
 
     private func decodeSync(_ client: ImageDecodeClient, _ data: Data, options: ImageDecodeOptions = ImageDecodeOptions(), timeout: TimeInterval = 5) -> ImageDecodeResult? {
@@ -103,7 +88,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
     }
 
     func testPoisonedImportsPersistenceWarmSourceSiblingAndWebPPlayback() throws {
-        poisonFixture(.poisonFrame(0)) { client, service, _ in
+        fixture(.poisonFrame(0)) { client, service in
             onBackground(timeout: 5) {
                 let data = Data([91])
                 for compress in [false, true] {
@@ -114,7 +99,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             XCTAssertEqual(service.callCount, 1)
         }
         for compress in [false, true] {
-            poisonFixture(.poisonConversion) { client, service, _ in
+            fixture(.poisonConversion) { client, service in
                 onBackground(timeout: 5) {
                     let data = Data([92])
                     XCTAssertNil(isolatedImportFile(data: data, compress: compress, fallbackTypeIdentifier: "public.tiff", client: client))
@@ -125,7 +110,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             }
         }
         let pdf = try makeSimplePDF()
-        poisonFixture(.poisonFrame(0)) { client, service, _ in
+        fixture(.poisonFrame(0)) { client, service in
             let done = expectation(description: "poisoned pdf"); done.expectedFulfillmentCount = 2
             isolatedImage(data: pdf, client: client) { image in
                 XCTAssertTrue(Thread.isMainThread); XCTAssertNil(image); XCTAssertTrue(client.isPayloadPoisoned(pdf))
@@ -134,7 +119,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             }
             wait(for: [done], timeout: 5); XCTAssertEqual(service.callCount, 1)
         }
-        poisonFixture(.poisonFrame(1), cachesResults: true) { client, service, _ in
+        fixture(.poisonFrame(1), cachesResults: true) { client, service in
             onBackground(timeout: 5) {
                 let data = Data([91])
                 XCTAssertNotNil(client.decodeSynchronously(data)?.image)
@@ -143,7 +128,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
                 XCTAssertNotNil(client.decodeSynchronously(Data([92]))?.image); XCTAssertNil(client.decodeSynchronously(data)); XCTAssertEqual(service.callCount, 3)
             }
         }
-        poisonFixture(.poisonFrame(1), cachesResults: true) { client, service, _ in
+        fixture(.poisonFrame(1), cachesResults: true) { client, service in
             let data = Data(repeating: 98, count: 16 * 1024 * 1024), source = RemoteImageSource(data: data, client: client)
             onBackground(timeout: 5) { XCTAssertNotNil(remoteImageSourceCreateImageAtIndex(source, 0, nil)) }
             let measure = { () -> TimeInterval in let s = ProcessInfo.processInfo.systemUptime; for _ in 0 ..< 20 { XCTAssertNotNil(remoteImageSourceCreateImageAtIndex(source, 0, nil)) }; return ProcessInfo.processInfo.systemUptime - s }
@@ -154,7 +139,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             XCTAssertTrue(source.hasTerminalFailure); XCTAssertNil(remoteImageSourceCreateImageAtIndex(source, 0, nil)); XCTAssertNil(client.decodeSynchronously(data))
         }
         let delayed = expectation(description: "sibling pending")
-        poisonFixture(.poisonFrame(1), cachesResults: true, onDelayed: { delayed.fulfill() }) { client, service, _ in
+        fixture(.poisonFrame(1), cachesResults: true, onHeld: { delayed.fulfill() }) { client, service in
             let completed = expectation(description: "late rejected"), poisoned = expectation(description: "bad attributed")
             let data = Data([97]), sibling = client.uncached()
             sibling.decode(data, options: ImageDecodeOptions(frameIndex: 2)) { XCTAssertNil($0); XCTAssertTrue(sibling.isPayloadPoisoned(data)); completed.fulfill() }
@@ -163,7 +148,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             wait(for: [poisoned], timeout: 2); service.releaseHeld(); wait(for: [completed], timeout: 2)
             XCTAssertTrue(client.isPayloadPoisoned(data)); XCTAssertNil(client.decodeSynchronously(data)); XCTAssertEqual(service.callCount, 2)
         }
-        poisonFixture(.poisonFrame(1)) { client, service, _ in
+        fixture(.poisonFrame(1)) { client, service in
             onBackground(timeout: 3) {
                 guard let decoder = RemoteWebPImageDecoder(data: Data([95]), client: client) else { return XCTFail("metadata should open") }
                 XCTAssertNil(decoder.frame(at: decoder.frameCount, decodeForDisplay: true)); XCTAssertFalse(decoder.hasTerminalFailure)
@@ -184,11 +169,11 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             onBackground(timeout: 3) { XCTAssertNotNil(remoteImageSourceCreateImageAtIndex(source, 0, nil)); XCTAssertNil(remoteImageSourceCreateImageAtIndex(source, 1, nil)); XCTAssertFalse(source.hasTerminalFailure) }
             XCTAssertEqual(service.callCount, 2)
         }
-        poisonFixture(.staggered) { client, service, markCulprit in
+        fixture(.staggered) { client, service in
             onBackground(timeout: 2) {
                 let s = ProcessInfo.processInfo.systemUptime
                 XCTAssertNil(client.decodeSynchronously(Data([1]), isCancelled: { ProcessInfo.processInfo.systemUptime - s > 0.1 }))
-                markCulprit(service.usedSlots.first); service.close()
+                service.releaseHeld(with: .blamedCrash)
             }
             waitUntil(timeout: 1) { client.isPayloadPoisoned(Data([1])) }
             XCTAssertTrue(client.isPayloadPoisoned(Data([1]))); XCTAssertFalse(client.isPayloadPoisoned(Data([2]))); XCTAssertEqual(client.admittedRequestCount, 0)
@@ -210,88 +195,63 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
 
         let session = ImageDecodeSessionState(), data = Data([1, 2, 3])
         session.attribute(key: ImageDecodeSessionState.key(data))
-        for i in 0 ..< ImageDecodeSessionState.maximumLossesPerMinute { session.recordLoss(now: Double(i)) }
-        XCTAssertEqual(session.connectionDelay(now: 8), 52); XCTAssertEqual(session.connectionDelay(now: 60), 0)
         XCTAssertTrue(session.contains(Data([1, 2, 3]))); XCTAssertFalse(session.contains(Data([1, 2, 4])))
-        session.recordLoss(now: 60); XCTAssertGreaterThan(session.connectionDelay(now: 60), 0); XCTAssertTrue(session.contains(data))
-
-        let healthy = ImageDecodeSessionState(); healthy.recordLoss(now: 0)
-        let admitted = Locked(0)
-        DispatchQueue.concurrentPerform(iterations: 64) { _ in if healthy.connectionDelay(now: 0) == 0 { admitted.withLock { $0 += 1 } } }
-        XCTAssertEqual(admitted.current, 64)
-        for t in 1 ... 120 { XCTAssertEqual(healthy.connectionDelay(now: Double(t)), 0) }
-        healthy.recordLoss(now: 121); XCTAssertEqual(healthy.connectionDelay(now: 121), 0)
-
-        let processes = ImageDecodeSessionState(), first = ImageDecodeProcessIdentity(pid: 41, generation: 1)
-        for _ in 0 ..< 16 { processes.recordLoss(process: first, now: 0) }
-        XCTAssertEqual(processes.connectionDelay(now: 0), 0)
-        processes.recordLoss(process: ImageDecodeProcessIdentity(pid: 42, generation: 1), now: 1); XCTAssertEqual(processes.connectionDelay(now: 1), 0.25)
-        processes.recordLoss(process: ImageDecodeProcessIdentity(pid: 41, generation: 2), now: 2); XCTAssertEqual(processes.connectionDelay(now: 2), 0.5)
-        processes.recordLoss(process: first, now: 3); XCTAssertEqual(processes.connectionDelay(now: 3), 0); XCTAssertEqual(processes.connectionDelay(now: 62), 0)
-        processes.recordLoss(process: first, now: 63); XCTAssertEqual(processes.connectionDelay(now: 63), 0)
-
-        let window = ImageDecodeSessionState()
-        for i in 0 ..< ImageDecodeSessionState.maximumLossesPerMinute { window.recordLoss(now: Double(i)) }
-        for t in 8 ..< 60 { XCTAssertEqual(window.connectionDelay(now: Double(t)), Double(60 - t)) }
-        for t in 60 ... 180 { XCTAssertEqual(window.connectionDelay(now: Double(t)), 0) }
-        window.recordLoss(now: 181); XCTAssertEqual(window.connectionDelay(now: 181), 0)
-        window.recordLoss(now: 182); XCTAssertEqual(window.connectionDelay(now: 182), 0.25); XCTAssertEqual(window.connectionDelay(now: 242), 0)
     }
 
-    func testSynchronousPauseHandlingLossLoggingAndSharedInterruptions() {
-        fixture(.busy(0)) { client, service in
-            let now = ProcessInfo.processInfo.systemUptime
-            for _ in 0 ..< ImageDecodeSessionState.maximumLossesPerMinute { client.session.recordLoss(now: now) }
-            XCTAssertGreaterThan(client.session.connectionDelay(now: now), 50)
-            onBackground(timeout: 4) {
-                let s = ProcessInfo.processInfo.systemUptime
-                if case .unavailable = client.decodeSynchronouslyWithStatus(Data([1]), timeout: 2) {} else { XCTFail("Expected unavailable") }
-                XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - s, 0.3); XCTAssertEqual(service.callCount, 0)
-            }
-        }
-        fixture(.busy(0)) { client, service in
-            let now = ProcessInfo.processInfo.systemUptime
-            client.session.recordLoss(now: now); client.session.recordLoss(now: now)
-            XCTAssertGreaterThan(client.session.connectionDelay(now: now), 0)
-            onBackground(timeout: 4) {
-                XCTAssertNotNil(client.decodeSynchronouslyWithStatus(Data([1]), timeout: 2).result?.image)
-                XCTAssertEqual(client.pendingTimeoutCount, 0); XCTAssertEqual(service.callCount, 1)
-            }
-        }
-        let lossLog = LogCollector(); ImageDecodeClient.defaultLog = { lossLog.append($0) }
+    func testSynchronousDecodesFailAtOnceWhileACrashingHelperIsPaused() {
+        let log = LogCollector(); ImageDecodeClient.defaultLog = { log.append($0) }
         defer { ImageDecodeClient.defaultLog = nil }
-        fixture(.disconnect(1)) { client, service in
-            let past = ProcessInfo.processInfo.systemUptime - 30
-            for _ in 0 ..< ImageDecodeSessionState.maximumLossesPerMinute - 1 { client.session.recordLoss(now: past) }
-            XCTAssertEqual(client.session.connectionDelay(now: ProcessInfo.processInfo.systemUptime), 0)
+        fixture(.disconnect(1), limits: { $0.maximumLossesPerMinute = 1 }) { client, service in
             onBackground(timeout: 4) {
-                let s = ProcessInfo.processInfo.systemUptime
-                if case .unavailable = client.decodeSynchronouslyWithStatus(Data([1]), timeout: 2) {} else { XCTFail("Expected unavailable") }
-                XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - s, 0.5); XCTAssertEqual(service.callCount, 1)
+                for data in [Data([1]), Data([2])] {
+                    let start = ProcessInfo.processInfo.systemUptime
+                    if case .unavailable = client.decodeSynchronouslyWithStatus(data, timeout: 2) {} else { XCTFail("Expected unavailable") }
+                    XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 0.5)
+                }
             }
+            XCTAssertEqual(service.callCount, 1); XCTAssertEqual(client.pendingTimeoutCount, 0)
+            let tasks = (0 ..< ImageDecodeLimits.maximumQueued + 4).map { client.decodeWithRetry(Data([3, UInt8($0)])) { _ in } }
+            waitUntil(timeout: 2) { client.admittedRequestCount == ImageDecodeLimits.maximumQueued }
+            onBackground(timeout: 4) {
+                let start = ProcessInfo.processInfo.systemUptime
+                XCTAssertNil(client.decodeSynchronously(Data([4])))
+                XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 0.5)
+            }
+            XCTAssertEqual(service.connectionCount, 1)
+            withExtendedLifetime(tasks) {}
         }
-        XCTAssertTrue(lossLog.messages.contains { $0.contains("ImageDecodeService lost generation=") && $0.contains("phase=ready") })
-        XCTAssertTrue(lossLog.messages.contains { $0.contains("loss budget pauses reconnects") })
-        XCTAssertTrue(lossLog.messages.contains { $0.contains("failing 1 synchronous requests") })
-
-        let refusalLog = LogCollector(); ImageDecodeClient.defaultLog = { refusalLog.append($0) }
-        fixture(.refusedSandbox) { client, _ in XCTAssertNil(decodeSync(client.uncached(), Data([1]), timeout: 3)) }
-        XCTAssertTrue(refusalLog.messages.contains { $0.contains("refused its sandbox check generation=") })
-
+        XCTAssertTrue(log.messages.contains { $0.contains("lost a request: connectionLost") })
         fixture(.disconnectEach(1)) { client, service in
             onBackground(timeout: 5) {
-                let deadline = ProcessInfo.processInfo.systemUptime + 4, cancel = { ProcessInfo.processInfo.systemUptime >= deadline }
-                XCTAssertNotNil(client.decodeSynchronously(Data([1]), isCancelled: cancel)?.image)
-                for i in 2 ... 13 { XCTAssertNotNil(client.uncached().decodeSynchronously(Data([UInt8(i)]), isCancelled: cancel)?.image) }
-                XCTAssertEqual(service.callCount, 14); XCTAssertEqual(service.connectionCount, 14)
+                XCTAssertNotNil(client.decodeSynchronously(Data([1]))?.image)
+                for i in 2 ... 13 { XCTAssertNotNil(client.uncached().decodeSynchronously(Data([UInt8(i)]))?.image) }
             }
+            XCTAssertEqual(service.callCount, 14); XCTAssertEqual(service.connectionCount, 2)
         }
-        fixture(.disconnectTogether(8)) { client, service in
-            let clients = (0 ..< 8).map { _ in client.uncached() }
-            let recovered = expectation(description: "shared loss"); recovered.expectedFulfillmentCount = 8
-            let tasks = clients.enumerated().map { i, d in d.decodeWithStatus(Data([UInt8(i + 1)]), timeout: 2) { XCTAssertNotNil($0.result?.image); recovered.fulfill() } }
-            wait(for: [recovered], timeout: 3); XCTAssertEqual(service.callCount, 16); XCTAssertEqual(service.connectionCount, 16)
-            withExtendedLifetime((clients, tasks)) {}
+    }
+
+    func testAHelperThatNeverStartsFailsOneTimeRequestsAndKeepsRetryingTheOthers() {
+        for backend in [StuckBackend(), StuckBackend(closes: true)] {
+            let client = backend.client(), consumer = client.acquireVisibleConsumer()
+            XCTAssertNil(decodeSync(client, Data([1]), timeout: 3)); XCTAssertEqual(client.admittedRequestCount, 0)
+            XCTAssertGreaterThanOrEqual(backend.launches.current, 1)
+            let task = client.decodeWithRetry(Data([2])) { XCTAssertNil($0) }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3)); XCTAssertEqual(client.admittedRequestCount, 1)
+            task.cancel(); waitUntil { client.admittedRequestCount == 0 }; XCTAssertEqual(client.admittedRequestCount, 0)
+            consumer.invalidate()
+        }
+    }
+
+    func testAStuckDecodeIsBlamedAndQueuedWorkSurvives() {
+        let service = FakeImageDecodeService(workers: 2)
+        service.onDecode = { _, request, reply in if request.source.first != 1 { reply(FakeImageDecodeService.onePixelReply(request)) } }
+        withFakeClient(service) { client, service in
+            let stuck = expectation(description: "stuck fails"), others = expectation(description: "others decode"); others.expectedFulfillmentCount = 20
+            client.decodeWithStatusForTest(Data([1])) { if case .terminalFailure = $0 {} else { XCTFail("Expected a terminal failure") }; stuck.fulfill() }
+            for i in 2 ..< 22 { client.uncached().decode(Data([UInt8(i)])) { _ in } ; client.decode(Data([UInt8(i)])) { XCTAssertNotNil($0?.image); others.fulfill() } }
+            wait(for: [stuck, others], timeout: ImageDecodeLimits.timeout + 3)
+            XCTAssertTrue(client.isPayloadPoisoned(Data([1]))); XCTAssertFalse(client.isPayloadPoisoned(Data([2])))
+            XCTAssertNotNil(decodeSync(client, Data([30]))?.image); XCTAssertEqual(service.connectionCount, 2)
         }
     }
 
@@ -318,46 +278,28 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             let expected = first.enumerated().sorted { $0.element.0.count == $1.element.0.count ? $0.offset < $1.offset : $0.element.0.count < $1.element.0.count }.map { $0.element.0.first! } + [19, 20]
             XCTAssertEqual(service.receivedInputs, expected); XCTAssertEqual(client.admittedRequestCount, 0); XCTAssertEqual(client.admittedRequestBytes, 0)
         }
-        fixture(.disconnect(ImageDecodeLimits.maximumPending)) { client, service in
-            let collector = LogCollector(); client.log = { collector.append($0) }
+        fixture(.disconnect(ImageDecodeLimits.maximumPending), workers: ImageDecodeLimits.maximumPending) { client, service in
             let done = expectation(description: "pending recover")
             client.decodeBatch((0 ..< ImageDecodeLimits.maximumPending).map { (Data([UInt8($0)]), ImageDecodeOptions()) }) {
                 XCTAssertEqual($0.count, ImageDecodeLimits.maximumPending); XCTAssertTrue($0.allSatisfy { $0?.image != nil }); done.fulfill()
             }
             wait(for: [done], timeout: 3)
-            let errors = collector.messages.filter { $0.contains("connection failed:") }
-            XCTAssertLessThanOrEqual(errors.count, 1)
-            for error in errors { XCTAssertTrue(error.contains("generation=1 phase=decode")) }
             XCTAssertEqual(service.connectionCount, 2); XCTAssertEqual(service.callCount, ImageDecodeLimits.maximumPending * 2)
         }
-        fixture(.disconnect(1)) { client, service in
-            XCTAssertNotNil(decodeSync(client, Data([1]), timeout: 2)?.image)
-            let times = service.connectionTimes; XCTAssertEqual(times.count, 2)
-            if times.count == 2 { XCTAssertLessThan(times[1] - times[0], 0.2) }
-            XCTAssertEqual(ImageDecodeClient.reconnectDelay(after: 1), 0); XCTAssertEqual(ImageDecodeClient.reconnectDelay(after: 2), 0.25)
-            XCTAssertEqual(ImageDecodeClient.reconnectDelay(after: 3), 0.5); XCTAssertEqual(ImageDecodeClient.reconnectDelay(after: 100), 8)
-        }
-        fixture(.disconnect(1)) { client, service in
+        fixture(.disconnect(1), limits: { $0.idleTime = 0.1 }) { client, service in
             let first = client.acquireVisibleConsumer(); var second: ImageDecodeConsumer? = client.acquireVisibleConsumer()
+            waitUntil { service.warmUpCount == 1 }; XCTAssertEqual(service.warmUpCount, 1); XCTAssertEqual(service.callCount, 0)
             XCTAssertNotNil(decodeSync(client, Data([1]), timeout: 2)?.image)
-            first.invalidate(); first.invalidate(); second = nil
-            waitUntil(timeout: 1) { service.visibleStates.last == false }
-            XCTAssertEqual(service.visibleStates.last, false); XCTAssertGreaterThanOrEqual(service.visibleStates.filter { $0 }.count, 2)
+            waitUntil { service.warmUpCount == 2 }; XCTAssertEqual(service.connectionCount, 2)
+            first.invalidate(); first.invalidate()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4)); XCTAssertNotNil(decodeSync(client, Data([2]))); XCTAssertEqual(service.connectionCount, 2)
+            second = nil
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4)); XCTAssertNotNil(decodeSync(client, Data([3]))); XCTAssertEqual(service.connectionCount, 3)
             withExtendedLifetime(second) {}
         }
-        fixture(.noHandshake) { client, service in
-            client.responseTimeout = 0.05; let consumer = client.acquireVisibleConsumer()
-            XCTAssertNil(decodeSync(client, Data([1]), timeout: 2)); XCTAssertEqual(service.connectionCount, 2)
-            consumer.invalidate(); RunLoop.current.run(until: Date().addingTimeInterval(0.5)); XCTAssertEqual(service.connectionCount, 2)
-        }
-        fixture(.refusedSandbox) { client, service in
-            let consumer = client.acquireVisibleConsumer()
-            XCTAssertNil(decodeSync(client, Data([1]), timeout: 2))
-            RunLoop.current.run(until: Date().addingTimeInterval(0.35)); XCTAssertEqual(service.connectionCount, 1); consumer.invalidate()
-        }
         fixture(.busy(0)) { client, service in
-            client.prewarm(); waitUntil(timeout: 2) { service.pingCount == 1 }
-            XCTAssertEqual(service.connectionCount, 1); XCTAssertEqual(service.pingCount, 1); XCTAssertEqual(service.callCount, 0)
+            client.prewarm(); waitUntil(timeout: 2) { service.warmUpCount == 1 }
+            XCTAssertEqual(service.connectionCount, 1); XCTAssertEqual(service.warmUpCount, 1); XCTAssertEqual(service.callCount, 0)
         }
         fixture(.busy(5)) { client, service in
             XCTAssertNotNil(decodeSync(client, Data([1]))?.image)
@@ -368,19 +310,6 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             client.log = { XCTAssertFalse($0.contains("failed while decoding payload")) }
             for v in 1 ... 2 { client.decode(Data([UInt8(v)])) { XCTAssertNotNil($0?.image); done.fulfill() } }
             wait(for: [done], timeout: 5); XCTAssertEqual(service.callCount, 4); XCTAssertEqual(service.connectionCount, 2); XCTAssertEqual(client.admittedRequestBytes, 0)
-        }
-        fixture(.delayed(ImageDecodeLimits.timeout + 0.3)) { client, service in
-            XCTAssertNotNil(decodeSync(client, Data([1]), timeout: ImageDecodeLimits.timeout + 3)?.image)
-            XCTAssertEqual(service.callCount, 1); XCTAssertEqual(service.connectionCount, 1); XCTAssertGreaterThan(service.pingCount, 2)
-        }
-        fixture(.silent) { client, service in
-            client.heartbeatInterval = 0.02; client.responseTimeout = 0.1
-            client.log = { XCTAssertFalse($0.contains("failed while decoding payload")) }
-            XCTAssertNil(decodeSync(client, Data([1]), timeout: 3)); XCTAssertEqual(service.connectionCount, 2); XCTAssertEqual(client.admittedRequestCount, 0)
-        }
-        fixture(.noHandshake) { client, service in
-            client.responseTimeout = 0.1
-            XCTAssertNil(decodeSync(client, Data([1]), timeout: 3)); XCTAssertEqual(service.connectionCount, 2); XCTAssertEqual(client.admittedRequestCount, 0)
         }
     }
 
@@ -405,7 +334,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             client.prefetchBatch([(Data([251]), ImageDecodeOptions())]) { XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - s, 0.5); done.fulfill() }
             wait(for: [done], timeout: 5)
         }
-        fixture(.delayed(1)) { client, service in
+        fixture(.delayed(1), workers: ImageDecodeLimits.maximumPending) { client, service in
             client.prefetchBatch((0 ..< ImageDecodeLimits.maximumQueued).map { (Data([UInt8($0 % 200), 4]), ImageDecodeOptions()) }) {}
             onBackground(timeout: 3) {
                 let s = ProcessInfo.processInfo.systemUptime
@@ -438,54 +367,44 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             waitUntil(timeout: 1) { client.admittedRequestCount == 0 }
             XCTAssertGreaterThan(service.callCount, 0); XCTAssertEqual(client.admittedRequestCount, 0)
         }
-        fixture(.delayed(0.4)) { client, service in
-            let done = expectation(description: "slot not reused early")
-            DispatchQueue.global().async {
-                let s = ProcessInfo.processInfo.systemUptime
-                XCTAssertNil(client.decodeSynchronously(Data([1]), isCancelled: { ProcessInfo.processInfo.systemUptime - s > 0.1 }))
-                client.decode(Data([2])) { XCTAssertNotNil($0?.image); done.fulfill() }
-            }
-            wait(for: [done], timeout: 2); XCTAssertEqual(service.usedSlots.count, 2); XCTAssertNotEqual(service.usedSlots.first, service.usedSlots.last)
-        }
-        fixture(.delayed(0)) { client, service in
-            client.heartbeatInterval = 0.05; client.responseTimeout = 0.5
-            XCTAssertNotNil(decodeSync(client, Data([1]), timeout: 2)?.image)
-            XCTAssertFalse(client.hasPendingIdleTimers); Thread.sleep(forTimeInterval: 0.1); XCTAssertEqual(service.pingCount, 1)
-        }
-
-        withFakeClient(.fixed(pixels: nil, metadata: ["width": 1, "height": 1, "count": 1, "orientation": 1, "properties": [:], "type": "public.png"]), disableBoard: false) { client, service in
-            client.progressTimeout = 30
-            XCTAssertNotNil(decodeSync(client, Data([1]), options: ImageDecodeOptions(maxPixelSize: 64, probeOnly: true)))
-            let callsBefore = service.callCount
+        withFakeClient(FakeImageDecodeService(workers: 1, holding: true)) { client, service in
+            let first = client.decodeWithRetry(Data([1])) { _ in }
+            waitUntil { service.callCount == 1 }
             let tasks = (0 ..< 16).map { i -> ImageDecodeTask in
-                let t = client.decodeWithRetry(Data([1]), options: ImageDecodeOptions(maxPixelSize: 64 + i, probeOnly: true)) { _ in }
-                t.cancel(); return t
+                let task = client.decodeWithRetry(Data([2, UInt8(i)])) { XCTAssertNil($0) }
+                task.cancel()
+                return task
             }
-            XCTAssertNotNil(decodeSync(client, Data([1]), options: ImageDecodeOptions(maxPixelSize: 99, probeOnly: true), timeout: 3))
-            withExtendedLifetime(tasks) {}; XCTAssertEqual(service.callCount - callsBefore, 1)
+            service.releaseHeld()
+            XCTAssertNotNil(decodeSync(client, Data([9]), timeout: 3)); XCTAssertEqual(service.receivedInputs, [1, 9])
+            withExtendedLifetime((first, tasks)) {}
         }
 
-        withFakeClient(.unsandboxed, disableBoard: false) { client, service in
-            let total = ImageDecodeLimits.maximumQueued + 4, done = expectation(description: "sandbox refusal waiters"); done.expectedFulfillmentCount = total
-            for i in 0 ..< total { client.decode(Data([1]), options: ImageDecodeOptions(maxPixelSize: 64 + i, probeOnly: true)) { XCTAssertNil($0); done.fulfill() } }
-            wait(for: [done], timeout: 5); RunLoop.current.run(until: Date().addingTimeInterval(0.1)); XCTAssertEqual(service.connectionCount, 1)
-        }
+        let stuck = StuckBackend(closes: true).client(), total = ImageDecodeLimits.maximumQueued + 4
+        let done = expectation(description: "every waiter fails"); done.expectedFulfillmentCount = total
+        for i in 0 ..< total { stuck.decode(Data([1]), options: ImageDecodeOptions(maxPixelSize: 64 + i, probeOnly: true)) { XCTAssertNil($0); done.fulfill() } }
+        wait(for: [done], timeout: 15); XCTAssertEqual(stuck.admittedRequestCount, 0)
     }
 
     func testClientDeinitCancelsPendingTimeoutsAndFailsWaiters() {
-        let holding = FakeImageDecodeService.holding, listener = NSXPCListener.anonymous()
-        holding.onPing = { _, _ in }
-        listener.delegate = holding; listener.resume(); defer { holding.close(); listener.invalidate() }
-        let endpoint = listener.endpoint, failed = expectation(description: "deinit fails waiter")
+        let failed = expectation(description: "deinit fails waiter")
         var gotUnavailable = false, heldTask: ImageDecodeTask?
         weak var weakClient: ImageDecodeClient?
-        var localClient: ImageDecodeClient? = ImageDecodeClient(cachesResults: false) { NSXPCConnection(listenerEndpoint: endpoint) }
+        var localClient: ImageDecodeClient? = StuckBackend().client(startupTime: 60)
         weakClient = localClient
         heldTask = localClient?.decodeWithStatus(Data([1]), options: ImageDecodeOptions(maxPixelSize: 32), timeout: 5) { if case .unavailable = $0 { gotUnavailable = true }; failed.fulfill() }
         waitUntil(timeout: 1) { (localClient?.pendingTimeoutCount ?? 0) > 0 }
         XCTAssertGreaterThan(localClient?.pendingTimeoutCount ?? 0, 0)
         localClient = nil
+        waitUntil(timeout: 1) { weakClient == nil }
         XCTAssertNil(weakClient)
         wait(for: [failed], timeout: 2); XCTAssertTrue(gotUnavailable); withExtendedLifetime(heldTask) {}
+    }
+}
+
+private extension ImageDecodeClient {
+    func decodeWithStatusForTest(_ data: Data, completion: @escaping (ImageDecodeOutcome) -> Void) {
+        let client = self
+        DispatchQueue(label: "status").async { completion(client.decodeSynchronouslyWithStatus(data, timeout: 20)) }
     }
 }

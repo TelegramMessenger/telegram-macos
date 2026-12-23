@@ -163,13 +163,13 @@ final class EditImageCanvasMedia: LoomImageSource {
         } else if name.hasPrefix("asset."), let key = name.split(separator: ".").dropFirst().first, let id = Int64(key),
                   let entity = entities.first(where: { $0.id == id }),
                   let suffix = name.split(separator: ":").last, let zoom = Double(suffix), zoom.isFinite, zoom > 0 {
-            update(editImageCanvasAsset(entity, cache: cache, frame: frames[id], size: size, scale: scale, zoom: zoom), false)
+            update(editImageCanvasAsset(entity, cache: cache, frame: frames[id], scale: scale * zoom), false)
         } else if name.hasPrefix("paint.") || name.hasPrefix("combined.") {
             if painting == nil, !touches.isEmpty {
-                painting = editImageCanvasPaintBuffer(touches, size: size, scale: scale, blur: blurImage)
+                painting = EditImageCanvasPaint.image(touches, size: size, scale: scale, blur: blurImage)
             }
             if name.hasPrefix("combined."), let activeTouch {
-                update(editImageCanvasPaintBuffer([activeTouch], size: size, scale: scale, blur: blurImage, previous: painting), false)
+                update(EditImageCanvasPaint.image([activeTouch], size: size, scale: scale, blur: blurImage, over: painting), false)
             } else {
                 update(painting, false)
             }
@@ -310,9 +310,9 @@ private enum EditImageCanvasDragMode {
 final class EditImageCanvasArea {
     let imageSize: CGSize
     let drawView: EditImageCanvasMedia
-    private let container = CALayer()
+    private let stage = EditImageCanvasStage(playsMedia: false)
     private let contentLayer = CALayer()
-    private let captionLayer = CALayer()
+    private let captions = LoomHostedArtwork(playsMedia: false)
     private var surface: LoomLayerHost?
     private(set) var size: CGSize
     weak var host: LoomView?
@@ -337,23 +337,24 @@ final class EditImageCanvasArea {
         self.imageSize = image.size
         self.size = size
         self.drawView = EditImageCanvasMedia(photo: image)
-        container.masksToBounds = true
+        stage.layer.masksToBounds = true
         surface = drawView.makeSurface(size: .zero, scale: System.backingScale, sampling: false)
         if let surface { contentLayer.addSublayer(surface.layer) }
-        container.addSublayer(contentLayer)
+        stage.layer.addSublayer(contentLayer)
         let actions = Dictionary(uniqueKeysWithValues: ["position", "bounds", "frame", "sublayers"].map { ($0, NSNull() as CAAction) })
-        for layer in [container, contentLayer, captionLayer] {
+        for layer in [stage.layer, contentLayer, captions.layer] {
             layer.actions = actions
         }
         layoutContent()
+        stage.resized = { [weak self] size in self?.resize(size) }
     }
 
     func layer(for name: String) -> LoomHostedLayer? {
         switch name {
         case "canvas:area":
-            return EditImageCanvasHostedLayer(container) { [weak self] size in self?.resize(size) }
+            return stage
         case "canvas:caption":
-            return EditImageCanvasHostedLayer(captionLayer) { _ in }
+            return captions
         default:
             return nil
         }
@@ -570,7 +571,7 @@ final class EditImageCanvasArea {
             if let layer = caption?.layer {
                 let origin = editor.textContainerOrigin
                 layer.position = CGPoint(x: rect.minX + origin.x, y: rect.minY + origin.y)
-                captionLayer.addSublayer(layer)
+                captions.layer.addSublayer(layer)
             }
         }
         editor.needsDisplay = true
@@ -1074,16 +1075,8 @@ final class EditImageCanvasArea {
     }
 }
 
-private final class EditImageCanvasHostedLayer: LoomHostedLayer {
-    let layer: CALayer
-    private let resized: (CGSize) -> Void
+private final class EditImageCanvasStage: LoomHostedArtwork {
+    var resized: ((CGSize) -> Void)?
 
-    init(_ layer: CALayer, resized: @escaping (CGSize) -> Void) {
-        self.layer = layer
-        self.resized = resized
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        resized(size)
-    }
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) { resized?(size) }
 }

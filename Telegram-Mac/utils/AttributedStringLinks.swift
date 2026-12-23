@@ -61,7 +61,7 @@ private final class HoverLinkAvatar: LoomImageSource {
     }
 }
 
-private func translationAction(_ text: String, window: Window) -> (() -> Void)? {
+private func translationAction(_ text: String, window: PlatformWindow) -> (() -> Void)? {
     let language = Translate.detectLanguage(for: text)
     let toLang = appAppearance.languageCode
     var current: AccountContext?

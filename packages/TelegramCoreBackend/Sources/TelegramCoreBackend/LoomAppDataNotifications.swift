@@ -497,7 +497,7 @@ extension LoomAppDataNotifications {
         }
     }
     func exception(_ peerId: PeerId, _ category: String) -> AppDataSignal {
-        let settings = engine.loomPeerNotificationSettings(peerId) |> take(1), global = engine.loomNotificationPreferences() |> take(1)
+        let settings = engine.loomPeerNotificationSettings(peerId), global = engine.loomNotificationPreferences() |> take(1)
         return combineLatest(queue: .mainQueue(), settings, global, inAppSettings |> take(1), engine.peers.notificationSoundList(), maxSavedCount) |> map { settings, global, inApp, list, maxSaved in
             LoomAppDataUpdate(LoomNotificationRecords.exception(category, settings: settings, global: global, inAppTone: inApp.tone, sounds: list?.sounds, maxSaved: maxSaved))
         }

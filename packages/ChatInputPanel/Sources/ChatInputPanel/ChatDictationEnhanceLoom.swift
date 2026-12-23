@@ -1,4 +1,4 @@
-import LoomAppKit; import Foundation
+import Foundation
 import FoundationUtils
 import PlatformServices
 import TelegramTheme
@@ -7,7 +7,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-public final class ChatDictationEnhanceLoom: NSObject {
+public final class ChatDictationEnhanceLoom {
     public let screen: ChatInputPartScreen
     var onEnhance: (() -> Void)?
     var onStyles: ((PlatformInputEvent) -> Void)?
@@ -23,7 +23,6 @@ public final class ChatDictationEnhanceLoom: NSObject {
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.dictation.enhance", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero, state: [:]), screen.canAttach else { return nil }
         self.screen = screen
-        super.init()
         screen.role = "dictation.enhance"
         screen.onEvent = { [weak self] name, _ in
             guard let self, !isWorking else { return }
@@ -36,9 +35,7 @@ public final class ChatDictationEnhanceLoom: NSObject {
         updateLocalizationAndTheme(theme: theme)
     }
 
-    var handlerKey: NSObject { self }
-
-    var surfaceWindow: Window? { screen.presenter?.view.window as? Window }
+    var surfaceWindow: HandlerWindow? { screen.presenter?.view.handlerWindow }
 
     private weak var host: ChatInputView?
     public private(set) var frameInContainer: NSRect = .zero

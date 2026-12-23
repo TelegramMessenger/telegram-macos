@@ -1,4 +1,5 @@
 import AVFoundation
+import LoomGeometry
 import XCTest
 @testable import AvatarEditorUI
 
@@ -42,6 +43,49 @@ final class AvatarVideoExportTests: XCTestCase {
         let url = try writeVideo()
         defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertEqual(AVURLAsset(url: url).duration.seconds, 0.2, accuracy: 0.001)
+    }
+
+    func testEditedAvatarVideoGeometryMatchesCoreGraphicsWhenRotatedAndClipped() throws {
+        let natural = CGSize(width: 1920, height: 1080)
+        let cases: [(CGAffineTransform, CGRect, CGSize)] = [
+            (CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1080, ty: 0), CGRect(x: 210, y: 310, width: 160, height: 160), CGSize(width: 300, height: 400)),
+            (CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 1920), CGRect(x: -35, y: -25, width: 180, height: 180), CGSize(width: 300, height: 400)),
+            (CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 1920, ty: 1080), CGRect(x: -20, y: 120, width: 450, height: 220), CGSize(width: 400, height: 225)),
+        ]
+        for (cgTransform, selection, viewSize) in cases {
+            let expectedBounds = CGRect(origin: .zero, size: natural).applying(cgTransform)
+            let expectedBaseTransform = cgTransform.concatenating(CGAffineTransform(translationX: -expectedBounds.minX, y: -expectedBounds.minY))
+            let base = try XCTUnwrap(EditedAvatarVideoGeometry(naturalSize: LoomSize(natural), transform: LoomTransform(cgTransform)))
+            XCTAssertEqual(base.size.width, expectedBounds.size.width, accuracy: 1e-9)
+            XCTAssertEqual(base.size.height, expectedBounds.size.height, accuracy: 1e-9)
+            assertTransformEqual(base.transform.cgAffineTransform, expectedBaseTransform)
+
+            let scaleX = expectedBounds.size.width / viewSize.width
+            let scaleY = expectedBounds.size.height / viewSize.height
+            let rect = CGRect(x: selection.minX * scaleX, y: selection.minY * scaleY, width: selection.width * scaleX, height: selection.height * scaleY)
+            let bounded = rect.intersection(CGRect(origin: .zero, size: expectedBounds.size))
+            let side = min(bounded.width, bounded.height)
+            let outputSide = max(16, floor(side / 16) * 16)
+            let scale = outputSide / side
+            let expectedCroppedTransform = expectedBaseTransform
+                .concatenating(CGAffineTransform(translationX: -bounded.minX, y: -bounded.minY))
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            let cropped = try XCTUnwrap(base.cropped(selection: LoomRect(selection), viewSize: LoomSize(viewSize)))
+            XCTAssertEqual(cropped.size.width, outputSide, accuracy: 1e-9)
+            XCTAssertEqual(cropped.size.height, outputSide, accuracy: 1e-9)
+            assertTransformEqual(cropped.transform.cgAffineTransform, expectedCroppedTransform)
+        }
+        let rotated = try XCTUnwrap(EditedAvatarVideoGeometry(naturalSize: LoomSize(natural), transform: LoomTransform(CGAffineTransform(rotationAngle: .pi / 2))))
+        XCTAssertNil(rotated.cropped(selection: LoomRect(x: 320, y: 10, width: 80, height: 80), viewSize: LoomSize(width: 300, height: 400)))
+    }
+
+    private func assertTransformEqual(_ lhs: CGAffineTransform, _ rhs: CGAffineTransform) {
+        XCTAssertEqual(lhs.a, rhs.a, accuracy: 1e-9)
+        XCTAssertEqual(lhs.b, rhs.b, accuracy: 1e-9)
+        XCTAssertEqual(lhs.c, rhs.c, accuracy: 1e-9)
+        XCTAssertEqual(lhs.d, rhs.d, accuracy: 1e-9)
+        XCTAssertEqual(lhs.tx, rhs.tx, accuracy: 1e-9)
+        XCTAssertEqual(lhs.ty, rhs.ty, accuracy: 1e-9)
     }
 
     private func writeVideo() throws -> URL {

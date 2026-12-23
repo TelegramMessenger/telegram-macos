@@ -116,7 +116,7 @@ A merge does not imply that the issue is closed or that every acceptance check w
 | 17 | [Make audio decode request accounting independent of XPC](#task-17) | Audio decoding | L | open | [#639](https://github.com/TelegramMessenger/telegram-macos/issues/639) |
 | 18 | [Test Loom compiler reconnection without a running XPC service](#task-18) | Loom compiler | L | open | [#640](https://github.com/TelegramMessenger/telegram-macos/issues/640) |
 | 19 | [Normalize native field edits for Loom input policy](#task-19) | Text input | M | open | [#641](https://github.com/TelegramMessenger/telegram-macos/issues/641) |
-| 20 | [Model phone sign-in editing without NSTextView](#task-20) | Sign-in | M | open | [#642](https://github.com/TelegramMessenger/telegram-macos/issues/642) |
+| 20 | [Model phone sign-in editing without NSTextView](#task-20) | Sign-in | M | done | [#642](https://github.com/TelegramMessenger/telegram-macos/issues/642) |
 | 21 | [Use typed bindings for share picker requests](#task-21) | Share extension | M | open | [#643](https://github.com/TelegramMessenger/telegram-macos/issues/643) |
 | 22 | [Draw share picker topic initials with a Loom component](#task-22) | Share extension | M | open | [#644](https://github.com/TelegramMessenger/telegram-macos/issues/644) |
 | 23 | [Build share search sections and separators in Loom](#task-23) | Share extension | M | open | [#645](https://github.com/TelegramMessenger/telegram-macos/issues/645) |
@@ -582,9 +582,9 @@ LoomInputFieldPolicy handles prefix edits, caret positioning and limit feedback 
 
 ## 20. Model phone sign-in editing without NSTextView
 
-AuthPhoneFields coordinates the dialing code, national number and selected country. The macOS control also decides when to switch focus and apply external updates.
+`auth.phone.loom` holds the dialing code, national number and selected country, formats the number and moves the focus. Swift passes the countries and receives the finished number.
 
-**Files** [`packages/AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneFieldLoomControl.swift`](../packages/AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneFieldLoomControl.swift)
+**Files** [`packages/AuthUI/Sources/AuthUI/Loom/auth.phone.loom`](../packages/AuthUI/Sources/AuthUI/Loom/auth.phone.loom), [`AuthPhoneNumberFlowTests.swift`](../packages/LoomTelegram/Tests/LoomTelegramTests/AuthPhoneNumberFlowTests.swift)
 
 **Acceptance criteria**
 
@@ -2104,7 +2104,7 @@ Host the task 118 backend in an Android service with a separate identity.
 
 ImageDecodeService mixes image operations with Apple image types and shared surfaces.
 
-**Files** [`packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeService.swift`](../packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeService.swift), [`packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeProtocol.swift`](../packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeProtocol.swift), [`packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeClient.swift`](../packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeClient.swift)
+**Files** [`packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift`](../packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodeEngine.swift), [`packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeOptions.swift`](../packages/ImageDecodeXPC/Sources/ImageDecodeTransport/ImageDecodeOptions.swift), [`packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeClient.swift`](../packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeClient.swift)
 
 **Acceptance criteria**
 

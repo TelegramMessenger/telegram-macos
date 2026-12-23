@@ -19,6 +19,7 @@ on willAppear() {
         auth.clearSecret("code")
     }
     appeared = true
+    ui.focus("code")
 }
 
 on change(name) {

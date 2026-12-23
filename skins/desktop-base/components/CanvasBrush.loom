@@ -1,0 +1,4 @@
+component CanvasBrush(image, side, x, y) {
+    Image(image).contentMode("stretch").frame(width: side, height: side).scale(x: 1, y: -1).rotation(-31.512678732195277)
+        .offset(x: x - side / 2, y: y - side / 2)
+}

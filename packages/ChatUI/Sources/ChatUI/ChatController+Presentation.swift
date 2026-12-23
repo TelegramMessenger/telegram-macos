@@ -4,7 +4,7 @@ import Postbox
 import SwiftSignalKit
 import InAppSettings
 import ChatHistoryModel
-import InputTextView
+import Foundation; import InputTextView
 import MediaRecorder
 import ChatModeTypes
 import TelegramUtils
@@ -184,7 +184,7 @@ extension ChatController {
                 self?.chatInteraction.update { $0.withUpdatedBasicActions((false, false)) }
             }
         }
-        _ = window?.makeFirstResponder(value.selectionState != nil ? selectManager : firstResponder())
+        _ = window?.makeFirstResponder(value.selectionState != nil ? selectManager.focus : firstResponder())
         genericView.loomHistoryList.floatingAvatars.invalidate(animated: false)
     }
 

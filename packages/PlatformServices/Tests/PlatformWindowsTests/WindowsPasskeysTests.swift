@@ -5,7 +5,6 @@ import XCTest
 
 final class WindowsPasskeysTests: XCTestCase {
     private final class FakeWindow: PlatformWindow {
-        let frame: CGRect = .zero
         let isKeyWindow = true
         let canBecomeKey = true
         let windowNumber = 7
@@ -13,6 +12,7 @@ final class WindowsPasskeysTests: XCTestCase {
         let visibleScreenFrame: CGRect? = nil
         let contentHost: PlatformHost? = nil
         let pointerLocation: CGPoint = .zero
+        let frame: CGRect = .zero
         let isExposed = true
         func hasFocus(in host: PlatformHost) -> Bool { false }
         func orderFrontRegardless() {}

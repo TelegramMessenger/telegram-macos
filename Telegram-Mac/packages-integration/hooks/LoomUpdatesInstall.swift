@@ -2,6 +2,7 @@ import Foundation
 import CryptoKit
 import InputDataUI
 import LoomCore
+import LoomAppKit
 import LoomUI
 import LoomUpdates
 #if DEBUG
@@ -130,7 +131,7 @@ func installLoomUpdates() {
     TelegramSkins.snapshotContext = { (telegramLoomUI.context, LoomEditorTools.themes) }
     #endif
     TelegramSkins.launchStamp = { LoomUserPreludeScreens.abi }
-    TelegramSkins.shared.install(telegramLoomUI.resolver)
+    TelegramSkins.shared.install(telegramLoomUI.resolver, makeImage: PlatformImage.straightRGBA)
     defer {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { LoomScreenVersions.reconcile() }
     }

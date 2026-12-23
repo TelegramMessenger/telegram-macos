@@ -1,11 +1,12 @@
 import Foundation
+import PlatformServices
 import WidgetSandbox
 import WidgetSandboxProtocol
+import WidgetEngineContract
 import WidgetEngineCore
-import WidgetEngineXPC
 import LiteHTML
 
-public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
+final class WidgetValidatorSession {
     static let defaultIconResolver: WidgetAssetResolver = { LHImages.iconPNGDataURL($0) }
     static var iconResolver: WidgetAssetResolver = defaultIconResolver
     private let core = WidgetValidatorCore<TrustedValidatorRunner>()
@@ -19,27 +20,36 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
         self.requiredBackend = requiredBackend
     }
 
-    public func close() { core.close() }
+    func close() { core.close() }
 
-    public func validatorOpen(theme: String, shared: Bool, icons: Bool, reply: @escaping (String?) -> Void) {
-        guard sandboxed else {
-            return reply("the widget validator service is not sandboxed")
+    func receive(_ message: IsolatedChannel.Message) -> Bool {
+        guard message.attachments.isEmpty else { return false }
+        switch (WidgetValidatorCall(rawValue: message.kind), message.reply) {
+        case let (.open, reply?):
+            guard let options = WidgetValidatorCall.decodeOpen(message.body) else { return false }
+            reply(WidgetEngineWire.encode(text: open(theme: options.theme, shared: options.shared, icons: options.icons)))
+        case let (.call, reply?): reply(core.call(message.body))
+        case (.send, nil): core.send(message.body)
+        default: return false
         }
-        if let requiredBackend, QuickJSBackend.validatorDefault != requiredBackend {
-            return reply("the widget validator service runs only \(requiredBackend.rawValue)")
-        }
-        reply(core.open { [core] in
-            TrustedValidatorRunner(theme: theme, shared: shared, icons: icons, resources: resources,
-                                   record: { [weak core] in core?.record($0, $1) }, charge: { [weak core] in core?.charge($0) })
-        })
+        return true
     }
 
-    public func validatorSend(_ request: Data) { core.send(request) }
-
-    public func validatorCall(_ request: Data, reply: @escaping (Data) -> Void) { reply(core.call(request)) }
+    private func open(theme: String, shared: Bool, icons: Bool) -> String? {
+        guard sandboxed else {
+            return "the widget validator service is not sandboxed"
+        }
+        if let requiredBackend, QuickJSBackend.validatorDefault != requiredBackend {
+            return "the widget validator service runs only \(requiredBackend.rawValue)"
+        }
+        return core.open { [core] in
+            TrustedValidatorRunner(theme: theme, shared: shared, icons: icons, resources: resources,
+                                   record: { [weak core] in core?.record($0, $1) }, charge: { [weak core] in core?.charge($0) })
+        }
+    }
 }
 
-private final class TrustedValidatorRunner: WidgetValidatorRunner {
+final class TrustedValidatorRunner: WidgetValidatorRunner {
     private let validator: TrustedValidator
     private let icons: Bool
     private let charge: (Double) -> Void

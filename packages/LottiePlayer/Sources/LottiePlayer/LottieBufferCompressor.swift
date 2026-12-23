@@ -1,5 +1,5 @@
-import Foundation
 import LottieFrameStorage
+import Foundation
 import Postbox
 import SwiftSignalKit
 import FoundationUtils
@@ -12,7 +12,7 @@ private enum WriteResult {
 
 private var sharedData:Atomic<[LottieAnimationEntryKey:Weak<LottieData>]> = Atomic(value: [:])
 
-private let version = 73
+private let version = 72
 
 final class LottieData {
     fileprivate var map = LottieFrameIndex()
@@ -148,7 +148,7 @@ final class LottieData {
     
     init(_ animation: LottieAnimation, bufferSize: Int, queue: Queue, directory: String?) {
         self.queue = queue
-        let path = (directory ?? LottieData.directory) + animation.cacheKey + "-v\(version)-lz4-bs\(bufferSize)-lt\(animation.liveTime)"
+        let path = (directory ?? LottieData.directory) + animation.cacheKey + "-v\(version)-lzfse-bs\(bufferSize)-lt\(animation.liveTime)"
         self.mapPath = path + "-map"
         self.dataPath = path + "-data"
         self.key = animation.key
@@ -180,25 +180,17 @@ final class LottieData {
     
 }
 
-private let cacheCleanerQueue = Queue(name: "Lottie Cache Cleaner Queue", qos: DispatchQoS.default)
+private let lzfseQueue = Queue(name: "LZFSE BUFFER Queue", qos: DispatchQoS.default)
 
-
-enum LottieCachedFrame {
-    case decoded([UInt8])
-    case sameAsPrevious
-}
 
 final class LottieFileSupplyment {
     fileprivate let bufferSize: Int
     fileprivate let data:LottieData
     fileprivate let queue: Queue
-    private let comparesFrames: Bool
-    private var lastCompressed: [UInt8] = []
-    private var lastCompressedLength: Int = 0
-    private var lastCompressedFrame: Int?
+    private var frameReuse: LottieFrameReuse
     
     init(_ animation:LottieAnimation, bufferSize: Int, queue: Queue, comparesFrames: Bool = true, directory: String? = nil) {
-        self.comparesFrames = comparesFrames
+        self.frameReuse = LottieFrameReuse(enabled: comparesFrames)
         let key = animation.key
         let data: LottieData
         if let cached = sharedData.with({ $0[key]?.value }) {
@@ -269,10 +261,11 @@ final class LottieFileSupplyment {
                 return
             }
             let pool = LottieFrameBufferPool.shared
-            guard var destination = pool.take(self.bufferSize) else {
+            guard var destination = pool.take(self.bufferSize), var scratch = pool.take(LottieFrameCodec.encodeScratchSize) else {
                 return
             }
-            let stored = LottieFrameCodec.encode(pixels, frameSize: self.bufferSize, into: &destination)
+            let stored = LottieFrameCodec.encode(pixels, frameSize: self.bufferSize, into: &destination, scratch: &scratch)
+            pool.give(scratch, size: LottieFrameCodec.encodeScratchSize)
             pool.give(destination, size: self.bufferSize)
             if let stored {
                 let _ = self.data.writeFrame(frame: Int(frame), data: stored)
@@ -289,26 +282,6 @@ final class LottieFileSupplyment {
         }
     }
 
-    private func rememberCompressed(_ compressed: (bytes: [UInt8], count: Int), frame: Int) {
-        self.lastCompressedLength = compressed.count
-        guard self.comparesFrames else {
-            self.lastCompressedFrame = nil
-            return
-        }
-        if self.lastCompressed.count < max(compressed.count, 1) {
-            self.lastCompressed = [UInt8](repeating: 0, count: max(compressed.count, 1))
-        }
-        self.lastCompressed.replaceSubrange(0 ..< compressed.count, with: compressed.bytes[0 ..< compressed.count])
-        self.lastCompressedFrame = frame
-    }
-
-    private func matchesLastCompressed(_ compressed: (bytes: [UInt8], count: Int), previousFrame: Int?) -> Bool {
-        guard self.comparesFrames, let previousFrame, previousFrame == self.lastCompressedFrame, compressed.count == self.lastCompressedLength else {
-            return false
-        }
-        return compressed.bytes[0 ..< compressed.count] == self.lastCompressed[0 ..< compressed.count]
-    }
-
     func readFrame(frame: Int, previousFrame: Int?) -> LottieCachedFrame? {
         if !self.data.finishedFlag.with({ $0 }) {
             return nil
@@ -318,29 +291,21 @@ final class LottieFileSupplyment {
             guard self.data.isFinished else {
                 return
             }
-            guard let compressed = self.data.readCompressedFrame(frame: frame) else {
-                self.lastCompressedFrame = nil
-                return
+            let compressed = self.data.readCompressedFrame(frame: frame)
+            rendered = self.frameReuse.read(frame: frame, previousFrame: previousFrame, compressed: compressed) { bytes, count in
+                let pool = LottieFrameBufferPool.shared
+                guard var pixels = pool.take(bufferSize), var scratch = pool.take(LottieFrameCodec.decodeScratchSize) else {
+                    return nil
+                }
+                let decoded = LottieFrameCodec.decode(bytes, count: count, frameSize: bufferSize, into: &pixels, scratch: &scratch)
+                pool.give(scratch, size: LottieFrameCodec.decodeScratchSize)
+                guard decoded else {
+                    pool.give(pixels, size: bufferSize)
+                    self.data.forgetFrame(frame)
+                    return nil
+                }
+                return pixels
             }
-            let isSameAsPrevious = self.matchesLastCompressed(compressed, previousFrame: previousFrame)
-            self.rememberCompressed(compressed, frame: frame)
-            if isSameAsPrevious {
-                rendered = .sameAsPrevious
-                return
-            }
-            let pool = LottieFrameBufferPool.shared
-            guard var pixels = pool.take(bufferSize) else {
-                self.lastCompressedFrame = nil
-                return
-            }
-            let decoded = LottieFrameCodec.decode(compressed.bytes, count: compressed.count, frameSize: bufferSize, into: &pixels)
-            guard decoded else {
-                pool.give(pixels, size: bufferSize)
-                self.lastCompressedFrame = nil
-                self.data.forgetFrame(frame)
-                return
-            }
-            rendered = .decoded(pixels)
         }
         return rendered
     }
@@ -355,7 +320,7 @@ private final class CacheRemovable {
     }
     
     fileprivate func start() {
-        let signal = Signal<Void, NoError>.single(Void()) |> deliverOn(cacheCleanerQueue) |> then (Signal<Void, NoError>.single(Void()) |> delay(30 * 60, queue: cacheCleanerQueue) |> restart)
+        let signal = Signal<Void, NoError>.single(Void()) |> deliverOn(lzfseQueue) |> then (Signal<Void, NoError>.single(Void()) |> delay(30 * 60, queue: lzfseQueue) |> restart)
         
         
         _ = signal.start(next: {

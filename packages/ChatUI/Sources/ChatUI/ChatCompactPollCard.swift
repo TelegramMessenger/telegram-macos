@@ -15,7 +15,7 @@ import TelegramTheme
 import TelegramUtils
 import Colors
 import InputView
-import InputDataUI
+import InputDataUI; import LoomUI
 
 struct ChatCompactPollCard {
     struct OptionSource {

@@ -3,24 +3,7 @@ import DocumentMessages
 import DocumentRecords
 
 public enum DocumentReceivedPDFWire {
-    public static let bufferCapacity = 8 * 1024 * 1024
-
-    public static func bufferMetadata(_ metadata: Data, pixelCount: Int, capacity: Int) -> Data? {
-        guard capacity > 0, capacity <= bufferCapacity, pixelCount <= capacity, frame(metadata)?.pixelCount == pixelCount else { return nil }
-        return DocumentRasterFrame.encodeBuffered(metadata)
-    }
-
-    public static func makeBuffer() -> IOSurface? {
-        guard let buffer = IOSurface(properties: [.width: 2048, .height: 1024, .bytesPerElement: 4, .bytesPerRow: 8192, .pixelFormat: UInt32(0x42475241)]), validBuffer(buffer), SurfaceBytes.zero(buffer) else { return nil }
-        return buffer
-    }
-
-    public static func validBuffer(_ buffer: IOSurface) -> Bool {
-        buffer.width == 2048 && buffer.height == 1024 && buffer.bytesPerElement == 4 && buffer.bytesPerRow == 8192 && buffer.allocationSize == bufferCapacity && buffer.planeCount == 0
-    }
-
     #if DEBUG
-    static var testDidCompactPixels: ((Int) -> Void)?
     static var testDidClearPixels: ((Int) -> Void)?
     static var testDisplayColorSpace: (() -> CGColorSpace)? {
         didSet {
@@ -63,26 +46,18 @@ public enum DocumentReceivedPDFWire {
         return result
     }
 
-    public static func encodeSurface(metadata: DocumentPDFMetadata, image: CGImage, reusing: IOSurface? = nil, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
+    public static func encodeSurface(metadata: DocumentPDFMetadata, image: CGImage, rejected: () -> Void = {}) -> (metadata: Data, surface: IOSurface)? {
         guard let header = encodeMetadata(metadata: metadata, image: image),
               let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height else { rejected(); return nil }
-        return encodeSurface(metadata: header, width: image.width, height: image.height, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, sourceRow: image.bytesPerRow, pixels: source as NSData, reusing: reusing)
+        return encodeSurface(metadata: header, width: image.width, height: image.height, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, sourceRow: image.bytesPerRow, pixels: source as NSData)
     }
 
-    public static func encodeSurface(metadata data: Data, pixels: NSData, reusing: IOSurface? = nil) -> (metadata: Data, surface: IOSurface)? {
-        guard let frame = frame(data), frame.pixelCount == pixels.length else { return nil }
-        return encodeSurface(metadata: data, width: frame.width, height: frame.height, pixelBits: frame.pixelBits, info: frame.info, sourceRow: frame.row, pixels: pixels, reusing: reusing)
-    }
-
-    private static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData, reusing: IOSurface?) -> (metadata: Data, surface: IOSurface)? {
+    private static func encodeSurface(metadata: Data, width: Int, height: Int, pixelBits: Int, info: UInt32, sourceRow: Int, pixels: NSData) -> (metadata: Data, surface: IOSurface)? {
         let pixelBytes = pixelBits / 8
         let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * pixelBytes)
         let format = DocumentSurfaceLayout.format(pixelBits: pixelBits, info: info)
-        let reusable = reusing.flatMap { surface in
-            !surface.isInUse && validSurface(surface, width: width, height: height, pixelBytes: pixelBytes, format: format) ? surface : nil
-        }
         guard row <= DocumentLimits.maximumPixelBytes / height,
-              let surface = reusable ?? IOSurface(properties: [.width: width, .height: height, .bytesPerElement: pixelBytes, .bytesPerRow: row, .pixelFormat: format]),
+              let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: pixelBytes, .bytesPerRow: row, .pixelFormat: format]),
               validSurface(surface, width: width, height: height, pixelBytes: pixelBytes, format: format) else { return nil }
         guard initializePixels(source: pixels, sourceRow: sourceRow, surface: surface, activeRow: width * pixelBytes) else { return nil }
         return (metadata, surface)
@@ -147,50 +122,20 @@ public enum DocumentReceivedPDFWire {
         return DocumentPDFPage(imageSize: frame.metadata.imageSize, image: image, pageCount: frame.metadata.pageCount)
     }
 
-    private static func hasDisplayProfileMismatch(_ frame: DocumentRasterFrame?) -> Bool {
-        guard let frame, frame.color == DocumentRasterFrame.displayColor else { return false }
-        return displayColorSpace(fingerprint: frame.profile)?.1 != frame.profile
-    }
-
     public static func decode(metadata data: Data, surface: IOSurface) -> DocumentPDFPage? {
         guard let (frame, row) = surfaceFrame(data, surface: surface) else { return nil }
         return page(frame, row: row) { SurfaceBytes.dataProvider(surface, count: $0, useCount: true) }
     }
 
-    public static func hasDisplayProfileMismatch(metadata data: Data, surface: IOSurface) -> Bool {
-        hasDisplayProfileMismatch(surfaceFrame(data, surface: surface)?.frame)
-    }
+    static func accepts(metadata: Data, surface: IOSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
 
     private static func validSurface(_ surface: IOSurface, width: Int, height: Int, pixelBytes: Int, format: UInt32) -> Bool {
         DocumentSurfaceLayout(width: surface.width, height: surface.height, pixelBytes: surface.bytesPerElement, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, planeCount: surface.planeCount, pixelFormat: surface.pixelFormat).isValid(width: width, height: height, pixelBytes: pixelBytes, format: format)
     }
 
     private static func surfaceFrame(_ data: Data, surface: IOSurface) -> (frame: DocumentRasterFrame, row: Int)? {
-        if validBuffer(surface), let frame = DocumentRasterFrame.buffered(data, colorSpaces: colorSpaces.count, capacity: surface.allocationSize) { return (frame, frame.row) }
         guard let frame = frame(data), validSurface(surface, width: frame.width, height: frame.height, pixelBytes: frame.pixelBits / 8, format: DocumentSurfaceLayout.format(pixelBits: frame.pixelBits, info: frame.info)) else { return nil }
         return (frame, surface.bytesPerRow)
-    }
-
-    public static func encode(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
-        guard var result = encodeMetadata(metadata: metadata, image: image) else { return nil }
-        let row = image.width * image.bitsPerPixel / 8
-        guard DocumentPixelBytes.appendRows(of: image, rowBytes: row, to: &result) else { return nil }
-        return result
-    }
-
-    public static func encodeParts(metadata: DocumentPDFMetadata, image: CGImage) -> (metadata: Data, pixels: NSData)? {
-        guard let result = encodeMetadata(metadata: metadata, image: image) else { return nil }
-        let row = image.width * image.bitsPerPixel / 8
-        guard let source = image.dataProvider?.data, image.bytesPerRow <= CFDataGetLength(source) / image.height else { return nil }
-        if image.bytesPerRow == row, CFDataGetLength(source) == row * image.height {
-            return (metadata: result, pixels: source as NSData)
-        }
-        #if DEBUG
-        testDidCompactPixels?(row * image.height)
-        #endif
-        var compact = Data()
-        guard DocumentPixelBytes.appendRows(of: image, rowBytes: row, to: &compact) else { return nil }
-        return (metadata: result, pixels: compact as NSData)
     }
 
     private static func encodeMetadata(metadata: DocumentPDFMetadata, image: CGImage) -> Data? {
@@ -210,32 +155,5 @@ public enum DocumentReceivedPDFWire {
             return nil
         }
         return DocumentRasterFrame.encode(metadata: metadata, bits: image.bitsPerComponent, pixelBits: image.bitsPerPixel, info: image.bitmapInfo.rawValue, color: color, profile: fingerprint)
-    }
-
-    public static func mappedMetadata(_ metadata: Data, pixels: DocumentMappedData) -> Data? {
-        guard frame(metadata)?.pixelCount == pixels.count, DocumentMappedData.isValid(pixels.data, offset: pixels.offset, count: pixels.count) else { return nil }
-        return DocumentRasterFrame.encodeMapped(metadata, offset: pixels.offset)
-    }
-
-    private static func splitFrame(_ data: Data, pixels: NSData) -> (frame: DocumentRasterFrame, offset: Int)? {
-        DocumentRasterFrame.split(data, colorSpaces: colorSpaces.count, pixels: pixels.length, page: Int(getpagesize()))
-    }
-
-    public static func decode(metadata data: Data, pixels: NSData) -> DocumentPDFPage? {
-        guard let (frame, offset) = splitFrame(data, pixels: pixels) else { return nil }
-        return page(frame) { count in (pixels.copy() as? NSData).flatMap { HeapBytes.dataProvider($0, offset: offset, count: count) } }
-    }
-
-    public static func hasDisplayProfileMismatch(metadata data: Data, pixels: NSData) -> Bool {
-        hasDisplayProfileMismatch(splitFrame(data, pixels: pixels)?.frame)
-    }
-
-    static func decode(_ data: Data) -> DocumentPDFPage? {
-        guard let frame = DocumentRasterFrame.reply(data, colorSpaces: colorSpaces.count) else { return nil }
-        return page(frame) { HeapBytes.dataProvider(data, offset: frame.pixelOffset, count: $0) }
-    }
-
-    static func hasDisplayProfileMismatch(_ data: Data) -> Bool {
-        hasDisplayProfileMismatch(DocumentRasterFrame.reply(data, colorSpaces: colorSpaces.count))
     }
 }

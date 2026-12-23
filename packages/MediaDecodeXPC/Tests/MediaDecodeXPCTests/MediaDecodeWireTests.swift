@@ -2,19 +2,19 @@ import XCTest
 @testable import MediaDecodeXPC
 
 final class MediaDecodeWireTests: XCTestCase {
-    private func timingWire(audio: Bool = true, video: Bool = true, start: Double = 100, duration: Double = 2, codec: Int64 = 2) -> Data {
-        MediaDecodeWire.encode([audio ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), video ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), codec])
+    private func timingValues(audio: Bool = true, video: Bool = true, start: Double = 100, duration: Double = 2, codec: Int64 = 2) -> [Int64] {
+        [audio ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), video ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), codec]
     }
 
     func testTimingWireValidation() {
-        let value = MediaDecodeTiming(wire: timingWire())
+        let value = MediaDecodeTiming(values: timingValues())
         XCTAssertEqual(value?.audio?.start, 100)
         XCTAssertEqual(value?.video?.duration, 2)
         XCTAssertEqual(value?.videoCodecName, "h264")
-        XCTAssertNil(MediaDecodeTiming(wire: timingWire(audio: false))?.audio)
-        XCTAssertNil(MediaDecodeTiming(wire: timingWire(video: false, codec: 0))?.video)
-        for bad in [timingWire(start: .nan), timingWire(duration: .infinity), timingWire(duration: -1), Data(), timingWire(audio: false, video: false, codec: 0), timingWire(codec: 99)] {
-            XCTAssertNil(MediaDecodeTiming(wire: bad))
+        XCTAssertNil(MediaDecodeTiming(values: timingValues(audio: false))?.audio)
+        XCTAssertNil(MediaDecodeTiming(values: timingValues(video: false, codec: 0))?.video)
+        for bad in [timingValues(start: .nan), timingValues(duration: .infinity), timingValues(duration: -1), [], timingValues(audio: false, video: false, codec: 0), timingValues(codec: 99)] {
+            XCTAssertNil(MediaDecodeTiming(values: bad))
         }
     }
 

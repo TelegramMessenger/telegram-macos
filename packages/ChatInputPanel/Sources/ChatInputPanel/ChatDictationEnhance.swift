@@ -1,6 +1,7 @@
+import PlatformServices
 import ChatCore
 import Foundation
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import InputView
@@ -100,7 +101,7 @@ final class ChatDictationEnhancer {
     deinit {
         disposable.dispose()
         stylesDisposable.dispose()
-        view.surfaceWindow?.removeAllHandlers(for: view.handlerKey)
+        view.surfaceWindow?.removeAllHandlers(for: view)
     }
 
     private func showStyles(_ event: PlatformInputEvent) {
@@ -202,7 +203,7 @@ final class ChatDictationEnhancer {
             if !self.view.containsWindowPoint(event.locationInWindow) { self.end(animated: true) }
             return .rejected
         }
-        for kind: PlatformEventKind in [.mouseDown, .rightMouseDown] { window.set(kind, with: view.handlerKey, priority: .supreme, handler) }
+        for kind: PlatformEventKind in [.mouseDown, .rightMouseDown] { window.set(kind, with: view, priority: .supreme, handler) }
     }
 
     private func anchorX(in container: PlatformHost) -> CGFloat? {
@@ -215,7 +216,7 @@ final class ChatDictationEnhancer {
         let end = text.range(of: trimmed, options: .backwards, range: range)
         guard end.location != NSNotFound else { return nil }
         let last = text.rangeOfComposedCharacterSequence(at: NSMaxRange(end) - 1)
-        guard let rect = editor.textRect(forCharacterRange: last) else { return nil }
+        let rect = editor.textRect(forCharacterRange: last)
         return container.rect(editor.windowRect(fromEditor: rect), fromHost: nil).maxX
     }
 
@@ -271,7 +272,7 @@ final class ChatDictationEnhancer {
         let line = container.rect(editor.windowRect(fromEditor: first), fromHost: nil)
         let x = min(max(view.frameInContainer.midX, line.minX + 6), line.maxX - 6)
         let point = editor.editorPoint(fromWindow: container.point(NSMakePoint(x, line.midY), toHost: nil))
-        guard let index = editor.characterIndex(at: point) else { return nil }
+        let index = editor.characterIndex(at: point)
         return (container.rect(editor.windowRect(fromEditor: union), fromHost: nil), min(max(index, range.location), NSMaxRange(range) - 1))
     }
 
@@ -313,7 +314,7 @@ final class ChatDictationEnhancer {
         guard !isEnded else { return }
         isEnded = true
         hideToken += 1
-        view.surfaceWindow?.removeAllHandlers(for: view.handlerKey)
+        view.surfaceWindow?.removeAllHandlers(for: view)
         host?.hideDictationEnhanceLoom(view, animated: animated)
         let onEnd = self.onEnd
         self.onEnd = nil

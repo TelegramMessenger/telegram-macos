@@ -2,7 +2,7 @@ import ChatCore
 import PlatformServices
 import ChatPermissions
 import MediaRecorder
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import InputView
@@ -15,7 +15,7 @@ import TelegramTheme
 import TelegramUtils
 import InAppSettings
 import ChatHistoryModel
-import InputTextView
+import Foundation; import InputTextView
 import InputDataUI
 import AppAnalytics
 import ChatModeTypes
@@ -81,7 +81,7 @@ func chatInputNewsBar(_ state: ChatState, newsFeedEnabled: Bool, document: ChatI
     return ChatInputRootPlanner.shared.resolve("newsBar", [.bool(newsFeedEnabled), .bool(data.isMember), .bool(data.isMuted)], document: document, cache: false)
 }
 
-public final class ChatInputView: NSObject {
+public final class ChatInputView {
     private static let owners = NSMapTable<LoomView, ChatInputView>.weakToWeakObjects()
 
     static func owner(of view: PlatformHost) -> ChatInputView? { (view as? LoomView).flatMap { owners.object(forKey: $0) } }
@@ -89,7 +89,7 @@ public final class ChatInputView: NSObject {
     public let view: LoomView
     public var frame: NSRect { document?.composerFrame ?? view.frame }
     public var bounds: NSRect { document?.composerBounds ?? view.bounds }
-    private var window: Window? { view.window as? Window }
+    private var window: HandlerWindow? { view.handlerWindow }
     private var backingScaleFactor: CGFloat { view.backingScaleFactor }
     public var isHidden: Bool {
         get { view.isHidden }
@@ -215,6 +215,8 @@ public final class ChatInputView: NSObject {
     private var glassMorphOutCompletion: (() -> Void)?
     private var replyMarkupLoom: ChatInputPartScreen?
     private let textInteractions: TextView_Interactions
+    private final class KeyOwner {}
+    private let richDraftKeys = KeyOwner()
     private var deletedRichDraft: (page: InstantPage, origin: AnalyticsContext)?
     private var markNextTextChangeToFalseActivity = false
     private var animatesInputLayout = true
@@ -379,7 +381,6 @@ public final class ChatInputView: NSObject {
         let document = ChatInputDocumentHost(context: chatInteraction.context, frame: frameRect, textView: composer.textView)
         self.document = document
         self.view = document?.view ?? LoomView(document: LoomCore.Document(nodes: [LoomCore.Node(kind: .zstack, props: [])]), frame: frameRect)
-        super.init()
 
         if let document {
             installDocument(document, composer: composer)
@@ -528,22 +529,18 @@ public final class ChatInputView: NSObject {
     }
 
     private func removeRichDraftKeyHandlers() {
-        let window = chatInteraction.interactionContext.window
-        window.remove(object: self, for: .Return)
-        window.remove(object: self, for: .Delete)
-        window.remove(object: self, for: .Z, modifierFlags: [.command], forceCheckFlags: true)
-        window.remove(object: self, for: .Z, modifierFlags: [.command, .shift], forceCheckFlags: true)
+        chatInteraction.interactionContext.window.removeAllHandlers(for: richDraftKeys)
     }
 
     private func updateRichDraftKeyHandlers() {
         removeRichDraftKeyHandlers()
         guard chatInteraction.presentation.textRestriction == nil else { return }
-        let window = chatInteraction.interactionContext.window
+        let window: HandlerWindow = chatInteraction.interactionContext.window
         let isInlineEditable: Bool
         if #available(macOS 12, *) { isInlineEditable = chatInteraction.richTextDraft != nil } else { isInlineEditable = false }
 
         if chatInteraction.richTextDraft != nil {
-            window.set(handler: { [weak self] event -> KeyHandlerResult in
+            window.set(.Return, nil, with: richDraftKeys, priority: .high) { [weak self] event in
                 guard let self, self.chatInteraction.richTextDraft != nil else { return .rejected }
                 let silentResult = self.processRichDraftSilentSendShortcut(event)
                 if silentResult != .rejected { return silentResult }
@@ -552,33 +549,33 @@ public final class ChatInputView: NSObject {
                     return .invoked
                 }
                 return .rejected
-            }, with: self, for: .Return, priority: .high, modifierFlags: nil)
+            }
 
             if isInlineEditable {
-                window.set(handler: { [weak self] _ -> KeyHandlerResult in
+                window.set(.Z, .command, with: richDraftKeys, priority: .high) { [weak self] _ in
                     self?.container.richDraftPreview?.undoInline()
                     return .invoked
-                }, with: self, for: .Z, priority: .high, modifierFlags: [.command])
-                window.set(handler: { [weak self] _ -> KeyHandlerResult in
+                }
+                window.set(.Z, [.command, .shift], with: richDraftKeys, priority: .high) { [weak self] _ in
                     self?.container.richDraftPreview?.redoInline()
                     return .invoked
-                }, with: self, for: .Z, priority: .high, modifierFlags: [.command, .shift])
+                }
             } else {
-                window.set(handler: { [weak self] _ -> KeyHandlerResult in
+                window.set(.Delete, nil, with: richDraftKeys, priority: .high) { [weak self] _ in
                     guard let self, let draft = self.chatInteraction.richTextDraft else { return .rejected }
                     self.deletedRichDraft = (draft, self.chatInteraction.captureAnalyticsContext())
                     self.chatInteraction.setRichTextDraft(nil)
                     return .invoked
-                }, with: self, for: .Delete, priority: .high, modifierFlags: nil)
+                }
             }
         } else if deletedRichDraft != nil {
-            window.set(handler: { [weak self] _ -> KeyHandlerResult in
+            window.set(.Z, .command, with: richDraftKeys, priority: .high) { [weak self] _ in
                 guard let self, let draft = self.deletedRichDraft,
                       self.chatInteraction.presentation.effectiveInput.inputText.isEmpty else { return .rejected }
                 self.deletedRichDraft = nil
                 self.chatInteraction.setRichTextDraft(draft.page, analyticsContext: draft.origin)
                 return .invoked
-            }, with: self, for: .Z, priority: .high, modifierFlags: [.command])
+            }
         }
     }
 
@@ -644,7 +641,7 @@ public final class ChatInputView: NSObject {
         return plan.height
     }
 
-    public var responder: PlatformResponder? { container.richDraftPreview?.editorResponder as? PlatformResponder ?? textView.responder }
+    public var responder: LoomFocusTarget? { container.richDraftPreview?.editorResponder as? LoomFocusTarget ?? textView.responder }
 
     public func updateInterface(with interaction: ChatInteraction) { inDocumentBatch { applyInterface(interaction) } }
 
@@ -920,7 +917,7 @@ public final class ChatInputView: NSObject {
         let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
                                            emoji: .init(fileId: file.fileId.id, file: file, emoji: ""), size: frame.size)
         let toRect = convertComposerRect(frame, to: nil)
-        messageEffectFlight = LoomParabola.animate(layer, fromPoint: NSPoint(x: fromRect.midX, y: fromRect.midY), toPoint: NSPoint(x: toRect.midX, y: toRect.midY), in: window, completion: { [weak self] _ in
+        messageEffectFlight = window.fly(layer, from: NSPoint(x: fromRect.midX, y: fromRect.midY), to: NSPoint(x: toRect.midX, y: toRect.midY), completion: { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 guard self?.isCurrentMessageEffectPreview(request) == true else { return }
                 Platform.current.haptics.perform(.levelChange, performanceTime: .default)
@@ -944,14 +941,14 @@ public final class ChatInputView: NSObject {
             }
         } |> deliverOnMainQueue
         messageEffectArtworkDisposable.set(artwork.start(next: { [weak self, weak window] animation in
-            guard let self, let content = window?.contentView, let animation, self.isCurrentMessageEffectPreview(request) else { return }
+            guard let self, let content = window?.contentHost, let animation, self.isCurrentMessageEffectPreview(request) else { return }
             let anchor = self.convertComposerRect(self.messageEffectBadgeFrame, to: content)
             let plan = ChatInputRootPlanner.shared.resolve("effectArtwork", [loomD(anchor.minX), loomD(anchor.minY), loomD(size.width), loomD(size.height)], document: self.document)
             guard let frame = ChatInputRootPlanner.rect(plan["frame"]),
                   let theme = self.document?.view.theme,
                   let player = Self.makeMessageEffectArtwork(frame: frame, context: LoomUIContext(theme: theme, localize: { $0 })) else { return }
             self.messageEffectPlayer = player
-            content.addSubview(player.view)
+            content.attachSlot(player.view, below: nil)
             player.playback.play(animation) { [weak self, weak view = player.view] _ in
                 view?.removeFromSuperview()
                 if self?.messageEffectPlayer?.view === view { self?.messageEffectPlayer = nil }
@@ -1019,7 +1016,7 @@ public final class ChatInputView: NSObject {
         guard customSetupPanel != panel else { return }
         let wasShown = customSetupPanel != nil
         customSetupPanel = panel
-        if panel != nil, !wasShown, window?.firstResponder === textView.responder { window?.makeFirstResponder(nil) }
+        if panel != nil, !wasShown, window?.focusTarget === textView.responder { window?.makeFirstResponder(nil) }
         needUpdateChatState(with: chatInteraction.presentation.state, animated)
     }
 
@@ -1111,7 +1108,7 @@ public final class ChatInputView: NSObject {
 
     public func needUpdateChatState(with state: ChatState, _ animated: Bool) {
         let state = setupState(newsFeatureState(state))
-        LayerBatch.begin()
+        Platform.current.compositor.begin(animated: nil)
 
         let recording: ChatRecordingState?
         if case let .recording(recorder) = state { recording = recorder } else { recording = nil }
@@ -1212,7 +1209,7 @@ public final class ChatInputView: NSObject {
 
         document?.textLock = plan["lock"] == .bool(true) ? textLock(chatInteraction.presentation) : nil
 
-        LayerBatch.commit()
+        Platform.current.compositor.commit()
         dictationRecordingPanel?.startDictation()
     }
 
@@ -1432,12 +1429,12 @@ public final class ChatInputView: NSObject {
                 if pasteCoordinator == nil { pasteCoordinator = ChatInputPanelHooks.shared.makeDocumentPasteCoordinator() }
                 pasteCoordinator?.paste(imported, interaction: interaction) { [weak self, weak interaction] paste, insert in
                     guard let self, let interaction else { return }
-                    let attachments = paste.attachments.compactMap(\.fileWrapper)
+                    let attachments = paste.attachments
                     let attachmentAction = interaction.captureDeferredSendAction()
                     guard !attachments.isEmpty else { insert(paste.state); return }
                     let journey = interaction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media)
                     journey?.preparing()
-                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments) |> deliverOnMainQueue).start(next: { [weak self] urls in
+                    self.rtfAttachmentsDisposable.set((prepareTextAttachments(attachments.compactMap(\.fileWrapper)) |> deliverOnMainQueue).start(next: { [weak self] urls in
                         if !urls.isEmpty, attachmentAction.takeIfCurrent(), let interaction = self?.chatInteraction {
                             interaction.showPreviewSender(urls, true, paste.state, analyticsContext: analyticsContext, journey: journey)
                         } else if urls.isEmpty {

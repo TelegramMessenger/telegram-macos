@@ -8,7 +8,7 @@
  #include <stdint.h>
  
  #ifdef __ANDROID__
-@@ -53,6 +54,13 @@
+@@ -59,6 +60,13 @@
  uint32_t loom_image_width(uint32_t id);
  uint32_t loom_image_height(uint32_t id);
  double loom_image_duration(uint32_t id);
@@ -24,7 +24,7 @@
  bool loom_host_run(const char *_Nonnull title, float width, float height,
 --- a/Sources/ClientApp/Account/LoomAppDataAuth.swift
 +++ b/Sources/ClientApp/Account/LoomAppDataAuth.swift
-@@ -496,9 +496,6 @@
+@@ -449,9 +449,6 @@
      private func startIfNeeded() {
          guard !started else { return }
          started = true
@@ -36,9 +36,9 @@
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
 --- a/Sources/ClientApp/Desktop/Images.swift
 +++ b/Sources/ClientApp/Desktop/Images.swift
-@@ -42,6 +42,15 @@
-     private var paths: [String: LoomVector?] = [:]
+@@ -43,6 +43,15 @@
      let bitmapScale = 2.0
+     var probe: (UInt32) -> (state: UInt32, size: CGSize) = { (loom_image_state($0), CGSize(width: Double(loom_image_width($0)), height: Double(loom_image_height($0)))) }
  
 +    private static var known: [[URL?]: Images] = [:]
 +
@@ -52,32 +52,6 @@
      init(icons folder: URL?, media: URL?) throws {
          self.folder = folder
          let index = folder?.appendingPathComponent("icons.json")
---- a/Sources/ClientApp/Desktop/Options.swift
-+++ b/Sources/ClientApp/Desktop/Options.swift
-@@ -8,13 +8,13 @@
- 
- struct Options {
-     enum Step {
--        case click(Double, Double), menu(Double, Double), hover(Double, Double), scroll(Double, Double, Double, Double), type(String), key(String), preedit(String, UInt32, UInt32), commit(String), files(Double, Double, [String], released: Bool), wait(Double)
-+        case click(Double, Double), pull(Double, Double, Double, Double), menu(Double, Double), hover(Double, Double), scroll(Double, Double, Double, Double), type(String), key(String), preedit(String, UInt32, UInt32), commit(String), files(Double, Double, [String], released: Bool), wait(Double)
-     }
- 
-     static let usage = """
-     usage: LoomDesktop [screen.loom] [--mock file.json] [--prelude prelude.loom] [--scenario name] [--theme file.json[:name]]
-                        [--icons folder] [--strings file.strings] [--media file.json] [--size WxH] [--scale n] [--verbose]
--                       [--shot out.png] [--click x,y] [--menu x,y] [--hover x,y] [--scroll x,y,dx,dy] [--type text] [--key name]
-+                       [--shot out.png] [--click x,y] [--pull x,y,x2,y2] [--menu x,y] [--hover x,y] [--scroll x,y,dx,dy] [--type text] [--key name]
-                        [--preedit text[@start,end]] [--commit text] [--drag x,y,path[,path]] [--drop x,y,path[,path]]
-                        [--wait seconds]
-                        [--bench scenario --json out.json] [--frames 240]
-@@ -107,6 +107,7 @@
-             case "--scale": scale = try numbers(value, 1, argument)[0]
-             case "--shot": shot = value
-             case "--click": let v = try numbers(value, 2, argument); steps.append(.click(v[0], v[1]))
-+            case "--pull": let v = try numbers(value, 4, argument); steps.append(.pull(v[0], v[1], v[2], v[3]))
-             case "--menu": let v = try numbers(value, 2, argument); steps.append(.menu(v[0], v[1]))
-             case "--hover": let v = try numbers(value, 2, argument); steps.append(.hover(v[0], v[1]))
-             case "--scroll": let v = try numbers(value, 4, argument); steps.append(.scroll(v[0], v[1], v[2], v[3]))
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
 @@ -1,6 +1,7 @@
@@ -88,7 +62,7 @@
  
  final class Painter {
      let type: Typesetter
-@@ -99,7 +100,7 @@
+@@ -142,7 +143,7 @@
          case .circle, .rect: return palette.ink(s.background ?? s.foreground)
          case .textField: return palette.ink(s.background, "surface")
          case .searchField: return palette.ink(s.background, "searchField")
@@ -97,7 +71,7 @@
          default: return palette.ink(s.background)
          }
      }
-@@ -173,6 +174,7 @@
+@@ -216,6 +217,7 @@
          } else {
              tint = palette.ink(.token("card"), "card").opaque(0.3)
          }
@@ -105,9 +79,9 @@
          let coat = alpha.map(tint.opaque) ?? tint
          let base = dark ? Ink(0.17, 0.17, 0.18) : Ink(1, 1, 1)
          let border = fields["border"]?.isTruthy ?? true
-@@ -353,6 +355,15 @@
- 
-     private static let pairs: [(UInt32, UInt32)] = [(0xff885e, 0xff516a), (0xffcd6a, 0xffa85c), (0x82b1ff, 0x665fff), (0xa0de7e, 0x54cb68), (0x53edd6, 0x28c9b7), (0x72d5fd, 0x2a9ef1), (0xe0a2f3, 0xd669ed)]
+@@ -444,6 +446,15 @@
+         return made
+     }
  
 +    func portrait(_ title: String, _ c: Canvas, _ rect: CGRect) { placeholder("avatar:" + title, c, rect, Radii()) }
 +
@@ -119,9 +93,9 @@
 +    }
 +
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
-         guard name.contains("avatar") || name.contains("photo") || name.contains("peer") else {
-             if name.hasPrefix("icon.") { return }
-@@ -372,6 +383,8 @@
+         switch stand(name) {
+         case .empty: break
+@@ -459,6 +470,8 @@
  
      static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
  
@@ -130,7 +104,7 @@
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
          if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
-@@ -386,7 +399,7 @@
+@@ -473,7 +486,7 @@
              return
          }
          let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
@@ -139,7 +113,7 @@
              placeholder(name, c, rect, radii)
          }
          if loom_image_duration(id) > 0 { again(1.0 / 60) }
-@@ -486,12 +499,38 @@
+@@ -573,12 +586,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -184,7 +158,7 @@
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -499,7 +538,7 @@
+@@ -586,7 +625,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
@@ -195,7 +169,7 @@
              c.fill(CGRect(x: rect.minX + CGFloat(i) * 4, y: rect.maxY - height, width: 2, height: height), Radii(1), Double(i) < played ? on : off)
 --- a/Sources/ClientApp/Desktop/Prelude.swift
 +++ b/Sources/ClientApp/Desktop/Prelude.swift
-@@ -110,10 +110,12 @@
+@@ -114,10 +114,12 @@
  final class Environment: LoomEnvironment {
      var strings: [String: String] = [:]
      var sizes: (String) -> CGSize? = { _ in nil }
@@ -209,7 +183,7 @@
      }
  
      static func parse(_ text: String) throws -> [String: String] {
-@@ -137,7 +139,7 @@
+@@ -158,7 +160,7 @@
  
      func formatted(_ key: String, _ args: [Value]) -> String? {
          let count = args.first?.asInt
@@ -220,32 +194,24 @@
          while let mark = rest.firstIndex(of: "%") {
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -10,6 +10,7 @@
+@@ -11,6 +11,7 @@
      private let libraries: LoomLibraries
      private let rightToLeft: Bool
      let clock: Clock
 +    private(set) static var scale = 1.0
      private let mock: Mock
      private let environment: Environment
-     private let type: Typesetter
-@@ -18,7 +19,7 @@
-     private var background: Ink
+     let type: Typesetter
+@@ -21,7 +22,7 @@
+     private let shade: String?
+     private(set) var background = Ink.clear
      private var updates: [String: Value]
-     private var known: [ObjectIdentifier: Element] = [:]
 -    private var size: CGSize
 +    private(set) var size: CGSize
      private var pointer: CGPoint?
      private var hoverTarget: Element?
-     var files: [String] = []
-@@ -26,6 +27,7 @@
-     private var pressStart = CGPoint.zero
-     private(set) var pressedAt = CGPoint.zero
-     private var drag: Element?
-+    private var pull: Pull?
-     private var pressing: Element?
-     private var selecting = false
-     private var traced = ""
-@@ -47,6 +49,9 @@
+     private weak var pressedSpoiler: Element?
+@@ -62,6 +63,9 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
      var resized: ((CGSize) -> Void)?
@@ -255,16 +221,16 @@
      let title: String
      let initialSize: CGSize
  
-@@ -58,18 +63,10 @@
-         var themeName = options.themeName
-         if scenario.theme == "dark" { themeName = "Night" }
-         var palette = try Palette(file: options.theme, name: themeName)
+@@ -72,18 +76,10 @@
+         let prelude = try Prelude.cached(options.prelude)
+         let scenario = try Scenario(options.mock, name: options.scenario)
+         theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
 -        images = try Images(icons: options.icons, media: options.media)
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
          for (key, value) in scenario.strings { environment.strings[key] = value.text }
--        let source = try String(contentsOf: options.screen, encoding: .utf8)
--        let file = options.screen.standardizedFileURL.resolvingSymlinksInPath()
+-        let source = try String(contentsOf: screenURL, encoding: .utf8)
+-        let file = screenURL.standardizedFileURL.resolvingSymlinksInPath()
 -        let folder = file.deletingLastPathComponent()
 -        do {
 -            document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
@@ -272,12 +238,12 @@
 -        } catch let error as CompileError {
 -            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
 -        }
-+        document = try Self.compiled(options.screen, prelude)
-         palette.apply(tokens: document.meta["tokens"])
++        document = try Self.compiled(screenURL, prelude)
          clock = Clock()
+         tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -88,6 +85,23 @@
-         size = initialSize
+@@ -102,6 +98,23 @@
+         dress(nil)
      }
  
 +    private static var documents: [URL: Document] = [:]
@@ -297,10 +263,10 @@
 +        }
 +    }
 +
-     init(document: Document, title: String, size: CGSize, state: [String: Value]) throws {
-         let palette = try Palette(file: nil, name: "Day")
+     init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
+         theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-@@ -106,6 +120,8 @@
+@@ -122,6 +135,8 @@
          body(runtime)
      }
  
@@ -309,93 +275,31 @@
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
      func repaint(dark: Bool) {
-@@ -153,16 +169,18 @@
-         clock.advance(to: time)
+@@ -179,6 +194,7 @@
+         type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
 +        Self.scale = scale
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
--        session.keptElements = [painter.field?.element, painter.pressed, drag, hoverTarget].compactMap { $0 } + dropTargets
-+        session.keptElements = [painter.field?.element, painter.pressed, drag, pull?.element, hoverTarget].compactMap { $0 } + dropTargets
-         var root = session.layout(in: size)
-         for _ in 0..<4 {
-             let appeared = appear(root), measured = measure()
+@@ -189,6 +205,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
 +        if settled?() == true { root = session.layout(in: size) }
-         if let pointer, session.rowGeneration != rowGeneration { hover(pointer) }
-         if let field = painter.field {
-             if field.element?.parent == nil || field.element?.style.disabled == true {
-@@ -363,6 +381,10 @@
-         hoveredChild?.exit()
-         hoveredChild = nil
-         if held, let e = drag { slide(e, p) }
-+        if held, pull(to: p, ended: false) {
-+            cancelLongPress()
-+            painter.pressed = nil
-+        }
-         if held, selecting, let field = painter.field, let e = field.element {
-             field.place(spot(e, field, p), extending: true)
-             reveal(field)
-@@ -396,6 +418,11 @@
-         guard button == 0 else { return }
-         release()
-         pressStart = p
-+        pull = hit(p) { $0.style.onDrag != nil && !$0.style.disabled }.flatMap { found in
-+            let e = found.element
-+            if e.style.yieldsToControls, let top = hit(p, { $0 === e || Self.interactive($0) })?.element, top !== e { return nil }
-+            return Pull(element: e, grab: found.local, samples: [(p, clock.now)])
-+        }
-         guard let (e, local) = hit(p, Self.interactive) else {
-             focus(nil)
+         if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
+         if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
+             cancelLongPress()
+@@ -679,6 +696,7 @@
+             if clicks == 1 { open(e, target) }
              return
-@@ -454,10 +481,14 @@
-         let pressed = painter.pressed
-         painter.pressed = nil
-         release()
-+        let pulled = pull(to: p, ended: true)
-+        pull = nil
-+        if pulled { return }
-         if hypot(p.x - pressStart.x, p.y - pressStart.y) < 4,
-            let (e, local) = hit(p, Self.enabledText), let target = link(e, at: local) {
-             return open(e, target)
          }
 +        if pressed == nil, hypot(p.x - pressStart.x, p.y - pressStart.y) < 4 { tapped?(p) }
-         guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider else { return }
+         guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
+         if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-         if clicks == 2, let action = e.style.onDoubleTap {
-@@ -500,6 +531,27 @@
-         loom_host_redraw()
-     }
- 
-+    private struct Pull {
-+        let element: Element
-+        let grab: CGPoint
-+        var samples: [(point: CGPoint, time: Double)]
-+        var isActive = false
-+    }
-+
-+    private func pull(to p: CGPoint, ended: Bool) -> Bool {
-+        guard var now = pull, let action = now.element.style.onDrag, !now.element.style.disabled else { return false }
-+        let e = now.element, dx = Double(p.x - pressStart.x), dy = Double(p.y - pressStart.y), time = clock.now, began = !now.isActive
-+        now.isActive = now.isActive || (!ended && hypot(dx, dy) >= max(0.001, Double(e.style.dragThreshold ?? 3)))
-+        now.samples = now.samples.filter { time - $0.time <= 0.1 } + [(p, time)]
-+        pull = now
-+        guard now.isActive else { return false }
-+        let first = now.samples[0], passed = time - first.time, speed = passed > 0 ? CGPoint(x: (p.x - first.point.x) / passed, y: (p.y - first.point.y) / passed) : .zero
-+        runtime.perform(action: action, on: e, arguments: [.double(dx), .double(dy), .bool(ended), .double(Double(now.grab.x)), .double(Double(now.grab.y)),
-+                                                            .double(Double(speed.x)), .double(Double(speed.y)), .bool(began), Self.modifiers(0)], directInput: true)
-+        loom_host_redraw()
-+        return true
-+    }
-+
-     private func slide(_ e: Element, _ p: CGPoint) {
-         guard !e.style.disabled else { return }
-         guard let local = window(e).inverse?.apply(p) else { return }
-@@ -758,6 +810,10 @@
+@@ -1175,6 +1193,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -406,8 +310,8 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -930,6 +986,8 @@
- 
+@@ -1377,6 +1399,8 @@
+     var openMenu: EditMenu? { painter.menu }
      var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
  
 +    var composing: Bool { painter.field?.edit.marked != nil || nested.values.contains(where: \.composing) }
@@ -415,7 +319,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -973,7 +1031,7 @@
+@@ -1443,7 +1467,7 @@
          switch name {
          case "enter":
              if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
@@ -435,52 +339,6 @@
          colors["overlay"] = Ink(rgb: 0, dark ? 0.6 : 0.4)
          fonts = ["largeTitle": (26, "bold"), "title": (20, "semibold"), "title2": (17, "semibold"), "headline": (15, "semibold"), "body": (13, "regular"),
                   "callout": (12, "regular"), "subheadline": (12, "regular"), "caption": (11, "regular"), "footnote": (10, "regular")]
-@@ -234,6 +236,7 @@
- 
- enum Log {
-     static var verbose = false
-+    static var record: ((String) -> Void)?
-     private static var seen = Set<String>()
- 
-     static func missing(_ kind: String, _ name: String) { note("missing \(kind): \(name)") }
-@@ -243,5 +246,8 @@
-         warn(text)
-     }
- 
--    static func warn(_ text: String) { FileHandle.standardError.write(Data(("LoomDesktop: " + text + "\n").utf8)) }
-+    static func warn(_ text: String) {
-+        record?(text)
-+        try? FileHandle.standardError.write(contentsOf: Data(("LoomDesktop: " + text + "\n").utf8))
-+    }
- }
---- a/Sources/ClientApp/Desktop/Window.swift
-+++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -6,6 +6,7 @@
-     static var steps: [Options.Step] = []
-     static var ahead = 0.0
-     static var back: (() -> Bool)?
-+    static var taken: ((String) -> Bool)?
-     static var draw: ((Double) -> Void)?
-     static var pause: ((Double) -> Void)?
- 
-@@ -55,7 +56,7 @@
- func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
-     if kind == 0, Int(code) < Screen.keys.count {
-         let name = Screen.keys[Int(code)]
--        if name == "escape", Desktop.screen?.editing != true, Desktop.back?() == true { return }
-+        if Desktop.screen?.composing != true, (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
-         Desktop.screen?.key(name, modifiers: modifiers)
-     }
- }
-@@ -88,6 +89,8 @@
-     }
-     switch step {
-     case let .click(x, y): press(x, y, false)
-+    case let .pull(x, y, endX, endY):
-+        for (kind, x, y) in [(0, x, y), (1, x, y), (3, (x + endX) / 2, (y + endY) / 2), (3, endX, endY), (2, endX, endY)] as [(UInt32, Double, Double)] { loom_host_send_mouse(kind, Float(x), Float(y), false) }
-     case let .menu(x, y): press(x, y, true)
-     case let .hover(x, y): loom_host_send_mouse(0, Float(x), Float(y), false)
-     case let .scroll(x, y, dx, dy): loom_host_send_scroll(Float(x), Float(y), Float(dx), Float(dy))
 --- a/Sources/Emoji/EmojiUtils.swift
 +++ b/Sources/Emoji/EmojiUtils.swift
 @@ -1,6 +1,4 @@
@@ -2115,28 +1973,6 @@
              return account.network.requestWithAdditionalInfo(Api.functions.messages.getWebPagePreview(flags: 0, message: urls.joined(separator: " "), entities: nil), info: .progress)
              |> `catch` { _ -> Signal<NetworkRequestResult<Api.messages.WebPagePreview>, NoError> in
                  return .single(.result(.webPagePreview(.init(media: .messageMediaEmpty, chats: [], users: []))))
---- a/app/fixtures/auth.emailsetup.loom
-+++ b/app/fixtures/auth.emailsetup.loom
-@@ -53,7 +53,7 @@
-         AuthHeader(title: l10n("AuthEmailSetup.Title"), animation: "lottie:email_recovery:once")
-         Label(text: l10n("AuthEmailSetup.Description"), role: "authInfo").textAlign(.center).padding(top: 10)
-         AuthField {
--            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().contentType("username").disabled(data.locked).id("email")
-+            TextInput(text: $email, placeholder: l10n("AuthEmailSetup.Placeholder"), fill: "#00000000").frame(height: 18).margin(h: 10, top: 10).alignSelf(.topLeading).fillWidth().disabled(data.locked).id("email")
-                 .accessibility(l10n("AuthEmailSetup.Placeholder"))
-                 .onChange { auth.clearError("emailSetup") }
-                 .onTap { emit("submit") }
---- a/app/fixtures/auth.password.loom
-+++ b/app/fixtures/auth.password.loom
-@@ -37,7 +37,7 @@
-         Label(text: l10n("Login.New.Password.Info"), role: "authInfo").textAlign(.center).padding(top: 10)
-         AuthField {
-             FieldInput(placeholder: passwordPlaceholder(data.hint))
--                .secure(!revealed).contentType("password").secretField("auth.password").frame(width: 232, height: 18)
-+                .secure(!revealed).secretField("auth.password").frame(width: 232, height: 18)
-                 .margin(leading: 10, top: 10).disabled(data.locked).id("password")
-                 .accessibility(l10n("VoiceOver.Login.Password"))
-                 .onChange { auth.clearError("password") }
 --- a/engine/crates/mtproto-core/Cargo.toml
 +++ b/engine/crates/mtproto-core/Cargo.toml
 @@ -21,7 +21,7 @@
@@ -2188,12 +2024,12 @@
 @@ -2,7 +2,7 @@
  use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
  use gpui::{App, BgraImage, Bounds, Corners, ImageFrame, Pixels, RenderImage, Window};
- use loom_media::{loom_media_duration, loom_media_frame_at, loom_media_height, loom_media_open_path, loom_media_width};
+ use loom_media::{loom_media_close, loom_media_duration, loom_media_frame_at, loom_media_height, loom_media_open_path, loom_media_width};
 -use safer_ffi::prelude::*;
 +use safer_ffi::{prelude::*, slice};
  use std::{
      cell::RefCell,
-     collections::HashMap,
+     collections::{HashMap, HashSet},
 @@ -16,6 +16,8 @@
  
  const WORKERS: usize = 4;
@@ -2203,7 +2039,7 @@
  
  struct Pixmap {
      width: u32,
-@@ -122,6 +124,7 @@
+@@ -173,6 +175,7 @@
      items: Vec<Media>,
      paths: HashMap<String, u32>,
      retired: Vec<Arc<RenderImage>>,
@@ -2211,16 +2047,22 @@
  }
  
  thread_local! {
-@@ -157,6 +160,7 @@
+@@ -222,11 +225,12 @@
      STORE.with_borrow_mut(|s| {
-         s.items.clear();
+         s.generation = next;
+         for media in s.items.drain(..) {
+-            if media.handle != 0 {
++            if media.handle != 0 && media.handle != PUSHED {
+                 loom_media_close(media.handle);
+             }
+         }
          s.paths.clear();
 +        s.unused.clear();
          s.retired.clear();
      });
- }
-@@ -232,6 +236,48 @@
-     })
+     let stale = POOL.done.lock().map(|mut s| std::mem::take(&mut s.1)).unwrap_or_default();
+@@ -380,6 +384,49 @@
+     open_path(path.to_str())
  }
  
 +#[ffi_export]
@@ -2249,8 +2091,9 @@
 +    STORE.with_borrow_mut(|s| {
 +        let Some(media) = pushed(&mut s.items, id) else { return false };
 +        media.size = (width, height);
-+        media.pixels = Some(Pixmap { width, height, data: rgba.to_vec() });
++        media.pixels = Some(Pixmap::from_rgba(width, height, rgba.to_vec()));
 +        s.retired.extend(media.prepared.drain().map(|(_, image)| image));
++        media.used.clear();
 +        true
 +    })
 +}
@@ -2268,25 +2111,15 @@
  fn read<T: Default>(id: u32, f: impl FnOnce(&Media) -> T) -> T {
      STORE.with_borrow(|s| s.items.get(id.wrapping_sub(1) as usize).map_or_else(T::default, f))
  }
-@@ -283,7 +329,7 @@
+@@ -431,7 +478,7 @@
          }
          let time = if media.duration > 0. && time.is_finite() { time.max(0.) % media.duration } else { 0. };
          let tick = (time / TICK).floor() as i64;
 -        if media.wanted.is_none() && !media.failed && (media.pixels.is_none() || media.tick != tick) {
 +        if media.handle != PUSHED && media.wanted.is_none() && !media.failed && (media.pixels.is_none() || media.tick != tick) {
              media.wanted = Some(tick);
-             submit(Job::Frame(index, media.handle, tick));
+             submit(Job::Frame(s.generation, index, media.handle, tick));
          }
---- a/host/gpui/src/desktop/window.rs
-+++ b/host/gpui/src/desktop/window.rs
-@@ -500,6 +500,7 @@
-     let modifiers = Modifiers::default();
-     let event = match kind {
-         0 => gpui::PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: None, modifiers }),
-+        3 => gpui::PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: Some(button), modifiers }),
-         1 => gpui::PlatformInput::MouseDown(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }),
-         _ => gpui::PlatformInput::MouseUp(MouseUpEvent { button, position, modifiers, click_count: 1 }),
-     };
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
 @@ -1,5 +1,6 @@
@@ -2511,3 +2344,26 @@
 +        assert_eq!(sent(&png(halves(64, 64)), 10), REFUSED);
 +    }
 +}
+--- a/Sources/ClientApp/Desktop/Window.swift
++++ b/Sources/ClientApp/Desktop/Window.swift
+@@ -6,6 +6,7 @@
+     static var steps: [Options.Step] = []
+     static var ahead = 0.0
+     static var back: (() -> Bool)?
++    static var taken: ((String) -> Bool)?
+     static var draw: ((Double) -> Void)?
+     static var pause: ((Double) -> Void)?
+ 
+@@ -55,9 +56,9 @@
+ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
+     if kind == 0, Int(code) < Screen.keys.count {
+         let name = Screen.keys[Int(code)]
+-        if Desktop.screen?.editing != true {
+-            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
+-            if name == "escape", Desktop.back?() == true { return }
++        if Desktop.screen?.composing != true {
++            if Desktop.screen?.editing != true, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
++            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
+         }
+         Desktop.screen?.key(name, modifiers: modifiers)
+     }

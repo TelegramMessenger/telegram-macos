@@ -35,6 +35,7 @@ state updateInks = nil from theme.components([.accent, .green, .red])
 
 func stageStep(stage) = ["loading": "loading", "displayToken": "token", "changeAccountAndRetry": "token", "requestToken": "token", "passwordRequested": "password", "phoneEntry": "phone", "confirmationCodeEntry": "code", "emailSetupRequired": "emailSetup", "wordOrPhrase": "word", "passwordEntry": "password", "awaitingAccountReset": "awaitingReset", "passwordRecovery": "email", "signUp": "signup"][stage] ?? ""
 func activeStep() = data.locked ? lastStep : stageStep(data.stage)
+func stepAnalytics(step) = ["token": "auth.qr", "phone": "auth.phone", "code": "auth.code", "password": "auth.password", "email": "auth.email_code", "awaitingReset": "auth.reset_wait", "signup": "auth.signup", "word": "auth.word", "emailSetup": "auth.email_setup"][step]
 func languageVisible() = data.languageTitle != "" && data.languageCode != data.currentLanguage && data.languageCode != dismissedLanguage
 func isInitialStep() = activeStep() == "" || activeStep() == "loading" || activeStep() == "token" || activeStep() == "phone"
 func backHidden() = !data.hasOtherAccounts && isInitialStep()
@@ -72,6 +73,7 @@ on change(name) {
         if next != lastStep {
             if lastStep != "" { dismissedLanguage = data.languageCode }
             lastStep = next
+            if stepAnalytics(next) != nil { app.analyticsScreen(stepAnalytics(next)) }
         }
         if resolvedProxyIcon() != "" {
             lastProxyIcon = resolvedProxyIcon()

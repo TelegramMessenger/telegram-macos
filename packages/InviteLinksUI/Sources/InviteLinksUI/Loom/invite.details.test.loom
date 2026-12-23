@@ -433,3 +433,18 @@ test "a link without people shows the usage limit" {
     expect(!element("joined.21").exists)
     expect(element("usageLimit").exists)
 }
+
+test "a link that reached its usage limit can only be copied, edited or revoked" {
+    set(details: [...details, "usageLimit": 3, "usedCount": 3])
+    handle("linkMenu")
+    expectCall("ui.menu", args: ["linkAction", [
+        ["id": "copy", "title": "Copy", "icon": "menu_copy"],
+        ["id": "edit", "title": "Edit Link", "icon": "menu_edit"],
+        ["separator": true],
+        ["id": "revoke", "title": "Revoke Link", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    handle("linkAction", args: ["share"])
+    expectCall("ui.share", count: 0)
+    set(details: [...details, "usageLimit": 4])
+    expect(canShare())
+}
