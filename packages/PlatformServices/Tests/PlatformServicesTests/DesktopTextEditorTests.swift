@@ -71,6 +71,20 @@ final class DesktopTextEditorTests: XCTestCase {
         XCTAssertEqual(accents.text, "e\u{301}")
     }
 
+    func testEditingPartOfAComposedCharacterKeepsTheRestOfTheDraft() {
+        for (before, after) in [("cafe\u{301}!", "cafe!"), ("a👍🏼b", "a👍🏿b"), ("1️⃣?", "1?")] {
+            let editor = editor(before)
+            XCTAssertTrue(editor.take(DesktopTextState(text: after, selection: at(after.utf16.count - 1))))
+            XCTAssertEqual(Array(editor.string.utf16), Array(after.utf16))
+            editor.undo()
+            XCTAssertEqual(Array(editor.string.utf16), Array(before.utf16))
+        }
+        let editor = editor("a👍🏼b", bold: [at(1, 2)])
+        editor.replaceText(in: at(3, 2), with: NSAttributedString(string: "🏿"))
+        XCTAssertEqual(editor.string, "a👍🏿b")
+        XCTAssertEqual(bolds(editor), [at(1, 2)])
+    }
+
     func testCompositionIsOneUndoStepAndKeepsItsFormatting() {
         let editor = editor("よ", bold: [at(0, 1)])
         editor.take(DesktopTextState(text: "よn", selection: at(2), marked: at(1, 1)))
