@@ -220,6 +220,15 @@ extension ChatHistoryMediaModeTests {
                             XCTAssertTrue(anchors.allSatisfy { click(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }, name)
                             XCTAssertFalse(click(CGPoint(x: geometry.media.midX, y: geometry.media.midY)), name)
                             XCTAssertEqual(clicked, Array(0 ..< data), name)
+                            clicked = []
+                            let spoken = item.accessibilityCustomActions ?? []
+                            XCTAssertEqual(spoken.map(\.name), titles.flatMap { $0 }, name)
+                            XCTAssertTrue(spoken.allSatisfy { $0.perform() }, name)
+                            XCTAssertEqual(clicked, Array(0 ..< data), name)
+                            XCTAssertNil(plain.accessibilityCustomActions, name)
+                            interaction.update(animated: false) { $0.withSelectionState() }
+                            XCTAssertNil(item.accessibilityCustomActions, name)
+                            interaction.update(animated: false) { $0.withoutSelectionState() }
                         }
                     }
                 }

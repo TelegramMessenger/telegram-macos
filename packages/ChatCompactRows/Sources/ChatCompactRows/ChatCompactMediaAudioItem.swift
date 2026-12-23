@@ -405,6 +405,14 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     }
     public override var accessibilityLabel: String? { accessibility.spoken.label }
     public override var accessibilityValue: String? { accessibility.spoken.value }
+    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
+        guard chatInteraction.presentation.selectionState == nil else { return nil }
+        return markup?.rows.enumerated().flatMap { row, buttons in
+            buttons.enumerated().map { column, button in
+                PlatformAccessibilityAction(button.source.button.title.fixed) { [weak self] in self?.activate("markup:\(row):\(column)") ?? false }
+            }
+        }
+    }
     public override func accessibilityPerformPress() -> Bool {
         if chatInteraction.presentation.selectionState != nil {
             toggleSelect()
