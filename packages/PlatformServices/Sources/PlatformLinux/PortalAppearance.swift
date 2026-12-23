@@ -35,7 +35,7 @@ public protocol PortalAppearanceBus: AnyObject {
     func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation
 }
 
-public final class PortalAppearance {
+public final class PortalAppearance: PlatformAppearanceSource {
     private struct Observer {
         let handler: () -> Void
     }

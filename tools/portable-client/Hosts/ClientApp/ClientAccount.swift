@@ -27,7 +27,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let passwords: any LoomPasswordRequests
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
-    private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
+    private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
@@ -130,7 +130,7 @@ final class ClientAccount: LoomAppDataBackend {
             if case .disabled = recent { suggestions = false }
             return [
                 "loaded": .bool(privacy != nil), "twoStepSet": twoStep.map { .bool($0) } ?? .null, "appStore": false, "passkeyOptions": [:], "passcode": false, "blocked": blocked.map { .int($0) } ?? .null, "security": ["sessions": .int(sessions)],
-                "debug": false, "languageCode": "en", "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
+                "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
                 "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null, "suggestions": .bool(suggestions), "webSessions": .bool(web > 0), "webSessionCount": .int(web),
             ]
         }

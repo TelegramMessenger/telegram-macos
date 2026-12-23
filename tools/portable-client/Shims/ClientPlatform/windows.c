@@ -125,4 +125,34 @@ bool client_shell_open(const uint16_t *target) {
     return ShellExecuteExW(&open);
 }
 
+static const wchar_t *const theme = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+
+int64_t client_light_theme(void) {
+    DWORD value = 0, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, theme, L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &value, &size) == ERROR_SUCCESS ? (int64_t)value : -1;
+}
+
+static DWORD WINAPI follow(LPVOID context) {
+    void (*changed)(void) = (void (*)(void))context;
+    HKEY key = NULL;
+    HANDLE event = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (event == NULL || RegOpenKeyExW(HKEY_CURRENT_USER, theme, 0, KEY_NOTIFY, &key) != ERROR_SUCCESS) {
+        return 1;
+    }
+    while (RegNotifyChangeKeyValue(key, FALSE, REG_NOTIFY_CHANGE_LAST_SET, event, TRUE) == ERROR_SUCCESS) {
+        changed();
+        if (WaitForSingleObject(event, INFINITE) != WAIT_OBJECT_0) {
+            break;
+        }
+    }
+    return 0;
+}
+
+void client_theme_watch(void (*changed)(void)) {
+    HANDLE thread = CreateThread(NULL, 0, follow, (LPVOID)changed, 0, NULL);
+    if (thread != NULL) {
+        CloseHandle(thread);
+    }
+}
+
 #endif

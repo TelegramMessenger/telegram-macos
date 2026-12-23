@@ -12,23 +12,25 @@ import PlatformWindows
 enum ClientServices {
     #if os(Linux)
     static func install() {
-        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications()) }
+        ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings()) }
     }
 
-    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?) -> PlatformServicing {
+    static func linux(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), portal: (PortalBus & PortalWorkspaceBus)?, notifications: DesktopNotificationBus?, settings: PortalAppearanceBus? = nil) -> PlatformServicing {
         Platform.headless(isolatedHelpers: helpers, workspace: portal.map { PortalWorkspace(bus: $0, base: Platform.headless().workspace) },
-                          notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) })
+                          notifications: notifications.map { DesktopNotificationCenter(bus: $0) }, filePanels: portal.map { PortalFilePanels(bus: $0) },
+                          appearance: settings.map { PortalAppearance(bus: $0) })
     }
     #elseif os(Windows)
     static func install() {
         let pasteboard = WindowsPasteboard(Clipboard(NativeOwner()))
         Screen.copy = pasteboard.copyText
-        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard) }
+        ProcessIsolatedBackend.install { windows(helpers: $0, shell: HostShell(), displays: HostDisplays(), pasteboard: pasteboard, settings: HostSettings()) }
     }
 
-    static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil) -> PlatformServicing {
+    static func windows(helpers: IsolatedBackend = HeadlessIsolatedHelpers(), shell: WindowsShellBus, displays: WindowsDisplaySource, pasteboard: PlatformPasteboard? = nil,
+                        settings: WindowsSettingsSource? = nil) -> PlatformServicing {
         Platform.headless(isolatedHelpers: helpers, workspace: WindowsWorkspace(shell: shell, base: Platform.headless().workspace),
-                          pasteboard: pasteboard, screens: WindowsScreens(source: displays))
+                          pasteboard: pasteboard, screens: WindowsScreens(source: displays), appearance: settings.map { WindowsAppearanceCenter(source: $0) })
     }
     #else
     static func install() {}
@@ -79,7 +81,43 @@ private final class HostNotifications: DesktopNotificationBus {
     func notify(_ call: DesktopNotificationCall, replaces: UInt32, reply: @escaping (UInt32?) -> Void) { bus.map { $0.notify(call, replaces: replaces, reply: reply) } ?? reply(nil) }
     func close(id: UInt32) { bus?.close(id: id) }
 }
+
+private final class HostSettings: PortalAppearanceBus {
+    private static let lock = NSLock()
+    private static var snapshot: PortalAppearanceSnapshot?
+    private static var changed: ((PortalAppearanceSignal) -> Void)?
+
+    init() {
+        loom_settings_follow { scheme in
+            let changed: ((PortalAppearanceSignal) -> Void)? = HostSettings.lock.withLock {
+                HostSettings.snapshot = PortalAppearanceSnapshot(colorScheme: Int(scheme))
+                return HostSettings.changed
+            }
+            changed?(.changed)
+        }
+    }
+
+    func read(_ reply: @escaping (PortalAppearanceSnapshot?) -> Void) { reply(Self.lock.withLock { Self.snapshot }) }
+
+    func observe(_ handler: @escaping (PortalAppearanceSignal) -> Void) -> PlatformObservation {
+        Self.lock.withLock { Self.changed = handler }
+        return PlatformBlockObservation { HostSettings.lock.withLock { HostSettings.changed = nil } }
+    }
+}
 #elseif os(Windows)
+private final class HostSettings: WindowsSettingsSource {
+    private static let lock = NSLock()
+    private static var changed: (() -> Void)?
+
+    func currentSettings() -> WindowsSystemSettingsSnapshot { WindowsSystemSettingsSnapshot(appsUseLightTheme: UInt32(exactly: client_light_theme())) }
+
+    func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
+        Self.lock.withLock { Self.changed = handler }
+        client_theme_watch { HostSettings.lock.withLock { HostSettings.changed }?() }
+        return PlatformBlockObservation { HostSettings.lock.withLock { HostSettings.changed = nil } }
+    }
+}
+
 private final class HostShell: WindowsShellBus {
     private func open(_ target: String) -> Bool { client_shell_open(Array(target.utf16) + [0]) }
 

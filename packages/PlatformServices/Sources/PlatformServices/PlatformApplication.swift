@@ -77,7 +77,12 @@ public struct PlatformStatusMenuItem: Equatable {
     }
 }
 
-public protocol PlatformApplication: AnyObject {
+public protocol PlatformAppearanceSource: AnyObject {
+    var effectiveAppearance: PlatformAppearance { get }
+    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+public protocol PlatformApplication: PlatformAppearanceSource {
     func restrictImageFormats(to types: [String]) -> Bool
     var readableImageTypes: [String] { get }
     func typeIdentifier(forFileExtension fileExtension: String) -> String?
@@ -96,7 +101,6 @@ public protocol PlatformApplication: AnyObject {
     func setActivationPolicy(_ policy: PlatformActivationPolicy)
     func run()
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name
-    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation
     func windowState(_ window: AnyObject) -> PlatformWindowState
     func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit?
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
@@ -112,7 +116,6 @@ public protocol PlatformApplication: AnyObject {
     var deviceModelName: String { get }
     var dockBadgeLabel: String? { get set }
     @discardableResult func requestUserAttention(_ request: PlatformAttentionRequest) -> Int
-    var effectiveAppearance: PlatformAppearance { get }
     var accentColor: PlatformDeviceRGBA? { get }
     func keepDisplayAwake(reason: String) -> PlatformObservation?
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor

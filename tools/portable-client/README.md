@@ -77,6 +77,8 @@ ClientApp --root <folder> --sample    # a made-up local database, no network
 
 `ClientApp` looks for the `app` folder of the staged tree beside itself or above it; `--documents <tree>/app/fixtures` points at it. The LoomDesktop options `--size`, `--theme Night`, `--shot out.png`, `--click x,y`, `--type text`, `--key enter`, `--select x,y,x2,y2,1` (a mouse drag) and `--wait seconds` work too.
 
+The window follows the light or dark theme of the system while it runs; `--theme Day` or `--theme Night` keeps one. Dates, member counts, country names and the language named to Telegram follow the system, the client's own texts are English.
+
 `--walk 20` opens the first 20 chats one after another in the real window, scrolls each back a few pages and quits. It marks nothing as read and logs only row counts, times and the longest stall of the main thread, so it is the way to check a build on a real account.
 
 Warnings go to `<root>/logs` and to the error output if there is one: a windowed program started from Explorer or a scheduled task has none.
@@ -126,7 +128,7 @@ Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client 
 
 ## Limits
 
-- `Platform.current` answers with the system on Linux for links, files, folders, notifications and file panels, and on Windows for links, files, folders, the clipboard and displays. The other services are still the portable fallback. On Windows a file is shown by opening its folder without selecting it, and moving files to the recycle bin fails.
+- `Platform.current` answers with the system on Linux for links, files, folders, notifications, file panels and the theme, and on Windows for links, files, folders, the clipboard, displays and the theme. The other services are still the portable fallback. On Windows a file is shown by opening its folder without selecting it, and moving files to the recycle bin fails.
 - Traffic goes over TCP or, where that is blocked, over HTTP or TLS to the servers of Telegram Web. It can go through a SOCKS5, MTProxy (also with a fake TLS secret) or web proxy. Set one up in Settings (Edit, then Proxy) or, when Telegram can't be reached, with the button on the sign-in page. The list there asks Telegram for an answer through every server and shows the time. While the server in use doesn't work, the window says why and asks again every five seconds.
 - The system checks every TLS certificate, and no setting turns that off. A web proxy's page is only searched for its token: none of its code runs.
 - The storage key is protected with DPAPI on Windows. On Linux and macOS it is a file only the user can read.

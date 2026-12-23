@@ -129,7 +129,7 @@ private final class Daemon: DesktopNotificationBus {
     }
 }
 #elseif os(Windows)
-private final class Shell: WindowsShellBus {
+final class Shell: WindowsShellBus {
     private(set) var opened: [String] = []
 
     private func open(_ target: String) -> Bool {
@@ -144,7 +144,7 @@ private final class Shell: WindowsShellBus {
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) { completion(.success([:])) }
 }
 
-private final class Displays: WindowsDisplaySource {
+final class Displays: WindowsDisplaySource {
     private var monitors = [Displays.monitor("a", 0)]
     private var changed: (() -> Void)?
 

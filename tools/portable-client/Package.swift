@@ -75,6 +75,7 @@ let package = Package(
         .target(name: "ClientPlatform", path: "Sources/ClientPlatform", publicHeadersPath: "include", linkerSettings: [
             .linkedLibrary("crypt32", .when(platforms: [.windows])),
             .linkedLibrary("shell32", .when(platforms: [.windows])),
+            .linkedLibrary("advapi32", .when(platforms: [.windows])),
         ]),
         .target(name: "ClientNative", path: "Sources/ClientNative", publicHeadersPath: "include", linkerSettings: [
             .unsafeFlags(["-L\(nativeLibrary)"]),

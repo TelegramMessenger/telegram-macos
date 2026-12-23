@@ -22,6 +22,14 @@
  bool loom_image_paint(uint32_t id, double time, float x, float y, float w, float h, float ix, float iy, float iw, float ih, float tl, float tr, float br, float bl, uint32_t tint, float opacity);
  
  bool loom_host_run(const char *_Nonnull title, float width, float height,
+@@ -141,6 +149,7 @@
+ } LoomMonitor;
+ bool loom_monitors_observe(void (*_Nonnull changed)(void));
+ void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
++void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
+ #endif
+ void loom_host_on_drop(void (*_Nonnull path)(const char *_Nonnull path), void (*_Nonnull change)(uint32_t kind, float x, float y));
+ void loom_host_on_pinch(void (*_Nonnull change)(uint32_t kind, float x, float y, float magnification));
 --- a/Sources/ClientApp/Account/LoomAppDataAuth.swift
 +++ b/Sources/ClientApp/Account/LoomAppDataAuth.swift
 @@ -449,9 +449,6 @@
@@ -241,15 +249,17 @@
          while let mark = rest.firstIndex(of: "%") {
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,9 @@
      private let libraries: LoomLibraries
      private let rightToLeft: Bool
      let clock: Clock
 +    private(set) static var scale = 1.0
++    static var theme: String?
++    private var look: (theme: String, colors: URL?) = ("Day", nil)
      private let mock: Mock
      private let environment: Environment
      let type: Typesetter
-@@ -21,7 +22,7 @@
+@@ -21,7 +24,7 @@
      private let shade: String?
      private(set) var background = Ink.clear
      private var updates: [String: Value]
@@ -258,21 +268,25 @@
      private var pointer: CGPoint?
      private var hoverTarget: Element?
      private weak var pressedSpoiler: Element?
-@@ -62,6 +63,9 @@
+@@ -62,6 +65,10 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
      var resized: ((CGSize) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
 +    var settled: (() -> Bool)?
++    var repainted: (() -> Void)?
 +    var root: Element { runtime.root }
      let title: String
      let initialSize: CGSize
  
-@@ -72,18 +76,10 @@
+@@ -71,19 +78,12 @@
+         guard let screenURL = options.screen else { throw Failure(Options.usage) }
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
-         theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
+-        theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
 -        images = try Images(icons: options.icons, media: options.media)
++        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), options.theme)
++        theme = try Palette(file: look.colors, name: look.theme)
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
          for (key, value) in scenario.strings { environment.strings[key] = value.text }
@@ -289,7 +303,7 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +98,28 @@
+@@ -102,6 +102,28 @@
          dress(nil)
      }
  
@@ -318,7 +332,7 @@
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-@@ -122,6 +140,8 @@
+@@ -122,8 +144,19 @@
          body(runtime)
      }
  
@@ -326,8 +340,27 @@
 +
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
++    private func repaint() {
++        guard let name = Self.theme, name != look.theme else { return }
++        look.theme = name
++        guard let palette = try? Palette(file: look.colors, name: name) else { return }
++        theme = palette
++        dress(tokenState)
++        repainted?()
++    }
++
      func repaint(dark: Bool) {
-@@ -179,6 +199,7 @@
+         guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
+         theme = palette
+@@ -159,6 +192,7 @@
+     func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
+ 
+     func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
++        repaint()
+         if size != self.size || !shown { resized?(size) }
+         self.size = size
+         shown = true
+@@ -179,6 +213,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -335,7 +368,7 @@
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
-@@ -189,6 +210,7 @@
+@@ -189,6 +224,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
@@ -343,7 +376,7 @@
          if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
          if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
              cancelLongPress()
-@@ -679,6 +701,7 @@
+@@ -679,6 +715,7 @@
              if clicks == 1 { open(e, target) }
              return
          }
@@ -351,7 +384,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -1175,6 +1198,10 @@
+@@ -1175,6 +1212,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -362,7 +395,7 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1377,6 +1404,8 @@
+@@ -1377,6 +1418,8 @@
      var openMenu: EditMenu? { painter.menu }
      var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
  
@@ -371,7 +404,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1443,7 +1472,7 @@
+@@ -1443,7 +1486,7 @@
          switch name {
          case "enter":
              if e.kind == .codeField || !e.style.secretField.isEmpty { return submit(e, edit.text) }
@@ -391,6 +424,29 @@
          colors["overlay"] = Ink(rgb: 0, dark ? 0.6 : 0.4)
          fonts = ["largeTitle": (26, "bold"), "title": (20, "semibold"), "title2": (17, "semibold"), "headline": (15, "semibold"), "body": (13, "regular"),
                   "callout": (12, "regular"), "subheadline": (12, "regular"), "caption": (11, "regular"), "footnote": (10, "regular")]
+--- a/Sources/ClientApp/Desktop/Window.swift
++++ b/Sources/ClientApp/Desktop/Window.swift
+@@ -6,6 +6,7 @@
+     static var steps: [Options.Step] = []
+     static var ahead = 0.0
+     static var back: (() -> Bool)?
++    static var taken: ((String) -> Bool)?
+     static var draw: ((Double) -> Void)?
+     static var pause: ((Double) -> Void)?
+ 
+@@ -55,9 +56,9 @@
+ func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
+     if kind == 0, Int(code) < Screen.keys.count {
+         let name = Screen.keys[Int(code)]
+-        if Desktop.screen?.editing != true {
+-            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
+-            if name == "escape", Desktop.back?() == true { return }
++        if Desktop.screen?.composing != true {
++            if Desktop.screen?.editing != true, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
++            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
+         }
+         Desktop.screen?.key(name, modifiers: modifiers)
+     }
 --- a/Sources/Emoji/EmojiUtils.swift
 +++ b/Sources/Emoji/EmojiUtils.swift
 @@ -1,6 +1,4 @@
@@ -2172,6 +2228,101 @@
              media.wanted = Some(tick);
              submit(Job::Frame(s.generation, index, media.handle, tick));
          }
+--- a/host/gpui/src/desktop/mod.rs
++++ b/host/gpui/src/desktop/mod.rs
+@@ -17,6 +17,8 @@
+ #[cfg(target_os = "linux")]
+ mod portal;
+ mod scroll;
++#[cfg(target_os = "linux")]
++mod settings;
+ mod stage;
+ mod surface;
+ mod text;
+--- a/host/gpui/src/desktop/settings.rs
++++ b/host/gpui/src/desktop/settings.rs
+@@ -0,0 +1,81 @@
++use safer_ffi::prelude::*;
++use std::{collections::HashMap, thread, time::Duration};
++use zbus::{
++    blocking::{Connection, MessageIterator, connection::Builder, fdo::DBusProxy},
++    message::Type,
++    zvariant::{OwnedValue, Value},
++};
++
++const SERVICE: &str = "org.freedesktop.portal.Desktop";
++const PATH: &str = "/org/freedesktop/portal/desktop";
++const SETTINGS: &str = "org.freedesktop.portal.Settings";
++const APPEARANCE: &str = "org.freedesktop.appearance";
++
++type Groups = HashMap<String, HashMap<String, OwnedValue>>;
++
++fn scheme(groups: &Groups) -> u32 {
++    match groups.get(APPEARANCE).and_then(|values| values.get("color-scheme")).map(|value| &**value) {
++        Some(Value::U32(scheme)) => *scheme,
++        _ => 0,
++    }
++}
++
++fn read(connection: &Connection) -> Option<u32> {
++    let reply = connection.call_method(Some(SERVICE), PATH, Some(SETTINGS), "ReadAll", &(vec![APPEARANCE],)).ok()?;
++    reply.body().deserialize::<Groups>().ok().map(|groups| scheme(&groups))
++}
++
++fn follow(changed: extern "C" fn(u32)) -> zbus::Result<()> {
++    let connection = Builder::session()?.method_timeout(Duration::from_secs(3)).build()?;
++    let messages = MessageIterator::from(&connection);
++    let bus = DBusProxy::new(&connection)?;
++    let rules = [
++        format!("type='signal',sender='{SERVICE}',interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'"),
++        format!("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{SERVICE}'"),
++    ];
++    for rule in &rules {
++        bus.add_match_rule(rule.as_str().try_into()?)?;
++    }
++    let mut known = read(&connection).unwrap_or(0);
++    changed(known);
++    for message in messages {
++        let Ok(message) = message else { break };
++        if message.message_type() != Type::Signal {
++            continue;
++        }
++        if let Some(scheme) = read(&connection).filter(|scheme| *scheme != known) {
++            known = scheme;
++            changed(known);
++        }
++    }
++    Ok(())
++}
++
++#[ffi_export]
++pub fn loom_settings_follow(changed: extern "C" fn(u32)) {
++    let _ = thread::Builder::new().name("loom-settings".into()).spawn(move || {
++        if follow(changed).is_err() {
++            changed(0);
++        }
++    });
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn groups(value: Value<'static>) -> Groups {
++        HashMap::from([(APPEARANCE.to_string(), HashMap::from([("color-scheme".to_string(), value.try_into().unwrap())]))])
++    }
++
++    #[test]
++    fn reads_the_color_scheme() {
++        assert_eq!(scheme(&groups(Value::U32(1))), 1);
++    }
++
++    #[test]
++    fn other_values_have_no_preference() {
++        assert_eq!(scheme(&groups(Value::from("dark"))), 0);
++        assert_eq!(scheme(&HashMap::new()), 0);
++    }
++}
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
 @@ -1,5 +1,6 @@
@@ -2396,26 +2547,3 @@
 +        assert_eq!(sent(&png(halves(64, 64)), 10), REFUSED);
 +    }
 +}
---- a/Sources/ClientApp/Desktop/Window.swift
-+++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -6,6 +6,7 @@
-     static var steps: [Options.Step] = []
-     static var ahead = 0.0
-     static var back: (() -> Bool)?
-+    static var taken: ((String) -> Bool)?
-     static var draw: ((Double) -> Void)?
-     static var pause: ((Double) -> Void)?
- 
-@@ -55,9 +56,9 @@
- func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
-     if kind == 0, Int(code) < Screen.keys.count {
-         let name = Screen.keys[Int(code)]
--        if Desktop.screen?.editing != true {
--            if Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
--            if name == "escape", Desktop.back?() == true { return }
-+        if Desktop.screen?.composing != true {
-+            if Desktop.screen?.editing != true, Desktop.screen?.takes(name, modifiers: modifiers) == true { return }
-+            if (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
-         }
-         Desktop.screen?.key(name, modifiers: modifiers)
-     }

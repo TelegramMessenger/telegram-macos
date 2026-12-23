@@ -31,12 +31,19 @@ final class ClientApp {
     private var escaped = false
     private let state = MetaDisposable()
     private let adopting = MetaDisposable()
+    private var theme: ClientTheme?
 
     init(_ options: ClientOptions) throws {
         self.options = options
         folder = try options.documents ?? Self.find()
         strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
+        let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
+            Screen.theme = $0
+            loom_host_redraw()
+        }
+        Screen.theme = theme.name
+        self.theme = theme
         let window = try screen("client.window", libraries: { _ in })
         window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
