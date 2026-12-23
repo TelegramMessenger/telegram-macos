@@ -31,9 +31,8 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
     private var measuredWidth: CGFloat = 0
     private weak var session: LoomWidgetSession?
     private var cardSession: LoomWidgetSession?
-    private let cacheKey = NSObject()
-    private static let recentGames: NSCache<NSObject, LoomWidgetSession> = {
-        let cache = NSCache<NSObject, LoomWidgetSession>()
+    private static let recentGames: NSCache<LoomWidgetSession, LoomWidgetSession> = {
+        let cache = NSCache<LoomWidgetSession, LoomWidgetSession>()
         cache.countLimit = 2
         return cache
     }()
@@ -168,7 +167,7 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
         )
         self.session = session
         if document.nodes.contains(where: { $0.kind == .scene3D || $0.kind == .particles || $0.prop(.physics) != nil || $0.prop(.particles) != nil }) {
-            Self.recentGames.setObject(session, forKey: cacheKey)
+            Self.recentGames.setObject(session, forKey: session)
         } else {
             cardSession = session
         }
