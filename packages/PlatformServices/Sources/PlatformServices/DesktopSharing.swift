@@ -1,7 +1,6 @@
 import Foundation
-import PlatformServices
 
-public enum LinuxShareAnchorEdge: Equatable {
+public enum DesktopShareAnchorEdge: Equatable {
     case left
     case top
     case right
@@ -21,7 +20,7 @@ public enum LinuxShareAnchorEdge: Equatable {
     }
 }
 
-public struct LinuxShareRect: Equatable {
+public struct DesktopShareRect: Equatable {
     public let x: Double
     public let y: Double
     public let width: Double
@@ -44,23 +43,23 @@ public struct LinuxShareRect: Equatable {
     }
 }
 
-public enum LinuxSharePayloadItem: Equatable {
+public enum DesktopSharePayloadItem: Equatable {
     case text(String)
     case uri(URL)
     case file(URL)
 }
 
-public struct LinuxShareRequest: Equatable {
+public struct DesktopShareRequest: Equatable {
     public let token: UInt64
-    public let items: [LinuxSharePayloadItem]
-    public let anchor: LinuxShareRect
-    public let preferredEdge: LinuxShareAnchorEdge
+    public let items: [DesktopSharePayloadItem]
+    public let anchor: DesktopShareRect
+    public let preferredEdge: DesktopShareAnchorEdge
 
     public init(
         token: UInt64,
-        items: [LinuxSharePayloadItem],
-        anchor: LinuxShareRect,
-        preferredEdge: LinuxShareAnchorEdge
+        items: [DesktopSharePayloadItem],
+        anchor: DesktopShareRect,
+        preferredEdge: DesktopShareAnchorEdge
     ) {
         self.token = token
         self.items = items
@@ -69,24 +68,24 @@ public struct LinuxShareRequest: Equatable {
     }
 }
 
-public protocol LinuxShareTransport: AnyObject {
+public protocol DesktopShareTransport: AnyObject {
     func showShareUI(
-        _ request: LinuxShareRequest,
+        _ request: DesktopShareRequest,
         for window: AnyObject,
         completion: @escaping (Bool) -> Void
     )
 }
 
-public final class PortalSharing: PlatformSharing {
+public final class DesktopSharing: PlatformSharing {
     public static let defaultMaxItems = 64
 
-    private let transport: LinuxShareTransport
+    private let transport: DesktopShareTransport
     private let maxItems: Int
     private let lock = NSLock()
     private var nextToken: UInt64 = 1
     private var pending: [UInt64: (Bool) -> Void] = [:]
 
-    public init(transport: LinuxShareTransport, maxItems: Int = defaultMaxItems) {
+    public init(transport: DesktopShareTransport, maxItems: Int = defaultMaxItems) {
         self.transport = transport
         self.maxItems = max(1, maxItems)
     }
@@ -108,7 +107,7 @@ public final class PortalSharing: PlatformSharing {
         preferredEdge: PlatformRectEdge,
         completion: ((Bool) -> Void)?
     ) {
-        let payload = PortalSharing.sanitize(items, maxItems: maxItems)
+        let payload = DesktopSharing.sanitize(items, maxItems: maxItems)
         guard !payload.isEmpty else {
             completion?(false)
             return
@@ -124,11 +123,11 @@ public final class PortalSharing: PlatformSharing {
         }
         lock.unlock()
 
-        let request = LinuxShareRequest(
+        let request = DesktopShareRequest(
             token: token,
             items: payload,
-            anchor: LinuxShareRect(rectInWindow),
-            preferredEdge: LinuxShareAnchorEdge(preferredEdge)
+            anchor: DesktopShareRect(rectInWindow),
+            preferredEdge: DesktopShareAnchorEdge(preferredEdge)
         )
         transport.showShareUI(request, for: window) { [weak self] shared in
             self?.finish(token: token, shared: shared)
@@ -158,9 +157,9 @@ public final class PortalSharing: PlatformSharing {
         completion?(shared)
     }
 
-    public static func sanitize(_ items: [PlatformShareItem], maxItems: Int = defaultMaxItems) -> [LinuxSharePayloadItem] {
+    public static func sanitize(_ items: [PlatformShareItem], maxItems: Int = defaultMaxItems) -> [DesktopSharePayloadItem] {
         guard maxItems > 0 else { return [] }
-        var result: [LinuxSharePayloadItem] = []
+        var result: [DesktopSharePayloadItem] = []
         result.reserveCapacity(min(items.count, maxItems))
         for item in items {
             guard result.count < maxItems else { break }
@@ -199,9 +198,9 @@ public final class PortalSharing: PlatformSharing {
         guard url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil else {
             return false
         }
-        guard !url.path.isEmpty, url.path.hasPrefix("/"), !url.path.contains("\0"), !url.absoluteString.contains("%00") else {
-            return false
-        }
-        return true
+        #if !os(Windows)
+        guard url.path.hasPrefix("/") else { return false }
+        #endif
+        return !url.path.isEmpty && !url.path.contains("\0") && !url.absoluteString.contains("%00")
     }
 }
