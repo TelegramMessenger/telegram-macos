@@ -1,36 +1,24 @@
 import Foundation
-import CoreImage
 import InputDataUI
 import LoomCore
 import LoomUI
 
 final class EditVideoToolsSession {
-    private let still: CGImage
     private let spec: EditVideoRenderSpec
-    private let enhance: [CIFilter]
+    private let renderStill: (EditVideoRenderSpec) -> CGImage?
     private(set) var currentImage: CGImage?
 
     init(still: CGImage, spec: EditVideoRenderSpec) {
-        self.still = Self.downscaled(still, maxSide: 1280)
         self.spec = spec
-        self.enhance = CIImage(cgImage: self.still).autoAdjustmentFilters(options: [.redEye: false])
+        self.renderStill = EditVideoRenderer.stillRenderer(still, maxSide: 1280)
         render(tools: spec.tools, tint: spec.tint, original: false)
-    }
-
-    private static func downscaled(_ image: CGImage, maxSide: CGFloat) -> CGImage {
-        let side = CGFloat(max(image.width, image.height))
-        guard side > maxSide else { return image }
-        let scale = maxSide / side
-        let scaled = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        return EditVideoRenderer.context.createCGImage(scaled, from: scaled.extent) ?? image
     }
 
     func render(tools: [EditVideoTool: Int], tint: EditVideoTint, original: Bool) {
         var current = spec
         current.tools = original ? [:] : tools
         current.tint = original ? EditVideoTint() : tint
-        let output = EditVideoRenderer.render(CIImage(cgImage: still), spec: current, enhance: enhance, outputSize: nil)
-        if let image = EditVideoRenderer.context.createCGImage(output, from: output.extent) {
+        if let image = renderStill(current) {
             currentImage = image
         }
     }
