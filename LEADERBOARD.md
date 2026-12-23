@@ -82,10 +82,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 328 | Core | 11 | 4 | 9 |
 | 47 | [@ludislav](https://github.com/ludislav) | 326 | Core | 18 | 0 | 30 |
-| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 315 | Core | 12 | 3 | 3 |
+| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 318 | Core | 12 | 3 | 6 |
 | 49 | [@Jamshid0601](https://github.com/Jamshid0601) | 276 | Regular | 5 | 2 | – |
-| 50 | [@Jevga22](https://github.com/Jevga22) | 256 | Regular | 12 | 3 | 57 |
-| 51 | [@LDY55](https://github.com/LDY55) | 253 | Regular | 15 | 1 | 81 |
+| 50 | [@LDY55](https://github.com/LDY55) | 271 | Regular | 16 | 1 | 81 |
+| 51 | [@Jevga22](https://github.com/Jevga22) | 256 | Regular | 12 | 3 | 57 |
 | 52 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 53 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 216 | Regular | 7 | 1 | 31 |
