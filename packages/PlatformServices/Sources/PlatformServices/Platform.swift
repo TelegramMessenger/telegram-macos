@@ -32,6 +32,7 @@ public protocol PlatformServicing: AnyObject {
     var formulaFonts: PlatformFormulaFonts { get }
     var textStyles: PlatformTextStyles { get }
     var compositor: PlatformCompositor { get }
+    func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool
     var pictures: PlatformPictures { get }
     func tiffData(_ nativeImage: AnyObject) -> Data?
     func image(_ nativeImage: AnyObject) -> PlatformImage?
@@ -66,6 +67,7 @@ public protocol PlatformServicing: AnyObject {
 }
 
 public extension PlatformServicing {
+    func shaderLibraryContains(_ functionName: String, in bundle: Bundle) -> Bool { false }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
     func image(_ nativeImage: AnyObject) -> PlatformImage? { nil }
