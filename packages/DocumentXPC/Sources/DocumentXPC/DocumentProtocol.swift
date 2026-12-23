@@ -1,5 +1,4 @@
 import Foundation
-import IOSurface
 import BoundedMemory
 import DocumentMessages
 @_exported import DocumentRecords

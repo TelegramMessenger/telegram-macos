@@ -4,7 +4,6 @@ import ObjcUtils
 import Postbox
 import SwiftSignalKit
 import LoomUI; import PlatformServices; import FoundationUtils
-import AVFoundation
 import AVKit
 import TelegramContext
 import TelegramUtils
