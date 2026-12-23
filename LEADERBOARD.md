@@ -58,9 +58,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@Alkury](https://github.com/Alkury) | 224 | Regular | 15 | 2 | – |
 | 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 23 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 24 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 188 | Regular | 30 | 1 | – |
-| 26 | [@Asofwar](https://github.com/Asofwar) | 187 | Regular | 6 | 0 | 59 |
+| 24 | [@Asofwar](https://github.com/Asofwar) | 212 | Regular | 7 | 0 | 59 |
+| 25 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 26 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 188 | Regular | 30 | 1 | – |
 | 27 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 28 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 29 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
@@ -76,8 +76,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 40 | [@starsinc1708](https://github.com/starsinc1708) | 133 | Contributor | 42 | 0 | – |
 | 41 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 131 | Contributor | 4 | 2 | 3 |
-| 42 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 43 | [@elaylama](https://github.com/elaylama) | 125 | Contributor | 9 | 1 | – |
+| 42 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
+| 43 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 44 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 45 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 46 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
