@@ -3,6 +3,10 @@ import PlatformServices
 
 public extension PlatformColor {
     init(_ color: NSColor) { self.init((color.usingColorSpace(.sRGB) ?? color).cgColor) }
+    init?(attribute: Any?) {
+        guard let color = attribute as? NSColor else { return nil }
+        self.init(color)
+    }
     var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear }
 }
 

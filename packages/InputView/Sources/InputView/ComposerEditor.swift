@@ -55,6 +55,12 @@ public protocol ComposerEditor: AnyObject {
     func hideInsertionIndicators() -> [ObjectIdentifier: () -> Void]
 }
 
+extension ComposerEditor {
+    public func observeTextChanges(_ block: @escaping () -> Void) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: self, queue: .main) { _ in block() }
+    }
+}
+
 extension NSTextView: ComposerEditor {
     public var caretColor: NSColor {
         get { insertionPointColor ?? .textColor }

@@ -1,5 +1,5 @@
 import Colors; import LoomAppKit; import LoomUI; import TelegramTheme
-import Cocoa
+import Foundation
 
 public struct EditorLineTextRect: Equatable {
     public let characterRange: NSRange
@@ -94,11 +94,11 @@ extension InputEditingSession {
     }
 
     public func textColor(at index: Int) -> PlatformColor {
-        (textStorage?.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor).map { PlatformColor($0) } ?? editorTextColor ?? .text
+        PlatformColor(attribute: textStorage?.attribute(.foregroundColor, at: index, effectiveRange: nil)) ?? editorTextColor ?? .text
     }
 
     public func textFont(at index: Int) -> PlatformFont {
-        textStorage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont ?? inputView.font ?? .normal(.text)
+        PlatformFont.attribute(textStorage?.attribute(.font, at: index, effectiveRange: nil)) ?? inputView.font ?? .normal(.text)
     }
 
     public func setEffectColor(_ color: PlatformColor, forCharacterRange range: NSRange) {
@@ -114,6 +114,6 @@ extension InputEditingSession {
     }
 
     public func observeTextChanges(_ block: @escaping () -> Void) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: inputView, queue: .main) { _ in block() }
+        inputView.observeTextChanges(block)
     }
 }

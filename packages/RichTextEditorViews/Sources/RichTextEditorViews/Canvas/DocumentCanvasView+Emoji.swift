@@ -1,5 +1,6 @@
-import AppKit
+import Foundation
 import PlatformServices
+import LoomCore
 import LoomUI
 import RichTextEditorCore
 
@@ -66,9 +67,9 @@ extension DocumentCanvasSession {
             guard let (region, local) = prepareInlineInsertion() else { return }
             if Self.regionIsCode(region.ref) { return }
             var attrs = typingAttributeDict(region: region, atLocal: local)
-            let font = (attrs[.font] as? NSFont) ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            let font = LoomFont.attribute(attrs[.font]) ?? .systemFont(ofSize: LoomFont.systemFontSize)
             attrs[.attachment] = EmojiTextAttachment(ref: ref, scale: mapper.emojiScale,
-                                                     renderBoost: mapper.emojiRenderBoost(forFont: font))
+                                                     renderBoost: mapper.emojiRenderBoost(forFont: font.native))
             replaceInlineAtom(in: region, from: local, to: local, attributes: attrs)
         }
     }
