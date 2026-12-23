@@ -171,6 +171,7 @@ public final class DesktopInput: PlatformInput {
     private var localOrder: [UInt64] = []
     private var globalMonitors: [UInt64: (mask: UInt64, handler: GlobalHandler)] = [:]
     private var globalOrder: [UInt64] = []
+    private var lastHardwareClickOrKey: TimeInterval?
     private var nextMonitorID: UInt64 = 1
 
     public init(host: DesktopInputHost, shortcuts: DesktopShortcutMonitor? = nil) {
@@ -261,8 +262,17 @@ public final class DesktopInput: PlatformInput {
         }
     }
 
-    public func dispatchLocal(_ event: DesktopInputEvent) -> DesktopInputEvent? {
+    public var hardwareClickOrKeyIdleTime: TimeInterval {
         lock.lock()
+        defer { lock.unlock() }
+        return lastHardwareClickOrKey.map { max(0, PlatformClock.now - $0) } ?? .infinity
+    }
+
+    public func dispatchLocal(_ event: DesktopInputEvent, isHardware: Bool = false) -> DesktopInputEvent? {
+        lock.lock()
+        if isHardware, [.mouseUp, .rightMouseUp, .otherMouseUp, .keyDown].contains(event.kind) {
+            lastHardwareClickOrKey = max(lastHardwareClickOrKey ?? 0, min(event.timestamp, PlatformClock.now))
+        }
         let monitors = localOrder.compactMap { localMonitors[$0] }
         lock.unlock()
         var current: DesktopInputEvent? = event
