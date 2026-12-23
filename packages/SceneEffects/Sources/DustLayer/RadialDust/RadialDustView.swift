@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 import SceneSimulation
 
 public struct RadialDustProgram {

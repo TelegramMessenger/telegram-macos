@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 
 package struct ScenePlayback<Content> {
     package private(set) var content: Content?

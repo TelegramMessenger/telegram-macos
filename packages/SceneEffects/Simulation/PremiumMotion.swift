@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 
 package enum PremiumMotion {
     package static func tap(offset: CGFloat, width: CGFloat, frameWidth: CGFloat) -> CGFloat? {

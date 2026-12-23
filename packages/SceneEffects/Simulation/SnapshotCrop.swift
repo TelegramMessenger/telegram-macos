@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 
 package enum SnapshotCrop: Equatable {
     case unchanged

@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 
 package struct DustBatch<Resource> {
     package struct Item {

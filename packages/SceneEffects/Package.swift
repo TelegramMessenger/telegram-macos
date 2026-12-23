@@ -2,9 +2,10 @@
 
 import PackageDescription
 
+let geometry: Target.Dependency = .product(name: "LoomGeometry", package: "Loom")
 let simulations: [Target] = [
-    .target(name: "SceneSimulation", path: "Simulation"),
-    .target(name: "RadialDust", dependencies: ["SceneSimulation"], path: "Sources/DustLayer/RadialDust"),
+    .target(name: "SceneSimulation", dependencies: [geometry], path: "Simulation"),
+    .target(name: "RadialDust", dependencies: ["SceneSimulation", geometry], path: "Sources/DustLayer/RadialDust"),
 ]
 let models: [Target.Dependency] = ["RadialDust", "SceneSimulation"]
 let tests: [Target.Dependency] = ["SceneEffects", "SceneSimulation", "RadialDust"]
@@ -64,6 +65,7 @@ let package = Package(
 let package = Package(
     name: "SceneEffects",
     products: [.library(name: "SceneEffects", targets: ["SceneEffects"])],
+    dependencies: [.package(name: "Loom", path: "../Loom")],
     targets: simulations + [
         .target(name: "SceneEffects", dependencies: models, path: "Sources", exclude: excluded + [
             "BundledScene.swift", "Confetti.swift", "CustomReactionEffect.swift", "EmojiAnimationEffect.swift",

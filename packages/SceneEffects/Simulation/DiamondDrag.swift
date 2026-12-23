@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 
 package enum DiamondDragPhase {
     case began, changed, ended, cancelled

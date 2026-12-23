@@ -1,4 +1,5 @@
 import Foundation
+import LoomGeometry
 
 package struct DustGrid {
     package let columns: Int
