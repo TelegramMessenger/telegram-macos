@@ -812,7 +812,8 @@ struct MTMathListBuilder {
 
     mutating func readOption(_ pattern: String) -> String? {
         guard string[currentCharIndex...].hasPrefix("["),
-              let range = string.range(of: "\\[ *" + pattern + " *\\]", options: [.regularExpression, .anchored], range: currentCharIndex..<string.endIndex) else {
+              let range = string.range(of: "\\[ *" + pattern + " *\\]", options: [.regularExpression, .anchored], range: currentCharIndex..<string.endIndex),
+              range.lowerBound == currentCharIndex, !range.isEmpty else {
             return nil
         }
         currentCharIndex = range.upperBound
