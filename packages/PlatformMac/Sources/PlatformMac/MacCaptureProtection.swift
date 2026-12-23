@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import CoreVideo
 import PlatformServices
 
@@ -46,16 +47,11 @@ final class MacCaptureProtection: PlatformCaptureProtection {
         let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
         var pixelBuffer: CVPixelBuffer?
         guard CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, attributes, &pixelBuffer) == kCVReturnSuccess,
-              let pixelBuffer,
-              CVPixelBufferLockBaseAddress(pixelBuffer, []) == kCVReturnSuccess else {
+              let pixelBuffer else {
             return nil
         }
-        guard let pixels = CVPixelBufferGetBaseAddress(pixelBuffer) else {
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-            return nil
-        }
-        memset(pixels, 255, CVPixelBufferGetDataSize(pixelBuffer))
-        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+        let white = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 16, height: 16))
+        CIContext().render(white, to: pixelBuffer)
 
         var format: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixelBuffer, formatDescriptionOut: &format) == noErr,

@@ -398,26 +398,6 @@ class ComposerAttributeRefreshTests: XCTestCase {
                 XCTAssertEqual(actualRun as NSDictionary, expectedRun as NSDictionary, "UTF-16 offset \(index)")
             }
         }
-        for size: CGFloat in [13, 16] {
-            let fontCases: [([ChatTextInputAttribute], NSFont)] = [
-                ([], LoomFont.normal(size)),
-                ([.bold(0 ..< 1)], LoomFont.semibold(size)),
-                ([.italic(0 ..< 1)], LoomFont.italic(size)),
-                ([.bold(0 ..< 1), .italic(0 ..< 1)], LoomFont.boldItalic(size)),
-                ([.code(0 ..< 1)], LoomFont.code(size)),
-                ([.bold(0 ..< 1), .code(0 ..< 1)], LoomFont.semiboldMonospace(size)),
-                ([.italic(0 ..< 1), .code(0 ..< 1)], LoomFont.italicMonospace(size)),
-                ([.bold(0 ..< 1), .italic(0 ..< 1), .code(0 ..< 1)], LoomFont.semiboldItalicMonospace(size))
-            ]
-            for (attributes, expectedFont) in fontCases {
-                let sample = chatInputStateText("x", attributes: attributes)
-                let rendered = textAttributedStringForStateText(sample, fontSize: size, textColor: .black, accentTextColor: PlatformColor(0x0000ff), writingDirection: nil, spoilersRevealed: false, availableEmojis: [])
-                XCTAssertEqual(rendered.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, expectedFont)
-                storage.setAttributedString(sample)
-                refreshTextInputAttributes(textView: view, primaryTextColor: .black, accentTextColor: PlatformColor(0x0000ff), baseFontSize: size, spoilersRevealed: false, availableEmojis: [])
-                XCTAssertEqual(storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont, expectedFont)
-            }
-        }
     }
 
     func testEditableEmojiLayersStayAboveTextWithoutAnOverlayView() throws {

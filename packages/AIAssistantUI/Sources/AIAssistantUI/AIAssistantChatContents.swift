@@ -3835,7 +3835,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                         DispatchQueue.main.asyncAfter(deadline: .now() + busy.next()) { prepare() }
                         return
                     }
-                    busy.reset()
+                    if result != nil { busy.reset() }
                     var metadata = result
                     while items.count < files.count {
                         let (record, file) = files[items.count]
