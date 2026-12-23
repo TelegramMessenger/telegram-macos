@@ -36,6 +36,11 @@ struct ClientItem {
     var isCard: Bool { isAudio || kind == .file }
     var isLooping: Bool { kind == .animation || kind == .sticker || kind == .round }
 
+    mutating func shrink(to width: CGFloat) {
+        guard size.width > width else { return }
+        size = CGSize(width: width, height: max(40, (size.height * width / size.width).rounded()))
+    }
+
     static func peaks(_ data: Data?) -> [Int] {
         let bytes = [UInt8](data ?? Data())
         return (0 ..< bytes.count * 8 / 5).map { index in
