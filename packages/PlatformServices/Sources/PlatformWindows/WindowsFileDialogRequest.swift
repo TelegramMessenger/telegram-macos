@@ -157,7 +157,7 @@ public struct WindowsFileDialogRequest: Equatable {
         var seen: Set<String> = []
         for item in raw {
             let trimmed = String(item.drop(while: { $0 == "." }))
-            guard !trimmed.isEmpty,
+            guard !trimmed.isEmpty, !trimmed.hasSuffix("."),
                   trimmed.utf8.allSatisfy({ byte in
                       byte >= 33 && byte != 127 && !Self.illegalExtensionBytes.contains(byte)
                   }) else { continue }

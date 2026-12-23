@@ -117,6 +117,20 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(unknown.filters, [])
     }
 
+    func testTrailingDotsInExtensionsCannotReappearInSaveNames() {
+        let extensions = [".zip.", "tar.gz", "txt.."]
+        let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(
+            nameFieldStringValue: "archive.", allowedFileExtensions: extensions
+        ), host: .modal)
+        XCTAssertEqual(save.defaultExtension, "tar.gz")
+        XCTAssertEqual(save.fileName, "archive.tar.gz")
+        XCTAssertEqual(save.filters.map(\.pattern), ["*.tar.gz"])
+        let open = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(
+            allowedFileExtensions: extensions
+        ), host: .modal)
+        XCTAssertEqual(open.filters, save.filters)
+    }
+
     func testSaveFileNameSanitizesWindowsRestrictions() {
         let cases: [(String, [String]?, String?)] = [
             ("", ["txt"], nil),
