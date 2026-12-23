@@ -182,7 +182,7 @@ private final class EditImageCanvasWebmReader {
 }
 
 private func editImageCanvasVideoAsset(path: String) -> AVURLAsset {
-    return mediaBoxAsset(path: path, pathExtension: "mp4")
+    return mediaBoxAsset(path: path, pathExtension: "mp4").urlAsset
 }
 
 public func editImageCanvasVideoPreview(path: String) -> CGImage? {
