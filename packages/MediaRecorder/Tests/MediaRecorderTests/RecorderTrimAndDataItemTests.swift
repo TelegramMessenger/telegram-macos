@@ -1,5 +1,7 @@
 import Foundation
 import OpusBinding
+import SwiftSignalKit
+import OnDeviceSpeech
 @testable import MediaRecorder
 import XCTest
 
@@ -46,12 +48,63 @@ final class RecorderTrimAndDataItemTests: XCTestCase {
         var total = 0
         while true {
             let count = reader.read(&buffer, bufSize: Int32(buffer.count))
-            if count <= 0 {
-                break
-            }
+            guard count >= 0 else { return nil }
+            if count == 0 { break }
             total += Int(count)
         }
         return total
+    }
+
+    private func makeContext(_ path: String) -> ManagedAudioRecorderContext {
+        ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: ValuePromise<Float>(0), recordingState: ValuePromise<AudioRecordingState>(.paused(duration: 0)), liveUploading: nil, dataItem: DataItem(path: path))
+    }
+
+    func testFinalCaptureIncludesUnpaddedPCMExactlyOnce() throws {
+        for samples in [1, 959, 960, 961, 1919, 1920, 1921] {
+            let path = temporaryPath("recorder-tail")
+            let recorder = makeContext(path)
+            var tapped = Data()
+            let id = UUID()
+            _ = recorder.beginPCMTap(id: id) { tapped.append($0) }
+            let bytes = [UInt8](repeating: 3, count: samples * 2)
+            recorder.consumePCM(Array(bytes.prefix(2)))
+            recorder.consumePCM(Array(bytes.dropFirst(2)))
+            let finished = try XCTUnwrap(recorder.takeData())
+            XCTAssertEqual(finished.path, path)
+            XCTAssertEqual(finished.duration, Double(samples) / 48000, accuracy: 1e-8)
+            XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), samples)
+            XCTAssertEqual(tapped, Data(bytes))
+            XCTAssertTrue(recorder.endPCMTap(id: id).isEmpty)
+            _ = try XCTUnwrap(recorder.takeData())
+            XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), samples)
+        }
+    }
+
+    func testEndedTapDoesNotConsumeTheWritersTail() throws {
+        let path = temporaryPath("recorder-tap-tail")
+        let recorder = makeContext(path)
+        let id = UUID()
+        var delivered = Data()
+        _ = recorder.beginPCMTap(id: id) { delivered.append($0) }
+        let bytes = [UInt8](repeating: 3, count: 1000 * 2)
+        recorder.consumePCM(bytes)
+        XCTAssertEqual(delivered, Data(bytes.prefix(1920)))
+        XCTAssertEqual(recorder.endPCMTap(id: id), Data(bytes.dropFirst(1920)))
+        recorder.consumePCM([9, 0])
+        _ = try XCTUnwrap(recorder.takeData())
+        XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), 1001)
+        XCTAssertEqual(delivered.count, 1920)
+    }
+
+    func testOnlySuccessfulReplacementDropsTheOldCaptureTail() throws {
+        for (range, accepted, expected) in [(0..<1.0, false, 5000), (0..<0.1, true, 5000), (0..<0.04, true, 1920)] {
+            let path = temporaryPath("recorder-trim-tail")
+            let recorder = makeContext(path)
+            recorder.consumePCM([UInt8](repeating: 3, count: 5000 * 2))
+            XCTAssertEqual(recorder.applyTrim(range), accepted)
+            _ = try XCTUnwrap(recorder.takeData())
+            XCTAssertEqual(try XCTUnwrap(decodedSampleCount(path)), expected)
+        }
     }
 
     func testTrimKeepsOnlyTheSelectedRange() throws {
