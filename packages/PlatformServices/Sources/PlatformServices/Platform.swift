@@ -13,6 +13,7 @@ public protocol PlatformServicing: AnyObject {
     var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
+    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
@@ -46,6 +47,7 @@ public extension PlatformServicing {
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
+    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }

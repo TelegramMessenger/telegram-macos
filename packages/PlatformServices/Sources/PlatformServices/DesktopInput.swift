@@ -1,30 +1,29 @@
 import Foundation
-import PlatformServices
 
-public struct LinuxKeyModifiers: OptionSet, Hashable {
+public struct DesktopKeyModifiers: OptionSet, Hashable {
     public let rawValue: UInt32
 
     public init(rawValue: UInt32) {
         self.rawValue = rawValue
     }
 
-    public static let shift = LinuxKeyModifiers(rawValue: 1 << 0)
-    public static let control = LinuxKeyModifiers(rawValue: 1 << 1)
-    public static let alt = LinuxKeyModifiers(rawValue: 1 << 2)
-    public static let `super` = LinuxKeyModifiers(rawValue: 1 << 3)
-    public static let mod5 = LinuxKeyModifiers(rawValue: 1 << 4)
+    public static let shift = DesktopKeyModifiers(rawValue: 1 << 0)
+    public static let control = DesktopKeyModifiers(rawValue: 1 << 1)
+    public static let alt = DesktopKeyModifiers(rawValue: 1 << 2)
+    public static let meta = DesktopKeyModifiers(rawValue: 1 << 3)
+    public static let extended = DesktopKeyModifiers(rawValue: 1 << 4)
 
     public var platformFlags: PlatformModifierFlags {
         var flags: PlatformModifierFlags = []
         if contains(.shift) { flags.insert(.shift) }
         if contains(.control) { flags.insert(.control) }
         if contains(.alt) { flags.insert(.option) }
-        if contains(.super) { flags.insert(.command) }
+        if contains(.meta) { flags.insert(.command) }
         return flags
     }
 }
 
-public final class LinuxInputEvent: PlatformInputEvent {
+public final class DesktopInputEvent: PlatformInputEvent {
     public let typeMask: UInt64
     public let kind: PlatformEventKind
     public let timestamp: TimeInterval
@@ -39,7 +38,7 @@ public final class LinuxInputEvent: PlatformInputEvent {
     public let hasPreciseScrollingDeltas: Bool
     public let keyCode: UInt32
     public let keyPress: UInt16?
-    public let xkbModifiers: LinuxKeyModifiers
+    public let keyModifiers: DesktopKeyModifiers
     public let location: CGPoint
     public let buttonCount: Int
     public let scrollPhase: PlatformScrollPhase
@@ -47,7 +46,7 @@ public final class LinuxInputEvent: PlatformInputEvent {
     public let deltaX: CGFloat
     public let deltaY: CGFloat
 
-    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: LinuxKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
+    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
         self.typeMask = typeMask
         self.kind = kind
         self.timestamp = timestamp.isFinite ? timestamp : 0
@@ -62,7 +61,7 @@ public final class LinuxInputEvent: PlatformInputEvent {
         self.hasPreciseScrollingDeltas = hasPreciseScrollingDeltas
         self.keyCode = keyCode
         self.keyPress = keyPress
-        self.xkbModifiers = modifiers
+        self.keyModifiers = modifiers
         self.location = CGPoint(x: location.x.isFinite ? location.x : 0, y: location.y.isFinite ? location.y : 0)
         self.buttonCount = max(0, buttonCount)
         self.scrollPhase = scrollPhase
@@ -72,7 +71,7 @@ public final class LinuxInputEvent: PlatformInputEvent {
     }
 
     public var modifiers: PlatformModifierFlags {
-        xkbModifiers.platformFlags
+        keyModifiers.platformFlags
     }
 
     public var locationInWindow: CGPoint {
@@ -80,11 +79,11 @@ public final class LinuxInputEvent: PlatformInputEvent {
     }
 
     public func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent? {
-        var kept = xkbModifiers
+        var kept = keyModifiers
         if modifiers.contains(.shift) { kept.remove(.shift) }
         if modifiers.contains(.control) { kept.remove(.control) }
         if modifiers.contains(.option) { kept.remove(.alt) }
-        if modifiers.contains(.command) { kept.remove(.super) }
+        if modifiers.contains(.command) { kept.remove(.meta) }
         return copy(modifiers: kept)
     }
 
@@ -116,8 +115,8 @@ public final class LinuxInputEvent: PlatformInputEvent {
         return 1 << type
     }
 
-    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: LinuxKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> LinuxInputEvent {
-        LinuxInputEvent(
+    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> DesktopInputEvent {
+        DesktopInputEvent(
             typeMask: typeMask ?? self.typeMask,
             kind: kind ?? self.kind,
             timestamp: timestamp ?? self.timestamp,
@@ -132,7 +131,7 @@ public final class LinuxInputEvent: PlatformInputEvent {
             hasPreciseScrollingDeltas: hasPreciseScrollingDeltas ?? self.hasPreciseScrollingDeltas,
             keyCode: keyCode ?? self.keyCode,
             keyPress: keyPress ?? self.keyPress,
-            modifiers: modifiers ?? xkbModifiers,
+            modifiers: modifiers ?? keyModifiers,
             location: location ?? self.location,
             buttonCount: buttonCount ?? self.buttonCount,
             scrollPhase: scrollPhase ?? self.scrollPhase,
@@ -143,22 +142,22 @@ public final class LinuxInputEvent: PlatformInputEvent {
     }
 }
 
-public protocol LinuxInputHost: AnyObject {
-    var currentEvent: LinuxInputEvent? { get }
+public protocol DesktopInputHost: AnyObject {
+    var currentEvent: DesktopInputEvent? { get }
     var mouseLocation: CGPoint { get }
     var pressedMouseButtons: Int { get }
     var keyboardLanguages: [String] { get }
     var keyboardLanguage: String? { get }
     var keyboardSelectionDidChange: Notification.Name { get }
     var idleTime: TimeInterval { get }
-    func postEvent(_ event: LinuxInputEvent, atStart: Bool)
+    func postEvent(_ event: DesktopInputEvent, atStart: Bool)
 }
 
-public final class LinuxInput: PlatformInput {
+public final class DesktopInput: PlatformInput {
     private typealias LocalHandler = (PlatformInputEvent) -> PlatformInputEvent?
     private typealias GlobalHandler = (PlatformInputEvent) -> Void
 
-    private let host: LinuxInputHost
+    private let host: DesktopInputHost
     private let lock = NSLock()
     private var localMonitors: [UInt64: (mask: UInt64, handler: LocalHandler)] = [:]
     private var localOrder: [UInt64] = []
@@ -166,7 +165,7 @@ public final class LinuxInput: PlatformInput {
     private var globalOrder: [UInt64] = []
     private var nextMonitorID: UInt64 = 1
 
-    public init(host: LinuxInputHost) {
+    public init(host: DesktopInputHost) {
         self.host = host
     }
 
@@ -192,7 +191,7 @@ public final class LinuxInput: PlatformInput {
     }
 
     public func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent? {
-        LinuxInputEvent(typeMask: LinuxInputEvent.mask(for: kind), kind: kind, timestamp: PlatformClock.now, hostWindow: window, clickCount: 1, location: point)
+        DesktopInputEvent(typeMask: DesktopInputEvent.mask(for: kind), kind: kind, timestamp: PlatformClock.now, hostWindow: window, clickCount: 1, location: point)
     }
 
     public var mouseLocation: CGPoint {
@@ -205,7 +204,7 @@ public final class LinuxInput: PlatformInput {
     }
 
     public func postEvent(_ event: PlatformInputEvent, atStart: Bool) {
-        guard let event = event as? LinuxInputEvent else { return }
+        guard let event = event as? DesktopInputEvent else { return }
         host.postEvent(event, atStart: atStart)
     }
 
@@ -236,31 +235,32 @@ public final class LinuxInput: PlatformInput {
         return id
     }
 
-    private func removeMonitorOnCancel<Handler>(id: UInt64, storage: ReferenceWritableKeyPath<LinuxInput, [UInt64: (mask: UInt64, handler: Handler)]>, order: ReferenceWritableKeyPath<LinuxInput, [UInt64]>) -> PlatformObservation {
+    private func removeMonitorOnCancel<Handler>(id: UInt64, storage: ReferenceWritableKeyPath<DesktopInput, [UInt64: (mask: UInt64, handler: Handler)]>, order: ReferenceWritableKeyPath<DesktopInput, [UInt64]>) -> PlatformObservation {
         PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
             self.lock.lock()
-            self[keyPath: storage][id] = nil
+            let removed = self[keyPath: storage].removeValue(forKey: id)
             self[keyPath: order].removeAll { $0 == id }
             self.lock.unlock()
+            withExtendedLifetime(removed) {}
         }
     }
 
-    public func dispatchLocal(_ event: LinuxInputEvent) -> LinuxInputEvent? {
+    public func dispatchLocal(_ event: DesktopInputEvent) -> DesktopInputEvent? {
         lock.lock()
         let monitors = localOrder.compactMap { localMonitors[$0] }
         lock.unlock()
-        var current: LinuxInputEvent? = event
+        var current: DesktopInputEvent? = event
         for monitor in monitors {
             guard let event = current, event.typeMask & monitor.mask != 0 else { continue }
             guard let replacement = monitor.handler(event) else { return nil }
-            current = replacement as? LinuxInputEvent
+            current = replacement as? DesktopInputEvent
             if current == nil { return nil }
         }
         return current
     }
 
-    public func dispatchGlobal(_ event: LinuxInputEvent) {
+    public func dispatchGlobal(_ event: DesktopInputEvent) {
         lock.lock()
         let monitors = globalOrder.compactMap { globalMonitors[$0] }
         lock.unlock()

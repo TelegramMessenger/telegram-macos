@@ -17,10 +17,24 @@ struct FontMathTableTests {
         }
     }
 
+    private func decodedTable(overriding fields: [String: Any]) throws -> MTMathTableData? {
+        let url = try #require(MTFont.fontBundle.url(forResource: "latinmodern-math", withExtension: "plist"))
+        let data = try Data(contentsOf: url)
+        var table = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        table.merge(fields) { _, value in value }
+        return MTMathTableData.decode(try PropertyListSerialization.data(fromPropertyList: table, format: .binary, options: 0))
+    }
+
     @Test func explicitZeroIsNotAMissingAccent() throws {
         let font = try #require(MTFont(fonts: FakeFormulaFonts(), size: 20))
-        let table = MTFontMathTable(withFont: font, mathTable: ["version": "1.3", "accents": ["plus": 0]])
+        let data = try #require(try decodedTable(overriding: ["accents": ["plus": 0]]))
+        let table = MTFontMathTable(withFont: font, mathTable: data)
         #expect(table.getTopAccentAdjustment(font.get(glyphWithName: "plus")) == 0)
+    }
+
+    @Test func rejectsUnknownVersionsAndIncompleteConstants() throws {
+        #expect(try decodedTable(overriding: ["version": "0.0"]) == nil)
+        #expect(try decodedTable(overriding: ["constants": ["AxisHeight": 250]]) == nil)
     }
 
     @Test func horizontalVariantsUseGlyphIDsInFontOrder() throws {
@@ -28,9 +42,9 @@ struct FontMathTableTests {
         let table = try #require(font.mathTable)
         let arrow = font.get(glyphWithName: "arrowboth")
         let letter = font.get(glyphWithName: "B")
-        let variants = table.getHorizontalVariantsForGlyph(arrow).map { $0?.uint16Value }
+        let variants = table.getHorizontalVariantsForGlyph(arrow)
         #expect(variants == [arrow, font.get(glyphWithName: "uni27F7")])
-        #expect(table.getHorizontalVariantsForGlyph(letter) == [NSNumber(value: letter)])
+        #expect(table.getHorizontalVariantsForGlyph(letter) == [letter])
     }
 
     @Test func delimiterVariantsPreserveFontOrderAndAssembly() throws {

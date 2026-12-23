@@ -1,5 +1,5 @@
+import Foundation
 import Colors
-import AppKit
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes

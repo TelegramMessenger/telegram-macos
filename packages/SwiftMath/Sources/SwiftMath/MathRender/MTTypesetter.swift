@@ -818,34 +818,17 @@ class MTTypesetter {
     // MARK: - Glyphs
     
     func findGlyph(_ glyph:UInt16, withHeight height:CGFloat, glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat) -> UInt16 {
-        let variants = styleFont.mathTable!.getVerticalVariantsForGlyph(glyph)
-        let numVariants = variants.count;
-        var glyphs = [UInt16]()// numVariants)
-        glyphs.reserveCapacity(numVariants)
-        for i in 0 ..< numVariants {
-            let glyph = variants[i]!.uint16Value
-            glyphs.append(glyph)
+        var selected = glyph
+        for variant in styleFont.mathTable!.getVerticalVariantsForGlyph(glyph) {
+            let metrics = styleFont.metrics(of: variant)
+            selected = variant
+            glyphWidth = metrics.advance
+            getBboxDetails(metrics.bounds, ascent: &glyphAscent, descent: &glyphDescent)
+            if glyphAscent + glyphDescent >= height { break }
         }
-        
-        var ascent=CGFloat(0), descent=CGFloat(0), width=CGFloat(0)
-        for i in 0..<numVariants {
-            let metrics = styleFont.metrics(of: glyphs[i])
-            width = metrics.advance;
-            getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent);
-            
-            if (ascent + descent >= height) {
-                glyphAscent = ascent;
-                glyphDescent = descent;
-                glyphWidth = width;
-                return glyphs[i]
-            }
-        }
-        glyphAscent = ascent;
-        glyphDescent = descent;
-        glyphWidth = width;
-        return glyphs[numVariants - 1]
+        return selected
     }
-    
+
     static let maximumConstructedGlyphHeightInEms = CGFloat(64)
 
     func constructGlyph(_ glyph:UInt16, withHeight requestedGlyphHeight:CGFloat) -> MTGlyphConstructionDisplay? {
@@ -1187,44 +1170,22 @@ class MTTypesetter {
     // Find the largest horizontal variant if exists, with width less than max width.
     func findVariantGlyph(_ glyph:UInt16, withMaxWidth maxWidth:CGFloat, maxWidth glyphAscent:inout CGFloat, glyphDescent:inout CGFloat, glyphWidth:inout CGFloat, glyphMinY:inout CGFloat) -> UInt16 {
         let variants = styleFont.mathTable!.getHorizontalVariantsForGlyph(glyph)
-        let numVariants = variants.count
-        assert(numVariants > 0, "A glyph is always it's own variant, so number of variants should be > 0");
-        var glyphs = [UInt16]() // [numVariants)
-        glyphs.reserveCapacity(numVariants)
-        for i in 0 ..< numVariants {
-            let glyph = variants[i]!.uint16Value
-            glyphs.append(glyph)
-        }
-
-        var curGlyph = glyphs[0]  // if no other glyph is found, we'll return the first one.
-        for i in 0..<numVariants {
-            let metrics = styleFont.metrics(of: glyphs[i])
-            let bounds = metrics.bounds
-            var ascent=CGFloat(0), descent=CGFloat(0)
-            let width = bounds.maxX;
-            getBboxDetails(bounds, ascent: &ascent, descent: &descent);
-
-            if (width > maxWidth) {
-                if (i == 0) {
-                    // glyph dimensions are not yet set
-                    glyphWidth = metrics.advance;
-                    glyphAscent = ascent;
-                    glyphDescent = descent;
-                    glyphMinY = bounds.minY;
-                }
-                return curGlyph;
-            } else {
-                curGlyph = glyphs[i]
-                glyphWidth = metrics.advance;
-                glyphAscent = ascent;
-                glyphDescent = descent;
-                glyphMinY = bounds.minY;
+        var selected = variants.first ?? glyph
+        var metrics = styleFont.metrics(of: selected)
+        if metrics.bounds.maxX <= maxWidth {
+            for variant in variants.dropFirst() {
+                let candidate = styleFont.metrics(of: variant)
+                guard candidate.bounds.maxX <= maxWidth else { break }
+                selected = variant
+                metrics = candidate
             }
         }
-        // We exhausted all the variants and none was larger than the width, so we return the largest
-        return curGlyph;
+        glyphWidth = metrics.advance
+        glyphMinY = metrics.bounds.minY
+        getBboxDetails(metrics.bounds, ascent: &glyphAscent, descent: &glyphDescent)
+        return selected
     }
-    
+
     /// Gets the proper glyph name for arrow accents that have stretchy variants in the font.
     /// Returns different glyphs based on the LaTeX command used:
     /// - \vec: use combining character glyph (uni20D7) for small fixed-size arrow
@@ -1387,9 +1348,9 @@ class MTTypesetter {
         // manually select the first variant which is the proper accent size
         if isArrowAccent && !accent.isStretchy && glyphWidth == 0 {
             let variants = mathTable.getHorizontalVariantsForGlyph(accentGlyph)
-            if variants.count > 1, let variantNum = variants[1] {
+            if variants.count > 1 {
                 // Use the first variant (.h1) which has proper width
-                accentGlyph = variantNum.uint16Value
+                accentGlyph = variants[1]
                 let metrics = styleFont.metrics(of: accentGlyph)
                 glyphWidth = metrics.advance
                 // Recalculate ascent and descent for the variant glyph

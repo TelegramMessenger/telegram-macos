@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer

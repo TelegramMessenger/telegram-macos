@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "LiveCaptionsServer", targets: ["LiveCaptionsServer"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
@@ -65,13 +66,13 @@ let package = Package(
             path: "Tests/LiveCaptionsStreamsTests"),
         .testTarget(
             name: "LiveCaptionsCoreTests",
-            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["LiveCaptions", "LiveCaptionsCore", "LiveCaptionsStreams", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/LiveCaptionsCoreTests"),
     ]
 )
 
 #if !os(macOS)
-package.dependencies.removeAll { $0.name == "PlatformMac" }
+package.dependencies.removeAll { ["BoundedInflate", "PlatformMac"].contains($0.name) }
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.append(.testTarget(

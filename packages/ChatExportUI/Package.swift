@@ -12,6 +12,16 @@ let deps: [(String, String)] = [
     ("FeatureNavigation", "../FeatureNavigation"),
 ]
 
+let exportArchive: Target = .target(
+    name: "ExportArchive",
+    dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")],
+    path: "Sources/ExportArchive")
+
+let exportArchiveTests: Target = .testTarget(
+    name: "ExportArchiveTests",
+    dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")],
+    path: "Tests/ExportArchiveTests")
+
 let chatExportUITests: Target = .testTarget(
     name: "ChatExportUITests",
     dependencies: [
@@ -47,15 +57,9 @@ let package = Package(
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
-        .target(
-            name: "ExportArchive",
-            dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")],
-            path: "Sources/ExportArchive"),
+        exportArchive,
         chatExportUI,
-        .testTarget(
-            name: "ExportArchiveTests",
-            dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")],
-            path: "Tests/ExportArchiveTests"),
+        exportArchiveTests,
         chatExportUITests,
     ]
 )
@@ -63,8 +67,13 @@ let package = Package(
 #if !os(macOS)
 package.platforms = nil
 package.products = []
+#if os(Linux)
+package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate")]
+package.targets = [exportArchive, exportArchiveTests, chatExportUI, chatExportUITests]
+#else
 package.dependencies = []
 package.targets = [chatExportUI, chatExportUITests]
+#endif
 
 chatExportUI.dependencies = []
 chatExportUI.plugins = nil

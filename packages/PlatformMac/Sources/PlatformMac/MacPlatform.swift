@@ -44,6 +44,8 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
 
+    public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
+
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
 
     public func pasteboard(named name: String) -> PlatformPasteboard {

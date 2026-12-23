@@ -1,4 +1,4 @@
-import Colors; import AppKit
+import Colors
 import TelegramCore
 @testable import TelegramUtils
 import XCTest

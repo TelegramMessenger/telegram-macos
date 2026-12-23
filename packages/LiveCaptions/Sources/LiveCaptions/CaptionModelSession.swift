@@ -1,6 +1,9 @@
 import Foundation
 import LiveCaptionsContract
 import PlatformServices
+#if os(Windows)
+import WinSDK
+#endif
 
 public enum LiveCaptionsClientError: Error, Equatable {
     case serviceMissing
@@ -30,6 +33,15 @@ struct CaptionModel {
             guard #available(macOS 10.15.4, *) else { return Int(clamping: file.seekToEndOfFile()) }
             return (try? file.seekToEnd()).map { Int(clamping: $0) } ?? 0
         }
+    }
+
+    static func isRegular(_ file: FileHandle) -> Bool {
+        #if os(Windows)
+        return GetFileType(file._handle) == FILE_TYPE_DISK
+        #else
+        var info = stat()
+        return fstat(file.fileDescriptor, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+        #endif
     }
 
     static func read(_ file: FileHandle, at offset: Int, count: Int) -> Data {
@@ -94,6 +106,7 @@ final class CaptionModelSession {
     private func upload(_ model: CaptionModel) -> Result<[String], LiveCaptionsClientError> {
         do {
             guard let (recognizer, voiceDetector) = try? model.files.open() else { throw LiveCaptionsClientError.loadFailed("the model file can't be opened") }
+            guard CaptionModel.isRegular(recognizer), CaptionModel.isRegular(voiceDetector) else { throw LiveCaptionsClientError.loadFailed("the model file can't be read") }
             let parts: [(CaptionRequest.ModelPart, FileHandle, Int)] = [(.recognizer, recognizer, CaptionModel.size(of: recognizer)),
                                                                         (.voiceDetector, voiceDetector, CaptionModel.size(of: voiceDetector))]
             let threads = Int32(min(max(1, model.threads), Int(LiveCaptionsXPCInterface.maximumThreads)))

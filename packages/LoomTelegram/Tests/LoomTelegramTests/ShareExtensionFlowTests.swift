@@ -59,7 +59,7 @@ final class ShareExtensionFlowTests: XCTestCase {
 
     private func divided(_ e: Element) -> Bool { e.kind == .divider || e.children.contains(where: divided) }
 
-    private func layout(_ runtime: LoomRuntime) -> [String] {
+    private func layout(_ runtime: LoomRuntime, describe: ((Element) -> String)? = nil) -> [String] {
         realizeLists(runtime)
         var list: Element?
         runtime.root.forEachDescendant { if list == nil && $0.lazyRows != nil { list = $0 } }
@@ -67,6 +67,7 @@ final class ShareExtensionFlowTests: XCTestCase {
             guard var row else { return nil }
             while row.style.id.isEmpty, row.children.count == 1 { row = row.children[0] }
             let content = row.style.id.isEmpty ? row.children[0] : row
+            if let describe { return describe(content) }
             let title = content.children.first { $0.kind == .text }?.style.text ?? ""
             return "\(content.style.id) \(title)" + (divided(row) ? " -" : "")
         }
@@ -110,8 +111,8 @@ final class ShareExtensionFlowTests: XCTestCase {
         ])
     }
 
-    private func items(_ rows: [Value], saved: Value = .null, mode: String = "chats", id: String = "", query: String = "", title: String = "", children: Value = .record([:])) -> Value {
-        .record(["ready": .bool(true), "loading": .bool(false), "mode": .string(mode), "id": .string(id), "query": .string(query),
+    private func items(_ rows: [Value], saved: Value = .null, mode: String = "chats", id: String = "", query: String = "", title: String = "", children: Value = .record([:]), loading: Bool = false) -> Value {
+        .record(["ready": .bool(true), "loading": .bool(loading), "mode": .string(mode), "id": .string(id), "query": .string(query),
                  "title": .string(title), "saved": saved, "rows": .list(rows), "communityChildren": children])
     }
 
@@ -137,7 +138,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         var requests: [String] = []
     }
 
-    private func makeScreen(_ stub: StubState) throws -> LoomRuntime {
+    private func makeScreen(_ stub: StubState, itemsSource: ((String, Int64, String, LoomEmit) -> () -> Void)? = nil) throws -> LoomRuntime {
         let libraries = LoomLibraries([LoomTelegramLibraries.shareExtension, LoomTelegramLibraries.ui]).merged(with: .standard)
         libraries.implementSource("shareExtension.accounts") { _, _, update in
             update(stub.accounts)
@@ -150,6 +151,7 @@ final class ShareExtensionFlowTests: XCTestCase {
         }
         libraries.bindSource("shareExtension.items") { (mode: String, id: Int64, query: String, emit: LoomEmit) in
             stub.requests.append("\(mode) \(id) \(query)")
+            if let itemsSource { return itemsSource(mode, id, query, emit) }
             emit(stub.itemsProvider(mode, id, query))
             return {}
         }
@@ -299,6 +301,80 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         runtime.handle("escapePressed")
         XCTAssertTrue(stub.calls.contains("cancel"))
+    }
+
+    func testCommunitySearchFiltersLateUpdatesAndCurrentRowsOnReturn() throws {
+        let stub = StubState()
+        let alpine = ("501", "Alpine Club"), forum = ("510", "Orchard Forum")
+        func community(_ members: [(id: String, title: String)]) -> Value {
+            let rows = members.map { row(id: "peer:\($0.id)", peerId: $0.id, title: $0.title, isForum: $0.id == forum.0) }
+            return items(rows, mode: "community", id: "500", title: "Garden", children: .record(["500": .list(members.map { .string($0.id) })]))
+        }
+        var publish: ((Value) -> Void)?
+        var resultOnReturn: Value?
+        let runtime = try makeScreen(stub) { mode, id, _, emit in
+            switch mode {
+            case "community":
+                emit(self.items([], loading: true))
+                publish = emit.update
+                if let resultOnReturn { emit(resultOnReturn) }
+                return { publish = nil }
+            case "forum":
+                emit(self.items([], mode: mode, id: String(id)))
+            default:
+                emit(self.items([self.row(id: "peer:500", peerId: "500", title: "Garden", isCommunity: true)]))
+            }
+            return {}
+        }
+        func search(_ text: String) throws {
+            let field = try XCTUnwrap(find(runtime, "search"))
+            if runtime.value(of: "searchFocused") != .bool(true) {
+                runtime.perform(action: try XCTUnwrap(field.style.onFocus), on: field, arguments: [.bool(true), .bool(true), .bool(true)])
+                realizeLists(runtime)
+                XCTAssertEqual(runtime.value(of: "searchFocused"), .bool(true))
+            }
+            runtime.writeBinding(field, .string(text))
+        }
+        func expectPeers(_ ids: [String], _ requests: [String], line: UInt = #line) {
+            let peers = layout(runtime) { $0.style.id }.filter { $0.hasPrefix("peer:") }
+            XCTAssertEqual(peers, ids.map { "peer:\($0)" }, line: line)
+            XCTAssertEqual(stub.requests, requests, line: line)
+        }
+        func checkQueries(_ all: [String], matching: String, requests: [String]) throws {
+            for (query, expected) in [("", all), ("iVeR", [matching]), ("missing", []), ("", all)] {
+                try search(query)
+                expectPeers(expected, requests)
+                XCTAssertEqual(selectedPeerIds(runtime), ["501"], "query: \(query)")
+            }
+            let child = try XCTUnwrap(find(runtime, "peer:501"))
+            XCTAssertEqual(child.children.first { !$0.style.checkmark.isEmpty }?.style.value, 1)
+        }
+
+        try tap(runtime, "peer:500")
+        let first = ["chats 0 ", "community 500 "]
+        XCTAssertNotNil(find(runtime, "loading"))
+        try search("iVeR")
+        expectPeers([], first)
+        let update = try XCTUnwrap(publish)
+        update(community([("502", "River Walk"), alpine, forum]))
+        expectPeers(["502"], first)
+        try search("")
+        expectPeers(["502", "501", "510"], first)
+        try tap(runtime, "peer:501")
+        try search("iVeR")
+        expectPeers(["502"], first)
+        update(community([forum, ("503", "River Park"), alpine]))
+        expectPeers(["503"], first)
+        try checkQueries(["510", "503", "501"], matching: "503", requests: first)
+
+        try tap(runtime, "peer:510")
+        let visited = first + ["forum 510 "]
+        XCTAssertEqual(stub.requests, visited)
+        resultOnReturn = community([alpine, ("504", "River Path")])
+        try tap(runtime, "dismiss")
+        let returned = visited + ["community 500 "]
+        expectPeers(["501", "504"], returned)
+        try checkQueries(["501", "504"], matching: "504", requests: returned)
     }
 
     func testForumAndCommunityTwoLevelDrillDownAndCheckmarks() throws {

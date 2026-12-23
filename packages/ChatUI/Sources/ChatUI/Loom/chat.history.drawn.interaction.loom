@@ -162,16 +162,16 @@ component InteractiveRow(x, k, h, focusTiming = focusKeyframeDefaults, pw = nil,
                 }
             }
         }
-        if x && (x.rp || x.ck) {
+        if fg || (x && (x.rp || x.ck)) {
             if x.rp {
                 DrawnReplyArrow(r: x.rp)
             }
             if x.ck {
                 DrawnCheck(c: x.ck)
             }
-        }
-        if fg {
-            SendFlightGhost(g: fg)
+            if fg {
+                SendFlightGhost(g: fg)
+            }
         }
     }.frame(height: h).fillWidth().busy(pw != nil)
         .accessibility(x && x.al ? x.al : "", role: x && x.al ? "group" : "", value: x && x.al ? x.av : "", help: x && x.al ? x.ah : "")

@@ -1,28 +1,30 @@
 component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
     ZStack(alignment: .topLeading) {
-        for l, i in c.lines key i {
-            BubbleChromeLine(l: l, m: upd)
-        }
-        for x, i in c.boxes key i {
-            QuoteBox(x: x, m: upd)
-        }
-        if c.visibility {
-            MessageVisibilityBadge(b: c.visibility, motion: upd)
-        }
-        for a in c.av key "\(a.p):\(a.w)" {
-            BubbleChromeAvatar(a: a, m: upd).transition(upd ? "fade|fade" : "none")
-        }
-        if c.cmf {
-            CommentsBar(f: c.cmf, m: upd)
-            ZStack {}.frame(width: c.cmf.w - c.cmf.l - c.cmf.tr, height: c.cmf.h).offset(x: c.cmf.x + c.cmf.l, y: c.cmf.y).hitThrough().id("comments-\(c.k)")
+        if c.lines || c.boxes || c.visibility || c.av || c.cmf {
+            for l, i in c.lines key i {
+                BubbleChromeLine(l: l, m: upd)
+            }
+            for x, i in c.boxes key i {
+                QuoteBox(x: x, m: upd)
+            }
+            if c.visibility {
+                MessageVisibilityBadge(b: c.visibility, motion: upd)
+            }
+            for a in c.av key "\(a.p):\(a.w)" {
+                BubbleChromeAvatar(a: a, m: upd).transition(upd ? "fade|fade" : "none")
+            }
+            if c.cmf {
+                CommentsBar(f: c.cmf, m: upd)
+                ZStack {}.frame(width: c.cmf.w - c.cmf.l - c.cmf.tr, height: c.cmf.h).offset(x: c.cmf.x + c.cmf.l, y: c.cmf.y).hitThrough().id("comments-\(c.k)")
+            }
         }
         for p, i in c.parts key i {
             MessageText(s: p.s, x: p.x, y: p.y, f: p.r ? ["id": "\(p.r)-\(c.k)"] : nil, m: upd)
         }
-        for m, i in c.marks key i {
-            Image(m.n).frame(width: m.w, height: m.h).scale(x: 1, y: m.flipY ? -1 : 1).offset(x: m.x, y: m.y).animation(upd)
-        }
-        if c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media {
+        if c.marks || c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media {
+            for m, i in c.marks key i {
+                Image(m.n).frame(width: m.w, height: m.h).scale(x: 1, y: m.flipY ? -1 : 1).offset(x: m.x, y: m.y).animation(upd)
+            }
             if c.clock {
                 BubbleChromeClock(c: c.clock, ins: ins)
             }

@@ -53,7 +53,7 @@ extension DocumentCanvasSession {
             }
             var attrs = textMapper.attributes(for: CharacterAttributes(), style: style)
             attrs[.paragraphStyle] = textMapper.styleSheet.paragraphStyle(
-                for: style, attributes: owner?.paragraphAttributes ?? .default, list: owner?.listMembership)
+                for: style, attributes: owner?.displayParagraphAttributes ?? .default, list: owner?.listMembership)
             return applyPendingFormat(to: attrs)
         }
         var attrs = storage.attributes(at: min(max(0, location - 1), storage.length - 1), effectiveRange: nil)
@@ -107,9 +107,7 @@ extension DocumentCanvasSession {
                 } else {
                     switch activeStack(at: r.globalStart)?.box {
                     case let paragraph as BlockBox:
-                        let style = paragraph.mapper.styleSheet.paragraphStyle(for: paragraph.style,
-                            attributes: paragraph.paragraphAttributes, list: paragraph.listMembership)
-                        rect.origin.x = r.canvasOrigin.x + style.firstLineHeadIndent
+                        rect.origin.x = r.canvasOrigin.x + paragraph.emptyLineCaretOffset(width: r.layout.container.size.width)
                     case let quote as PullQuoteBox: rect.origin.x = quote.frame.midX
                     default: break
                     }

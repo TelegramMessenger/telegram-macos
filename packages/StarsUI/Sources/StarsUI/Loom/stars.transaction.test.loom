@@ -144,6 +144,18 @@ test "an outgoing gift description inserts the name as plain text" {
     expect(last(state("tx").descSpans).color == "accent")
 }
 
+test "a gift of a channel has one link to the Stars page and says when it was converted" {
+    set(model: ["purpose": "starGift", "txId": "", "value": 25, "gift": ["convertStars": 25, "hasSender": true]])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans == [["text": "Your channel can add this gift to its profile or convert it to 25 Stars. "], ["text": "More About Stars >", "link": "stars", "color": "accent"]])
+    set(model: ["purpose": "starGift", "txId": "", "value": 25, "gift": ["convertStars": 25, "hasSender": true, "canUpgrade": true]])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans == [["text": "Your channel can keep this gift, upgrade it, or sell it for 25 Stars. "], ["text": "More About Stars >", "link": "stars", "color": "accent"]])
+    set(model: ["purpose": "starGift", "txId": "", "value": 25, "gift": ["convertStars": 25, "hasSender": true, "canUpgrade": true, "converted": true]])
+    handle("change", args: ["model"])
+    expect(state("tx").descSpans == [["text": "You converted this gift to 25 Stars. "], ["text": "More about Stars >", "link": "stars", "color": "accent"]])
+}
+
 test "the message fee description sets the share in medium" {
     set(model: ["purpose": "payment", "txId": "", "messageCount": 3, "commission": 200])
     handle("change", args: ["model"])
@@ -193,6 +205,12 @@ test "the gift conversion window follows the account setting" {
     expect(convertDeadline(["hasReference": true, "date": 1, "gift": ["convertStars": 1]]) == 1)
     set(convertPeriod: nil)
     expect(convertDeadline(["hasReference": true, "date": 1, "gift": ["convertStars": 1]]) == 7776001)
+}
+
+test "the last day to convert a gift is written in the Telegram language" {
+    set(convertPeriod: 900, appLocale: ["language": "de"], model: ["purpose": "starGift", "txId": "", "hasReference": true, "date": 1760529600, "now": 1760529600, "peer": ["id": "9", "name": "Ann"], "gift": ["convertStars": 25]])
+    handle("convertStars")
+    expectCall("ui.confirm", args: ["convertConfirmed", "Convert Gift to Stars", "Do you want to convert this gift from **Ann** to **25 Stars**?\n\nConversion option available until 15.10.2025.\n\nThis action cannot be undone.", "Convert"], count: 1)
 }
 
 test "a gift badge opens the recipient catalog with its full peer id" {

@@ -5,7 +5,7 @@ func intro(raw) {
     let ended = raw.completed || raw.status == "almostOver"
     let subscriptions = l10nPlural("Chat.Giveaway.Info.Subscriptions", raw.quantity)
     let months = l10nPlural("Chat.Giveaway.Info.Months", raw.months)
-    let amount = raw.completed ? str(raw.stars) : l10nPlural("Chat.Giveaway.Message.Stars", raw.stars)
+    let amount = l10nPlural("Chat.Giveaway.Message.Stars", raw.stars)
     return raw.kind == "stars"
         ? (ended ? l10n("Chat.Giveaway.Info.EndedIntro.Stars", raw.peer, amount) : l10n("Chat.Giveaway.Info.OngoingIntro.Stars", raw.peer, amount))
         : (ended ? l10n("Chat.Giveaway.Info.EndedIntro", raw.peer, subscriptions, months) : l10n("Chat.Giveaway.Info.OngoingIntro", raw.peer, subscriptions, months))

@@ -171,12 +171,21 @@ def fingerprint(*folders):
     return digest.hexdigest()
 
 
+def source_stamp(inputs, output):
+    digest = hashlib.sha256(inputs.encode())
+    root = extended(output)
+    for name in sorted(listed(root)):
+        size = (root / name).stat().st_size
+        digest.update(f"\0{name}\0{size}".encode())
+    return digest.hexdigest()
+
+
 def generated_sources(sources, cache):
     core = sources / "submodules/TelegramCore"
     models = core / "FlatSerialization/Models"
     output, stamp = cache / "generated", cache / "generated.stamp"
     inputs = fingerprint(core / "SyncCore", models, sources / "build-system/lean", sources / "third-party/lean-runtime")
-    if stamp.exists() and stamp.read_text() == inputs:
+    if stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
         return output
     stamp.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(dir=cache, ignore_cleanup_errors=True) as scratch:
@@ -186,5 +195,5 @@ def generated_sources(sources, cache):
         flat_serialization(models, cache, made / "FlatSerialization")
         SyncCore(sources, cache, work).generate(made)
         mirror(made, output)
-    stamp.write_text(inputs)
+    stamp.write_text(source_stamp(inputs, output))
     return output
