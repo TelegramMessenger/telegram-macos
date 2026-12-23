@@ -45,7 +45,16 @@ extension ChatController {
         let scroll = state.swap(to: 0) { focus in
             TableScrollFocus(focus: focus.focus, string: target.string, range: target.range, innerId: target.pollOptionId.map { AnyHashable($0) } ?? innerId, action: focus.action)
         }
-        let landing = withLoomSpinner(loader.jump(to: .message(target.messageId), scroll: scroll), progress: LoomSpinnerBinding.current, window: context.window)
+        let searchIndex: MessageIndex? = {
+            guard let message = target.searchMessage, message.id == target.messageId, message.id.peerId == chatInteraction.peerId,
+                  chatLocation.threadId == nil || message.threadId == chatLocation.threadId,
+                  context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: [message.id]).isEmpty,
+                  context.engine.messages.synchronouslyIsMessageDeletedRemotely(ids: [message.id]).isEmpty else { return nil }
+            context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [EngineMessage(message)])
+            return MessageIndex(message)
+        }()
+        let jumpTarget: ChatHistoryMachine.Jump.Target = searchIndex.map { .messageAt($0) } ?? .message(target.messageId)
+        let landing = withLoomSpinner(loader.jump(to: jumpTarget, scroll: scroll), progress: LoomSpinnerBinding.current, window: context.window)
         chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: .mainQueue()))
         run(.jump, landing.start(next: { [weak self] in
             if let self, let fromId { self.historyState = self.historyState.withAddingReply(fromId) }

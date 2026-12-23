@@ -255,7 +255,7 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         }()
         var first = true
         let signal = modeSignal {
-            account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchorIndex, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: fixedCombinedReadStates?(), tag: tag, orderStatistics: orderStatistics, additionalData: additionalData, keepingMessageIdsUnderHoles: chatScrollPosition == nil ? keptMessageIds : [])
+            account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchorIndex, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: fixedCombinedReadStates?(), tag: tag, orderStatistics: orderStatistics, additionalData: additionalData, keepingMessageIdsUnderHoles: keptMessageIds)
         }
         return signal |> map { view, updateType, initialData -> ChatHistoryViewUpdate in
             let combinedInitialData = extractAdditionalData(view: view, initialData: initialData, chatLocation: _chatLocation)

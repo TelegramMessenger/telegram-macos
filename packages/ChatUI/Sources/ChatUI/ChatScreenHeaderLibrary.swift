@@ -40,11 +40,8 @@ struct ChatTopicFacts: LoomEncodableRecord {
 enum ChatScreenHeaderLibrary {
     static func search(_ chatInteraction: ChatInteraction) -> ChatSearchInteractions {
         let context = chatInteraction.interactionContext
-        return ChatSearchInteractions(jump: { [weak chatInteraction, messages = context.engine.messages] message, scroll in
-            if messages.synchronouslyIsMessageDeletedInteractively(ids: [message.id]).isEmpty, messages.synchronouslyIsMessageDeletedRemotely(ids: [message.id]).isEmpty {
-                messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-            }
-            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), scroll ?? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
+        return ChatSearchInteractions(jump: { [weak chatInteraction] message, scroll in
+            chatInteraction?.focusMessageId(nil, .init(searchMessage: message), scroll ?? .center(id: 0, innerId: nil, animated: false, focus: .init(focus: true), inset: 0))
         }, calendarAction: { [weak chatInteraction] date in
             chatInteraction?.jumpToDate(date)
         }, cancel: { [weak chatInteraction] in

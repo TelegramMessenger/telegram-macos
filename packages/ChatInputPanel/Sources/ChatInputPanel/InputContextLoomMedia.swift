@@ -216,7 +216,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
             if let slowMode = chatInteraction.presentation.slowMode, slowMode.hasLocked { return showSlowModeTooltip(rowID, slowMode: slowMode) }
             chatInteraction.sendCommand(command)
         case let .message(message):
-            chatInteraction.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
+            chatInteraction.focusMessageId(nil, .init(searchMessage: message), .CenterEmpty)
         case .inlineRestricted, .contextMediaResult: break
         }
         return false

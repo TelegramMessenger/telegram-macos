@@ -72,6 +72,7 @@ struct ChatHistoryMachine {
     struct Jump {
         enum Target: Equatable {
             case message(MessageId)
+            case messageAt(MessageIndex)
             case newest
             case oldest
         }
@@ -344,11 +345,17 @@ struct ChatHistoryMachine {
         case .oldest:
             return endsEarlier || rules.hidesHistory ? (.scroll(jump.scroll), Place(visible: Array(window.messages.prefix(1)))) : nil
         case let .message(id):
-            guard !rules.hidesHistory, let position = window.messages.lastIndex(where: { $0.id == id }) else { return nil }
-            let margin = rules.windowCount / 2
-            guard rules.isCustom || (endsEarlier || position >= margin) && (endsLater || window.messages.count - position > margin) else { return nil }
-            return (scroll(to: window.messages[position], jump), Place(visible: [window.messages[position]]))
+            return loadedPlace(id, window, jump, endsEarlier, endsLater)
+        case let .messageAt(index):
+            return loadedPlace(index.id, window, jump, endsEarlier, endsLater)
         }
+    }
+
+    private func loadedPlace(_ id: MessageId, _ window: ChatHistoryWindow, _ jump: Jump, _ endsEarlier: Bool, _ endsLater: Bool) -> (ChatHistoryViewScrollPosition, Place)? {
+        guard !rules.hidesHistory, let position = window.messages.lastIndex(where: { $0.id == id }) else { return nil }
+        let margin = rules.windowCount / 2
+        guard rules.isCustom || (endsEarlier || position >= margin) && (endsLater || window.messages.count - position > margin) else { return nil }
+        return (scroll(to: window.messages[position], jump), Place(visible: [window.messages[position]]))
     }
 
     private func scroll(to index: MessageIndex, _ jump: Jump) -> ChatHistoryViewScrollPosition {
@@ -361,11 +368,15 @@ struct ChatHistoryMachine {
         switch jump.target {
         case let .message(id):
             content = .InitialSearch(location: .id(id, nil, nil), count: rules.windowCount)
+        case let .messageAt(index):
+            content = .Scroll(index: .message(index), anchorIndex: .message(index), sourceIndex: .message(index), scrollPosition: jump.scroll, count: rules.windowCount, animated: jump.scroll.animated)
         case .newest, .oldest:
             let bound: MessageHistoryAnchorIndex = jump.target == .newest ? .upperBound : .lowerBound
             content = .Scroll(index: bound, anchorIndex: bound, sourceIndex: bound, scrollPosition: jump.scroll, count: rules.windowCount, animated: true)
         }
-        let input = ChatHistoryLocationInput(content: content, chatLocation: request.chatLocation, tag: request.tag, id: nextId())
+        var kept: Set<MessageId> = []
+        if case let .messageAt(index) = jump.target { kept = [index.id] }
+        let input = ChatHistoryLocationInput(content: content, chatLocation: request.chatLocation, tag: request.tag, id: nextId(), keptMessageIds: kept)
         preload = (input, jump)
         return [.preload(input)]
     }
@@ -386,6 +397,10 @@ struct ChatHistoryMachine {
             guard let target = next.target else { return cancelJump() + [.finishJump(landed: false)] }
             next.change = ChatHistoryChange(type: .Generic(type: .UpdateVisible), scroll: scroll(to: target, jump))
             input.content = .Scroll(index: .message(target), anchorIndex: .message(target), sourceIndex: .message(target), scrollPosition: jump.scroll,
+                                    count: rules.windowCount, animated: jump.scroll.animated)
+        } else if case let .messageAt(index) = jump.target {
+            next.change = ChatHistoryChange(type: .Generic(type: .UpdateVisible), scroll: scroll(to: index, jump))
+            input.content = .Scroll(index: .message(index), anchorIndex: .message(index), sourceIndex: .message(index), scrollPosition: jump.scroll,
                                     count: rules.windowCount, animated: jump.scroll.animated)
         }
         (preload, landing) = (nil, nil)

@@ -351,6 +351,24 @@ final class ChatHistoryMachineTests: XCTestCase {
         XCTAssertEqual(driver.loads.count, 1)
     }
 
+    func testJumpToAGapKeepsTheRequestedMessageWhilePreloading() {
+        var stored = StoredHistory(1 ... 400)
+        stored.holes = [80 ... 160]
+        let driver = opened(stored)
+        let target = stored.index(120)
+        driver.jump(.messageAt(target))
+        driver.settle()
+        let preloads = driver.effects.compactMap { effect -> ChatHistoryLocationInput? in
+            if case let .preload(input) = effect { return input } else { return nil }
+        }
+        XCTAssertEqual(preloads.last?.keptMessageIds, [target.id])
+        driver.change(.FillHole) { $0.holes = [] }
+        driver.settle()
+        XCTAssertNil(driver.machine.preload)
+        XCTAssertTrue(driver.visible.contains(120))
+        XCTAssertEqual(driver.effects.filter { $0 == .finishJump(landed: true) }.count, 1)
+    }
+
     func testOnlyTheLastJumpLands() {
         let driver = opened(StoredHistory(1 ... 900))
         driver.jump(.message(driver.stored.index(100).id))

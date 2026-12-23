@@ -161,6 +161,11 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         let targetQ = ChatFocusTarget(messageId: mid, quote: EngineMessageReplyQuote(text: "abc", offset: 4, entities: [], media: nil))
         XCTAssertEqual(targetQ.range, NSRange(location: 4, length: 3))
         XCTAssertNil(ChatFocusTarget(messageId: mid, quote: EngineMessageReplyQuote(text: "", offset: 4, entities: [], media: nil)).range)
+        let searchMessage = makeMessage(5, text: "found")
+        let searchTarget = ChatFocusTarget(searchMessage: searchMessage)
+        XCTAssertEqual(searchTarget.messageId, searchMessage.id)
+        XCTAssertEqual(searchTarget.searchMessage, searchMessage)
+        XCTAssertNil(searchTarget.string)
 
         let starsR = ContextReaction.stars(file: emojiFile, isSelected: true)
         XCTAssertEqual(starsR.fileId, 10)

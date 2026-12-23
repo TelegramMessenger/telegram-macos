@@ -73,8 +73,10 @@ public struct UIChatListBirthday: Equatable {
 
 public struct ChatFocusTarget {
     public var messageId: MessageId, string: String?, range: NSRange?, pollOptionId: Data?, cachedAnchor: Bool = false
+    public var searchMessage: Message? = nil
     public init?(messageId: MessageId?) { guard let messageId else { return nil }; self.messageId = messageId }
     public init(messageId: MessageId, string: String?, range: NSRange? = nil, pollOptionId: Data? = nil) { self.messageId = messageId; self.string = string; self.range = range; self.pollOptionId = pollOptionId }
+    public init(searchMessage: Message) { self.messageId = searchMessage.id; self.string = nil; self.searchMessage = searchMessage }
     public init(messageId: MessageId, quote: EngineMessageReplyQuote?) {
         self.messageId = messageId; self.string = quote?.text
         if let quote, let offset = quote.offset, offset >= 0, !quote.text.isEmpty { self.range = NSRange(location: offset, length: (quote.text as NSString).length) }
