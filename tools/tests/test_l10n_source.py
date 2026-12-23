@@ -350,6 +350,23 @@ let visible = L.alert.ok
             [(8, "common.cancel"), (9, "common.done"), (12, "common.ok")],
         )
 
+    def test_swift_for_loop_switch_tuple_binding_stays_in_its_case(self):
+        source = """for L in models.filter({ !$0.label.isEmpty }).enumerated().map({ pair in
+    switch pair {
+    case let (0, L):
+        return String(L.label.count)
+    default:
+        let label = L.common.cancel
+        return label + L.common.done
+    }
+}) { print(L) }
+print(L.common.ok)
+"""
+        self.assertEqual(
+            [ref.spelling for ref in scan_source(Path("Swift.swift"), source)],
+            ["common.cancel", "common.done", "common.ok"],
+        )
+
     def test_swift_switch_pattern_shadows_l_only_in_its_case(self):
         for pattern in (".some(let L)", "let L?", "let .some(L)"):
             with self.subTest(pattern=pattern):

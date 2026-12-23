@@ -972,9 +972,10 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                 continue
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
-                if alias == "L" and case_shadow is not None and index < case_shadow:
+                in_case_pattern = case_shadow is not None and index < case_shadow
+                if alias == "L" and in_case_pattern:
                     continue
-                in_sequence = capture_end <= index < sequence_end
+                in_sequence = capture_end <= index < sequence_end and not in_case_pattern
                 condition = _conditional_binding(tokens, index) if alias == "L" or in_sequence else None
                 if alias == "L" and condition:
                     conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition
