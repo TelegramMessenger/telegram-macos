@@ -286,6 +286,7 @@ final class ClientHistory {
     private func apply(_ view: MessageHistoryView) {
         loading = view.isLoading
         if view.isLoading, view.entries.isEmpty { return }
+        if later != nil { list?.sticksToBottom = false }
         (entries, earlier, later, missesLater) = (view.entries, view.earlierId, view.laterId, view.holeLater)
         let isFirst = !opened && !view.isLoading
         if isFirst {

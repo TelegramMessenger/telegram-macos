@@ -124,4 +124,20 @@ final class ClientHistoryTests: XCTestCase {
         sample.app.screens["history"]?.tapped?(CGPoint(x: 70, y: place.minY + 28))
         try sample.settle("message of the other topic") { sample.history?.place.threadId == 4 && (try? isVisible(sample, original)) == true }
     }
+
+    func testTheEndOfALoadedPartDoesNotRunToTheNewestMessage() throws {
+        let sample = try SampleApp(self, opensSettings: false), start = id(16, in: review)
+        try open(sample, review)
+        sample.app.main?.open(PeerAndThreadId(peerId: review, threadId: nil), message: start)
+        try sample.settle("message") { (try? isVisible(sample, start)) == true }
+        let history = try XCTUnwrap(sample.app.screens["history"]), list = try XCTUnwrap(history.scroller)
+        let loaded = try XCTUnwrap(history.value("rows").asList), last = try XCTUnwrap(loaded.last?.fields?["k"]?.asInt)
+        XCTAssertNil(try row(sample, id(205, in: review)))
+        list.scrollOffset.y = list.maxScrollOffset
+        try sample.settle("later messages") { (history.value("rows").asList?.count ?? 0) > loaded.count }
+        sample.draw(20)
+        let rows = try XCTUnwrap(history.value("rows").asList), index = try XCTUnwrap(rows.firstIndex { $0.fields?["k"]?.asInt == last })
+        let end = rows[...index].reduce(0) { $0 + CGFloat($1.fields?["h"]?.asInt ?? 0) } - list.scrollOffset.y
+        XCTAssertEqual(end, list.frame.height, accuracy: 1)
+    }
 }
