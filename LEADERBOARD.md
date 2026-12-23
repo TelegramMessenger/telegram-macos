@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4177 | Legend | 48 | 15 | 2919 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4352 | Legend | 48 | 15 | 3094 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -60,10 +60,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 24 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
 | 25 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
-| 26 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
-| 27 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
-| 28 | [@markovvii](https://github.com/markovvii) | 256 | Regular | 8 | 1 | 112 |
-| 29 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 250 | Regular | 11 | 1 | 90 |
+| 26 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 300 | Core | 12 | 2 | 90 |
+| 27 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
+| 28 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
+| 29 | [@markovvii](https://github.com/markovvii) | 256 | Regular | 8 | 1 | 112 |
 | 30 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 31 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 32 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
