@@ -114,7 +114,7 @@
         "decimalSeparator": ".",
         "symbolOnLeft": true,
         "spaceBetweenAmountAndSymbol": true,
-        "decimalDigits": 0
+        "decimalDigits": 2
     },
     "BGN": {
         "code": "BGN",
@@ -159,7 +159,7 @@
         "decimalSeparator": ",",
         "symbolOnLeft": true,
         "spaceBetweenAmountAndSymbol": false,
-        "decimalDigits": 0
+        "decimalDigits": 2
     },
     "BOB": {
         "code": "BOB",
@@ -735,7 +735,7 @@
         "decimalSeparator": ".",
         "symbolOnLeft": true,
         "spaceBetweenAmountAndSymbol": true,
-        "decimalDigits": 0
+        "decimalDigits": 2
     },
     "LRD": {
         "code": "LRD",
@@ -861,7 +861,7 @@
         "decimalSeparator": ".",
         "symbolOnLeft": false,
         "spaceBetweenAmountAndSymbol": true,
-        "decimalDigits": 1
+        "decimalDigits": 2
     },
     "MWK": {
         "code": "MWK",
@@ -897,7 +897,7 @@
         "decimalSeparator": ".",
         "symbolOnLeft": true,
         "spaceBetweenAmountAndSymbol": false,
-        "decimalDigits": 0
+        "decimalDigits": 2
     },
     "NAD": {
         "code": "NAD",
