@@ -13,6 +13,7 @@ static inline bool client_sound_play(const int16_t *_Nonnull samples, size_t cou
     return client_sound_push((ClientSoundSamples){samples, count});
 }
 void client_sound_pause(bool paused);
+void client_sound_adjust(double speed, float volume);
 void client_sound_clear(void);
 double client_sound_played(void);
 double client_sound_queued(void);

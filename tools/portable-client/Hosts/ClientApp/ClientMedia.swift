@@ -2,6 +2,7 @@ import CLoomHost
 import ClientDownloads
 import ClientUploads
 import Foundation
+import ImageDecodeIsolated
 import LoomCore
 import MediaPlayback
 import Postbox
@@ -14,6 +15,7 @@ struct ClientItem {
     let kind: Kind
     let key: String
     var size: CGSize
+    var pixels = PixelDimensions(width: 1, height: 1)
     var message: MessageId?
     var still: ClientResource?
     var motion: ClientResource?
@@ -39,6 +41,8 @@ struct ClientItem {
     var isFloating: Bool { kind == .sticker || kind == .round }
     var isAudio: Bool { kind == .voice || kind == .music }
     var isCard: Bool { isAudio || kind == .file }
+    var isSpoken: Bool { kind == .voice || kind == .round }
+    var isViewable: Bool { kind == .photo || kind == .video }
     var isLooping: Bool { kind == .animation || kind == .sticker || kind == .round }
 
     mutating func shrink(to width: CGFloat) {
@@ -60,12 +64,18 @@ final class ClientMedia {
     static let emoji = "client-emoji:"
     static let button = "client-button:"
     private static let loopLimit: Int64 = 20 << 20
+    static let largest = Double(ImageDecodeRequest.maximumEdge)
 
     let pictures: ClientPictures
     let downloads: Downloads
     let uploads: Uploads
-    private(set) var player: ClientPlayer?
     var protected: Set<PeerId> = []
+    var player: ClientPlayer? {
+        didSet {
+            changed?()
+            loom_host_redraw()
+        }
+    }
     var changed: (() -> Void)?
     var advanced: (() -> Void)?
     private let account: Account
@@ -143,8 +153,8 @@ final class ClientMedia {
         }
         if let image = media as? TelegramMediaImage {
             let sizes = image.representations.sorted { Self.area($0.dimensions) < Self.area($1.dimensions) }
-            guard let chosen = sizes.last(where: { max($0.dimensions.width, $0.dimensions.height) <= 1280 }) ?? sizes.first else { return nil }
-            return ClientItem(kind: .photo, key: "photo \(image.imageId.namespace) \(image.imageId.id)", size: Self.fitted(chosen.dimensions, 300), still: source(chosen.resource, .image), original: source((sizes.last ?? chosen).resource, .image),
+            guard let best = sizes.last, let chosen = sizes.last(where: { max($0.dimensions.width, $0.dimensions.height) <= 1280 }) ?? sizes.first else { return nil }
+            return ClientItem(kind: .photo, key: "photo \(image.imageId.namespace) \(image.imageId.id)", size: Self.fitted(chosen.dimensions, 300), pixels: best.dimensions, still: source(chosen.resource, .image), original: source(best.resource, .image),
                               fileName: Self.unnamed("photo", "image/jpeg", message), tiny: image.immediateThumbnailData)
         }
         return (media as? TelegramMediaFile).map { item($0, message, source) }
@@ -157,7 +167,7 @@ final class ClientMedia {
         if isSticker { kind = .sticker } else if file.isVoice { kind = .voice } else if file.isInstantVideo { kind = .round } else if file.isAnimated { kind = .animation } else if file.isVideo { kind = .video } else if file.isMusic { kind = .music } else { kind = .file }
         let size = file.dimensions ?? preview?.dimensions ?? PixelDimensions(width: 512, height: 512)
         let limit = side ?? (kind == .sticker ? 160 : kind == .round ? 200 : 300)
-        var item = ClientItem(kind: kind, key: "file \(file.fileId.namespace) \(file.fileId.id)", size: kind == .round ? CGSize(width: limit, height: limit) : Self.fitted(size, limit), tiny: file.immediateThumbnailData)
+        var item = ClientItem(kind: kind, key: "file \(file.fileId.namespace) \(file.fileId.id)", size: kind == .round ? CGSize(width: limit, height: limit) : Self.fitted(size, limit), pixels: size, tiny: file.immediateThumbnailData)
         item.still = isPicture ? source(file.resource, .sticker) : preview.map { source($0.resource, .image) }
         item.bytes = file.size ?? 0
         item.original = source(file.resource, isSticker ? .sticker : item.isAudio ? .audio : kind == .file ? .file : .video)
@@ -278,27 +288,24 @@ final class ClientMedia {
         return true
     }
 
+    func large(_ item: ClientItem) -> ClientImage? {
+        if item.kind == .photo, let image = item.original.flatMap({ pictures.image($0, edge: Self.largest) }) { return image }
+        let edge = Double(max(item.size.width, item.size.height)) * Screen.scale
+        return item.still.flatMap { pictures.image($0, edge: edge) } ?? item.tiny.flatMap(pictures.tiny)
+    }
+
+    func release(_ item: ClientItem) { if item.kind == .photo, let original = item.original { pictures.forget(original, edge: Self.largest) } }
+
     private static func session(_ path: String, edge: Double) -> PlaybackSession? {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber, size.int64Value > 0 else { return nil }
         return PlaybackSession(size: size.int64Value, edge: Int(edge.rounded(.up)), rate: 30, source: PlaybackSession.file(path))
     }
 
-    func toggle(_ item: ClientItem) {
-        guard let message = item.message, let motion = item.motion else { return }
-        if let player, player.key == item.key, player.message == message { return player.toggle() }
-        let edge = Double(max(item.size.width, item.size.height)) * Screen.scale, path = account.postbox.mediaBox.completedResourcePath(motion.resource)
-        guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return }
-        player = nil
-        player = ClientPlayer(session, item: item, message: message, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
-        if item.kind == .voice || item.kind == .round { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message).start() }
-        changed?()
-    }
-
-    func stop() {
-        guard player != nil else { return }
-        player = nil
-        changed?()
-        loom_host_redraw()
+    func play(_ item: ClientItem, edge: Double, changed: @escaping () -> Void, ended: @escaping () -> Void) -> ClientPlayer? {
+        guard let message = item.message, let motion = item.motion else { return nil }
+        let path = account.postbox.mediaBox.completedResourcePath(motion.resource)
+        guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return nil }
+        return ClientPlayer(session, item: item, message: message, changed: changed, ended: ended)
     }
 
     private func stream(_ source: ClientResource, _ size: Int64, edge: Double) -> PlaybackSession? {

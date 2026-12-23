@@ -1,0 +1,108 @@
+import "./gallery.geometry.loom"
+
+title "Gallery"
+meta background = "clear"
+
+state item = nil
+state playback = nil
+state rate = 1
+state scrub = nil
+state zoom = 1
+state pan = ["x": 0, "y": 0]
+state grab = ["x": 0, "y": 0]
+state hover = ""
+state viewport = ["width": 900, "height": 640]
+
+let controls = 150
+let bar = 44
+let margin = 20
+let rates = [1, 1.5, 2]
+
+func playing() = playback != nil && playback.state != "paused"
+func whole() = playback == nil ? item.length : playback.length
+func position() = scrub != nil ? scrub * whole() : playback == nil ? 0 : playback.position
+
+func bottom() = controls + (item.video ? bar + margin : 0)
+func area() = ["w": max(80, viewport.width - 160), "h": max(80, viewport.height - bottom() - margin)]
+func natural() {
+    let scale = item.video ? max(1, 300 / max(item.w, item.h, 1)) : 1
+    return ["w": item.w * scale, "h": item.h * scale]
+}
+func size() {
+    let fit = galleryFit(natural(), area())
+    return ["w": fit.w * zoom, "h": fit.h * zoom]
+}
+func held(value, part, whole) = max(min(0, (whole - part) / 2), min(max(0, (part - whole) / 2), value))
+func place(x, y) = ["x": held(x, size().w, area().w), "y": held(y, size().h, area().h)]
+
+func scale(value) {
+    let next = max(1, min(8, value))
+    let ratio = next / zoom
+    zoom = next
+    pan = place(pan.x * ratio, pan.y * ratio)
+}
+
+on shown(next) {
+    if item == nil || item.id != next.id {
+        zoom = 1
+        pan = ["x": 0, "y": 0]
+        scrub = nil
+    }
+    item = next
+}
+on galleryHover(part, hovering) { hover = hovering ? part : (hover == part ? "" : hover) }
+on galleryTool(id) {
+    if id == "zoomIn" {
+        scale(zoom * 1.5)
+    } else if id == "zoomOut" {
+        scale(zoom / 1.5)
+    } else if id == "fastSave" {
+        emit("gallerySave")
+    }
+}
+on sliderScrub(id, phase, value) { scrub = phase == "move" ? value : phase == "end" ? nil : scrub }
+on sliderChange(id, value) { emit("gallerySeek", value) }
+
+component Arrow(image, label, step) {
+    ImageButton(image: image, width: 60, height: 60)
+        .accessibility(l10n(label), role: "button").id(step < 0 ? "galleryPrevious" : "galleryNext")
+        .onTap { emit("galleryStep", step) }
+}
+
+ZStack(alignment: .topLeading) {
+    MediaPlate(kind: "solid") { Spacer().fillWidth().fillHeight() }.fillWidth().fillHeight().id("galleryBackdrop").onTap { emit("galleryClose") }
+    if item != nil {
+        let shown = size()
+        Media(item.id).frame(width: shown.w, height: shown.h)
+            .margin(leading: (viewport.width - shown.w) / 2 + pan.x, top: margin + (area().h - shown.h) / 2 + pan.y)
+            .accessibility(l10n(item.video ? "Chat.List.Video" : "Chat.List.Photo"), role: "image").id("galleryMedia")
+            .onTap { if item.video { emit("galleryPlay") } }
+            .onDoubleTap { if !item.video { scale(zoom > 1 ? 1 : 2) } }
+            .onDrag {
+                if began { grab = pan }
+                pan = place(grab.x + dx, grab.y + dy)
+            }
+        if item.previous { Arrow(image: "client.galleryPrev", label: "VoiceOver.Common.Previous", step: -1).margin(leading: 10, top: margin + area().h / 2 - 30) }
+        if item.next { Arrow(image: "client.galleryNext", label: "VoiceOver.Common.Next", step: 1).margin(leading: viewport.width - 70, top: margin + area().h / 2 - 30) }
+        if item.video {
+            let width = galleryControlsWidth(viewport.width)
+            MediaPlayerBar {
+                HStack(spacing: 12, alignment: .center) {
+                    ImageButton(image: playing() ? "icon.videoPlayerPause" : "icon.videoPlayerPlay", scale: 1.03, animated: false)
+                        .accessibility(l10n(playing() ? "VoiceOver.Media.PlaybackPause" : "VoiceOver.Media.PlaybackPlay"), role: "button").id("galleryPlay")
+                        .onTap { emit("galleryPlay") }
+                    MediaCounter(text: formatTime(position())).id("galleryPosition")
+                    SeekBar(id: "gallerySeek", position: whole() > 0 ? min(1, position() / whole()) : 0).padding(h: 4.5).frame(height: 12).fillWidth().disabled(playback == nil || playback.state == "fetching")
+                        .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: formatTime(position()) + " / " + formatTime(whole()))
+                    MediaCounter(text: formatTime(whole())).id("galleryLength")
+                    TextButton(title: "\(rate)x", weight: "medium", color: "#ffffff", width: 40, height: 28).accessibility(l10n("VoiceOver.Common.PlaybackSpeed"), role: "button", value: "\(rate)x").id("galleryRate")
+                        .onTap { emit("galleryRate", first(filter(rates, value => value > rate)) ?? 1) }
+                }.padding(h: 14).fillWidth().fillHeight()
+            }.frame(width: width, height: bar).margin(leading: (viewport.width - width) / 2, top: viewport.height - controls - bar).id("galleryBar")
+        }
+        GalleryControlsBar(author: item.author, tools: ["zoom": true, "zoomIn": true, "zoomOut": true, "rotate": false, "save": item.save, "share": false, "more": false], hover: hover) {}
+            .fillWidth().frame(height: controls).margin(top: viewport.height - controls)
+        ImageButton(image: "icon.videoPlayerClose", width: 40, height: 40).accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("galleryClose")
+            .margin(leading: viewport.width - 60, top: 10).onTap { emit("galleryClose") }
+    }
+}.fillWidth().fillHeight().geometry($viewport)

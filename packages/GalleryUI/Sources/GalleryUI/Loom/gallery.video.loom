@@ -262,12 +262,6 @@ on adMenuPick(id) {
     }
 }
 
-func pad2(n) = n < 10 ? "0\(n)" : "\(n)"
-func formatSeconds(t) = floor(t / 3600) > 0
-    ? "\(floor(t / 3600)):\(pad2(floor((t % 3600) / 60))):\(pad2(t % 60))"
-    : "\(pad2(floor((t % 3600) / 60))):\(pad2(t % 60))"
-func formatTime(seconds) = formatSeconds(seconds > 0 && seconds < 9223372036854775808.0 ? floor(seconds) : 0)
-
 func isCompact() = viewWidth < 300
 func controlsWidth() = galleryControlsWidth(viewWidth)
 func controlsHeight() = data.isControlsLimited ? 46 : 94

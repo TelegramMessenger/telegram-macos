@@ -135,7 +135,15 @@
  
  final class Painter {
      let type: Typesetter
-@@ -142,7 +143,7 @@
+@@ -20,6 +21,7 @@
+     var field: Field?
+     var selection: TextSelection?
+     let texts = FieldTexts()
++    let sliders = ClientSlider()
+     var chartPointer = CGPoint.zero
+     var art: ((String, Canvas, CGRect) -> Bool)?
+     var menu: EditMenu?
+@@ -142,7 +144,7 @@
          case .circle, .rect: return palette.ink(s.background ?? s.foreground)
          case .textField: return palette.ink(s.background, "surface")
          case .searchField: return palette.ink(s.background, "searchField")
@@ -144,7 +152,7 @@
          default: return palette.ink(s.background)
          }
      }
-@@ -180,6 +181,7 @@
+@@ -180,6 +182,7 @@
          #endif
          let ink = gradient == nil ? fillInk(e) : nil
          if s.backdrop != .null { surface(s.backdrop, c, bounds, radii) }
@@ -152,7 +160,16 @@
          if let ink, let mask = s.mask.fields, let name = mask["image"]?.asString, let id = images.picture(name) {
              let scale = max(1, mask["assetScale"]?.asDouble ?? 1)
              slices(id, CGSize(width: Double(loom_image_width(id)) / scale, height: Double(loom_image_height(id)) / scale), mask["slice"]?.asString ?? "", c, bounds, ink)
-@@ -216,6 +218,7 @@
+@@ -202,7 +205,7 @@
+         var radii = own
+         if radii.isZero, let radius = (fields["radius"] ?? fields["cornerRadius"])?.asDouble { radii = Radii(radius).clamped(bounds.size) }
+         guard value.asString == "glass" || fields["material"]?.text == "glass" || fields["tint"] != nil else {
+-            c.fill(bounds, radii, palette.ink(.token("elevatedBackground"), "card").faded(0.9))
++            c.fill(bounds, radii, fields["material"]?.text == "dark" ? Ink(0.17, 0.17, 0.18, 0.94) : palette.ink(.token("elevatedBackground"), "card").faded(0.9))
+             return
+         }
+         let look = fields["appearance"]?.text
+@@ -216,6 +219,7 @@
          } else {
              tint = palette.ink(.token("card"), "card").opaque(0.3)
          }
@@ -160,7 +177,16 @@
          let coat = alpha.map(tint.opaque) ?? tint
          let base = dark ? Ink(0.17, 0.17, 0.18) : Ink(1, 1, 1)
          let border = fields["border"]?.isTruthy ?? true
-@@ -444,6 +447,15 @@
+@@ -291,7 +295,7 @@
+         case .divider: divider(e, c, inner)
+         case .toggle: toggle(e, c, bounds)
+         case .segments: segments(e, c, bounds)
+-        case .slider, .stepSlider: slider(e, c, inner)
++        case .slider, .stepSlider: if !sliders.draw(e, c, inner, palette) { slider(e, c, inner) }
+         case .progress: progress(e, c, inner)
+         case .spinner, .infiniteProgress: spinner(e, c, inner)
+         case .radialProgress, .pieChart, .fireTimer: ring(e, c, inner)
+@@ -444,6 +448,15 @@
          return made
      }
  
@@ -176,7 +202,7 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          switch stand(name) {
          case .empty: break
-@@ -459,6 +471,8 @@
+@@ -459,6 +472,8 @@
  
      static func source(_ e: Element) -> String { e.style.image.isEmpty ? e.style.text : e.style.image }
  
@@ -185,7 +211,7 @@
      private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          let name = Self.source(e)
          if embed?(name, c, rect, radii) == true || art?(name, c, rect) == true { return }
-@@ -473,7 +487,7 @@
+@@ -473,7 +488,7 @@
              return
          }
          let size = CGSize(width: Double(loom_image_width(id)), height: Double(loom_image_height(id)))
@@ -194,7 +220,7 @@
              placeholder(name, c, rect, radii)
          }
          if loom_image_duration(id) > 0 { again(1.0 / 60) }
-@@ -573,12 +587,38 @@
+@@ -573,12 +588,38 @@
      }
  
      private func ring(_ e: Element, _ c: Canvas, _ rect: CGRect) {
@@ -239,7 +265,7 @@
      }
  
      private func waveform(_ e: Element, _ c: Canvas, _ rect: CGRect) {
-@@ -586,7 +626,7 @@
+@@ -586,7 +627,7 @@
          guard !peaks.isEmpty else { return }
          let count = max(1, min(peaks.count, Int(rect.width / 4)))
          let played = Double(Self.fraction(e)) * Double(count)
@@ -350,10 +376,11 @@
      private weak var hoveredChild: Screen?
      private weak var pressedChild: Screen?
      private var placement = Affine()
-@@ -62,6 +65,10 @@
+@@ -62,6 +65,11 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
      var resized: ((CGSize) -> Void)?
++    var moved: ((CGPoint?) -> Void)?
 +    var tapped: ((CGPoint) -> Void)?
 +    var settled: (() -> Bool)?
 +    var repainted: (() -> Void)?
@@ -361,7 +388,7 @@
      let title: String
      let initialSize: CGSize
  
-@@ -71,19 +78,12 @@
+@@ -71,19 +79,12 @@
          guard let screenURL = options.screen else { throw Failure(Options.usage) }
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
@@ -385,7 +412,7 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,6 +102,28 @@
+@@ -102,6 +103,28 @@
          dress(nil)
      }
  
@@ -414,7 +441,7 @@
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-@@ -122,8 +144,19 @@
+@@ -122,8 +145,19 @@
          body(runtime)
      }
  
@@ -434,7 +461,7 @@
      func repaint(dark: Bool) {
          guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
          theme = palette
-@@ -159,6 +192,7 @@
+@@ -159,6 +193,7 @@
      func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
  
      func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
@@ -442,7 +469,7 @@
          if size != self.size || !shown { resized?(size) }
          self.size = size
          shown = true
-@@ -179,6 +213,7 @@
+@@ -179,6 +214,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -450,7 +477,7 @@
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
-@@ -189,6 +224,7 @@
+@@ -189,6 +225,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
@@ -458,7 +485,40 @@
          if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
          if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
              cancelLongPress()
-@@ -679,6 +715,7 @@
+@@ -396,8 +433,16 @@
+         loom_cursor(kinds[name] ?? 0)
+     }
+ 
++    private func scrub(_ e: Element, _ phase: String, _ value: Double?) {
++        guard let action = e.style.onScrub, !e.style.disabled else { return }
++        runtime.perform(action: action, on: e, arguments: [.string(phase), value.map { .double($0) } ?? .null])
++    }
++
+     private func hover(_ p: CGPoint?) {
+         pointer = p
++        moved?(p)
++        let track = p.flatMap { hit($0) { $0.style.onScrub != nil && !$0.style.disabled && ClientSlider.takes($0) } }
++        painter.sliders.hover(track?.element, track?.local.x ?? 0, scrub)
+         tooltips.aim(at: p.flatMap { painter.pressed == nil && gesture?.active != true ? hit($0, { !$0.style.tooltip.isEmpty })?.element : nil }, p)
+         let top = p.flatMap { hit($0, { !$0.kind.isTransparent }) }
+         painter.hovered = top?.element
+@@ -610,6 +655,7 @@
+         resign()
+         if e.kind == .slider || e.kind == .stepSlider {
+             drag = e
++            painter.sliders.press(e, scrub)
+             slide(e, p)
+             return
+         }
+@@ -657,6 +703,7 @@
+         }
+         selecting = false
+         selectingText = false
++        if let e = drag { painter.sliders.release(e, scrub) { change($0, .double($1)) } }
+         drag = nil
+         loom_host_redraw()
+         guard button == 0 else { return }
+@@ -679,6 +726,7 @@
              if clicks == 1 { open(e, target) }
              return
          }
@@ -466,7 +526,15 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -894,8 +931,9 @@
+@@ -854,6 +902,7 @@
+             if let color = ColorPicker.of(e).drag(to: local, in: e.frame.size) { change(e, .string(color)) }
+             return
+         }
++        if painter.sliders.slide(e, local.x, scrub, { change($0, .double($1)) }) { return }
+         let s = e.style
+         let fraction: CGFloat
+         if s.vertical {
+@@ -894,8 +943,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -478,7 +546,7 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -1085,8 +1123,30 @@
+@@ -1085,8 +1135,30 @@
          field.element?.kind == .searchField && field.edit.text.isEmpty && !text.isEmpty && Field.query(text).isEmpty
      }
  
@@ -509,7 +577,7 @@
          if field.element?.kind == .codeField {
              let digits = field.edit.text.filter { $0.isASCII && $0.isNumber }
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -1175,6 +1235,10 @@
+@@ -1175,6 +1247,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -520,7 +588,7 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1286,6 +1350,7 @@
+@@ -1286,6 +1362,7 @@
      }
  
      private func publish() {
@@ -528,7 +596,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map(Field.secret) ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -1370,13 +1435,15 @@
+@@ -1370,13 +1447,15 @@
          return true
      }
  
@@ -545,7 +613,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1421,6 +1488,7 @@
+@@ -1421,6 +1500,7 @@
          if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
          if name == "tab" { return tab(back: extending) }
          guard let field = painter.field, let e = field.element else { return page(name) }
@@ -553,7 +621,7 @@
          let far = command && modifiers & 8 != 0
          if field.edit.marked != nil, name != "z" {
              edited(field) { if ["backspace", "escape"].contains(name) { $0.cancel() } else { $0.unmark() } }
-@@ -1440,10 +1508,12 @@
+@@ -1440,10 +1520,12 @@
              move(to: layout.step(extending ? edit.caret : lines < 0 ? selection.lowerBound : selection.upperBound, lines: lines))
          }
          let steps = selection.isEmpty || extending || word || far

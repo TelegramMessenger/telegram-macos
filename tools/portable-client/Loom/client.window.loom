@@ -25,12 +25,14 @@ state finding = false
 state settings = false
 state page = nil
 state modal = nil
+state player = nil
+state gallery = nil
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
-func covered() = menu != nil || dialog != nil || modal != nil
+func covered() = menu != nil || dialog != nil || modal != nil || gallery != nil
 func forwards() = quote != nil && quote.forward == true
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
@@ -58,6 +60,8 @@ on escape() {
         emit("escapeUnused")
     } else if menu != nil {
         emit("menuClosed")
+    } else if gallery != nil {
+        emit("galleryClosed")
     } else if modal != nil {
         emit("modalClosed")
     } else if searching && finding {
@@ -238,6 +242,12 @@ ZStack(alignment: .topLeading) {
                 }
             }.frame(width: 300).fillHeight()
             Divider().frame(width: 1).fillHeight()
+            VStack(spacing: 0) {
+            if player != nil {
+                ZStack(alignment: .topLeading) {
+                    Media("screen:player").fillWidth().frame(height: player.real + 8)
+                }.fillWidth().frame(height: player.height + 8).zIndex(1).id("player")
+            }
             if page != nil {
                 VStack(spacing: 0) {
                     TitleBar(title: page.title, action: page.action) {
@@ -304,6 +314,7 @@ ZStack(alignment: .topLeading) {
                     }
                 }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
+            }.fillWidth().fillHeight()
         }.fillWidth().fillHeight()
     } else {
         ZStack {
@@ -333,6 +344,9 @@ ZStack(alignment: .topLeading) {
                 }
             }.frame(width: 440, height: min(560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
         }.fillWidth().fillHeight()
+    }
+    if gallery != nil && !locked {
+        Media("screen:gallery").fillWidth().fillHeight().id("gallery")
     }
     if menu != nil && !locked {
         ZStack(alignment: .topLeading) {

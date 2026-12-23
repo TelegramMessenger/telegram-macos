@@ -8,4 +8,5 @@ mod idle;
 mod memory;
 mod qr;
 mod sound;
+mod stretch;
 mod vault;

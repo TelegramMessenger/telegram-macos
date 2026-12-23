@@ -38,3 +38,9 @@ func galleryOverlayPositions(controlsBottom, badgeHeight) {
 func galleryControlsWidth(width) = width < 300 ? 220 : min(max(0, width - 10), 510)
 func gallerySponsoredWidth(width, pip) = pip ? max(0, width - 40) : galleryControlsWidth(width)
 func gallerySponsoredTextWidth(width, pip) = max(1, gallerySponsoredWidth(width, pip) - 106)
+
+func pad2(n) = n < 10 ? "0\(n)" : "\(n)"
+func formatSeconds(t) = floor(t / 3600) > 0
+    ? "\(floor(t / 3600)):\(pad2(floor((t % 3600) / 60))):\(pad2(t % 60))"
+    : "\(pad2(floor((t % 3600) / 60))):\(pad2(t % 60))"
+func formatTime(seconds) = formatSeconds(seconds > 0 && seconds < 9223372036854775808.0 ? floor(seconds) : 0)

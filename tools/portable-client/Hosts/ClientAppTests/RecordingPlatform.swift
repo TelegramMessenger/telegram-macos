@@ -111,15 +111,34 @@ final class RecordingApplication: PlatformApplication {
     func hasWindow(named name: String) -> Bool { base.hasWindow(named: name) }
 }
 
+final class RecordingPanels: PlatformFilePanels {
+    private let base: PlatformFilePanels
+    private(set) var names: [String?] = []
+    var target: URL?
+
+    init(_ base: PlatformFilePanels) { self.base = base }
+
+    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        base.open(request, host: host, willPresent: willPresent, completion: completion)
+    }
+
+    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
+        names.append(request.nameFieldStringValue)
+        return base.save(request, host: host, willPresent: willPresent) { [target] _ in completion(target.map { .chosen($0) } ?? .cancelled) }
+    }
+}
+
 final class RecordingPlatform: PlatformServicing {
     private let base: PlatformServicing
+    let panels: RecordingPanels
     let recorded = RecordingNotifications()
     let app: RecordingApplication
 
-    init() {
+    init(_ base: PlatformServicing? = nil) {
         let windows = HeadlessWindows()
-        base = Platform.headless(windows: windows)
-        app = RecordingApplication(base.application, windows)
+        self.base = base ?? Platform.headless(windows: windows)
+        app = RecordingApplication(self.base.application, windows)
+        panels = RecordingPanels(self.base.filePanels)
     }
 
     var notifications: PlatformNotifications { recorded }
@@ -133,7 +152,7 @@ final class RecordingPlatform: PlatformServicing {
     var sounds: PlatformSounds { base.sounds }
     var speech: PlatformSpeech { base.speech }
     var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
-    var filePanels: PlatformFilePanels { base.filePanels }
+    var filePanels: PlatformFilePanels { panels }
     var sharing: PlatformSharing { base.sharing }
     var mediaControls: PlatformMediaControls { base.mediaControls }
     var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
@@ -145,4 +164,5 @@ final class RecordingPlatform: PlatformServicing {
     var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
     var compositor: PlatformCompositor { base.compositor }
     func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
+    func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { base.isolatedService(helper) }
 }

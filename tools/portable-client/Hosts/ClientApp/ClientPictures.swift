@@ -49,16 +49,15 @@ final class ClientPictures {
 
     let account: Account
     private let decoder = ImageDecodeIsolatedClient()
-    private let disposables = DisposableSet()
     private var states: [String: State] = [:]
     private var used: [String: Double] = [:]
     private var files: [String: String] = [:]
-    private var fetching = Set<String>()
+    private var fetching: [String: DisposableSet] = [:]
     private var tries: [String: Int] = [:]
 
     init(_ account: Account) { self.account = account }
 
-    deinit { disposables.dispose() }
+    deinit { fetching.values.forEach { $0.dispose() } }
 
     static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
 
@@ -68,9 +67,11 @@ final class ClientPictures {
             files[key] = path
             return path
         }
-        guard fetching.insert(key).inserted else { return nil }
-        disposables.add(source.fetch(account.postbox.mediaBox).start())
-        disposables.add((account.postbox.mediaBox.resourceData(source.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
+        guard fetching[key] == nil else { return nil }
+        let pending = DisposableSet()
+        fetching[key] = pending
+        pending.add(source.fetch(account.postbox.mediaBox).start())
+        pending.add((account.postbox.mediaBox.resourceData(source.resource) |> filter { $0.complete } |> take(1) |> deliverOnMainQueue).start(next: { [weak self] data in
             self?.files[key] = data.path
             loom_host_redraw()
         }))
@@ -79,12 +80,21 @@ final class ClientPictures {
 
     func image(_ source: ClientResource, edge: Double) -> ClientImage? { image(source.key, edge) { file(source).map { URL(fileURLWithPath: $0) } } }
 
+    func forget(_ source: ClientResource, edge: Double) {
+        let key = Self.name(source.key, edge)
+        (states[key], used[key], tries[key]) = (nil, nil, nil)
+        fetching.removeValue(forKey: source.key)?.dispose()
+    }
+
     func image(_ file: URL, edge: Double) -> ClientImage? { image(file.path, edge) { file } }
 
     private func image(_ key: String, _ edge: Double, _ file: () -> URL?) -> ClientImage? {
-        let edge = min(ImageDecodeRequest.maximumEdge, max(1, Int(edge.rounded(.up))))
-        return image("\(key) \(edge)", edge: edge) { file().flatMap { try? Data(contentsOf: $0) } }
+        image(Self.name(key, edge), edge: Self.side(edge)) { file().flatMap { try? Data(contentsOf: $0) } }
     }
+
+    private static func side(_ edge: Double) -> Int { min(ImageDecodeRequest.maximumEdge, max(1, Int(edge.rounded(.up)))) }
+
+    private static func name(_ key: String, _ edge: Double) -> String { "\(key) \(side(edge))" }
 
     func tiny(_ data: Data) -> ClientImage? {
         image("tiny \(data.hashValue)", edge: 40, soft: true) { Self.jpeg(data) }
@@ -108,6 +118,7 @@ final class ClientPictures {
     }
 
     private func finish(_ key: String, _ result: Result<DecodedImage, IsolatedServiceError>) {
+        guard case .loading? = states[key] else { return }
         switch result {
         case let .success(picture):
             let image = ClientImage()

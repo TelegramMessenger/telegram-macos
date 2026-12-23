@@ -255,7 +255,7 @@ struct ClientBubble {
                         uploads.append(id)
                         regions.append(ClientRegion(frame: button.intersection(place), action: .press(item)))
                     }
-                    if item.kind == .video { regions.append(ClientRegion(frame: place, action: .play(item))) }
+                    if item.isViewable { regions.append(ClientRegion(frame: place, action: .play(item))) }
                     if tile != nil, let id = item.message { tiles.append((place, id)) }
                     return cell(item, place, ring: button, tile: tile)
                 }
@@ -324,12 +324,9 @@ struct ClientBubble {
         fields.merge(["pi": "client.play", "pb": "#00000080", "pd": number(ring.width), "px": number(ring.minX - place.minX), "py": number(ring.minY - place.minY)]) { $1 }
         if item.isUploading, let id = item.message { fields.merge(["ps": "fetching", "pp": .double(max(0.05, media.uploads.share(id)))]) { $1 } }
         guard item.kind == .video || item.kind == .animation else { return placed(place, fields) }
-        let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }
-        if item.kind == .video, !item.isUploading, player?.state != .playing {
-            fields.merge(["ps": player?.state == .fetching ? "fetching" : "icon", "pp": 0.1]) { $1 }
-        }
+        if item.kind == .video, !item.isUploading { fields["ps"] = "icon" }
         guard tile == nil || place.height > 80 else { return placed(place, fields) }
-        let text = item.kind == .animation ? "GIF" : labels.length((player?.duration ?? item.duration) - (player?.position ?? 0))
+        let text = item.kind == .animation ? "GIF" : labels.length(item.duration)
         let width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width) + 14
         if tile == nil || width + 12 <= place.width {
             fields["acc"] = ["x": 6, "y": 6, "w": number(width), "h": 18, "r": 9, "blur": true, "c": "#00000040|#00000080", "digits": [["k": "0", "t": .string(text), "x": 7, "y": 3]]]

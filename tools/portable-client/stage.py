@@ -43,13 +43,15 @@ TREES = {
     **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
 }
 
+PACKAGES = REPO / "packages"
 FILES = {
     "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
     "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
     "libvpx/LICENSE": IOS / "third-party/libvpx/libvpx/LICENSE",
+    "Sources/MediaPlayerCore/MediaPlayerStatus.swift": PACKAGES / "MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayerStatus.swift",
+    **{f"Sources/ClientMediaCore/{name}.swift": PACKAGES / f"TelegramMedia/Sources/AudioPlayerCore/{name}.swift" for name in ("AudioPlayback", "AudioState")},
 }
 
-PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
@@ -91,6 +93,7 @@ AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
     **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "general", "search", "service")},
+    "gallery.geometry": "packages/GalleryUI/Sources/GalleryUI/Loom",
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
@@ -98,6 +101,7 @@ DOCUMENTS = {
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
     "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
+    "audio.playerbar": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "app.peer_picker passcode.coldstart settings.passcode settings.passcode_settings".split()},
     **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
@@ -110,6 +114,8 @@ DOCUMENTS = {
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
+         **{f"icon.gallery{name}Dim": {"file": f"Icon_{file}.svg", "tint": "#ffffff@0.7"} for name, file in {"ZoomIn": "GalleryZoomIn", "ZoomOut": "GalleryZoomOut", "FastSave": "Gallery_FastSave"}.items()},
+         **{f"client.gallery{name}": {"file": f"Icon_Gallery{name}.svg", "tint": "#ffffff"} for name in ("Prev", "Next")},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
@@ -330,7 +336,8 @@ def build_app(base, cache):
     run_script(REPO / "tools/loom-bindings", "--app-data", RESOURCES / "TelegramLibraries.json", api / "AppData.swift")
     output = base / "app"
     run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
-    copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
+    for name in ("client.gallery.loom", "client.profile.loom"):
+        copy(HERE / "Loom" / name, output / "fixtures" / name)
     for mock in (output / "fixtures").glob("*.mock.json"):
         mock.unlink()
     files.use_unix_newlines(output)

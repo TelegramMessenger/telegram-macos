@@ -28,6 +28,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
     func historyRemoved(_ history: ClientHistory)
+    func history(_ history: ClientHistory, play message: Message, at share: Double?)
 }
 
 final class ClientHistory {
@@ -44,13 +45,12 @@ final class ClientHistory {
     private let cache = ClientRows()
     private let media: ClientMedia
     private let avatars: ClientAvatars
-    private var clock = ""
     private var rings: [Double] = []
     private let view = MetaDisposable()
     private let disposables = DisposableSet()
     private weak var delegate: ClientHistoryDelegate?
     private var entries: [MessageHistoryEntry] = []
-    private var rows: [ClientRow] = []
+    private(set) var rows: [ClientRow] = []
     private var messages: [Int: MessageId] = [:]
     private var header = ClientChatHeader()
     private var hidesIncomingLinks = true
@@ -101,7 +101,7 @@ final class ClientHistory {
         screen.emitted = { [weak self] name, arguments in
             guard arguments.count > 1, let key = arguments[0].asInt ?? arguments[0].asString.flatMap({ Int($0) }) else { return false }
             if name.hasPrefix("chatAudio") {
-                if let item = self?.message(key).flatMap(media.item) { self?.control(item, name == "chatAudio" ? nil : arguments) }
+                if let self, let message = self.message(key) { self.control(message, name == "chatAudio" ? nil : arguments) }
                 return true
             }
             guard name == "drawnRow", let self else { return false }
@@ -301,28 +301,18 @@ final class ClientHistory {
 
     private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks) }
 
-    private func control(_ item: ClientItem, _ scrub: [Value]?) {
-        guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
-        guard let scrub else { return media.toggle(item) }
-        guard scrub.count > 2, scrub[2].isTruthy, let share = scrub[1].asDouble, let player = media.player, player.key == item.key, player.message == item.message else { return }
-        player.seek(share)
+    private func control(_ message: Message, _ scrub: [Value]?) {
+        if let item = media.item(message), item.kind == .file { return delegate?.history(self, press: item) ?? () }
+        guard let scrub else { return delegate?.history(self, play: message, at: nil) ?? () }
+        if scrub.count > 2, scrub[2].isTruthy { delegate?.history(self, play: message, at: scrub[1].asDouble) }
     }
 
     private func advance() {
         let rings = rows.flatMap(\.uploads).map(media.uploads.share)
         if rings != self.rings { layout() }
         self.rings = rings
-        var live: [ClientItem] = rows.compactMap(\.file)
-        if let player = media.player, let item = message(player.message).flatMap(media.item) {
-            if item.kind == .video {
-                let clock = "\(player.state) \(labels.length(player.duration - player.position))"
-                if clock != self.clock { layout() }
-                self.clock = clock
-            } else {
-                live.append(item)
-            }
-        }
-        let bubble = bubble
+        let playing = (media.player?.message).flatMap(message).flatMap(media.item), bubble = bubble
+        let live = rows.compactMap(\.file) + [playing].compactMap { $0 }
         screen.show(["live": .record(LoomRecord(Dictionary(live.map { ($0.row, bubble.live($0)) }) { $1 }))])
     }
 
@@ -384,7 +374,7 @@ final class ClientHistory {
 
     private lazy var list = screen.scroller
 
-    private func top(_ list: Element) -> CGFloat { max(0, list.frame.height - rows.reduce(0) { $0 + $1.height.rounded(.up) }) - list.scrollOffset.y }
+    func top(_ list: Element) -> CGFloat { max(0, list.frame.height - rows.reduce(0) { $0 + $1.height.rounded(.up) }) - list.scrollOffset.y }
 
     func climb() -> Bool {
         guard earlier != nil, let list else { return false }
@@ -478,7 +468,7 @@ final class ClientHistory {
         switch region.action {
         case let .message(id): openReply(id)
         case let .peer(id): delegate?.history(self, open: id)
-        case let .play(item): media.toggle(item)
+        case let .play(item): if let message = item.message.flatMap(message) { delegate?.history(self, play: message, at: nil) }
         case let .press(item): delegate?.history(self, press: item)
         case let .todo(index): toggle(row, index)
         }

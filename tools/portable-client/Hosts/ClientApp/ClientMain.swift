@@ -34,8 +34,10 @@ final class ClientMain {
     let menus: ClientMenus
     private unowned let app: ClientApp
     private let avatars: ClientAvatars
-    private let media: ClientMedia
+    let media: ClientMedia
     private let pages: ClientPages
+    private let audio: ClientAudio
+    let gallery: ClientGallery
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
@@ -67,6 +69,10 @@ final class ClientMain {
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
         pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), passcode: ClientPasscode(app.lock, manager: app.session.manager), manager: app.session.manager), labels: labels, avatars: avatars)
+        audio = try ClientAudio(app, account: account, engine: engine, media: media, labels: labels)
+        gallery = ClientGallery(app, account: account, media: media, avatars: avatars, labels: labels)
+        audio.reveal = { [weak self] in self?.open($0.id.peerId, message: $0) }
+        gallery.picked = { [weak self] in self?.pick($0, $1) }
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
@@ -86,7 +92,7 @@ final class ClientMain {
         app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
         app.window?.editors[ClientComposer.field] = composer
         app.place(chats.screen, "chats")
-        app.show(["stage": "main"])
+        app.show(["stage": "main", "player": .null, "gallery": .null])
         if app.sample { ClientSample.arrange(engine) }
         alerts = ClientAlerts(account, engine: engine, manager: app.session.manager, labels: labels, locked: app.lock.locked.get(), chat: { [weak self] in self?.pages.isEmpty == true ? self?.place : nil }) { [weak self] peer, message in
             self?.pages.closeModal()
@@ -96,7 +102,6 @@ final class ClientMain {
 
     deinit {
         history?.type(false)
-        media.stop()
         resolving.dispose()
         exporting.dispose()
         routing.dispose()
@@ -107,8 +112,17 @@ final class ClientMain {
 
     func hide() {
         history?.type(false)
-        media.stop()
+        audio.interrupt()
+        gallery.close()
         pages.hide()
+    }
+
+    func turn(_ step: Int) { gallery.step(step) }
+
+    private func pick(_ action: String, _ message: Message) {
+        guard action != "gallerySave" else { return perform("saveFile", message) }
+        gallery.close()
+        if action == "galleryDate" { open(message.id.peerId, message: message) } else { pages.profile(message.author?.id ?? message.id.peerId) }
     }
 
     private var place: PeerAndThreadId? { history?.place }
@@ -192,9 +206,9 @@ final class ClientMain {
             app.show(["forwarding": ""])
         }
         pages.clear()
+        gallery.close()
         if self.place != place {
             history?.type(false)
-            media.stop()
             do {
                 header = ClientChatHeader()
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
@@ -309,6 +323,7 @@ final class ClientMain {
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }
         case "placeBack": chats?.back()
+        case "galleryClosed": gallery.close()
         default: return pages.handle(name)
         }
         return true
@@ -395,6 +410,13 @@ extension ClientMain: ClientHistoryDelegate {
         drafts[history.place] = nil
         attachments.clear(history.place)
         if self.history === history { close() }
+    }
+
+    func history(_ history: ClientHistory, play message: Message, at share: Double?) {
+        guard media.item(message)?.isViewable == true else { return audio.play(message, at: share) }
+        audio.interrupt()
+        gallery.open(message)
+        if message.containsSecretMedia { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).start() }
     }
 
     func history(_ history: ClientHistory, visit link: String) {
@@ -643,6 +665,7 @@ extension ClientMain {
 
     private func close() {
         history?.type(false)
+        gallery.close()
         history = nil
         chats?.select(nil)
         pages.location.set(.single([:]))

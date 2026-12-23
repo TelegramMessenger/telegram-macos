@@ -76,14 +76,20 @@ final class ClientApp {
     private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
 
     private func scroll(_ name: String) -> Bool {
-        guard !gate.isLocked, ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
+        guard !gate.isLocked, let window else { return false }
+        if window.value("gallery") != .null {
+            guard ["menu", "dialog"].allSatisfy({ window.value($0) == .null }) else { return false }
+            if let step = ["left": -1, "right": 1][name] { main?.turn(step) }
+            return true
+        }
+        guard ["pageup", "pagedown"].contains(name), let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
         guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
         history.key(name, modifiers: 0)
         return true
     }
 
     private func escape() -> Bool {
-        if !gate.isLocked, let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
+        if !gate.isLocked, let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal", "gallery"].allSatisfy({ window.value($0) == .null }) {
             settings.show(["query": ""])
             settings.key("escape", modifiers: 0)
             return true
