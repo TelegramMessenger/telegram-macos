@@ -516,7 +516,7 @@ func buildChatMenuItems(
         }
         actions["selectionCopy"] = {
             guard chatInteraction.presentation.selectionState?.selectedIds == selectedIds, canCopySelection(),
-                  let text = ChatSelectionCopyLoom.transcript(ordered, timeDifference: context.timeDifference, threadId: chatInteraction.chatLocation.threadId) else { return }
+                  let text = ChatSelectionCopyLoom.transcript(ordered, for: chatInteraction) else { return }
             Platform.current.pasteboard.copy(text)
             LoomAppUI.toast(L.context.alertCopied, for: context.window)
         }

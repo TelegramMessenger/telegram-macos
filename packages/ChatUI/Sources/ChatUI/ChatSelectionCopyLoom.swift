@@ -1,6 +1,7 @@
 import ChatCore
 import ChatModeTypes
 import Foundation
+import HiddenChats
 import LoomCore
 import Postbox
 import TelegramCore
@@ -34,7 +35,7 @@ struct ChatSelectionCopyHeader {
            !ChatMessageEligibility.hidesReply(to: attribute, in: message, threadId: threadId) {
             let quote = attribute.isQuote ? attribute.quote : nil
             let firstLine: String?
-            if replied.isCopyProtected(cachedData: nil) {
+            if replied.containsSecretMedia || replied.isCopyProtected(cachedData: nil) {
                 firstLine = nil
             } else {
                 let text = quote.map { messageReplyQuoteText($0).text } ?? (pullText(from: replied).string as String)
@@ -63,6 +64,14 @@ enum ChatSelectionCopyLoom {
         document.value(event, arguments, slot: "output")?.asList ?? []
     }
 
+    static func transcript(_ messages: [Message], for chatInteraction: ChatInteraction) -> String? {
+        let context = chatInteraction.interactionContext
+        let shown = chatInteraction.hiddenChatsFloor.map { floor in
+            messages.map { HiddenChatsContext.context(for: context.account).withoutHiddenReply($0, floor: floor) }
+        }
+        return transcript(shown ?? messages, timeDifference: context.timeDifference, threadId: chatInteraction.chatLocation.threadId)
+    }
+
     static func transcript(_ messages: [Message], timeDifference: TimeInterval, threadId: Int64?) -> String? {
         guard !messages.isEmpty else { return nil }
         let headers = messages.map { ChatSelectionCopyHeader($0, timeDifference: timeDifference, threadId: threadId).value }
@@ -72,7 +81,11 @@ enum ChatSelectionCopyLoom {
         for (prefix, message) in zip(plan, messages) {
             guard let prefix = prefix.asString else { return nil }
             transcript += prefix
-            transcript += pullText(from: message, showsSpoilers: true).string as String
+            let text = pullText(from: message, showsSpoilers: true)
+            transcript += text.string as String
+            if !message.text.isEmpty, !message.containsSecretMedia, message.media.contains(where: { ($0 as? TelegramMediaFile)?.isMusic == true }) {
+                transcript += "\n" + text.justSpoiled
+            }
         }
         return transcript
     }

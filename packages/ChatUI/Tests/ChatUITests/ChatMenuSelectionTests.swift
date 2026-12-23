@@ -392,6 +392,16 @@ extension ChatHistoryMediaModeTests {
         return text
     }
 
+    private func ticked(_ rows: Rows, _ ids: [Int32], at row: Int) throws -> String {
+        rows.interaction.update { $0.withoutSelectionState().withSelectedMessages(ids.map(rows.id)) }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        return try sameCopy(rows, rows.point(row, 6), "\(ids)")
+    }
+
+    private func song(_ id: Int64) -> Media {
+        localTestFile(id, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "t.mp3")])
+    }
+
     func testMenuCopiesEverySelectedPartOfOneRow() throws {
         let quote = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 11, type: .BlockQuote(isCollapsed: false))])
         let page = InstantPage(blocks: ["one", "two", "three"].map { .paragraph(.plain($0)) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
@@ -429,6 +439,44 @@ extension ChatHistoryMediaModeTests {
                         XCTAssertTrue(lines.dropLast().last?.hasPrefix("Me, [") == true && lines.last == "tail", text)
                     }
                 }
+            }
+        }
+    }
+
+    func testTickedSongKeepsItsCaption() throws {
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
+        try withRows(5211, [Line(text: "words under", media: [song(701)]), Line(text: "hidden words", attributes: [spoiler], media: [song(702)]), Line(text: "", media: [song(703)]), Line(text: "last")]) { rows in
+            let plain = try ticked(rows, [1], at: 0)
+            XCTAssertTrue(plain.hasSuffix("]:\n🎵 Track - Band\nwords under"), plain)
+            let covered = try ticked(rows, [2], at: 1)
+            XCTAssertTrue(covered.hasSuffix("]:\n🎵 Track - Band\nhidden words"), covered)
+            let bare = try ticked(rows, [3, 4], at: 3)
+            XCTAssertTrue(bare.contains("]:\n🎵 Track - Band\n\n> Alice, ["), bare)
+            let once = makeChatTestMessage(stableId: 9, id: rows.id(9), timestamp: 1_800_000_000, text: "once only", attributes: [AutoclearTimeoutMessageAttribute(timeout: 10, countdownBeginTime: nil)], media: [song(704)])
+            XCTAssertEqual(ChatSelectionCopyLoom.transcript([once], for: rows.interaction)?.hasSuffix("🎵 Track - Band"), true)
+        }
+    }
+
+    func testTickedReplyLeavesOutAMessageFromTheHiddenHistory() throws {
+        try withRows(5221, [Line(text: "older words"), Line(text: "answer", mine: true, replyTo: 0), Line(text: "second answer", mine: true, replyTo: 1)]) { rows in
+            let open = try ticked(rows, [2, 3], at: 1)
+            XCTAssertTrue(open.contains("Alice: older words"), open)
+            rows.interaction.hiddenChatsFloor = 1_800_000_060
+            let hidden = try ticked(rows, [2, 3], at: 1)
+            XCTAssertFalse(hidden.contains("Alice") || hidden.contains("older"), hidden)
+            XCTAssertTrue(hidden.contains("]:\nanswer") && hidden.contains("Me: answer"), hidden)
+        }
+    }
+
+    func testCopiedReplyLeavesOutAViewOnceCaption() throws {
+        let once = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
+        try withRows(5231, [Line(text: "once only", attributes: [once], media: [localTestPhoto(711)]), Line(text: "answer", mine: true, replyTo: 0), Line(text: "last")]) { rows in
+            let picked = try ticked(rows, [2, 3], at: 2)
+            rows.interaction.update { $0.withoutSelectionState() }
+            try rows.drag(rows.point(1, 1), rows.point(2, -1))
+            for text in [picked, try sameCopy(rows, rows.point(2, 6), "dragged")] {
+                XCTAssertTrue(text.contains("Alice\n") && text.contains("answer") && text.contains("last"), text)
+                XCTAssertFalse(text.contains("once only"), text)
             }
         }
     }

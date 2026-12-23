@@ -238,8 +238,6 @@ final class SelectManager {
             }
         } else if let chatInteraction {
             if let selectionState = chatInteraction.presentation.selectionState {
-                let timeDifference = chatInteraction.interactionContext.timeDifference
-                let threadId = chatInteraction.chatLocation.threadId
                 let cachedData = chatInteraction.presentation.cachedData
                 let window = chatInteraction.interactionContext.window
                 let ids = selectionState.selectedIds.sorted(by: <)
@@ -249,7 +247,7 @@ final class SelectManager {
                     let allowed = Self.messagesAllowedForCopy(messages, cachedData: cachedData) { blocked in
                         showProtectedCopyAlert(blocked, for: window)
                     }
-                    if let text = ChatSelectionCopyLoom.transcript(allowed, timeDifference: timeDifference, threadId: threadId) {
+                    if let text = ChatSelectionCopyLoom.transcript(allowed, for: chatInteraction) {
                         Platform.current.pasteboard.copy(text)
                     }
                 })
