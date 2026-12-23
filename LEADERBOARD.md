@@ -64,10 +64,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@markovvii](https://github.com/markovvii) | 603 | Legend | 23 | 2 | 121 |
 | 28 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 601 | Legend | 18 | 2 | 77 |
-| 30 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
-| 31 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 32 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
-| 33 | [@v0id-core](https://github.com/v0id-core) | 501 | Core | 25 | 3 | 16 |
+| 30 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
+| 31 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
+| 32 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 33 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
 | 34 | [@ludislav](https://github.com/ludislav) | 501 | Core | 21 | 2 | 30 |
 | 35 | [@TheStalin1](https://github.com/TheStalin1) | 486 | Core | 58 | 1 | 48 |
 | 36 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
