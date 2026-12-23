@@ -6,6 +6,20 @@ import XCTest
 @testable import AvatarEditorUI
 
 final class AvatarVideoExportTests: XCTestCase {
+    func testFractionalMillisecondTrimAgreesWithCoreMedia() throws {
+        let duration = 97.0 * 1001 / 30000
+        let left = 0.0685 / duration
+        let right = 0.9545 / duration
+        let keyFrame = 0.1335 / duration
+        let start = CMTime(seconds: left * duration, preferredTimescale: 1000)
+        let end = CMTime(seconds: right * duration, preferredTimescale: 1000)
+        let thumbnail = CMTime(seconds: min(max(start.seconds, keyFrame * duration), max(start.seconds, end.seconds - 0.05)), preferredTimescale: 1000)
+        let range = try XCTUnwrap(EditedAvatarVideoRange(duration: duration, leftTrim: left, rightTrim: right, keyFrame: keyFrame))
+        XCTAssertEqual(CMTime(value: range.startTicks, timescale: EditedAvatarVideoRange.timescale), start)
+        XCTAssertEqual(CMTime(value: range.endTicks, timescale: EditedAvatarVideoRange.timescale), end)
+        XCTAssertEqual(CMTime(value: range.thumbnailTicks, timescale: EditedAvatarVideoRange.timescale), thumbnail)
+    }
+
     func testPreparedVideoEndsWithThePictureWhenAudioIsLonger() throws {
         let url = try writeVideo()
         let sound = url.appendingPathExtension("caf")
