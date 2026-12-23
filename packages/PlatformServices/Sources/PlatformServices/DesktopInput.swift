@@ -41,12 +41,13 @@ public final class DesktopInputEvent: PlatformInputEvent {
     public let keyModifiers: DesktopKeyModifiers
     public let location: CGPoint
     public let buttonCount: Int
+    public let buttonNumber: Int
     public let scrollPhase: PlatformScrollPhase
     public let momentumScrollPhase: PlatformScrollPhase
     public let deltaX: CGFloat
     public let deltaY: CGFloat
 
-    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
+    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, buttonNumber: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
         self.typeMask = typeMask
         self.kind = kind
         self.timestamp = timestamp.isFinite ? timestamp : 0
@@ -64,6 +65,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
         self.keyModifiers = modifiers
         self.location = CGPoint(x: location.x.isFinite ? location.x : 0, y: location.y.isFinite ? location.y : 0)
         self.buttonCount = max(0, buttonCount)
+        self.buttonNumber = max(0, buttonNumber)
         self.scrollPhase = scrollPhase
         self.momentumScrollPhase = momentumScrollPhase
         self.deltaX = deltaX.isFinite ? deltaX : 0
@@ -115,7 +117,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
         return 1 << type
     }
 
-    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> DesktopInputEvent {
+    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, buttonNumber: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> DesktopInputEvent {
         DesktopInputEvent(
             typeMask: typeMask ?? self.typeMask,
             kind: kind ?? self.kind,
@@ -134,6 +136,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
             modifiers: modifiers ?? keyModifiers,
             location: location ?? self.location,
             buttonCount: buttonCount ?? self.buttonCount,
+            buttonNumber: buttonNumber ?? self.buttonNumber,
             scrollPhase: scrollPhase ?? self.scrollPhase,
             momentumScrollPhase: momentumScrollPhase ?? self.momentumScrollPhase,
             deltaX: deltaX ?? self.deltaX,
