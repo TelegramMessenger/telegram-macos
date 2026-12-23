@@ -57,7 +57,7 @@ final class WindowsFileIcons {
     }
 
     func image(fileExtension raw: String, size: CGSize) -> PlatformImage? {
-        let name = raw.hasPrefix(".") ? String(raw.dropFirst()) : raw
+        let name = raw.unicodeScalars.first == "." ? String(raw.unicodeScalars.dropFirst()) : raw
         let ext = "." + name.lowercased()
         guard let edge = Self.edge(size), !name.isEmpty, ext.utf16.count <= 255,
               !name.contains(where: \.isWhitespace),

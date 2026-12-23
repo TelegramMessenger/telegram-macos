@@ -44,6 +44,13 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertNil(workspace.iconImage(forFileExtension: "txt", pixelSize: size))
     }
 
+    func testOptionalDotBeforeCombiningMark() {
+        for ext in ["\u{301}PDF", ".\u{301}PDF"] {
+            XCTAssertNotNil(workspace.iconImage(forFileExtension: ext, pixelSize: size))
+        }
+        XCTAssertEqual(shell.extensions, [".\u{301}pdf", ".\u{301}pdf"])
+    }
+
     func testIconCacheDistinguishesResourcePathSpellings() throws {
         shell.value = "C:\\icons\\\u{e9}.dll,3"
         let first = try XCTUnwrap(workspace.iconImage(forFileExtension: "pdf", pixelSize: size))
