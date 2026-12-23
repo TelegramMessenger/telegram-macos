@@ -47,7 +47,11 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
     let numericAmount = #"(\d++(?:[.,]\d++)?+)\s*"#
     let patternA = #"(?:\b(?:\#(escapedPrefixes))\b)\s+\#(numericAmount)([[:alpha:]\p{M}.]++)(?!\w)"#
 
-    let patternB = #"(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12}(?!\.[\d_])\.?)\b"#
+    let pastAmount = #"\d++(?:[.,]\d++)?+\h*+"#
+    let pastBefore = #"\b(?:vor|hace|il y a)\h+(?:(?:etwa|ca\.?|rund|fast|über|unos|unas|casi|environ|presque)\h+)?\#(pastAmount)[[:alpha:]\p{M}]++(?:\.?\h+(?:und|y|et)\h+\#(pastAmount)[[:alpha:]\p{M}]++)?"#
+    let pastLarger = #"(?:\#(pastAmount)(?!min|мин|хв|daq|se[ck]|сек)(?:[[:alpha:]\p{M}]{1,3}+\.|[[:alpha:]\p{M}]++),?\h+(?:(?:and|e|i|и|і|й|та|va)\h+)?){0,3}"#
+    let pastAgo = #"(?:ago|назад|таму|temu|fa|atrás|oldin|avval|burun|тому(?!,?\h+(?:[кх]то|що)\b))\b"#
+    let patternB = #"\#(pastBefore)|(?<!\S)\#(pastLarger)\#(pastAmount)(?!(?:минут|часа|часов|дня|дней)\h+тому\h+(?!назад))[[:alpha:]\p{M}]++\.?\h+\#(pastAgo)|(?<!\S)\#(numericAmount)([[:alpha:]\p{M}]{1,12}(?!\.[\d_])\.?)\b"#
 
     let articles = ["a", "an", "one", "einer", "eine", "einem", "un", "une", "una", "uno"]
     let escapedArticles = articles.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
