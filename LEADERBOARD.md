@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2053 | Legend | 27 | 12 | 1272 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1012 | Legend | 17 | 5 | 544 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1046 | Legend | 17 | 5 | 578 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 758 | Legend | 24 | 0 | 401 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -53,8 +53,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 17 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 18 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
-| 19 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
-| 20 | [@Asofwar](https://github.com/Asofwar) | 321 | Core | 10 | 0 | 115 |
+| 19 | [@Asofwar](https://github.com/Asofwar) | 346 | Core | 11 | 0 | 115 |
+| 20 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
 | 21 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 22 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
 | 23 | [@set-night](https://github.com/set-night) | 259 | Regular | 15 | 0 | 25 |
