@@ -165,31 +165,28 @@ public struct UniqueGiftBackgroundGeometry: Hashable {
         self.patternDensity = patternDensity ?? .forWidth(size.width)
     }
 
-    private struct Identity: Hashable {
-        let lengths: [CGFloat]
-        let gradientCenter: [CGFloat]?
-        let gradientOnTop: Bool
-        let patternDensity: PatternDensity
-        let patternOnly: Bool
-    }
-
-    private var identity: Identity {
-        let gradientCenter: [CGFloat]?
-        switch self.gradient {
-        case .gift:
-            gradientCenter = nil
-        case let .profile(center):
-            gradientCenter = center.coordinates
-        }
-        return Identity(lengths: self.size.lengths + self.patternCenter.coordinates + [self.defaultHeight, self.avatarSize, self.topExtension, self.patternIconScale, self.cornerRadius], gradientCenter: gradientCenter, gradientOnTop: self.gradientOnTop, patternDensity: self.patternDensity, patternOnly: self.patternOnly)
+    private var gradientCenter: CGPoint? {
+        guard case let .profile(center) = self.gradient else { return nil }
+        return center
     }
 
     public static func == (lhs: UniqueGiftBackgroundGeometry, rhs: UniqueGiftBackgroundGeometry) -> Bool {
-        return lhs.identity == rhs.identity
+        return lhs.size.width == rhs.size.width && lhs.size.height == rhs.size.height
+            && lhs.patternCenter.x == rhs.patternCenter.x && lhs.patternCenter.y == rhs.patternCenter.y
+            && lhs.gradientCenter?.x == rhs.gradientCenter?.x && lhs.gradientCenter?.y == rhs.gradientCenter?.y
+            && lhs.defaultHeight == rhs.defaultHeight && lhs.avatarSize == rhs.avatarSize && lhs.topExtension == rhs.topExtension
+            && lhs.patternIconScale == rhs.patternIconScale && lhs.cornerRadius == rhs.cornerRadius
+            && lhs.gradientOnTop == rhs.gradientOnTop && lhs.patternDensity == rhs.patternDensity && lhs.patternOnly == rhs.patternOnly
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(self.identity)
+        hasher.combine(self.size.width)
+        hasher.combine(self.size.height)
+        hasher.combine(self.patternCenter.x)
+        hasher.combine(self.patternCenter.y)
+        hasher.combine(self.gradientCenter?.y)
+        hasher.combine(self.cornerRadius)
+        hasher.combine(self.patternOnly)
     }
 
     public static func item(size: CGSize, giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false) -> UniqueGiftBackgroundGeometry {

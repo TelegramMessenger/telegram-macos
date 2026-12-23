@@ -333,7 +333,7 @@ extension WalletCollectibleArtwork {
             geometry: kind == "backdrop" ? .header(size: size, patternCenterY: argument)
                 : .item(size: CGSize(width: argument, height: argument), giftCenterY: argument / 2, cornerRadius: 0, patternOnly: kind == "pattern"),
             colors: UniqueGiftColors(center: styleSource.inner, edge: styleSource.outer, pattern: styleSource.pattern).mapped { theme.contentFilter.apply(rgb: $0) },
-            glyphId: nil, scale: scale, renderSpace: LoomRasterSpace.sRGB).render(glyph: pattern.flatMap { UniqueGiftGlyph(image: $0)?.mask })
+            glyphId: nil, scale: scale, renderSpace: LoomRasterSpace.sRGB).render(glyph: pattern.flatMap { UniqueGiftGlyph(image: $0) })
     }
 
     var style: WalletContext.CardGiftStyle? {

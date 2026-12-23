@@ -4,7 +4,6 @@ import PackageDescription
 
 let deps: [(String, String)] = [
     ("UniqueGiftRenderer", "../UniqueGiftRenderer"),
-    ("PlatformMac", "../PlatformMac"),
     ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
     ("TelegramUtils", "../TelegramUtils"),
@@ -19,6 +18,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -26,6 +26,7 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "PlatformGiftMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/UniqueGiftBackground"),
     ]

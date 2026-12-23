@@ -10,12 +10,14 @@ let package = Package(
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
+        .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
     ],
     dependencies: [
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ],
     targets: [
         .target(name: "MacKeyboardLayout"),
@@ -37,6 +39,17 @@ let package = Package(
             dependencies: [
                 "PlatformFormulaMac",
                 .product(name: "PlatformServices", package: "PlatformServices"),
+            ]),
+        .target(
+            name: "PlatformGiftMac",
+            dependencies: [
+                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
+            ]),
+        .testTarget(
+            name: "PlatformGiftMacTests",
+            dependencies: [
+                "PlatformGiftMac",
+                .product(name: "UniqueGiftRenderer", package: "UniqueGiftRenderer"),
             ]),
         .target(
             name: "PlatformMac",

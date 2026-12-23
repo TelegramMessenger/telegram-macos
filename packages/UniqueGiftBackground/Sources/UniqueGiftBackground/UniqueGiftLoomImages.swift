@@ -73,7 +73,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             update = nil
         }
 
-        func render(_ key: UniqueGiftBackgroundKey, glyph: UniqueGiftGlyphMask?) {
+        func render(_ key: UniqueGiftBackgroundKey, glyph: UniqueGiftGlyph?) {
             UniqueGiftLoomImages.renderQueue.addOperation { [weak self] in
                 guard let self, !self.cancelled else { return }
                 let image = UniqueGiftBackgroundCache.shared.image(for: key, glyph: glyph)
@@ -131,7 +131,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             guard let self, let wait, self.glyphWaits[patternId] === wait else { return }
             self.glyphWaits.removeValue(forKey: patternId)
             for load in wait.loads where !load.cancelled {
-                load.render(load.full, glyph: glyph.mask)
+                load.render(load.full, glyph: glyph)
             }
             wait.loads.removeAll()
         }))
@@ -334,7 +334,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
         } else if let shown = LoomImageLoad.shownImage {
             update(shown, false)
         } else if fades {
-            if let image = UniqueGiftBackgroundCache.shared.image(for: plain, glyph: cachedGlyph?.mask) {
+            if let image = UniqueGiftBackgroundCache.shared.image(for: plain, glyph: cachedGlyph) {
                 update(image, true)
                 load.delivered = true
                 if plain == full { ready?(); return nil }
@@ -349,7 +349,7 @@ public final class UniqueGiftLoomImages: LoomImageSource {
             }
             waitForGlyph(patternId, load)
         } else {
-            load.render(full, glyph: cachedGlyph?.mask)
+            load.render(full, glyph: cachedGlyph)
         }
         return LoomImageRequest {
             load.cancel()
