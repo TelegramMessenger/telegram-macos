@@ -55,7 +55,7 @@ final class MediaDecodeAssetTests: XCTestCase {
     }
 
     func testTrimmedExportAudioRetainsNativeDefaultPCMBytes() throws {
-        let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/artist-only.m4a")
+        let url = fixtureURL("packages/MediaDecodeXPC/Tests/Fixtures/artist-only.m4a")
         let asset = AVURLAsset(url: url)
         let track = try XCTUnwrap(asset.tracks(withMediaType: .audio).first)
         let composition = AVMutableComposition()
@@ -130,7 +130,7 @@ final class MediaDecodeAssetTests: XCTestCase {
 
     func testM4AMetadataAndWaveformPCMThroughDescriptor() throws {
         for name in ["artist-only", "artist-and-album-artist"] {
-            let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a")
+            let url = fixtureURL("packages/MediaDecodeXPC/Tests/Fixtures/\(name).m4a")
             let result = try XCTUnwrap(MediaDecodeMetadataProbe(file: FileHandle(forReadingFrom: url), fileExtension: "m4a"))
             XCTAssertEqual(result.title, "Metadata Test")
             XCTAssertEqual(result.performer, "Test Artist")
@@ -142,7 +142,7 @@ final class MediaDecodeAssetTests: XCTestCase {
             XCTAssertEqual(result.values[7], 0); XCTAssertEqual(result.values[8], 1)
         }
 
-        let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/artist-only.m4a")
+        let url = fixtureURL("packages/MediaDecodeXPC/Tests/Fixtures/artist-only.m4a")
         let asset = AVURLAsset(url: url)
         let track = try XCTUnwrap(asset.tracks(withMediaType: .audio).first)
         let baseline = try AVAssetReader(asset: asset)

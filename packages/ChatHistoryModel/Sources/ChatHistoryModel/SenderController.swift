@@ -308,14 +308,7 @@ public enum Sender {
     static func fileAttributes(for mime: String, path: String, metadata: MediaDecodeMetadata?, pending: PendingVideoRenderInfo?, isMedia: Bool, inCollage: Bool = false) -> [TelegramMediaFileAttribute] {
         var attrs: [TelegramMediaFileAttribute] = []
         if mime.hasPrefix("audio/") {
-            let parts = path.nsstring.lastPathComponent.components(separatedBy: "-")
-            let title: String, performer: String
-            if let song = metadata?.title, !song.isEmpty, let artist = metadata?.performer, !artist.isEmpty {
-                (title, performer) = (song, artist)
-            } else {
-                (title, performer) = parts.count == 2 ? (parts[0], parts[1]) : ("Untitled", "Unknown Artist")
-            }
-            attrs.append(.Audio(isVoice: false, duration: Int(metadata?.duration ?? 0), title: title, performer: performer, waveform: nil))
+            attrs.append(.Audio(isVoice: false, duration: Int(metadata?.duration ?? 0), title: metadata?.title ?? "", performer: metadata?.performer ?? "", waveform: nil))
         }
         func videoFileName() -> TelegramMediaFileAttribute {
             return .FileName(fileName: path.nsstring.lastPathComponent.nsstring.deletingPathExtension.appending(".mp4"))

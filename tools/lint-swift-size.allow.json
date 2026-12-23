@@ -135,6 +135,7 @@
  "tools/robustness": "Community task #770 moves document messages into a portable target; the fuzz driver follows it",
  "packages/ChatHeaderPanels:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/FoundationUtils:sources": "Owner 2026-12-22: crash fixes from tmacos/crash-fixes may grow FoundationUtils",
+ "packages/ChatHistoryModel:tests": "Follow-up to #2509: cover partial audio tags in Sender after removing the obsolete ObjcUtils tag tests",
  "packages/FoundationUtils:tests": "Owner 2026-12-22: crash fixes from tmacos/crash-fixes may grow FoundationUtils",
  "tools/portable-client": "Maintainer task 2026-12-22 (#1244): new portable platform code that builds the real client for Windows and Linux",
  "packages/PeerMediaUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",

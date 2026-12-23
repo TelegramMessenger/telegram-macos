@@ -49,6 +49,7 @@ let package = Package(
             name: "ChatHistoryModelTests",
             dependencies: [
                 "ChatHistoryModel",
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputView", package: "InputView"),

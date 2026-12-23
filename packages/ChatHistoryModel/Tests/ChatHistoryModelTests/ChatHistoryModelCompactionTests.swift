@@ -3,6 +3,7 @@ import XCTest
 import Postbox
 import SwiftSignalKit
 import InputView
+@testable import MediaDecodeXPC
 @testable import TelegramCore
 import TelegramUtils
 @testable import ChatHistoryModel
@@ -186,9 +187,27 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertLessThan(mediaDateId(for: jan20), mediaDateId(for: feb10))
     }
 
-    func testAudioWithoutMetadataFallsBackToFileName() {
-        let attributes = Sender.fileAttributes(for: "audio/mpeg", path: "/tmp/Track-Artist", metadata: nil, pending: nil, isMedia: true)
-        guard case .Audio(false, 0, "Track", "Artist", nil)? = attributes.first else { return XCTFail("Missing fallback audio tags") }
+    func testAudioWithoutMetadataKeepsBothTagsEmpty() {
+        let attributes = Sender.fileAttributes(for: "audio/mpeg", path: "/tmp/Artist - Song.mp3", metadata: nil, pending: nil, isMedia: true)
+        guard case .Audio(false, 0, "", "", nil)? = attributes.first else { return XCTFail("Missing tags should be empty") }
+    }
+
+    func testAudioPreservesPartialMetadata() throws {
+        let duration = Int64(bitPattern: 12.0.bitPattern)
+        let wire = MediaDecodeWire.encode([duration, duration, 0, 0, 0, 0, 0, 0, 1])
+        let cases: [(String?, String?, String, String)] = [
+            ("Song", nil, "Song", ""),
+            (nil, "Artist", "", "Artist"),
+            ("Song", "", "Song", ""),
+            ("Song", "Artist", "Song", "Artist")
+        ]
+        for (title, performer, expectedTitle, expectedPerformer) in cases {
+            let metadata = try XCTUnwrap(MediaDecodeMetadata(wire: wire, title: title, performer: performer))
+            let attributes = Sender.fileAttributes(for: "audio/mpeg", path: "/tmp/track.mp3", metadata: metadata, pending: nil, isMedia: true)
+            guard case .Audio(false, 12, let actualTitle, let actualPerformer, nil)? = attributes.first else { return XCTFail("Missing audio attribute") }
+            XCTAssertEqual(actualTitle, expectedTitle)
+            XCTAssertEqual(actualPerformer, expectedPerformer)
+        }
     }
 
     func testCacheVoiceTranscriptRemovalsAlbumsAndSpoiler() {
