@@ -37,8 +37,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
-| 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2053 | Legend | 27 | 12 | 1272 |
+| 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2103 | Legend | 28 | 13 | 1272 |
+| 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1046 | Legend | 17 | 5 | 578 |
@@ -80,8 +80,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 129 | Contributor | 4 | 0 | 29 |
 | 44 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 45 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 46 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 47 | [@MrJackcall](https://github.com/MrJackcall) | 124 | Contributor | 19 | 0 | 9 |
+| 46 | [@MrJackcall](https://github.com/MrJackcall) | 127 | Contributor | 19 | 0 | 12 |
+| 47 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
 | 48 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
 | 49 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
 | 50 | [@waitmyhomie](https://github.com/waitmyhomie) | 110 | Contributor | 4 | 0 | 25 |
