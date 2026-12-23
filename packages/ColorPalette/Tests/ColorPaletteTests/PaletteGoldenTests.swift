@@ -291,6 +291,25 @@ final class PaletteGoldenTests: XCTestCase {
         XCTAssertTrue(palette.toString.contains("bubbleBackground_outgoing = \(accent.darker(amount: 0.2).hexString.lowercased())\n"))
     }
 
+    func testLiveListSelectionBackgroundTracksAccentAndFallsBack() {
+        guard #available(macOS 10.14, *) else { return }
+        let live = systemPalette
+        let first = PlatformColor(red: 0.1, green: 0.2, blue: 0.9, alpha: 1).darker(amount: 0.2)
+        let snapshot = live.withUpdatedName(live.name)
+        XCTAssertEqual(Self.describe(live.listSelectionBackground), Self.describe(first))
+        XCTAssertEqual(Self.describe(snapshot.listSelectionBackground), Self.describe(first))
+
+        platform.accentColor = (1, 0.85, 0.3, 0.75)
+        let second = PlatformColor(red: 1, green: 0.85, blue: 0.3, alpha: 0.75).darker(amount: 0.2)
+        XCTAssertNotEqual(Self.describe(first), Self.describe(second))
+        XCTAssertEqual(Self.describe(live.listSelectionBackground), Self.describe(second))
+        XCTAssertEqual(Self.describe(snapshot.listSelectionBackground), Self.describe(first))
+
+        platform.accentColor = nil
+        let stored = PaletteFile.builtin("system")
+        XCTAssertEqual(Self.describe(live.listSelectionBackground), Self.describe(stored.listSelectionBackground))
+    }
+
     func testSystemSnapshotsCopyTheLiveColors() {
         let live = systemPalette
         let snapshot = live.withUpdatedName(live.name)

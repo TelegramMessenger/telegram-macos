@@ -86,6 +86,10 @@ final class LiveSystemPalette: ColorPalette {
         return LiveSystemPalette.systemAccent.map { [$0.darker(amount: 0.2)] } ?? outgoing
     }
 
+    override var listSelectionBackground: PlatformColor {
+        parent.isMonochrome ? super.listSelectionBackground : accentSelect
+    }
+
     override var underSelectedColor: PlatformColor {
         let accent = self.accent
         underSelectedLock.lock()

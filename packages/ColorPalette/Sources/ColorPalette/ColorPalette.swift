@@ -223,7 +223,8 @@ public class ColorPalette : ValueEquatable {
     public let parent: TelegramBuiltinTheme
     public let wallpaper: PaletteWallpaper
     public let colorSignature: UInt64
-    public let listSelectionBackground: PlatformColor
+    private let storedListSelectionBackground: PlatformColor
+    public var listSelectionBackground: PlatformColor { storedListSelectionBackground }
     public let elevatedBackground: PlatformColor
     @usableFromInline let colors: ContiguousArray<PlatformColor>
     let outgoing: [PlatformColor]
@@ -248,10 +249,10 @@ public class ColorPalette : ValueEquatable {
         let background = color(.background)
         self.storedUnderSelectedColor = ColorPalette.underSelectedColor(accent: color(.accent), background: background, parent: info.parent)
         if info.parent.isMonochrome {
-            self.listSelectionBackground = monochromeGray(info.isDark ? 0.38 : 0.91)
+            self.storedListSelectionBackground = monochromeGray(info.isDark ? 0.38 : 0.91)
             self.elevatedBackground = info.isDark ? monochromeGray(0.26) : background
         } else {
-            self.listSelectionBackground = color(.accentSelect)
+            self.storedListSelectionBackground = color(.accentSelect)
             self.elevatedBackground = info.isDark ? background.blended(withFraction: 0.06, of: color(.text)) : background
         }
     }
