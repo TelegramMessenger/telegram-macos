@@ -8,29 +8,50 @@ private func mix(_ a: Ink, _ b: Ink, _ amount: Float) -> Ink {
 }
 
 private final class PictureSpace {
+    enum Conversion {
+        case unchanged, toSRGB, toP3
+
+        func apply(_ r: Float, _ g: Float, _ b: Float) -> Ink {
+            func clip(_ v: Float) -> Float { min(1, max(0, v)) }
+            switch self {
+            case .unchanged: return Ink(r, g, b, 1)
+            case .toSRGB:
+                return Ink(clip(1.22494018 * r - 0.22494018 * g), clip(-0.04205695 * r + 1.04205695 * g),
+                           clip(-0.01963755 * r - 0.07863605 * g + 1.09827360 * b), 1)
+            case .toP3:
+                return Ink(0.82246197 * r + 0.17753803 * g, 0.03319420 * r + 0.96680580 * g,
+                           0.01708263 * r + 0.07239744 * g + 0.91051993 * b, 1)
+            }
+        }
+    }
+
+    typealias Buffer = (bytes: [UInt8], conversion: Conversion)
     let output: PlatformColorSpace
     let linear: Bool
     private var inputBytesLeft = 64 * 1024 * 1024
-    private var buffers: [ObjectIdentifier: [UInt8]] = [:]
+    private var buffers: [ObjectIdentifier: Buffer] = [:]
 
     init(output: PlatformColorSpace, linear: Bool) {
         self.output = output
         self.linear = linear
     }
 
-    func buffer(_ image: PlatformImage) -> [UInt8]? {
+    func buffer(_ image: PlatformImage) -> Buffer? {
         let id = ObjectIdentifier(image.storage)
-        if let bytes = buffers[id] { return bytes }
-        guard let pixels = image.pixels, accepts(pixels.colorSpace),
+        if let buffer = buffers[id] { return buffer }
+        guard let pixels = image.pixels, let conversion = conversion(from: pixels.colorSpace),
               pixels.premultipliedRGBA.count <= inputBytesLeft else { return nil }
-        let bytes = Array(pixels.premultipliedRGBA)
-        inputBytesLeft -= bytes.count
-        buffers[id] = bytes
-        return bytes
+        let buffer: Buffer = (Array(pixels.premultipliedRGBA), conversion)
+        inputBytesLeft -= buffer.bytes.count
+        buffers[id] = buffer
+        return buffer
     }
 
-    func accepts(_ space: PlatformColorSpace) -> Bool {
-        space == output && (!linear || space == .sRGB || space == .displayP3)
+    private func conversion(from source: PlatformColorSpace) -> Conversion? {
+        if source == output, !linear || source == .sRGB || source == .displayP3 { return .unchanged }
+        if source == .sRGB, output == .displayP3 { return .toP3 }
+        if source == .displayP3, output == .sRGB { return .toSRGB }
+        return nil
     }
 
     private static func decode(_ c: Float) -> Float {
@@ -45,14 +66,16 @@ private final class PictureSpace {
 
     func color(_ color: PlatformColor) -> Ink? {
         let c = color.components
-        guard accepts(color.space), c.count == 4, c.allSatisfy({ (0...1).contains($0) }) else { return nil }
-        return input(Ink(Float(c[0]), Float(c[1]), Float(c[2]), 1) * Float(c[3]))
+        guard let conversion = conversion(from: color.space), c.count == 4, c.allSatisfy({ (0...1).contains($0) }) else { return nil }
+        return input(Ink(Float(c[0]), Float(c[1]), Float(c[2]), 1) * Float(c[3]), conversion)
     }
 
-    func input(_ pixel: Ink) -> Ink {
-        guard linear, pixel.w > 0 else { return pixel }
+    func input(_ pixel: Ink, _ conversion: Conversion) -> Ink {
+        guard linear || conversion != .unchanged, pixel.w > 0 else { return pixel }
         let c = pixel / pixel.w
-        return Ink(Self.decode(c.x), Self.decode(c.y), Self.decode(c.z), 1) * pixel.w
+        let result = conversion.apply(Self.decode(c.x), Self.decode(c.y), Self.decode(c.z))
+        if linear { return result * pixel.w }
+        return Ink(Self.encode(result.x), Self.encode(result.y), Self.encode(result.z), 1) * pixel.w
     }
 
     func bytes(_ pixel: Ink) -> Ink {
@@ -67,12 +90,13 @@ private struct PictureBitmap {
     let height: Int
     let data: [UInt8]
     let space: PictureSpace
+    let conversion: PictureSpace.Conversion
 
     init?(_ image: PlatformImage, space: PictureSpace) {
         width = image.width
         height = image.height
-        guard width > 0, height > 0, let bytes = space.buffer(image) else { return nil }
-        data = bytes
+        guard width > 0, height > 0, let buffer = space.buffer(image) else { return nil }
+        (data, conversion) = buffer
         guard width <= data.count / 4 / height, width * height * 4 == data.count else { return nil }
         self.space = space
     }
@@ -83,10 +107,10 @@ private struct PictureBitmap {
         if alpha == 0 { return .zero }
         if alpha == 255, space.linear {
             let table = PictureSpace.decoded
-            return Ink(table[Int(data[i])], table[Int(data[i + 1])], table[Int(data[i + 2])], 1)
+            return conversion.apply(table[Int(data[i])], table[Int(data[i + 1])], table[Int(data[i + 2])])
         }
         let r = min(data[i], alpha), g = min(data[i + 1], alpha), b = min(data[i + 2], alpha)
-        return space.input(Ink(Float(r), Float(g), Float(b), Float(alpha)) / 255)
+        return space.input(Ink(Float(r), Float(g), Float(b), Float(alpha)) / 255, conversion)
     }
 
     func sample(_ x: CGFloat, _ y: CGFloat) -> Ink {
@@ -284,8 +308,8 @@ final class HeadlessPictures: PlatformPictures {
             let r = min(radius, min(rect.width, rect.height) / 2)
             let w = rect.width / 2 - r, h = rect.height / 2 - r
             return { x, y in
+                guard rect.contains(CGPoint(x: x, y: y)) else { return .zero }
                 let dx = abs(x - rect.midX) - w, dy = abs(y - rect.midY) - h
-                if dx > r + 0.5 || dy > r + 0.5 { return .zero }
                 if (dx <= 0 || dy <= 0) && max(dx, dy) <= r - 0.5 { return ink }
                 let distance = hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - r
                 return ink * Float(min(1, max(0, 0.5 - distance)))

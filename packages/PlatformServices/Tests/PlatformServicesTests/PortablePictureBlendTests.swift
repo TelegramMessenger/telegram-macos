@@ -88,7 +88,35 @@ final class PortablePictureBlendTests: XCTestCase {
             let renderer = pictures.renderer(matching: image, blendsInLinearLight: linear)
             XCTAssertEqual(renderer.image(picture, in: picture.extent)?.pixels, pixels)
         }
-        XCTAssertNil(pictures.renderer(managesColor: true).image(picture, in: picture.extent))
+        let standard = pictures.renderer(managesColor: true)
+        let converted = try XCTUnwrap(standard.image(picture, in: picture.extent)?.pixels)
+        XCTAssertEqual(converted, PlatformPixels(premultipliedRGBA: Data([56, 0, 142, 187])))
+    }
+
+    func testMatchingP3PhotoAcceptsTheStandardWhiteMask() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([86, 122, 151, 192]), colorSpace: .displayP3)
+        let photo = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: pixels))
+        let foreground = pictures.picture(photo)
+        let mask = pictures.roundedRect(foreground.extent, radius: 0, color: white)
+        let layer = foreground.applying(.masked(mask, over: pictures.color(red), byAlpha: true))
+        for linear in [false, true] {
+            let renderer = pictures.renderer(matching: photo, blendsInLinearLight: linear)
+            XCTAssertEqual(renderer.image(layer, in: foreground.extent)?.pixels, pixels)
+            let solid = try XCTUnwrap(renderer.image(pictures.color(red), in: foreground.extent)?.pixels)
+            XCTAssertEqual(solid, PlatformPixels(premultipliedRGBA: Data([234, 51, 35, 255]), colorSpace: .displayP3))
+        }
+    }
+
+    func testFractionalMaskKeepsTheOpaqueBackgroundOutsideTheCrop() throws {
+        let frame = CGRect(x: 1.75, y: 1, width: 4, height: 5)
+        let bounds = CGRect(x: 0, y: 0, width: 8, height: 7)
+        let foreground = pictures.color(red).cropped(to: frame)
+        let mask = pictures.roundedRect(frame, radius: 2, color: white)
+        let overlay = foreground.applying(.masked(mask, over: pictures.color(blue), byAlpha: true))
+        let bytes = try render(overlay.cropped(to: bounds), width: 8, height: 7)
+        XCTAssertEqual(pixel(bytes, width: 8, column: 1, rowFromTop: 3), [0, 0, 255, 255])
+        XCTAssertEqual(pixel(bytes, width: 8, column: 3, rowFromTop: 3), [255, 0, 0, 255])
+        XCTAssertTrue(stride(from: 3, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 255 })
     }
 
     func testNoPartialImageForUnavailableInputsOrExcessiveWork() {
