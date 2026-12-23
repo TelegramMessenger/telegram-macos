@@ -34,11 +34,28 @@ final class DocumentPortableContactTests: XCTestCase {
         }
     }
 
-    func testMacParserStillUsesContactsForAppleEdges() throws {
-        let folded = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nN:Çødé;Ünï;;;\r\nFN:Ünï Çødé 王\r\nORG:株式会社\r\nEND:VCARD\r\n".utf8)
-        let apple = try XCTUnwrap(DocumentNativeParser.parseContact(folded))
-        let portable = DocumentVCardParser.contact(folded) { $0 }
-        XCTAssertEqual(apple.organizationName, try CNContactVCardSerialization.contacts(with: folded).first?.organizationName)
-        XCTAssertNotEqual(portable?.organizationName, apple.organizationName)
+    func testHelperReadsNonLatinCardsThatContactsGarbles() throws {
+        let card = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nN:Иванов;Иван;;;\r\nFN:Иван Иванов\r\nORG:株式会社\r\nTITLE:Café 🚀\r\nEND:VCARD\r\n".utf8)
+        let contact = try XCTUnwrap(DocumentNativeParser.parseContact(card))
+        XCTAssertEqual(contact.familyName, "Иванов")
+        XCTAssertEqual(contact.givenName, "Иван")
+        XCTAssertEqual(contact.organizationName, "株式会社")
+        XCTAssertEqual(contact.jobTitle, "Café 🚀")
+    }
+
+    func testLabelsMatchContacts() throws {
+        let fields = [
+            "TEL;TYPE=mobile:1", "TEL;TYPE=CELL:1", "TEL;TYPE=WORK,FAX:1", "TEL;TYPE=foo:1",
+            "URL;TYPE=Telegram:https://t.me/x", "URL;TYPE=pref:https://example.org", "URL:https://example.org",
+            "item1.TEL;type=HOME:1\r\nitem1.X-ABLabel:_$!<Other>!$_", "item1.EMAIL;type=INTERNET:a@example.org\r\nitem1.X-ABLabel:_$!<Other>!$_",
+            "item1.URL;type=HOME:https://example.org\r\nitem1.X-ABLabel:_$!<HomePage>!$_", "item1.ADR;type=HOME:;;1 Main St;London;;SW1;UK\r\nitem1.X-ABLabel:Office",
+            "item1.TEL;type=HOME:1\r\nitem1.X-ABLabel:"
+        ]
+        for field in fields {
+            let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\n\(field)\r\nEND:VCARD\r\n".utf8)
+            let apple = try XCTUnwrap(try CNContactVCardSerialization.contacts(with: data).first)
+            let labels = apple.phoneNumbers.map(\.label) + apple.emailAddresses.map(\.label) + apple.urlAddresses.map(\.label) + apple.postalAddresses.map(\.label)
+            XCTAssertEqual(try XCTUnwrap(DocumentNativeParser.parseContact(data)).fields.map(\.label), labels, field)
+        }
     }
 }
