@@ -282,7 +282,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
             entries.append(contentsOf: Self.imageEntries(from: first))
         }
         guard !entries.isEmpty else {
-            _ = clearContents()
+            if images.isEmpty { _ = clearContents() }
             return false
         }
         return replaceClipboard(with: entries, concealed: false)
@@ -367,14 +367,13 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     private static func imageEntries(from image: PlatformImage) -> [WindowsClipboardEntry] {
-        guard image.width > 0, image.height > 0,
-              image.width <= WindowsClipboardCodec.maxImageDimension,
-              image.height <= WindowsClipboardCodec.maxImageDimension,
+        guard WindowsClipboardCodec.dibPixelByteCount(width: image.width, height: image.height) != nil,
               let pixels = image.pixels(width: image.width, height: image.height, colorSpace: .sRGB)
                 ?? image.pixels(width: image.width, height: image.height)
                 ?? image.pixels else { return [] }
         var entries: [WindowsClipboardEntry] = []
-        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels) {
+        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels),
+           png.count <= WindowsClipboardCodec.maxPayloadBytes {
             entries.append(WindowsClipboardEntry(format: .png, data: png))
         }
         if let dib = WindowsClipboardCodec.encodeDIB(width: image.width, height: image.height, premultipliedRGBA: pixels.premultipliedRGBA) {

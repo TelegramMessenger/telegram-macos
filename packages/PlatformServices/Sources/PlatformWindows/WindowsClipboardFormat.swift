@@ -104,6 +104,7 @@ public enum WindowsClipboardCodec {
     public static let maxFiles = 4_096
     public static let maxImageDimension = 8_192
     public static let maxImagePixels = 16 << 20
+    private static let dibHeaderBytes = 40
 
     private static let htmlPrefix = Array("<html><body>\r\n<!--StartFragment-->".utf8)
     private static let htmlSuffix = Array("<!--EndFragment-->\r\n</body></html>".utf8)
@@ -364,41 +365,52 @@ public enum WindowsClipboardCodec {
         return validClipboardURL(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    public static func encodeDIB(width: Int, height: Int, premultipliedRGBA: Data) -> Data? {
+    static func dibPixelByteCount(width: Int, height: Int) -> Int? {
         guard width > 0, height > 0, width <= maxImageDimension, height <= maxImageDimension else { return nil }
-        let pixels = width.multipliedReportingOverflow(by: height)
-        guard !pixels.overflow, pixels.partialValue <= maxImagePixels else { return nil }
-        let byteCount = pixels.partialValue.multipliedReportingOverflow(by: 4)
-        guard !byteCount.overflow, premultipliedRGBA.count == byteCount.partialValue else { return nil }
-        let source = Array(premultipliedRGBA)
+        let pixels = width * height
+        guard pixels <= maxImagePixels, pixels <= (maxPayloadBytes - dibHeaderBytes) / 4 else { return nil }
+        return pixels * 4
+    }
+
+    public static func encodeDIB(width: Int, height: Int, premultipliedRGBA: Data) -> Data? {
+        guard let byteCount = dibPixelByteCount(width: width, height: height), premultipliedRGBA.count == byteCount else { return nil }
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(40 + byteCount.partialValue)
-        appendUInt32LE(40, to: &bytes)
+        bytes.reserveCapacity(dibHeaderBytes)
+        appendUInt32LE(UInt32(dibHeaderBytes), to: &bytes)
         appendUInt32LE(UInt32(width), to: &bytes)
         appendUInt32LE(UInt32(height), to: &bytes)
         appendUInt16LE(1, to: &bytes)
         appendUInt16LE(32, to: &bytes)
         appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(UInt32(byteCount.partialValue), to: &bytes)
+        appendUInt32LE(UInt32(byteCount), to: &bytes)
         appendUInt32LE(0, to: &bytes)
         appendUInt32LE(0, to: &bytes)
         appendUInt32LE(0, to: &bytes)
         appendUInt32LE(0, to: &bytes)
         let rowBytes = width * 4
-        for row in stride(from: height - 1, through: 0, by: -1) {
-            let start = row * rowBytes
-            for offset in stride(from: start, to: start + rowBytes, by: 4) {
-                let alpha = Int(source[offset + 3])
-                let red = unpremultiply(Int(source[offset]), alpha: alpha)
-                let green = unpremultiply(Int(source[offset + 1]), alpha: alpha)
-                let blue = unpremultiply(Int(source[offset + 2]), alpha: alpha)
-                bytes.append(blue)
-                bytes.append(green)
-                bytes.append(red)
-                bytes.append(UInt8(alpha))
+        let pixelsPerBatch = 16_384
+        let rowsPerBatch = min(height, max(1, pixelsPerBatch / width))
+        var block = [UInt8](repeating: 0, count: rowsPerBatch * rowBytes)
+        var dib = Data(capacity: bytes.count + byteCount)
+        dib.append(contentsOf: bytes)
+        for end in stride(from: height, to: 0, by: -rowsPerBatch) {
+            let first = max(0, end - rowsPerBatch)
+            let start = premultipliedRGBA.startIndex + first * rowBytes
+            let source = Array(premultipliedRGBA[start ..< start + (end - first) * rowBytes])
+            var output = 0
+            for row in stride(from: source.count - rowBytes, through: 0, by: -rowBytes) {
+                for offset in stride(from: row, to: row + rowBytes, by: 4) {
+                    let alpha = Int(source[offset + 3])
+                    block[output] = unpremultiply(Int(source[offset + 2]), alpha: alpha)
+                    block[output + 1] = unpremultiply(Int(source[offset + 1]), alpha: alpha)
+                    block[output + 2] = unpremultiply(Int(source[offset]), alpha: alpha)
+                    block[output + 3] = UInt8(alpha)
+                    output += 4
+                }
             }
+            dib.append(contentsOf: block.prefix(output))
         }
-        return Data(bytes)
+        return dib
     }
 
     public static func decodeDIBToPNG(_ data: Data) -> Data? {
