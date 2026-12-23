@@ -139,16 +139,16 @@ component LiquidGlassTabBar() {
         HStack(spacing: 0, alignment: .center) {
             ZStack {
                 Icon(name: tab == "contacts" ? "theme:Icon_TabContacts:accent" : "theme:Icon_TabContacts:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-contacts")
+            }.frame(width: 52, height: 40).id("tab-contacts").onTap { emit("tab", "contacts") }
             ZStack {
                 Icon(name: tab == "calls" ? "theme:Icon_TabCalls:accent" : "theme:Icon_TabCalls:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-calls")
+            }.frame(width: 52, height: 40).id("tab-calls").onTap { emit("tab", "calls") }
             ZStack {
                 Icon(name: tab == "chats" ? "theme:Icon_TabChatList:accent" : "theme:Icon_TabChatList:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-chats")
+            }.frame(width: 52, height: 40).id("tab-chats").onTap { emit("tab", "chats") }
             ZStack {
                 Icon(name: tab == "news" ? "theme:Icon_TabNews:accent" : "theme:Icon_TabNews:text").frame(width: 48, height: 32)
-            }.frame(width: 52, height: 40).id("tab-news")
+            }.frame(width: 52, height: 40).id("tab-news").onTap { emit("tab", "news") }
             ZStack(alignment: .topLeading) {
                 ZStack {
                     if selfAvatar != "" {
@@ -163,7 +163,7 @@ component LiquidGlassTabBar() {
                     }.pixelCenter().padding(h: 4).frame(minWidth: 18, height: 18).cornerRadius(9).background("red")
                         .margin(leading: 26, top: 2)
                 }
-            }.frame(width: 52, height: 40).accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
+            }.frame(width: 52, height: 40).accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open").onTap { emit("tab", "settings") }
         }.padding(h: 4, v: 4)
     }.frame(width: 268, height: 48).cornerRadius(24).glass(radius: 24, tintAlpha: 0.15).id("liquid-tabbar")
 }
