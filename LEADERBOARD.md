@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Asofwar](https://github.com/Asofwar) | 1064 | Legend | 27 | 6 | 227 |
 | 19 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 968 | Legend | 26 | 5 | 80 |
 | 20 | [@markovvii](https://github.com/markovvii) | 903 | Legend | 28 | 6 | 121 |
-| 21 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
-| 22 | [@null00x](https://github.com/null00x) | 787 | Legend | 14 | 5 | 353 |
+| 21 | [@null00x](https://github.com/null00x) | 825 | Legend | 15 | 5 | 353 |
+| 22 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 23 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 24 | [@weeik28](https://github.com/weeik28) | 726 | Legend | 24 | 3 | 37 |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
