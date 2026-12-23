@@ -153,3 +153,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 116 | [@sergey-hack](https://github.com/sergey-hack) | 3 | Newcomer | 1 | 0 | – |
 | 117 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 118 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
+| 119 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
