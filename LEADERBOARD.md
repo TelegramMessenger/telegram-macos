@@ -48,8 +48,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 12 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 14 | [@vedma1337](https://github.com/vedma1337) | 493 | Core | 28 | 1 | 50 |
-| 15 | [@Alkury](https://github.com/Alkury) | 480 | Core | 24 | 2 | 46 |
+| 14 | [@Alkury](https://github.com/Alkury) | 505 | Core | 25 | 2 | 46 |
+| 15 | [@vedma1337](https://github.com/vedma1337) | 493 | Core | 28 | 1 | 50 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
@@ -79,11 +79,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 42 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 43 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 147 | Contributor | 10 | 0 | 37 |
 | 44 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 45 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 46 | [@MrJackcall](https://github.com/MrJackcall) | 139 | Contributor | 21 | 0 | 18 |
-| 47 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
-| 48 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 137 | Contributor | 5 | 0 | 12 |
-| 49 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 137 | Contributor | 6 | 1 | 3 |
+| 45 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 140 | Contributor | 6 | 1 | 6 |
+| 46 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 47 | [@MrJackcall](https://github.com/MrJackcall) | 139 | Contributor | 21 | 0 | 18 |
+| 48 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
+| 49 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 137 | Contributor | 5 | 0 | 12 |
 | 50 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
 | 51 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 52 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
