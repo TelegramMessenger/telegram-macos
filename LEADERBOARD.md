@@ -36,14 +36,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5139 | Legend | 264 | 14 | – |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2925 | Legend | 448 | 1 | 45 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2072 | Legend | 57 | 21 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 7 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 8 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 479 | Core | 9 | 2 | 278 |
+| 9 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 488 | Core | 9 | 2 | 287 |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
 | 11 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 12 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
@@ -53,7 +53,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 317 | Core | 47 | 1 | – |
 | 17 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 18 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 270 | Regular | 8 | 2 | 80 |
-| 19 | [@atvrd](https://github.com/atvrd) | 257 | Regular | 20 | 0 | 3 |
+| 19 | [@atvrd](https://github.com/atvrd) | 260 | Regular | 21 | 0 | 3 |
 | 20 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 22 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
