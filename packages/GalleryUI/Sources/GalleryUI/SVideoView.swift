@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils; import Colors
 import LoomUI
 import RangeSet
@@ -41,10 +41,10 @@ struct SVideoInteractions {
     let hideCursor: () -> Void
 }
 
-public class SVideoView: NSView {
+public class SVideoView: View {
     public var initialedSize: NSSize = NSZeroSize
     private var playerVisualFrame: NSRect = .zero
-    public private(set) var mediaPlayer: (NSView & UniversalVideoContentView)
+    public private(set) var mediaPlayer: (View & UniversalVideoContentView)
     private var overlayPreview: LoomPresentationHost?
     private var frameStepOverlay: LoomPresentationHost?
     weak var messageCaption: GalleryCaptionPanel?
@@ -124,10 +124,10 @@ public class SVideoView: NSView {
     public override var isOpaque: Bool { true }
     public override var isFlipped: Bool { true }
 
-    public override init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
+    public required init(frame frameRect: NSRect) { fatalError("init(frame:) has not been implemented") }
     public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    public init(frame frameRect: NSRect, mediaPlayer: (NSView & UniversalVideoContentView), context: (any AccountContextProtocol)? = nil) {
+    public init(frame frameRect: NSRect, mediaPlayer: (View & UniversalVideoContentView), context: (any AccountContextProtocol)? = nil) {
         self.mediaPlayer = mediaPlayer
         let playback = context.map { GalleryVideoPlayback(context: $0) }
         self.videoPlayback = playback
@@ -156,7 +156,7 @@ public class SVideoView: NSView {
         }
     }
 
-    func replace(mediaPlayer: (NSView & UniversalVideoContentView)) {
+    func replace(mediaPlayer: (View & UniversalVideoContentView)) {
         let previous = self.mediaPlayer
         guard previous !== mediaPlayer else { return }
         hideFrameStepOverlay()
