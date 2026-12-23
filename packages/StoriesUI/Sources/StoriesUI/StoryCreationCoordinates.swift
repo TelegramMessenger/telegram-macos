@@ -11,6 +11,14 @@ struct StoryCreationSourceLocation: Codable, Equatable {
         guard coordinate != nil else { return nil }
     }
 
+    init?(photoProperties: [String: Any]) {
+        guard let gps = photoProperties["{GPS}"] as? [String: Any],
+              let latitude = gps["Latitude"] as? Double,
+              let longitude = gps["Longitude"] as? Double else { return nil }
+        self.init(latitude: latitude, longitude: longitude, latitudeRef: gps["LatitudeRef"] as? String,
+                  longitudeRef: gps["LongitudeRef"] as? String)
+    }
+
     var coordinate: PlatformCoordinate? {
         PlatformCoordinate(latitude: latitude, longitude: longitude)
     }

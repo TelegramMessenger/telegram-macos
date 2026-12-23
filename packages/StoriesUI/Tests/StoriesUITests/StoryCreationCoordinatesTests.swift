@@ -21,6 +21,15 @@ final class StoryCreationCoordinatesTests: XCTestCase {
         XCTAssertNil(StoryCreationSourceLocation(latitude: .infinity, longitude: 0))
     }
 
+    func testPhotoUsesGPSPropertiesFromIsolatedDecode() throws {
+        let gps: [String: Any] = ["Latitude": 33.4, "LatitudeRef": "S", "Longitude": 70.7, "LongitudeRef": "W"]
+        let location = try XCTUnwrap(StoryCreationSourceLocation(photoProperties: ["{GPS}": gps]))
+        XCTAssertEqual(location.latitude, -33.4)
+        XCTAssertEqual(location.longitude, -70.7)
+        XCTAssertNil(StoryCreationSourceLocation(photoProperties: ["Latitude": 33.4, "Longitude": 70.7]))
+        XCTAssertNil(StoryCreationSourceLocation(photoProperties: ["{GPS}": ["Latitude": 91.0, "Longitude": 70.7]]))
+    }
+
     func testDraftsKeepTheirCoordinateKeysAndIgnoreInvalidStoredPoints() throws {
         let valid = Data(#"{"latitude":12.5,"longitude":-34.25}"#.utf8)
         let location = try JSONDecoder().decode(StoryCreationSourceLocation.self, from: valid)

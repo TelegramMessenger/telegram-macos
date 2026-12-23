@@ -224,7 +224,7 @@ let package = Package(
             path: "Sources/MediaPlaybackHelper",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
-        module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
+        module("ClientDownloads", ["PlatformServices", "PortablePOSIX", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
         module("ClientUploads", ["ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
         .testTarget(name: "ClientUploadsTests", dependencies: ["ClientUploads", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"], path: "Sources/ClientUploadsTests", swiftSettings: portable),

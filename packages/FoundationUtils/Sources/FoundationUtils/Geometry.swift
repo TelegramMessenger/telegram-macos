@@ -7,7 +7,7 @@ public extension CGSize {
             fittedSize = CGSize(width: size.width, height: ceil((fittedSize.height * size.width / max(fittedSize.width, 1.0))))
         }
         if fittedSize.height > size.height {
-            fittedSize = CGSize(width: ceil((fittedSize.width * size.height / max(fittedSize.height, 1.0))), height: size.height)
+            fittedSize = CGSize(width: min(size.width, ceil(fittedSize.width * size.height / max(fittedSize.height, 1.0))), height: size.height)
         }
         return fittedSize
     }

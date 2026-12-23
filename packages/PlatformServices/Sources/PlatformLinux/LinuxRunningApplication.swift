@@ -20,10 +20,7 @@ public extension LinuxProcessShell {
     var currentPID: Int32 { ProcessInfo.processInfo.processIdentifier }
 
     var applicationDirectories: [String] {
-        let env = ProcessInfo.processInfo.environment
-        let home = env["XDG_DATA_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory() + "/.local/share"
-        let dirs = env["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share"
-        return ([home] + dirs.components(separatedBy: ":")).filter { $0.hasPrefix("/") }.map { $0 + "/applications" }
+        LinuxRunningApplication.applicationDirectories(environment: ProcessInfo.processInfo.environment, homeDirectory: NSHomeDirectory())
     }
 
     func readFile(_ path: String) -> Data? {
@@ -107,13 +104,34 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         return id
     }
 
+    static func applicationDirectories(environment: [String: String], homeDirectory: String) -> [String] {
+        let home = environment["XDG_DATA_HOME"].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? homeDirectory + "/.local/share"
+        let dirs = environment["XDG_DATA_DIRS"].flatMap { $0.isEmpty ? nil : $0 } ?? "/usr/local/share:/usr/share"
+        return ([home] + dirs.components(separatedBy: ":")).filter { $0.hasPrefix("/") }.map { $0 + "/applications" }
+    }
+
     private static func desktopName(_ id: String, _ shell: LinuxProcessShell) -> String? {
         for directory in shell.applicationDirectories {
             if let data = shell.readFile(directory + "/" + id + ".desktop") {
-                return value("Name", in: "Desktop Entry", data: data)
+                return value("Name", in: "Desktop Entry", data: data).map(decodeDesktopString)
             }
         }
         return nil
+    }
+
+    private static func decodeDesktopString(_ raw: String) -> String {
+        let escapes: [Unicode.Scalar: Unicode.Scalar] = ["s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"]
+        var scalars = raw.unicodeScalars.makeIterator()
+        var decoded = String.UnicodeScalarView()
+        while let scalar = scalars.next() {
+            if scalar == "\\", let next = scalars.next() {
+                if let escaped = escapes[next] { decoded.append(escaped) }
+                else { decoded.append(scalar); decoded.append(next) }
+            } else {
+                decoded.append(scalar)
+            }
+        }
+        return String(decoded)
     }
 
     private static func value(_ key: String, in group: String, data: Data) -> String? {

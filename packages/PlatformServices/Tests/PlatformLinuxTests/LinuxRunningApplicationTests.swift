@@ -1,11 +1,33 @@
 import Foundation
-import PlatformLinux
+@testable import PlatformLinux
 import PlatformServices
 import XCTest
 
 final class LinuxRunningApplicationTests: XCTestCase {
     private let shell = ProcessShell()
     private lazy var workspace = PortalWorkspace(bus: shell, base: Platform.current.workspace, processShell: shell)
+
+    func testRelativeXDGDataHomeFallsBackToTheDefaultUserDirectory() {
+        let home = "/home/alex"
+        let dirs = "/data/system:relative/other:/opt/share"
+        XCTAssertEqual(LinuxRunningApplication.applicationDirectories(
+            environment: ["XDG_DATA_HOME": "relative/user", "XDG_DATA_DIRS": dirs], homeDirectory: home
+        ), ["/home/alex/.local/share/applications", "/data/system/applications", "/opt/share/applications"])
+        XCTAssertEqual(LinuxRunningApplication.applicationDirectories(
+            environment: ["XDG_DATA_HOME": "/data/user", "XDG_DATA_DIRS": dirs], homeDirectory: home
+        ), ["/data/user/applications", "/data/system/applications", "/opt/share/applications"])
+    }
+
+    func testEmptyXDGPathsUseDefaultsAndAbsoluteHomeAcceptsColon() {
+        let home = "/home/alex"
+        let defaults = ["/home/alex/.local/share/applications", "/usr/local/share/applications", "/usr/share/applications"]
+        for env in [[:], ["XDG_DATA_HOME": "", "XDG_DATA_DIRS": ""]] {
+            XCTAssertEqual(LinuxRunningApplication.applicationDirectories(environment: env, homeDirectory: home), defaults)
+        }
+        XCTAssertEqual(LinuxRunningApplication.applicationDirectories(
+            environment: ["XDG_DATA_HOME": "/data/user:archive", "XDG_DATA_DIRS": ":relative:/opt/share:"], homeDirectory: home
+        ), ["/data/user:archive/applications", "/opt/share/applications"])
+    }
 
     func testProcessNameAndLifetime() throws {
         let app = try XCTUnwrap(workspace.runningApplication(processIdentifier: 42))
@@ -43,6 +65,23 @@ final class LinuxRunningApplicationTests: XCTestCase {
         let app = try XCTUnwrap(workspace.frontmostApplication)
         XCTAssertEqual(app.bundleIdentifier, "org.telegram.desktop")
         XCTAssertEqual(app.localizedName, "Чат")
+    }
+
+    func testDesktopEntryNameDecodesEscapesOnce() throws {
+        shell.files["/proc/42/cmdline"] = "/app/bin/org.telegram.desktop\0"
+        shell.files["/user/applications/org.telegram.desktop.desktop"] =
+            "[Desktop Entry]\nName=" + #"\sChat\tRoom\nLine\rReturn\\s\s"#
+        let app = try XCTUnwrap(workspace.frontmostApplication)
+        XCTAssertEqual(app.bundleIdentifier, "org.telegram.desktop")
+        XCTAssertEqual(app.localizedName, " Chat\tRoom\nLine\rReturn\\s ")
+    }
+
+    func testDesktopEntryEscapeBeforeCombiningMark() throws {
+        shell.files["/proc/42/cmdline"] = "/app/bin/org.telegram.desktop\0"
+        shell.files["/user/applications/org.telegram.desktop.desktop"] =
+            "[Desktop Entry]\nName=" + #"\s"# + "\u{0301}Chat"
+        let app = try XCTUnwrap(workspace.frontmostApplication)
+        XCTAssertEqual(app.localizedName?.unicodeScalars.map(\.value), [32, 769, 67, 104, 97, 116])
     }
 
     func testScopeIgnoresLauncher() throws {

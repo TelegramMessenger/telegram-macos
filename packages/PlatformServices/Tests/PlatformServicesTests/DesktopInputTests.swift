@@ -205,6 +205,26 @@ final class DesktopInputTests: XCTestCase {
         withExtendedLifetime(observation) {}
     }
 
+    func testRewrittenKeyReleaseIsNotDeliveredToKeyDownMonitors() {
+        let input = DesktopInput(host: FakeHost())
+        let press = DesktopInputEvent.mask(for: .keyDown)
+        let release = DesktopInputEvent.mask(for: .keyUp)
+        let rewrite = input.monitorLocal(mask: press) { ($0 as? DesktopInputEvent)?.copy(kind: .keyUp) }
+        var deliveries: [String] = []
+        let shortcut = input.monitorLocal(mask: press) { deliveries.append("shortcut"); return $0 }
+        let keyUp = input.monitorLocal(mask: release) { deliveries.append("release"); return $0 }
+
+        let original = DesktopInputEvent(typeMask: press, kind: .keyDown, location: .zero)
+        let result = input.dispatchLocal(original)
+        XCTAssertEqual(deliveries, ["release"])
+        XCTAssertEqual(result?.kind, .keyUp)
+        XCTAssertEqual(result?.typeMask, release)
+        let custom = original.copy(typeMask: 1 << 60)
+        XCTAssertEqual(custom.copy(kind: .keyDown).typeMask, 1 << 60)
+        XCTAssertEqual(original.copy(typeMask: 1 << 60, kind: .keyUp).typeMask, 1 << 60)
+        withExtendedLifetime((rewrite, shortcut, keyUp)) {}
+    }
+
     func testLocalMonitorRewriteChainsInOrder() {
         let input = DesktopInput(host: FakeHost())
         let first = input.monitorLocal(mask: keyDown) { event in

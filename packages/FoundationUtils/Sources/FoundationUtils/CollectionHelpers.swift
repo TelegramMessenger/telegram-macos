@@ -1,13 +1,8 @@
 
 public extension Sequence where Iterator.Element: Hashable {
     var uniqueElements: [Iterator.Element] {
-        return self.reduce([], { current, value in
-            if current.contains(value) {
-                return current
-            } else {
-                return current + [value]
-            }
-        })
+        var seen = Set<Element>()
+        return filter { seen.insert($0).inserted }
     }
 }
 

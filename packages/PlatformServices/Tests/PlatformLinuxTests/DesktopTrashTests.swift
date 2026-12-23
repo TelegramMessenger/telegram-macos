@@ -250,6 +250,27 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertFalse(exists(data + "/Trash/files/stay.txt"))
     }
 
+    #if os(Linux)
+    func testSingleLongGraphemeLeavesRoomForInfoSuffixAndCollisionNumber() throws {
+        let name = "a" + String(repeating: "\u{0301}", count: 125)
+        let first = root + "/home/one/" + name
+        let second = root + "/home/two/" + name
+        try write(first, "one")
+        try write(second, "two")
+        let result = recycle([first, second])
+        XCTAssertNil(result.error)
+        for (path, content) in [(first, "one"), (second, "two")] {
+            let original = URL(fileURLWithPath: path)
+            let destination = try XCTUnwrap(result.moved[original])
+            XCTAssertLessThanOrEqual((destination.lastPathComponent + ".trashinfo").utf8.count, 255)
+            XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), content)
+            XCTAssertEqual(try info(data + "/Trash", destination.lastPathComponent)["Path"]?.removingPercentEncoding, original.path)
+            XCTAssertFalse(exists(path))
+        }
+        XCTAssertEqual(Set(result.moved.values.map(\.pathExtension)), ["", "2"])
+    }
+    #endif
+
     func testLongNamesLeaveRoomForTheInfoSuffix() throws {
         let name = String(repeating: "n", count: 250) + ".txt"
         let path = root + "/home/" + name

@@ -7,7 +7,7 @@ use re_mp4::{Mp4, Sample, StsdBoxContent};
 use symphonia::core::{
     codecs::audio::{AudioCodecParameters, AudioDecoder, well_known},
     errors::Error,
-    formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint},
+    formats::{FormatReader, SeekMode, SeekTo, TrackType, probe::Hint, well_known::FORMAT_ID_OGG},
     io::{MediaSource, MediaSourceStream},
     packet::Packet,
     units::{Duration, Time, TimeBase, Timestamp},
@@ -29,7 +29,7 @@ impl MediaSource for Reader {
 
 enum Input {
     Samples { samples: Vec<Sample>, next: usize },
-    Format { reader: Box<dyn FormatReader>, track: u32, base: TimeBase },
+    Format { reader: Box<dyn FormatReader>, track: u32, base: TimeBase, opus_start: Option<Timestamp> },
 }
 
 enum Coder {
@@ -83,15 +83,20 @@ impl Audio {
         let track = reader.default_track(TrackType::Audio)?;
         let params = track.codec_params.as_ref()?.audio()?;
         let base = track.time_base?;
-        let coder = if params.codec == well_known::CODEC_ID_OPUS {
+        let is_opus = params.codec == well_known::CODEC_ID_OPUS;
+        let is_ogg_opus = is_opus && reader.format_info().format == FORMAT_ID_OGG && base == TimeBase::try_from_recip(OPUS_RATE)?;
+        let opus_start = is_ogg_opus.then(|| track.start_ts.saturating_add(Duration::new(u64::from(track.delay.unwrap_or(0)))));
+        let coder = if is_opus {
             let channels = params.channels.as_ref().map_or(1, |channels| channels.count()).clamp(1, 2);
             Coder::Opus(Box::new(OpusDecoder::new(OPUS_RATE, channels).ok()?), channels)
         } else {
             Coder::Plain(symphonia::default::get_codecs().make_audio_decoder(params, &Default::default()).ok()?)
         };
-        let length = track.duration.or(track.num_frames.map(Duration::new)).and_then(|duration| base.calc_duration(duration));
+        let length = track.duration.map(|end| {
+            if let Some(start) = opus_start { end.saturating_sub(Duration::new(start.get().max(0) as u64)) } else { end }
+        }).or(track.num_frames.map(Duration::new)).and_then(|duration| base.calc_duration(duration));
         let id = track.id;
-        Some(Self::new(Input::Format { reader, track: id, base }, coder, length.map_or(0, |time| (time.as_secs_f64() * 1e6) as u64)))
+        Some(Self::new(Input::Format { reader, track: id, base, opus_start }, coder, length.map_or(0, |time| (time.as_secs_f64() * 1e6) as u64)))
     }
 
     fn new(input: Input, coder: Coder, duration: u64) -> Self {
@@ -111,9 +116,16 @@ impl Audio {
                 *next = samples.partition_point(|sample| micros(sample.decode_timestamp, sample.timescale) <= time).saturating_sub(1);
                 true
             }
-            Input::Format { reader, track, .. } => {
+            Input::Format { reader, track, base, opus_start } => {
                 let Some(time) = Time::try_from_secs_f64(time as f64 / 1e6) else { return false };
-                reader.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(*track) }).is_ok()
+                let target = if let Some(start) = opus_start {
+                    let Some(offset) = base.calc_timestamp(time) else { return false };
+                    let ts = start.saturating_add(Duration::new(offset.get().max(0) as u64));
+                    SeekTo::Timestamp { ts, track_id: *track }
+                } else {
+                    SeekTo::Time { time, track_id: Some(*track) }
+                };
+                reader.seek(SeekMode::Accurate, target).is_ok()
             }
         }
     }
@@ -126,10 +138,18 @@ impl Audio {
                 *next += 1;
                 Ok(Some((micros(sample.decode_timestamp, sample.timescale), Packet::new(0, Timestamp::new(sample.decode_timestamp), Duration::new(sample.duration), data))))
             }
-            Input::Format { reader, track, base } => loop {
+            Input::Format { reader, track, base, opus_start } => loop {
                 match reader.next_packet() {
-                    Ok(Some(packet)) if packet.track_id == *track => {
-                        let time = base.calc_time_saturating(packet.pts).as_secs_f64().max(0.);
+                    Ok(Some(mut packet)) if packet.track_id == *track => {
+                        let pts = if let Some(start) = opus_start {
+                            let pre_skip = Duration::new(start.get().saturating_sub(packet.pts.get()).max(0) as u64);
+                            packet.trim_start = packet.trim_start.max(pre_skip);
+                            let first = packet.pts.saturating_add(packet.trim_start);
+                            Timestamp::new(first.get().saturating_sub(start.get()))
+                        } else {
+                            packet.pts
+                        };
+                        let time = base.calc_time_saturating(pts).as_secs_f64().max(0.);
                         return Ok(Some(((time * 1e6) as u64, packet)));
                     }
                     Ok(Some(_)) | Err(Error::DecodeError(_)) => {}
@@ -187,9 +207,14 @@ impl Audio {
             Coder::Opus(decoder, channels) => {
                 let mut pcm = vec![0; OPUS_FRAME * *channels];
                 let count = decoder.decode(&packet.data, &mut pcm, false).unwrap_or(0);
-                pcm.truncate(count * *channels);
-                let trimmed = (packet.trim_start.get() as usize).min(count);
-                pcm.drain(..trimmed * *channels);
+                let start = packet.trim_start.get().min(count as u64) as usize;
+                let end = if matches!(self.input, Input::Format { opus_start: Some(_), .. }) {
+                    packet.trim_end.get().min((count - start) as u64) as usize
+                } else {
+                    0
+                };
+                pcm.truncate((count - end) * *channels);
+                pcm.drain(..start * *channels);
                 (self.rate, self.channels) = (OPUS_RATE, *channels);
                 pcm
             }
