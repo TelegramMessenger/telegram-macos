@@ -29,7 +29,7 @@ final class HeadlessPlatform: PlatformServicing {
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
-         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil) {
+         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -40,7 +40,7 @@ final class HeadlessPlatform: PlatformServicing {
         self.webViews = webViews
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
-        self.input = application
+        self.input = input ?? application
     }
 
     func pasteboard(named name: String) -> PlatformPasteboard {

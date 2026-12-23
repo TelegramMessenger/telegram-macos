@@ -8,6 +8,7 @@ import XCTest
 
 final class ClientSessionTests: XCTestCase {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let present = ValuePromise(false, ignoreRepeated: true)
     private var session: ClientSession!
     private var postboxes: [Postbox] = []
 
@@ -17,7 +18,7 @@ final class ClientSessionTests: XCTestCase {
     }
 
     override func setUpWithError() throws {
-        session = try ClientSession(root: root.path, testing: true, version: "12.0", device: "Test", online: false)
+        session = try ClientSession(root: root.path, testing: true, version: "12.0", device: "Test", online: false, present: present.get())
         session.start()
     }
 
@@ -118,6 +119,21 @@ final class ClientSessionTests: XCTestCase {
         XCTAssertNotEqual(pending.id, one.id)
         XCTAssertTrue(try first(session.accounts).isEmpty)
         XCTAssertNil(try first(session.activeAccounts).primary)
+    }
+
+    func testOnlyTheSelectedAccountIsOnlineWhileSomeoneIsThere() throws {
+        let one = try signIn(1)
+        let two = try signIn(2)
+        func online(_ expected: [Bool], line: UInt = #line) throws {
+            let _ = try first(combineLatest(one.shouldKeepOnlinePresence.get(), two.shouldKeepOnlinePresence.get()) |> filter { [$0, $1] == expected }, line: line)
+        }
+        try online([false, false])
+        present.set(true)
+        try online([false, true])
+        session.switchToAccount(one.id)
+        try online([true, false])
+        present.set(false)
+        try online([false, false])
     }
 
     func testUserSelectionWinsOverAutomaticPromotion() throws {
