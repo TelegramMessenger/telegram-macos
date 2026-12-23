@@ -82,14 +82,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 46 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
 | 47 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 48 | [@savvax](https://github.com/savvax) | 141 | Contributor | 7 | 0 | 84 |
+| 48 | [@savvax](https://github.com/savvax) | 144 | Contributor | 7 | 0 | 87 |
 | 49 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 140 | Contributor | 6 | 1 | 6 |
 | 50 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 51 | [@MrJackcall](https://github.com/MrJackcall) | 139 | Contributor | 21 | 0 | 18 |
 | 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 53 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 54 | [@Sspozi](https://github.com/Sspozi) | 131 | Contributor | 7 | 0 | – |
-| 55 | [@larrymandes](https://github.com/larrymandes) | 130 | Contributor | 13 | 0 | 20 |
+| 54 | [@larrymandes](https://github.com/larrymandes) | 133 | Contributor | 14 | 0 | 20 |
+| 55 | [@Sspozi](https://github.com/Sspozi) | 131 | Contributor | 7 | 0 | – |
 | 56 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 57 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 58 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
