@@ -6,7 +6,7 @@ import LoomCore
 
 public struct LoomPluginShareRequest {
     public let image: Data?
-    public let preview: CGImage?
+    public let preview: LoomPixelImage?
     public let text: String
     public let url: URL?
     public let peer: LoomPluginPeer?
@@ -70,7 +70,7 @@ struct LoomPluginSnapshot {
     let pluginID: String
     let digest: String
     let png: Data
-    let preview: CGImage
+    let preview: LoomPixelImage
     let created: TimeInterval
 }
 
@@ -92,7 +92,7 @@ final class LoomPluginSnapshotStore {
         capturing.remove(id)
     }
 
-    func insert(_ png: Data, preview: CGImage, plugin id: String, digest: String, now: TimeInterval) -> String {
+    func insert(_ png: Data, preview: LoomPixelImage, plugin id: String, digest: String, now: TimeInterval) -> String {
         purge(now: now)
         let handle = "snapshot-" + UUID().uuidString.lowercased()
         items.append(LoomPluginSnapshot(handle: handle, pluginID: id, digest: digest, png: png, preview: preview, created: now))
@@ -145,13 +145,13 @@ enum LoomPluginSnapshotCapture {
         return CGFloat(scale)
     }
 
-    static func image(of view: LoomView, elementID: String?, scale requested: Double?) -> CGImage? {
+    static func image(of view: LoomView, elementID: String?, scale requested: Double?) -> LoomPixelImage? {
         let bounds = view.bounds
         let screen = Double(view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2)
         guard let region = region(of: view, elementID: elementID),
               let scale = scale(region: region, bounds: bounds, requested: requested, screen: screen) else { return nil }
         let render = { view.snapshotImage(scale: scale) }
-        let rendered: CGImage?
+        let rendered: LoomPixelImage?
         if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal {
             rendered = scene.withSnapshot(render) ?? nil
         } else {
@@ -168,11 +168,9 @@ enum LoomPluginSnapshotCapture {
         return image.cropping(to: crop)
     }
 
-    static func preview(_ image: CGImage) -> CGImage? {
-        LoomPluginImages.sRGBBitmap(image, maxDimension: LoomPluginLimits.snapshotPreviewDimension)
+    static func preview(_ image: LoomPixelImage) -> LoomPixelImage? {
+        LoomPluginImages.bitmap(image, maxDimension: LoomPluginLimits.snapshotPreviewDimension, colorSpace: .sRGB)
     }
 
-    static func png(_ image: CGImage) -> Data? {
-        Platform.current.pngData(image)
-    }
+    static func png(_ image: LoomPixelImage) -> Data? { Platform.current.pngData(image) }
 }

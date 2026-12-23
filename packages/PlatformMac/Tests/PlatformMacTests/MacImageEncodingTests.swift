@@ -117,4 +117,23 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertEqual(decoded.colorSpace?.name, p3.name)
     }
 
+    func testPNGKeepsEveryPixelAndRefusesOtherObjects() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        let services = MacPlatform.makePlatformServices()
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(services.pngData(try XCTUnwrap(context.makeImage())))))
+        XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
+        XCTAssertEqual([decoded.colorAt(x: 1, y: 1)?.alphaComponent, decoded.colorAt(x: 6, y: 1)?.alphaComponent], [1, 0])
+        XCTAssertNil(services.pngData(NSObject()))
+    }
+
+    func testNativeImagesPassThroughPortableOnes() throws {
+        let services = MacPlatform.makePlatformServices(), red = Data([255, 0, 0, 255])
+        let image = try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: red)))
+        let native = try XCTUnwrap(services.nativeImage(image, as: CGImage.self))
+        XCTAssertEqual([native.width, native.height], [1, 1])
+        XCTAssertEqual(services.image(native)?.pixels?.premultipliedRGBA, red)
+        XCTAssertNil(services.image(NSObject()))
+    }
 }

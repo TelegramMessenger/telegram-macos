@@ -144,6 +144,8 @@ public extension MacPlatform {
         guard preservingColorProfile else { return jpegData(nativeImage, quality: quality) }
         return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
+
+    func nativeImage(_ image: PlatformImage) -> AnyObject? { image.cgImage }
 }
 
 public extension PlatformImage {

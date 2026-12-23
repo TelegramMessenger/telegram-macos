@@ -4,7 +4,6 @@ import LoomCore
 import LoomStore
 import LoomTelegramAPI
 import LoomUI
-import PlatformMac
 import PlatformServices
 
 public struct LoomPluginGalleryPreview {
@@ -79,49 +78,28 @@ package final class LoomPluginFixtureImages: LoomPluginHostImageProvider {
         (0.60, 0.38, 0.90), (0.88, 0.34, 0.44), (0.18, 0.68, 0.76)
     ]
 
-    package func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (CGImage?) -> Void) -> LoomImageRequest? {
+    package func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest? {
         let key = handle.key, side = min(128, max(32, maxPixelSize))
         let hash = key.utf8.reduce(5381) { (($0 << 5) &+ $0) &+ Int($1) }
         let color = Self.palette[Int(UInt(bitPattern: hash) % UInt(Self.palette.count))]
-        let isPeer = key.hasPrefix("peer:")
-        let center = Double(side) * 0.5
-        let outerSquared = center * center
-        let innerRadius = Double(side) * 0.25
-        let innerSquared = innerRadius * innerRadius
-        let markAlpha = 0.24
-        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        let center = CGFloat(side) / 2
+        func coverage(_ x: Int, _ y: Int, radius: CGFloat) -> CGFloat {
+            min(1, max(0, radius + 0.5 - hypot(CGFloat(x) + 0.5 - center, CGFloat(y) + 0.5 - center)))
+        }
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(side * side * 4)
         for y in 0 ..< side {
-            let dy = Double(y) + 0.5 - center
-            let dySquared = dy * dy
-            let rowOffset = y * side * 4
             for x in 0 ..< side {
-                let dx = Double(x) + 0.5 - center
-                let distSquared = dx * dx + dySquared
-                var red = 0.0
-                var green = 0.0
-                var blue = 0.0
-                var alpha = 0.0
-                if !isPeer || distSquared <= outerSquared {
-                    red = color.0
-                    green = color.1
-                    blue = color.2
-                    alpha = 1.0
+                let alpha = key.hasPrefix("peer:") ? coverage(x, y, radius: center) : 1
+                let mark = marked ? 0.24 * coverage(x, y, radius: center / 2) : 0
+                for channel in [color.0, color.1, color.2] {
+                    bytes.append(UInt8(((channel * (1 - mark) + mark) * alpha * 255).rounded()))
                 }
-                if marked && distSquared <= innerSquared {
-                    let keep = 1.0 - markAlpha
-                    red = markAlpha + red * keep
-                    green = markAlpha + green * keep
-                    blue = markAlpha + blue * keep
-                    alpha = markAlpha + alpha * keep
-                }
-                let offset = rowOffset + x * 4
-                bytes[offset] = UInt8(min(255, max(0, Int((red * 255.0).rounded()))))
-                bytes[offset + 1] = UInt8(min(255, max(0, Int((green * 255.0).rounded()))))
-                bytes[offset + 2] = UInt8(min(255, max(0, Int((blue * 255.0).rounded()))))
-                bytes[offset + 3] = UInt8(min(255, max(0, Int((alpha * 255.0).rounded()))))
+                bytes.append(UInt8((alpha * 255).rounded()))
             }
         }
-        completion(PlatformImage(width: side, height: side, pixels: PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: .sRGB))?.cgImage)
+        completion(PlatformImage(width: side, height: side, pixels: PlatformPixels(premultipliedRGBA: Data(bytes)))
+            .flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) })
         return nil
     }
 }

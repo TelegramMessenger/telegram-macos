@@ -885,7 +885,7 @@ public final class LoomPluginRuntime {
         }
     }
 
-    private func finishSnapshot(_ png: Data, preview: CGImage, plugin pluginID: String, digest: String, call: LoomCall) {
+    private func finishSnapshot(_ png: Data, preview: LoomPixelImage, plugin pluginID: String, digest: String, call: LoomCall) {
         let handle = snapshots.insert(png, preview: preview, plugin: pluginID, digest: digest, now: uptime())
         DispatchQueue.main.asyncAfter(deadline: .now() + LoomPluginLimits.snapshotLifetime + 1) { [weak self] in
             self.map { $0.snapshots.purge(now: $0.uptime()) }

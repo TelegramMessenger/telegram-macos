@@ -27,4 +27,11 @@ final class PlatformUntrustedDefaultsTests: XCTestCase {
         XCTAssertFalse(handlers.respond(URLResponse(url: url, mimeType: nil, expectedContentLength: 0, textEncodingName: nil)))
         XCTAssertFalse(handlers.receive(Data()))
     }
+
+    func testAPlatformWithoutNativeImagesConvertsNone() {
+        let platform = Platform.headless()
+        XCTAssertNil(platform.pngData(NSObject()))
+        XCTAssertNil(platform.image(NSObject()))
+        XCTAssertNil(platform.nativeImage(.empty, as: NSObject.self))
+    }
 }
