@@ -469,9 +469,9 @@ component SectionRowContent(id, title, image, active, value, trailing, after, is
     }
     if !after {
         if selectable {
-            SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color)
+            SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color).grow(value == "" ? 1 : 0)
         } else {
-            SettingsSectionRowTitle(title: title, isSelected: false, color: color)
+            SettingsSectionRowTitle(title: title, isSelected: false, color: color).grow(value == "" ? 1 : 0)
         }
     } else {
         HStack(spacing: 0, alignment: .top) {
@@ -485,7 +485,7 @@ component SectionRowContent(id, title, image, active, value, trailing, after, is
             }.frame(height: 0).margin(leading: 8).id("\(id)-badge")
         }
     }
-    Spacer()
+    if after || value != "" { Spacer() }
     if selectable {
         if next || isNew {
             if selected != id {
