@@ -48,6 +48,13 @@ public extension CALayer {
               !offsets.isEmpty, times.count >= offsets.count else { return nil }
         return (animation.beginTime, animation.duration, animation.isAdditive, offsets, times)
     }
+
+    func dropStaleMoves() {
+        let goals: [String: NSObject] = ["position": NSValue(point: position), "bounds": NSValue(rect: bounds), "bounds.size.height": NSNumber(value: Double(bounds.height))]
+        for (key, goal) in goals {
+            if let move = animation(forKey: key) as? CABasicAnimation, !move.isAdditive, let end = move.toValue as? NSObject, !end.isEqual(goal) { removeAnimation(forKey: key) }
+        }
+    }
 }
 
 public final class LoomHostedMetalLayer: LoomHostedLayer {
