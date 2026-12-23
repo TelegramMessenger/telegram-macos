@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 @testable import ChatHeaderPanels
 import Postbox
 import TelegramCore

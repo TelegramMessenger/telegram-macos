@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatModeTypes
 import InlineStickerLayer
 import LocalAnimations
