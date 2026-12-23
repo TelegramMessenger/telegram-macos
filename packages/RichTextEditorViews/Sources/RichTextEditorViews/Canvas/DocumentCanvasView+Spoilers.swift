@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import LoomCore
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -30,7 +31,7 @@ final class HostedSpoilerDust {
     let effect: SpoilerEffect
     var canvasFrame: CGRect = .null
     var lines: [CGRect] = []
-    var color: NSColor?
+    var color: LoomColor?
 
     init(effect: SpoilerEffect) {
         self.effect = effect
@@ -122,12 +123,11 @@ extension DocumentCanvasSession {
                 let h = HostedSpoilerDust(effect: effect)
                 spoilerDustViews[run.key] = h; spoilerOverlay.addSubview(effect.surface); hosted = h
             }
-            let color = editorAppearance.spoilerCoverColor
             let localLine = run.canvasLineRects.map { $0.offsetBy(dx: -bounding.minX, dy: -bounding.minY) }
-            if hosted.lines != localLine || hosted.color != color || hosted.canvasFrame.size != bounding.size {
-                hosted.effect.surface.effectiveAppearance.performAsCurrentDrawingAppearance {
-                    hosted.effect.update(size: bounding.size, color: color.cgColor, lineRects: localLine, wordRects: localLine)
-                }
+            hosted.effect.surface.effectiveAppearance.performAsCurrentDrawingAppearance {
+                let color = editorAppearance.spoilerCoverColor.cgColor
+                guard hosted.lines != localLine || hosted.color != color || hosted.canvasFrame.size != bounding.size else { return }
+                hosted.effect.update(size: bounding.size, color: color, lineRects: localLine, wordRects: localLine)
                 hosted.lines = localLine
                 hosted.color = color
             }
