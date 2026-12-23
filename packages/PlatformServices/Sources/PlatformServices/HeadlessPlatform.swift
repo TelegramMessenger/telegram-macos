@@ -13,7 +13,8 @@ final class HeadlessPlatform: PlatformServicing {
     let filePanels: PlatformFilePanels
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
-    let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
+    let capturePermissions: PlatformCapturePermissions
+    private let cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)?
     let location: PlatformLocation = HeadlessLocation()
     let userVerification: PlatformUserVerification = HeadlessUserVerification()
     let application: PlatformApplication
@@ -29,19 +30,24 @@ final class HeadlessPlatform: PlatformServicing {
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
-         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil) {
+         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
+         capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
         self.notifications = notifications ?? HeadlessNotifications()
         self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
+        self.capturePermissions = capturePermissions
+        self.cameraSession = cameraSession
         self.speech = speech
         self.webViews = webViews
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = input ?? application
     }
+
+    func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
     func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
 

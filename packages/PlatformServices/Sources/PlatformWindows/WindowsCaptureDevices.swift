@@ -100,6 +100,12 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
                               microphone: chosen(.capture, in: microphones)?.id, output: chosen(.render, in: outputs)?.id)
     }
 
+    func cameraLink(uniqueID: String) -> String? {
+        guard !uniqueID.isEmpty, let link = source.cameras().first(where: { $0.id == uniqueID })?.link,
+              !link.utf8.contains(0) else { return nil }
+        return link
+    }
+
     private var listedCameras: [WindowsDevice] { distinct(source.cameras().map { WindowsDevice(id: $0.id, name: $0.name) }) }
 
     private func endpoints(_ flow: WindowsAudioFlow) -> [WindowsDevice] {
