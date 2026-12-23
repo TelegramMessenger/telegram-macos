@@ -60,11 +60,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 22 | [@scarexx](https://github.com/scarexx) | 737 | Legend | 28 | 12 | 154 |
 | 23 | [@Sspozi](https://github.com/Sspozi) | 734 | Legend | 21 | 7 | – |
-| 24 | [@savvax](https://github.com/savvax) | 698 | Legend | 23 | 4 | 93 |
-| 25 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 26 | [@ludislav](https://github.com/ludislav) | 651 | Legend | 23 | 4 | 30 |
-| 27 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 28 | [@lexeler](https://github.com/lexeler) | 631 | Legend | 10 | 8 | 6 |
+| 24 | [@lexeler](https://github.com/lexeler) | 706 | Legend | 11 | 9 | 6 |
+| 25 | [@savvax](https://github.com/savvax) | 698 | Legend | 23 | 4 | 93 |
+| 26 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
+| 27 | [@ludislav](https://github.com/ludislav) | 651 | Legend | 23 | 4 | 30 |
+| 28 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 29 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 30 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
 | 31 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
