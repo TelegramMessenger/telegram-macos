@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 @testable import CallVideoLayer
 import InputDataUI
+import LoomAppKit
 import LoomUI
 @testable import PrivateCallScreen
 
@@ -65,5 +66,30 @@ final class CallWindowSourceTests: XCTestCase {
         XCTAssertEqual(surface.view.frame, NSRect(origin: NSPoint(x: 100, y: 366), size: size))
         surface.resize(to: NSSize(width: 800, height: 600))
         XCTAssertEqual(surface.view.frame, NSRect(x: 100, y: 366, width: 800, height: 600))
+    }
+
+    func testTheContentTravelsInTheOverlayAndIsReleasedForItsWindow() throws {
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 60, width: 320, height: 240), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 240))
+        let stage = LoomWindowStage(window: window, content: content)
+        XCTAssertFalse(stage.isShown)
+        XCTAssertFalse(stage.holdsContent)
+        XCTAssertEqual(stage.contentFrame.size, CGSize(width: 320, height: 240))
+        let plan = CallWindowFlightPlan(opening: true, source: nil, frame: stage.frame, content: stage.contentFrame, cornerRadius: 10,
+                                        background: stage.background, hasSnapshot: false)
+        let screen = stage.frame.insetBy(dx: -100, dy: -100)
+        let flight = stage.makeFlight(try XCTUnwrap(CallWindowTransition.document), frame: screen, state: plan.state(in: screen), images: LoomSnapshotImages())
+        flight.carry(into: "content") {}
+        let overlay = try XCTUnwrap(content.window)
+        XCTAssertFalse(overlay === window)
+        XCTAssertEqual(overlay.convertToScreen(content.convert(content.bounds, to: nil)).size, stage.contentFrame.size)
+        flight.releaseContent()
+        XCTAssertNil(content.superview)
+        window.contentView = content
+        XCTAssertTrue(stage.holdsContent)
+        flight.close()
+        XCTAssertTrue(stage.holdsContent)
     }
 }

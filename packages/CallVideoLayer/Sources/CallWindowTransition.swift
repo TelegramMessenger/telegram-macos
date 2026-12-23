@@ -1,114 +1,76 @@
-import Cocoa
-import PlatformServices; import FoundationUtils
+import Foundation
+import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
-import InputDataUI
+import PlatformServices
 
-public final class CallWindowSource {
-    private enum Anchor {
-        case control
-        case element(String)
-        case point(NSPoint)
-    }
+protocol CallWindowFlight: AnyObject {
+    func show(aboveWindow: Bool)
+    func carry(into id: String, landed: @escaping () -> Void)
+    func releaseContent()
+    func mirror(_ id: String, onto target: LoomKeyframeTarget)
+    func finish()
+    func close()
+}
 
-    private weak var sourceView: NSView?
-    private let anchor: Anchor
+protocol CallWindowStage: AnyObject {
+    associatedtype Flight: CallWindowFlight
+    var frame: CGRect { get }
+    var contentFrame: CGRect { get }
+    var background: PlatformColor { get }
+    var isShown: Bool { get }
+    var holdsContent: Bool { get }
+    var reducesMotion: Bool { get }
+    func flightFrame(spanning rects: [CGRect], margin: CGFloat) -> CGRect?
+    func raise()
+    func popIn()
+    func popOut(_ completion: (() -> Void)?)
+    func detachContent()
+    func orderOut()
+    func holdUpdates()
+    func holdUpdates(of other: PlatformWindow?)
+    func land()
+    func makeFlight(_ document: Document, frame: CGRect, state: [String: Value], images: LoomImageSource) -> Flight
+}
 
-    private init(_ view: NSView, _ anchor: Anchor) {
-        self.sourceView = view
-        self.anchor = anchor
-    }
+extension LoomWindowFlight: CallWindowFlight {}
+extension LoomWindowStage: CallWindowStage {}
 
-    public static func underCursor() -> CallWindowSource? {
-        guard Platform.current.application.isActive else {
-            return nil
+struct CallWindowFlightPlan {
+    let opening: Bool
+    let source: CGRect?
+    let frame: CGRect
+    let content: CGRect
+    let cornerRadius: CGFloat
+    let background: PlatformColor
+    let hasSnapshot: Bool
+
+    func state(in screen: CGRect) -> [String: Value] {
+        func local(_ rect: CGRect) -> Value {
+            .list(CallWindowGeometry.local(rect, in: screen).map { .double($0) })
         }
-        guard let hit = Platform.current.application.windowHit(at: Platform.current.input.mouseLocation),
-              let window = hit.window as? NSWindow, Platform.current.application.windowState(window).isOrderedIn else {
-            return nil
-        }
-        return at(hit.point, in: window)
+        return [
+            "opening": .bool(opening),
+            "source": source.map(local) ?? .null,
+            "frame": local(frame),
+            "content": local(content),
+            "cornerRadius": .double(Double(cornerRadius)),
+            "background": .string(hex),
+            "snapshot": .bool(hasSnapshot)
+        ]
     }
 
-    static func at(_ point: NSPoint, in window: NSWindow) -> CallWindowSource? {
-        guard let root = window.contentView?.superview, let hit = root.hitTest(point), hit !== root else {
-            return nil
-        }
-        for view in sequence(first: hit, next: { $0.superview }).prefix(while: { $0 !== root }) {
-            if let source = (view as? LoomView).flatMap({ element(in: $0, at: point) }) {
-                return source
-            }
-            if view is LoomAttributedText || view is NSControl, CallWindowGeometry.fits(view.bounds.size) {
-                return CallWindowSource(view, .control)
-            }
-        }
-        return CallWindowSource(hit, .point(hit.convert(point, from: nil)))
-    }
-
-    private static func element(in view: LoomView, at point: NSPoint) -> CallWindowSource? {
-        guard let element = view.interactiveElement(at: view.convert(point, from: nil)), !element.style.id.isEmpty, CallWindowGeometry.fits(view.rect(of: element).size) else {
-            return nil
-        }
-        return CallWindowSource(view, .element(element.style.id))
-    }
-
-    private var element: (view: LoomView, element: Element)? {
-        guard case let .element(id) = anchor, let view = sourceView as? LoomView else {
-            return nil
-        }
-        return view.element(id: id).map { (view, $0) }
-    }
-
-    var rect: NSRect? {
-        switch anchor {
-        case .control:
-            return sourceView?.bounds
-        case .element:
-            return element.map { $0.view.rect(of: $0.element) }
-        case let .point(point):
-            return NSRect(origin: point, size: .zero)
-        }
-    }
-
-    public var screenRect: NSRect? {
-        guard let view = sourceView, let window = view.window, let rect else { return nil }
-        let state = Platform.current.application.windowState(window)
-        guard state.showsCallVideo, state.isOrderedIn, window.isOnActiveSpace,
-              !window.styleMask.contains(.fullScreen),
-              !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty else { return nil }
-        return window.convertToScreen(view.convert(rect, to: nil))
-    }
-
-    fileprivate var window: NSWindow? {
-        return sourceView?.window
-    }
-
-    func snapshot(maximumPointSize: CGFloat) -> CGImage? {
-        switch anchor {
-        case .control:
-            return sourceView.flatMap { LoomSnapshotImages.capture($0, maximumPointSize: maximumPointSize) }
-        case let .element(id):
-            return (sourceView as? LoomView)?.snapshot(id: id)
-        case .point:
-            return nil
-        }
-    }
-
-    fileprivate func follow(_ id: String, of overlay: LoomOverlayWindow) {
-        switch anchor {
-        case .control:
-            if let sourceView { overlay.mirror(id, onto: sourceView) }
-        case .element:
-            if let layer = element?.element.renderObject as? CALayer { overlay.mirror(id, onto: layer) }
-        case .point:
-            break
-        }
+    private var hex: String {
+        let rgb = background.sRGB
+        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Int((max(0, min(1, $0)) * 255).rounded()) }
+        return "#" + components.map { String(format: "%02x", $0) }.joined()
     }
 }
 
 extension CallWindowTransition {
     private static let snapshotMaxSide: CGFloat = 72
-    private static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
+    static let document = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
 
     public static var windowCornerRadius: CGFloat {
         if #available(macOS 26.0, *) {
@@ -118,110 +80,81 @@ extension CallWindowTransition {
         }
     }
 
-    private static func make(window: NSWindow, source: CallWindowSource?, rect: NSRect?, opening: Bool, cornerRadius: CGFloat) -> LoomOverlayWindow? {
-        let frame = window.frame
-        guard !LoomOverlayWindow.reducesMotion(), let document, let screenFrame = LoomOverlayWindow.screenFrame(spanning: [rect ?? frame, frame], margin: 100) else {
-            return nil
-        }
-        func local(_ rect: NSRect) -> Value {
-            .list(CallWindowGeometry.local(rect, in: screenFrame).map { .double($0) })
-        }
+    private static func makeFlight<Stage: CallWindowStage>(_ stage: Stage, source: CallWindowSource?, rect: CGRect?, opening: Bool, cornerRadius: CGFloat) -> Stage.Flight? {
+        let frame = stage.frame
+        guard !stage.reducesMotion, let document, let screen = stage.flightFrame(spanning: [rect ?? frame, frame], margin: 100) else { return nil }
         let images = LoomSnapshotImages()
         let snapshot = opening ? source?.snapshot(maximumPointSize: snapshotMaxSide) : nil
         images.set(snapshot, for: "source")
-        let state: [String: Value] = [
-            "opening": .bool(opening),
-            "source": rect.map(local) ?? .null,
-            "frame": local(frame),
-            "content": local(window.contentRect(forFrameRect: frame)),
-            "cornerRadius": .double(Double(cornerRadius)),
-            "background": .string(hex(PlatformColor(window.backgroundColor))),
-            "snapshot": .bool(snapshot != nil)
-        ]
-        let overlay = LoomOverlayWindow(document: document, screenFrame: screenFrame, level: window.level, initialState: state, images: images)
-        overlay.window.appearance = window.appearance
-        return overlay
-    }
-
-    private static func hex(_ color: PlatformColor) -> String {
-        let rgb = color.sRGB
-        let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { Int((max(0, min(1, $0)) * 255).rounded()) }
-        return "#" + components.map { String(format: "%02x", $0) }.joined()
+        let plan = CallWindowFlightPlan(opening: opening, source: rect, frame: frame, content: stage.contentFrame, cornerRadius: cornerRadius,
+                                        background: stage.background, hasSnapshot: snapshot != nil)
+        return stage.makeFlight(document, frame: screen, state: plan.state(in: screen), images: images)
     }
 
     @discardableResult
-    public static func present(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, attach: @escaping () -> Void, completion: (() -> Void)? = nil) -> CallWindowTransition? {
-        if content.window === window {
-            if window.isVisible {
-                window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
-            } else {
-                LoomWindowPop.show(window, content: content)
-            }
+    public static func present(window: Window, content: LoomHost & LoomKeyframeTarget, source: CallWindowSource?, cornerRadius: CGFloat, attach: @escaping () -> Void, completion: (() -> Void)? = nil) -> CallWindowTransition? {
+        present(on: LoomWindowStage(window: window, content: content), source: source, cornerRadius: cornerRadius, attach: attach, completion: completion)
+    }
+
+    static func present<Stage: CallWindowStage>(on stage: Stage, source: CallWindowSource?, cornerRadius: CGFloat, attach: @escaping () -> Void, completion: (() -> Void)?) -> CallWindowTransition? {
+        if stage.holdsContent {
+            stage.isShown ? stage.raise() : stage.popIn()
             completion?()
             return nil
         }
         let sourceRect = source?.screenRect
         let source = sourceRect != nil ? source : nil
-        guard let overlay = make(window: window, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
-            content.removeFromSuperview()
+        guard let flight = makeFlight(stage, source: source, rect: sourceRect, opening: true, cornerRadius: cornerRadius) else {
+            stage.detachContent()
             attach()
-            LoomWindowPop.show(window, content: content)
+            stage.popIn()
             completion?()
             return nil
         }
-        source?.window?.disableScreenUpdatesUntilFlush()
-        overlay.show(above: nil, takesKey: true)
+        stage.holdUpdates(of: source?.window)
+        flight.show(aboveWindow: false)
         let transition = begin(animate: { done in
-            overlay.borrow(content, into: "content", completion: done)
+            flight.carry(into: "content", landed: done)
         }, cancel: {
-            overlay.release(content)
-            overlay.close()
+            flight.releaseContent()
+            flight.close()
         }) {
-            window.disableScreenUpdatesUntilFlush()
-            overlay.release(content)
+            stage.holdUpdates()
+            flight.releaseContent()
             attach()
-            if content.window === window {
-                window.alphaValue = 1
-                window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
-                LoomWindowPop.fadeInTitlebar(of: window)
-            }
-            overlay.finish()
+            if stage.holdsContent { stage.land() }
+            flight.finish()
             completion?()
         }
-        if transition != nil { source?.follow("sourceControl", of: overlay) }
+        if transition != nil, let target = source?.keyframeTarget { flight.mirror("sourceControl", onto: target) }
         return transition
     }
 
-    public static func dismiss(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)? = nil) {
+    public static func dismiss(window: Window, content: LoomHost & LoomKeyframeTarget, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)? = nil) {
         LoomOverlayWindow.beforeNextWait {
-            collapse(window: window, content: content, source: source, cornerRadius: cornerRadius, completion: completion)
+            dismiss(LoomWindowStage(window: window, content: content), source: source, cornerRadius: cornerRadius, completion: completion)
         }
     }
 
-    private static func collapse(window: NSWindow, content: NSView, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)?) {
-        guard window.isVisible else {
-            window.orderOut(nil)
+    static func dismiss<Stage: CallWindowStage>(_ stage: Stage, source: CallWindowSource?, cornerRadius: CGFloat, completion: (() -> Void)?) {
+        guard stage.isShown else {
+            stage.orderOut()
             completion?()
             return
         }
-        guard let source, let rect = source.screenRect, let overlay = make(window: window, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
-            LoomWindowPop.hide(window, content: content, completion: completion)
+        guard let source, let rect = source.screenRect, let flight = makeFlight(stage, source: source, rect: rect, opening: false, cornerRadius: cornerRadius) else {
+            stage.popOut(completion)
             return
         }
-        overlay.show(above: window)
+        flight.show(aboveWindow: true)
         dismiss(animate: { done in
-            overlay.borrow(content, into: "content", completion: done)
+            flight.carry(into: "content", landed: done)
         }, follow: {
-            source.follow("sourceControl", of: overlay)
-        }, hide: {
-            window.orderOut(nil)
-        }) {
-            overlay.release(content)
-            overlay.finish()
+            if let target = source.keyframeTarget { flight.mirror("sourceControl", onto: target) }
+        }, hide: stage.orderOut) {
+            flight.releaseContent()
+            flight.finish()
             completion?()
         }
     }
-
 }

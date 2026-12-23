@@ -1,5 +1,10 @@
 import Foundation
 
+struct CallVideoRenderSizes: Equatable {
+    let video: CallVideoFrame.Plane
+    let backdrop: CallVideoFrame.Plane
+}
+
 struct CallVideoRenderLayout {
     private let resolution: CGSize
     private let bounds: CGSize
@@ -21,6 +26,11 @@ struct CallVideoRenderLayout {
 
     func matches(resolution: CGSize, bounds: CGSize, scale: CGFloat) -> Bool {
         self.resolution == resolution && self.bounds == bounds && self.scale == scale
+    }
+
+    var sizes: CallVideoRenderSizes {
+        func pixels(_ size: CGSize) -> CallVideoFrame.Plane { .init(width: max(1, Int(size.width)), height: max(1, Int(size.height))) }
+        return CallVideoRenderSizes(video: pixels(video), backdrop: pixels(blur))
     }
 
     static func textureInset(width: Int, height: Int, inset: Int) -> SIMD2<Float> {

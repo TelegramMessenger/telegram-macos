@@ -1,6 +1,10 @@
 import Foundation
+import LoomCore
+import LoomUI
 import Metal
 import MetalEngine
+import PlatformMac
+import PlatformServices
 
 private var metalLibraryValue: MTLLibrary?
 func metalLibrary(device: MTLDevice) -> MTLLibrary? {
@@ -50,6 +54,66 @@ private func encodeVideoGeometry(encoder: MTLRenderCommandEncoder, placement: Re
     
     var edge = CallVideoRenderLayout.textureInset(width: Int(spec.size.width), height: Int(spec.size.height), inset: Int(spec.edgeInset))
     encoder.setVertexBytes(&edge, length: 2 * 4, index: 3)
+}
+
+final class MetalCallVideoSurface: CallVideoSurface {
+    private let root = SimpleLayer()
+    private let video = PrivateCallVideoLayer()
+
+    var content: LoomHostLayer { root }
+    var size: CGSize { root.bounds.size }
+
+    var output: VideoSourceOutput? {
+        get { video.video }
+        set { video.video = newValue }
+    }
+
+    var fills = false {
+        didSet { for layer in [root, video] { layer.contentsGravity = fills ? .resizeAspectFill : .resizeAspect } }
+    }
+
+    var isVideoHidden: Bool {
+        get { video.isHidden }
+        set { video.isHidden = newValue }
+    }
+
+    var isBackdropHidden: Bool {
+        get { video.blurredLayer.isHidden }
+        set { video.blurredLayer.isHidden = newValue }
+    }
+
+    init() {
+        video.blurredLayer.opacity = 0.2
+        video.isDoubleSided = false
+        video.contentsGravity = .resizeAspect
+        root.contentsGravity = .resizeAspect
+        video.blurredLayer.contentsGravity = .resizeAspectFill
+        root.masksToBounds = true
+        root.addSublayer(video.blurredLayer)
+        root.addSublayer(video)
+    }
+
+    func resize(to size: CGSize, curve: LoomCurve?) {
+        let frame = CGRect(origin: .zero, size: size)
+        for layer in [root, video.blurredLayer, video] { LoomCurve.place(layer, in: frame, curve: curve) }
+    }
+
+    func setPicture(_ picture: PlatformImage?) -> Bool {
+        let contents = picture?.cgImage
+        guard picture == nil || contents != nil else { return false }
+        root.contents = contents
+        return true
+    }
+
+    func setRenderSizes(_ sizes: CallVideoRenderSizes?) {
+        func spec(_ size: CallVideoFrame.Plane) -> RenderLayerSpec {
+            RenderLayerSpec(size: RenderSize(width: size.width, height: size.height), edgeInset: 1)
+        }
+        video.renderSpec = sizes.map { spec($0.video) }
+        video.blurredRenderSpec = sizes.map { spec($0.backdrop) }
+    }
+
+    func render() { video.setNeedsUpdate() }
 }
 
 final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {

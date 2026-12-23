@@ -210,11 +210,13 @@ public protocol PlatformWindow: AnyObject {
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
+    func frameHost(at point: CGPoint) -> PlatformHost?
     func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint)
     func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation
 }
 
 public extension PlatformWindow {
+    func frameHost(at point: CGPoint) -> PlatformHost? { host(at: point) }
     func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {}
     func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
@@ -224,6 +226,7 @@ public extension PlatformHost {
 }
 
 public protocol PlatformScrollBoundary: PlatformHost {}
+public protocol PlatformControlHost: PlatformHost {}
 
 public protocol PlatformBoundsSource: AnyObject {
     func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation

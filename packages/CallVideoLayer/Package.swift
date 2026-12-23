@@ -12,7 +12,7 @@ let package = Package(
     dependencies: [.package(path: "../PlatformServices")],
     targets: [
         .target(name: "CallVideoLayer", dependencies: [platform], path: "Sources", exclude: [
-            "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
+            "Loom", "CallScreenShaders.metal", "CallWindowSource.swift", "CallWindowTransition.swift",
             "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "NativeCallVideoView.swift",
             "PrivateCallVideoLayer.swift"
         ]),
@@ -36,6 +36,7 @@ let package = Package(
         .package(path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomAppKit", path: "../LoomAppKit"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "MetalEngine", path: "../../submodules/telegram-ios/submodules/MetalEngine"),
@@ -51,6 +52,7 @@ let package = Package(
             dependencies: [platform, .product(name: "PlatformMac", package: "PlatformMac"),
                            .product(name: "LoomCore", package: "Loom"),
                            .product(name: "LoomUI", package: "Loom"),
+                           .product(name: "LoomAppKit", package: "LoomAppKit"),
                            .product(name: "InputDataUI", package: "InputDataUI"),
                            .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: nil),

@@ -17,12 +17,17 @@ public struct PlatformWindowState: Equatable {
     public var isVisible: Bool
     public var isMinimized: Bool
     public var isOrderedIn: Bool
+    public var isOnOtherSpace: Bool
+    public var isFullScreen: Bool
 
-    public init(isKey: Bool = false, isVisible: Bool = false, isMinimized: Bool = false, isOrderedIn: Bool = false) {
+    public init(isKey: Bool = false, isVisible: Bool = false, isMinimized: Bool = false, isOrderedIn: Bool = false,
+                isOnOtherSpace: Bool = false, isFullScreen: Bool = false) {
         self.isKey = isKey
         self.isVisible = isVisible
         self.isMinimized = isMinimized
         self.isOrderedIn = isOrderedIn
+        self.isOnOtherSpace = isOnOtherSpace
+        self.isFullScreen = isFullScreen
     }
 }
 

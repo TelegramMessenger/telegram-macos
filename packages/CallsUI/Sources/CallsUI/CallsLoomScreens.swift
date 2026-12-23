@@ -18,7 +18,7 @@ public enum CallsLoomScreens {
             let video = MetalVideoMakeVideo(videoSource: source)
             let player = PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video),
                 setOnFirstFrameReceived: { _ in }, getOrientation: { .rotation0 }, getAspect: { 0 },
-                setVideoContentMode: video.setGravity, setOnOrientationUpdated: { _ in }, setOnIsMirroredUpdated: { _ in },
+                setVideoContentMode: { video.setFills($0 == .resizeAspectFill) }, setOnOrientationUpdated: { _ in }, setOnIsMirroredUpdated: { _ in },
                 setIsPaused: { video.isPaused = $0 }, renderToSize: { size, animated in
                     video.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
                 })

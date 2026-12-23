@@ -361,7 +361,8 @@ final class MacApplication: PlatformApplication, PlatformInput {
     func windowState(_ window: AnyObject) -> PlatformWindowState {
         guard let window = window as? NSWindow else { return PlatformWindowState() }
         return PlatformWindowState(isKey: window.isKeyWindow, isVisible: window.occlusionState.contains(.visible),
-                                   isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible)
+                                   isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible,
+                                   isOnOtherSpace: !window.isOnActiveSpace, isFullScreen: window.styleMask.contains(.fullScreen))
     }
 
     func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? {

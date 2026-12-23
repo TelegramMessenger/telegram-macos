@@ -105,6 +105,10 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     }
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
     public func host(at point: CGPoint) -> PlatformHost? { contentView?.hitTest(point) }
+    public func frameHost(at point: CGPoint) -> PlatformHost? {
+        guard let root = contentView?.superview, let hit = root.hitTest(point), hit !== root else { return nil }
+        return hit
+    }
     public func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation {
         let observation = observe(\.firstResponder, options: [.new]) { _, _ in changed() }
         return PlatformBlockObservation(observation.invalidate)
@@ -133,6 +137,7 @@ public protocol MacSnapshotHost: PlatformHost {
 }
 
 extension NSScrollView: @retroactive PlatformScrollBoundary {}
+extension NSControl: @retroactive PlatformControlHost {}
 
 extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, MacSnapshotHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
