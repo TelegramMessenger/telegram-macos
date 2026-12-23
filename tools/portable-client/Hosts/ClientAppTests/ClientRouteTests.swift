@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import LoomCore
 import Postbox
 import TelegramCore
 import XCTest
@@ -54,6 +55,20 @@ final class ClientRouteTests: XCTestCase {
             ("tg://addemoji?set=bad-name", .rejected),
             ("https://t.me/addstickers/" + String(repeating: "a", count: 65), .rejected),
         ])
+    }
+
+    func testSetLinksPresentTheSharedSheetWithoutWaitingForTheServer() throws {
+        let sample = try SampleApp(self, opensSettings: false)
+        try sample.settle("sample account") { sample.app.main != nil }
+        for (link, emoji) in [("https://t.me/addstickers/Animals", false), ("tg://addstickers?set=Animals", false),
+                              ("https://t.me/addemoji/Cats_2", true), ("tg://addemoji?set=Cats_2", true)] {
+            sample.app.visit(link)
+            let sheet = try XCTUnwrap(sample.app.screens["modal"], link)
+            XCTAssertEqual(sheet.title, "StickerPack.Stickers", link)
+            XCTAssertEqual(sheet.value("emoji"), .bool(emoji), link)
+            XCTAssertEqual(sample.app.main?.handle("modalClosed", []), true)
+            XCTAssertNil(sample.app.screens["modal"])
+        }
     }
 
     func testOtherAddressesGoToTheSystem() throws {
