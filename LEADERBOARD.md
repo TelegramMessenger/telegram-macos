@@ -45,11 +45,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1083 | Legend | 33 | 4 | 462 |
 | 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
-| 11 | [@yakushevhk](https://github.com/yakushevhk) | 781 | Legend | 54 | 1 | 233 |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 791 | Legend | 55 | 1 | 233 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 642 | Legend | 28 | 2 | 108 |
-| 15 | [@Asofwar](https://github.com/Asofwar) | 549 | Core | 16 | 0 | 193 |
+| 15 | [@Asofwar](https://github.com/Asofwar) | 574 | Core | 16 | 0 | 218 |
 | 16 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 17 | [@farmneft](https://github.com/farmneft) | 524 | Core | 6 | 3 | 343 |
 | 18 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 493 | Core | 35 | 2 | 243 |
