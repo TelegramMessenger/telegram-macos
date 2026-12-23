@@ -84,8 +84,16 @@ public enum CodeHighlightLimits {
     }
 
     public static func validate(words: [UInt32], count: Int, code: String) -> Bool {
-        guard count >= 0, count <= maximumSpans, count * 3 <= words.count,
-              code.utf8.prefix(maximumCodeBytes + 1).count <= maximumCodeBytes else { return false }
+        guard count <= words.count / 3, code.utf8.prefix(maximumCodeBytes + 1).count <= maximumCodeBytes else { return false }
+        return validateRanges(in: code, count: count) { index in
+            let base = index * 3
+            guard CodeHighlightTokenKind(rawValue: words[base + 2]) != nil else { return nil }
+            return NSRange(location: Int(words[base]), length: Int(words[base + 1]))
+        }
+    }
+
+    public static func validateRanges(in code: String, count: Int, rangeAt: (Int) -> NSRange?) -> Bool {
+        guard count >= 0, count <= maximumSpans else { return false }
         let unitCount = code.utf16.count
         let units = unitCount == code.utf8.count ? [] : Array(code.utf16)
         func boundary(_ index: Int) -> Bool {
@@ -93,13 +101,9 @@ public enum CodeHighlightLimits {
         }
         var previousEnd = 0
         for index in 0 ..< count {
-            let base = index * 3
-            let location = Int(words[base])
-            let length = Int(words[base + 1])
-            guard CodeHighlightTokenKind(rawValue: words[base + 2]) != nil,
-                  length > 0, location >= previousEnd, location <= unitCount,
-                  length <= unitCount - location, boundary(location), boundary(location + length) else { return false }
-            previousEnd = location + length
+            guard let range = rangeAt(index), range.length > 0, range.location >= previousEnd, range.location <= unitCount,
+                  range.length <= unitCount - range.location, boundary(range.location), boundary(NSMaxRange(range)) else { return false }
+            previousEnd = NSMaxRange(range)
         }
         return true
     }
