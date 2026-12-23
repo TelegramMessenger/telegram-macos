@@ -52,6 +52,7 @@ public extension PlatformAccessibilityNode {
 }
 
 public extension PlatformAccessibility {
+    func textDidChange(_ change: PlatformTextChange, in element: AnyObject) {}
     func element(for node: PlatformAccessibilityNode) -> AnyObject { node }
     func exposed(_ elements: [Any]) -> [Any] { elements }
     func exposedAncestor(of element: Any) -> Any? { element }

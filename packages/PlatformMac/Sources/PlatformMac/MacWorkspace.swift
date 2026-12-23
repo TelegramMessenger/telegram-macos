@@ -115,6 +115,10 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
         ])
     }
 
+    func textDidChange(_ change: PlatformTextChange, in element: AnyObject) {
+        NSAccessibility.post(element: element, notification: change.notification)
+    }
+
     var voiceOverEnabled: Bool { workspace.isVoiceOverEnabled }
     var switchControlEnabled: Bool { workspace.isSwitchControlEnabled }
     func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation {
@@ -200,6 +204,10 @@ extension MacWorkspace {
         if let element = root as? NSAccessibilityProtocol { visit(element, "", 0) }
         return issues
     }
+}
+
+extension PlatformTextChange {
+    var notification: NSAccessibility.Notification { self == .selection ? .selectedTextChanged : .valueChanged }
 }
 
 public func internalBatteryLevel() -> Double? {

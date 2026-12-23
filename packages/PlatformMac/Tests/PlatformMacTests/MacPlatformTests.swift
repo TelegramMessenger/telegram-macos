@@ -138,6 +138,22 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(screens.all.map { $0.frame }, NSScreen.screens.map { $0.frame }); XCTAssertEqual(screens.main?.backingScaleFactor, NSScreen.main?.backingScaleFactor); XCTAssertEqual(screens.main?.visibleFrame, NSScreen.main?.visibleFrame)
         XCTAssertEqual(accessibility.reduceMotion, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion); XCTAssertEqual(accessibility.reduceTransparency, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency); XCTAssertEqual(accessibility.voiceOverEnabled, NSWorkspace.shared.isVoiceOverEnabled)
     }
+    func testTextColorsAndTextChangesMatchAppKit() throws {
+        XCTAssertEqual([PlatformTextChange.selection, .value].map(\.notification), [.selectedTextChanged, .valueChanged])
+        let pairs: [(PlatformSystemColor, NSColor)] = [(.label, .labelColor), (.secondaryLabel, .secondaryLabelColor), (.textBackground, .textBackgroundColor)]
+        for appearance in [PlatformAppearance.light, .dark] {
+            for (color, native) in pairs {
+                var expected: PlatformColor?
+                appearance.nsAppearance.performAsCurrentDrawingAppearance {
+                    expected = PlatformColor(native)
+                    XCTAssertEqual(color.resolved(for: nil), expected)
+                }
+                XCTAssertEqual(color.resolved(for: appearance), expected)
+            }
+        }
+        let headless = Platform.headless().application
+        XCTAssertEqual(Set(pairs.map { headless.systemColor($0.0, appearance: nil) }).count, pairs.count)
+    }
     func testColorsAndDisplayProfilesRoundTrip() throws {
         let colors: [NSColor] = [.clear, NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4), NSColor(displayP3Red: 1, green: 0, blue: 0.5, alpha: 0.25),
                                  NSColor(white: 0.3, alpha: 0), NSColor(deviceCyan: 0.1, magenta: 0.2, yellow: 0.3, black: 0.4, alpha: 0.5)]

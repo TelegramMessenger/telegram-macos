@@ -40,6 +40,9 @@ extension PlatformSystemColor {
         case .green: return .systemGreen
         case .teal: return .systemTeal
         case .blue: return .systemBlue
+        case .label: return .labelColor
+        case .secondaryLabel: return .secondaryLabelColor
+        case .textBackground: return .textBackgroundColor
         }
     }
 }

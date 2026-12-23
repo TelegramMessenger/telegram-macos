@@ -58,7 +58,10 @@ public protocol PlatformAccessibility: AnyObject {
     var reduceTransparency: Bool { get }
     var voiceOverEnabled: Bool { get }
     func announce(_ text: String)
+    func textDidChange(_ change: PlatformTextChange, in element: AnyObject)
     var switchControlEnabled: Bool { get }
     func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation
     func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation
 }
+
+public enum PlatformTextChange { case selection, value }
