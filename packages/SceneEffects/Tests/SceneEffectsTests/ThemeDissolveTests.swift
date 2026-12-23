@@ -60,7 +60,7 @@ final class ThemeDissolveTests: XCTestCase {
         let aligned = try XCTUnwrap(ThemeDissolveRun.alignedSnapshot(image, for: window))
         XCTAssertEqual(aligned.width, image.width)
         XCTAssertEqual(CGFloat(aligned.height), view.frame.height * scale, accuracy: 2)
-        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: aligned).colorAt(x: aligned.width / 2, y: aligned.height - 5)?.usingColorSpace(.sRGB))
+        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: aligned.bitmap).colorAt(x: aligned.width / 2, y: aligned.height - 5)?.usingColorSpace(.sRGB))
         XCTAssertGreaterThan(color.redComponent, 0.7)
         XCTAssertLessThan(color.blueComponent, 0.32)
         view.setBoundsSize(NSSize(width: view.frame.width / 1.25, height: view.frame.height / 1.25))
