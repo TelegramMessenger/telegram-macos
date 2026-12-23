@@ -1,5 +1,5 @@
 {
-  "total": 311,
+  "total": 310,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
@@ -33,7 +33,7 @@
     "MediaDecodeXPC": 6,
     "ModelPreviewUI": 2,
     "NeuralActivityViews": 3,
-    "NewsUI": 11,
+    "NewsUI": 10,
     "PeerInfoUI": 17,
     "PeerMediaUI": 1,
     "PremiumUI": 1,
@@ -233,7 +233,6 @@
     "packages/NewsUI/Sources/NewsUI/NewsPostRowItem.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsReactionEffects.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsReaderController.swift": ["Cocoa"],
-    "packages/NewsUI/Sources/NewsUI/NewsRefreshDropIcon.swift": ["Cocoa"],
     "packages/NewsUI/Sources/NewsUI/NewsScrollJumps.swift": ["Cocoa"],
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoAppActions.swift": ["Cocoa"],
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoCardAppearance.swift": ["QuartzCore"],
@@ -363,7 +362,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 685,
+  "drawing_total": 684,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -497,7 +496,6 @@
     "packages/NewsUI/Sources/NewsUI/NewsDisplayLink.swift": {"QuartzCore": 1},
     "packages/NewsUI/Sources/NewsUI/NewsFeedList.swift": {"QuartzCore": 1},
     "packages/NewsUI/Sources/NewsUI/NewsReaderController.swift": {"types": 1},
-    "packages/NewsUI/Sources/NewsUI/NewsRefreshDropIcon.swift": {"types": 1},
     "packages/NewsUI/Sources/NewsUI/NewsScrollJumps.swift": {"types": 2},
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/SubjectLifting.swift": {"CoreImage": 1, "types": 5},
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoCardAppearance.swift": {"QuartzCore": 1},
