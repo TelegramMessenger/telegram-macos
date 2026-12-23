@@ -188,7 +188,8 @@ def picture(data):
                 near = {1: left, 2: up, 3: (left + up) // 2}[method]
             line[index] = (line[index] + near) & 255
         above = bytes(line)
-        pixels.update(above[index:index + size] for index in range(0, stride, size))
+        pixels.update(above[index:index + size] if size == 3 or above[index + 3] else b"\0\0\0\0"
+                      for index in range(0, stride, size))
     return width, height, pixels
 
 
