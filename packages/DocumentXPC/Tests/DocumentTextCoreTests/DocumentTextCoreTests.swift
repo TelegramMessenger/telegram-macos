@@ -110,6 +110,21 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertTrue(value.runs.contains { $0.bold && $0.link == "https://example.org" })
     }
 
+    func testIndentedMarkupDoesNotIndentTheText() throws {
+        for (html, expected) in [
+            ("<div>\n  one\n</div>\n<div>\n  two\n</div>\n", "one\ntwo\n"),
+            ("one<br>\ntwo<br />\r\n\tthree", "one\ntwo\nthree"),
+            ("<ul>\n  <li>\n    <b> one</b>\n  </li>\n  <li> two </li>\n</ul>", "one\ntwo\n"),
+            ("<table>\n <tr>\n  <td> a </td>\n  <td> b </td>\n </tr>\n</table>", "a\tb\n"),
+            ("<p>one <b> two </b> three</p>", "one two three\n"),
+            ("<p>one</p><p>&nbsp;two</p>", "one\n\u{a0}two\n"),
+            ("<pre>  one\n  two</pre> three", "  one\n  two\nthree"),
+        ] {
+            let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
+            XCTAssertEqual(value.text, expected, html)
+        }
+    }
+
     func testOptionalListItemEndTagsStayWithinNestingLimit() throws {
         let html = (1 ... 65).map { "<li>item\($0)" }.joined()
         let value = try XCTUnwrap(DocumentHTMLParser.importText(data: Data(html.utf8), sanitized: true))
