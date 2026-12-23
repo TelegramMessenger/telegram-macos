@@ -107,7 +107,7 @@ DOCUMENTS = {
     "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
     "client.peer.edit": "tools/portable-client/Loom",
     **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
-    **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username")},
+    **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username", "phone.intro")},
 }
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"call": "callNavigationHeader", "videoCall": "VideoCall", "callIn": "MessageCallIncoming", "callOut": "MessageCallOutgoing", "play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
@@ -134,7 +134,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "symbol:textformat:16:gray": {"file": "Icon_EditImageTextDefault.svg", "tint": "palette.grayIcon"},
          "symbol:plus:20:accent": {"file": "Icon_Notification_Add.svg", "tint": "palette.accent"},
          "symbol:square.and.arrow.down:20:accent": {"file": "Icon_MediaDownload.svg", "tint": "palette.accent"}}
-ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
+ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty", "lottie:change_sim*": "change_sim",
               **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "share_folder", "chiken_born")},
               **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
               **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))}}

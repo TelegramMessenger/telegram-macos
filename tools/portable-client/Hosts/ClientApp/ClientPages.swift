@@ -377,7 +377,7 @@ final class ClientPages {
 
     private func showModal() {
         guard let (made, title, key, size, _) = modal else { return }
-        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["modalTitle", "promptTitle"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
+        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString ?? ["modalTitle", "promptTitle", "title"].compactMap { made.value($0).asString }.first { !$0.isEmpty }.map { labels.text($0) }
         app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
                             "loading": button?["loading"] ?? false, "enabled": .bool((button?["enabled"] ?? made.value("valid")) != false), "width": .int(Int(size.width)), "height": .int(Int(size.height))]])
     }

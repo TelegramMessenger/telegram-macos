@@ -34,7 +34,11 @@ final class ClientEditing {
 
     func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
         switch fields {
-        case .me: return .single(["id": .string(String(account.peerId.toInt64()))])
+        case .me:
+            return view(account.peerId) |> map { [account] view in
+                let user = peerViewMainPeer(view) as? TelegramUser
+                return ["id": .string(String(account.peerId.toInt64())), "phone": user?.phone.map { .string($0) } ?? .null]
+            }
         case .profile:
             return combineLatest(queue: .mainQueue(), view(account.peerId), birthdayRule, limits) |> map { [weak self, avatars] view, rule, limits in
                 self?.limit = Int(limits.plain.maxAboutLength)
@@ -172,7 +176,16 @@ extension ClientPages {
             }
         }
         libraries.implementAction("ui.done") { [weak self] _, call in self?.close(call.origin as? Screen) }
-        libraries.implementAction("ui.modal") { [weak self] arguments, _ in if arguments.first == "settings.logout" { self?.section("headerLogout") } else { self?.unavailable() } }
+        libraries.implementAction("ui.modal") { [weak self] arguments, _ in
+            switch arguments.first?.asString {
+            case "settings.logout": self?.section("headerLogout")
+            case "settings.phone.intro":
+                if let screen = self?.make("settings.phone.intro") {
+                    self?.show(screen, size: CGSize(width: 350, height: 360))
+                }
+            default: self?.unavailable()
+            }
+        }
         libraries.implementAction("ui.share") { [weak self] _, _ in self?.unavailable() }
         libraries.implementAsync("ui.request") { [weak self] arguments, call in self?.answer(arguments.first?.asList ?? [], call) }
     }
