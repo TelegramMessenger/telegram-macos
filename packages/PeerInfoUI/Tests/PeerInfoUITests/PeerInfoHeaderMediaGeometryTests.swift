@@ -1,5 +1,4 @@
 import Colors; import PlatformServices
-import AppKit
 import TelegramTheme
 import XCTest
 @testable import PeerInfoUI
