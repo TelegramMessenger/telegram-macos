@@ -59,10 +59,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 21 | [@scarexx](https://github.com/scarexx) | 737 | Legend | 28 | 12 | 154 |
 | 22 | [@null00x](https://github.com/null00x) | 737 | Legend | 16 | 6 | 353 |
-| 23 | [@savvax](https://github.com/savvax) | 698 | Legend | 23 | 4 | 93 |
-| 24 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 26 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
+| 23 | [@Sspozi](https://github.com/Sspozi) | 709 | Legend | 20 | 7 | – |
+| 24 | [@savvax](https://github.com/savvax) | 698 | Legend | 23 | 4 | 93 |
+| 25 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
+| 26 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 27 | [@lexeler](https://github.com/lexeler) | 631 | Legend | 10 | 8 | 6 |
 | 28 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 29 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 594 | Core | 14 | 4 | 314 |
