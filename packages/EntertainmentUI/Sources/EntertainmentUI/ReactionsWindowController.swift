@@ -106,8 +106,7 @@ public final class ReactionsWindowController : NSObject {
     }
 
     public func show(_ source: StickerFrameSource, animated _: Bool = true) {
-        let initialView = source.view
-        guard Platform.current.screens.main != nil, let emojies, let initialWindow = initialView.window,
+        guard let initialView = source.view.appKitView, Platform.current.screens.main != nil, let emojies, let initialWindow = initialView.window,
               let geometry = ReactionPickerReveal.makeRuntime() else { return }
 
         let initialScreenRect = initialWindow.convertToScreen(initialView.convert(initialView.bounds, to: nil))
@@ -225,7 +224,7 @@ public final class ReactionsWindowController : NSObject {
                 emojies.handle("playAppearance", [.record(carried.mapValues { _ in .bool(true) }), .bool(animateNew)])
             }
 
-            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow {
+            if moveMenuBy != 0, let menu = LoomAppMenu.activeWindow as? Window {
                 menu.setFrame(menu.frame.offsetBy(dx: 0, dy: moveMenuBy), display: true, animate: false)
             }
             

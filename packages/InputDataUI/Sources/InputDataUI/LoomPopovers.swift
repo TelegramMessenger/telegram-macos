@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomUI
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
@@ -82,7 +82,7 @@ public final class LoomPopoverHandle: NSObject {
         observation = region.view.observe(\.window, options: .new) { [weak self] view, _ in
             if view.window !== self?.window { self?.close(animated: false) }
         }
-        for name in [NSWindow.didResizeNotification, NSWindow.willCloseNotification] {
+        for name in [PlatformApplicationEvent.windowDidResize, .windowWillClose].map(Platform.current.application.notification) {
             NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
         }
     }
@@ -138,7 +138,7 @@ public final class LoomPopoverHandle: NSObject {
         }
         for other in LoomPopovers.open where other !== self && other.window === window && other.isShown && other.controller?.isAutoclosePopover == true { other.close(animated: false) }
         let (oldFrame, autoresizing) = (view.frame, view.autoresizingMask)
-        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        Platform.current.compositor.begin(animated: false); defer { Platform.current.compositor.commit() }
         view.autoresizingMask = []; view.frame = frame
         parent.addSubview(view)
         let layer = view.layer
@@ -201,7 +201,7 @@ public final class LoomPopoverHandle: NSObject {
 
     private func installHandlers(_ window: Window, isStatic: Bool) {
         window.set(escape: { [weak self] _ in if self?.controller?.escapeKeyAction() == .rejected { self?.close() }; return .invoked }, with: self, priority: .modal)
-        window.set(responder: { [weak self] in self?.controller?.firstResponder() as? NSResponder }, with: self, priority: .high, ignoreKeys: [.Return, .Delete])
+        window.set(responder: { [weak self] in self?.controller?.firstResponder() }, with: self, priority: .high, ignoreKeys: [.Return, .Delete])
         for event in [PlatformEventKind.mouseDown, .mouseUp, .scroll] {
             window.set(mouseHandler: { [weak self] _ in
                 guard let self else { return .invokeNext }

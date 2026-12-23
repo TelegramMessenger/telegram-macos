@@ -1,3 +1,4 @@
+import LoomAppKit
 import AppAnalytics
 import ChatCore
 import ChatHistoryModel
@@ -7,7 +8,7 @@ import LocalAnimations
 import LoomCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -54,7 +55,7 @@ extension ChatHistoryRowActions {
         case reactWithoutAnalytics
     }
 
-    static func makeReactionMenu(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<Window?, NoError> {
+    static func makeReactionMenu(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
         guard reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages) else { return .single(nil) }
         let reactionPermission = self.reactionPermission(for: message, interaction: chatInteraction)
         guard reactionPermission(), let peer = chatInteraction.presentation.mainPeer else { return .single(nil) }
@@ -108,7 +109,7 @@ extension ChatHistoryRowActions {
             let width = compact ? 269 : ContextAddReactionsListView.width(for: available.count, maxCount: 7, allowToAll: accessToAll) + 20
             let aboveText = menu["tagHint"]?.asString.map { ContextAddReactionsListView.premiumHint($0, width: width, compact: compact, openPremium: openSavedTagsPremium) }
             let rect = NSMakeRect(0, 0, width, 60 + (aboveText.map { $0.frame.height + (compact ? 5 : 4) } ?? 0))
-            let panel = configurePopupPanel(MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false))
+            let panel = makePopupPanel(rect)
             let recentCustomIds = reactions.compactMap { item -> Value? in
                 guard case let .custom(file) = item.content else { return nil }
                 return reactionMediaId(file.fileId)
@@ -157,6 +158,10 @@ extension ChatHistoryRowActions {
 
     static func makeShortcutsPanel(_ chips: [ChatCustomActionChip], context: any AccountContextProtocol) -> Window {
         configurePopupPanel(ChatActionChipsLoom.popup(chips: chips, context: context))
+    }
+
+    static func makePopupPanel(_ rect: NSRect) -> MenuPanelWindow {
+        configurePopupPanel(MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false))
     }
 
     private static func configurePopupPanel<W: Window>(_ panel: W) -> W {

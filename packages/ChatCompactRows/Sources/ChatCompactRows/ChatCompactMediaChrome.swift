@@ -1,6 +1,7 @@
 import Foundation
 import ChatCore
 import ChatDrawnRows
+import HostedRows; import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -72,6 +73,21 @@ extension ChatCompactChrome {
                 chrome.families.insert(.sending)
             }
         }
+    }
+}
+
+extension ChatCompactMediaChromeRow where Self: HostedRowItem {
+    public var menuAndReplyActions: [PlatformAccessibilityAction]? {
+        guard chatInteraction.presentation.selectionState == nil else { return nil }
+        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+            self?.view?.accessibilityPerformShowMenu() ?? false
+        }]
+        if chatInteraction.presentation.canReplyInRestrictedMode, ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
+            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
+                self?.historyRowActions.reply() ?? false
+            })
+        }
+        return actions
     }
 }
 

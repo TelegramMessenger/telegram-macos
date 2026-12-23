@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import LoomAppKit
 import InputDataUI
 import InstantPageRendering
 import Localization

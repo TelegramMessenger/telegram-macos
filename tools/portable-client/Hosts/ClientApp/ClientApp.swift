@@ -13,6 +13,7 @@ final class ClientApp {
     let strings: Environment
     let session: ClientSession
     var sample: Bool { options.sample }
+    var isWalking: Bool { options.walk > 0 }
     private let options: ClientOptions
     private let folder: URL
     private var window: Screen?
@@ -20,6 +21,7 @@ final class ClientApp {
     private var auth: ClientAuth?
     private var wanted: String?
     private var main: ClientMain?
+    private var walk: ClientWalk?
     private(set) var proxies: ClientProxies?
     private var dialogs: [(ClientDialog, (String) -> Void)] = []
     private var levels: [[Value]] = []
@@ -103,7 +105,10 @@ final class ClientApp {
                 proxies?.close()
                 screens = [:]
                 proxies = ClientProxies(self, network: account.network)
-                main = try ClientMain(self, account: account)
+                if options.sample { ClientSample.serve(account) }
+                let made = try ClientMain(self, account: account)
+                main = made
+                if isWalking { walk = ClientWalk(made, count: options.walk) }
             }
         } catch {
             Log.warn("\(error)")

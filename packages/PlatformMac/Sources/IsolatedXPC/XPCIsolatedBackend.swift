@@ -1,17 +1,10 @@
 import Darwin
 import Foundation
+import IOSurface
 import PlatformServices
 
-@objc(TGIsolatedAppXPC) protocol IsolatedAppXPC {
-    func receive(_ frame: Data)
-}
-
-@objc(TGIsolatedHelperXPC) protocol IsolatedHelperXPC {
-    func receive(_ frame: Data)
-    func stop()
-}
-
 public final class XPCIsolatedBackend: IsolatedBackend {
+    public let carriesAttachments = true
     private let connect: (String) -> NSXPCConnection?
     private let lock = NSLock()
     private var links: [String: XPCIsolatedLink] = [:]
@@ -25,7 +18,7 @@ public final class XPCIsolatedBackend: IsolatedBackend {
 
     public func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
         guard let connection = connect(helper.name) else { throw IsolatedServiceError.unavailable }
-        let link = XPCIsolatedLink(connection, events: events)
+        let link = XPCIsolatedLink(connection, board: helper.blamesCrashes ? CrashBoard() : nil, events: events)
         let previous = lock.withLock { () -> XPCIsolatedLink? in
             defer { links[helper.name] = link }
             return links[helper.name]
@@ -37,18 +30,20 @@ public final class XPCIsolatedBackend: IsolatedBackend {
 
 private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXPC {
     private enum Phase {
-        case waiting([Data]), open, stopping, ended
+        case waiting([IsolatedMessage]), open, stopping, ended
     }
 
     private static let stopGrace: TimeInterval = 0.25
     private let queue = DispatchQueue(label: "org.telegram.IsolatedXPC", qos: .userInitiated)
     private let connection: NSXPCConnection
+    private let board: CrashBoard?
     private var events: ((IsolatedConnectionEvent) -> Void)?
     private var phase = Phase.waiting([])
     private var onEnd: [() -> Void] = []
 
-    init(_ connection: NSXPCConnection, events: @escaping (IsolatedConnectionEvent) -> Void) {
+    init(_ connection: NSXPCConnection, board: CrashBoard?, events: @escaping (IsolatedConnectionEvent) -> Void) {
         self.connection = connection
+        self.board = board
         self.events = events
     }
 
@@ -56,13 +51,14 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
         queue.async { [self] in
             guard case let .waiting(frames) = phase else { return }
             phase = .open
-            connection.exportedInterface = NSXPCInterface(with: IsolatedAppXPC.self)
+            connection.exportedInterface = IsolatedAttachments.appInterface
             connection.exportedObject = self
-            connection.remoteObjectInterface = NSXPCInterface(with: IsolatedHelperXPC.self)
+            connection.remoteObjectInterface = IsolatedAttachments.helperInterface
             connection.interruptionHandler = { [weak self] in self?.end() }
             connection.invalidationHandler = { [weak self] in self?.end() }
             connection.resume()
-            for frame in frames { remote?.receive(frame) }
+            if let board { remote?.attach(crashBoard: board.surface) }
+            for frame in frames { deliver(frame) }
         }
     }
 
@@ -72,13 +68,24 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
         }
     }
 
-    func send(_ frame: Data) {
-        queue.async { [self] in
+    func send(_ frame: Data) { send(frame, attachments: IsolatedAttachments()) }
+
+    func send(_ frame: Data, attachments: IsolatedAttachments) {
+        let message = IsolatedMessage(frame, attachments: attachments)
+        queue.sync {
             switch phase {
-            case let .waiting(frames): phase = .waiting(frames + [frame])
-            case .open: remote?.receive(frame)
+            case let .waiting(frames): phase = .waiting(frames + [message])
+            case .open: deliver(message)
             case .stopping, .ended: break
             }
+        }
+    }
+
+    private func deliver(_ message: IsolatedMessage) {
+        if message.attachments.isEmpty {
+            remote?.receive(message.data)
+        } else {
+            remote?.receive(message.data, files: message.attachments.files, surfaces: message.attachments.ioSurfaces)
         }
     }
 
@@ -100,9 +107,16 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
     }
 
     func receive(_ frame: Data) {
-        queue.async { [self] in
+        queue.sync {
             guard frame.count <= IsolatedFrame.maximumBytes else { return finish() }
             events?(.received(frame))
+        }
+    }
+
+    func receive(_ frame: Data, files: [FileHandle], surfaces: [IOSurface]) {
+        queue.sync {
+            guard frame.count <= IsolatedFrame.maximumBytes, let attachments = IsolatedAttachments(received: files, surfaces) else { return finish() }
+            events?(.attached(frame, attachments))
         }
     }
 
@@ -124,7 +138,7 @@ private final class XPCIsolatedLink: NSObject, IsolatedConnection, IsolatedAppXP
         let events = self.events, onEnd = self.onEnd
         self.events = nil
         self.onEnd = []
-        events?(.closed)
+        events?(board.map { .crashed($0.culprits) } ?? .closed)
         onEnd.forEach { $0() }
     }
 }

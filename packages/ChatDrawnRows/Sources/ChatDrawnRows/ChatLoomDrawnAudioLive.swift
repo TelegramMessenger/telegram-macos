@@ -16,7 +16,7 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils
-import LoomAppKit; import Colors
+import Foundation; import Colors
 
 public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     public static let prefix = "chataudio:"
@@ -889,7 +889,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
 
     init?(context: any AccountContextProtocol, file: TelegramMediaFile, presentation: ChatMediaPresentation, restricted: Bool,
           fetch: @escaping () -> Void, fallback: @escaping () -> Void) {
-        guard let slot = LoomNativeSlots.slot("model.preview.bubble", ()), let owner = slot.owner as? ChatModelPreviewView else { return nil }
+        guard let slot = ChatDrawnRowsHooks.shared.nativeSlot("model.preview.bubble"), let owner = slot.owner as? ChatModelPreviewView else { return nil }
         self.context = context
         self.file = file
         self.restricted = restricted
@@ -928,7 +928,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
         let file = self.file
         let account = context.account
         let restricted = self.restricted
-        preview.open(ChatModelPreviewOpenRequest(window: context.window, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
+        preview.open(ChatModelPreviewOpenRequest(context: context, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
             showInFinder(file, account: account)
         }, saveAs: restricted ? nil : {
             saveAs(file, account: account)

@@ -41,6 +41,18 @@ final class SHA256DigestTests: XCTestCase {
                        "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
     }
 
+    func testWipingFinalizeReturnsTheDigestAndStartsOver() {
+        let bytes = pattern(100)
+        var digest = SHA256Digest()
+        digest.update(bytes)
+        let copy = digest
+        XCTAssertEqual(digest.finalizeAndWipe(), SHA256Digest.hash(bytes))
+        XCTAssertEqual(copy.finalize(), SHA256Digest.hash(bytes))
+        digest.update(bytes)
+        digest.wipe()
+        XCTAssertEqual(digest.finalize(), SHA256Digest.hash([]))
+    }
+
     func testLengthsAroundBlockAndChunkBoundaries() {
         for (count, digest) in Self.patternDigests {
             let bytes = pattern(count)

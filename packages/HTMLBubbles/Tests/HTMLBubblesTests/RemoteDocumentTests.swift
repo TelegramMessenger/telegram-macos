@@ -1,6 +1,6 @@
 import XCTest
 import Cocoa
-import WidgetSandbox
+import LoomUI; import WidgetSandbox
 import TwidgetRenderer
 import TelegramCore
 @testable import WidgetRenderXPC
@@ -67,11 +67,6 @@ final class RemoteDocumentTests: NovaTestCase {
             RemoteWidgetRenderer.endpoint = endpoint
             RemoteWidgetRenderer.serviceName = serviceName
         }
-        let logs = NSTemporaryDirectory() + "html-bubbles-tests-log"
-        let logger = Logger(rootPath: logs, basePath: logs)
-        logger.logToFile = false
-        logger.logToConsole = false
-        Logger.setSharedLogger(logger)
         XCTAssertFalse(TwidgetRemoteRendering.isAvailable)
         XCTAssertNil(TwidgetRemoteRendering.make(theme: "light", width: 300))
         let html = "<!DOCTYPE html><html><body><p>Hello</p></body></html>"
@@ -84,8 +79,7 @@ final class RemoteDocumentTests: NovaTestCase {
         XCTAssertTrue(renderer is TwidgetUnavailableRenderer, "\(String(describing: renderer))")
         XCTAssertNil(state.twidgetHost?.diagnostics.dead)
         XCTAssertEqual(state.twidgetHost?.diagnostics.rendered, true)
-        let label = (renderer as? TwidgetUnavailableRenderer)?.view.subviews.compactMap { $0 as? NSTextField }.first
-        XCTAssertEqual(label?.stringValue.isEmpty, false)
+        XCTAssertNotNil(((renderer as? TwidgetUnavailableRenderer)?.view as? LoomView)?.element(id: "unavailable"))
     }
 
     final class Refuser: NSObject, NSXPCListenerDelegate {
@@ -95,11 +89,6 @@ final class RemoteDocumentTests: NovaTestCase {
     }
 
     func testAServiceThatKeepsDyingEndsInThePlaceholderAndIsRetried() throws {
-        let logs = NSTemporaryDirectory() + "html-bubbles-tests-log"
-        let logger = Logger(rootPath: logs, basePath: logs)
-        logger.logToFile = false
-        logger.logToConsole = false
-        Logger.setSharedLogger(logger)
         let refuser = Refuser()
         let refusing = NSXPCListener.anonymous()
         refusing.delegate = refuser

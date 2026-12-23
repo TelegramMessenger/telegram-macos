@@ -1,10 +1,11 @@
-import QuartzCore
+import Foundation
 import FoundationUtils
 import InlineStickerLayer
+import LoomUI
 
 extension PeerInfoSpawnEmojiPattern {
     @discardableResult
-    func placeProfilePattern(in host: CALayer) -> Bool {
+    func placeProfilePattern(in host: SimpleLayer) -> Bool {
         let bounds = host.bounds.size
         let resized = size != bounds
         if resized {
@@ -24,7 +25,7 @@ extension PeerInfoSpawnEmojiPattern {
         return true
     }
 
-    func restoreOwnPattern(in own: CALayer, size: NSSize) {
+    func restoreOwnPattern(in own: SimpleLayer, size: NSSize) {
         let resized = self.size != size
         guard patternLayer.superlayer !== own else {
             if resized {
@@ -38,7 +39,7 @@ extension PeerInfoSpawnEmojiPattern {
         updateLayout(size: size, transition: .immediate)
     }
 
-    func hostedProfilePattern(own: CALayer) -> CALayer? {
+    func hostedProfilePattern(own: SimpleLayer) -> SimpleLayer? {
         guard let host = patternLayer.superlayer, host !== own else { return nil }
         return patternLayer
     }

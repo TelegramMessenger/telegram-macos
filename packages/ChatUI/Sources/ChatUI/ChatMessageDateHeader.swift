@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import ChatCore
 import ChatDrawnRows
 import PlatformServices; import FoundationUtils
@@ -96,7 +95,7 @@ final class ChatLoomHistoryDateMount {
     private var inkVersion = 0
     private var published: Value = .null
     private var pointer: CGPoint?
-    private var titleInk: (line: TextLine?, palette: Int?) = (nil, nil)
+    private var titleInk: (line: AnyObject?, palette: Int?) = (nil, nil)
     private var titleSpans: Value = .list([])
     private var countLocation: SearchMessagesLocation?
     private let countRequest = MetaDisposable()

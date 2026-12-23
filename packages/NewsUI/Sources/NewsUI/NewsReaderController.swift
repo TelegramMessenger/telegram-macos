@@ -1,6 +1,7 @@
-import Cocoa; import PlatformServices
+import LoomAppKit; import PlatformServices
 import PlatformMac
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -79,7 +80,7 @@ final class NewsReaderController {
     private var switchReturn: SwitchReturn?
     private let warm = Atomic<Warm?>(value: nil)
     private let pageAnchors = Atomic<[Int: String]>(value: [:])
-    private let readingTicker = NewsDisplayLink()
+    private let readingTicker = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var visualSample: (offset: CGFloat, time: CFTimeInterval)?
     private let preparers: [NewsReaderPreparer]
     private var jumpUntil: CFTimeInterval = 0
@@ -88,7 +89,7 @@ final class NewsReaderController {
     private var jumpSerial = 0
     private var jumpMotion: JumpMotion?
     private var jumpGestureBegan = false
-    private let jumpTicker = NewsDisplayLink()
+    private let jumpTicker = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var pageHolds: [Int: (anchor: CGFloat, shift: CGFloat)] = [:]
     private var readingHold: (anchor: CGFloat, shift: CGFloat)? {
         get { pageHolds[front.page] }
@@ -191,7 +192,7 @@ final class NewsReaderController {
             let rows = self.pages.indices.contains(scope) ? self.pages[scope].feed.rows : self.frontPage.feed.rows
             if rows.suppressesOpenAfterMenu { return true }
             if item.isExpanded, item.expandedLayout?.hasMore == true { item.open() }
-            else if let event = Platform.current.input.nativeEvent, let window = event.window, event.type == .leftMouseUp || event.type == .leftMouseDown,
+            else if let event = Platform.current.input.nativeEvent, let window = event.window as? Window, event.type == .leftMouseUp || event.type == .leftMouseDown,
                     rows.openLink(atWindowPoint: event.locationInWindow, in: window) { return true }
             else { item.arguments.open(item.post) }
             return true
@@ -961,13 +962,12 @@ final class NewsReaderController {
     private func resetReadingFramesForGlide() {
         let feed = frontPage.feed
         guard let (view, scroll) = Self.scrollView(of: feed), let content = view.scrollContentLayers(of: scroll).first,
-              let glide = content.animation(forKey: LoomView.glideAnimationKey) as? CAKeyframeAnimation, glide.calculationMode == .discrete,
-              let values = glide.values, let keyTimes = glide.keyTimes, !values.isEmpty, keyTimes.count >= values.count, reading != nil else { return }
-        let begin = content.convertTime(glide.beginTime, to: nil)
+              let glide = content.glide, reading != nil else { return }
+        let begin = content.convertTime(glide.begin, to: nil)
         readingTicker.stop()
-        newsJumpNote("\(feed.scrollId) reading glide false keys \(values.count)")
+        newsJumpNote("\(feed.scrollId) reading glide false keys \(glide.offsets.count)")
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("reading glide false keys \(values.count) begin \(String(format: "%.4f", begin - ProcessInfo.processInfo.systemUptime)) duration \(String(format: "%.3f", glide.duration))")
+            NewsFeedTrace.log("reading glide false keys \(glide.offsets.count) begin \(String(format: "%.4f", begin - ProcessInfo.processInfo.systemUptime)) duration \(String(format: "%.3f", glide.duration))")
         }
     }
 

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ImageDecodeXPC
 import LoomAppKit
 import LoomCore
@@ -20,7 +20,7 @@ private final class StickerSilhouetteSource: LoomImageSource {
         name.hasPrefix("silhouette:")
     }
 
-    func loadImage(_ _: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ _: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let data, size.width > 0, size.height > 0 else { return nil }
         let side = min(imageSize.width, imageSize.height) > 0 ? max(imageSize.width, imageSize.height) : 512
         let task = ImageDecodeClient.shared.stickerThumbnail(data, size: size, scale: scale, side: side) { update($0, false) }
@@ -43,9 +43,8 @@ public protocol StickerPlaceholder: AnyObject {
 }
 
 public extension StickerPlaceholder {
-    var layer: CALayer? { host?.layer }
 
-    func place(in parent: CALayer, at origin: CGPoint) {
+    func place(in parent: SimpleLayer, at origin: CGPoint) {
         guard let layer = host?.layer else { return }
         withoutLayerActions {
             if layer.superlayer !== parent { parent.addSublayer(layer) }

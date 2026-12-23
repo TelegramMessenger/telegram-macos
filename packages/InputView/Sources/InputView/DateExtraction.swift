@@ -92,12 +92,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 
     let patternE = #"(?:\b(?:\#(escapedPrefixes))\b)\s+(\#(escapedWrittenNumbers))\s+([[:alpha:]\p{M}]{2,15})\b"#
 
-    let regexA = try? NSRegularExpression(pattern: patternA, options: [.caseInsensitive])
-    let regexB = try? NSRegularExpression(pattern: patternB, options: [.caseInsensitive])
-    let regexC = try? NSRegularExpression(pattern: patternC, options: [.caseInsensitive])
-    let regexE = try? NSRegularExpression(pattern: patternE, options: [.caseInsensitive])
-
-    func parseNumber(_ s: Substring) -> Double? {
+    func parseNumber(_ s: String) -> Double? {
         Double(s.replacingOccurrences(of: ",", with: "."))
     }
 
@@ -123,18 +118,19 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
         }
     }
 
-    for case let regex? in [regexA, regexB] {
+    let patterns: [(String, (String) -> Double?)] = [
+        (patternA, parseNumber), (patternB, parseNumber), (patternE, { writtenNumbers[$0.lowercased()] }), (patternC, { _ in 1 }),
+    ]
+    for (pattern, number) in patterns {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
         for m in regex.matches(in: text, options: [], range: nsRange) {
-            guard m.numberOfRanges >= 3,
-                  let fullRange = Range(m.range, in: text),
-                  let numRange = Range(m.range(at: 1), in: text),
-                  let unitRange = Range(m.range(at: 2), in: text),
-                  let number = parseNumber(text[numRange]) else { continue }
-
-            let unitToken = String(text[unitRange])
-            guard let unit = unitFromToken(unitToken) else { continue }
+            guard let fullRange = Range(m.range, in: text),
+                  let numberRange = Range(m.range(at: 1), in: text),
+                  let unitRange = Range(m.range(at: m.numberOfRanges - 1), in: text),
+                  let value = number(String(text[numberRange])),
+                  let unit = unitFromToken(String(text[unitRange])) else { continue }
             if unit == .days {
-                let label = text[numRange.lowerBound..<unitRange.upperBound].trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                let label = text[numberRange.lowerBound..<unitRange.upperBound].trimmingCharacters(in: CharacterSet(charactersIn: "."))
                 if label == "2D" || label == "3D" { continue }
             }
 
@@ -144,52 +140,7 @@ private func extractRelativeDates(from text: String, referenceDate: Date) -> [Ex
 
             if out.contains(where: { $0.range.overlaps(r) }) { continue }
 
-            let date = add(number, unit: unit, to: referenceDate)
-            out.append(ExtractedDate(range: r, date: date, format: .relative))
-        }
-    }
-
-    if let regexE {
-        for m in regexE.matches(in: text, options: [], range: nsRange) {
-            guard m.numberOfRanges >= 3,
-                  let fullRange = Range(m.range, in: text),
-                  let numWordRange = Range(m.range(at: 1), in: text),
-                  let unitRange = Range(m.range(at: 2), in: text) else { continue }
-
-            let numWord = String(text[numWordRange]).lowercased()
-            guard let number = writtenNumbers[numWord] else { continue }
-
-            let unitToken = String(text[unitRange])
-            guard let unit = unitFromToken(unitToken) else { continue }
-
-            let start = text.utf16.distance(from: text.startIndex, to: fullRange.lowerBound)
-            let end   = text.utf16.distance(from: text.startIndex, to: fullRange.upperBound)
-            let r = start..<end
-
-            if out.contains(where: { $0.range.overlaps(r) }) { continue }
-
-            let date = add(number, unit: unit, to: referenceDate)
-            out.append(ExtractedDate(range: r, date: date, format: .relative))
-        }
-    }
-
-    if let regexC {
-        for m in regexC.matches(in: text, options: [], range: nsRange) {
-            guard m.numberOfRanges >= 2,
-                  let fullRange = Range(m.range, in: text),
-                  let unitRange = Range(m.range(at: 1), in: text) else { continue }
-
-            let unitToken = String(text[unitRange])
-            guard let unit = unitFromToken(unitToken) else { continue }
-
-            let start = text.utf16.distance(from: text.startIndex, to: fullRange.lowerBound)
-            let end   = text.utf16.distance(from: text.startIndex, to: fullRange.upperBound)
-            let r = start..<end
-
-            if out.contains(where: { $0.range.overlaps(r) }) { continue }
-
-            let date = add(1, unit: unit, to: referenceDate)
-            out.append(ExtractedDate(range: r, date: date, format: .relative))
+            out.append(ExtractedDate(range: r, date: add(value, unit: unit, to: referenceDate), format: .relative))
         }
     }
 

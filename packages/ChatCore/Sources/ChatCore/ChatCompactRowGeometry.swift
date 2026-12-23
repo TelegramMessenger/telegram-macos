@@ -1,4 +1,4 @@
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import Foundation
 
 public struct ChatCompactRowGeometry: Equatable {

@@ -6,18 +6,21 @@ import LoomUI
 @testable import AIAssistantUI
 
 final class AIAssistantLoomScreensTests: XCTestCase {
-    func testShortcutModalUsesTheRowBoundsAndFallsBackWithoutAnAnchor() throws {
+    func testShortcutAnchorTracksRowBoundsAndKeepsTheChipRect() throws {
         let document = try LoomScreenSource.bundled(id: "ai.shortcut.library", bundle: .module).bundledDocument()
         let library: Value = .record(["saved": .list([]), "starters": .list([])])
         let view = LoomView(document: document, initialState: ["library": library], frame: CGRect(x: 0, y: 0, width: 380, height: 500), trust: .app, startsSources: false)
         view.updateNow()
-        let call = LoomCall(origin: view) { _, _ in }
-        guard case let .region(resolve) = AIAssistantShortcuts.source(for: "new", in: call) else { return XCTFail() }
         let row = try XCTUnwrap(view.interactionView(id: "new"))
-        let region = try XCTUnwrap(resolve())
+        let chip = CGRect(x: 3, y: 4, width: 21, height: 16)
+        guard case let .region(resolveRow) = LoomModalSource.shortcutAnchor(row),
+              case let .region(resolveChip) = LoomModalSource.shortcutAnchor(row, rect: chip) else { return XCTFail() }
+        row.frame.size.width += 12
+        let region = try XCTUnwrap(resolveRow())
         XCTAssertTrue(region.view === row)
         XCTAssertEqual(region.rect, row.bounds)
-        guard case .automatic = AIAssistantShortcuts.source(for: "missing", in: call) else { return XCTFail() }
+        XCTAssertEqual(resolveChip()?.rect, chip)
+        guard case .automatic = LoomModalSource.shortcutAnchor(view.interactionView(id: "missing")) else { return XCTFail() }
     }
 
     func testFloatingBubbleClipsTheHostedAvatarToACircle() throws {

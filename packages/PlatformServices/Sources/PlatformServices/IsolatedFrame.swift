@@ -46,6 +46,9 @@ public struct IsolatedFrame: Equatable {
 
     let header: Header
     let payload: Data
+    var attachments = IsolatedAttachments()
+
+    var message: IsolatedMessage { IsolatedMessage(payload, attachments: attachments) }
 
     init(_ header: Header, payload: Data = Data()) {
         var header = header
@@ -78,8 +81,16 @@ public struct IsolatedFrame: Equatable {
 struct IsolatedFrameDecoder {
     private var buffer = Data()
     private var position = 0
+    private var attachments = IsolatedAttachments()
+    private var isMixed = false
 
     private var available: Int { buffer.count - position }
+
+    mutating func append(_ message: IsolatedMessage) {
+        isMixed = isMixed || !attachments.isEmpty || (!message.attachments.isEmpty && available > 0)
+        attachments = message.attachments
+        append(message.data)
+    }
 
     mutating func append(_ bytes: Data) {
         if available == 0, bytes.startIndex == 0 {
@@ -91,6 +102,16 @@ struct IsolatedFrameDecoder {
     }
 
     mutating func next(admit: (IsolatedFrame.Header) throws -> Void) throws -> IsolatedFrame? {
+        if isMixed { throw IsolatedFrameError.unexpectedFrame }
+        guard !attachments.isEmpty else { return try nextFrame(admit: admit) }
+        guard var frame = try nextFrame(admit: admit) else { throw IsolatedFrameError.truncated }
+        guard available == 0, frame.header.kind == .request || frame.header.kind == .reply else { throw IsolatedFrameError.unexpectedFrame }
+        frame.attachments = attachments
+        attachments = IsolatedAttachments()
+        return frame
+    }
+
+    private mutating func nextFrame(admit: (IsolatedFrame.Header) throws -> Void) throws -> IsolatedFrame? {
         guard available >= IsolatedFrame.lengthBytes else { return nil }
         let length = Int(read(0, as: UInt32.self))
         guard length >= IsolatedFrame.headerBytes else { throw IsolatedFrameError.shortLength }

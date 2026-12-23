@@ -147,11 +147,6 @@ public final class BroadcastListenerSession {
         return self.coordinator.isBroadcastPlaying
     }
 
-    // Bytes held between a part's load and its segment's delivery (tests, diagnostics).
-    public var heldPartCount: Int {
-        return self.held.count
-    }
-
     public init(platform: BroadcastListenerPlatform, bandwidthStore: HLSBandwidthStore = .shared, configuration: BroadcastPlaybackController.Configuration = BroadcastPlaybackController.Configuration(), log: ((String) -> Void)? = nil) {
         self.platform = platform
         self.bandwidthStore = bandwidthStore

@@ -71,7 +71,7 @@ final class SkinToolFlowTests: XCTestCase {
 
     func testAnAgentMakesASkinLiveFixesItsErrorsAndReturnsToTheUserChoice() throws {
         var reply = try call(.skin_create, ["skin": "square", "template": "desktop-base", "title": "Square"])
-        XCTAssertEqual(reply["valid"] as? Bool, true, "\(reply["failures"] ?? "")")
+        XCTAssertEqual(reply["valid"] as? Bool, true, "\(reply["failures"] ?? "") \(reply["transaction"] ?? "")")
         XCTAssertEqual(reply["extends"] as? String, "desktop-base")
         reply = try call(.skin_list)
         XCTAssertEqual(reply["drafts"] as? [String], ["square"])
@@ -126,8 +126,8 @@ final class SkinToolFlowTests: XCTestCase {
         XCTAssertEqual(reply["live"] as? Bool, true)
         XCTAssertEqual(skins.resolve(.defaultTheme).settings.palette.accent.hexString, "#2E7D32")
         reply = try call(.skin_add_screen, ["skin": "square", "screen": "drawer", "slot": "chatList.leading",
-                                            "source": "import skin\nButton { Text(\"Saved Messages\").font(.row).color(.accent) }.onTap { skin.open(\"saved\") }.id(\"saved\").padding(h: pageInset, top: 20)"])
-        XCTAssertEqual(reply["live"] as? Bool, true)
+                                            "source": "import skin\nButton { Text(\"Saved Messages\").font(.row).color(.text) }.onTap { skin.open(\"saved\") }.id(\"saved\").padding(h: pageInset, top: 20)"])
+        XCTAssertEqual(reply["live"] as? Bool, true, "\(reply["failures"] ?? "") \(reply["transaction"] ?? "")")
         XCTAssertTrue(LoomSkinHost.slots.contains("chatList.leading"))
 
         reply = try call(.skin_screenshot, ["skin": "square", "screens": "drawer"])

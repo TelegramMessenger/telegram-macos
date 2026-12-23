@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import InlineStickerLayer
 import LocalAnimations
 import SceneEffects
@@ -42,7 +43,7 @@ public enum NewsReactionEffects {
 
     private static func land(context: any AccountContextProtocol, landing: NewsReactionLanding, flew: Bool) {
         landing.landed()
-        guard let content = landing.window.contentView else {
+        guard let content = landing.window.contentHost else {
             landing.conceal(false)
             return
         }
@@ -60,7 +61,7 @@ public enum NewsReactionEffects {
         effect.updatePoint(point)
     }
 
-    private static func playCenter(context: any AccountContextProtocol, landing: NewsReactionLanding, content: NSView) {
+    private static func playCenter(context: any AccountContextProtocol, landing: NewsReactionLanding, content: PlatformHost) {
         let value = landing.reaction
         guard case .builtin = value, let file = context.reactions.available?.reactions.first(where: { $0.value == value })?.centerAnimation?._parse() else {
             landing.conceal(false)
@@ -74,7 +75,7 @@ public enum NewsReactionEffects {
             |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil))
             |> deliverOnMainQueue
         _ = data.startStandalone(next: { [weak content] data in
-            guard let content, let data, content.window != nil else {
+            guard let content, let data, content.hostWindow != nil else {
                 landing.conceal(false)
                 return
             }
@@ -92,37 +93,37 @@ public enum NewsReactionEffects {
                 landing.conceal(false)
             }
             animation.triggerOn = (LottiePlayerTriggerFrame.last, finish, {})
-            content.addSubview(view)
+            content.attachSlot(view, below: nil)
             place(effect, icon: landing.icon)
             landing.conceal(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: finish)
         })
     }
 
-    private static func playStarsAround(context: any AccountContextProtocol, landing: NewsReactionLanding, content: NSView, animationSize: NSSize) {
+    private static func playStarsAround(context: any AccountContextProtocol, landing: NewsReactionLanding, content: PlatformHost, animationSize: NSSize) {
         let effects: [LocalAnimatedSticker] = [.premium_reaction_effect_1, .premium_reaction_effect_2, .premium_reaction_effect_3, .premium_reaction_effect_4, .premium_reaction_effect_5]
         guard let effect = effects.randomElement() else { return }
         Queue.concurrentDefaultQueue().async {
             guard let data = effect.data else { return }
             Queue.mainQueue().async { [weak content] in
-                guard let content, content.window != nil else { return }
+                guard let content, content.hostWindow != nil else { return }
                 let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("_reaction_e_\(effect.rawValue)"), size: animationSize, backingScale: Int(System.backingScale), mirror: false), cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd)
                 playOnce(context: context, animation, size: animationSize, icon: landing.icon, content: content)
             }
         }
     }
 
-    private static func playOnce(context: any AccountContextProtocol, _ animation: LottieAnimation, size: NSSize, icon: NSRect, content: NSView) {
+    private static func playOnce(context: any AccountContextProtocol, _ animation: LottieAnimation, size: NSSize, icon: NSRect, content: PlatformHost) {
         guard let effect = EmojiAnimationEffect(context: context, animation: .builtin(animation), animationSize: size, animationPoint: .zero, frameRect: content.bounds) else {
             return
         }
         let view = effect.view
         animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak view] in view?.removeFromSuperview() }, {})
-        content.addSubview(view)
+        content.attachSlot(view, below: nil)
         place(effect, icon: icon)
     }
 
-    private static func playAround(context: any AccountContextProtocol, landing: NewsReactionLanding, content: NSView) {
+    private static func playAround(context: any AccountContextProtocol, landing: NewsReactionLanding, content: PlatformHost) {
         let value = landing.reaction
         let animationSize = NSMakeSize(80, 80)
         let mirrored = landing.icon.midX < content.bounds.width / 2
@@ -148,7 +149,7 @@ public enum NewsReactionEffects {
                 }
         } |> timeout(2.0, queue: .mainQueue(), alternate: .single(nil)) |> deliverOnMainQueue
         _ = animation.startStandalone(next: { [weak content] animation in
-            guard let content, content.window != nil else { return }
+            guard let content, content.hostWindow != nil else { return }
             if let animation {
                 playOnce(context: context, animation, size: animationSize, icon: landing.icon, content: content)
             } else if case let .custom(fileId) = value {
@@ -161,7 +162,7 @@ public enum NewsReactionEffects {
                 }
                 let view = emoji.view
                 effect.triggerOnFinish = { [weak view] in view?.removeFromSuperview() }
-                content.addSubview(view)
+                content.attachSlot(view, below: nil)
                 place(emoji, icon: landing.icon)
             }
         })

@@ -1,5 +1,5 @@
 import InputDataUI
-import Cocoa
+import Foundation
 import ChatCore
 import InlineStickerLayer
 
@@ -453,11 +453,11 @@ extension ChatHeaderTitleLoomView {
         documentKey.isEmpty ? "avatar" : documentKey + "|avatar"
     }
 
-    var avatarInteractionView: NSView? {
+    var avatarInteractionView: LoomHost? {
         loomScreen?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey), capturesSnapshot: drawsAvatar)
     }
 
-    var avatarImageInteractionView: NSView? {
+    var avatarImageInteractionView: LoomHost? {
         guard drawsAvatar else { return avatarInteractionView }
         return loomScreen?.view.interactionView(id: "avatar.image")
     }

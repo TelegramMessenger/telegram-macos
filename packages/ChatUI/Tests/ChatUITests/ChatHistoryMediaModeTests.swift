@@ -44,6 +44,18 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
     }
 
+    func testVideoTimecodeKeepsOneSpoilerAndLinksToThePrivateChannel() throws {
+        let context = try sharedCardAccount()
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))
+        let channel = makeChatTestChannel(id: peerId, title: "News", info: .broadcast(.init(flags: [])))
+        let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 42), timestamp: 0, author: channel, text: "intro 1:30")
+        let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: message, context: context, fontSize: 13,
+            openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, textColor: .black, linkColor: .black, monospacedCode: .black,
+            openPhoneNumber: nil, openTonAddress: nil, ignoreLinks: false, spoilers: true, mediaDuration: 120))
+        XCTAssertEqual(spans.spoilerRanges, [NSRange(location: 0, length: 5)])
+        XCTAssertEqual(spans.links.map { $0.value as? String }, ["t.me/c/123/42?t=90"])
+    }
+
     func testArticleSlideshowMountsAndReusesTheMediaViewDirectly() throws {
         let context = try sharedCardAccount()
         let parent = makeChatTestMessage(stableId: 1, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0)

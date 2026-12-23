@@ -2,7 +2,7 @@ import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramTheme
 import TelegramContext
 import TelegramUtils
@@ -79,7 +79,7 @@ private func leavePeerKind(_ peer: Peer, peerId: PeerId) -> String {
 
 private func showDeleteForAllDialog<Context: AccountContextProtocol>(context: Context, peer: Peer, peerId: PeerId) -> Signal<Bool, NoError> {
     let spec = leaveSpec("deleteForAll", ["kind": .string(leavePeerKind(peer, peerId: peerId)), "title": .string(peer.displayTitle)])
-    return chatAsk(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, destructive: true, for: context.window)
+    return chatAsk(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, destructive: true, in: context)
         |> mapToSignal { answer -> Signal<Bool, NoError> in
             guard answer.ok else {
                 return .single(false)
@@ -102,7 +102,7 @@ private func removeConfirmedChat(context: any AccountContextProtocol, peer: Peer
         |> deliverOnMainQueue
         |> mapToSignal { location -> Signal<Bool, NoError> in
             let spec = leaveSpec("confirmDelete", ["name": .string(peer.compactDisplayTitle)])
-            return ChatCoreHooks.shared.confirmLockdownDestructiveAction(context.window, spec?["title"]?.asString ?? "", spec?["info"]?.asString ?? "", spec?["action"]?.asString ?? "") |> map { confirmed in
+            return ChatCoreHooks.shared.confirmLockdownDestructiveAction(context, spec?["title"]?.asString ?? "", spec?["info"]?.asString ?? "", spec?["action"]?.asString ?? "") |> map { confirmed in
                 guard confirmed else { return false }
                 scheduleChatRemoval(context: context, peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
                 if location?.peerId == peerId {
@@ -249,11 +249,11 @@ private func showStandardLeaveDialog(context: any AccountContextProtocol, peer: 
         "name": .string(peer.compactDisplayTitle),
     ])
 
-    let verify = chatAsk(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, destructive: true, for: context.window) |> filter { $0.ok }
+    let verify = chatAsk(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, option: spec?["option"]?.asString, destructive: true, in: context) |> filter { $0.ok }
 
 
     return combineLatest(verify, context.globalPeerHandler.get() |> take(1)) |> deliverOnMainQueue |> mapToSignal { result, location -> Signal<Bool, NoError> in
-        return ChatCoreHooks.shared.confirmLockdownDestructiveAction(context.window, spec?["lockTitle"]?.asString ?? "", spec?["lockInfo"]?.asString ?? "", spec?["lockTitle"]?.asString ?? "") |> map { confirmed in
+        return ChatCoreHooks.shared.confirmLockdownDestructiveAction(context, spec?["lockTitle"]?.asString ?? "", spec?["lockInfo"]?.asString ?? "", spec?["lockTitle"]?.asString ?? "") |> map { confirmed in
             guard confirmed else { return false }
 
             if let threadId = threadId {

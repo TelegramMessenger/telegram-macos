@@ -6,7 +6,7 @@ import DocumentXPC
 import TelegramCore
 import SwiftSignalKit
 import Postbox
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramContext
 import TelegramUtils
 import TelegramMedia
@@ -76,7 +76,7 @@ public class InputPasteboardParser: NSObject {
         return files.isEmpty && !hasImage
     }
 
-    public class func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window:Window) -> Bool {
+    public class func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window: PlatformWindow) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
@@ -132,7 +132,7 @@ public class InputPasteboardParser: NSObject {
                         chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
                     }
                     journey?.fail(.permission)
-                    LoomAppUI.info(permissionText, for: mainWindow)
+                    LoomAppUI.info(permissionText, for: window)
                     return false
                 }
             }

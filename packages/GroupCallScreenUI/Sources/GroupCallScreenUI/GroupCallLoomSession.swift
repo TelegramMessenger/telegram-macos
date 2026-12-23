@@ -685,13 +685,7 @@ public final class GroupCallLoomSession: NSObject, LoomScreenLibrary {
         data.call.permissions = { [weak self] action, completion in
             switch action {
             case .unmuted, .muted(isPushToTalkActive: true):
-                let authorized: Bool
-                if #available(macOS 10.14, *) {
-                    authorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-                } else {
-                    authorized = true
-                }
-                if authorized { completion(true); return }
+                if Platform.current.capturePermissions.status(of: .audio) == .granted { completion(true); return }
                 self?.requestPermissionDisposable.set(requestMicrophonePermission().start(next: { [weak self] permission in
                     completion(false)
                     if !permission { self?.handle("microphoneDenied") }

@@ -1,4 +1,4 @@
-import LoomAppKit
+import Foundation
 import PlatformServices
 import InlineStickerLayer
 import LoomUI

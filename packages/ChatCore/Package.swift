@@ -2,6 +2,11 @@
 
 import PackageDescription
 
+let albumTargets: [Target] = [
+    .target(name: "AlbumGeometry"),
+    .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
+]
+
 #if os(macOS)
 let package = Package(
     name: "ChatCore", platforms: [.macOS(.v10_13)],
@@ -18,11 +23,12 @@ let package = Package(
         .package(path: "../TelegramHelpers"), .package(path: "../TelegramCallsCore"), .package(path: "../TelegramContext"),
         .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
-        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"),
     ],
-    targets: [
-        .target(name: "HistoryPointer"), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
+    targets: albumTargets + [
+        .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
         .target(name: "ChatCore", dependencies: [
+            "AlbumGeometry",
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
             "FeatureNavigation", "HTMLBubbles", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
             "InstantPageRendering", "LocalAnimations", "MediaRecorder", "TelegramHelpers", "TelegramCallsCore", "TelegramContext",
@@ -30,13 +36,14 @@ let package = Package(
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "RichTextEditorCore", package: "RichTextEditor"),
-            .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+            .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "InputView", package: "InputView"),
         ]),
         .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", .product(name: "InputView", package: "InputView")]),
     ]
 )
 #else
-let package = Package(name: "ChatCore", targets: [
-    .target(name: "HistoryPointer"), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
+let package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])],
+                      dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
+    .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer"]),
 ])
 #endif

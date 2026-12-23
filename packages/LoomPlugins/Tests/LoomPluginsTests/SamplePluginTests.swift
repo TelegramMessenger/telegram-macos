@@ -283,20 +283,6 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertTrue(waitFor { view.runtime.value(of: "refreshing") == .bool(false) })
         XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
     }
-}
-
-private final class HeldTranslationBackend: TelegramReadBackend {
-    private let mock = TelegramReadMockBackend(mode: .populated)
-    private(set) var held: [() -> Void] = []
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        guard source == .messagesTranslate else {
-            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
-        }
-        held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
-        return {}
-    }
 
     func testChatInsightsRangesEndToday() throws {
         let folder = pluginSamplesDirectory().appendingPathComponent("chat-insights", isDirectory: true)
@@ -323,6 +309,20 @@ private final class HeldTranslationBackend: TelegramReadBackend {
         })
         XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "range-day"))))
         XCTAssertTrue(waitFor { queries(days: 2) })
+    }
+}
+
+private final class HeldTranslationBackend: TelegramReadBackend {
+    private let mock = TelegramReadMockBackend(mode: .populated)
+    private(set) var held: [() -> Void] = []
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        guard source == .messagesTranslate else {
+            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
+        }
+        held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
+        return {}
     }
 }
 

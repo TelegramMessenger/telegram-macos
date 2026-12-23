@@ -1,4 +1,3 @@
-import Cocoa
 import LoomAppKit
 import InputDataUI
 import LoomUI; import Colors
@@ -22,7 +21,7 @@ final class PeerMediaLoomProfileScroll {
         screen.pageInsets = insets
     }
 
-    func prepare(_ view: NSView, table: LoomScreenController) {
+    func prepare(_ view: LoomHost, table: LoomScreenController) {
         let inset = pageLayout.topInset
         let previous = table.pageInsets
         if previous.top != inset {
@@ -35,25 +34,25 @@ final class PeerMediaLoomProfileScroll {
             guard let view, let table else { return }
             self?.updateMask(view, table: table)
         }) {
-            let frame = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: nil) { [weak self, weak view, weak table] _ in
+            let stop = view.observeFrame { [weak self, weak view, weak table] in
                 guard let view, let table else { return }
                 self?.updateMask(view, table: table)
             }
             observations[key] = {
-                NotificationCenter.default.removeObserver(frame)
+                stop()
                 cancel()
             }
         }
         updateMask(view, table: table)
     }
 
-    private func updateMask(_ view: NSView, table: LoomScreenController) {
-        guard let layer = view.layer else { return }
+    private func updateMask(_ view: LoomHost, table: LoomScreenController) {
+        guard let layer = view.appKitView?.layer else { return }
         guard let top = pageLayout.maskTop(scrollOffset: table.pageOffset.y, blurEnabled: System.blurEnabled) else {
             if layer.mask != nil { layer.mask = nil }
             return
         }
-        let frame = NSRect(x: 0, y: top, width: view.frame.width, height: max(0, view.frame.height - top))
+        let frame = CGRect(x: 0, y: top, width: view.frame.width, height: max(0, view.frame.height - top))
         guard layer.mask?.frame != frame else { return }
         withoutLayerActions {
             let mask = layer.mask ?? CALayer()
@@ -61,9 +60,7 @@ final class PeerMediaLoomProfileScroll {
             mask.cornerRadius = PeerMediaProfilePageLayout.cornerRadius
             mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
             mask.frame = frame
-            if layer.mask == nil {
-                layer.mask = mask
-            }
+            if layer.mask == nil { layer.mask = mask }
         }
     }
 }

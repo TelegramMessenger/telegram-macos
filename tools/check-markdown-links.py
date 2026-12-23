@@ -193,23 +193,17 @@ def inline_destinations(line: str) -> Iterator[tuple[int, int, str]]:
     clean = strip_inline_code(line)
     i = 0
     n = len(clean)
+    depth = 0
     while i < n:
         if clean[i] == "\\":
             i += 2
             continue
         if clean[i] == "[":
-            depth = 1
+            depth += 1
+        elif clean[i] == "]" and depth:
+            depth -= 1
             j = i + 1
-            while j < n and depth > 0:
-                if clean[j] == "\\" and j + 1 < n:
-                    j += 2
-                    continue
-                if clean[j] == "[":
-                    depth += 1
-                elif clean[j] == "]":
-                    depth -= 1
-                j += 1
-            if depth == 0 and j < n and clean[j] == "(":
+            if j < n and clean[j] == "(":
                 k = j + 1
                 while k < n and clean[k] in (" ", "\t"):
                     k += 1

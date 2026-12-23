@@ -1,7 +1,7 @@
 import ChatDrawnRows
 import CoreMedia
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore
 import TelegramMedia
 import Postbox
@@ -26,7 +26,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
     private var currentMessage:Message? = nil
     private var scrollTime: TimeInterval = CFAbsoluteTimeGetCurrent()
     private var isShown:Bool = false
-    private var __window: Window
+    private lazy var window = Optional(context.window)
     private var presentationGeneration: UInt64 = 0
     private var displayedMessageId: MessageId?
     private var displayedResourceId: MediaResourceId?
@@ -45,10 +45,9 @@ final class InstantVideoPIP: NSObject, APDelegate {
         }
     }
     
-    init(_ controller:APController, context: any AccountContextProtocol, window:Window) {
+    init(_ controller:APController, context: any AccountContextProtocol) {
         self.controller = controller
         self.context = context
-        self.__window = window
         super.init()
         listener = TableScrollListener({ [weak self] _ in
             self?.updateScrolled()
@@ -56,8 +55,6 @@ final class InstantVideoPIP: NSObject, APDelegate {
         controller.add(listener: self)
         observe(navigation: context.bindings.rootNavigation())
     }
-
-    private var window: Window? { __window }
 
     private func observe(navigation: LoomNavigationHost?) {
         navigationObserver?.dispose()
@@ -281,7 +278,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
 
     private func updateHistory(_ history: ChatHistoryViewport?, context: any AccountContextProtocol) {
         let navigation = self.context === context ? listenerNavigation : context.bindings.rootNavigation()
-        if context.window !== __window {
+        if context.window !== window {
             hide(false)
             self.currentMessage = nil
             self.timebase = nil
@@ -292,7 +289,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
         self.loomHistory?.removeScroll(listener: listener)
         self.loomHistory = history
         self.context = context
-        self.__window = context.window
+        self.window = context.window
         self.loomHistory?.addScroll(listener: listener)
         if let song = controller.currentSong {
             songDidChanged(song: song, for: controller, animated: false)
@@ -367,7 +364,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             current.hide(false)
             loomPip = nil
         }
-        let pip = loomPip ?? InstantVideoPIP(controller, context: context, window: context.window)
+        let pip = loomPip ?? InstantVideoPIP(controller, context: context)
         loomPip = pip
         pip.updateHistory(history, context: context)
     }

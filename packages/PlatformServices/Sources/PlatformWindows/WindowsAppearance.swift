@@ -141,10 +141,6 @@ public final class WindowsAppearanceCenter {
         lock.withLock { state.effectiveAppearance }
     }
 
-    public var accentChannels: WindowsColorChannels? {
-        lock.withLock { state.accentColor }
-    }
-
     public var accentColor: PlatformDeviceRGBA? {
         lock.withLock { state.accentColor?.platformRGBA }
     }

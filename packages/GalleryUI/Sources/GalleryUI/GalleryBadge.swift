@@ -24,9 +24,9 @@ class GalleryBadge {
     }
 
     func fitContent() {
-        let size = LoomMenuLayout.naturalSize(view)
+        let size = LoomMenuLayout.naturalSize(screen.view)
         if view.frame.size != size { view.setFrameSize(size) }
-        view.updateNow()
+        screen.view.updateNow()
     }
 }
 

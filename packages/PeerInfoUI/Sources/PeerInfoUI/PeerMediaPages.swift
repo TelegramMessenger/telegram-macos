@@ -1,4 +1,3 @@
-import Cocoa
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
@@ -98,7 +97,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
     private var selecting = false
     private var isCaptureProtected = false
     private var captureToken: Any?
-    private weak var captureWindow: NSWindow?
+    private weak var captureWindow: PlatformWindow?
     var navigationProvider: () -> LoomNavigationHost? = { nil }
     var screenProvider: () -> LoomScreenController? = { nil }
     private weak var giftsExternalArguments: (any PeerInfoGiftAlbums)?
@@ -854,9 +853,7 @@ final class PeerMediaPages<Context: AccountContextProtocol> {
             guard let self, let screen else { return }
             switch name {
             case "searchTab":
-                if let event = Platform.current.input.nativeEvent, event.type == .keyDown {
-                    if let input = screen.firstResponder() as? NSTextView, input.delegate is LoomSearchField { input.keyDown(with: event) }
-                }
+                if let event = Platform.current.input.nativeEvent, event.type == .keyDown { LoomSearchField.type(event, in: screen.firstResponder()) }
             case "subtitle":
                 self.applySubtitle(args.first)
             case "myStoriesEscape":

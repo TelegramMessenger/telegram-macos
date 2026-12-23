@@ -1206,7 +1206,7 @@ private final class StoryCreationSession {
         registerWindowHandlers()
         guard !cameraEntered else { return }
         cameraEntered = true
-        if StoryCreationCamera.isAuthorized(for: .video) {
+        if Platform.current.capturePermissions.status(of: .video) == .granted {
             startCamera()
         }
     }
@@ -2224,7 +2224,7 @@ private final class StoryCreationSession {
         noteCamera = camera
         _ = suspendPreview()
         publishState()
-        StoryCreationCamera.requestAccess(for: .video) { [weak self, weak camera] allowed in
+        Platform.current.capturePermissions.request(.video) { [weak self, weak camera] allowed in
             Queue.mainQueue().async {
                 guard let self, let camera, self.noteCamera === camera else { return }
                 guard allowed else {
@@ -2232,8 +2232,8 @@ private final class StoryCreationSession {
                     self.showAlert("videoNoteCameraAccessRequired")
                     return
                 }
-                if StoryCreationCamera.needsPermission(for: .audio) {
-                    StoryCreationCamera.requestAccess(for: .audio) { [weak self, weak camera] _ in
+                if Platform.current.capturePermissions.status(of: .audio) == .undetermined {
+                    Platform.current.capturePermissions.request(.audio) { [weak self, weak camera] _ in
                         Queue.mainQueue().async {
                             guard let self, let camera, self.noteCamera === camera else { return }
                             self.startNoteCamera(camera)
@@ -2889,7 +2889,7 @@ private final class StoryCreationSession {
         requestingCamera = true
         cameraStatus = .opening
         publishState()
-        StoryCreationCamera.requestAccess(for: .video) { [weak self] allowed in
+        Platform.current.capturePermissions.request(.video) { [weak self] allowed in
             Queue.mainQueue().async {
                 guard let self, !self.closing else { return }
                 self.requestingCamera = false
@@ -3477,10 +3477,10 @@ private final class StoryCreationSession {
     private func beginRecording(locked: Bool, requestMicrophone: Bool = true) {
         guard canStartCameraCapture, !choosing, !closing, !busy, !switchingCamera, !collageReady, collageTileEdit == nil, !recording,
               !capturePending, microphoneRequest == nil, let capture else { return }
-        if requestMicrophone, StoryCreationCamera.needsPermission(for: .audio) {
+        if requestMicrophone, Platform.current.capturePermissions.status(of: .audio) == .undetermined {
             let request = UUID()
             microphoneRequest = request
-            StoryCreationCamera.requestAccess(for: .audio) { [weak self, weak capture] _ in
+            Platform.current.capturePermissions.request(.audio) { [weak self, weak capture] _ in
                 Queue.mainQueue().async {
                     guard let self, self.microphoneRequest == request else { return }
                     self.microphoneRequest = nil
@@ -3624,7 +3624,7 @@ private final class StoryCreationSession {
         storyPeriod = 24
         drafts = draftStore?.list() ?? []
         cameraStatus = .idle
-        if StoryCreationCamera.isAuthorized(for: .video) {
+        if Platform.current.capturePermissions.status(of: .video) == .granted {
             startCamera()
         } else {
             publishState()

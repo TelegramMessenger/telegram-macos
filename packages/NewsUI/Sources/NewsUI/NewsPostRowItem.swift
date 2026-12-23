@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatModeTypes
 import PlatformServices; import FoundationUtils
 import SwiftSignalKit
@@ -535,7 +535,7 @@ final class NewsPostRowItem: NewsRow {
         else { arguments.open(post) }
     }
 
-    func openGallery(_ index: Int, source: @escaping (Int) -> NSView?) {
+    func openGallery(_ index: Int, source: @escaping (Int) -> LoomHost?) {
         let media = post.galleryItems
         guard media.indices.contains(index) else { return }
         let (message, selectedMedia) = media[index]
@@ -572,7 +572,7 @@ final class NewsPostRowItem: NewsRow {
         _ = updateMessageReactionsInteractively(account: context.account, messageIds: [post.message.id], reactions: values, isLarge: false, storeAsRecentlyUsed: true).startStandalone()
     }
 
-    func performMenu(_ action: String, anchor: NSView?) {
+    func performMenu(_ action: String, anchor: PlatformHost?) {
         let post = self.post
         let arguments = self.arguments
         switch action {
@@ -586,8 +586,8 @@ final class NewsPostRowItem: NewsRow {
                 post.report(.forward(.copyLink), service: arguments.service)
             }))
         case "shareExternally":
-            guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.window else { return }
-            Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.convert(anchor.bounds, to: nil), in: window, preferredEdge: .maxY) { shared in
+            guard !post.message.isCopyProtected(), let url = link.flatMap(URL.init(string:)), let anchor, let window = anchor.hostWindow else { return }
+            Platform.current.sharing.showPicker(items: [.url(url)], relativeTo: anchor.rect(anchor.bounds, toHost: nil), in: window, preferredEdge: .maxY) { shared in
                 if shared { post.report(.forward(.external), service: arguments.service) }
             }
         case "interesting":

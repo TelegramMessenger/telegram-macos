@@ -1,3 +1,4 @@
+import LoomAppKit
 import Foundation
 import PlatformServices
 import HostedRows
@@ -5,7 +6,7 @@ import LoomUI
 import ChatModeTypes
 import SceneEffects
 import TelegramCore
-import LoomAppKit
+import LoomCore
 
 extension ChatDrawnReactionLanding {
     static func candidates(updated: [(Int, HostedRowItem)], previous: (AnyHashable) -> HostedRowItem?) -> [Candidate] {

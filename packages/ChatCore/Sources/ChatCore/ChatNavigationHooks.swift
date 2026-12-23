@@ -3,7 +3,7 @@ import WidgetSandbox
 import AppAnalytics
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramCore
 import TelegramContext
 import TelegramCallsCore
@@ -116,15 +116,15 @@ public struct ChatNavigationHooks {
     public var chatExportMenuTitle: () -> String = { "" }
     public var showChatExport: (any AccountContextProtocol, Peer) -> Void = { _, _ in }
     public var canExportChat: (Peer, CachedPeerData?) -> Bool = { _, _ in false }
-    public var showPaymentsReceipt: (any AccountContextProtocol, MessageId, TelegramMediaInvoice, Window, AnalyticsContext?) -> Void = { _, _, _, _, _ in }
+    public var showPaymentsReceipt: (any AccountContextProtocol, MessageId, TelegramMediaInvoice, AnalyticsContext?) -> Void = { _, _, _, _ in }
 
-    public func showPaymentsReceiptObserved(_ context: any AccountContextProtocol, _ messageId: MessageId, _ invoice: TelegramMediaInvoice, _ window: Window, analyticsContext: AnalyticsContext) {
-        withChatPresentation(context, messageId.peerId, inherited: analyticsContext) { showPaymentsReceipt(context, messageId, invoice, window, $0) }
+    public func showPaymentsReceiptObserved(_ context: any AccountContextProtocol, _ messageId: MessageId, _ invoice: TelegramMediaInvoice, analyticsContext: AnalyticsContext) {
+        withChatPresentation(context, messageId.peerId, inherited: analyticsContext) { showPaymentsReceipt(context, messageId, invoice, $0) }
     }
 
     public var applyExternalProxy: (ProxyServerSettings, AccountManager<TelegramAccountManagerTypes>) -> Void = { _, _ in }
-    public var showWallpaperPreview: (any AccountContextProtocol, Wallpaper, MessageId, @escaping () -> Void, Window) -> Void = { _, _, _, _, _ in }
-    public var showChatWallpaperSelector: (any AccountContextProtocol, Wallpaper, Peer, @escaping () -> Void, Window) -> Void = { _, _, _, _, _ in }
+    public var showWallpaperPreview: (any AccountContextProtocol, Wallpaper, MessageId, @escaping () -> Void) -> Void = { _, _, _, _ in }
+    public var showChatWallpaperSelector: (any AccountContextProtocol, Wallpaper, Peer, @escaping () -> Void) -> Void = { _, _, _, _ in }
     public static func savedTagReaction(_ reaction: MessageReaction.Reaction) -> Value {
         switch reaction {
         case let .builtin(emoji): return .record(["builtin": .string(emoji)])
@@ -133,7 +133,7 @@ public struct ChatNavigationHooks {
         }
     }
 
-    public func showEditTagLabelObserved(_ context: any AccountContextProtocol, _ reaction: MessageReaction.Reaction, _ label: String?, _ window: Window, analyticsContext: AnalyticsContext, entry: AnalyticsEvents.ChatSavedTagEditSelectEntry? = nil) {
+    public func showEditTagLabelObserved(_ context: any AccountContextProtocol, _ reaction: MessageReaction.Reaction, _ label: String?, analyticsContext: AnalyticsContext, entry: AnalyticsEvents.ChatSavedTagEditSelectEntry? = nil, present: ((LoomScreenModal) -> Void)? = nil) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         if let entry {
             Analytics.shared.send(AnalyticsEvents.chatSavedTagEditSelect(entry: entry), scope: origin.scope)
@@ -143,11 +143,11 @@ public struct ChatNavigationHooks {
         if let modal = LoomScreens.modal("chat.savedtagname", context: context, state: ["reaction": Self.savedTagReaction(reaction), "label": .string(label ?? "")]) {
             modal.screen.analyticsContext = origin
             modal.analyticsContext = origin
-            LoomScreens.present(modal, for: window)
+            if let present { present(modal) } else { LoomScreens.present(modal, for: context.window) }
         }
     }
 
-    public func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, _ window: Window, analyticsContext: AnalyticsContext) {
+    public func showUserTagInfoObserved(_ context: any AccountContextProtocol, _ tag: String, _ authorName: String, _ groupName: String, _ badgeType: AdminBadgeType, analyticsContext: AnalyticsContext) {
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
@@ -162,11 +162,11 @@ public struct ChatNavigationHooks {
         if let modal = LoomScreens.modal("chat.member_tag_info", context: context, state: state) {
             modal.screen.analyticsContext = origin
             modal.analyticsContext = origin
-            LoomScreens.present(modal, for: window)
+            LoomScreens.present(modal, for: context.window)
         }
     }
 
-    public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void, Window) -> Void = { _, _, _, _ in }
+    public var reportSponsoredAd: (any AccountContextProtocol, Data, @escaping () -> Void) -> Void = { _, _, _ in }
     public var selectChannelOwner: (any AccountContextProtocol, Peer, String, String) -> Signal<(PeerId, ChannelParticipant?)?, NoError> = { _, _, _, _ in .single(nil) }
     public var selectSpecificPeer: (any AccountContextProtocol, ReplyMarkupButtonRequestPeerType, MessageId, Int32, Int32) -> Void = { _, _, _, _, _ in }
     public var showChatGalleryWithContext: ((any AccountContextProtocol, Message, ChatLoomHistoryModel?, ChatMediaLayoutParameters?, ChatGalleryAppearType, Bool, ChatMode?, ChatLocation?, Atomic<ChatLocationContextHolder?>, CachedPeerData?, AnalyticsContext) -> Void)?
@@ -176,16 +176,16 @@ public struct ChatNavigationHooks {
     public var roundToStandardQuality: (Int) -> Int = { $0 }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Disposable = { _, _, _ in EmptyDisposable }
     public var requestConferenceCall: (any AccountContextProtocol, GroupCallInfo, InternalGroupCallReference) -> Signal<ChatGroupCallJoinResult, NoError> = { _, _, _ in .single(.fail) }
-    public var showJoinVoiceChatAlert: (any AccountContextProtocol, GroupCallPanelData, Peer, @escaping () -> Void, Window) -> Void = { _, _, _, _, _ in }
+    public var showJoinVoiceChatAlert: (any AccountContextProtocol, GroupCallPanelData, Peer, @escaping () -> Void) -> Void = { _, _, _, _ in }
     public var selectGroupCallJoiner: (any AccountContextProtocol, PeerId, @escaping (PeerId, Date?, Bool) -> Void) -> Void = { _, _, _ in }
     public var applyGroupCallResult: (any SharedAccountContextProtocol, any GroupCallContextProtocol) -> Void = { _, _ in }
-    public var showNewTodo: (ChatInteraction, ChatTodoSource, Window, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }
-    public var showNewPoll: (ChatInteraction, ChatPollSource, Window, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }
-    public var showPollResult: (any AccountContextProtocol, Message, Data?, Window) -> Void = { _, _, _, _ in }
-    public var showLocationPicker: (ChatInteraction, Window, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
-    public var showLocationSelector: (ChatInteraction, @escaping (TelegramMediaMap) -> Void, Window, AnalyticsContext) -> Void = { _, _, _, _ in }
+    public var showNewTodo: (ChatInteraction, ChatTodoSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
+    public var showNewPoll: (ChatInteraction, ChatPollSource, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
+    public var showPollResult: (any AccountContextProtocol, Message, Data?) -> Void = { _, _, _ in }
+    public var showLocationPicker: (ChatInteraction, (() -> ModalMorphRegion?)?) -> Void = { _, _ in }
+    public var showLocationSelector: (ChatInteraction, @escaping (TelegramMediaMap) -> Void, AnalyticsContext) -> Void = { _, _, _ in }
 
-    public func showLocationSelectorObserved(_ interaction: ChatInteraction, _ select: @escaping (TelegramMediaMap) -> Void, _ window: Window, analyticsContext: AnalyticsContext) {
+    public func showLocationSelectorObserved(_ interaction: ChatInteraction, _ select: @escaping (TelegramMediaMap) -> Void, analyticsContext: AnalyticsContext) {
         let context = interaction.interactionContext
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext)
         let presentation = origin.beginPresentation()
@@ -193,7 +193,7 @@ public struct ChatNavigationHooks {
         let selected: (TelegramMediaMap) -> Void = { map in
             withChatPresentation(context, context.peerId, inherited: origin) { _ in select(map) }
         }
-        showLocationSelector(interaction, selected, window, origin)
+        showLocationSelector(interaction, selected, origin)
     }
     public var openPhotoEditor: (any AccountContextProtocol, TelegramMediaImage) -> Void = { _, _ in }
     public var editImage: (any AccountContextProtocol, URL, OpaqueEditedImageData?, AnalyticsContext, @escaping () -> Void, @escaping () -> Void) -> Signal<(URL, OpaqueEditedImageData?), NoError> = { _, _, _, _, _, _ in .never() }
@@ -254,7 +254,7 @@ public struct ChatNavigationHooks {
     }
 
     #if DEBUG
-    public var showFirstGramsModal: (any AccountContextProtocol, Window) -> Void = { _, _ in }
+    public var showFirstGramsModal: (any AccountContextProtocol) -> Void = { _ in }
     #endif
 
     public init() {}

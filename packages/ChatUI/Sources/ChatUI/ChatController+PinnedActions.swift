@@ -27,7 +27,7 @@ extension ChatController {
                 if let peer = self.chatInteraction.peer as? TelegramChannel {
                     if peer.hasPermission(.pinMessages) || (peer.isChannel && peer.hasPermission(.editAllMessages)) {
                         
-                        let verify = dismiss ? chatAsk(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, for: context.window) |> map { $0.ok } |> filter { $0 } : .single(true)
+                        let verify = dismiss ? chatAsk(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, in: context) |> map { $0.ok } |> filter { $0 } : .single(true)
                         
                         self.run(.pin(pinnedId), (verify |> mapToSignal { _ in request }).start())
                     } else {

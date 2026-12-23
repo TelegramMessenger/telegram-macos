@@ -1,5 +1,5 @@
 import Foundation
-import LoomAppKit
+import LoomCore; import PlatformServices
 import LoomUI
 import InputView
 import ChatModeTypes
@@ -37,7 +37,7 @@ public enum ChatLoomDrawnNewsBody {
     public static func lineBottoms(_ host: LoomHostTextLayout, textOnly: Bool) -> [CGFloat] {
         var result: [CGFloat] = []
         for (line, origin) in zip(host.lines, host.origins) {
-            if textOnly, !hasText(line, in: host.string) { continue }
+            if textOnly, !hasText(line.stringRange, in: host.string) { continue }
             let bottom = ceil(origin.y + line.metrics.descent)
             if bottom <= host.size.height + 1 {
                 result.append(bottom)
@@ -47,15 +47,14 @@ public enum ChatLoomDrawnNewsBody {
     }
 
     public static func textLineEnd(_ host: LoomHostTextLayout, index: Int) -> CGPoint? {
-        let lines = zip(host.lines, host.origins).filter { hasText($0.0, in: host.string) }
+        let lines = zip(host.lines, host.origins).filter { hasText($0.0.stringRange, in: host.string) }
         guard lines.indices.contains(index) else { return nil }
         let (line, origin) = lines[index]
         let width = line.width - line.trailingWhitespace
         return CGPoint(x: origin.x + max(0, width), y: origin.y)
     }
 
-    private static func hasText(_ line: TextLine, in string: NSString) -> Bool {
-        let range = line.stringRange
+    private static func hasText(_ range: NSRange, in string: NSString) -> Bool {
         guard range.location >= 0, range.length >= 0, range.location + range.length <= string.length else { return false }
         return !string.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

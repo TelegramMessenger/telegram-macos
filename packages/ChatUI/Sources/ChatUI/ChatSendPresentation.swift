@@ -1,10 +1,11 @@
+import TelegramContext
 import ChatCore
 import AppAnalytics
 import Dispatch
 import InAppSettings
 import InputDataUI
 import LoomCore
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import TelegramUtils
 
 enum ChatSendPresentation {
@@ -16,12 +17,12 @@ enum ChatSendPresentation {
         return document.format(.record(input))
     }
 
-    static func present(_ spec: Value?, for window: Window, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) {
+    static func present(_ spec: Value?, in context: any AccountContextProtocol, completion: @escaping (ModalAlertResult) -> Void = { _ in }, cancel: @escaping () -> Void = {}, onDeinit: (() -> Void)? = nil) {
         guard let spec, case .record = spec else {
             onDeinit?()
             return
         }
-        showModalAlert(for: window, data: LoomAsk.data(spec, appName: appName, images: nil), completion: completion, cancel: cancel, onDeinit: onDeinit)
+        showModalAlert(for: context.window, data: LoomAsk.data(spec, appName: appName, images: nil), completion: completion, cancel: cancel, onDeinit: onDeinit)
     }
 
     static func confirmSingleMessagePayment(
@@ -41,7 +42,7 @@ enum ChatSendPresentation {
             return
         }
 
-        let window = interaction.interactionContext.window
+        let context = interaction.interactionContext
         let canAfford = balance >= price.value
         let skipConfirmation = state.alwaysPaidMessage
         func plan(_ answer: Bool?, priceIsCurrent: Bool) -> LoomRecord? {
@@ -56,7 +57,7 @@ enum ChatSendPresentation {
         func apply(_ plan: LoomRecord?, interaction: ChatInteraction, answer: Bool?) {
             switch plan?["action"]?.asString {
             case "priceChanged":
-                present(plan?["spec"], for: window)
+                present(plan?["spec"], in: context)
             case "purchase":
                 purchase(price.value)
             case "send":
@@ -83,7 +84,7 @@ enum ChatSendPresentation {
         let presentation = analyticsContext.beginPresentation()
         opened()
         var resolved = false
-        present(request?["spec"], for: window, completion: { [weak interaction] result in
+        present(request?["spec"], in: context, completion: { [weak interaction] result in
             guard let interaction else { return }
             resolved = true
             accept(interaction) {

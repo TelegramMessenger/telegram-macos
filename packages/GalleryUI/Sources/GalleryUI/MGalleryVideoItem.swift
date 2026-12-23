@@ -51,7 +51,7 @@ class MGalleryVideoItem: MGalleryItem {
         [updateMagnifyDisposable, rotateDisposable, dimensionsDisposable].forEach { $0.dispose() }
     }
 
-    override func singleView() -> NSView { playback.view }
+    override func singleView() -> LoomHost { playback.view }
     override var maxMagnify: CGFloat { min(pagerSize.width / sizeValue.width, pagerSize.height / sizeValue.height) }
     override var status: Signal<MediaResourceStatus, NoError> { media.isStreamable ? .single(.Local) : realStatus }
     override var realStatus: Signal<MediaResourceStatus, NoError> { resourceFileStatus(media) }
@@ -62,6 +62,7 @@ class MGalleryVideoItem: MGalleryItem {
     var isFullscreen: Bool { playback.isFullscreen }
     override func toggleFullScreen() { playback.toggleFullScreen() }
     override func togglePlayerOrPause() { playback.playOrPause() }
+    func pause() { playback.pause() }
 
     private func releasePlayerIfDistant() {
         let playback = self.playback

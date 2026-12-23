@@ -9,7 +9,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomCore; import FoundationUtils; import Colors
 import InputView
 import ChatModeTypes
 
@@ -515,6 +515,6 @@ final class ChatCompactGroupedAudioItem: HostedRowItem, ChatCompactMediaHostedRo
         return true
     }
 
-    override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 }

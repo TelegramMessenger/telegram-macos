@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import LoomAppKit
 import Postbox
@@ -39,7 +39,7 @@ final class StoryInputBar {
     }
 
     var view: LoomView { screen.view }
-    var window: NSWindow? { screen.view.window }
+    var window: Window? { screen.view.window as? Window }
     var bounds: CGRect { screen.view.bounds }
     var frame: CGRect {
         get { screen.view.frame }
@@ -360,7 +360,7 @@ final class StoryInputBar {
         composer?.field.textView
     }
 
-    var input: NSResponder? {
+    var input: LoomFocusTarget? {
         composer?.field.textView.responder
     }
 

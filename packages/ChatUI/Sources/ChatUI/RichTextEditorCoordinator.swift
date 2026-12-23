@@ -155,7 +155,7 @@ final class RichTextEditorCoordinator {
             let mediaID = cache.store(map)
             editor.makeEditorFirstResponder()
             editor.insertMediaBlock(kind: "map", mediaID: mediaID)
-        }, context.window, analyticsContext: origin)
+        }, analyticsContext: origin)
     }
 
     static func presentAudioPicker(_ editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {

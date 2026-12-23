@@ -1,5 +1,5 @@
 import FeatureNavigation
-import Foundation; import CoreGraphics
+import Foundation
 import InputDataUI
 import LoomUI
 import Colors
@@ -203,7 +203,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary {
     private let prefix = "theme-preview:\(UUID().uuidString):"
     private let fallback = theme.withUpdatedChatMode(true).withUpdatedBackgroundSize(NSMakeSize(350, 350))
     private var prepared: TelegramPresentationTheme?
-    private var pattern: CGImage?
+    private var pattern: LoomPixelImage?
     private let environment: LoomUIEnvironment?, preview: AppearanceDrawnPreview?
 
     public init?(_ arguments: LoomScreenArguments) {
@@ -369,7 +369,7 @@ extension AppearanceThemeDraft {
     }
 }
 
-func settingsWallpaperMode(_ mode: TableBackgroundMode, plain: CGColor) -> LoomWallpaperMode? {
+func settingsWallpaperMode(_ mode: TableBackgroundMode, plain: LoomColor) -> LoomWallpaperMode? {
     switch mode {
     case let .color(color):
         return .color(color)

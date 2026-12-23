@@ -24,6 +24,7 @@ enum ClientSample {
         (0, -1, 10, "photo.png", 1920, 1200, "The same build on Linux"), (0, 0, 8, "photo.jpg", 512, 512, ""), (0, 0, 6, "sticker.webp", 64, 48, ""), (0, 0, 5, "sticker.tgs", 512, 512, ""), (0, -1, 4, "video.mp4", 320, 180, "And a video"),
         (1, 1, 70, "blurred.png", 1920, 1200, "Still loading"), (1, 1, 60, "animation.mp4", 320, 180, ""), (1, -1, 50, "animation.gif", 64, 48, "An old one"),
         (2, 2, 2800, "voice.ogg", 0, 0, ""), (2, -1, 2790, "voice.ogg", 0, 0, ""), (2, 2, 2700, "music.mp3", 0, 0, ""), (2, 2, 2600, "round.mp4", 320, 320, ""), (2, -1, 2500, "video.mp4", 320, 180, ""),
+        (3, 3, 4000, "notes.txt", 0, 0, ""), (3, 3, 3900, "panorama, the lake path from the north side.png", 0, 0, "The full size picture"), (3, 3, 3800, "survey.zip", 0, 0, ""), (3, -1, 3700, "notes.txt", 0, 0, ""),
     ]
     private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901, emoji: Int64 = 8902
     private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs")]
@@ -34,12 +35,42 @@ enum ClientSample {
                           mimeType: type, size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
+    private static let remote: Set = ["blurred", "panorama", "survey"]
+    private static var samples = URL(fileURLWithPath: ".")
+
+    private static func sample(_ file: String) -> Data? { try? Data(contentsOf: samples.appendingPathComponent(file.hasPrefix("panorama") ? "photo.png" : file)) }
+
+    private static func document(_ id: Int64, _ name: String, _ type: String) -> TelegramMediaFile {
+        let size = Int64(sample(name)?.count ?? 48_300_000)
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                 mimeType: type, size: size, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+    }
+
+    static func serve(_ account: Account) {
+        account.postbox.mediaBox.fetchResource = { resource, _, _ in
+            let index = Int((resource as? LocalFileMediaResource)?.fileId ?? 0) - 9000
+            guard attachments.indices.contains(index), !attachments[index].file.hasPrefix("blurred") else { return .never() }
+            guard let data = sample(attachments[index].file) else { return .fail(.generic) |> delay(1, queue: .mainQueue()) }
+            return Signal { subscriber in
+                var offset = 0
+                let timer = SwiftSignalKit.Timer(timeout: 0.05, repeat: true, completion: {
+                    let part = Data(data[offset ..< min(data.count, offset + data.count / 60 + 1)]), complete = offset + part.count == data.count
+                    subscriber.putNext(.dataPart(resourceOffset: Int64(offset), data: part, range: 0 ..< Int64(part.count), complete: complete))
+                    offset += part.count
+                    if complete { subscriber.putCompletion() }
+                }, queue: .mainQueue())
+                timer.start()
+                return ActionDisposable { timer.invalidate() }
+            }
+        }
+    }
+
     private static func image(_ id: Int64, _ size: PixelDimensions) -> TelegramMediaImageRepresentation {
         TelegramMediaImageRepresentation(dimensions: size, resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
     }
 
     private static func attachment(_ index: Int) -> Media {
-        let item = attachments[index], id = Int64(9000 + index), size = PixelDimensions(width: item.width, height: item.height), kind = item.file.split(separator: ".").map(String.init)
+        let item = attachments[index], id = Int64(9000 + index), size = PixelDimensions(width: item.width, height: item.height), kind = item.file.split { ".,".contains($0) }.map(String.init)
         func video(_ flags: TelegramMediaVideoFlags = []) -> TelegramMediaFileAttribute { .Video(duration: 4, size: size, flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil) }
         switch kind[0] {
         case "video": return file(id, "video/mp4", preview: image(id + 100, size), [video()])
@@ -48,6 +79,9 @@ enum ClientSample {
         case "sticker": return file(id, kind[1] == "tgs" ? "application/x-tgsticker" : "image/webp", [.FileName(fileName: item.file), .Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: size)])
         case "voice": return file(id, "audio/ogg", [.Audio(isVoice: true, duration: 2, title: nil, performer: nil, waveform: Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ $0 &* $0) }))])
         case "music": return file(id, "audio/mpeg", [.FileName(fileName: item.file), .Audio(isVoice: false, duration: 1, title: "Morning Tone", performer: "Alex Sample", waveform: nil)])
+        case "notes": return document(id, item.file, "text/plain")
+        case "panorama": return document(id, item.file, "image/png")
+        case "survey": return document(id, item.file, "application/zip")
         default:
             return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [image(id, size)], immediateThumbnailData: tiny, reference: nil, partialReference: nil, flags: [])
         }
@@ -197,13 +231,14 @@ enum ClientSample {
     }
 
     static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
+        self.samples = samples
         var files = extras
-        for index in attachments.indices where !attachments[index].file.hasPrefix("blurred") {
+        for index in attachments.indices where !remote.contains(where: attachments[index].file.hasPrefix) {
             files.append((Int64(9000 + index), attachments[index].file))
             if attachments[index].file.hasPrefix("video") { files.append((Int64(9100 + index), "video.jpg")) }
         }
         for (id, file) in files {
-            if let data = try? Data(contentsOf: samples.appendingPathComponent(file)) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
+            if let data = sample(file) { account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: data, synchronous: true) }
         }
         return session.adopt(account, as: own.peer.id, fill)
     }

@@ -3,17 +3,18 @@ import Foundation
 struct IsolatedSession {
     enum Effect {
         case launch(UInt64)
-        case send(Data, UInt64)
+        case send(IsolatedMessage, UInt64)
         case terminate(UInt64)
-        case complete(UInt64, Result<Data, IsolatedServiceError>)
+        case complete(UInt64, Result<IsolatedMessage, IsolatedServiceError>)
+        case lost(UInt64)
     }
 
     struct Candidate {
         let generation: UInt64
         let requestID: UInt64
         let operation: IsolatedOperation
-        let request: Data
-        let reply: Data
+        let request: IsolatedMessage
+        let reply: IsolatedMessage
     }
 
     private enum Phase {
@@ -25,7 +26,7 @@ struct IsolatedSession {
     private struct Pending {
         let id: UInt64
         let operation: IsolatedOperation
-        let payload: Data
+        let message: IsolatedMessage
         let deadline: TimeInterval
         let priority: IsolatedRequestPriority
     }
@@ -52,7 +53,9 @@ struct IsolatedSession {
     private var lastFrameID: UInt64 = 0
     private var failures = 0
     private var nextLaunch: TimeInterval = 0
+    private var recentLosses: [TimeInterval] = []
     private var idleDeadline = TimeInterval.infinity
+    private var leases: Set<UInt64> = []
     private(set) var generation: UInt64 = 0
 
     init(limits: IsolatedLimits, concurrency: Int = 1) {
@@ -65,7 +68,7 @@ struct IsolatedSession {
 
     var usage: (requests: Int, bytes: Int) {
         let held = queue + active.map(\.request)
-        return (held.count, held.reduce(0) { $0 + $1.payload.count })
+        return (held.count, held.reduce(0) { $0 + $1.message.data.count })
     }
 
     var nextWake: TimeInterval? {
@@ -98,7 +101,7 @@ struct IsolatedSession {
         return lastID
     }
 
-    mutating func submit(_ operation: IsolatedOperation, payload: Data, timeout: TimeInterval, priority: IsolatedRequestPriority = .user,
+    mutating func submit(_ operation: IsolatedOperation, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority = .user,
                          now: TimeInterval) -> UInt64 {
         expire(now)
         defer { pump(now) }
@@ -107,21 +110,35 @@ struct IsolatedSession {
         let keepsUserShare = priority == .background && used.requests > 0
         let requests = limits.maximumRequests - (keepsUserShare ? limits.maximumRequests / Self.userShare : 0)
         let bytes = limits.maximumBytes - (keepsUserShare ? limits.maximumBytes / Self.userShare : 0)
-        guard used.requests < requests, payload.count <= bytes - used.bytes else { return refuse(.overloaded) }
+        guard used.requests < requests, message.data.count <= bytes - used.bytes else { return refuse(.overloaded) }
         lastID += 1
-        queue.append(Pending(id: lastID, operation: operation, payload: payload, deadline: now + min(timeout, limits.requestLifetime),
+        queue.append(Pending(id: lastID, operation: operation, message: message, deadline: now + min(timeout, limits.requestLifetime),
                              priority: priority))
         return lastID
     }
 
-    mutating func cancel(_ id: UInt64, now: TimeInterval) {
+    mutating func cancel(_ id: UInt64, onlyWaiting: Bool = false, now: TimeInterval) {
         expire(now)
         if let index = queue.firstIndex(where: { $0.id == id }) {
             queue.remove(at: index)
             complete(id, .failure(.cancelled))
-        } else if let work = active.first(where: { $0.request.id == id }) {
+        } else if !onlyWaiting, let work = active.first(where: { $0.request.id == id }) {
             abandon(work, .cancelled, now)
         }
+        pump(now)
+    }
+
+    mutating func lease(now: TimeInterval) -> UInt64 {
+        expire(now)
+        lastID += 1
+        leases.insert(lastID)
+        idleDeadline = .infinity
+        return lastID
+    }
+
+    mutating func release(_ lease: UInt64, now: TimeInterval) {
+        expire(now)
+        leases.remove(lease)
         pump(now)
     }
 
@@ -130,9 +147,9 @@ struct IsolatedSession {
         pump(now)
     }
 
-    mutating func receive(_ bytes: Data, generation: UInt64, now: TimeInterval) {
+    mutating func receive(_ message: IsolatedMessage, generation: UInt64, now: TimeInterval) {
         expire(now)
-        if isLive(generation) { decoder.append(bytes) }
+        if isLive(generation) { decoder.append(message) }
         pump(now)
     }
 
@@ -155,7 +172,7 @@ struct IsolatedSession {
                 } else if let work = running[frame.header.requestID], !work.isDraining {
                     guard let code = IsolatedFailureCode(rawValue: frame.header.detail) else {
                         return Candidate(generation: generation, requestID: work.frameID, operation: work.request.operation,
-                                         request: work.request.payload, reply: frame.payload)
+                                         request: work.request.message, reply: frame.message)
                     }
                     finish(work, .failure(.rejected(code)))
                 } else {
@@ -183,9 +200,9 @@ struct IsolatedSession {
         pump(now)
     }
 
-    mutating func disconnect(generation: UInt64, now: TimeInterval) {
+    mutating func disconnect(generation: UInt64, culprits: Set<UInt64> = [], now: TimeInterval) {
         expire(now)
-        lose(.connectionLost, generation: generation, now: now)
+        lose(.crashed, blaming: culprits, generation: generation, now: now)
         pump(now)
     }
 
@@ -200,11 +217,11 @@ struct IsolatedSession {
         return generation == self.generation
     }
 
-    private mutating func complete(_ id: UInt64, _ result: Result<Data, IsolatedServiceError>) {
+    private mutating func complete(_ id: UInt64, _ result: Result<IsolatedMessage, IsolatedServiceError>) {
         effects.append(.complete(id, result))
     }
 
-    private mutating func finish(_ work: Running, _ result: Result<Data, IsolatedServiceError>) {
+    private mutating func finish(_ work: Running, _ result: Result<IsolatedMessage, IsolatedServiceError>) {
         running[work.frameID] = nil
         failures = 0
         complete(work.request.id, result)
@@ -235,9 +252,14 @@ struct IsolatedSession {
         failures = min(failures + 1, 16)
         let delay = failures == 1 ? 0 : limits.relaunchDelay * Double(1 << (failures - 2))
         nextLaunch = now + min(delay, limits.maximumRelaunchDelay)
+        guard limits.maximumLossesPerMinute < .max else { return }
+        recentLosses = recentLosses.filter { $0 > now - 60 } + [now]
+        if recentLosses.count >= limits.maximumLossesPerMinute { nextLaunch = max(nextLaunch, recentLosses[0] + 60) }
     }
 
     private mutating func stop() {
+        for lease in leases.sorted() { effects.append(.lost(lease)) }
+        leases = []
         if case .stopped = phase { return }
         phase = .stopped
         running = [:]
@@ -261,7 +283,7 @@ struct IsolatedSession {
 
     private mutating func pump(_ now: TimeInterval) {
         guard !queue.isEmpty else {
-            if case .ready = phase, running.isEmpty, idleDeadline == .infinity { idleDeadline = now + limits.idleTime }
+            if case .ready = phase, running.isEmpty, leases.isEmpty, idleDeadline == .infinity { idleDeadline = now + limits.idleTime }
             return
         }
         idleDeadline = .infinity
@@ -279,7 +301,7 @@ struct IsolatedSession {
                 running[lastFrameID] = Running(frameID: lastFrameID, request: request, executionDeadline: now + request.operation.timeLimit)
                 let allowed = min(request.operation.timeLimit, request.deadline - now)
                 send(IsolatedFrame.Header(kind: .request, generation: generation, requestID: lastFrameID, operation: request.operation.id,
-                                          detail: IsolatedFrame.milliseconds(allowed)), payload: request.payload)
+                                          detail: IsolatedFrame.milliseconds(allowed)), message: request.message)
             }
         }
     }
@@ -295,7 +317,7 @@ struct IsolatedSession {
         return queue.remove(at: index)
     }
 
-    private mutating func send(_ header: IsolatedFrame.Header, payload: Data = Data()) {
-        effects.append(.send(IsolatedFrame(header, payload: payload).encoded, generation))
+    private mutating func send(_ header: IsolatedFrame.Header, message: IsolatedMessage = IsolatedMessage(Data())) {
+        effects.append(.send(IsolatedMessage(IsolatedFrame(header, payload: message.data).encoded, attachments: message.attachments), generation))
     }
 }

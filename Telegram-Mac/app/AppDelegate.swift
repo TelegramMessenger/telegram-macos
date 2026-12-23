@@ -237,7 +237,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         makeLottieRenderer = { data, color, fitzModifier in
             return makeAppLottieRenderer(data, color: color, fitzModifier: fitzModifier)
         }
-        MenuIconFrames.prepare(MenuIconFrames.stickers, color: theme.colors.text, scale: Int(System.backingScale))
+        menuIconFrames.prepare(color: theme.colors.text, scale: Int(System.backingScale))
         DispatchQueue.global(qos: .utility).async {
             mirrorEnglishCatalog(into: containerUrl)
         }
@@ -885,10 +885,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
-        }, applyMaxReadIndexInteractively: { [weak self] index in
-            if let context = self?.currentApplicationContext?.context {
-                _ = context.engine.messages.applyMaxReadIndexInteractively(index: index).start()
-            }
         })
     }
 

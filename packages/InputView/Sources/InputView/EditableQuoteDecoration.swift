@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import PlatformServices
 import ColorPalette
 import Localization
 import LoomCore
@@ -21,7 +22,7 @@ final class EditableQuoteDecoration {
         view = Self.makeView(document: document, controls: false)
     }
 
-    func update(_ quotes: [Value], frame: CGRect, editor: NSView, theme: InputViewTheme.Quote) {
+    func update(_ quotes: [Value], frame: CGRect, editor: PlatformHost, theme: InputViewTheme.Quote) {
         let scale = System.backingScale
         let themeChanged = currentTheme != theme || self.scale != scale
         view.performPresentationUpdate {
@@ -56,7 +57,7 @@ final class EditableQuoteDecoration {
                 if name == "toggleQuote", let id = values.first?.asInt { self?.toggle?(id) }
             }
             controls = overlay
-            editor.addSubview(overlay)
+            editor.attachSlot(overlay, below: nil)
         }
         overlay.performPresentationUpdate {
             if overlay.frame != editor.bounds { overlay.frame = editor.bounds }

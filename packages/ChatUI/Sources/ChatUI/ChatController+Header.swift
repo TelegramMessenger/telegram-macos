@@ -5,7 +5,7 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import LoomAppKit
+import LoomUI; import PlatformServices
 import LoomCore
 import Postbox
 import SwiftSignalKit

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils
@@ -41,8 +41,8 @@ public final class AuthStepsHost {
         self.fallbackWindow = window
     }
 
-    public var presentationAnchor: NSWindow? {
-        stepHost?.view.window ?? fallbackWindow
+    public var presentationAnchor: Window? {
+        stepHost?.view.window as? Window ?? fallbackWindow
     }
 
     private var media: LoomNativeControlFactory {
@@ -206,12 +206,12 @@ public final class AuthStepsHost {
     }
 }
 
-private final class AuthStepControl: LoomNativeControl {
+private final class AuthStepControl: LoomHostProvider {
     private let controller: LoomScreenHost
     private weak var host: AuthStepsHost?
     private var started = false
 
-    var view: NSView { controller.view }
+    var nativeHost: LoomHost { controller.view }
 
     init(host: AuthStepsHost, controller: LoomScreenHost) {
         self.host = host

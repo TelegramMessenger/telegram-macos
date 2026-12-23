@@ -48,11 +48,6 @@ struct BroadcastListenerTimeline {
         self.resumeBufferMs = resumeBufferMs
     }
 
-    // The newest segment handed to the timeline, played or not.
-    var newestTimestampMs: Int64? {
-        return self.queue.last?.timestampMs ?? self.current?.entry.timestampMs ?? self.newestPlayedTimestampMs
-    }
-
     private var newestPlayedTimestampMs: Int64?
 
     var isPlaying: Bool {

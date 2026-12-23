@@ -1,8 +1,9 @@
+import LoomAppKit
 import ChatCompactRows
 import ChatDrawnRows
 import InlineStickerLayer
 import LocalAnimations
-import LoomAppKit
+import Foundation; import PlatformServices
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
@@ -61,7 +62,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
             guard !rect.isEmpty else { return }
             let button = view.element(withId: excluded)?.renderObject as? CALayer
             let hidden = button?.isHidden ?? false
-            let image = withoutLayerActions {
+            let image = Platform.current.compositor.batch(animated: false) {
                 button?.isHidden = true
                 video?.surface.removeFromSuperlayer()
                 defer { button?.isHidden = hidden; video.map { $0.layer.layer.addSublayer($0.surface) } }

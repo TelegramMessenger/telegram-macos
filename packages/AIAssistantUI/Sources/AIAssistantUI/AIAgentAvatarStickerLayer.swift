@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import LocalAgent
 import LoomCore
@@ -6,8 +6,8 @@ import LoomUI
 import PlatformServices; import Colors
 import TelegramCore
 
-final class AIAgentAvatarStickerLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class AIAgentAvatarStickerLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     private let account: Account
     private let file: TelegramMediaFile
     private let avatar: LocalAgentAvatar
@@ -33,8 +33,8 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
         if sticker != nil { finished() }
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
+    func attached(to view: LoomHost?) {
+        self.view = view as? PlatformHost
         playIfNeeded()
     }
 
@@ -55,7 +55,7 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
         let side = min(size.width, size.height)
         let stickerSide = floorToScreenPixels(side * 0.7)
         let current = InlineStickerItemLayer(account: account, file: file, size: CGSize(width: stickerSide, height: stickerSide), playPolicy: .onceEnd, ignorePreview: true)
-        current.superview = view
+        current.superview = view as? PlatformHost
         current.frame = CGRect(x: floorToScreenPixels((size.width - stickerSide) / 2), y: floorToScreenPixels((size.height - stickerSide) / 2), width: stickerSide, height: stickerSide)
         current.opacity = 0
         layer.addSublayer(current)

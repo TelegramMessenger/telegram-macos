@@ -1,7 +1,8 @@
+import LoomAppKit
 import Foundation
 import PlatformServices
 import HostedRows
-import LoomAppKit
+import LoomUI
 import TelegramCore
 
 import Postbox

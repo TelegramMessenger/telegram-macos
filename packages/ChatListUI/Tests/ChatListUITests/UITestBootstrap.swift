@@ -3,7 +3,9 @@ import LoomAppKit; import FoundationUtils; import Colors
 import ColorPalette
 import ThemeSettings
 import InAppSettings
+import TelegramCoreBackend
 import TelegramTheme
+import TelegramUtils
 
 enum UITestBootstrap {
     private static var retained: [NSImage] = []
@@ -24,6 +26,7 @@ enum UITestBootstrap {
             setDefaultTheme: { _ in },
             liteMode: { .standart },
             darkAppearance: { theme }))
+        ChatActivityPresentation.resolver = resolveChatActivity
         let telegramTheme = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), liquidGlass: false)
         telegramUpdateTheme(telegramTheme, window: nil, animated: false)
     }()

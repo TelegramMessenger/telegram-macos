@@ -1,4 +1,4 @@
-import Foundation; import PlatformServices; import LoomAppKit
+import Foundation; import PlatformServices
 import InputTextView
 import LoomCore
 import LoomUI

@@ -1,6 +1,7 @@
+import LoomAppKit
 import Foundation
 import PlatformMac
-import LoomAppKit
+import LoomCore
 import PlatformServices
 import HostedRows
 import LoomUI
@@ -519,7 +520,7 @@ final class ChatLoomHistoryStickyHeaders {
         lazy var top = parent.subviews.lazy.compactMap { $0 as? LoomView }.last { candidate in
             self.mounted.values.contains { $0.view === candidate }
         } ?? history
-        withoutLayerActions {
+        Platform.current.compositor.batch(animated: false) {
             func applyGroup(_ group: [ChatLoomStickyHeaderLayout], isPrimary: Bool) {
                 for layout in group where layout.shown && (layout.floating || (glide.map { ChatLoomStickyHeaderLayout.floatsDuringGlide(layout, offsets: $0.offsets, inset: inset) } ?? false)) {
                     let item = items[layout.row]

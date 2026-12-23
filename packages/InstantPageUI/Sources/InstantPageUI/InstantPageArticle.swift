@@ -1,6 +1,6 @@
 import TelegramMedia
 import ChatModeTypes
-import Cocoa
+import Foundation
 import InAppSettings
 import InputDataUI
 import Localization
@@ -139,19 +139,17 @@ enum ArticleIdentifiers {
 }
 
 private final class InstantPageGalleryInteractive: InteractionContentViewProtocol {
-    private let lookup: (AnyHashable) -> NSView?
+    private let lookup: (AnyHashable) -> LoomHost?
 
-    init(_ lookup: @escaping (AnyHashable) -> NSView?) {
+    init(_ lookup: @escaping (AnyHashable) -> LoomHost?) {
         self.lookup = lookup
     }
 
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
-        lookup(stableId)
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
+        lookup(stableId).map(InteractionContentAnchor.init(host:))
     }
 
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
-
-    func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {}
 
 }
 

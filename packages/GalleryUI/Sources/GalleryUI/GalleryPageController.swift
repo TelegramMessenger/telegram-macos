@@ -787,7 +787,7 @@ public class GalleryPageController: NSObject, NSPageControllerDelegate {
     public func pageController(_ pageController: NSPageController, viewControllerForIdentifier identifier: NSPageController.ObjectIdentifier) -> NSViewController {
         if let controller = cache.object(forKey: identifier as AnyObject) { return controller }
         let item = identifiers[identifier]!
-        let magnify = GMagnifyView(item.singleView(), contentSize: item.sizeValue, progressContext: item.context as? LoomUIContextProviding, navigation: ensureNavigation(context: item.context), fillFrame: { [weak self] _ in
+        let magnify = GMagnifyView(item.singleView().appKitView!, contentSize: item.sizeValue, progressContext: item.context as? LoomUIContextProviding, navigation: ensureNavigation(context: item.context), fillFrame: { [weak self] _ in
             self?.pagerLayout().presentation ?? .zero
         }, prevAction: { [weak self] in self?.prev() }, nextAction: { [weak self] in self?.next() },
            hasPrev: { [weak self] in self?.hasPrev ?? false }, hasNext: { [weak self] in self?.hasNext ?? false },

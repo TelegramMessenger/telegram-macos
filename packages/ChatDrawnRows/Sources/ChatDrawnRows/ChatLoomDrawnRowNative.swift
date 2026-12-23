@@ -2,7 +2,7 @@ import InputDataUI
 import PlatformServices
 import ChatCore
 import HostedRows
-import Foundation; import LoomAppKit; import Colors; import FoundationUtils
+import Foundation; import Colors; import FoundationUtils
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -532,7 +532,7 @@ public final class ChatLoomDrawnRowNative {
 
     private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: LoomView) -> PlatformHost? {
         guard let window = root.window, eventWindow === window else { return nil }
-        if let window = window as? Window, LoomModals.blocksContent(in: window) { return nil }
+        if ChatDrawnRowsHooks.shared.modalBlocksContent(window) { return nil }
         return window.host(at: location)
     }
 
@@ -985,8 +985,8 @@ public final class ChatLoomDrawnRowNative {
         if result { focus(key: target.key, text: nil) }
     }
 
-    private static func showMenu(_ items: [ContextMenuItem], topWindow: Window? = nil, event: PlatformInputEvent, root: LoomView) {
-        LoomMenuHost.present(items, event: event, for: root, topWindow: topWindow)
+    private static func showMenu(_ items: [ContextMenuItem], event: PlatformInputEvent, root: LoomView) {
+        LoomMenuHost.present(items, event: event, for: root)
     }
 
     private func rightMouseDown(_ event: PlatformInputEvent) -> Bool {
@@ -1052,7 +1052,9 @@ public final class ChatLoomDrawnRowNative {
         let window = layout.interactions.topWindow?() ?? .single(nil)
         menuDisposable.set(combineLatest(queue: .mainQueue(), items |> take(1), Self.optionalMenuWindow(window)).start(next: { [weak self, weak root] items, topWindow in
             guard let self, let root, let event = self.finishMenuRequest(key: key, version: version, root: root, event: event) else { return }
-            Self.showMenu(items, topWindow: topWindow, event: event, root: root)
+            let menu = LoomMenuHost.menu(items)
+            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, nil)
+            LoomMenuHost.present(menu, event: event, for: root)
         }, completed: { [weak self] in
             self?.clearCompletedMenuRequest(version: version)
         }))
@@ -1086,8 +1088,7 @@ public final class ChatLoomDrawnRowNative {
             guard let self, let root, let event = self.finishMenuRequest(key: key, version: version, root: root, event: event),
                   let item, !selecting || !items.isEmpty else { return }
             let menu = LoomMenuHost.menu((copyLink.map { [$0] } ?? []) + items, presentation: actions.menuPresentation)
-            menu.options.topWindow = topWindow
-            menu.options.sideWindow = sideWindow
+            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, sideWindow)
             menu.options.onClose = { [weak self, weak menu, weak item] in
                 guard let self, let menu, self.activeMenu === menu else { return }
                 self.activeMenu = nil
@@ -1104,11 +1105,11 @@ public final class ChatLoomDrawnRowNative {
         }))
     }
 
-    public static func rowMenuSources(_ items: Signal<[ContextMenuItem], NoError>, addition: Signal<Window?, NoError>, side: Signal<Window?, NoError>) -> Signal<([ContextMenuItem], Window?, Window?), NoError> {
+    public static func rowMenuSources(_ items: Signal<[ContextMenuItem], NoError>, addition: Signal<PlatformWindow?, NoError>, side: Signal<PlatformWindow?, NoError>) -> Signal<([ContextMenuItem], PlatformWindow?, PlatformWindow?), NoError> {
         combineLatest(queue: .mainQueue(), items |> take(1), optionalMenuWindow(addition), optionalMenuWindow(side))
     }
 
-    private static func optionalMenuWindow(_ signal: Signal<Window?, NoError>) -> Signal<Window?, NoError> {
+    private static func optionalMenuWindow(_ signal: Signal<PlatformWindow?, NoError>) -> Signal<PlatformWindow?, NoError> {
         (signal |> then(.single(nil))) |> take(1)
     }
 
@@ -1447,7 +1448,7 @@ public final class ChatLoomDrawnRowNative {
         guard value != published else { return }
         let slides = Self.slideChanged(from: published, to: entries)
         published = value
-        withoutLayerActions(unless: slides) {
+        Platform.current.compositor.batch(animated: slides) {
             root.runtime.set("ix", value, animation: slides ? 0.2 : 0)
             root.updateNow()
         }

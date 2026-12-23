@@ -13,6 +13,7 @@ final class HeadlessPlatform: PlatformServicing {
     let filePanels: PlatformFilePanels = HeadlessFilePanels()
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
+    let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
     let location: PlatformLocation = HeadlessLocation()
     let userVerification: PlatformUserVerification = HeadlessUserVerification()
     let application: PlatformApplication
@@ -64,6 +65,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func open(_ urls: [URL], withApplicationAt application: URL) {}
     func openFile(_ path: String) -> Bool { return false }
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
+    let revealsFiles = false
     func activateFileViewerSelecting(_ urls: [URL]) {}
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { return nil }
     func urlForApplication(toOpen url: URL) -> URL? { return nil }
@@ -179,7 +181,9 @@ private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformS
     func hide() {}
     func unhide() {}
     func perform(_ pattern: PlatformHapticPattern, performanceTime: PlatformHapticTime) {}
+    func isAudible(_ output: PlatformSoundOutput) -> Bool { false }
     func beep() {}
+    func playSystemSound(contentsOf url: URL) -> Bool { return false }
     func sound(named name: String) -> PlatformSound? { return nil }
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? { return nil }
     func sound(data: Data) -> PlatformSound? { return nil }

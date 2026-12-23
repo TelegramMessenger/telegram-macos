@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import AppAnalytics
 import LoomUI
 import Postbox
@@ -32,11 +32,11 @@ public extension AppAction where Input == WalletCard, Output == Void {
     static var peerInfoPreloadPeerCard: Self { .init("peerInfo.preloadPeerCard") }
 }
 
-public extension AppAction where Input == (Peer, (() -> NSView?)?, AnalyticsContext), Output == Void {
+public extension AppAction where Input == (Peer, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
     static var peerInfoShowPeerBalance: Self { .init("peerInfo.showPeerBalance") }
 }
 
-public extension AppAction where Input == (PeerId, (() -> NSView?)?, AnalyticsContext), Output == Void {
+public extension AppAction where Input == (PeerId, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
     static var peerInfoOpenQrStudio: Self { .init("peerInfo.openQrStudio") }
 }
 
@@ -102,13 +102,13 @@ enum PeerInfoAppActions {
         AppActions.perform(.peerInfoSendMoney, context, (peer, analyticsContext))
     }
 
-    static func showPeerBalanceObserved(_ context: any AccountContextProtocol, _ peer: Peer, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
+    static func showPeerBalanceObserved(_ context: any AccountContextProtocol, _ peer: Peer, _ morphSource: (() -> LoomHost?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoShowPeerBalance, context, (peer, morphSource, analyticsContext))
     }
 
-    static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
+    static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> LoomHost?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoOpenQrStudio, context, (peerId, morphSource, analyticsContext))

@@ -1,4 +1,5 @@
 import Foundation
+import LoomUI
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import ChatModeTypes
@@ -7,6 +8,13 @@ import TelegramTheme
 import LocalAgent
 import InputDataUI
 import LoomCore
+
+extension LoomModalSource {
+    static func shortcutAnchor(_ host: LoomHost?, rect: CGRect? = nil) -> Self {
+        guard let host else { return .automatic }
+        return .region { [weak host] in host.map { .init(host: $0, rect: rect ?? $0.bounds) } }
+    }
+}
 
 final class AIAssistantShortcuts {
     let store: AIShortcutStore
@@ -141,9 +149,7 @@ final class AIAssistantShortcuts {
     }
 
     private func menu(_ shortcut: AIShortcut, kind: AIShortcutChip.Kind, contents: AIAssistantChatContents, scope: String, from source: InteractionContentAnchor.Region) -> [ContextMenuItem] {
-        let anchor = LoomModalSource.region { [weak view = source.view, rect = source.rect] in
-            view.map { .init(view: $0, rect: rect) }
-        }
+        let anchor = LoomModalSource.shortcutAnchor(source.view, rect: source.rect)
         let data: Value = .record(["pinned": .bool(kind == .pinned), "running": .bool(runners[key(shortcut.id, scope)] != nil)])
         return LoomMenuHost.items("ai.shortcut.menu", bundle: .module, data: data) { [weak self, weak contents] id in
             guard let self, let contents else {
@@ -292,13 +298,10 @@ final class AIAssistantShortcuts {
         }
     }
 
-    static func source(for id: String, in call: LoomCall) -> LoomModalSource {
-        guard let view = (call.origin as? LoomView)?.interactionView(id: id) else { return .automatic }
-        return .region { [weak view] in view.map { .init(view: $0, rect: $0.bounds) } }
-    }
-
     func edit(_ shortcut: AIShortcut?, window: Window? = nil, from source: LoomModalSource = .automatic) {
-        guard let chats else { return }
+        guard let chats else {
+            return
+        }
         let window = window ?? chats.context.window
         let json = shortcut.flatMap { try? JSONEncoder().encode($0) }.flatMap { String(data: $0, encoding: .utf8) } ?? ""
         let pinned = shortcut.map { store.isPinned($0.id) } ?? true
@@ -316,7 +319,9 @@ final class AIAssistantShortcuts {
     }
 
     func openLibrary(contents: AIAssistantChatContents?, from source: LoomModalSource = .automatic) {
-        guard let chats else { return }
+        guard let chats else {
+            return
+        }
         let window = contents?.floatingWindow ?? chats.context.window
         guard let controller = LoomScreens.modal("ai.shortcut.library", context: chats.context, native: ["shortcuts": AIShortcutsBox(context: chats.context, shortcuts: self, contents: contents)]) else {
             return
@@ -429,7 +434,7 @@ final class AIAssistantShortcutHost: AIShortcutHost {
 }
 
 public extension AIAssistantChats {
-    static var pickEmoji: ((any AccountContextProtocol, LoomPresentationHost, @escaping (String, Int64?) -> Void) -> Void)?
+    static var pickEmoji: ((any AccountContextProtocol, LoomHost, @escaping (String, Int64?) -> Void) -> Void)?
 
     static func shortcutLibrary(context: any AccountContextProtocol) -> (store: AIShortcutStore, changed: () -> Void) {
         let shortcuts = shared(context: context).shortcuts

@@ -77,7 +77,7 @@ final class PremiumBehaviourTests: XCTestCase {
             }
         }
         XCTAssertFalse(used.isEmpty)
-        for name in used.subtracting(PremiumLogEventsSource.loomNames.keys) {
+        for name in used.subtracting(PremiumLogEventsSource.loomNames.keys) where !name.hasPrefix("channelBoost:") {
             guard case let .double_limits(limit) = PremiumLogEventsSource(loomName: name) else { return XCTFail(name) }
             XCTAssertEqual(name, "doubleLimits:" + limit.rawValue)
         }

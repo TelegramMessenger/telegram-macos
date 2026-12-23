@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 
 package enum HistoryPointer {
     case down, drag, up, pressure

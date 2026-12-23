@@ -1,6 +1,6 @@
 import InlineStickerLayer
-import ChatCore
-import Cocoa
+import ChatCore; import ChatWalletTransferMotion
+import Foundation
 import HostedRows
 import LoomAppKit; import FoundationUtils; import Colors
 import Postbox

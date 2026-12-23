@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer
 import InputTextView
@@ -318,7 +319,8 @@ public final class ChatLoomAppearancePreview {
             let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: actions.menuAdditionView(), side: actions.menuSideView())
             sampleMenu.set(sources.start(next: { [weak self, weak window] items, topWindow, sideWindow in
                 guard let self, let window, self.loom.window === window else { return }
-                LoomMenuHost.present(items, event: event, for: self.loom, presentation: actions.menuPresentation, topWindow: topWindow, sideWindow: sideWindow) { menu in
+                LoomMenuHost.present(items, event: event, for: self.loom, presentation: actions.menuPresentation) { menu in
+                    ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, sideWindow)
                     menu.options.onShow = { [weak self, weak menu] in
                         guard let self, let menu, self.preview.revision == revision else { return }
                         self.shownSampleMenu = menu

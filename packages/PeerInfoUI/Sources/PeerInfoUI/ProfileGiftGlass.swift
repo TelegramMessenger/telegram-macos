@@ -1,4 +1,3 @@
-import AppKit
 import Metal
 import MetalEngine
 import FoundationUtils; import Colors
@@ -128,7 +127,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         update(frame: frame, parameters: parameters, stars: lights)
     }
 
-    func updateClub(in profile: NSView, extendingTo backdrop: NSView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
+    func updateClub(in profile: LoomView, extendingTo backdrop: LoomView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         let bounds = profile.bounds
         guard let window = profile.window, backdrop.window === window,
               backdrop.bounds.width > bounds.width, !backdrop.bounds.isEmpty else {
@@ -234,7 +233,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
 }
 
-private final class ProfileGiftLens: NSObject, CALayerDelegate {
+private final class ProfileGiftLens {
     let layer = SimpleLayer()
     private let capture = SimpleLayer()
     private let backdrop: CALayer
@@ -248,9 +247,6 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
               let backdrop = LoomVariableBlur.backdropClass?.init() else { return nil }
         self.displacement = displacement
         self.backdrop = backdrop
-        super.init()
-
-        backdrop.delegate = self
         backdrop.setValue(scale as NSNumber, forKey: "scale")
         backdrop.rasterizationScale = scale
         if let blur = LoomVariableBlur.filter("gaussianBlur") {
@@ -270,8 +266,6 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
         layer.addSublayer(capture)
     }
 
-    func action(for layer: CALayer, forKey event: String) -> CAAction? { NSNull() }
-
     func update(center: CGPoint, bodyFrame: CGRect, parameters: ProfileGiftDropLayer.Parameters) {
         let radius = CGFloat(parameters.geometry.z)
         let needed = radius * 1.49 * 1.1
@@ -284,11 +278,13 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
         let frame = CGRect(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded(), width: side, height: side)
         layer.frame = frame
         capture.frame = layer.bounds
-        backdrop.frame = capture.bounds
         let scale = CGFloat(parameters.geometry.w)
-        if backdrop.rasterizationScale != scale {
-            backdrop.setValue(scale as NSNumber, forKey: "scale")
-            backdrop.rasterizationScale = scale
+        withoutLayerActions {
+            backdrop.frame = capture.bounds
+            if backdrop.rasterizationScale != scale {
+                backdrop.setValue(scale as NSNumber, forKey: "scale")
+                backdrop.rasterizationScale = scale
+            }
         }
         var mapParameters = parameters
         mapParameters.geometry.x = Float(center.x - frame.minX)

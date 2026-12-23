@@ -1,10 +1,13 @@
 import LoomAssetWire
+import LoomAssetHelper
+import LoomCMSHelperServer
 import LoomCMSVerifierServer
 import AppKit
 import CryptoKit
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
+import PlatformServices
 import LoomStore
 @_spi(LoomTools) import LoomUI
 import Security
@@ -193,9 +196,10 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let (_, ecKey) = try certAndKey("ec")
         let goodSignature = try sign("app")
         let otherSignature = try sign("other")
+        let verifier = HeadlessIsolatedHelpers.service(.cmsVerifier, work: LoomCMSHelperService.answer)
         let trust = LoomPluginInstallTrust(official: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: publisher.publicKey.rawRepresentation]), developer: { signature, signedDigest in
-            guard LoomCMSVerifier.verifySignature(signature.signature, digest: signedDigest, certificate: SecCertificateCopyData(appCert) as Data),
-                  let record = LoomCMSSignerExtractor.record(signature.signature).flatMap({ LoomCMSSignerRecord.decode($0.encoded) }),
+            guard let request = LoomCMSRequest(signature: signature.signature, digest: signedDigest, certificate: SecCertificateCopyData(appCert) as Data),
+                  let record = verifier.signerRecord(request),
                   LoomPluginDeveloperVerifier.accepts(record, digest: signedDigest, key: appKey) else {
                 throw LoomPluginInstallFailure.localSignature
             }

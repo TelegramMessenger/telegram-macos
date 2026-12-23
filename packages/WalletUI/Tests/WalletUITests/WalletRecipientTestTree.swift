@@ -19,8 +19,9 @@ struct WalletRecipientTestTree {
     private static let document = Result {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<3 { root.deleteLastPathComponent() }
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/WalletUI/Loom/wallet.recipient.loom"), encoding: .utf8)
-        return try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app).encoded())
+        let folder = root.appendingPathComponent("Sources/WalletUI/Loom")
+        let source = try String(contentsOf: folder.appendingPathComponent("wallet.recipient.loom"), encoding: .utf8)
+        return try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app, modules: LoomScreenBuild.moduleFiles(root: folder)).encoded())
     }
 
     let ids: [String]

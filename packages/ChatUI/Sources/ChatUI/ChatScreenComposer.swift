@@ -6,7 +6,7 @@ import TelegramTheme
 import TelegramUtils
 import InputTextView
 import InputDataUI
-import LoomCore; import LoomAppKit
+import Foundation; import PlatformServices; import LoomCore
 
 extension ChatControllerView {
     func updateComposer(peerView: PeerView? = nil, dragging: Bool? = nil) {
@@ -31,9 +31,9 @@ extension ChatControllerView {
         if item.view != nil || history.historyRowIsRealized(index) {
             history.noteHeightOfRowWithVerticalAnimation(index)
         } else {
-            LayerBatch.begin()
+            Platform.current.compositor.begin(animated: nil)
             history.noteHeightOfRow(index, false)
-            LayerBatch.commit()
+            Platform.current.compositor.commit()
         }
     }
 

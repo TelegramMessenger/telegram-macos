@@ -1,4 +1,5 @@
 import ImageDecodeXPC
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import LoomUI

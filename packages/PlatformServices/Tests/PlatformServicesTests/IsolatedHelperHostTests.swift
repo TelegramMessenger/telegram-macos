@@ -73,6 +73,29 @@ final class IsolatedHelperHostTests: XCTestCase {
         release.signal()
     }
 
+    func testTheWatchdogStillWatchesALaterRequestAfterAnEarlierOneFinished() {
+        let wire = Wire(), release = DispatchSemaphore(value: 0)
+        let operation = IsolatedOperation(id: .echo, maximumRequestBytes: 8, maximumReplyBytes: 8, timeLimit: 0.3,
+                                          validateRequest: { _ in true }, validateReply: { _, _ in true })
+        let host = host(wire, IsolatedHelper(name: "slow", operations: [operation])) { request, _ in
+            if request.id == 2 { release.wait() }
+            return .success(request.payload)
+        }
+        func send(_ id: UInt64) {
+            host.receive(IsolatedFrame(IsolatedFrame.Header(kind: .request, generation: 1, requestID: id, operation: .echo, detail: 300), payload: Data([1])).encoded)
+        }
+        host.receive(Golden.start)
+        send(1)
+        let answered = wire.wait { bytes, _ in bytes.count > Golden.ready.count }
+        XCTAssertEqual(answered.1, 0)
+        Thread.sleep(forTimeInterval: 0.2)
+        let sent = ProcessInfo.processInfo.systemUptime
+        send(2)
+        XCTAssertTrue(wire.wait { $1 > 0 } == (answered.0, 1))
+        XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - sent, 0.3 + IsolatedHelperHost.watchdogMargin)
+        release.signal()
+    }
+
     private func request(_ id: UInt64, _ value: UInt8 = 1) -> Data {
         IsolatedFrame(IsolatedFrame.Header(kind: .request, generation: 1, requestID: id, operation: .echo, detail: 2000), payload: Data([value])).encoded
     }

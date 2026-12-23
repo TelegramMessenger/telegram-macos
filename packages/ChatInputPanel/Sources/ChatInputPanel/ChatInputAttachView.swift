@@ -165,7 +165,7 @@ enum ChatInputAttachMenu {
             case "picture": action = { chatInteraction.attachPicture() }
             case "poll":
                 action = guarded(.polls) {
-                    ChatNavigationHooks.shared.showNewPoll(chatInteraction, .new, chatInteraction.interactionContext.window, morphRegion)
+                    ChatNavigationHooks.shared.showNewPoll(chatInteraction, .new, morphRegion)
                 }
             case "audio": action = { chatInteraction.attachAudio(morphRegion) }
             case "checklist":
@@ -175,7 +175,7 @@ enum ChatInputAttachMenu {
                     case "premium":
                         AppActions.perform(.featureShowPremiumBoardingPromptFromRegion, context, (context.window, .todo, true, nil, morphRegion))
                     case "checklist":
-                        ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, chatInteraction.interactionContext.window, morphRegion)
+                        ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, morphRegion)
                     default: break
                     }
                 }

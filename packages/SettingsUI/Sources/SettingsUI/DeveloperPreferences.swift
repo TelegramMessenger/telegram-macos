@@ -1,5 +1,5 @@
 import InputDataUI
-import Cocoa
+import Foundation; import LoomAppKit
 import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
@@ -170,7 +170,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
     }
 
     private func accessibility() -> Value {
-        let windows = NSApp.windows.filter { $0.isVisible }
+        let windows = windowContents().compactMap { $0.appKitView?.window }.filter { $0.isVisible }
         let issues: [Value] = windows.flatMap { window in
             let windowClass = String(describing: type(of: window))
             return (window.contentView.map(Platform.current.accessibility.audit) ?? []).map { issue -> Value in
@@ -273,6 +273,10 @@ func processFootprint() -> Int? {
     return Int(UInt32(bitPattern: words[index + 1])) << 32 | Int(UInt32(bitPattern: words[index]))
 }
 
+private func windowContents() -> [LoomHost] {
+    Platform.current.application.openWindows.compactMap { ($0 as? PlatformWindow)?.contentHost as? LoomHost }
+}
+
 private func layerMemorySnapshot() -> Value {
     struct LayerKind: Hashable {
         let owner: String
@@ -317,8 +321,8 @@ private func layerMemorySnapshot() -> Value {
         }
         layer.sublayers?.forEach { visit($0, space: space) }
     }
-    for window in NSApp.windows {
-        if let layer = window.contentView?.layer { visit(layer, space: window.colorSpace?.cgColorSpace ?? currentDisplayColorSpace()) }
+    for content in windowContents() {
+        if let view = content.appKitView, let layer = view.layer { visit(layer, space: view.window?.colorSpace?.cgColorSpace ?? currentDisplayColorSpace()) }
     }
 
     var mallocStats = malloc_statistics_t()

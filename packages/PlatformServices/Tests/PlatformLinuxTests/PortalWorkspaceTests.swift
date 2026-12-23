@@ -8,6 +8,49 @@ final class PortalWorkspaceTests: XCTestCase {
     private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("Отчёт #1% \(UUID()).txt")
 
+    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
+        let page = file.appendingPathExtension("html")
+        try Data().write(to: page)
+        defer { try? FileManager.default.removeItem(at: page) }
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        workspace.open([page, probe], withApplicationAt: browser)
+        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
+        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
+        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
+        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
+    }
+
+    func testChangedDefaultAndForgedBrowserNeverLaunch() throws {
+        let link = try XCTUnwrap(URL(string: "http://example.org"))
+        let old = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
+        XCTAssertEqual(bus.types, ["x-scheme-handler/http"])
+        bus.desktopID = "other.desktop"
+        workspace.open([link], withApplicationAt: old)
+        workspace.open([link], withApplicationAt: try XCTUnwrap(URL(string: "linux-browser://http/other.desktop?x")))
+        XCTAssertTrue(bus.batches.isEmpty && bus.links.isEmpty)
+    }
+
+    func testOnlyWebProbesResolveAndInvalidDesktopEntriesAreIgnored() throws {
+        for raw in ["mailto:a@b", "https:/missing", "https://user@host", "file:///tmp"] {
+            XCTAssertNil(workspace.urlForApplication(toOpen: try XCTUnwrap(URL(string: raw))))
+        }
+        XCTAssertTrue(bus.types.isEmpty)
+        for id in [nil, "../bad.desktop", "bad.desktop %U", "browser", "evil\0.desktop", String(repeating: "a", count: 256) + ".desktop"] {
+            bus.desktopID = id
+            XCTAssertNil(workspace.urlForApplication(toOpen: try XCTUnwrap(URL(string: "https://example.org"))))
+        }
+    }
+
+    func testInvalidBrowserItemsAreSkippedWithoutAnEmptyLaunch() throws {
+        let link = try XCTUnwrap(URL(string: "https://example.org/a%20b#c"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: link))
+        let invalid = try ["file://remote/etc", "javascript:alert(1)", "tel:123", "file:///"].map { try XCTUnwrap(URL(string: $0)) } + [file]
+        workspace.open(invalid, withApplicationAt: browser)
+        workspace.open(invalid + [link], withApplicationAt: browser)
+        XCTAssertEqual(bus.batches, [[link.absoluteString]])
+    }
+
     #if !os(Windows)
     func testOpenRoutesLinksAndFilesAndReportsFailure() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
@@ -56,7 +99,22 @@ final class PortalWorkspaceTests: XCTestCase {
     #endif
 }
 
-private final class WorkspaceBus: PortalWorkspaceBus {
+private final class WorkspaceBus: LinuxBrowserBus {
+    var desktopID: String? = "org.example.Browser.desktop"
+    var types: [String] = []
+    var browsers: [String] = []
+    var batches: [[String]] = []
+
+    func defaultDesktopID(for contentType: String) -> String? {
+        types.append(contentType)
+        return desktopID
+    }
+
+    func openBrowser(_ desktopID: String, uris: [String]) {
+        browsers.append(desktopID)
+        batches.append(uris)
+    }
+
     var accept = true
     var links: [String] = []
     var files: [String] = []

@@ -636,7 +636,7 @@ private func localAgentSetAutoDownload(_ context: any AccountContextProtocol, en
 private func localAgentScreenshot(_ context: AccountContext, includeAssistant: Bool) -> Signal<Data?, NoError> {
     let capture: Signal<Data?, NoError> = Signal { subscriber in
         let window = context.window
-        let restore = includeAssistant ? {} : (floatingAssistant?.hideForCapture() ?? {})
+        let restore = includeAssistant ? {} : (floating.assistant?.hideForCapture() ?? {})
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             let captured = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution])
             let image = captured ?? window.contentView.flatMap { view -> CGImage? in
@@ -909,13 +909,13 @@ private func agentUIRoots(_ context: AccountContext) -> LocalAgentUIRoots {
     return LocalAgentUIRoots(windows: [window] + sheets + menus, dialog: modals.last?.view, excluded: excluded, screen: path, title: screen.title ?? screen.kind.replacingOccurrences(of: "_", with: " "), locked: AIFloatingAssistant.isLocked, words: words)
 }
 
-private var floatingAssistant: AIFloatingAssistant?
+private var floating = AIFloatingSlot<AIFloatingAssistant>()
 private var floatingAssistantRequest = 0
 
 func deactivateFloatingAssistant() {
     floatingVisibilityDisposable.set(nil)
     floatingAssistantRequest += 1
-    floatingAssistant = nil
+    floating.assistant = nil
     agentBackgroundAccountsDisposable.set(nil)
     agentPendingBackgroundAccounts.removeAll()
     for id in agentBackgroundContexts.keys {
@@ -1090,19 +1090,20 @@ func activateAIAssistant(context: AccountContext) {
     let service = AIAssistantService.shared
     AIAssistantChats.activate(context: context)
     attachAgentBackgroundAccounts(current: context)
+    floating.follow(context)
     let visible: Signal<Bool, NoError> = combineLatest(service.enabled, service.connection |> map { $0 != .notRunning } |> distinctUntilChanged) |> map { $0 && $1 } |> distinctUntilChanged |> deliverOnMainQueue
     floatingVisibilityDisposable.set(visible.start(next: { [weak context] shown in
         guard let context else { return }
         floatingAssistantRequest += 1
         if shown {
-            guard floatingAssistant == nil else { return }
+            guard floating.assistant == nil else { return }
             let request = floatingAssistantRequest
             performAfterNextFrameCommit { [weak context] in
-                guard let context, request == floatingAssistantRequest, floatingAssistant == nil else { return }
-                floatingAssistant = AIFloatingAssistant(context: context, window: context.window)
+                guard let context, request == floatingAssistantRequest, floating.assistant == nil else { return }
+                floating.assistant = AIFloatingAssistant(context: context, window: context.window)
             }
         } else {
-            floatingAssistant = nil
+            floating.assistant = nil
         }
     }))
     if let locked = (Platform.current.application.delegate as? AppDelegate)?.isPasscodeLocked {
@@ -1830,8 +1831,8 @@ func installAIAssistantHooks() {
         }))
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { _ = LocalAgentLanguages.keyboardLanguages() }
-    AIAssistantChats.pickEmoji = { context, control, select in
-        guard let context = context as? AccountContext else { return }
+    AIAssistantChats.pickEmoji = { context, view, select in
+        guard let context = context as? AccountContext, let control = view as? LoomPresentationHost else { return }
         let close: () -> Void = { [weak control] in
             if let window = control?.window as? Window { LoomPopovers.closeAll(in: window) }
         }
@@ -1913,7 +1914,7 @@ func installAIAssistantHooks() {
             case let .message(message, chat): return AIFloatingPeerDropMatch(item: .message(message, chat: chat), rect: target.rect, cornerRadius: target.cornerRadius)
             }
         }
-        if let target = NewsHomeFeeds.dropTarget(in: window, atWindowPoint: point) {
+        if let window = window as? Window, let target = NewsHomeFeeds.dropTarget(in: window, atWindowPoint: point) {
             return AIFloatingPeerDropMatch(item: .message(target.message, chat: target.chat), rect: target.rect, cornerRadius: 10)
         }
         return nil

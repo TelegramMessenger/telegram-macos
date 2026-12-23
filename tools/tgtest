@@ -40,7 +40,7 @@ def defines_tests(source, name):
 
 def test_packages():
     preferred = [os.path.join(ROOT, "packages", name) for name in ("Loom", "LoomTelegram")]
-    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(ROOT, "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
+    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(glob.escape(ROOT), "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
     return [path for path in preferred if os.path.isdir(os.path.join(path, "Tests"))] + others
 
 
@@ -53,7 +53,7 @@ def locate(names):
             if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
                 owners.append(package)
                 continue
-            for path in glob.glob(os.path.join(package, "Tests", "**", "*.swift"), recursive=True):
+            for path in glob.glob(os.path.join(glob.escape(package), "Tests", "**", "*.swift"), recursive=True):
                 with open(path, encoding="utf-8", errors="replace") as handle:
                     if defines_tests(handle.read(), name):
                         owners.append(package)
