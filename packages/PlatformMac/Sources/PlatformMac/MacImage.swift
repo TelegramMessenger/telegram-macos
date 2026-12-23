@@ -8,7 +8,7 @@ extension MacPlatform: PlatformBoxBlurring {
         guard #available(macOS 10.15, *), boxSize % 2 == 1, iterations > 0,
               CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         let image = nativeImage as! CGImage
-        guard image.bitsPerPixel == 32, let colorSpace = image.colorSpace,
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace,
               let format = vImage_CGImageFormat(bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, renderingIntent: image.renderingIntent),
               var source = try? vImage_Buffer(cgImage: image, format: format) else { return nil }
         defer { source.free() }

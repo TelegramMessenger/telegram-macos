@@ -1,5 +1,6 @@
 import XCTest
 import CoreGraphics
+import PlatformServices
 @testable import TelegramMediaImages
 
 final class BlurredImageTests: XCTestCase {
@@ -23,14 +24,18 @@ final class BlurredImageTests: XCTestCase {
         return (context.makeImage()?.dataProvider?.data as Data?).map { [UInt8]($0) }
     }
 
-    func testPortableBlurMatchesTheInstalledBackend() throws {
+    func testPortableBlurMatchesAcceleratedBlur() throws {
         for bitmapInfo in [CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue, CGImageAlphaInfo.noneSkipLast.rawValue] {
             for (width, height) in [(1, 1), (7, 3), (40, 29)] {
                 for radius in [CGFloat(3), 8, 70] {
                     let image = makeImage(width: width, height: height, bitmapInfo: bitmapInfo)
                     let portable = try XCTUnwrap(blurredImage(image, radius: radius, iterations: 3, accelerator: nil))
-                    let native = try XCTUnwrap(blurredImage(image, radius: radius))
-                    XCTAssertEqual(decodedPixels(portable), decodedPixels(native), "\(width)x\(height) r\(radius)")
+                    let result = try XCTUnwrap(blurredImage(image, radius: radius))
+                    XCTAssertEqual(decodedPixels(portable), decodedPixels(result), "\(width)x\(height) r\(radius)")
+                    if #available(macOS 10.15, *), let backend = Platform.current as? PlatformBoxBlurring {
+                        let native = try XCTUnwrap(backend.boxBlurredImage(image, boxSize: UInt32(radius) | 1, iterations: 3))
+                        XCTAssertEqual(decodedPixels(portable), decodedPixels(native), "\(width)x\(height) r\(radius)")
+                    }
                 }
             }
         }

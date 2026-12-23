@@ -37,7 +37,7 @@ func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int, accelerato
     let width = image.width
     let height = image.height
     if width <= 0 || height <= 0 || radius <= 0 { return image }
-    guard image.bitsPerPixel == 32, let colorSpace = image.colorSpace else { return nil }
+    guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace else { return nil }
     if plan.isIdentity { return image }
     if let result = accelerator?.boxBlurredImage(image, boxSize: UInt32(plan.boxSize), iterations: plan.iterations) {
         return result
