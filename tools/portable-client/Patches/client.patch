@@ -20,6 +20,16 @@
  int64_t loom_idle_screen_saver(void);
  bool loom_programs_connect(void);
  int32_t loom_programs_frontmost(void);
+@@ -522,5 +528,9 @@
+ void loom_host_open_url(const char *_Nonnull url);
+ void loom_host_quit(void);
+ bool loom_host_lifecycle(void);
++#if defined(__linux__) && !defined(__ANDROID__)
++typedef struct { bool known, available, metered; uint32_t connectivity; } LoomConnectivity;
++void loom_network_follow(void (*_Nonnull changed)(LoomConnectivity network));
++#endif
+ 
+ #endif
 --- a/Sources/ClientApp/Account/LoomAppDataAuth.swift
 +++ b/Sources/ClientApp/Account/LoomAppDataAuth.swift
 @@ -449,9 +449,6 @@
@@ -2206,7 +2216,7 @@
  mod window;
 --- a/host/gpui/src/desktop/settings.rs
 +++ b/host/gpui/src/desktop/settings.rs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,87 @@
 +use safer_ffi::prelude::*;
 +use std::{collections::HashMap, thread, time::Duration};
 +use zbus::{
@@ -2214,6 +2224,8 @@
 +    message::Type,
 +    zvariant::{OwnedValue, Value},
 +};
++
++mod network;
 +
 +const SERVICE: &str = "org.freedesktop.portal.Desktop";
 +const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -2234,27 +2246,22 @@
 +    reply.body().deserialize::<Groups>().ok().map(|groups| scheme(&groups))
 +}
 +
-+fn follow(changed: extern "C" fn(u32)) -> zbus::Result<()> {
++fn follow(signal: &str, mut changed: impl FnMut(&Connection)) -> zbus::Result<()> {
 +    let connection = Builder::session()?.method_timeout(Duration::from_secs(3)).build()?;
 +    let messages = MessageIterator::from(&connection);
 +    let bus = DBusProxy::new(&connection)?;
 +    let rules = [
-+        format!("type='signal',sender='{SERVICE}',interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'"),
++        format!("type='signal',sender='{SERVICE}',{signal}"),
 +        format!("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{SERVICE}'"),
 +    ];
 +    for rule in &rules {
 +        bus.add_match_rule(rule.as_str().try_into()?)?;
 +    }
-+    let mut known = read(&connection).unwrap_or(0);
-+    changed(known);
++    changed(&connection);
 +    for message in messages {
 +        let Ok(message) = message else { break };
-+        if message.message_type() != Type::Signal {
-+            continue;
-+        }
-+        if let Some(scheme) = read(&connection).filter(|scheme| *scheme != known) {
-+            known = scheme;
-+            changed(known);
++        if message.message_type() == Type::Signal {
++            changed(&connection);
 +        }
 +    }
 +    Ok(())
@@ -2263,7 +2270,16 @@
 +#[ffi_export]
 +pub fn loom_settings_follow(changed: extern "C" fn(u32)) {
 +    let _ = thread::Builder::new().name("loom-settings".into()).spawn(move || {
-+        if follow(changed).is_err() {
++        let mut known = None;
++        let signal = format!("interface='{SETTINGS}',member='SettingChanged',arg0='{APPEARANCE}'");
++        let followed = follow(&signal, |connection| {
++            let scheme = read(connection).or(known).unwrap_or(0);
++            if known != Some(scheme) {
++                known = Some(scheme);
++                changed(scheme);
++            }
++        });
++        if followed.is_err() {
 +            changed(0);
 +        }
 +    });
@@ -2286,6 +2302,128 @@
 +    fn other_values_have_no_preference() {
 +        assert_eq!(scheme(&groups(Value::from("dark"))), 0);
 +        assert_eq!(scheme(&HashMap::new()), 0);
++    }
++}
+--- a/host/gpui/src/desktop/settings/network.rs
++++ b/host/gpui/src/desktop/settings/network.rs
+@@ -0,0 +1,119 @@
++use super::{PATH, SERVICE, follow};
++use safer_ffi::prelude::*;
++use std::{
++    collections::HashMap,
++    sync::mpsc::{Receiver, RecvTimeoutError, channel},
++    thread,
++    time::Duration,
++};
++use zbus::{
++    blocking::Connection,
++    zvariant::{OwnedValue, Value},
++};
++
++const MONITOR: &str = "org.freedesktop.portal.NetworkMonitor";
++const PAUSES: [u64; 6] = [100, 200, 400, 800, 1600, 3200];
++
++#[derive_ReprC]
++#[repr(C)]
++#[derive(Clone, Copy, Debug, Default, PartialEq)]
++pub struct LoomConnectivity {
++    known: bool,
++    available: bool,
++    metered: bool,
++    connectivity: u32,
++}
++
++fn status(values: &HashMap<String, OwnedValue>) -> Option<LoomConnectivity> {
++    let value = |name: &str| values.get(name).map(|value| &**value);
++    let Some(Value::Bool(available)) = value("available") else { return None };
++    Some(LoomConnectivity {
++        known: true,
++        available: *available,
++        metered: !matches!(value("metered"), Some(Value::Bool(false))),
++        connectivity: if let Some(Value::U32(connectivity)) = value("connectivity") { *connectivity } else { 0 },
++    })
++}
++
++fn read(connection: &Connection) -> Option<LoomConnectivity> {
++    let reply = connection.call_method(Some(SERVICE), PATH, Some(MONITOR), "GetStatus", &()).ok()?;
++    status(&reply.body().deserialize().ok()?)
++}
++
++fn settle<T>(signals: &Receiver<T>, pauses: &[u64], mut read: impl FnMut(&T)) {
++    let mut next = signals.recv().ok();
++    while let Some(signal) = next.take() {
++        read(&signal);
++        for pause in pauses {
++            match signals.recv_timeout(Duration::from_millis(*pause)) {
++                Ok(newer) => {
++                    next = Some(newer);
++                    break;
++                }
++                Err(RecvTimeoutError::Timeout) => read(&signal),
++                Err(RecvTimeoutError::Disconnected) => return,
++            }
++        }
++        next = next.or_else(|| signals.recv().ok());
++    }
++}
++
++#[ffi_export]
++pub fn loom_network_follow(changed: extern "C" fn(LoomConnectivity)) {
++    let (tell, signals) = channel::<Connection>();
++    let _ = thread::Builder::new().name("loom-network".into()).spawn(move || {
++        let signal = format!("interface='{MONITOR}',member='changed'");
++        let _ = follow(&signal, |connection| drop(tell.send(connection.clone())));
++    });
++    let _ = thread::Builder::new().name("loom-network-state".into()).spawn(move || {
++        settle(&signals, &PAUSES, |connection| changed(read(connection).unwrap_or_default()));
++        changed(LoomConnectivity::default());
++    });
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn read(values: Vec<(&str, Value<'static>)>) -> Option<LoomConnectivity> {
++        status(&values.into_iter().map(|(name, value)| (name.to_string(), value.try_into().unwrap())).collect())
++    }
++
++    #[test]
++    fn reads_the_status_of_the_portal() {
++        let offline = vec![("available", Value::Bool(false)), ("metered", Value::Bool(false)), ("connectivity", Value::U32(1))];
++        assert_eq!(read(offline), Some(LoomConnectivity { known: true, available: false, metered: false, connectivity: 1 }));
++        let phone = vec![("available", Value::Bool(true)), ("metered", Value::Bool(true)), ("connectivity", Value::U32(4))];
++        assert_eq!(read(phone), Some(LoomConnectivity { known: true, available: true, metered: true, connectivity: 4 }));
++    }
++
++    #[test]
++    fn a_signal_is_followed_by_more_questions() {
++        let ((tell, signals), (asked, questions)) = (channel(), channel());
++        thread::spawn(move || settle(&signals, &[0; 3], |signal: &u8| drop(asked.send(*signal))));
++        for signal in [1, 2] {
++            tell.send(signal).unwrap();
++            let answers: Vec<_> = (0..4).map(|_| questions.recv_timeout(Duration::from_secs(10))).collect();
++            assert_eq!(answers, [Ok(signal); 4]);
++        }
++    }
++
++    #[test]
++    fn a_newer_signal_does_not_wait() {
++        let (tell, signals) = channel();
++        let mut asked = Vec::new();
++        for signal in [1, 2, 3] {
++            tell.send(signal).unwrap();
++        }
++        drop(tell);
++        settle(&signals, &[60_000], |signal| asked.push(*signal));
++        assert_eq!(asked, [1, 2, 3]);
++    }
++
++    #[test]
++    fn an_answer_without_the_state_is_unknown() {
++        assert_eq!(read(vec![]), None);
++        assert_eq!(read(vec![("available", Value::from("yes"))]), None);
++        assert_eq!(read(vec![("available", Value::Bool(true))]), Some(LoomConnectivity { known: true, available: true, metered: true, connectivity: 0 }));
 +    }
 +}
 --- a/host/gpui/src/desktop/video.rs

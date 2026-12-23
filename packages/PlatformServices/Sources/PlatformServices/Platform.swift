@@ -173,9 +173,9 @@ public enum Platform {
                                 webViews: PlatformWebViews? = nil,
                                 workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
                                 notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
-                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil) -> PlatformServicing {
+                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
-                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input)
+                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input, network: network)
     }
 
     public static func install(_ services: PlatformServicing) {

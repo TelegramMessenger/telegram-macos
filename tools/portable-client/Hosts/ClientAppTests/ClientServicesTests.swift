@@ -98,11 +98,28 @@ final class ClientServicesTests: XCTestCase {
     }
 
     func testTheIdleTimeOfGNOMEComesOverTheSessionBus() throws {
-        let bus = try SessionBus()
+        let bus = try SessionBus(SessionBus.idleTime)
         setenv("DBUS_SESSION_BUS_ADDRESS", bus.address, 1)
         defer { unsetenv("DBUS_SESSION_BUS_ADDRESS") }
         ClientServices.install()
         XCTAssertEqual(Platform.current.input.idleTime, 4.2)
+    }
+
+    func testTheStateOfTheNetworkComesFromThePortal() throws {
+        let bus = try SessionBus(SessionBus.network)
+        setenv("DBUS_SESSION_BUS_ADDRESS", bus.address, 1)
+        defer { unsetenv("DBUS_SESSION_BUS_ADDRESS") }
+        ClientServices.install()
+        let paths = Paths()
+        XCTAssertTrue(paths.wait(self) { $0.isConnected && !$0.isMetered && $0.address == ClientServices.localAddress() })
+        try bus.send("off")
+        XCTAssertTrue(paths.wait(self) { !$0.isConnected })
+        try bus.send("on")
+        XCTAssertTrue(paths.wait(self) { $0.isConnected && !$0.isMetered })
+        try bus.send("late")
+        XCTAssertTrue(paths.wait(self) { !$0.isConnected })
+        try bus.send("gone")
+        XCTAssertTrue(paths.wait(self) { $0 == .unknown })
     }
     #elseif os(Windows)
     func testLinksAndFilesOpenThroughTheShellAfterInstall() throws {
@@ -151,12 +168,53 @@ final class ClientServicesTests: XCTestCase {
         let idle = WindowsIdleTime(lastInput: { 1_000 }, ticks: { 5_200 })
         XCTAssertEqual(ClientServices.windows(shell: Shell(), displays: Displays(), idle: idle).input.idleTime, 4.2)
     }
+
+    func testTheStateOfTheNetworkComesFromWindows() throws {
+        let host = HostConnectivity()
+        guard let state = host.currentNetworkState() else { throw XCTSkip("this Windows doesn't say how it is connected") }
+        let told = PlatformNetworkPath(isConnected: !state.connectivity.isEmpty, isMetered: !state.cost.isEmpty, address: ClientServices.localAddress())
+        let paths = Paths(ClientServices.windows(shell: Shell(), displays: Displays(), network: host).network)
+        XCTAssertTrue(paths.wait(self) { $0 == told }, "\(String(describing: paths.last)) instead of \(told)")
+    }
     #endif
 }
 
+#if os(Linux) || os(Windows)
+private final class Paths {
+    private let queue = DispatchQueue(label: "paths")
+    private var path: PlatformNetworkPath?
+    private var wanted: (matches: (PlatformNetworkPath) -> Bool, found: XCTestExpectation)?
+    private var observation: PlatformObservation?
+
+    init(_ network: PlatformNetwork = Platform.current.network) {
+        observation = network.observePath(on: queue) { [weak self] in
+            self?.path = $0
+            self?.compare()
+        }
+    }
+
+    var last: PlatformNetworkPath? { queue.sync { path } }
+
+    private func compare() {
+        guard let path, let wanted, wanted.matches(path) else { return }
+        self.wanted = nil
+        wanted.found.fulfill()
+    }
+
+    func wait(_ test: XCTestCase, _ matches: @escaping (PlatformNetworkPath) -> Bool) -> Bool {
+        let found = test.expectation(description: "a path")
+        queue.sync {
+            wanted = (matches, found)
+            compare()
+        }
+        return XCTWaiter.wait(for: [found], timeout: 10) == .completed
+    }
+}
+#endif
+
 #if os(Linux)
 private final class SessionBus {
-    private static let monitor = """
+    static let idleTime = """
     from gi.repository import Gio, GLib
     name, path = "org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core"
     node = Gio.DBusNodeInfo.new_for_xml(f"<node><interface name='{name}'><method name='GetIdletime'><arg type='t' direction='out'/></method></interface></node>")
@@ -165,13 +223,48 @@ private final class SessionBus {
     Gio.bus_own_name_on_connection(bus, name, Gio.BusNameOwnerFlags.NONE, lambda *_: print("ready", flush=True), None)
     GLib.MainLoop().run()
     """
+    static let network = """
+    import sys
+    from gi.repository import Gio, GLib
+    name, path, monitor = "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.NetworkMonitor"
+    node = Gio.DBusNodeInfo.new_for_xml(f"<node><interface name='{monitor}'><method name='GetStatus'><arg type='a{{sv}}' direction='out'/></method><signal name='changed'/></interface></node>")
+    bus, loop, state = Gio.bus_get_sync(Gio.BusType.SESSION), GLib.MainLoop(), {"available": True}
+    def answer(*call):
+        values = {"available": GLib.Variant("b", state["available"]), "metered": GLib.Variant("b", False), "connectivity": GLib.Variant("u", 4)}
+        call[-1].return_value(GLib.Variant("(a{sv})", (values,)))
+    def change(*_):
+        line = sys.stdin.readline().strip()
+        if line in ("", "gone"):
+            loop.quit()
+            return False
+        if line == "late": GLib.timeout_add(250, state.update, {"available": False})
+        else: state["available"] = line == "on"
+        bus.emit_signal(None, path, monitor, "changed", None)
+        return True
+    bus.register_object(path, node.interfaces[0], answer)
+    GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, change)
+    Gio.bus_own_name_on_connection(bus, name, Gio.BusNameOwnerFlags.NONE, lambda *_: print("ready", flush=True), None)
+    loop.run()
+    """
+    private static let settings = """
+    <busconfig>
+      <type>session</type><listen>unix:tmpdir=/tmp</listen>
+      <policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
+    </busconfig>
+    """
     private(set) var address = ""
     private var running: [Process] = []
+    private let input = Pipe()
 
-    init() throws {
-        address = try start(["dbus-daemon", "--session", "--nofork", "--print-address"])
-        _ = try start(["python3", "-c", Self.monitor])
+    init(_ service: String) throws {
+        let settings = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).conf")
+        try Self.settings.write(to: settings, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: settings) }
+        address = try start(["dbus-daemon", "--nofork", "--print-address", "--config-file=\(settings.path)"])
+        _ = try start(["python3", "-c", service], input: input)
     }
+
+    func send(_ line: String) throws { try input.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8)) }
 
     deinit {
         for process in running {
@@ -180,12 +273,12 @@ private final class SessionBus {
         }
     }
 
-    private func start(_ command: [String]) throws -> String {
+    private func start(_ command: [String], input: Any = FileHandle.nullDevice) throws -> String {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = command
         process.environment = ProcessInfo.processInfo.environment.merging(["DBUS_SESSION_BUS_ADDRESS": address]) { $1 }
-        (process.standardOutput, process.standardError) = (output, FileHandle.nullDevice)
+        (process.standardInput, process.standardOutput, process.standardError) = (input, output, FileHandle.nullDevice)
         try process.run()
         running.append(process)
         let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

@@ -26,6 +26,8 @@ size_t pc_bytes_length(const struct pc_bytes *_Nonnull bytes);
 void pc_bytes_take(struct pc_bytes *_Nonnull bytes, uint8_t *_Nonnull out, size_t capacity);
 uint32_t pc_crc32(const uint8_t *_Nullable data, size_t count);
 bool pc_random(uint8_t *_Nonnull out, size_t count);
+typedef struct { uint8_t bytes[16]; } PCLocalAddress;
+PCLocalAddress pc_local_address(void);
 int32_t pc_qr_encode(const uint8_t *_Nonnull text, size_t count, uint8_t *_Nonnull out, size_t capacity);
 void pc_carriers_attach(struct MTEngine *_Nonnull engine);
 void pc_web_proxy_set(const uint8_t *_Nonnull address, size_t count);
