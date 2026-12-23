@@ -120,7 +120,7 @@ public class FastSettings {
     
     public static var contactsSort: ContactsSort {
         get {
-            if let value = UserDefaults.standard.object(forKey: kContactsSort) as? Int32 {
+            if let value = (UserDefaults.standard.object(forKey: kContactsSort) as? NSNumber)?.int32Value {
                 return .init(rawValue: value) ?? .lastSeen
             } else {
                 return .lastSeen
@@ -586,7 +586,7 @@ public class FastSettings {
     public static func updateLeftColumnWidth(_ width: CGFloat) {
         guard let rounded = validLeftColumnWidth(width) else { return }
         let defaults = UserDefaults.standard
-        defaults.set(rounded, forKey: kLeftColumnWidth)
+        defaults.set(Double(rounded), forKey: kLeftColumnWidth)
         defaults.synchronize()
     }
 
@@ -721,7 +721,7 @@ public class FastSettings {
     public static func isDefaultAccount(_ id: Int64) -> Bool {
         let accountId = UserDefaults.standard.object(forKey: "_default_account_id")
         
-        if let accountId = accountId as? Int64 {
+        if let accountId = (accountId as? NSNumber)?.int64Value {
             return accountId == id
         } else {
             UserDefaults.standard.set(id, forKey: "_default_account_id")

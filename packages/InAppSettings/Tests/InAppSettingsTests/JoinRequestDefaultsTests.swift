@@ -33,9 +33,9 @@ final class JoinRequestDefaultsTests: XCTestCase {
             defaults.set([3, 1, 3], forKey: key)
             let expected = [Int64(3), 1, 2] + (4...256).map(Int64.init)
             FastSettings.dismissPendingRequests(page + page, for: group)
-            XCTAssertEqual(defaults.array(forKey: key) as? [Int64], expected)
+            XCTAssertEqual(defaults.array(forKey: key)?.compactMap { ($0 as? NSNumber)?.int64Value }, expected)
             FastSettings.dismissPendingRequests(Array(page.reversed()), for: group)
-            XCTAssertEqual(defaults.array(forKey: key) as? [Int64], expected)
+            XCTAssertEqual(defaults.array(forKey: key)?.compactMap { ($0 as? NSNumber)?.int64Value }, expected)
             XCTAssertFalse(FastSettings.canBeShownPendingRequests(page + page, for: group))
             XCTAssertTrue(FastSettings.canBeShownPendingRequests(page + [PeerId(257)], for: group))
             defaults.set([1, 2, 2.5], forKey: key)
@@ -43,10 +43,11 @@ final class JoinRequestDefaultsTests: XCTestCase {
             defaults.set(["invalid", "2"], forKey: key)
             XCTAssertTrue(FastSettings.canBeShownPendingRequests(page, for: group))
             FastSettings.dismissPendingRequests([PeerId(2)], for: group)
-            XCTAssertEqual(defaults.array(forKey: key) as? [Int64], [2])
+            XCTAssertEqual(defaults.array(forKey: key)?.compactMap { ($0 as? NSNumber)?.int64Value }, [2])
         }
     }
 
+    #if canImport(Darwin)
     func testRepeatedPageChecksReleaseTemporaryStorage() {
         withGroup(PeerId(18492354)) { group, defaults, key in
             let page = (1...256).map { PeerId(Int64($0)) }
@@ -73,4 +74,5 @@ final class JoinRequestDefaultsTests: XCTestCase {
             XCTAssertLessThan(Int(after.size_in_use) - Int(before.size_in_use), 64 * 1024)
         }
     }
+    #endif
 }
