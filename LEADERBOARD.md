@@ -73,8 +73,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 37 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 38 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 39 | [@waitmyhomie](https://github.com/waitmyhomie) | 191 | Regular | 6 | 1 | 31 |
-| 40 | [@LDY55](https://github.com/LDY55) | 190 | Regular | 13 | 0 | 78 |
+| 39 | [@LDY55](https://github.com/LDY55) | 193 | Regular | 13 | 0 | 81 |
+| 40 | [@waitmyhomie](https://github.com/waitmyhomie) | 191 | Regular | 6 | 1 | 31 |
 | 41 | [@Jevga22](https://github.com/Jevga22) | 181 | Regular | 10 | 2 | 57 |
 | 42 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 43 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
