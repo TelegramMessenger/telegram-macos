@@ -1,31 +1,32 @@
 import Foundation
-import QuartzCore
+import LoomCore
+import PlatformServices
 
-let qrStudioRevealDiscImage: CGImage? = qrStudioBitmapImage(width: 128, height: 128) { context in
-    let white = CGColor(gray: 1.0, alpha: 1.0)
-    let clear = CGColor(gray: 1.0, alpha: 0.0)
-    guard let gradient = CGGradient(colorsSpace: qrStudioSRGB, colors: [white, white, clear] as CFArray, locations: [0.0, 0.72, 1.0]) else { return }
-    let center = CGPoint(x: 64.0, y: 64.0)
-    context.drawRadialGradient(gradient, startCenter: center, startRadius: 0.0, endCenter: center, endRadius: 64.0, options: [])
-}
+let qrStudioRevealDiscImage = qrStudioInkImage("qr.reveal-disc", state: [:], size: CGSize(width: 128, height: 128))
 
 final class QrStudioBackgroundStage {
     let layer = qrStudioMakeRootLayer(masksToBounds: true)
+    private let compositor: () -> PlatformCompositor
 
     var makeContent: ((QrStudioBackdrop) -> QrStudioBackgroundContent)?
     var updateContent: ((QrStudioBackgroundContent, QrStudioBackdrop) -> Void)?
 
     private var stack = QrStudioStageStack<QrStudioBackgroundContent>()
     private var currentBackdrop: QrStudioBackdrop?
-    private var activeReveals = 0
+    private(set) var activeReveals = 0
     private var isVisible = true
 
     var isRevealing: Bool { self.activeReveals > 0 }
     var wantsFullFrameRate: Bool { self.stack.layers.last?.item.wantsFullFrameRate ?? false }
 
+    init(compositor: @escaping () -> PlatformCompositor = { Platform.current.compositor }) {
+        self.compositor = compositor
+    }
+
     func update(backdrop: QrStudioBackdrop, size: CGSize, revealCenter: CGPoint, animated: Bool) {
+        let compositor = self.compositor()
         let frame = CGRect(origin: .zero, size: size)
-        qrStudioNoActions {
+        compositor.batch(animated: false) {
             for entry in self.stack.layers { entry.item.layer.frame = frame }
         }
         for entry in self.stack.layers { entry.item.update(size: size, revealCenter: revealCenter) }
@@ -43,7 +44,7 @@ final class QrStudioBackgroundStage {
         self.currentBackdrop = backdrop
 
         let content = makeContent(backdrop)
-        qrStudioNoActions {
+        compositor.batch(animated: false) {
             content.layer.frame = frame
             self.layer.addSublayer(content.layer)
         }
@@ -55,9 +56,9 @@ final class QrStudioBackgroundStage {
             self.revealCompleted(id: id)
             return
         }
-        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: CACurrentMediaTime())
+        let reveal = QrStudioAppearanceReveal(center: revealCenter, size: size, startTime: LoomTraceClock.uptime())
         content.beginReveal(at: QrStudioClock.now)
-        self.runReveal(on: content, id: id, reveal: reveal)
+        self.runReveal(on: content, id: id, reveal: reveal, using: compositor)
     }
 
     func tick(time: Double, pan: QrStudioPan, drift: QrStudioDrift, tilt: SIMD2<Double>) {
@@ -80,17 +81,16 @@ final class QrStudioBackgroundStage {
         }
     }
 
-    private func runReveal(on content: QrStudioBackgroundContent, id: Int, reveal: QrStudioAppearanceReveal) {
+    private func runReveal(on content: QrStudioBackgroundContent, id: Int, reveal: QrStudioAppearanceReveal, using compositor: PlatformCompositor) {
         self.activeReveals += 1
-        qrStudioNoActions {
-            CATransaction.setCompletionBlock { [weak self, weak viewLayer = content.layer, weak ring = reveal.ring] in
-                viewLayer?.mask = nil
-                ring?.removeFromSuperlayer()
-                guard let self else { return }
-                self.activeReveals -= 1
-                self.revealCompleted(id: id)
-            }
+        qrStudioInstallTransition(using: compositor, install: {
             reveal.install(over: content)
-        }
+        }, completion: { [weak self, weak viewLayer = content.layer, weak ring = reveal.ring] in
+            viewLayer?.mask = nil
+            ring?.removeFromSuperlayer()
+            guard let self else { return }
+            self.activeReveals -= 1
+            self.revealCompleted(id: id)
+        })
     }
 }

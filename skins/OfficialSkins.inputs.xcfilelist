@@ -957,6 +957,7 @@ $(SRCROOT)/skins/desktop-base/components/QrStudioCardPlate.loom
 $(SRCROOT)/skins/desktop-base/components/QrStudioGradientDisc.loom
 $(SRCROOT)/skins/desktop-base/components/QrStudioGradientText.loom
 $(SRCROOT)/skins/desktop-base/components/QrStudioParticle.loom
+$(SRCROOT)/skins/desktop-base/components/QrStudioRevealMask.loom
 $(SRCROOT)/skins/desktop-base/components/QrStudioSelectionRing.loom
 $(SRCROOT)/skins/desktop-base/components/QrStudioWipe.loom
 $(SRCROOT)/skins/desktop-base/components/QuickSwitcherRow.loom

@@ -9716,6 +9716,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "colors: [\"#2481cc\", \"#73baff\"], size: 48"
     },
+    "QrStudioRevealMask": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The feathered alpha mask for the QR Studio backdrop reveal: a square of side points with an opaque white disc through radius 0.72 and a linear fade to a transparent edge.",
+      "parameters": ["side"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "side: 128"
+    },
     "QrStudioGiftGradient": {
       "family": "containers", "version": 1, "protected": false,
       "summary": "The radial disc behind a gift pattern in QR Studio, from its centre colour to its edge colour, side points wide.",

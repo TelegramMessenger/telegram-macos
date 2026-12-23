@@ -30,10 +30,29 @@ extension QrStudioColor {
 let qrStudioSRGB: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
 func qrStudioNoActions(_ body: () -> Void) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    body()
-    CATransaction.commit()
+    Platform.current.compositor.batch(animated: false, body)
+}
+
+func qrStudioInstallTransition(using compositor: PlatformCompositor, install: () -> Void, completion: @escaping () -> Void) {
+    var installed = false
+    var completed = false
+    var cleanup: (() -> Void)? = completion
+
+    func finishIfReady() {
+        guard installed, completed, let action = cleanup else { return }
+        cleanup = nil
+        action()
+    }
+
+    compositor.batch(animated: false) {
+        compositor.afterAnimations {
+            completed = true
+            finishIfReady()
+        }
+        install()
+        installed = true
+        finishIfReady()
+    }
 }
 
 func qrStudioMakeRootLayer(masksToBounds: Bool) -> CALayer {
