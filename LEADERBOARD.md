@@ -44,11 +44,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 616 | Legend | 12 | 3 | 301 |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 569 | Core | 44 | 1 | 159 |
+| 10 | [@yakushevhk](https://github.com/yakushevhk) | 572 | Core | 44 | 1 | 162 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 12 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
-| 13 | [@Zhelobov](https://github.com/Zhelobov) | 444 | Core | 18 | 6 | 6 |
-| 14 | [@akamevsworld](https://github.com/akamevsworld) | 432 | Core | 21 | 0 | 150 |
+| 12 | [@akamevsworld](https://github.com/akamevsworld) | 457 | Core | 21 | 0 | 175 |
+| 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
+| 14 | [@Zhelobov](https://github.com/Zhelobov) | 444 | Core | 18 | 6 | 6 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
 | 16 | [@TheStalin1](https://github.com/TheStalin1) | 393 | Core | 54 | 1 | 33 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
@@ -95,7 +95,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 58 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 59 | [@MrJackcall](https://github.com/MrJackcall) | 71 | Contributor | 17 | 0 | 6 |
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 61 | [@Zeosp](https://github.com/Zeosp) | 62 | Contributor | 5 | 1 | – |
+| 61 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
 | 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 63 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
 | 64 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 53 | Contributor | 2 | 0 | 3 |
