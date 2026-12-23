@@ -140,6 +140,15 @@ public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String?
     return asset
 }
 
+func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> CGImage? {
+    let asset = mediaBoxAsset(path: path, pathExtension: "mov")
+    let generator = AVAssetImageGenerator(asset: asset)
+    generator.maximumSize = maximumSize
+    generator.appliesPreferredTrackTransform = true
+    let time = CMTime(seconds: 0, preferredTimescale: asset.duration.timescale)
+    return try? generator.copyCGImage(at: time, actualTime: nil)
+}
+
 public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([CGImage], Bool), NoError> {
     return generateVideoScrubberThumbs(for: AVURLAsset(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
 }
