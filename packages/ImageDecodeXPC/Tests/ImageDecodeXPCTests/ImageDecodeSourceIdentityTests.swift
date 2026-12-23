@@ -22,6 +22,11 @@ final class ImageDecodeSourceIdentityTests: ImageDecodeLiveTestCase {
         return onBackground(timeout: 10) { remoteImageSourceCreateThumbnailAtIndex(source, 0, options) }
     }
 
+    func testThumbnailOptionKeysMatchImageIO() {
+        XCTAssertEqual(RemoteImageOption.maxPixelSize, kCGImageSourceThumbnailMaxPixelSize as String)
+        XCTAssertEqual(RemoteImageOption.transform, kCGImageSourceCreateThumbnailWithTransform as String)
+    }
+
     func testDifferentIdentitiesNeverShareACachedImage() throws {
         let first = try png(red: 1), second = try png(red: 0)
         XCTAssertEqual(first.count, second.count)

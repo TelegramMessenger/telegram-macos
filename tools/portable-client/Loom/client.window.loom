@@ -11,9 +11,12 @@ state dialog = nil
 state menu = nil
 state menuAt = ["x": 0, "y": 0]
 state quote = nil
+state attached = []
+state attachedLast = ""
 state forwarding = ""
 state searching = false
 state search = ""
+state finding = false
 state settings = false
 state page = nil
 state modal = nil
@@ -22,15 +25,18 @@ state viewport = ["width": 900, "height": 640]
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
+func covered() = menu != nil || dialog != nil || modal != nil
 func forwards() = quote != nil && quote.forward == true
-func canSend() = trim(draft) != "" || forwards()
+func files() = quote != nil && quote.edit == true ? [] : attached
+func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
 
 func muteTitle() = chat.muted ? l10n("Chat.Input.Unmute") : l10n("Chat.Input.Mute")
 
 func submit() {
     if canSend() {
-        emit("send", trim(draft))
+        let text = trim(draft)
         draft = ""
+        emit("send", text)
     }
 }
 
@@ -38,6 +44,32 @@ func leaveSearch() {
     searching = false
     search = ""
     emit("searchClosed")
+}
+
+on escape() {
+    if dialog != nil {
+        emit("answered", "cancel")
+    } else if menu != nil {
+        emit("menuClosed")
+    } else if modal != nil {
+        emit("modalClosed")
+    } else if searching && finding {
+        leaveSearch()
+        emit("escapeUnused")
+    } else if page != nil {
+        emit("pageClosed")
+    } else if quote != nil && chat != nil {
+        emit("quoteClosed")
+    } else if forwarding != "" {
+        emit("forwardClosed")
+    } else if searching {
+        leaveSearch()
+        emit("escapeUnused")
+    } else if settings {
+        emit("settingsClosed")
+    } else {
+        emit("escapeUnused")
+    }
 }
 
 component QuoteLine(title, text, icon) {
@@ -50,6 +82,32 @@ component QuoteLine(title, text, icon) {
         }.fillWidth()
         content
     }.padding(h: 16).frame(height: 44).fillWidth()
+}
+
+component AttachedFiles() {
+    let look = ["bg": "surface", "remove": "client.remove", "removeW": 8, "removeH": 8]
+    ScrollView(.horizontal, reveal: attachedLast == "" ? "" : "attached." + attachedLast) {
+        HStack(spacing: 8, alignment: .top) {
+            for file in attached key file.id {
+                let width = file.photo ? 64 : 200
+                ChatInputStagedTile(s: look, id: "attached." + file.id, width: width) {
+                    if file.photo {
+                        ChatInputStagedThumb(name: "client-attached:" + file.id)
+                    } else {
+                        ZStack {
+                            Icon(name: "client.file").frame(width: 20, height: 20)
+                        }.frame(width: 40, height: 40).cornerRadius(20).background("accent").margin(leading: 12, top: 12)
+                        VStack(spacing: 2, alignment: .leading) {
+                            Label(text: file.name, role: .textMedium).lineLimit(1).lineBreak(.middle).frame(maxWidth: 112)
+                            Label(text: file.info, role: "caption", tone: "secondary").lineLimit(1).frame(maxWidth: 112)
+                        }.frame(height: 64).justify(.center).margin(leading: 62)
+                    }
+                    ChatInputStagedRemove(s: look, id: "attached-remove." + file.id).margin(leading: width - 24, top: 4)
+                        .accessibility(l10n("Chat.InputStagedFilesView.Remove"), role: "button").onTap { emit("fileRemoved", file.id) }
+                }.clip().accessibility(file.name).tooltip(file.name)
+            }
+        }.padding(h: 14).padding(top: 10)
+    }.frame(height: 76).fillWidth()
 }
 
 component DialogButton(title, primary = false, destructive = false) {
@@ -84,8 +142,9 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("search-close")
                             .onTap { leaveSearch() }
                     }
-                    SearchInput(text: $search).fillWidth().id("search")
+                    SearchInput(text: $search).fillWidth().disabled(covered()).id("search")
                         .onFocus {
+                            finding = focused
                             if focused {
                                 searching = true
                                 emit("search", search)
@@ -113,7 +172,12 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("page-close")
                             .onTap { emit("pageClosed") }
                         Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
-                        Rect().fill(.clear).frame(width: 32, height: 32)
+                        ZStack(alignment: .trailing) {
+                            if page.action != nil {
+                                TextButton(title: page.action.title, weight: "medium", enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
+                                    .onTap { emit("pageAction") }
+                            }
+                        }.frame(minWidth: 32, height: 32)
                     }.padding(h: 10).frame(height: 50).fillWidth().id("page-top")
                     Divider().fillWidth()
                     Media("screen:page").fillWidth().fillHeight().id("page")
@@ -150,15 +214,22 @@ ZStack(alignment: .topLeading) {
                             TintedLabel(text: muteTitle(), font: 13, ink: "accent", weight: "medium")
                         }.frame(height: 52).fillWidth().accessibility(muteTitle(), role: "button").id("chat-mute").onTap { emit("chatMute") }
                     } else {
-                    HStack(spacing: 10, alignment: .center) {
-                        PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage")).frame(height: 32).fillWidth().cornerRadius(16)
-                            .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
-                            .onChange { emit("typing", draft) }.onTap { submit() }
+                    if count(files()) > 0 { AttachedFiles().id("attached") }
+                    HStack(spacing: 10, alignment: .bottom) {
+                        if chat.attachable == true {
+                            IconAction(image: "icon.chatInputAttach", size: 32).accessibility(l10n("VoiceOver.AttachMedia"), role: "button").id("attach")
+                                .onTap { emit("attach") }
+                        }
+                        VStack(spacing: 0) {
+                            PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage"), fill: "clear").lineLimit(8).fillWidth().disabled(covered())
+                                .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
+                                .onChange { emit("typing", draft) }.onTap { submit() }
+                        }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
                         IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).accessibility(l10n("Modal.Send"), role: "button").id("send")
                             .onTap { submit() }
-                    }.padding(h: 14).frame(height: 52).fillWidth().id("composer")
+                    }.padding(h: 14, v: 10).fillWidth().id("composer")
                     }
-                }.fillWidth().fillHeight()
+                }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
         }.fillWidth().fillHeight()
     } else {
@@ -182,6 +253,9 @@ ZStack(alignment: .topLeading) {
                     Label(text: modal.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
                     Rect().fill(.clear).frame(width: 32, height: 32)
                 }.padding(h: 10).frame(height: 50).fillWidth()
+                if (modal.notice ?? "") != "" {
+                    Label(text: modal.notice, tone: "destructive").textAlign(.center).padding(leading: 20, trailing: 20, bottom: 12).fillWidth().id("modal-notice")
+                }
                 Media("screen:modal").fillWidth().fillHeight().id("modal-page")
                 if modal.button != "" {
                     DialogButton(title: modal.button, primary: true, destructive: modal.destructive).busy(modal.loading).margin(16).id("modal-primary").onTap { emit("modalPrimary") }

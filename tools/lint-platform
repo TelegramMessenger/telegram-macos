@@ -50,6 +50,7 @@ class Service:
 SERVICES = (
     Service("workspace", "NSWorkspace", ("NSWorkspace", "NSRunningApplication"), r"\bNS(?:Workspace|RunningApplication)\b"),
     Service("pasteboard", "NSPasteboard", ("NSPasteboard", "draggingPasteboard"), r"\b(?:NSPasteboard(?:Item)?|draggingPasteboard)\b"),
+    Service("distributed-notifications", "DistributedNotificationCenter", ("DistributedNotificationCenter",), r"\bDistributedNotificationCenter\b"),
     Service("screens", "NSScreen", ("NSScreen",), r"\bNSScreen\b"),
     Service("cursor", "NSCursor", ("NSCursor",), r"\bNSCursor\b"),
     Service("haptics", "NSHapticFeedbackManager", ("NSHapticFeedback",), r"\bNSHapticFeedback(?:Manager|Performer)\b"),

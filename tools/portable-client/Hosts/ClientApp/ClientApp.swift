@@ -16,16 +16,18 @@ final class ClientApp {
     var isWalking: Bool { options.walk > 0 }
     private let options: ClientOptions
     private let folder: URL
-    private var window: Screen?
-    private var screens: [String: Screen] = [:]
+    private(set) var window: Screen?
+    private(set) var screens: [String: Screen] = [:]
     private var auth: ClientAuth?
     private var wanted: String?
     private var main: ClientMain?
     private var walk: ClientWalk?
     private(set) var proxies: ClientProxies?
+    var art: ((String, Canvas, CGRect) -> Bool)?
     private var dialogs: [(ClientDialog, (String) -> Void)] = []
     private var levels: [[Value]] = []
     private var picked: ((Value) -> Void)?
+    private var escaped = false
     private let state = MetaDisposable()
 
     init(_ options: ClientOptions) throws {
@@ -36,11 +38,43 @@ final class ClientApp {
         let window = try screen("client.window", libraries: { _ in })
         window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
+        window.draw { [weak self] in self?.art?($0, $1, $2) ?? false }
         window.settled = { [weak self] in
-            if let self, let field = self.wanted, self.window?.focus(on: field) == true { self.wanted = nil }
+            self?.placeFocus()
             return false
         }
         self.window = window
+        Desktop.back = { [weak self] in self?.escape() ?? false }
+        Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+    }
+
+    private func placeFocus() {
+        guard let window else { return }
+        if let wanted, window.focus(on: wanted) {
+            self.wanted = nil
+        } else if !isEditing {
+            let chat = window.value("chat") != .null, found = window.pressedAt.x < screens["search"]?.size.width ?? 0
+            _ = window.focus(on: window.value("searching").isTruthy && (found || !chat) ? "search" : "draft")
+        }
+    }
+
+    private var isEditing: Bool { window?.editing == true || screens.values.contains(where: \.editing) }
+
+    private func scroll(_ name: String) -> Bool {
+        guard ["pageup", "pagedown"].contains(name), let window, let history = screens["history"], !screens.values.contains(where: \.editing) else { return false }
+        guard !window.value("finding").isTruthy, ["page", "menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) else { return false }
+        history.key(name, modifiers: 0)
+        return true
+    }
+
+    private func escape() -> Bool {
+        if let settings = screens["settings"], settings.editing, let window, ["menu", "dialog", "modal"].allSatisfy({ window.value($0) == .null }) {
+            settings.show(["query": ""])
+            settings.key("escape", modifiers: 0)
+            return true
+        }
+        escaped = true
+        return window?.send("escape") == true && escaped
     }
 
     private static func find() throws -> URL {
@@ -145,6 +179,7 @@ final class ClientApp {
             done(arguments.first?.asString ?? "")
         case "menuPick": pick(arguments.first?.asInt ?? -1)
         case "menuClosed": pick(nil)
+        case "escapeUnused": escaped = false
         default: return proxies?.handle(name) == true || main?.handle(name, arguments) == true
         }
         return true

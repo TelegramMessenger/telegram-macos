@@ -80,3 +80,15 @@ static NSString *sourceLanguage(TISInputSourceRef source) {
 }
 
 @end
+
+@implementation MacPreviewTransition
+
+- (id)transitionImage {
+    return nil;
+}
+
+- (id)previewPanel:(id)panel transitionImageForPreviewItem:(id)item contentRect:(NSRect *)contentRect {
+    return [self transitionImage];
+}
+
+@end

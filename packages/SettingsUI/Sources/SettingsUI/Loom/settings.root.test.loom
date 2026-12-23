@@ -569,18 +569,19 @@ test "peer titles fall back from the name to the phone and the category" {
 
 test "Gram earnings show with a balance or past transactions" {
     set(data: ["ready": true, "nanotons": 0, "hasTonTransactions": false])
-    expect(!showsGramEarnings())
+    expect(!element("ton").exists)
     set(data: ["ready": true, "nanotons": 0, "hasTonTransactions": true])
-    expect(showsGramEarnings())
+    expect(element("ton").exists)
     set(data: ["ready": true, "nanotons": 5, "hasTonTransactions": false])
-    expect(showsGramEarnings())
+    expect(element("ton").exists)
 }
 
 test "rows follow the raw availability facts" {
+    set(expandedPreferences: true)
     set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": false, "premiumBlocked": true, "stars": ["units": 5, "nanos": 0], "nanotons": 5, "support": true, "update": ["status": "version"], "notifications": "denied"])
-    expect(!showsWallet() && !showsPremium() && !showsStars() && !showsGramEarnings() && !showsUpdate() && notificationsDenied())
+    expect(!element("wallet").exists && !element("premium").exists && !element("stars").exists && !element("ton").exists && !element("update").exists && element("notifications").exists && notificationsDenied())
     set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": true, "premiumBlocked": false, "starsBlocked": false, "stars": ["units": 5, "nanos": 0], "support": false, "update": ["status": "version"], "notifications": "authorized"])
-    expect(showsWallet() && showsPremium() && showsStars() && showsUpdate() && !notificationsDenied())
+    expect(element("wallet").exists && element("premium").exists && element("stars").exists && element("update").exists && element("notifications").exists && !notificationsDenied())
     set(data: ["ready": true, "g": 1, "walletInstalled": true, "testingEnvironment": true, "bots": [["id": "a", "username": "Wallet", "inSettings": true], ["id": "b", "username": "weather", "inSettings": true], ["id": "c", "username": "x", "inSettings": false]]])
     expect(shownBots() == [["id": "b", "username": "weather", "inSettings": true]])
     set(data: ["ready": true, "g": 1, "walletInstalled": true, "testingEnvironment": false, "bots": [["id": "a", "username": "Wallet", "inSettings": true]]])
@@ -619,9 +620,9 @@ test "privacy opens at Lockdown Mode only while it is on" {
 
 test "cards lose their corners when they have the page's color" {
     set(data: ["ready": true, "g": 1], fills: [[1, 1, 1, 1], [1, 1, 1, 1]])
-    expect(cardRadius() == 0)
+    expect(!roundedCards())
     set(data: ["ready": true, "g": 1], fills: [[0.9, 0.9, 0.9, 1], [1, 1, 1, 1]])
-    expect(cardRadius() == 20)
+    expect(roundedCards())
 }
 
 test "row icons are theme images, gray in a monochrome theme, and only bot pictures are hosted" {

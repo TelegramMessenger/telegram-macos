@@ -1,3 +1,7 @@
+#if canImport(CommonCrypto)
+import CommonCrypto
+#endif
+
 struct BitSlicedBlocks {
     static let byteCount = 64
 
@@ -122,9 +126,9 @@ struct BitSlicedBlocks {
     }
 }
 
-final class AES256 {
-    static let keyLength = 32
-    static let blockLength = 16
+public final class AES256 {
+    public static let keyLength = 32
+    public static let blockLength = 16
     static let carriedCounterLength = 8
 
     private static let rounds = 14
@@ -132,7 +136,7 @@ final class AES256 {
 
     private var roundKeys: [SIMD8<UInt64>]
 
-    init(key: [UInt8]) {
+    public init(key: [UInt8]) {
         precondition(key.count == AES256.keyLength)
         var schedule = key
         schedule.reserveCapacity((AES256.rounds + 1) * AES256.blockLength)
@@ -149,30 +153,55 @@ final class AES256 {
             for byte in word {
                 schedule.append(schedule[schedule.count - AES256.keyLength] ^ byte)
             }
-            SecretBytes.wipe(&word)
+            AES256.wipe(&word)
         }
         self.roundKeys = (0 ... AES256.rounds).map { round in
             let start = round * AES256.blockLength
             var blocks = Array(repeatElement(schedule[start ..< start + AES256.blockLength], count: AES256.blocksPerPass).joined())
             defer {
-                SecretBytes.wipe(&blocks)
+                AES256.wipe(&blocks)
             }
             return BitSlicedBlocks(bytes: blocks).planes
         }
-        SecretBytes.wipe(&schedule)
+        AES256.wipe(&schedule)
     }
 
     deinit {
         self.wipe()
     }
 
-    func applyCounterMode(counter: [UInt8], input: [UInt8], output: inout [UInt8]) {
+    public static func applyCounterMode(key: [UInt8], counter: [UInt8], input: [UInt8], count: Int, output: inout [UInt8]) -> Bool {
+        guard key.count == keyLength, counter.count == blockLength, count >= 0, count <= input.count, count <= output.count else {
+            return false
+        }
+        #if canImport(CommonCrypto)
+        var cryptor: CCCryptorRef?
+        let created = CCCryptorCreateWithMode(CCOperation(kCCEncrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding), counter, key, key.count, nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE), &cryptor)
+        guard created == CCCryptorStatus(kCCSuccess), let cryptor = cryptor else {
+            return false
+        }
+        defer {
+            CCCryptorRelease(cryptor)
+        }
+        guard count > 0 else {
+            return true
+        }
+        var moved = 0
+        let updated = CCCryptorUpdate(cryptor, input, count, &output, output.count, &moved)
+        return updated == CCCryptorStatus(kCCSuccess) && moved == count
+        #else
+        AES256(key: key).applyCounterMode(counter: counter, input: count == input.count ? input : Array(input[0 ..< count]), output: &output)
+        return true
+        #endif
+    }
+
+    public func applyCounterMode(counter: [UInt8], input: [UInt8], output: inout [UInt8]) {
         precondition(counter.count == AES256.blockLength)
         precondition(output.count >= input.count)
         var counter = counter
         var keystream = [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount)
         defer {
-            SecretBytes.wipe(&keystream)
+            AES256.wipe(&keystream)
         }
         for start in stride(from: 0, to: input.count, by: keystream.count) {
             for block in 0 ..< AES256.blocksPerPass {
@@ -214,12 +243,19 @@ final class AES256 {
     private static func substitute(_ word: [UInt8]) -> [UInt8] {
         var bytes = word + [UInt8](repeating: 0, count: BitSlicedBlocks.byteCount - word.count)
         defer {
-            SecretBytes.wipe(&bytes)
+            AES256.wipe(&bytes)
         }
         var blocks = BitSlicedBlocks(bytes: bytes)
         blocks.substituteBytes()
         blocks.write(to: &bytes)
         return Array(bytes.prefix(word.count))
+    }
+
+    @inline(never)
+    private static func wipe(_ bytes: inout [UInt8]) {
+        for index in bytes.indices {
+            bytes[index] = 0
+        }
     }
 
     @inline(never)

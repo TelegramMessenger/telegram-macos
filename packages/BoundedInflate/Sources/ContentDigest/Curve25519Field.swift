@@ -56,6 +56,12 @@ struct Curve25519Field: Equatable {
         exponent.bitsFromTop.reduce(.one) { $1 ? $0 * $0 * self : $0 * $0 }
     }
 
+    func replaced(by other: Curve25519Field, where mask: UInt64) -> Curve25519Field {
+        Curve25519Field(carrying: limb0 & ~mask | other.limb0 & mask, limb1 & ~mask | other.limb1 & mask,
+                        limb2 & ~mask | other.limb2 & mask, limb3 & ~mask | other.limb3 & mask,
+                        limb4 & ~mask | other.limb4 & mask)
+    }
+
     static func == (left: Curve25519Field, right: Curve25519Field) -> Bool {
         left.words == right.words
     }

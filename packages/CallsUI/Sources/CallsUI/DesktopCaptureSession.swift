@@ -1,4 +1,4 @@
-import AVFoundation
+import Foundation
 import LoomCore
 import LoomUI; import PlatformServices
 import SwiftSignalKit
@@ -81,10 +81,9 @@ final class DesktopCaptureSession {
                 push()
             }))
         }
-        let mediaType: AVMediaType = mode == .screencast ? .muxed : .video
         disposables.add((devices.signal |> deliverOnMainQueue).start(next: { [weak self] devices in
             guard let self else { return }
-            cameras = devices.camera.filter { !$0.isSuspended && $0.isConnected && $0.hasMediaType(mediaType) }.map(CameraCaptureDevice.init)
+            cameras = devices.camera.filter { !$0.isSuspended && $0.isConnected && $0.hasMediaType(mode == .screencast ? .muxed : .video) }.map(CameraCaptureDevice.init)
             camerasLoaded = true
             push()
         }))
@@ -134,16 +133,16 @@ final class DesktopCaptureSession {
 
     var windowVisibility: Signal<Bool, NoError> { visibility.get() }
 
-    func cameraLayer(named name: String, prefix: String, gravity: AVLayerVideoGravity, startDelay: Double) -> LoomHostedLayer? {
+    func cameraLayer(named name: String, prefix: String, fills: Bool, startDelay: Double) -> LoomHostedLayer? {
         guard name.hasPrefix(prefix) else { return nil }
         let id = String(name.dropFirst(prefix.count))
         guard let camera = cameras.first(where: { Self.id($0) == id }) else { return nil }
-        return DesktopCaptureCameraLayer(camera, gravity: gravity, visibility: windowVisibility, startDelay: startDelay)
+        return DesktopCaptureCameraLayer(camera, gravity: fills ? .resizeAspectFill : .resizeAspect, visibility: windowVisibility, startDelay: startDelay)
     }
 
     func tileLayer(_ element: Element) -> LoomHostedLayer? {
         guard element.kind == .media else { return nil }
-        return cameraLayer(named: element.style.image, prefix: "desktopCapture:", gravity: .resizeAspectFill, startDelay: 0.07)
+        return cameraLayer(named: element.style.image, prefix: "desktopCapture:", fills: true, startDelay: 0.07)
     }
 
     func media(_ element: Element) -> LoomNativeControl? {
@@ -173,7 +172,7 @@ final class DesktopCaptureSession {
             let name = element.style.image
             if name.hasPrefix(DesktopCapturerMicrophoneLayer.prefix) { return microphone }
             if name.hasPrefix(Self.previewPrefix) {
-                return self.cameraLayer(named: name, prefix: Self.previewPrefix, gravity: .resizeAspect, startDelay: 0)
+                return self.cameraLayer(named: name, prefix: Self.previewPrefix, fills: false, startDelay: 0)
             }
             return self.tileLayer(element)
         }

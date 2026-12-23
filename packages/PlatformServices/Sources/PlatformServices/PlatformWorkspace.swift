@@ -7,6 +7,8 @@ public enum PlatformWorkspaceEvent: CaseIterable {
     case screensDidWake
     case sessionDidResignActive
     case sessionDidBecomeActive
+    case screenDidLock
+    case screenDidUnlock
 }
 
 public protocol PlatformRunningApplication: AnyObject {

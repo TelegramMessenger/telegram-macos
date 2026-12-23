@@ -23,6 +23,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var sounds: PlatformSounds { feedback }
     public let notifications: PlatformNotifications = MacNotifications()
     public let filePanels: PlatformFilePanels = MacFilePanels()
+    public var filePreviews: PlatformFilePreviews? { MacFilePreviews.shared }
     public let sharing: PlatformSharing = MacSharing()
     public let mediaControls: PlatformMediaControls = MacMediaControls()
     public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
@@ -35,6 +36,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
+    public let store: PlatformStore? = MacStore()
     public let network: PlatformNetwork = MacNetwork()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()

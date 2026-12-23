@@ -3,9 +3,21 @@ import TelegramThemeShare
 import XCTest
 
 final class MimeTypesTests: XCTestCase {
+    private let bundled = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../Resources/data/mime-types.txt").standardizedFileURL
+
+    func testAFileWithoutAnExtensionGetsAnOrdinaryOneOrNone() {
+        setMimeTypesFileURL(bundled)
+        defer { setMimeTypesFileURL(nil) }
+        let expected = ["text/plain": "txt", "text/html": "html", "application/rtf": "rtf", "application/vnd.ms-excel": "xls",
+                        "application/vnd.ms-powerpoint": "ppt", "audio/mpeg": "mp3", "video/quicktime": "mov", "image/jpeg": "jpg"]
+        XCTAssertEqual(expected, Dictionary(uniqueKeysWithValues: expected.keys.compactMap { type in fileExt(type).map { (type, $0) } }))
+        XCTAssertNil(fileExt("application/octet-stream"))
+        XCTAssertEqual(["mp3", "mov", "txt", "xls"].map { MIMEType($0, isExt: true) }, ["audio/mpeg3", "video/mov", "text/plain", "application/x-msexcel"])
+    }
+
     func testBundledMappingsKeepLastEntryInEachDirection() throws {
-        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../../Resources/data/mime-types.txt").standardizedFileURL
+        let file = bundled
         let text = try String(contentsOf: file, encoding: .utf8)
         var types: [String: String] = [:]
         var extensions: [String: String] = [:]
@@ -23,7 +35,7 @@ final class MimeTypesTests: XCTestCase {
         for (ext, type) in types where !ext.isEmpty && ext.lowercased() == ext {
             XCTAssertEqual(MIMEType(ext, isExt: true), type, ext)
         }
-        for (type, ext) in extensions {
+        for (type, ext) in extensions where type != "application/octet-stream" {
             XCTAssertEqual(fileExt(type), ext, type)
         }
         let type = try XCTUnwrap(extensions.keys.sorted().first)

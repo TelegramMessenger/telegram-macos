@@ -16,6 +16,10 @@ void client_output_prepare(void) {
     }
 }
 
+void client_time_zone_prepare(void (*read)(void)) {
+    (void)read;
+}
+
 #if defined(__linux__)
 #include <poll.h>
 #include <pthread.h>

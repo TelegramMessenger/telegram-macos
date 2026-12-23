@@ -12,9 +12,10 @@ import PackageDescription
 let package = Package(
     name: "EncryptedExportMutants",
     platforms: [.macOS(.v10_13)],
+    dependencies: [.package(name: "BoundedInflate", path: "BoundedInflate")],
     targets: [
-        .target(name: "ExportArchive", path: "Sources/ExportArchive"),
-        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive"], path: "Tests/ExportArchiveTests"),
+        .target(name: "ExportArchive", dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")], path: "Sources/ExportArchive"),
+        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/ExportArchiveTests"),
     ]
 )
 """
@@ -101,6 +102,7 @@ def main():
         package = os.path.join(work, "package")
         os.makedirs(os.path.join(package, "Tests"))
         os.symlink(os.path.join(PACKAGE, "Tests", "ExportArchiveTests"), os.path.join(package, "Tests", "ExportArchiveTests"))
+        os.symlink(os.path.join(ROOT, "packages", "BoundedInflate"), os.path.join(package, "BoundedInflate"))
         with open(os.path.join(package, "Package.swift"), "w") as handle:
             handle.write(MANIFEST)
         survived = 0

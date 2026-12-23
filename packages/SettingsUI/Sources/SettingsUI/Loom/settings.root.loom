@@ -120,21 +120,16 @@ func walletAmount(balance, decimalSeparator, groupingSeparator) {
         groupWalletDigits(substring(digits, 0, split), groupingSeparator) + decimalSeparator + substring(digits, split, split + 2)
 }
 
-func showsWallet() = data.walletInstalled && data.walletAvailable
-func showsPremium() = !(data.premiumBlocked ?? false)
-func showsStars() = showsPremium() && !(data.starsBlocked ?? false) && data.stars != nil
-func showsUpdate() = !data.support && data.update != nil
 func notificationsDenied() = data.notifications == "denied"
 func walletBot(bot) = data.walletInstalled && data.testingEnvironment && lower(bot.username ?? "") == "wallet"
 func botIcon(bot) = bot.icon ?? "bot:cap"
 func shownBots() = filter(data.bots ?? [], bot => bot.inSettings != false && !walletBot(bot) && (botIcon(bot) == "bot:cap" || bot.iconReady != false))
-func showsGramEarnings() = showsPremium() && data.nanotons != nil && (data.nanotons > 0 || data.hasTonTransactions != false)
 
 func proxyText(proxy) = !proxy.enabled ? l10n("AccountSettings.Proxy.Disabled")
     : proxy.status == "online" ? l10n("AccountSettings.Proxy.Connected") : l10n("AccountSettings.Proxy.Connecting")
 
 func versionText() = appInfo == nil || (appInfo.channel ?? "") == "" ? "" : "\(appInfo.version).\(appInfo.build) \(appInfo.channel)"
-func cardRadius() = fills == nil || fills[0] != fills[1] ? 20 : 0
+func roundedCards() = fills == nil || fills[0] != fills[1]
 func storyMuted() = data.monochrome ? "darkGrayText" : nil
 func showsProxy() = (data.proxy?.servers ?? 0) > 0
 
@@ -376,7 +371,7 @@ component GeneralPreference() {
     SectionRow(id: "general", title: l10n("AccountSettings.General"), image: "settingsGeneral", active: "settingsGeneralActive")
 }
 component NotificationsPreference() {
-    if data.notifications == "denied" {
+    if notificationsDenied() {
         SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: "notificationsDenied", next: false)
     } else {
         SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive")
@@ -561,7 +556,7 @@ component AccountHeader(header) {
     let details = contactDetails(header)
     let title = fullUserTitle(header.user)
     let mark = header.markWidth > 0
-    AccountCover(active: active, rounded: fills == nil || fills[0] != fills[1], story: hasStory, next: "icon.headerNext") {
+    AccountCover(active: active, rounded: roundedCards(), story: hasStory, next: "icon.headerNext") {
         slot title(role, aligned) {
             HStack(spacing: 0, alignment: .top) {
                 Label(text: title, role: role, tone: active ? "onAccent" : "primary").lineLimit(1).margin(top: mark && aligned != true ? 6 : 0).accessibility(role: "none").id("info-name")
@@ -672,7 +667,7 @@ component SettingsSections(showExtras, preferencesFirst) {
         Gap(height: 10)
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
-                SettingsIntroPanel(rounded: fills == nil || fills[0] != fills[1]) {
+                SettingsIntroPanel(rounded: roundedCards()) {
                     HStack(spacing: 0, alignment: .top) {
                         ZStack(alignment: .topLeading) {
                             Icon(name: "theme:Icon_MessageSentFailed")

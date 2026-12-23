@@ -24,4 +24,9 @@ class NovaTestCase: XCTestCase {
     }
 
     func pump(_ seconds: TimeInterval, until: (() -> Bool)? = nil) { WidgetFeedFixture.pump(seconds, until: until) }
+
+    func pump(until done: @escaping () -> Bool, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        pump(timeout, until: done)
+        XCTAssertTrue(done(), file: file, line: line)
+    }
 }

@@ -21,7 +21,6 @@ final class HiddenChatsCoordinator {
     private static let idleEventTypes: [CGEventType] = [.keyDown, .flagsChanged, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .leftMouseDragged]
 
     private var transition: HiddenSpaceRevealTransition?
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var workspaceObservations: [PlatformObservation] = []
     private let passcodeDisposable = MetaDisposable()
     private let hideDisposable = MetaDisposable()
@@ -62,16 +61,11 @@ final class HiddenChatsCoordinator {
             _ = hidden.deleteSpace(store: store).start()
             self?.leave(context: hidden, animated: true)
         }
-        for event: PlatformWorkspaceEvent in [.willSleep, .screensDidSleep, .sessionDidResignActive] {
+        for event: PlatformWorkspaceEvent in [.willSleep, .screensDidSleep, .sessionDidResignActive, .screenDidLock] {
             self.workspaceObservations.append(Platform.current.workspace.observe(event) { [weak self] in
                 self?.leaveAll()
             })
         }
-        let distributed = DistributedNotificationCenter.default()
-        let lockObserver = distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: { [weak self] _ in
-            self?.leaveAll()
-        })
-        self.observers.append((distributed, lockObserver))
         self.passcodeDisposable.set((isPasscodeLocked |> deliverOnMainQueue).start(next: { [weak self] locked in
             if locked {
                 self?.leaveAll()

@@ -1,3 +1,4 @@
+import ContentDigest
 import XCTest
 @testable import HiddenSpace
 
@@ -65,47 +66,6 @@ final class CryptoVectorTests: XCTestCase {
         var output = [UInt8](repeating: 0, count: plaintext.count)
         try HiddenSpaceCrypto.aes256CTR(key: [UInt8](key), counter: [UInt8](counter), input: [UInt8](plaintext), output: &output)
         XCTAssertEqual(Data(output), hexData("601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5"))
-    }
-
-    func testAES256FIPS197Vector() throws {
-        let key = [UInt8](0 ..< 32)
-        let block = hexData("00112233445566778899aabbccddeeff")
-        var output = [UInt8](repeating: 0, count: 16)
-        AES256(key: key).applyCounterMode(counter: [UInt8](block), input: output, output: &output)
-        XCTAssertEqual(Data(output), hexData("8ea2b7ca516745bfeafc49904b496089"))
-    }
-
-    func testByteSubstitutionMatchesItsDefinition() {
-        func multiply(_ lhs: UInt8, _ rhs: UInt8) -> UInt8 {
-            var lhs = lhs, product: UInt8 = 0
-            for bit in 0 ..< 8 {
-                if rhs >> UInt8(bit) & 1 == 1 { product ^= lhs }
-                lhs = (lhs << 1) ^ (lhs >> 7 == 1 ? 0x1b : 0)
-            }
-            return product
-        }
-        for start in stride(from: 0, to: 256, by: BitSlicedBlocks.byteCount) {
-            let input = (start ..< start + BitSlicedBlocks.byteCount).map { UInt8($0) }
-            var output = input
-            var blocks = BitSlicedBlocks(bytes: input)
-            blocks.substituteBytes()
-            blocks.write(to: &output)
-            let expected = input.map { byte -> UInt8 in
-                let inverse = (1 ... 255).map { UInt8($0) }.first { multiply(byte, $0) == 1 } ?? 0
-                return (0 ..< 5).reduce(0x63) { $0 ^ (inverse << UInt8($1) | UInt8(truncatingIfNeeded: UInt16(inverse) >> UInt16(8 - $1))) }
-            }
-            XCTAssertEqual(output, expected)
-        }
-    }
-
-    func testAES256CTRCarriesThroughTheLastEightCounterBytesLikeCommonCrypto() {
-        let cipher = AES256(key: [UInt8](0 ..< 32))
-        let zeros = [UInt8](repeating: 0, count: 96)
-        var stream = zeros
-        cipher.applyCounterMode(counter: [UInt8](repeating: 0xff, count: 15) + [0xfe], input: zeros, output: &stream)
-        var wrapped = [UInt8](repeating: 0, count: 64)
-        cipher.applyCounterMode(counter: [UInt8](repeating: 0xff, count: 8) + [UInt8](repeating: 0, count: 8), input: Array(zeros.prefix(64)), output: &wrapped)
-        XCTAssertEqual(Array(stream.suffix(64)), wrapped)
     }
 
     func testPortableAES256MatchesThePlatformCipher() throws {

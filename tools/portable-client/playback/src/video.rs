@@ -156,7 +156,7 @@ impl Video {
             let (size, wanted) = (self.size, self.wanted(from));
             match self.decoder.decode(&unit) {
                 Ok(Some(picture)) => {
-                    let pixels = wanted.then(|| convert(&picture, size));
+                    let pixels = wanted.then(|| paint(&picture, size));
                     self.keep(from, pixels.flatten());
                 }
                 Ok(None) => {}
@@ -177,7 +177,7 @@ impl Video {
     fn flush(&mut self, from: u64) {
         self.flushed = true;
         let size = self.size;
-        let rest: Vec<_> = self.decoder.flush_remaining().map(|frames| frames.iter().map(|picture| convert(picture, size)).collect()).unwrap_or_default();
+        let rest: Vec<_> = self.decoder.flush_remaining().map(|frames| frames.iter().map(|picture| paint(picture, size)).collect()).unwrap_or_default();
         for pixels in rest {
             let wanted = self.wanted(from);
             self.keep(from, pixels.filter(|_| wanted));
@@ -185,31 +185,52 @@ impl Video {
     }
 }
 
-fn convert(picture: &DecodedYUV<'_>, size: (u32, u32)) -> Option<Vec<u8>> {
+fn paint(picture: &DecodedYUV<'_>, size: (u32, u32)) -> Option<Vec<u8>> {
     let (width, height) = picture.dimensions();
-    let (stride, stride_u, stride_v) = picture.strides();
     if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
         return None;
     }
-    let (out_width, out_height) = (size.0 as usize, size.1 as usize);
-    let (y, u, v) = (picture.y(), picture.u(), picture.v());
-    let columns: Vec<(usize, usize)> = (0..out_width).map(|x| (x * width / out_width, ((x + 1) * width / out_width).max(x * width / out_width + 1))).collect();
-    let (red, green_u, green_v, blue) = if height >= 720 || width >= 1280 { (459, 55, 136, 541) } else { (409, 100, 208, 516) };
-    let mut out = Vec::with_capacity(out_width * out_height * 4);
-    for row in 0..out_height {
-        let top = row * height / out_height;
-        let bottom = ((row + 1) * height / out_height).max(top + 1);
-        let middle = (top + bottom) / 2 / 2;
-        let (line_u, line_v) = (u.get(middle * stride_u..)?, v.get(middle * stride_v..)?);
+    convert(picture, size, height >= 720 || width >= 1280, false)
+}
+
+fn spans(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
+    (0..to).map(move |at| (at * from / to, ((at + 1) * from / to).max(at * from / to + 1)))
+}
+
+pub fn average(plane: &[u8], stride: usize, (width, height): (usize, usize), size: (u32, u32)) -> Option<Vec<u8>> {
+    let columns: Vec<_> = spans(width, size.0 as usize).collect();
+    let mut out = Vec::with_capacity(size.0 as usize * size.1 as usize);
+    for (top, bottom) in spans(height, size.1 as usize) {
         for &(left, right) in &columns {
             let mut sum = 0u32;
             for line in top..bottom {
-                sum += y.get(line * stride + left..line * stride + right)?.iter().map(|value| u32::from(*value)).sum::<u32>();
+                sum += plane.get(line * stride + left..line * stride + right)?.iter().map(|value| u32::from(*value)).sum::<u32>();
             }
-            let luma = (sum / ((right - left) * (bottom - top)) as u32) as i32 - 16;
-            let at = (left + right) / 2 / 2;
+            out.push((sum / ((right - left) * (bottom - top)) as u32) as u8);
+        }
+    }
+    Some(out)
+}
+
+pub fn convert(picture: &impl YUVSource, size: (u32, u32), is_hd: bool, is_full: bool) -> Option<Vec<u8>> {
+    let (width, height) = picture.dimensions();
+    let (stride, stride_u, stride_v) = picture.strides();
+    let (u, v) = (picture.u(), picture.v());
+    let columns: Vec<_> = spans(width, size.0 as usize).map(|(left, right)| (left + right) / 2 / 2).collect();
+    let (floor, scale, red, green_u, green_v, blue) = match (is_hd, is_full) {
+        (false, false) => (16, 298, 409, 100, 208, 516),
+        (true, false) => (16, 298, 459, 55, 136, 541),
+        (false, true) => (0, 256, 359, 88, 183, 454),
+        (true, true) => (0, 256, 403, 48, 120, 475),
+    };
+    let mut luma = average(picture.y(), stride, (width, height), size)?.into_iter();
+    let mut out = Vec::with_capacity(luma.len() * 4);
+    for (top, bottom) in spans(height, size.1 as usize) {
+        let middle = (top + bottom) / 2 / 2;
+        let (line_u, line_v) = (u.get(middle * stride_u..)?, v.get(middle * stride_v..)?);
+        for &at in &columns {
             let (cb, cr) = (i32::from(*line_u.get(at.min(stride_u - 1))?) - 128, i32::from(*line_v.get(at.min(stride_v - 1))?) - 128);
-            let base = 298 * luma + 128;
+            let base = scale * (i32::from(luma.next()?) - floor) + 128;
             let shade = |value: i32| (value >> 8).clamp(0, 255) as u8;
             out.extend_from_slice(&[shade(base + red * cr), shade(base - green_u * cb - green_v * cr), shade(base + blue * cb), 255]);
         }

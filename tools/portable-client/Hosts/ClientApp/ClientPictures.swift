@@ -16,7 +16,7 @@ final class ClientImage {
         if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { bytes = pixels.count }
     }
 
-    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii()) { _ = canvas.image(id, rect, picture: rect, radii, time: 0, tint: nil) }
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }
 }
 
 struct ClientResource {
@@ -71,9 +71,13 @@ final class ClientPictures {
         return nil
     }
 
-    func image(_ source: ClientResource, edge: Double) -> ClientImage? {
+    func image(_ source: ClientResource, edge: Double) -> ClientImage? { image(source.key, edge) { file(source).map { URL(fileURLWithPath: $0) } } }
+
+    func image(_ file: URL, edge: Double) -> ClientImage? { image(file.path, edge) { file } }
+
+    private func image(_ key: String, _ edge: Double, _ file: () -> URL?) -> ClientImage? {
         let edge = min(ImageDecodeRequest.maximumEdge, max(1, Int(edge.rounded(.up))))
-        return image("\(source.key) \(edge)", edge: edge) { file(source).flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) } }
+        return image("\(key) \(edge)", edge: edge) { file().flatMap { try? Data(contentsOf: $0) } }
     }
 
     func tiny(_ data: Data) -> ClientImage? {

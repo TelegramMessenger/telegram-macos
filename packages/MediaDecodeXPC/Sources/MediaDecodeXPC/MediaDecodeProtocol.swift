@@ -1,5 +1,4 @@
 import Foundation
-import IOSurface
 import CoreMedia
 import MediaDecodeTransport
 import BoundedMemory

@@ -68,6 +68,12 @@ final class ClientLibraries: ScreenLibraries {
         result.implementAction("ui.focus") { [weak self] arguments, _ in
             self?.screen?.focus(on: text(arguments, 0), selectAll: flag(arguments, 1))
         }
+        result.implementAction("ui.shake") { [weak self] arguments, _ in
+            self?.screen?.focus(on: text(arguments, 0), selectAll: true)
+        }
+        result.implementAction("ui.toast") { [weak self] arguments, _ in
+            self?.app?.ask(ClientDialog(title: text(arguments, 1), text: text(arguments, 0), single: true)) { _ in }
+        }
         result.implementAction("navigate.external") { arguments, _ in
             if let url = arguments.first?.asString, url.hasPrefix("https://") { loom_host_open_url(url) }
         }

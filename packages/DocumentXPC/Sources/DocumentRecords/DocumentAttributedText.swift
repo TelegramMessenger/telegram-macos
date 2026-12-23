@@ -25,6 +25,7 @@ public struct DocumentTextRun: Codable {
     public var fontSize: Double?
     public var bold: Bool
     public var italic: Bool
+    public var monospaced: Bool
     public var underline: Int?
     public var strikethrough: Int?
     public var foreground: [Double]?
@@ -33,13 +34,14 @@ public struct DocumentTextRun: Codable {
     public var alignment: Int?
     public var attachment: DocumentTextAttachment?
 
-    public init(location: Int, length: Int, fontName: String? = nil, fontSize: Double? = nil, bold: Bool = false, italic: Bool = false, underline: Int? = nil, strikethrough: Int? = nil, foreground: [Double]? = nil, background: [Double]? = nil, link: String? = nil, alignment: Int? = nil, attachment: DocumentTextAttachment? = nil) {
+    public init(location: Int, length: Int, fontName: String? = nil, fontSize: Double? = nil, bold: Bool = false, italic: Bool = false, monospaced: Bool = false, underline: Int? = nil, strikethrough: Int? = nil, foreground: [Double]? = nil, background: [Double]? = nil, link: String? = nil, alignment: Int? = nil, attachment: DocumentTextAttachment? = nil) {
         self.location = location
         self.length = length
         self.fontName = fontName
         self.fontSize = fontSize
         self.bold = bold
         self.italic = italic
+        self.monospaced = monospaced
         self.underline = underline
         self.strikethrough = strikethrough
         self.foreground = foreground

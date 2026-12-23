@@ -5,7 +5,6 @@ import Darwin
 import Glibc
 #endif
 import CoreMedia
-import IOSurface
 import ContentDigest
 import MediaDecodeTransport
 

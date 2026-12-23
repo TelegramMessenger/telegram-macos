@@ -1,0 +1,93 @@
+import Foundation
+import ImageDecodeIsolated
+import PlatformServices
+import Postbox
+import TelegramCore
+
+public struct Attachment {
+    public let id: Int64
+    public let name: String
+    public let bytes: Int64
+    public let photo: PixelDimensions?
+
+    public var resource: LocalFileMediaResource { LocalFileMediaResource(fileId: id, size: bytes) }
+
+    public var media: Media {
+        if let photo {
+            let picture = TelegramMediaImageRepresentation(dimensions: photo, resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
+            return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [picture], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        }
+        return TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
+                                 mimeType: Self.mimeType(name), size: bytes, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
+    }
+
+    static func mimeType(_ name: String) -> String { types[URL(fileURLWithPath: name).pathExtension.lowercased()] ?? "application/octet-stream" }
+
+    private static let types = [
+        "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif", "heic": "image/heic", "bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff", "svg": "image/svg+xml",
+        "mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm", "mkv": "video/x-matroska", "mp3": "audio/mpeg", "m4a": "audio/mp4", "ogg": "audio/ogg", "flac": "audio/flac", "wav": "audio/x-wav",
+        "txt": "text/plain", "csv": "text/csv", "html": "text/html", "json": "application/json", "pdf": "application/pdf", "zip": "application/zip", "rtf": "application/rtf",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ]
+}
+
+struct AttachmentMaker {
+    static let pictures: Set<String> = ["jpg", "jpeg", "png", "webp"]
+
+    let box: MediaBox
+    let photos: ImageDecodeIsolatedClient
+    let folder: URL
+
+    func copy(_ id: Int64) -> URL { folder.appendingPathComponent(String(id)) }
+
+    func make(_ file: URL, id: Int64, asPhoto: Bool, limit: Int64) -> Result<Attachment, Attachments.Refusal> {
+        let name = file.lastPathComponent, source = file.resolvingSymlinksInPath()
+        guard let size = Self.size(source), size > 0, FileManager.default.isReadableFile(atPath: source.path) else { return .failure(.unreadable(name)) }
+        if asPhoto, Self.pictures.contains(file.pathExtension.lowercased()) {
+            guard size <= ImageDecodeRequest.maximumInputBytes else { return .failure(.notAPhoto(file)) }
+            guard let data = try? Data(contentsOf: source) else { return .failure(.unreadable(name)) }
+            switch encoded(data) {
+            case let .success(photo):
+                return stored(id, limit) { try photo.jpeg.write(to: $0) }.map { Attachment(id: id, name: name, bytes: $0, photo: PixelDimensions(width: Int32(photo.width), height: Int32(photo.height))) }
+            case .failure(.rejected(.unsupportedInput)): break
+            case .failure: return .failure(.notAPhoto(file))
+            }
+        }
+        guard size <= limit else { return .failure(.tooLarge(limit)) }
+        return stored(id, limit) { try FileManager.default.copyItem(at: source, to: $0) }.map { Attachment(id: id, name: name, bytes: $0, photo: nil) }
+    }
+
+    private func stored(_ id: Int64, _ limit: Int64, _ write: (URL) throws -> Void) -> Result<Int64, Attachments.Refusal> {
+        let copy = copy(id)
+        var refusal: Attachments.Refusal
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try write(copy)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: copy.path)
+            let bytes = Self.size(copy) ?? 0
+            if bytes > 0, bytes <= limit { return .success(bytes) }
+            refusal = bytes > limit ? .tooLarge(limit) : .failed(CocoaError(.fileReadCorruptFile).localizedDescription)
+        } catch {
+            refusal = .failed(error.localizedDescription)
+        }
+        try? FileManager.default.removeItem(at: copy)
+        return .failure(refusal)
+    }
+
+    private func encoded(_ data: Data) -> Result<EncodedPhoto, IsolatedServiceError> {
+        let done = DispatchSemaphore(value: 0)
+        var outcome = Result<EncodedPhoto, IsolatedServiceError>.failure(.unavailable)
+        photos.photo(data) {
+            outcome = $0
+            done.signal()
+        }
+        done.wait()
+        return outcome
+    }
+
+    private static func size(_ file: URL) -> Int64? {
+        guard let facts = try? FileManager.default.attributesOfItem(atPath: file.path), facts[.type] as? FileAttributeType == .typeRegular else { return nil }
+        return (facts[.size] as? NSNumber)?.int64Value
+    }
+}

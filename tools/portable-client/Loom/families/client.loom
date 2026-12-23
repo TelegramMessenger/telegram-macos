@@ -1,0 +1,20 @@
+component Checkbox(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected", role = "checkBox") {
+    ZStack {
+        Circle().frame(width: 20, height: 20).background(selected ? "accent" : "clear").border(selected ? "accent" : "grayIcon", 1)
+        if selected { Image("theme:Icon_UsernameAvailability:accentText").frame(width: 20, height: 20) }
+    }.frame(width: 22, height: 22).accessibility(role: role, value: selected)
+}
+
+component TokenFieldTokens(tokens, failed = []) {
+    Wrap(spacing: 4) {
+        for token in tokens key token.id {
+            Button {
+                HStack(spacing: 5, alignment: .center) {
+                    Text(token.title).font(size: 13).color("accentText").lineLimit(1).frame(maxWidth: 160)
+                    Image("theme:Icon_SearchClear:accentText").frame(width: 12, height: 12)
+                }.padding(leading: 10, trailing: 8).frame(height: 24)
+            }.background(contains(failed, token.id) ? "red" : "accent").cornerRadius(12).margin(top: 3, bottom: 3).accessibility(token.title, role: "button").onTap { emit("removeToken", token.id) }
+        }
+        ZStack(alignment: .leading) { slot input([]) {} }.frame(minWidth: 80, height: 30).fillWidth()
+    }.padding(h: 6, v: 1).fillWidth()
+}

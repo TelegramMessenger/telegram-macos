@@ -1,6 +1,5 @@
 import Foundation
 import CoreImage
-import IOSurface
 import Vision
 import DocumentXPC
 import DocumentNative
@@ -10,10 +9,10 @@ import BoundedMemory
 enum DocumentSubjectLifting {
     private static let context = CIContext(options: nil)
 
-    static func lift(image: CGImage, point: CGPoint?, register: (([VNRequest]) -> Void)? = nil) -> (subject: DocumentSubject, surface: IOSurface)?? {
+    static func lift(image: CGImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (subject: DocumentSubject, surface: IOSurface)?? {
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         let request = VNGenerateForegroundInstanceMaskRequest()
-        register?([request])
+        register?([{ request.cancel() }])
         defer { register?([]) }
         do {
             try handler.perform([request])
@@ -30,7 +29,7 @@ enum DocumentSubjectLifting {
         return subject(buffer)
     }
 
-    static func reply(surface: IOSurface, colorSpace: CGColorSpace, point: CGPoint?, register: (([VNRequest]) -> Void)?) -> (metadata: Data, surface: IOSurface?)? {
+    static func reply(surface: IOSurface, colorSpace: CGColorSpace, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (metadata: Data, surface: IOSurface?)? {
         guard let image = DocumentSurfaceImage.make(surface, colorSpace: colorSpace) else { return nil }
         switch lift(image: image, point: point, register: register) {
         case .none:

@@ -22,6 +22,7 @@ struct ClientRow {
     let height: CGFloat
     var regions: [ClientRegion] = []
     var file: ClientItem?
+    var upload: MessageId?
 }
 
 struct ClientBubble {
@@ -151,13 +152,14 @@ struct ClientBubble {
                 let place = CGRect(x: x - 6, y: itemTop, width: max(item.size.width, content + 12), height: item.size.height)
                 data.merge(["vm": true, "bd": .record(LoomRecord(base)), "cells": [cell(item, place)], "parts": .list(texts), "plates": [], "timers": []]) { $1 }
                 if over { data["pill"] = placed(CGRect(x: end - meta - shift - 6, y: metaY - 2, width: meta + 12, height: 18), ["r": 9, "blur": true]) }
+                if item.isUploading { regions.append(ClientRegion(frame: Self.ring(place), action: .press(item))) }
                 if item.kind == .video { regions.append(ClientRegion(frame: place, action: .play(item))) }
             } else {
                 let place = CGRect(x: x, y: itemTop, width: card == nil ? item.size.width : content, height: 40)
                 if let card {
                     let frame = CGRect(x: x + 50, y: itemTop + 1, width: ceil(size(card.name).width), height: 18)
                     texts.append(["k": "fn", "s": [card.name.value(card.name.text)], "x": number(frame.minX), "y": number(frame.minY)])
-                    regions.append(ClientRegion(frame: frame, action: .press(item)))
+                    if !item.isUploading { regions.append(ClientRegion(frame: frame, action: .press(item))) }
                 }
                 data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, card, place, row: Int(message.stableId), incoming: incoming), "texts": .list(texts), "media": []]) { $1 }
             }
@@ -179,7 +181,7 @@ struct ClientBubble {
         if !parts.isEmpty { chrome["parts"] = .list(parts.map { ["x": number(x), "y": number($0.y), "s": [$0.run.value($0.run.text)]] }) }
         if grouped, !joined { portrait(message, bottom: frame.maxY, &chrome, &regions) }
         if !chrome.isEmpty { data["chrome"] = .record(LoomRecord(chrome)) }
-        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, file: card == nil ? nil : item)
+        return ClientRow(key: Int(message.stableId), data: .record(LoomRecord(data)), height: frame.maxY + (joined ? 0 : Self.gap - 2) + 1, regions: regions, file: card == nil ? nil : item, upload: item.flatMap { isPicture && $0.isUploading ? $0.message : nil })
     }
 
     private func portrait(_ message: Message, bottom: CGFloat, _ chrome: inout [String: Value], _ regions: inout [ClientRegion]) {
@@ -195,12 +197,19 @@ struct ClientBubble {
         return !failed && !sending && read ? [state, mark("Icon_MessageCheckmark2", end - 11)] : [state]
     }
 
+    private static let button: CGFloat = 48
+
+    private static func ring(_ place: CGRect) -> CGRect { CGRect(x: place.midX - button / 2, y: place.midY - button / 2, width: button, height: button) }
+
     private func cell(_ item: ClientItem, _ place: CGRect) -> Value {
         var fields: [String: Value] = ["k": .string(item.key), "img": .string(item.name), "ix": 0, "iy": 0, "iw": number(place.width), "ih": number(place.height), "tl": 12, "tr": 12, "bl": 12, "br": 12, "pc": false, "ps": "", "pp": 0]
+        let side = Self.button, ring = Self.ring(place)
+        fields.merge(["pi": "client.play", "pb": "#00000080", "pd": number(side), "px": number(ring.minX - place.minX), "py": number(ring.minY - place.minY)]) { $1 }
+        if item.isUploading, let id = item.message { fields.merge(["ps": "fetching", "pp": .double(max(0.05, media.uploads.share(id)))]) { $1 } }
         guard item.kind == .video || item.kind == .animation else { return placed(place, fields) }
-        let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }, side: CGFloat = 48
+        let player = media.player.flatMap { $0.key == item.key && $0.message == item.message ? $0 : nil }
         if item.kind == .video, player?.state != .playing {
-            fields.merge(["ps": player?.state == .fetching ? "fetching" : "icon", "pp": 0.1, "pi": "client.play", "pb": "#00000080", "pd": number(side), "px": number((place.width - side) / 2), "py": number((place.height - side) / 2)]) { $1 }
+            fields.merge(["ps": player?.state == .fetching ? "fetching" : "icon", "pp": 0.1]) { $1 }
         }
         let text = item.kind == .animation ? "GIF" : labels.length((player?.duration ?? item.duration) - (player?.position ?? 0)), width = ceil(size(ClientRun(text: text, size: 10, color: "#ffffff")).width)
         fields["acc"] = ["x": 6, "y": 6, "w": number(width + 14), "h": 18, "r": 9, "blur": true, "c": "#00000040|#00000080", "digits": [["k": "0", "t": .string(text), "x": 7, "y": 3]]]
@@ -272,6 +281,9 @@ struct ClientBubble {
 
     private func transfer(_ item: ClientItem) -> Value {
         let base: [String: Value] = ["g": .string(item.row), "ic": "client.file"]
+        if item.isUploading, let id = item.message {
+            return .record(LoomRecord(base.merging(["transfer": ["state": "fetching", "progress": .double(media.uploads.share(id)), "unsent": true], "size": .double(Double(item.bytes))]) { $1 }))
+        }
         guard let original = item.original, !item.isGuarded else { return .record(LoomRecord(base.merging(["st": "icon", "p": 0, "a": "text", "at": .string(labels.bytes(item.bytes))]) { $1 })) }
         var name = "local", progress = 0.0
         switch media.downloads.state(original.resource) {

@@ -1,4 +1,3 @@
-import CoreMedia
 import MediaDecodeXPC
 import Postbox
 import SwiftSignalKit
@@ -152,7 +151,7 @@ final class PlaybackPartsTests: XCTestCase {
             let info: MediaDecodeInfo; let readError: MediaDecodeError; var closeCount = 0
             init(info: MediaDecodeInfo, readError: MediaDecodeError) { self.info = info; self.readError = readError }
             func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void) { completion(.failure(readError)) }
-            func seek(to time: CMTime, completion: @escaping (Bool) -> Void) { completion(true) }
+            func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) { completion(true) }
             func setStateHandler(_ handler: @escaping (MediaDecodeStreamState) -> Void) {}
             func close() { closeCount += 1 }
         }

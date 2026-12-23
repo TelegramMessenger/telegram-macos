@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import FoundationUtils; import Colors
 import LoomUI
 import LoomCore
@@ -109,7 +109,7 @@ final class QrStudioCodeView {
     private(set) var code: QrStudioCode?
     private var ink: QrStudioColor?
     private var sweep: QrStudioCodeSweep?
-    var playsLogoDip: (([CALayer]) -> Void)?
+    var playsLogoDip: (([SimpleLayer]) -> Void)?
 
     var planeImage: CGImage? { self.planeLayer.sticker?.frames.first }
 
@@ -119,7 +119,7 @@ final class QrStudioCodeView {
         self.fillMask.addSublayer(self.fillLogo)
         self.fillHost.mask = self.fillMask
         self.fillHost.isHidden = true
-        for sublayer in [self.codeLayer.layer, self.logoBackgroundLayer, self.fillHost, self.planeLayer] as [CALayer] {
+        for sublayer in [self.codeLayer.layer, self.logoBackgroundLayer, self.fillHost, self.planeLayer] {
             self.layer.addSublayer(sublayer)
         }
     }
@@ -139,11 +139,7 @@ final class QrStudioCodeView {
         self.sweep = sweep
         codeLayer.layer.mask = sweep.codeMask.layer
         fillShapes.layer.mask = sweep.fillMask.layer
-        var anchor: CALayer = codeLayer.layer
-        for host in sweep.overlays {
-            layer.insertSublayer(host.layer, above: anchor)
-            anchor = host.layer
-        }
+        for host in sweep.overlays.reversed() { layer.insertSublayer(host.layer, above: codeLayer.layer) }
         layer.addSublayer(sweep.ash.layer)
         playsLogoDip?([logoBackgroundLayer, fillLogo, planeLayer])
         DispatchQueue.main.asyncAfter(deadline: .now() + sweep.lifetime) { [weak self, weak sweep] in
