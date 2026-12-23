@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1005 | Legend | 15 | 5 | 624 |
-| 7 | [@akamevsworld](https://github.com/akamevsworld) | 990 | Legend | 15 | 0 | 799 |
+| 7 | [@akamevsworld](https://github.com/akamevsworld) | 993 | Legend | 15 | 0 | 802 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 526 | Core | 40 | 1 | 150 |
@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 338 | Core | 49 | 1 | 15 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 341 | Core | 50 | 1 | 15 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
