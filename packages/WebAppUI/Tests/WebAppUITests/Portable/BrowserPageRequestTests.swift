@@ -1,6 +1,3 @@
-import AppKit
-import SwiftSignalKit
-import LoomAppKit; import Colors
 import XCTest
 @testable import WebAppUI
 
@@ -10,7 +7,9 @@ final class BrowserPageRequestTests: XCTestCase {
         case finished
     }
 
-    private final class Request: BrowserPageRequest<Phase> {
+    private final class Presenter {}
+
+    private final class Request: BrowserRequestState<Phase, Presenter> {
         var onFinish: (() -> Void)?
 
         override func requestDidFinish() {
@@ -18,19 +17,11 @@ final class BrowserPageRequestTests: XCTestCase {
         }
     }
 
-    private func makeWindow() -> Window {
-        _ = NSApplication.shared
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 160, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        return window
-    }
-
     func testFinishDismissesBeforeRespondingAndReleasesTheRequestAfterward() {
-        let window = makeWindow()
-        defer { window.close() }
-        let request = Request(window: window, canPresent: { true }, phase: .waiting, terminalPhase: .finished)
+        let window = Presenter()
         var events: [String] = []
-        request.disposable.set(ActionDisposable { events.append("dispose") })
+        let request = Request(window: window, canPresent: { true }, phase: .waiting, terminalPhase: .finished,
+                              dispose: { events.append("dispose") })
         request.dismissPrompt = { [weak request] in
             XCTAssertFalse(request?.isCurrent(.waiting) ?? true)
             events.append("dismiss")
@@ -45,8 +36,8 @@ final class BrowserPageRequestTests: XCTestCase {
     }
 
     func testLossOfPresentationCancelsAndPreventsLateCallbacks() {
-        let window = makeWindow()
-        defer { window.close() }
+        let window = Presenter()
+        defer { withExtendedLifetime(window) {} }
         var canPresent = true
         let request = Request(window: window, canPresent: { canPresent }, phase: .waiting, terminalPhase: .finished)
         var events: [String] = []
@@ -62,8 +53,8 @@ final class BrowserPageRequestTests: XCTestCase {
     }
 
     func testEmojiRequestRechecksItsPhaseAfterValidatingPresentation() {
-        let window = makeWindow()
-        defer { window.close() }
+        let window = Presenter()
+        defer { withExtendedLifetime(window) {} }
         var cancelDuringCheck: (() -> Void)?
         let request = Request(window: window, canPresent: {
             cancelDuringCheck?()
@@ -74,14 +65,68 @@ final class BrowserPageRequestTests: XCTestCase {
         request.finish { _ in XCTFail("A cancelled request responded") }
     }
 
+    func testLocationRequestCanOptOutOfRecheckingAfterPresentation() {
+        let window = Presenter()
+        defer { withExtendedLifetime(window) {} }
+        weak var current: Request?
+        let request = Request(window: window, canPresent: {
+            current?.cancel()
+            return true
+        }, phase: .waiting, terminalPhase: .finished, recheckAfterPresentation: false)
+        current = request
+        XCTAssertTrue(request.isCurrent(.waiting))
+        XCTAssertFalse(request.isCurrent(.waiting))
+        XCTAssertTrue(request.cancelled)
+    }
+
+    func testLossOfPresenterCancelsWithoutWaitingForAVisibilityChange() throws {
+        var window: Presenter? = Presenter()
+        let request = Request(window: try XCTUnwrap(window), canPresent: { true }, phase: .waiting, terminalPhase: .finished)
+        weak var presenter = window
+        window = nil
+        XCTAssertNil(presenter)
+        XCTAssertFalse(request.isCurrent(.waiting))
+        XCTAssertTrue(request.cancelled)
+        request.finish { _ in XCTFail("A released presenter received a response") }
+    }
+
+    func testDisposalAndDismissalAreOnceOnlyEvenWhenCancellationReenters() {
+        let window = Presenter()
+        var events: [String] = []
+        weak var current: Request?
+        var request: Request? = Request(window: window, canPresent: { true }, phase: .waiting, terminalPhase: .finished,
+                                        dispose: {
+                                            events.append("dispose")
+                                            current?.cancel()
+                                        })
+        current = request
+        request?.dismissPrompt = { events.append("dismiss") }
+        request?.cancel()
+        request?.cancel()
+        request = nil
+        XCTAssertNil(current)
+        XCTAssertEqual(events, ["dispose", "dismiss"])
+    }
+
+    func testDroppingAnUnfinishedRequestReleasesItsResourcesWithoutResponding() {
+        let window = Presenter()
+        var events: [String] = []
+        var request: Request? = Request(window: window, canPresent: { true }, phase: .waiting, terminalPhase: .finished,
+                                        dispose: { events.append("dispose") })
+        request?.dismissPrompt = { events.append("dismiss") }
+        request?.onFinish = { XCTFail("Deinitialization must not finish a request") }
+        request = nil
+        XCTAssertEqual(events, ["dispose", "dismiss"])
+    }
+
     func testReplacingARequestKeepsItsLateCompletionFromClearingTheNewOne() throws {
         final class Owner {
             var request: Request?
         }
 
         let owner = Owner()
-        let window = makeWindow()
-        defer { window.close() }
+        let window = Presenter()
+        defer { withExtendedLifetime(window) {} }
         func makeRequest(_ release: @escaping (Request) -> Void) -> Request {
             let request = Request(window: window, canPresent: { true }, phase: .waiting, terminalPhase: .finished)
             request.onFinish = { [weak request] in

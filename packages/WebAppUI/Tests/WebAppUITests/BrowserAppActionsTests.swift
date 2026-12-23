@@ -9,6 +9,28 @@ import TelegramCore
 @testable import WebAppUI
 import InputDataUI
 
+final class BrowserPageSignalTests: XCTestCase {
+    private enum Phase { case waiting, finished }
+
+    func testFinishingARequestDisposesItsSignalBeforeDismissingThePrompt() {
+        _ = NSApplication.shared
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 160, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var events: [String] = []
+        let request = BrowserPageRequest<Phase>(window: window, canPresent: { true }, phase: .waiting, terminalPhase: .finished)
+        request.startStep(.waiting, signal: {
+            Signal<Int, NoError> { _ in ActionDisposable { events.append("dispose") } }
+        })
+        request.dismissPrompt = { events.append("dismiss") }
+        request.finish { presenter in
+            XCTAssertTrue(presenter === window)
+            events.append("respond")
+        }
+        XCTAssertEqual(events, ["dispose", "dismiss", "respond"])
+    }
+}
+
 final class BrowserAppActionsTests: XCTestCase {
     override func tearDown() {
         AppActions.unregister(.browserClassifyLink)
