@@ -34,17 +34,21 @@ package final class HTMLFeedHistoryIndex {
 }
 
 package enum HTMLTwidgetFeedWindow {
-    package static func slotRect(_ rect: CGRect) -> CGRect? {
-        guard rect.size.width != 0, rect.size.height != 0,
-              rect.origin.x != .infinity, rect.origin.y != .infinity else { return nil }
-        return rect
+    package struct Rect {
+        private let x, y, width, height: Double
+
+        package init(x: Double, y: Double, width: Double, height: Double) {
+            (self.x, self.y, self.width, self.height) = (x, y, width, height)
+        }
+
+        package var isEmpty: Bool { x == .infinity || y == .infinity || width == 0 || height == 0 }
+        fileprivate var minY: Double { y + min(height, 0) }
+        fileprivate var maxY: Double { y + max(height, 0) }
     }
 
-    package static func rows(in rect: CGRect, viewport: CGRect, count: Int, visibleRows: (CGFloat) -> NSRange) -> Range<Int> {
+    package static func rows(in rect: Rect, viewport: Rect, count: Int, visibleRows: (Double) -> NSRange) -> Range<Int> {
         guard count > 0 else { return 0..<0 }
-        func minY(_ rect: CGRect) -> CGFloat { rect.origin.y + min(rect.size.height, 0) }
-        func maxY(_ rect: CGRect) -> CGFloat { rect.origin.y + max(rect.size.height, 0) }
-        let inset = max(0, minY(viewport) - minY(rect), maxY(rect) - maxY(viewport))
+        let inset = max(0, viewport.minY - rect.minY, rect.maxY - viewport.maxY)
         let range = visibleRows(inset)
         guard range.location != NSNotFound, range.location < count, range.length > 0 else { return 0..<0 }
         let start = max(0, range.location)

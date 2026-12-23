@@ -43,6 +43,13 @@ public enum HTMLTwidgetHistories {
     }
 }
 
+private extension HTMLTwidgetFeedWindow.Rect {
+    init(_ rect: CGRect) {
+        self.init(x: Double(rect.origin.x), y: Double(rect.origin.y),
+                  width: Double(rect.size.width), height: Double(rect.size.height))
+    }
+}
+
 final class HTMLTwidgetTableSpace: WidgetFeedSpace {
     private weak var table: HTMLTwidgetHistory?
     private let observer: Disposable
@@ -105,8 +112,9 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
 
     func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] {
         guard let table else { return [] }
-        let rows = HTMLTwidgetFeedWindow.rows(in: rect, viewport: table.twidgetViewport, count: table.twidgetCount,
-                                              visibleRows: table.twidgetVisibleRows)
+        let rows = HTMLTwidgetFeedWindow.rows(in: .init(rect), viewport: .init(table.twidgetViewport), count: table.twidgetCount) {
+            table.twidgetVisibleRows(CGFloat($0))
+        }
         var slots: [WidgetFeedSlot] = []
         for index in rows {
             let item = table.twidgetItem(at: index)
@@ -120,7 +128,8 @@ final class HTMLTwidgetTableSpace: WidgetFeedSpace {
                 if let rect = state?.twidgetAttachedRect(in: table) {
                     return rect
                 }
-                return HTMLTwidgetFeedWindow.slotRect(table.twidgetRect(of: item))
+                let rect = table.twidgetRect(of: item)
+                return HTMLTwidgetFeedWindow.Rect(rect).isEmpty ? nil : rect
             }) {
                 slot.space = self
                 slots.append(slot)

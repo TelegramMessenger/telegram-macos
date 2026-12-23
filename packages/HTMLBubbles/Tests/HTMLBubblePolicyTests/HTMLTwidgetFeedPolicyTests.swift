@@ -93,8 +93,10 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
         withExtendedLifetime(owner) {}
     }
 
-    private func rect(x: CGFloat = 0, y: CGFloat, width: CGFloat = 40, height: CGFloat) -> CGRect {
-        CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: width, height: height))
+    private typealias Rect = HTMLTwidgetFeedWindow.Rect
+
+    private func rect(x: Double = 0, y: Double, width: Double = 40, height: Double) -> Rect {
+        Rect(x: x, y: y, width: width, height: height)
     }
 
     func testPrefetchWindowUsesFarthestEdgeAndClampsRowRange() {
@@ -114,22 +116,18 @@ final class HTMLTwidgetFeedPolicyTests: XCTestCase {
     func testSlotRectRejectsZeroAndNullButKeepsReversedExtents() {
         for missing in [rect(y: 0, width: 0, height: 5), rect(y: 0, height: 0),
                         rect(x: .infinity, y: 1, height: 5), rect(y: .infinity, height: 5)] {
-            XCTAssertNil(HTMLTwidgetFeedWindow.slotRect(missing))
+            XCTAssertTrue(missing.isEmpty)
         }
-        let reversed = rect(y: 13, width: -2, height: -8)
-        let retained = HTMLTwidgetFeedWindow.slotRect(reversed)
-        XCTAssertEqual(retained?.origin.y, 13)
-        XCTAssertEqual(retained?.size.width, -2)
-        XCTAssertEqual(retained?.size.height, -8)
+        XCTAssertFalse(rect(y: 13, width: -2, height: -8).isEmpty)
     }
 
     func testPrefetchWindowHandlesReversedZeroNullAndInfiniteRects() {
         let viewport = rect(y: 120, height: 100)
         let zero = rect(y: 0, width: 0, height: 0)
         let null = rect(x: .infinity, y: .infinity, width: 0, height: 0)
-        let limit = CGFloat.greatestFiniteMagnitude
+        let limit = Double.greatestFiniteMagnitude
         let infinite = rect(x: -limit / 2, y: -limit / 2, width: limit, height: limit)
-        let cases: [(CGRect, CGRect, CGFloat)] = [
+        let cases: [(Rect, Rect, Double)] = [
             (rect(y: 220, height: -100), rect(y: 260, height: -160), 40),
             (viewport, zero, 120), (zero, viewport, 220),
             (viewport, null, .infinity), (null, null, 0),
