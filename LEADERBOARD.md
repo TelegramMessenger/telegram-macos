@@ -67,9 +67,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 30 | [@ludislav](https://github.com/ludislav) | 576 | Core | 22 | 3 | 30 |
 | 31 | [@BayDACK777](https://github.com/BayDACK777) | 576 | Core | 13 | 9 | 3 |
 | 32 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
-| 33 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
-| 34 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
-| 35 | [@savvax](https://github.com/savvax) | 525 | Core | 18 | 3 | 93 |
+| 33 | [@savvax](https://github.com/savvax) | 550 | Core | 19 | 3 | 93 |
+| 34 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
+| 35 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 36 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 37 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
 | 38 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 478 | Core | 13 | 6 | 9 |
