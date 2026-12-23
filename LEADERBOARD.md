@@ -43,7 +43,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 622 | Legend | 13 | 3 | 304 |
+| 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 647 | Legend | 14 | 3 | 304 |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 585 | Core | 45 | 1 | 165 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 12 | [@akamevsworld](https://github.com/akamevsworld) | 457 | Core | 21 | 0 | 175 |
