@@ -1,96 +1,40 @@
-import Cocoa
+import Foundation
 
-final class ChatNeuralMask {
-    let width: Int
-    let height: Int
-    let bytes: [UInt8]
+public struct ChatNeuralMask {
+    public let width: Int
+    public let height: Int
+    private let bytes: [UInt8]
 
-    init?(_ glyph: CGImage, rect: NSRect, pixelSize: CGSize, scale: CGFloat) {
-        let width = max(1, Int(pixelSize.width)), height = max(1, Int(pixelSize.height))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpace(name: CGColorSpace.linearGray)!, bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else {
-            return nil
-        }
-        context.scaleBy(x: scale, y: scale)
-        let viewHeight = CGFloat(height) / scale
-        context.draw(glyph, in: CGRect(x: rect.minX, y: viewHeight - rect.maxY, width: rect.width, height: rect.height))
-        guard context.height == height, let bytes = ChatNeuralBitmap.packedRows(of: context, rowLength: width) else {
-            return nil
-        }
-        self.width = width
-        self.height = height
-        self.bytes = bytes
+    public init?(width: Int, height: Int, bytes: [UInt8]) {
+        let count = width.multipliedReportingOverflow(by: height)
+        guard width > 0, height > 0, !count.overflow, bytes.count == count.partialValue else { return nil }
+        (self.width, self.height, self.bytes) = (width, height, bytes)
     }
 
-    func sample(_ x: Float, _ y: Float) -> Float {
+    public func sample(_ x: Float, _ y: Float) -> Float {
         let u = x - 0.5, v = y - 0.5
+        guard u >= -1, v >= -1, u < Float(width), v < Float(height) else { return 0 }
         let fx = floor(u), fy = floor(v)
         let tx = u - fx, ty = v - fy
         let x0 = Int(fx), y0 = Int(fy)
-        return bytes.withUnsafeBufferPointer { data -> Float in
-            func texel(_ x: Int, _ y: Int) -> Float {
-                guard x >= 0, y >= 0, x < width, y < height else {
-                    return 0
-                }
-                return Float(data[y * width + x]) / 255
-            }
-            let top = texel(x0, y0) + (texel(x0 + 1, y0) - texel(x0, y0)) * tx
-            let bottom = texel(x0, y0 + 1) + (texel(x0 + 1, y0 + 1) - texel(x0, y0 + 1)) * tx
-            return top + (bottom - top) * ty
+        func texel(_ x: Int, _ y: Int) -> Float {
+            guard x >= 0, y >= 0, x < width, y < height else { return 0 }
+            return Float(bytes[y * width + x]) / 255
         }
+        let top = texel(x0, y0) + (texel(x0 + 1, y0) - texel(x0, y0)) * tx
+        let bottom = texel(x0, y0 + 1) + (texel(x0 + 1, y0 + 1) - texel(x0, y0 + 1)) * tx
+        return top + (bottom - top) * ty
     }
 }
 
-struct ChatNeuralTint {
-    static let srgbSpace = CGColorSpace(name: CGColorSpace.sRGB)!
-
-    let components: SIMD4<Float>
-    let space: CGColorSpace
-    let srgb: SIMD4<Float>
-
-    private static func components(_ color: NSColor) -> SIMD4<Float> {
-        return SIMD4(Float(color.redComponent), Float(color.greenComponent), Float(color.blueComponent), Float(color.alphaComponent))
-    }
-
-    init(_ color: NSColor, space: CGColorSpace?) {
-        let srgb = ChatNeuralTint.components(color.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
-        self.srgb = srgb
-        if let space, space.model == .rgb, let target = NSColorSpace(cgColorSpace: space), let converted = color.usingColorSpace(target) {
-            self.components = ChatNeuralTint.components(converted)
-            self.space = space
-        } else {
-            self.components = srgb
-            self.space = ChatNeuralTint.srgbSpace
-        }
-    }
+public struct NeuralRasterOutput {
+    public let pixels: NeuralPixels?
+    public let rect: CGRect
+    public let usesSRGB: Bool
 }
 
-struct ChatNeuralRasterOutput {
-    let image: CGImage?
-    let rect: NSRect
-}
-
-enum ChatNeuralBitmap {
-    static func packedRows(of context: CGContext, rowLength: Int) -> [UInt8]? {
-        let height = context.height, rowBytes = context.bytesPerRow
-        guard let data = context.data, rowLength > 0, height > 0, rowBytes >= rowLength else {
-            return nil
-        }
-        let source = [UInt8](Data(bytes: data, count: rowBytes * height))
-        guard source.count == rowBytes * height else {
-            return nil
-        }
-        if rowBytes == rowLength {
-            return source
-        }
-        var packed = [UInt8](repeating: 0, count: rowLength * height)
-        for row in 0 ..< height {
-            packed[row * rowLength ..< (row + 1) * rowLength] = source[row * rowBytes ..< row * rowBytes + rowLength]
-        }
-        return packed
-    }
-}
-
-final class ChatNeuralRaster {
+public final class NeuralRaster {
+    public init() {}
     private struct Box {
         var minX: Int
         var minY: Int
@@ -116,40 +60,18 @@ final class ChatNeuralRaster {
         }
     }
 
-    static let cutoff: Float = 1e-4
+    static let cutoff = NeuralMosaic.cutoff
     static let fullLimit = 160 * 160
 
-    private var light: UnsafeMutablePointer<Float>?
-    private var lightCapacity = 0
-    private var prism: UnsafeMutablePointer<Float>?
-    private var prismCapacity = 0
+    private var lightScratch: [Float] = []
+    private var prismScratch: [Float] = []
 
-    deinit {
-        light?.deallocate()
-        prism?.deallocate()
-    }
-
-    private func lightBuffer(_ count: Int) -> UnsafeMutablePointer<Float> {
-        if let light, lightCapacity >= count, lightCapacity <= max(count * 4, ChatNeuralRaster.fullLimit) {
-            return light
+    private static func reset(_ buffer: inout [Float], count: Int, limit: Int?) {
+        if buffer.count < count || limit.map({ buffer.count > $0 }) == true {
+            buffer = [Float](repeating: 0, count: count)
+        } else {
+            for index in 0 ..< count { buffer[index] = 0 }
         }
-        light?.deallocate()
-        let capacity = count + count / 4
-        let buffer = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
-        light = buffer
-        lightCapacity = capacity
-        return buffer
-    }
-
-    private func prismBuffer(_ count: Int) -> UnsafeMutablePointer<Float> {
-        if let prism, prismCapacity >= count {
-            return prism
-        }
-        prism?.deallocate()
-        let buffer = UnsafeMutablePointer<Float>.allocate(capacity: count)
-        prism = buffer
-        prismCapacity = count
-        return buffer
     }
 
     private static func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
@@ -205,16 +127,16 @@ final class ChatNeuralRaster {
         guard core.w > 0, core.z > 0 else {
             return nil
         }
-        let radius = core.z * ChatNeuralRaster.reach(core.w)
+        let radius = core.z * NeuralRaster.reach(core.w)
         return box(centerX: core.x, centerY: core.y, radiusX: radius, radiusY: radius, scale: scale)
     }
 
     private func particleRadius(_ item: SIMD4<Float>, px: Float) -> Float {
-        return max(item.z + px * 0.6, item.z * sqrt(2.5) * ChatNeuralRaster.reach(abs(item.w) * 0.3))
+        return max(item.z + px * 0.6, item.z * sqrt(2.5) * NeuralRaster.reach(abs(item.w) * 0.3))
     }
 
     private func segmentRadius(_ info: SIMD4<Float>, px: Float) -> Float {
-        return max(info.y + px * 0.6, info.z * ChatNeuralRaster.reach(abs(info.x) * 0.55))
+        return max(info.y + px * 0.6, info.z * NeuralRaster.reach(abs(info.x) * 0.55))
     }
 
     private func ringWidth(_ ring: SIMD4<Float>, info: SIMD4<Float>, px: Float) -> Float {
@@ -223,14 +145,14 @@ final class ChatNeuralRaster {
 
     private func ringOuter(_ ring: SIMD4<Float>, info: SIMD4<Float>, px: Float) -> (inner: Float, outer: Float) {
         let width = ringWidth(ring, info: info, px: px)
-        let spread = width * sqrt(14) * ChatNeuralRaster.reach(abs(ring.w) * 1.05)
+        let spread = width * sqrt(14) * NeuralRaster.reach(abs(ring.w) * 1.05)
         let wobble = 0.13 * abs(1 - info.y) * abs(ring.z)
         return (max(0, abs(ring.z) - wobble - spread), abs(ring.z) + wobble + spread)
     }
 
     private func glintRadius(_ item: SIMD4<Float>, px: Float) -> Float {
         let r = max(item.z, px * 0.4)
-        return max(r * 1.3 + px * 0.5, r * sqrt(7) * ChatNeuralRaster.reach(abs(item.w) * 3.75))
+        return max(r * 1.3 + px * 0.5, r * sqrt(7) * NeuralRaster.reach(abs(item.w) * 3.75))
     }
 
     private func spriteBox(_ item: SIMD4<Float>, _ pose: SIMD4<Float>, px: Float, scale: Float) -> Box {
@@ -241,7 +163,7 @@ final class ChatNeuralRaster {
     }
 
     private func region(_ frame: ChatNeuralFrame, full: Box, scale: Float, px: Float, morphing: Bool) -> Box {
-        if morphing || full.maxX * full.maxY <= ChatNeuralRaster.fullLimit {
+        if morphing || full.maxX * full.maxY <= NeuralRaster.fullLimit {
             return full
         }
         var main = Box(minX: 0, minY: 0, maxX: 0, maxY: 0)
@@ -276,7 +198,7 @@ final class ChatNeuralRaster {
         return result.intersection(full)
     }
 
-    func render(_ frame: ChatNeuralFrame, tint: ChatNeuralTint, size: NSSize, scale: CGFloat, mask: ChatNeuralMask?) -> ChatNeuralRasterOutput {
+    public func render(_ frame: ChatNeuralFrame, components: SIMD4<Float>, srgb: SIMD4<Float>, size: CGSize, scale: CGFloat, mask: ChatNeuralMask?) -> NeuralRasterOutput {
         let width = max(1, Int(max(1, size.width * scale))), height = max(1, Int(max(1, size.height * scale)))
         let full = Box(minX: 0, minY: 0, maxX: width, maxY: height)
         let s = Float(scale)
@@ -284,18 +206,22 @@ final class ChatNeuralRaster {
         let morphing = frame.disk.w != 0 || frame.flare.w > 0
         let area = region(frame, full: full, scale: s, px: px, morphing: morphing)
         guard !area.isEmpty else {
-            return ChatNeuralRasterOutput(image: nil, rect: .zero)
+            return NeuralRasterOutput(pixels: nil, rect: CGRect(origin: CGPoint(x: 0, y: 0), size: CGSize(width: 0, height: 0)), usesSRGB: false)
         }
         let rw = area.maxX - area.minX, rh = area.maxY - area.minY
         let count = rw * rh
-        let light = lightBuffer(count)
-        light.initialize(repeating: 0, count: count)
-        let luminance = tint.srgb.x * 0.2126 + tint.srgb.y * 0.7152 + tint.srgb.z * 0.0722
+        var light = [Float](), prism = [Float]()
+        swap(&light, &lightScratch)
+        swap(&prism, &prismScratch)
+        defer {
+            swap(&light, &lightScratch)
+            swap(&prism, &prismScratch)
+        }
+        Self.reset(&light, count: count, limit: max(count * 4, Self.fullLimit))
+        let luminance = srgb.x * 0.2126 + srgb.y * 0.7152 + srgb.z * 0.0722
         let spectral = frame.flare.w > 0 && luminance > 0.5
-        let color = spectral ? tint.srgb : tint.components
-        let space = spectral ? ChatNeuralTint.srgbSpace : tint.space
-        let prism: UnsafeMutablePointer<Float>? = spectral ? prismBuffer(count * 3) : nil
-        prism?.initialize(repeating: 0, count: count * 3)
+        let color = spectral ? srgb : components
+        if spectral { Self.reset(&prism, count: count * 3, limit: nil) }
 
         func clip(_ value: Box) -> Box {
             return value.intersection(area)
@@ -308,57 +234,45 @@ final class ChatNeuralRaster {
                 let dx = (Float(x) + 0.5) * px - core.x
                 return exp(-dx * dx * inverse)
             }
-            columns.withUnsafeBufferPointer { columns in
-                for y in target.minY ..< target.maxY {
-                    let dy = (Float(y) + 0.5) * px - core.y
-                    let weight = core.w * exp(-dy * dy * inverse)
-                    let row = light + (y - area.minY) * rw - area.minX
-                    for x in target.minX ..< target.maxX {
-                        row[x] += weight * columns[x - target.minX]
-                    }
+            for y in target.minY ..< target.maxY {
+                let dy = (Float(y) + 0.5) * px - core.y
+                let weight = core.w * exp(-dy * dy * inverse)
+                let row = (y - area.minY) * rw - area.minX
+                for x in target.minX ..< target.maxX {
+                    light[row + x] += weight * columns[x - target.minX]
                 }
             }
         }
 
         for item in frame.particles {
-            guard item.w != 0, item.z > 0 else {
-                continue
-            }
+            guard item.w != 0, item.z > 0 else { continue }
             let radius = particleRadius(item, px: px)
             let target = clip(box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: s))
-            guard !target.isEmpty else {
-                continue
-            }
+            guard !target.isEmpty else { continue }
             let r = item.z, w = item.w
             let low = r - px * 0.6, high = r + px * 0.6
             let inverse = 1 / (r * r * 2.5)
             let limit = radius * radius
             for y in target.minY ..< target.maxY {
                 let dy = (Float(y) + 0.5) * px - item.y
-                let row = light + (y - area.minY) * rw - area.minX
+                let row = (y - area.minY) * rw - area.minX
                 for x in target.minX ..< target.maxX {
                     let dx = (Float(x) + 0.5) * px - item.x
                     let d2 = dx * dx + dy * dy
-                    guard d2 <= limit else {
-                        continue
-                    }
+                    guard d2 <= limit else { continue }
                     let d = sqrt(d2)
-                    let body = 1 - ChatNeuralRaster.smoothstep(low, high, d)
+                    let body = 1 - NeuralRaster.smoothstep(low, high, d)
                     let halo = exp(-d2 * inverse) * 0.3
-                    row[x] += w * (body + halo)
+                    light[row + x] += w * (body + halo)
                 }
             }
         }
 
         for (segment, info) in zip(frame.segments, frame.segmentInfo) {
-            guard info.x != 0 else {
-                continue
-            }
+            guard info.x != 0 else { continue }
             let radius = segmentRadius(info, px: px)
             let target = clip(box(centerX: (segment.x + segment.z) / 2, centerY: (segment.y + segment.w) / 2, radiusX: abs(segment.z - segment.x) / 2 + radius, radiusY: abs(segment.w - segment.y) / 2 + radius, scale: s))
-            guard !target.isEmpty else {
-                continue
-            }
+            guard !target.isEmpty else { continue }
             let ax = segment.z - segment.x, ay = segment.w - segment.y
             let lengthInverse = 1 / max(ax * ax + ay * ay, 1e-5)
             let low = info.y - px * 0.6, high = info.y + px * 0.6
@@ -373,15 +287,13 @@ final class ChatNeuralRaster {
                     let t = min(1, max(0, (pxv * ax + py * ay) * lengthInverse))
                     let dx = pxv - ax * t, dy = py - ay * t
                     let d2 = dx * dx + dy * dy
-                    guard d2 <= limit else {
-                        continue
-                    }
+                    guard d2 <= limit else { continue }
                     let d = sqrt(d2)
-                    let hot = 1 - ChatNeuralRaster.smoothstep(low, high, d)
+                    let hot = 1 - NeuralRaster.smoothstep(low, high, d)
                     let glow = exp(-d2 * inverse)
                     let energy = info.x * (hot * 1.6 + glow * 0.55)
                     light[offset + x] += energy
-                    if let hue, let prism {
+                    if let hue, spectral {
                         let index = (offset + x) * 3
                         prism[index] += energy * hue.x
                         prism[index + 1] += energy * hue.y
@@ -392,14 +304,10 @@ final class ChatNeuralRaster {
         }
 
         for (ring, info) in zip(frame.rings, frame.ringInfo) {
-            guard ring.w != 0 else {
-                continue
-            }
+            guard ring.w != 0 else { continue }
             let (inner, outer) = ringOuter(ring, info: info, px: px)
             let target = clip(box(centerX: ring.x, centerY: ring.y, radiusX: outer, radiusY: outer, scale: s))
-            guard !target.isEmpty else {
-                continue
-            }
+            guard !target.isEmpty else { continue }
             let seed = info.x
             let calm = 1 - info.y
             let drawn = info.z
@@ -411,13 +319,11 @@ final class ChatNeuralRaster {
             let cos3 = cos(phase3), sin3 = sin(phase3), cos7 = cos(phase7), sin7 = sin(phase7)
             for y in target.minY ..< target.maxY {
                 let vy = (Float(y) + 0.5) * px - ring.y
-                let row = light + (y - area.minY) * rw - area.minX
+                let row = (y - area.minY) * rw - area.minX
                 for x in target.minX ..< target.maxX {
                     let vx = (Float(x) + 0.5) * px - ring.x
                     let l2 = vx * vx + vy * vy
-                    guard l2 >= innerLimit, l2 <= outerLimit else {
-                        continue
-                    }
+                    guard l2 >= innerLimit, l2 <= outerLimit else { continue }
                     let length = sqrt(l2)
                     let c1: Float = length > 0 ? vx / length : 1, s1: Float = length > 0 ? vy / length : 0
                     let c2 = c1 * c1 - s1 * s1, s2 = 2 * c1 * s1
@@ -431,25 +337,21 @@ final class ChatNeuralRaster {
                     if drawn > 0 {
                         shape = 1
                     } else {
-                        let arcs = ChatNeuralRaster.smoothstep(-0.3, 0.9, (s3 * cos3 + c3 * sin3) * 0.6 + (s7 * cos7 + c7 * sin7) * 0.4)
+                        let arcs = NeuralRaster.smoothstep(-0.3, 0.9, (s3 * cos3 + c3 * sin3) * 0.6 + (s7 * cos7 + c7 * sin7) * 0.4)
                         shape = 0.25 + 0.75 * arcs
                     }
                     let wide = exp(-d * d * far)
                     let wide2 = wide * wide, wide4 = wide2 * wide2, wide8 = wide4 * wide4
-                    row[x] += ring.w * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
+                    light[row + x] += ring.w * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
                 }
             }
         }
 
         for (item, info) in zip(frame.glints, frame.glintInfo) {
-            guard item.w != 0 else {
-                continue
-            }
+            guard item.w != 0 else { continue }
             let radius = glintRadius(item, px: px)
             let target = clip(box(centerX: item.x, centerY: item.y, radiusX: radius, radiusY: radius, scale: s))
-            guard !target.isEmpty else {
-                continue
-            }
+            guard !target.isEmpty else { continue }
             let r = max(item.z, px * 0.4)
             let hot = 1 / (r * r * 0.32), glow = 1 / (r * r * 7)
             let hue = SIMD3<Float>(0.5 + 0.5 * cos(info.y), 0.5 + 0.5 * cos(info.y + 2.094), 0.5 + 0.5 * cos(info.y + 4.189))
@@ -460,18 +362,16 @@ final class ChatNeuralRaster {
                 for x in target.minX ..< target.maxX {
                     let dx = (Float(x) + 0.5) * px - item.x
                     let d2 = dx * dx + dy * dy
-                    guard d2 <= limit else {
-                        continue
-                    }
+                    guard d2 <= limit else { continue }
                     let distance = sqrt(d2)
                     let angle = atan2(dy, dx) + info.x
                     let base = 0.5 + 0.5 * cos(angle * 6)
                     let rays = base * base * base * base * base
                     let outline = r * (0.4 + rays * 0.9)
-                    let star = 1 - ChatNeuralRaster.smoothstep(outline - px * 0.5, outline + px * 0.5, distance)
+                    let star = 1 - NeuralRaster.smoothstep(outline - px * 0.5, outline + px * 0.5, distance)
                     let energy = item.w * (star * 1.5 + exp(-d2 * hot) * 1.8 + exp(-d2 * glow) * 0.45)
                     light[offset + x] += energy
-                    if let prism {
+                    if spectral {
                         let index = (offset + x) * 3
                         prism[index] += hue.x * energy
                         prism[index + 1] += hue.y * energy
@@ -482,7 +382,7 @@ final class ChatNeuralRaster {
         }
 
         let bytesPerRow = rw * 4
-        let pixels = UnsafeMutablePointer<UInt8>.allocate(capacity: bytesPerRow * rh)
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * rh)
         let viewWidth = Float(width) / s, viewHeight = Float(height) / s
         let reachX = max(1, max(core.x, viewWidth - core.x)), reachY = max(1, max(core.y, viewHeight - core.y))
         let bound2 = frame.bound > 0 ? frame.bound * frame.bound : Float.greatestFiniteMagnitude
@@ -494,29 +394,23 @@ final class ChatNeuralRaster {
         for y in area.minY ..< area.maxY {
             let py = (Float(y) + 0.5) * px
             let toCoreY = py - core.y
-            let rowLight = light + (y - area.minY) * rw - area.minX
-            let rowPixels = pixels + (y - area.minY) * bytesPerRow - area.minX * 4
+            let rowLight = (y - area.minY) * rw - area.minX
+            let rowPixels = (y - area.minY) * bytesPerRow - area.minX * 4
             for x in area.minX ..< area.maxX {
                 let out = rowPixels + x * 4
                 let pxv = (Float(x) + 0.5) * px
                 let toCoreX = pxv - core.x
-                let lit = rowLight[x]
-                guard toCoreX * toCoreX + toCoreY * toCoreY <= bound2, morphing || lit != 0 else {
-                    out[0] = 0
-                    out[1] = 0
-                    out[2] = 0
-                    out[3] = 0
-                    continue
-                }
+                let lit = light[rowLight + x]
+                guard toCoreX * toCoreX + toCoreY * toCoreY <= bound2, morphing || lit != 0 else { continue }
                 let cx = toCoreX / reachX, cy = toCoreY / reachY
                 let spread = cx * cx + cy * cy
-                let edge = spread <= 0.6084 ? 1 : 1 - ChatNeuralRaster.smoothstep(0.78, 1, sqrt(spread))
+                let edge = spread <= 0.6084 ? 1 : 1 - NeuralRaster.smoothstep(0.78, 1, sqrt(spread))
                 var alpha = (1 - exp(-lit * 1.05)) * edge
                 var red = color.x, green = color.y, blue = color.z
                 if morphing {
                     var total = lit
                     var prismR: Float = 0, prismG: Float = 0, prismB: Float = 0
-                    if let prism {
+                    if spectral {
                         let index = ((y - area.minY) * rw + (x - area.minX)) * 3
                         prismR = prism[index]
                         prismG = prism[index + 1]
@@ -532,14 +426,14 @@ final class ChatNeuralRaster {
                     let second5 = second2 * second2 * second
                     let star = first2 * first2 * first2 * first * 0.42 + second5 * second5 * 0.22
                     let outline = radius * (1 + star * flare.y)
-                    let inside = 1 - ChatNeuralRaster.smoothstep(outline - px * 0.5, outline + px * 0.5, around)
+                    let inside = 1 - NeuralRaster.smoothstep(outline - px * 0.5, outline + px * 0.5, around)
                     var fill = inside * disk.w
                     var reveal = mark.x
                     if flare.w > 0 {
                         let elapsed = flare.w - 1
-                        let grain = ChatNeuralRaster.fbm(vx / radius * 6, vy / radius * 6 + elapsed * 0.12)
+                        let grain = NeuralRaster.fbm(vx / radius * 6, vy / radius * 6 + elapsed * 0.12)
                         let front = reveal * 1.6 - 0.8 + vy / radius + (grain - 0.5) * 0.36
-                        reveal = mark.x >= 1 ? 1 : ChatNeuralRaster.smoothstep(-0.22, 0.22, front) * ChatNeuralRaster.smoothstep(0, 0.14, reveal)
+                        reveal = mark.x >= 1 ? 1 : NeuralRaster.smoothstep(-0.22, 0.22, front) * NeuralRaster.smoothstep(0, 0.14, reveal)
                         let rim = around - outline
                         let halo = exp(-rim * rim / (radius * radius * 0.035))
                         let wave = 0.5 + 0.5 * sin(angle * 5 + elapsed * 1.7) * sin(angle * 9 - elapsed * 1.1)
@@ -563,88 +457,76 @@ final class ChatNeuralRaster {
                     }
                 }
                 let a = alpha * colorA
-                out[0] = ChatNeuralRaster.quantize(blue * a)
-                out[1] = ChatNeuralRaster.quantize(green * a)
-                out[2] = ChatNeuralRaster.quantize(red * a)
-                out[3] = ChatNeuralRaster.quantize(a)
+                pixels[out] = NeuralRaster.quantize(blue * a)
+                pixels[out + 1] = NeuralRaster.quantize(green * a)
+                pixels[out + 2] = NeuralRaster.quantize(red * a)
+                pixels[out + 3] = NeuralRaster.quantize(a)
             }
         }
 
-        if frame.sprites.count >= 2 {
-            drawSprites(frame.sprites, color: color, area: area, pixels: pixels, bytesPerRow: bytesPerRow, scale: s, viewWidth: viewWidth, viewHeight: viewHeight)
-        }
+        drawSprites(frame.sprites, color: color, area: area, pixels: &pixels, bytesPerRow: bytesPerRow, scale: s, viewWidth: viewWidth, viewHeight: viewHeight)
 
-        let rect = NSRect(x: CGFloat(area.minX) / scale, y: CGFloat(area.minY) / scale, width: CGFloat(rw) / scale, height: CGFloat(rh) / scale)
-        guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: bytesPerRow * rh, releaseData: { _, data, _ in
-            data.deallocate()
-        }) else {
-            pixels.deallocate()
-            return ChatNeuralRasterOutput(image: nil, rect: rect)
-        }
-        let info = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
-        let image = CGImage(width: rw, height: rh, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        return ChatNeuralRasterOutput(image: image, rect: rect)
+        let rectX: CGFloat = CGFloat(area.minX) / scale
+        let rectY: CGFloat = CGFloat(area.minY) / scale
+        let rectWidth: CGFloat = CGFloat(rw) / scale
+        let rectHeight: CGFloat = CGFloat(rh) / scale
+        let origin = CGPoint(x: rectX, y: rectY)
+        let extent = CGSize(width: rectWidth, height: rectHeight)
+        let rect = CGRect(origin: origin, size: extent)
+        return NeuralRasterOutput(pixels: NeuralPixels(bytes: pixels, width: rw, height: rh), rect: rect, usesSRGB: spectral)
     }
 
     private static func quantize(_ value: Float) -> UInt8 {
         return UInt8(min(255, max(0, value * 255 + 0.5)))
     }
 
-    private func drawSprites(_ sprites: [SIMD4<Float>], color: SIMD4<Float>, area: Box, pixels: UnsafeMutablePointer<UInt8>, bytesPerRow: Int, scale: Float, viewWidth: Float, viewHeight: Float) {
+    private func drawSprites(_ sprites: [SIMD4<Float>], color: SIMD4<Float>, area: Box, pixels: inout [UInt8], bytesPerRow: Int, scale: Float, viewWidth: Float, viewHeight: Float) {
         let px = 1 / scale
         for index in 0 ..< sprites.count / 2 {
             let item = sprites[index * 2], pose = sprites[index * 2 + 1]
             let target = spriteBox(item, pose, px: px, scale: scale).intersection(area)
-            guard !target.isEmpty else {
-                continue
-            }
+            guard !target.isEmpty else { continue }
             let extentX = item.z * pose.z, extentY = item.z
             let limitX = extentX + px, limitY = extentY + px
             let determinant = pose.x * pose.x + pose.y * pose.y
-            guard determinant > 0 else {
-                continue
-            }
+            guard determinant > 0 else { continue }
             let ux = pose.x / determinant, uy = pose.y / determinant
             let mode = pose.w
             let minExtent = min(extentX, extentY)
             for y in target.minY ..< target.maxY {
                 let py = (Float(y) + 0.5) * px
                 let qy = py - item.y
-                let row = pixels + (y - area.minY) * bytesPerRow - area.minX * 4
+                let row = (y - area.minY) * bytesPerRow - area.minX * 4
                 for x in target.minX ..< target.maxX {
                     let pxv = (Float(x) + 0.5) * px
                     let qx = pxv - item.x
                     let localX = ux * qx + uy * qy
                     let localY = -uy * qx + ux * qy
-                    guard abs(localX) <= limitX, abs(localY) <= limitY else {
-                        continue
-                    }
+                    guard abs(localX) <= limitX, abs(localY) <= limitY else { continue }
                     let cover: Float
                     if mode > 1.5 {
                         let ax = max(abs(localX) - (extentX - extentY), 0)
                         let d = sqrt(ax * ax + localY * localY) - extentY
-                        cover = 1 - ChatNeuralRaster.smoothstep(-px * 0.6, px * 0.6, d)
+                        cover = 1 - NeuralRaster.smoothstep(-px * 0.6, px * 0.6, d)
                     } else if mode > 0 {
                         let nx = localX / extentX, ny = localY / extentY
                         let r2 = nx * nx + ny * ny
-                        cover = exp(-r2 * 3.2) * (1 - ChatNeuralRaster.smoothstep(0.75, 1, sqrt(r2)))
+                        cover = exp(-r2 * 3.2) * (1 - NeuralRaster.smoothstep(0.75, 1, sqrt(r2)))
                     } else {
                         let nx = localX / extentX, ny = localY / extentY
                         let d = (sqrt(nx * nx + ny * ny) - 1) * minExtent
-                        cover = 1 - ChatNeuralRaster.smoothstep(-px * 0.6, px * 0.6, d)
+                        cover = 1 - NeuralRaster.smoothstep(-px * 0.6, px * 0.6, d)
                     }
                     let gap = min(min(pxv, viewWidth - pxv), min(py, viewHeight - py))
-                    let edge = ChatNeuralRaster.smoothstep(0, 26, gap)
+                    let edge = NeuralRaster.smoothstep(0, 26, gap)
                     let alpha = min(1, max(0, cover * item.w * edge)) * color.w
-                    guard alpha > 0 else {
-                        continue
-                    }
+                    guard alpha > 0 else { continue }
                     let out = row + x * 4
                     let keep = 1 - alpha
-                    out[0] = ChatNeuralRaster.quantize(color.z * alpha + Float(out[0]) / 255 * keep)
-                    out[1] = ChatNeuralRaster.quantize(color.y * alpha + Float(out[1]) / 255 * keep)
-                    out[2] = ChatNeuralRaster.quantize(color.x * alpha + Float(out[2]) / 255 * keep)
-                    out[3] = ChatNeuralRaster.quantize(alpha + Float(out[3]) / 255 * keep)
+                    pixels[out] = NeuralRaster.quantize(color.z * alpha + Float(pixels[out]) / 255 * keep)
+                    pixels[out + 1] = NeuralRaster.quantize(color.y * alpha + Float(pixels[out + 1]) / 255 * keep)
+                    pixels[out + 2] = NeuralRaster.quantize(color.x * alpha + Float(pixels[out + 2]) / 255 * keep)
+                    pixels[out + 3] = NeuralRaster.quantize(alpha + Float(pixels[out + 3]) / 255 * keep)
                 }
             }
         }

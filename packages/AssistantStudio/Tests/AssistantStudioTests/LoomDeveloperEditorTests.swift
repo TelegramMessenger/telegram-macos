@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LoomCompiler
 import LoomCore
@@ -8,7 +7,7 @@ import XCTest
 
 final class LoomDeveloperEditorTests: XCTestCase {
     private func labels(_ source: String, access: LoomDeveloperAccess) -> [String] {
-        let editor = LoomCodeEditorView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let editor = LoomCodeEditorView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         editor.completion = LoomDeveloperProjects.completionData(access: access)
         editor.setText(source, language: .loom)
         return editor.completions(source, cursor: (source as NSString).length).items.map(\.label)
@@ -40,7 +39,7 @@ final class LoomDeveloperEditorTests: XCTestCase {
     }
 
     func testManifestCompletesPermissionsAndExtensionPoints() {
-        let editor = LoomCodeEditorView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let editor = LoomCodeEditorView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         editor.jsonCompletions = LoomDeveloperProjects.manifestCompletions
         let permission = "{\n  \"permissions\": [{\"id\": \"chats."
         editor.setText(permission, language: .json)

@@ -163,6 +163,7 @@ public struct WindowsFileDialogRequest: Equatable {
         for item in raw {
             let trimmed = String(item.unicodeScalars.drop(while: { $0 == "." }))
             guard !trimmed.isEmpty, !trimmed.hasSuffix("."),
+                  !trimmed.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl),
                   trimmed.utf8.allSatisfy({ byte in
                       byte >= 33 && byte != 127 && !Self.illegalExtensionBytes.contains(byte)
                   }) else { continue }

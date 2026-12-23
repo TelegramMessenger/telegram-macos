@@ -14,7 +14,7 @@ func tonCurrencyText(nanotons) = trimmedDecimals(format.currency(nanotons, "TON"
 
 func tonDisplayText(nanotons) = formatUnits(nanotons, 9, 9) + " TON"
 
-func fiatEstimate(value, rate) = value > 0 ? "~$" + trimmedDecimals(format.double(value * rate) ?? "", 2) : ""
+func fiatEstimate(value, rate) = value > 0 ? "~$" + (value * rate < 0.01 ? "0" : trimmedDecimals(format.double(value * rate) ?? "", 2)) : ""
 
 func entryNanotons(raw) {
     let parts = split(replace(raw, ",", "."), ".")

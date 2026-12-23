@@ -58,3 +58,10 @@ test "switching the currency keeps an empty amount empty" {
     expect(state("currency") == "XTR")
     expect(state("amountText") == "")
 }
+
+test "a tiny TON offer is not estimated at whole dollars" {
+    set(currency: "TON")
+    handle("input", args: ["amount", "0.00001"])
+    expect(element("estimate").text == "~$0")
+    expect(fiatEstimate(0.0000217, 3) == "~$0" && fiatEstimate(0.0034, 3) == "~$0.01")
+}

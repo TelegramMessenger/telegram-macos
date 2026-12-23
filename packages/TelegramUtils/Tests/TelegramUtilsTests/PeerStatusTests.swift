@@ -1,4 +1,4 @@
-import Colors; import AppKit
+import Colors
 import Localization
 import Postbox
 import SwiftSignalKit

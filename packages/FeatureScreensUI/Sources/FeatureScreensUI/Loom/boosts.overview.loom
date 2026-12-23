@@ -73,7 +73,7 @@ func featureText() = [
     "noAds": "ChannelBoost.EnableNoAdsLevelText"
 ][facts.target.kind]
 func infoText() =
-    facts.target.kind == "reactions" ? l10n(group() ? "ChannelBoost.EnableReactionsText.Group" : "ChannelBoost.EnableReactionsText", str(status.level + 1), str(status.level)) :
+    facts.target.kind == "reactions" ? l10n(group() ? "ChannelBoost.EnableReactionsText.Group" : "ChannelBoost.EnableReactionsText", str(status.level + 1), str(status.level + 1)) :
     featureText() != nil ? l10n(featureText(), str(facts.target.amount)) :
     status.level == 0 ? l10n(group() ? "ChannelBoost.ZeroLevelText.Group" : "ChannelBoost.ZeroLevelText.Channel", more()) :
     l10n(group() ? "ChannelBoost.IncreaseLimitText.Group" : "ChannelBoost.IncreaseLimitText.Channel", more())

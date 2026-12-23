@@ -173,11 +173,23 @@ class PatchTests(FolderTests):
         with self.assertRaises(ValueError):
             files.applied(NUMBERS, SECTION[:-8])
 
+    def test_creation_refuses_an_existing_file(self):
+        section = files.sections(stage.PATCH.read_bytes())["host/media/src/photo.rs"]
+        photo = files.applied(None, section)
+        self.assertTrue(photo)
+        for content in (b"", photo, b"upstream\n"):
+            with self.subTest(size=len(content)), self.assertRaises(ValueError):
+                files.applied(content, section)
+
     def test_difference_applies_back(self):
         cases = {
             "edited": (NUMBERS, CHANGED),
             "added": (None, b"a\nb\n"),
             "removed": (b"a\nb\n", None),
+            "added empty": (None, b""),
+            "removed empty": (b"", None),
+            "emptied": (b"a\n", b""),
+            "filled": (b"", b"b\n"),
             "no final newline": (b"a\nb", b"a\nb\n"),
             "final newline dropped": (b"a\nb\n", b"a\nc"),
             "several hunks": (NUMBERS * 9, b"first\n" + (NUMBERS * 9).replace(b"seven", b"7", 8)),
@@ -189,7 +201,7 @@ class PatchTests(FolderTests):
                     if data is not None:
                         self.put(f"{side}/{name}", data)
                 section = files.difference(self.root, name, old, new)
-                self.assertEqual(files.applied(old or b"", files.sections(section)[name]), new or b"")
+                self.assertEqual(files.applied(old, files.sections(section)[name]), new)
 
     def test_binary_changes_are_refused(self):
         with self.assertRaises(ValueError):
@@ -218,7 +230,7 @@ class SaveTests(FolderTests):
         self.put("tree/empty.swift")
         self.put("tree/.DS_Store", b"\0")
         found = files.sections(self.save(SECTION))
-        self.assertEqual(list(found), ["two.swift"])
+        self.assertEqual(list(found), ["empty.swift", "two.swift"])
         self.assertEqual(found["two.swift"].count(b"\n-"), 1)
         self.assertEqual(files.applied(NUMBERS, found["two.swift"]), CHANGED)
 
@@ -226,12 +238,38 @@ class SaveTests(FolderTests):
         for side in ("base", "copy"):
             self.put(f"{side}/one.swift", NUMBERS)
             self.put(f"{side}/gone.swift", b"a\n")
+            self.put(f"{side}/remove-empty.swift")
+            self.put(f"{side}/clear.swift", b"value\n")
+            self.put(f"{side}/fill.swift")
         self.put("tree/one.swift", CHANGED)
         self.put("tree/new/two.swift", b"b\n")
-        self.save(b"")
+        self.put("tree/new/empty.swift")
+        self.put("tree/clear.swift")
+        self.put("tree/fill.swift", b"filled\n")
+        recorded = self.save(b"")
+        self.assertEqual(self.save(recorded), recorded)
         with patch.object(stage, "PATCH", self.root / "client.patch"):
             stage.patch(self.root / "copy")
-        self.assertEqual({name: (self.root / "copy" / name).read_bytes() for name in files.listed(self.root / "copy")}, {"one.swift": CHANGED, "new/two.swift": b"b\n"})
+        tree, copy = self.root / "tree", self.root / "copy"
+        self.assertEqual(files.listed(copy), files.listed(tree))
+        for name in files.listed(tree):
+            self.assertEqual((copy / name).read_bytes(), (tree / name).read_bytes(), name)
+
+    def test_failed_patch_leaves_the_previous_base_and_tree_together(self):
+        self.put("base/one.swift", NUMBERS)
+        self.put("tree/one.swift", CHANGED)
+        for side in ("base", "tree"):
+            self.put(f"{side}/other.swift", b"old\n")
+        target = self.put("client.patch", SECTION)
+
+        def build(base, cache):
+            (base / "one.swift").write_bytes(b"incompatible\n")
+            (base / "other.swift").write_bytes(b"new\n")
+
+        with patch.object(stage, "PATCH", target), patch.object(stage, "build_base", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", str(self.root)]):
+            with self.assertRaisesRegex(SystemExit, "does not apply to one.swift"):
+                stage.main()
+        self.assertEqual(self.save(target.read_bytes()), SECTION)
 
     def test_saving_without_a_staged_tree_is_refused(self):
         self.put("base/one.swift", NUMBERS)
@@ -268,23 +306,46 @@ class CredentialTests(unittest.TestCase):
 
 
 class SchemeTests(FolderTests):
-    def test_generator_gets_unix_newlines_and_runs_once_per_scheme(self):
-        scheme = self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\r\nb = B;\r\n")
-        seen = []
+    def setUp(self):
+        super().setUp()
+        self.seen = []
+        (self.root / "cache/generator").mkdir(parents=True)
 
+    def generate(self, emit=True):
         def run(*command, **options):
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
             if command[0] != "swift":
-                seen.append(command[1].read_bytes())
-            return None
+                self.seen.append(command[1].read_bytes())
+                if emit:
+                    (command[2] / "Api.swift").write_bytes(b"api")
+                    (command[2] / "Api1.swift").write_bytes(b"types")
 
-        (self.root / "cache/generator").mkdir(parents=True)
         with patch.object(stage, "SUB", self.root / "sources"), patch.object(stage, "run", run):
-            for data in (b"a = A;\r\nb = B;\r\n", b"a = A;\nb = B;\n", b"c = C;\n"):
-                scheme.write_bytes(data)
-                stage.generated_api(self.root / "cache")
-        self.assertEqual(seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+            return stage.generated_api(self.root / "cache")[0]
+
+    def test_generator_gets_unix_newlines_and_runs_once_per_scheme(self):
+        for data in (b"a = A;\r\nb = B;\r\n", b"a = A;\nb = B;\n", b"c = C;\n"):
+            self.put("sources/TelegramApi/swift_scheme.tl", data)
+            self.generate()
+        self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+    def test_generator_without_output_is_retried(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        with self.assertRaisesRegex(SystemExit, "SwiftTL"):
+            self.generate(emit=False)
+        self.assertEqual((self.generate() / "Api.swift").read_bytes(), b"api")
+
+    def test_api_is_regenerated_when_cached_sources_are_missing_or_empty(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        output = self.generate()
+        for path in (output / "Api.swift", output):
+            with self.subTest(path):
+                files.remove(path)
+                self.assertEqual(files.listed(self.generate()), {"Api.swift", "Api1.swift"})
+        for contents in (b"", b"ap"):
+            self.put("cache/api/Api.swift", contents)
+            self.assertEqual((self.generate() / "Api.swift").read_bytes(), b"api")
 
 
 class ToolTests(FolderTests):
@@ -308,6 +369,36 @@ class ToolTests(FolderTests):
 
 
 class GeneratedTests(FolderTests):
+    def test_missing_outputs_invalidate_the_generated_sources_cache(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        names = ("SyncCore/src/Core.c", "SyncCore/src/Other.c", "SyncCore/include/Core.h", "TelegramCore/SyncCoreBindings.swift", "Postbox/SyncIndexBindings.swift")
+
+        def generate(output):
+            for name in names:
+                (output / name).parent.mkdir(parents=True, exist_ok=True)
+                (output / name).write_bytes(b"core")
+
+        def flat(models, cache, output):
+            (output / "Model_generated.swift").write_bytes(b"flat")
+
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = generate
+            output = generated.generated_sources(self.root, cache)
+            generated.generated_sources(self.root, cache)
+            core.assert_called_once()
+            expected = {*names, "FlatSerialization/Model_generated.swift"}
+            for name in ("FlatSerialization", *names, "."):
+                with self.subTest(name):
+                    files.remove(output / name)
+                    generated.generated_sources(self.root, cache)
+                    self.assertEqual(files.listed(output), expected)
+            for name in sorted(expected):
+                with self.subTest(empty=name):
+                    self.put(f"cache/generated/{name}")
+                    generated.generated_sources(self.root, cache)
+                    self.assertTrue((output / name).read_bytes())
+
     def test_inputs_are_the_same_with_either_newline(self):
         self.put("unix/a.lean", b"a\nb\n")
         self.put("windows/a.lean", b"a\r\nb\r\n")

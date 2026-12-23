@@ -620,7 +620,7 @@ on keyControl(name) {
             ui.pass()
         }
     } else if name == "down" {
-        if data.isInputFocused || data.isTextEmpty {
+        if !data.isInputFocused || data.isTextEmpty {
             stepStory(true, true)
         }
         ui.pass()

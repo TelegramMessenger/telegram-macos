@@ -1,7 +1,5 @@
 import XCTest
 import simd
-import SceneKit
-import Metal
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
 
@@ -180,13 +178,14 @@ final class ModelPreviewCoreTests: XCTestCase {
     func testSnapshotRendersFramedModel() throws {
         let url = try write(objCube(), name: "render.obj")
         let model = try load(url)
-        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        let renderer = ModelPreviewSnapshotRenderer()
         let size = CGSize(width: 80, height: 60)
-        guard let image = ModelPreviewStage.renderSnapshot(model: model, size: size, scale: 1, isDark: false, renderer: renderer), let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        guard let snapshot = renderer.render(model: model, size: size, scale: 1, isDark: false) else {
             XCTFail("snapshot")
             return
         }
-        XCTAssertEqual(image.size, size)
+        let cgImage = snapshot.image as! CGImage
+        XCTAssertEqual(snapshot.size, size)
         let width = cgImage.width, height = cgImage.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let context = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -206,6 +205,16 @@ final class ModelPreviewCoreTests: XCTestCase {
         let ratio = Double(covered) / Double(width * height)
         XCTAssertGreaterThan(ratio, 0.15)
         XCTAssertLessThan(ratio, 0.9)
+    }
+
+    func testRenderedSnapshotCostMatchesItsPixels() throws {
+        let payload = ModelPreviewPayload(meshes: [ModelPreviewPayload.Mesh(positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [], texcoords: [], indices: [0, 1, 2], material: -1)], materials: [], textures: [])
+        let model = try ModelPreviewModel(payload: payload)
+        let snapshot = try XCTUnwrap(ModelPreviewSnapshotRenderer().render(model: model, size: CGSize(width: 300, height: 200), scale: 2, isDark: false))
+        let cgImage = snapshot.image as! CGImage
+        XCTAssertEqual(snapshot.size, CGSize(width: 300, height: 200))
+        XCTAssertEqual(snapshot.pixelsWide, 600); XCTAssertEqual(snapshot.pixelsHigh, 400); XCTAssertEqual(snapshot.byteCost, 600 * 400 * 4)
+        XCTAssertEqual(cgImage.width, 600); XCTAssertEqual(cgImage.height, 400)
     }
 
     func testStageAppliesOrbitToCamera() throws {

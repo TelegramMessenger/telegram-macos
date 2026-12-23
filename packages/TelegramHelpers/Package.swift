@@ -29,7 +29,7 @@ let package = Package(
             dependencies: [
                 "TelegramHelpers",
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
             path: "Tests/TelegramHelpersTests"),
     ]

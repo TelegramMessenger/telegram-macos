@@ -144,7 +144,7 @@ public final class ModelPreviewBubbleView {
             if let model = model {
                 self.model = model
                 if self.liveView == nil {
-                    self.setSnapshot(image?._cgImage)
+                    self.setSnapshot(image.map { $0.image as! LoomPixelImage })
                     self.orbit = nil
                 }
                 if self.hover.isInside {

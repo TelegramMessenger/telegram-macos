@@ -315,3 +315,7 @@ test "a market link waits for its collection before applying the matching model"
     expectCall("gifts.resaleSort", args: ["value", true], count: 1)
     expectCall("gifts.resaleQuery", args: ["Cold"], count: 1)
 }
+
+test "craft price placeholder preserves literal translation text on both sides" {
+    expect(split("u{1} " + craftPriceMarker + " u{1}", craftPriceMarker) == ["u{1} ", " u{1}"])
+}

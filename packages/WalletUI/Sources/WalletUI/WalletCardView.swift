@@ -1,15 +1,6 @@
+import Foundation
 import LoomAppKit
-import Metal
-import MetalEngine
 import SceneEffects
-
-func walletDiamondRefractionTexture(_ image: PlatformImage) -> MTLTexture? {
-    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: image.width, height: image.height, mipmapped: false)
-    descriptor.usage = .shaderRead
-    guard let pixels = image.pixels, let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else { return nil }
-    texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: [UInt8](pixels.premultipliedRGBA), bytesPerRow: image.width * 4)
-    return texture
-}
 
 final class WalletCardDiamond: LoomNativeSnapshotControl {
     #if arch(arm64)
@@ -80,10 +71,10 @@ final class WalletCardDiamond: LoomNativeSnapshotControl {
     }
 
     private func updateRefraction() {
-        guard diamond.isExpanded, let snapshot, let image = snapshot.image, let texture = walletDiamondRefractionTexture(PlatformImage(image)) else {
+        guard diamond.isExpanded, let snapshot, let image = snapshot.image, var region = InteractiveDiamondView.refraction(image: PlatformImage(image)) else {
             return diamond.updateRefractionSource(nil)
         }
-        let rect = snapshot.rect.offsetBy(dx: -view.bounds.midX, dy: -view.bounds.midY)
-        diamond.updateRefractionSource(.init(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
+        region.rect = snapshot.rect.offsetBy(dx: -view.bounds.midX, dy: -view.bounds.midY)
+        diamond.updateRefractionSource(region)
     }
 }

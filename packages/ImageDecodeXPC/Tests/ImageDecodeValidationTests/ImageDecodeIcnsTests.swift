@@ -28,13 +28,13 @@ final class ImageDecodeIcnsTests: XCTestCase {
         XCTAssertNil(picture(icon, 1025))
     }
 
-    func testKeepsTheFirstOfTwoPicturesWithOneSize() {
-        XCTAssertEqual(picture(container([element("ic13", "retina"), element("ic08", "plain")]), 200), "retina")
+    func testKeepsTheFirstNonemptyPictureAtTheSameSize() {
+        XCTAssertEqual(picture(container([element("ic08", ""), element("ic13", "retina"), element("ic08", "plain")]), 200), "retina")
         XCTAssertEqual(picture(container([element("ic08", "plain"), element("ic13", "retina")]), 200), "plain")
     }
 
     func testSkipsUnknownElements() {
-        let icon = container([element("TOC ", "table"), element("\u{1}\u{2}\u{3}\u{4}", ""), element("ic07", "128"), element("info", "plist")])
+        let icon = container([element("TOC ", "table"), element("\u{1}\u{2}\u{3}\u{4}", ""), element("ic07", "128"), element("icp6", ""), element("info", "plist")])
         XCTAssertEqual(picture(icon, 60), "128")
     }
 
@@ -42,6 +42,7 @@ final class ImageDecodeIcnsTests: XCTestCase {
         XCTAssertNil(picture(Data(), 16))
         XCTAssertNil(picture(Data("icns".utf8), 16))
         XCTAssertNil(picture(container([]), 16))
+        XCTAssertNil(picture(container([element("ic07", "")]), 16))
         XCTAssertNil(picture(container([element("ic07", "128")], magic: "ICNS"), 16))
     }
 

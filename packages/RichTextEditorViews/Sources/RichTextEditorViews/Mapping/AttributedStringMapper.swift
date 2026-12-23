@@ -294,7 +294,12 @@ extension NSFont {
     }
 
     fileprivate func inlineCode(_ enabled: Bool) -> NSFont {
-        enabled ? .monospacedSystemFont(ofSize: pointSize, weight: .regular) : .systemFont(ofSize: pointSize)
+        let base: NSFont = enabled ? .monospacedSystemFont(ofSize: pointSize, weight: .regular) : .systemFont(ofSize: pointSize)
+        let emphasis = fontDescriptor.symbolicTraits.intersection([.bold, .italic])
+        guard !emphasis.isEmpty else { return base }
+        let descriptor = base.fontDescriptor
+        let traits = descriptor.symbolicTraits.union(emphasis)
+        return NSFont(descriptor: descriptor.withSymbolicTraits(traits), size: pointSize) ?? base
     }
 }
 

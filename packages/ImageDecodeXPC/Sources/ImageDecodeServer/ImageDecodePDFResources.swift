@@ -1,5 +1,4 @@
 import Foundation
-import ImageIO
 import BoundedMemory
 import ImageDecodeCore
 import ImageDecodeNative
@@ -84,8 +83,11 @@ final class ImageDecodePDFResources {
     private func encodedStreams(_ page: CGPDFPage) -> [UInt: CFData]? {
         guard let provider = CGDataProvider(data: scan.hidden as CFData),
               let document = CGPDFDocument(provider), !document.isEncrypted, page.document?.isEncrypted == false,
-              let dictionary = page.dictionary, let otherDictionary = document.page(at: page.pageNumber)?.dictionary else { return nil }
-        return ImageDecodePDFPageMatch(reader: ImageDecodePDFPageReader(), inputBytes: inputBytes).streams(page: dictionary, other: otherDictionary)
+              let other = document.page(at: page.pageNumber),
+              let dictionary = page.dictionary, let otherDictionary = other.dictionary else { return nil }
+        return withExtendedLifetime((document, other)) {
+            ImageDecodePDFPageMatch(reader: ImageDecodePDFPageReader(), inputBytes: inputBytes).streams(page: dictionary, other: otherDictionary)
+        }
     }
 
     private func reserve(_ structure: ImageDecodePDFStreamScan.Structure, of data: CFData) throws {
@@ -223,14 +225,8 @@ final class ImageDecodePDFResources {
             if filterNames.contains(where: { ["DCTDecode", "DCT", "JPXDecode"].contains($0) }) {
                 var format = CGPDFDataFormat.raw
                 guard let data = CGPDFStreamCopyData(stream, &format), format != .raw,
-                      let source = CGImageSourceCreateWithData(data, [kCGImageSourceShouldCache: false] as CFDictionary),
-                      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
-                      let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
-                      let height = properties[kCGImagePropertyPixelHeight as String] as? Int,
-                      (1 ... 65536).contains(width), (1 ... 65536).contains(height) else { throw ImageDecodeWorkingSet.Failure.limit }
-                let depth = (properties[kCGImagePropertyDepth as String] as? Int) ?? 16
-                guard (1 ... 32).contains(depth) else { throw ImageDecodeWorkingSet.Failure.limit }
-                try workingSet.reserve(max(0, ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: false, bitsPerComponent: depth) - rasterBytes))
+                      let header = ImageDecodePDFImageHeader(data as Data) else { throw ImageDecodeWorkingSet.Failure.limit }
+                try workingSet.reserve(max(0, ImageDecodeWorkingSet.rasterBytes(width: header.width, height: header.height, webP: false, bitsPerComponent: header.bitsPerComponent) - rasterBytes))
             }
         }
     }

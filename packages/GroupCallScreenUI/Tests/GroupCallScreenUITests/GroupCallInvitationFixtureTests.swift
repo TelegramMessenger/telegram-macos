@@ -1,7 +1,6 @@
-import AppKit
+import Foundation
 import ColorPalette
 import FeatureNavigation
-import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTelegram

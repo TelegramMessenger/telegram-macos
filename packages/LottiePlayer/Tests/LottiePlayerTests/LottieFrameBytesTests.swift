@@ -1,6 +1,6 @@
 import ContentDigest
 import XCTest
-import Cocoa
+import Foundation
 @testable import LottiePlayer
 
 final class LottieFrameBytesTests: XCTestCase {

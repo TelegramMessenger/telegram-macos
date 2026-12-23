@@ -8,6 +8,7 @@ meta widthState = "width"
 meta heightState = "height"
 
 import motion
+import app
 import ui
 import navigate
 import media
@@ -17,6 +18,7 @@ import entities from "telegram:entities"
 import "./peermedia.track.loom"
 
 state session = ""
+state appLocale = nil from app.locale()
 state data = ["ready": false, "rows": [], "mode": "history", "loading": true, "search": nil, "selecting": false] from media.shared(session)
 state audio = ["id": "", "playing": false] from media.audio()
 state reduceMotion = false from motion.reduced()
@@ -69,9 +71,9 @@ func fileSizeText(size, separator) {
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
 }
 
-func sectionTitle(row) = formatDate(row.timestamp, ["pattern": "MMMM yyyy"], data.locale, data.zone)
+func sectionTitle(row) = formatDate(row.timestamp, ["pattern": "MMMM yyyy"], data.locale ?? appLocale.language, data.zone)
 
-func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style)
+func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style, appLocale.language)
 func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, ["pattern": "MMM d, yyyy"])
 
 func formattedRow(row) {
@@ -200,7 +202,7 @@ func sharedLinkBody(row) {
 func sharedLink(row, previous) {
     let host = sharedLinkDomain(first(row.links).url ?? "")
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
-    let day = formatDate(row.postedAt, ["pattern": "MMMM d"])
+    let day = formatDate(row.postedAt, ["pattern": "MMMM d"], appLocale.language)
     return [...row, "directory": true, "headline": title, "snippet": sharedLinkBody(row),
         "letter": linkInitial(host == "" ? row.initial : substring(host, 0, 1)),
         "day": previous != nil && formatDate(previous, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt, ["pattern": "yyyyMMdd"]) ? "" : day]

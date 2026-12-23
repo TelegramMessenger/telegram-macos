@@ -54,6 +54,19 @@ final class ClientProfileTests: SampleProfileTests {
         }
     }
 
+    func testOnlyOtherPeopleHaveAMessageButton() throws {
+        let run = try sample()
+        for (id, expected) in [(run.account.peerId, false), (SamplePeers.id(4), true)] {
+            let page = try run.open(id)
+            var ids: Set<String> = []
+            XCTAssertTrue(run.wait {
+                page.root.forEachDescendant { ids.insert($0.style.id) }
+                return ids.contains("photo")
+            })
+            XCTAssertEqual(ids.contains("message"), expected)
+        }
+    }
+
     func testATapOpensTheMessageInTheChat() throws {
         let run = try sample(), page = try run.open(SamplePeers.id(4))
         XCTAssertTrue(run.wait { page.value("tab") == "media" })

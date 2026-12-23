@@ -107,7 +107,7 @@ public struct PortalFileChooserRequest: Equatable {
         var seen = Set<Data>()
         return extensions?.compactMap { item in
             let suffix = String(item.drop(while: { $0 == "." }))
-            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil else { return nil }
+            guard !suffix.isEmpty, suffix.rangeOfCharacter(from: invalid) == nil, !suffix.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl) else { return nil }
             let glob = "*." + anyCase(suffix)
             guard seen.insert(Data(glob.utf8)).inserted else { return nil }
             return (suffix, glob)
@@ -136,10 +136,14 @@ public struct PortalFileChooserRequest: Equatable {
 
     private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
         guard !name.isEmpty else { return nil }
-        let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
-        guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
-        let lowercasedName = name.lowercased()
+        var cleaned = ""
+        cleaned.unicodeScalars.reserveCapacity(name.unicodeScalars.count)
+        for scalar in name.unicodeScalars {
+            cleaned.unicodeScalars.append(scalar == "/" || scalar.value == 0 || PlatformDownloadName.isBidiControl(scalar) ? "_" : scalar)
+        }
+        guard let extensions = extensions, let first = extensions.first?.suffix else { return cleaned }
+        let lowercasedName = cleaned.lowercased()
         let matches = extensions.contains { lowercasedName.hasSuffix("." + $0.suffix.lowercased()) }
-        return matches ? name : name + "." + first
+        return matches ? cleaned : cleaned + "." + first
     }
 }

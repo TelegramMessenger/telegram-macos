@@ -166,6 +166,36 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertNil(save(PlatformSavePanelRequest(allowedFileExtensions: ["tgskin"]), "t").options["current_name"])
     }
 
+    func testSaveNameReplacesBidiControlsAndPreservesRtlText() {
+        let disguised = save(PlatformSavePanelRequest(nameFieldStringValue: "photo_\u{202E}gnp.js"), "t")
+        XCTAssertEqual(disguised.options["current_name"], .string("photo__gnp.js"))
+
+        let bidiScalars: [Unicode.Scalar] = [
+            "\u{061C}", "\u{200E}", "\u{200F}",
+            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
+            "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
+        ]
+        for scalar in bidiScalars {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: "photo_\(scalar)gnp.js"), "t")
+            XCTAssertEqual(request.options["current_name"], .string("photo__gnp.js"))
+        }
+
+        for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
+            let request = save(PlatformSavePanelRequest(nameFieldStringValue: unchanged), "t")
+            XCTAssertEqual(request.options["current_name"], .string(unchanged))
+        }
+
+        let withExtension = save(PlatformSavePanelRequest(nameFieldStringValue: "photo.png\u{202E}", allowedFileExtensions: ["png"]), "t")
+        XCTAssertEqual(withExtension.options["current_name"], .string("photo.png_.png"))
+
+        let badExtension = save(PlatformSavePanelRequest(nameFieldStringValue: "photo", allowedFileExtensions: ["\u{202E}gnp"]), "t")
+        XCTAssertEqual(badExtension.options["current_name"], .string("photo"))
+        XCTAssertNil(badExtension.options["filters"])
+
+        let longDisguised = save(PlatformSavePanelRequest(nameFieldStringValue: String(repeating: "a", count: 260) + "\u{202E}gnp.js"), "t")
+        XCTAssertEqual(longDisguised.options["current_name"], .string(String(repeating: "a", count: 252) + ".js"))
+    }
+
     private func open(_ request: PlatformOpenPanelRequest, _ name: String) -> PortalFileChooserRequest {
         PortalFileChooserRequest(open: request, host: .modal, token: "tg_" + name)
     }

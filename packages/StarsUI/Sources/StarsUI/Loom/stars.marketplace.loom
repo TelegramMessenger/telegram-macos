@@ -124,7 +124,7 @@ func marketListings() = count(data.currencies) == 0 ? [] : [
 func sortIcon(id) = id == "value" ? "menu_cash_up" : (id == "number" ? "menu_hashtag_up" : "menu_calendar_up")
 let craftInset = 20
 let craftBuyBarHeight = 90
-let craftPriceMarker = "\u{1}"
+let craftPriceMarker = fromCodepoints([1])
 func remaining(g) {
     let unlockAt = g.unlockAt ?? 0
     return unlockAt <= 0 ? 0 : max(0, unlockAt - floor(now + (data.timeOffset ?? 0)))

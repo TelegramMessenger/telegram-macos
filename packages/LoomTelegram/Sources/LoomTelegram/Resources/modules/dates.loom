@@ -38,7 +38,7 @@ func relativeTimestampIn(timestamp, now, locale, zone) = sameDay(dateParts(times
 
 func relativeTimestamp(timestamp, now) = relativeTimestampIn(timestamp, now, nil, nil)
 
-func dateWithoutYear(timestamp) = l10n("Time.PreciseDate_m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), "", shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
+func dateWithoutYear(timestamp) = l10n("Time.PreciseMediumDate_m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
 
 func fullDate(timestamp) = l10n("Time.PreciseDate_m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), str(dateParts(timestamp).year), shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
 

@@ -987,7 +987,7 @@ on openMessageEmoji() { ui.publish(["openMessageEmoji"]) }
 
 on input(id, text, list) {
     if id == "message-input" {
-        if utf16(text) < data.messageLimit {
+        if utf16(text) <= data.messageLimit {
             messageText = text
             lastValidMessage = text
             messageEntities = list

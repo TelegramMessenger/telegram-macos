@@ -27,3 +27,16 @@ package struct VideoThumbnailSchedule: Equatable {
         return a
     }
 }
+
+package func filledVideoThumbnails<Frame>(_ frames: [Frame?], placeholder: (Frame) -> Frame?) -> [Frame] {
+    let available = frames.indices.filter { frames[$0] != nil }
+    guard let first = available.first, let fallback = frames[first] else { return [] }
+    if available.count < frames.count, let fill = placeholder(fallback) { return frames.map { $0 ?? fill } }
+    var nearest = 0
+    return frames.indices.map { slot in
+        while nearest + 1 < available.count, slot - available[nearest] > available[nearest + 1] - slot {
+            nearest += 1
+        }
+        return frames[available[nearest]] ?? fallback
+    }
+}

@@ -1,13 +1,7 @@
-import CommonCrypto
+import ContentDigest
 import XCTest
 @testable import LiveCaptions
 @testable import LiveCaptionsCore
-
-private func sha256(_ bytes: [UInt8]) -> String {
-    var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-    _ = CC_SHA256(bytes, CC_LONG(bytes.count), &digest)
-    return digest.map { String(format: "%02x", $0) }.joined()
-}
 
 private func littleEndianBytes(_ floats: [Float]) -> [UInt8] {
     var bytes: [UInt8] = []
@@ -23,7 +17,7 @@ private func littleEndianBytes(_ floats: [Float]) -> [UInt8] {
 }
 
 private func fingerprint(_ floats: [Float]) -> String {
-    return "\(floats.count) \(sha256(littleEndianBytes(floats)))"
+    return "\(floats.count) \(SHA256Digest.hexadecimal(SHA256Digest.hash(littleEndianBytes(floats))))"
 }
 
 private func bitPatterns(_ floats: [Float]?) -> [UInt32]? {

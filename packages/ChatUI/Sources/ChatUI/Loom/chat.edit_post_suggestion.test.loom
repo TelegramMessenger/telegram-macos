@@ -120,6 +120,6 @@ test "TON balances keep the legacy currency formatter's comma grouping and two c
 }
 
 test "the publication date uses the precise month pattern without a year" {
-    expect(dateLabel(1768478400) == "Jan 15,  at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
-    expect(dateLabel(1797249600) == "Dec 14,  at " + shortTime(dateParts(1797249600).hour, dateParts(1797249600).minute))
+    expect(dateLabel(1768478400) == "Jan 15 at " + shortTime(dateParts(1768478400).hour, dateParts(1768478400).minute))
+    expect(dateLabel(1797249600) == "Dec 14 at " + shortTime(dateParts(1797249600).hour, dateParts(1797249600).minute))
 }

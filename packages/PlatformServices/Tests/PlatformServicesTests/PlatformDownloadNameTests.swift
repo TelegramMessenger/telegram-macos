@@ -84,4 +84,25 @@ final class PlatformDownloadNameTests: XCTestCase {
         })
         XCTAssertEqual(attempts, 1)
     }
+
+    func testReplacesBidiControlsAndPreservesRtlAndJoiners() {
+        let bidiScalars: [Unicode.Scalar] = [
+            "\u{061C}", "\u{200E}", "\u{200F}",
+            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}",
+            "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
+        ]
+        for windows in [false, true] {
+            XCTAssertEqual(PlatformDownloadName("photo_\u{202E}gnp.js", fallbackExtension: nil, windows: windows)?.fileName, "photo__gnp.js")
+            for scalar in bidiScalars {
+                let raw = "file_\(scalar)gnp.js"
+                XCTAssertEqual(PlatformDownloadName(raw, fallbackExtension: nil, windows: windows)?.fileName, "file__gnp.js")
+            }
+            for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
+                XCTAssertEqual(PlatformDownloadName(unchanged, fallbackExtension: nil, windows: windows)?.fileName, unchanged)
+            }
+            XCTAssertNil(PlatformDownloadName("photo", fallbackExtension: "\u{202E}gnp", windows: windows))
+        }
+        XCTAssertEqual(PlatformDownloadName.windowsComponent("photo_\u{202E}gnp.js"), "photo__gnp.js")
+        XCTAssertEqual(PlatformDownloadName.windowsComponent("CON\u{202E}.txt"), "CON_.txt")
+    }
 }
