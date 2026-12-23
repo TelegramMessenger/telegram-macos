@@ -1,5 +1,6 @@
 import Foundation
 import VideoToolbox
+import BoundedMemory
 import MediaDecodeTransport
 import PlatformServices
 
@@ -197,12 +198,18 @@ public enum MediaDecodeImages {
            Int(sourceSize.height) == decoded.height {
             return decoded
         }
+        let outputWidth = Int(outputSize.width)
+        let outputHeight = Int(outputSize.height)
+        let bytesPerRow = outputWidth * 4
         let colorSpace = decoded.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-        guard let target = CGContext(data: nil, width: Int(outputSize.width), height: Int(outputSize.height), bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        target.interpolationQuality = .low
-        target.concatenate(imageTransform)
-        target.draw(decoded, in: CGRect(origin: .zero, size: sourceSize))
-        return target.makeImage()
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let pixels = HeapBytes.render(width: outputWidth, height: outputHeight, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: bitmapInfo, limit: MediaDecodeLimits.maximumSurfaceBytes, draw: { target in
+            target.interpolationQuality = .low
+            target.concatenate(imageTransform)
+            target.draw(decoded, in: CGRect(origin: .zero, size: sourceSize))
+            return true
+        }), let provider = CGDataProvider(data: pixels as CFData) else { return nil }
+        return CGImage(width: outputWidth, height: outputHeight, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: colorSpace, bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     private static func resampledYUV(_ buffer: CVPixelBuffer, width: Int, height: Int, rotated: Bool) -> CVPixelBuffer? {

@@ -1,9 +1,8 @@
 {
-  "total": 16,
+  "total": 15,
   "packages": {
     "CallVideoLayer": 2,
     "DocumentXPC": 1,
-    "ImageCanvasUI": 1,
     "LoomPlugins": 6,
     "StoriesUI": 1,
     "WidgetRenderXPC": 5
@@ -12,7 +11,6 @@
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": ["Cocoa"],
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": ["QuartzCore"],
     "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift": ["AppKit"],
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": ["Cocoa"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginInterface.swift": ["AppKit"],
@@ -26,7 +24,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 80,
+  "drawing_total": 79,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -50,7 +48,6 @@
     "packages/InputTextView/Sources/InputTextView/LoomInputControl.swift": {"types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"CoreGraphics": 1, "types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"types": 8},
-    "packages/MediaDecodeXPC/Sources/MediaDecodeXPC/MediaDecodeImages.swift": {"types": 1},
     "packages/MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayerView.swift": {"types": 2},
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": {"types": 1},
     "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": {"types": 8},
