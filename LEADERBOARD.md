@@ -38,10 +38,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2928 | Legend | 449 | 1 | 45 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
-| 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1327 | Legend | 17 | 6 | 886 |
-| 7 | [@akamevsworld](https://github.com/akamevsworld) | 1196 | Legend | 17 | 0 | 955 |
+| 4 | [@akamevsworld](https://github.com/akamevsworld) | 1549 | Legend | 17 | 0 | 1308 |
+| 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
+| 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
+| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1327 | Legend | 17 | 6 | 886 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 560 | Core | 10 | 3 | 295 |
@@ -122,9 +122,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 85 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
 | 86 | [@sashcheka](https://github.com/sashcheka) | 18 | Newcomer | 5 | 0 | 3 |
 | 87 | [@apolovenckov](https://github.com/apolovenckov) | 18 | Newcomer | 6 | 0 | – |
-| 88 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
-| 89 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 90 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 15 | Newcomer | 5 | 0 | – |
+| 88 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 18 | Newcomer | 6 | 0 | – |
+| 89 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
+| 90 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 91 | [@fizicore](https://github.com/fizicore) | 15 | Newcomer | 2 | 0 | 9 |
 | 92 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
 | 93 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
