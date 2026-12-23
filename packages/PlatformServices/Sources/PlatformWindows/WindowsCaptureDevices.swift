@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import PlatformServices
 
@@ -36,6 +37,11 @@ public protocol WindowsCaptureSource: AnyObject {
     func communicationsEndpoint(_ flow: WindowsAudioFlow) -> String?
     func cameras() -> [WindowsCamera]
     func observeDeviceChanges(_ handler: @escaping () -> Void) -> PlatformObservation
+    func sampleRate(of outputID: String) -> UInt32?
+}
+
+public extension WindowsCaptureSource {
+    func sampleRate(of outputID: String) -> UInt32? { nil }
 }
 
 private struct WindowsDevice: Equatable {
@@ -66,6 +72,10 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
 
     public init(source: WindowsCaptureSource) { self.source = source }
 
+    public convenience init(interval: TimeInterval = 3) {
+        self.init(source: WindowsRegistryCaptureSource(interval: interval))
+    }
+
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { WindowsCaptureInput($0, capturesVideo: true) } }
     public var microphones: [PlatformCaptureInput] { endpoints(.capture).map { WindowsCaptureInput($0, capturesVideo: false) } }
     public var defaultCamera: PlatformCaptureInput? { cameras(includingMuxed: false).first }
@@ -90,7 +100,30 @@ public final class WindowsCaptureDevices: PlatformCaptureDevices {
         return watch
     }
 
-    public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    public func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation {
+        let ids = Array(Set(outputs.map(\.uniqueID))).sorted()
+        guard !ids.isEmpty else { return PlatformBlockObservation {} }
+        var isKnown = false
+        let watch = PlatformWatch<[String: UInt32]>(queue: DispatchQueue(label: "windows-capture-sample-rates", qos: .utility)) { _ in
+            if isKnown { handler() }
+            isKnown = true
+        }
+        let reader = DispatchQueue(label: "windows-capture-sample-rates-reader", qos: .utility)
+        let read: () -> Void = { [weak watch, self] in
+            reader.async { [weak watch] in watch?.refresh { $0(self.sampleRates(for: ids)) } }
+        }
+        watch.follow(source.observeDeviceChanges(read))
+        read()
+        return watch
+    }
+
+    private func sampleRates(for ids: [String]) -> [String: UInt32] {
+        var rates: [String: UInt32] = [:]
+        for id in ids {
+            if let rate = source.sampleRate(of: id) { rates[id] = rate }
+        }
+        return rates
+    }
     public func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
     public func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 
