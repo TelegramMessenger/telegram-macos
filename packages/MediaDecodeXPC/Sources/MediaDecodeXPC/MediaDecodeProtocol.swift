@@ -45,6 +45,39 @@ extension MediaDecodeInfo {
     }
 }
 
+extension MediaDecodeTimestamp {
+    public init?(_ time: CMTime) {
+        guard time.isNumeric else { return nil }
+        self.init(value: time.value, timescale: time.timescale, epoch: time.epoch)
+    }
+
+    fileprivate var coreMediaTime: CMTime { CMTime(value: value, timescale: timescale, flags: .valid, epoch: epoch) }
+
+    public func adding(_ time: Self) -> Self? {
+        Self(CMTimeAdd(coreMediaTime, time.coreMediaTime))
+    }
+}
+
+extension MediaDecodeStream {
+    public func seek(toTimestamp time: MediaDecodeTimestamp?, completion: @escaping (Bool) -> Void) {
+        seek(to: time?.coreMediaTime ?? .invalid, completion: completion)
+    }
+}
+
+public struct MediaDecodeVideoSampleTiming {
+    public let position: MediaDecodeTimestamp?
+    public let duration: MediaDecodeTimestamp?
+    public let endSeconds: Double
+
+    public init(_ sample: CMSampleBuffer) {
+        let position = CMSampleBufferGetPresentationTimeStamp(sample)
+        let duration = CMSampleBufferGetDuration(sample)
+        self.position = MediaDecodeTimestamp(position)
+        self.duration = MediaDecodeTimestamp(duration)
+        self.endSeconds = position.seconds + duration.seconds
+    }
+}
+
 public enum MediaDecodeStreamState {
     case ready, recovering, failed(MediaDecodeError)
 }
@@ -58,6 +91,18 @@ public struct MediaDecodeVideoFrame {
         self.pixelBuffer = pixelBuffer
         self.pts = pts
         self.duration = duration
+    }
+
+    public var presentationTimestamp: MediaDecodeTimestamp? { MediaDecodeTimestamp(pts) }
+
+    public func displaySample(pixelBuffer: CVPixelBuffer, offset: MediaDecodeTimestamp) -> CMSampleBuffer? {
+        var format: CMVideoFormatDescription?
+        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescriptionOut: &format) == noErr, let format else { return nil }
+        let presentation = CMTimeAdd(pts, offset.coreMediaTime)
+        var timing = CMSampleTimingInfo(duration: duration, presentationTimeStamp: presentation, decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        guard CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescription: format, sampleTiming: &timing, sampleBufferOut: &sample) == noErr else { return nil }
+        return sample
     }
 }
 
