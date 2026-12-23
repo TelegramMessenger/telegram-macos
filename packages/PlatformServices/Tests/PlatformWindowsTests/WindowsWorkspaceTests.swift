@@ -32,6 +32,14 @@ final class WindowsWorkspaceTests: XCTestCase {
     private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
     private lazy var workspace = WindowsWorkspace(shell: shell, events: events, base: base, deliver: { $0() })
 
+    func testViewerKeepsCombiningMarksAfterDriveRoot() throws {
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        let page = try XCTUnwrap(URL(string: "file:///C:/%CC%81AUX.html"))
+        workspace.open([page], withApplicationAt: browser)
+        XCTAssertEqual(shell.items, [page.absoluteString])
+    }
+
     func testViewerUsesRegisteredHTTPSHandlerWithEscapedLocalURI() throws {
         let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
         let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))

@@ -264,11 +264,12 @@ enum WindowsFilePath {
 extension WindowsFilePath {
     static func isLocalItem(_ path: String) -> Bool {
         guard !path.hasPrefix("\\") else { return false }
-        if path.count == 3 { return true }
-        let components = path.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
+        let relative = path.unicodeScalars.dropFirst(3)
+        if relative.isEmpty { return true }
+        let components = relative.split(separator: "\\", omittingEmptySubsequences: false)
         for component in components {
             guard !component.isEmpty, component.last != ".", component.last != " ",
-                  !component.unicodeScalars.contains(where: { "<>:\"|?*".unicodeScalars.contains($0) }),
+                  !component.contains(where: { "<>:\"|?*".unicodeScalars.contains($0) }),
                   !PlatformDownloadName.isWindowsDeviceName(String(component)) else { return false }
         }
         return true

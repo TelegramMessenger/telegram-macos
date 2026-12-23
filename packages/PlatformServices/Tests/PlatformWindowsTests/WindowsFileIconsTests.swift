@@ -20,6 +20,13 @@ final class WindowsFileIconsTests: XCTestCase {
         XCTAssertTrue(base.iconRequests.isEmpty)
     }
 
+    func testCombiningMarksBelongToTheFileName() {
+        let path = "C:\\\u{301}NUL.txt"
+        XCTAssertNotNil(workspace.iconImage(forFile: path, pixelSize: size))
+        XCTAssertNil(workspace.iconImage(forFile: "C:\\bad.\\\u{301}photo.jpg", pixelSize: size))
+        XCTAssertEqual(shell.paths, [path])
+    }
+
     func testOnlyReservedDeviceSuffixesBlockIconLookup() {
         for name in ["COM四.txt", "LPT④.txt", "COM١.txt"] {
             XCTAssertNotNil(workspace.iconImage(forFile: "C:\\\(name)", pixelSize: size), name)
