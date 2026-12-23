@@ -4,6 +4,7 @@ import TelegramCore
 import Postbox
 import TelegramTheme
 import InAppSettings
+import PlatformServices
 
 public extension AutomaticMediaDownloadSettings {
     
@@ -32,7 +33,7 @@ public extension AutomaticMediaDownloadSettings {
             
             let dangerExts = "action app bin command csh osx workflow terminal url caction mpkg pkg xhtm webarchive"
             
-            if let ext = media.fileName?.nsstring.pathExtension.lowercased(), dangerExts.components(separatedBy: " ").contains(ext) {
+            if let ext = media.fileName?.pathWithSingleSlashes.pathExtension.lowercased(), dangerExts.components(separatedBy: " ").contains(ext) {
                 return false
             }
             

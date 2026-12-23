@@ -9,6 +9,8 @@ final class PlatformSavePanelRequestTests: XCTestCase {
         XCTAssertEqual(suggested("clip"), "clip.mp4")
         XCTAssertEqual(suggested("clip.MOV"), "clip.MOV")
         XCTAssertEqual(suggested(""), "")
+        XCTAssertEqual(suggested("a//é"), "a/é.mp4")
+        XCTAssertEqual(suggested("//////é"), "/é.mp4")
         XCTAssertEqual(PlatformSavePanelRequest(nameFieldStringValue: "clip").nameFieldStringValue, "clip")
     }
 }

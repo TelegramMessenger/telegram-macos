@@ -54,7 +54,7 @@ func fileContentKind(at path: String) -> FileContentKind {
 private let zipContainerExtensions: Set<String> = ["docx", "xlsx", "pptx", "odt", "ods", "odp", "pages", "numbers", "key", "epub", "sketch", "kmz", "aar", "nupkg", "tgs", "usdz"]
 
 func fileContentMismatch(path: String, fileName: String?, allowRiskyExtension: Bool = true) -> FileContentKind? {
-    let ext = (fileName ?? "").lowercased().nsstring.pathExtension
+    let ext = (fileName ?? "").lowercased().pathWithSingleSlashes.pathExtension
     let kind = fileContentKind(at: path)
     switch kind {
     case .other:
@@ -120,7 +120,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
             } else {
                 QuickLookPreview.refuseInLockdown(context: context, file: file)
             }
-        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), GalleryHooks.shared.documentPreviewFormat(((file.fileName ?? "") as NSString).pathExtension, file.mimeType) == nil {
+        } else if let file = media as? TelegramMediaFile, needsPreviewWarning(file), GalleryHooks.shared.documentPreviewFormat((file.fileName ?? "").pathWithSingleSlashes.pathExtension, file.mimeType) == nil {
             LoomAppUI.ask(L.chat.fileQuickLookMalf, for: context.window) { [weak self] answer in
                 guard answer.ok else { return }
                 self?.present(context: context, with: media, stableId: stableId, delegate)
@@ -166,7 +166,7 @@ public class QuickLookPreview : NSObject, QLPreviewPanelDelegate, QLPreviewPanel
                 }
                 var ext:String? = ext
                 if ext == nil || ext == "*" {
-                    ext = fileName?.nsstring.pathExtension
+                    ext = fileName?.pathWithSingleSlashes.pathExtension
                 }
                 if let ext = ext {
                     if let file = strongSelf.media as? TelegramMediaFile {
