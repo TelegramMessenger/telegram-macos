@@ -229,9 +229,9 @@ final class PeerMediaHistorySupportTests: XCTestCase {
 
     func testInstantVideoLayerDeclaresPlaysMedia() {
         let layer = PeerMediaInstantVideoLayer(path: "/nonexistent/video.mp4")
-        XCTAssertTrue(layer.playsMedia)
-        layer.setPlayable(false)
-        XCTAssertFalse(layer.isPlayingRequested)
+        XCTAssertTrue(layer.playsMedia); XCTAssertEqual(layer.layer.cornerRadius, 20); XCTAssertTrue(layer.layer.masksToBounds)
+        XCTAssertEqual(layer.layer.sublayers?.count, 1)
+        layer.setPlayable(false); XCTAssertFalse(layer.isPlayingRequested)
     }
 
     func testRowResourceStateDeduplicatesUnchangedEmissions() {
