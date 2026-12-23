@@ -1,4 +1,3 @@
-import AppKit
 import LoomAppKit
 import LoomUI
 import Postbox
