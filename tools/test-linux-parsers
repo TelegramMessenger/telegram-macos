@@ -108,6 +108,10 @@ SUITES = [
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
+    {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": [], "platform": "windows"},
+    {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": ["packages/Loom"], "platform": "windows"},
+    {"package": "TelegramMedia", "suite": "WallpaperCacheCoreTests", "submodules": [], "platform": "windows"},
+    {"package": "SceneEffects", "suite": "SceneEffectsTests", "submodules": [], "platform": "windows"},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
