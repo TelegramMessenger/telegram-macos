@@ -180,6 +180,31 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(bytes(target), Data("other".utf8))
     }
 
+    func testEverySavedFileIsMarkedAsDownloadedOnce() {
+        let target = root.appendingPathComponent("chosen.pdf"), photo = DownloadSource(report, name: "photo.jpg", fetch: source.fetch)
+        box.storeResourceData(report.id, data: content, synchronous: true)
+        for shown in 1 ... 2 {
+            saver.press(source)
+            wait("the copy is shown") { desktop.revealed.count == shown }
+            XCTAssertEqual(desktop.marked.map(\.lastPathComponent), ["report_.pdf"])
+        }
+        desktop.answer = .chosen(target)
+        saver.saveAs(source)
+        wait("the chosen file is marked") { desktop.marked.last == target }
+        saver.savePhotos([photo, photo]) { true }
+        desktop.choose?(.chosen([root]))
+        wait("the album is saved") { stored == [root] }
+        XCTAssertEqual(desktop.marked.dropFirst(2).map(\.lastPathComponent), ["photo.jpg", "photo (1).jpg"])
+    }
+
+    func testAFileThatCannotBeSavedIsNotMarked() {
+        desktop.answer = .chosen(root.appendingPathComponent("none/chosen.pdf"))
+        box.storeResourceData(report.id, data: content, synchronous: true)
+        saver.saveAs(source)
+        wait("the failure is reported") { failures.count == 1 }
+        XCTAssertEqual(desktop.marked, [])
+    }
+
     func testClosingTheSavePanelDoesNothing() {
         saver.saveAs(source)
         settle()
@@ -336,6 +361,9 @@ private final class FakeDesktop: PlatformWorkspace, PlatformFilePanels, Platform
     var requests: [PlatformSavePanelRequest] = []
     var folders: [PlatformOpenPanelRequest] = []
     var choose: ((PlatformPanelResult<[URL]>) -> Void)?
+    private let lock = NSLock()
+    private var downloaded: [URL] = []
+    var marked: [URL] { lock.withLock { downloaded } }
 
     func activateFileViewerSelecting(_ urls: [URL]) { revealed += urls }
 
@@ -362,7 +390,10 @@ private final class FakeDesktop: PlatformWorkspace, PlatformFilePanels, Platform
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { nil }
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {}
-    func markDownloaded(_ file: URL) {}
+    func markDownloaded(_ file: URL) {
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        lock.withLock { downloaded.append(file) }
+    }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
