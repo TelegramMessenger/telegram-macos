@@ -159,8 +159,9 @@ public final class DesktopPasteboard: PlatformPasteboard {
         let files = fileURLs.filter(\.isFileURL)
         var copied = Copied(declared: files.isEmpty ? [] : [.fileURL], files: files)
         if let png = images.first.flatMap(encodePNG) { copied.set(png, for: .png) }
+        guard !copied.isEmpty else { return false }
         _ = replace(copied)
-        return !copied.isEmpty
+        return true
     }
 
     private func replace(_ copied: Copied) -> Int {

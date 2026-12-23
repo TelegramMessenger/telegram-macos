@@ -97,6 +97,21 @@ final class DesktopPasteboardTests: XCTestCase {
         XCTAssertFalse(pasteboard.write(fileURLs: [], images: [try image()]))
     }
 
+    func testACopyThatFailsKeepsThePreviousContents() throws {
+        pasteboard.copy("text")
+        settle()
+        let before = pasteboard.changeCount
+        png = nil
+        XCTAssertFalse(pasteboard.copyImage(try image()))
+        XCTAssertFalse(pasteboard.write(fileURLs: [], images: [try image()]))
+        XCTAssertFalse(pasteboard.writeFileURLs([]))
+        settle()
+        XCTAssertEqual(pasteboard.changeCount, before)
+        XCTAssertEqual(pasteboard.string(forType: .string), "text")
+        XCTAssertEqual(clipboard.text("text/plain"), "text")
+        XCTAssertEqual([clipboard.offers.count, clipboard.releases], [1, 0])
+    }
+
     func testImageFormatsFromOtherApps() {
         for (format, type) in [("image/png", "public.png"), ("image/jpeg", "public.jpeg"), ("image/webp", "org.webmproject.webp"), ("image/gif", "com.compuserve.gif")] {
             clipboard.copyElsewhere([format: Data(format.utf8)])
