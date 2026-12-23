@@ -268,7 +268,7 @@ private func argumentText(_ argument: CVarArg) -> String {
 
 @available(macOS 26.0, *)
 private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstPercent: Int, args: [CVarArg], capture: LocalizedTextRecorder?) -> String? {
-    var slots = InlineArray<8, (range: Range<String.Index>, position: Int)>(repeating: (format.startIndex..<format.startIndex, 0))
+    var slots = InlineArray<8, (range: Range<String.Index>, position: Int, numbered: Bool)>(repeating: (format.startIndex..<format.startIndex, 0, false))
     var count = 0
     var start = firstPercent
     var lastPosition = 0
@@ -276,10 +276,11 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
     while start < bytes.count {
         var typeIndex = start + 1
         if typeIndex == bytes.count { break }
-        var position = count
+        var position = count, numbered = false
         if bytes[typeIndex] >= UInt8(ascii: "0"), bytes[typeIndex] <= UInt8(ascii: "9"),
            typeIndex + 2 < bytes.count, bytes[typeIndex + 1] == UInt8(ascii: "$") {
             position = Int(bytes[typeIndex] - UInt8(ascii: "0"))
+            numbered = true
             typeIndex += 2
         }
         let code = bytes[typeIndex]
@@ -291,7 +292,7 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
                 ordered = false
             }
             lastPosition = position
-            slots[count] = (lower..<upper, position)
+            slots[count] = (lower..<upper, position, numbered)
             count += 1
             start = typeIndex + 1
         } else {
@@ -303,22 +304,26 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
         }
     }
     guard count > 0 else { return format }
+    let arity = (0..<count).reduce(0) { max($0, slots[$1].position + (slots[$1].numbered ? 0 : 1)) }
+    let numberedPositions = args.count == arity
     var result = ""
     let offset = args.count - count
     var cursor = format.startIndex
     for index in 0..<count {
         let slot = slots[index]
         let range = slot.range
-        var argument = index
+        var fallback = index
         if !ordered {
-            argument = 0
+            fallback = 0
             for other in 0..<count {
                 if (slots[other].position, other) < (slot.position, index) {
-                    argument += 1
+                    fallback += 1
                 }
             }
         }
-        let value = offset < 0 ? "" : argumentText(args[offset + argument])
+        let useNumbered = slot.numbered && numberedPositions && slot.position > 0 && slot.position <= args.count
+        let argument: Int? = useNumbered ? slot.position - 1 : (offset < 0 ? nil : offset + fallback)
+        let value = argument.flatMap { $0 >= 0 && $0 < args.count ? argumentText(args[$0]) : nil } ?? ""
         if index == 0, count > 1 {
             result.reserveCapacity(bytes.count + value.utf8.count - 2)
         }
@@ -362,11 +367,21 @@ internal func applyArguments(_ format: String, _ args: [CVarArg], capture: Local
     return applyCachedArguments(format, source: source, args, capture: capture)
 }
 
+private func argumentValue(_ args: [CVarArg], slot: ArgumentSlot, slotCount: Int, numberedPositions: Bool) -> String {
+    let offset = args.count - slotCount
+    let useNumbered = slot.numbered && numberedPositions && slot.position > 0 && slot.position <= args.count
+    let index: Int? = useNumbered ? slot.position - 1 : (offset < 0 ? nil : offset + slot.fallbackIndex)
+    guard let index, index >= 0, index < args.count else { return "" }
+    return argumentText(args[index])
+}
+
 private func applyCachedArguments(_ format: String, source: NSString, _ args: [CVarArg], capture: LocalizedTextRecorder?) -> String {
     let layout = argumentLayout(source)
     guard !layout.isEmpty else { return format }
+    let arity = layout.reduce(0) { max($0, $1.position + ($1.numbered ? 0 : 1)) }
+    let numberedPositions = args.count == arity
     if layout.count == 1 {
-        let value = args.last.map(argumentText) ?? ""
+        let value = argumentValue(args, slot: layout[0], slotCount: layout.count, numberedPositions: numberedPositions)
         let range = layout[0].range
         if let capture, !capture.value.isEmpty, value == capture.value {
             capture.range = NSRange(location: range.location, length: value.utf16.count)
@@ -387,14 +402,13 @@ private func applyCachedArguments(_ format: String, source: NSString, _ args: [C
     }
     var result = ""
     result.reserveCapacity(format.utf8.count)
-    let offset = args.count - layout.count
     var cursor = 0
     for slot in layout {
         let range = slot.range
         if cursor < range.location {
             appendLiteral(NSRange(location: cursor, length: range.location - cursor), to: &result)
         }
-        let value = offset < 0 ? "" : argumentText(args[offset + slot.index])
+        let value = argumentValue(args, slot: slot, slotCount: layout.count, numberedPositions: numberedPositions)
         if let capture, capture.range == nil, !capture.value.isEmpty, value == capture.value {
             capture.range = NSRange(location: result.utf16.count, length: value.utf16.count)
         }
@@ -421,10 +435,6 @@ private func resolveFormat(
         return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
     }
 
-    // `_other`-suffixed key: locate the first numeric arg, derive the
-    // language's plural form, and try the more specific key first. The
-    // previous implementation walked `args` with a flagged loop just to grab
-    // the first Int — same here but kept tight.
     var resolvedCount: Int?
     for arg in args {
         if let count = arg as? Int {
@@ -488,7 +498,9 @@ private var largeArgumentLayoutBytes = 0
 
 private struct ArgumentSlot {
     let range: NSRange
-    var index: Int
+    let position: Int
+    let numbered: Bool
+    let fallbackIndex: Int
 }
 
 @inline(never)
@@ -502,10 +514,10 @@ private func simpleArgumentRanges(_ value: NSString) -> [(Int, NSRange, Int)]? {
         let percent = value.range(of: "%", options: .literal, range: NSRange(location: start, length: length - start)).location
         guard percent != NSNotFound, percent + 1 < length else { break }
         var end = percent + 1
-        var position = result.count
+        var position = 0, numbered = false
         var code = value.character(at: end)
         if digits.contains(code) {
-            position = 0
+            numbered = true
             repeat {
                 guard end - percent <= 9 else { return nil }
                 position = position * 10 + Int(code - digits.lowerBound)
@@ -519,7 +531,7 @@ private func simpleArgumentRanges(_ value: NSString) -> [(Int, NSRange, Int)]? {
         }
         if code == UInt8(ascii: "@") || code == UInt8(ascii: "d") || code == UInt8(ascii: "f") {
             start = end + 1
-            result.append((result.count, NSRange(location: percent, length: start - percent), position))
+            result.append((result.count, NSRange(location: percent, length: start - percent), numbered ? (position == 0 ? -1 : position) : 0))
         } else {
             guard code < 128, end == percent + 1 else { return nil }
             start = end
@@ -536,12 +548,15 @@ private func argumentLayout(_ value: NSString) -> [ArgumentSlot] {
     }
     argumentLayoutLock.unlock()
     let ranges = simpleArgumentRanges(value) ?? scanArgumentRanges(value as String)
-    var result = ranges.map { ArgumentSlot(range: $0.1, index: $0.0) }
-    if ranges.indices.dropFirst().contains(where: { ranges[$0 - 1].2 > ranges[$0].2 }) {
-        for (index, match) in ranges.sorted(by: { $0.2 < $1.2 }).enumerated() {
-            result[match.0].index = index
+    let positions = ranges.enumerated().map { occurrence, range in (position: range.2 != 0 ? max(range.2, 0) : occurrence, numbered: range.2 != 0) }
+    var fallbackIndexes = Array(positions.indices)
+    if positions.indices.dropFirst().contains(where: { positions[$0 - 1].position > positions[$0].position }) {
+        let sorted = positions.enumerated().sorted { ($0.element.position, $0.offset) < ($1.element.position, $1.offset) }
+        for (index, match) in sorted.enumerated() {
+            fallbackIndexes[match.offset] = index
         }
     }
+    let result = ranges.enumerated().map { occurrence, range in ArgumentSlot(range: range.1, position: positions[occurrence].position, numbered: positions[occurrence].numbered, fallbackIndex: fallbackIndexes[occurrence]) }
     let estimatedBytes = value.length * MemoryLayout<UInt16>.stride + result.count * MemoryLayout<ArgumentSlot>.stride
     let largeLayoutBudget = 128 * 1024
     guard estimatedBytes <= largeLayoutBudget else { return result }
@@ -572,9 +587,9 @@ internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
     var index = 0
     for match in matches {
         let range = match.range(at: 0)
-        var valueIndex = index
-        if range.length >= 4, let index = Int(string.substring(with: NSMakeRange(range.location + 1, range.length - 3))) {
-            valueIndex = index
+        var valueIndex = 0
+        if range.length >= 4, let position = Int(string.substring(with: NSMakeRange(range.location + 1, range.length - 3))) {
+            valueIndex = position == 0 ? -1 : position
         }
         result.append((index, range, valueIndex))
         index += 1
@@ -583,8 +598,6 @@ internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
 }
 
 public final class TelegramLocalization : ValueEquatable {
-    
-    
     public let primaryLanguage: Language
     public let secondaryLanguage: Language?
     public let baseLanguageCode: String
@@ -803,11 +816,6 @@ public func mirrorEnglishCatalog(into directory: URL) {
     try? data.write(to: target, options: .atomic)
 }
 
-/// Single combined lookup used by `translate`. Returning `String?` lets the
-/// caller skip a second exist+fetch round-trip when a key is missing.
-/// When `returnNilIfMissing` is false, mirrors `_NSLocalizedString` and
-/// returns the raw key as a last resort (matches `NSLocalizedString` default
-/// behavior when the key is absent from the bundle).
 internal func _LocalizedStringFor(_ key: String, asciiHash: UInt64? = nil, primary: Language, secondary: Language?, returnNilIfMissing: Bool = false) -> String? {
     #if DEBUG
     if primary.languageCode == "en", let edited = _checkoutEnglishEdits.with({ $0 })?[key, asciiHash] {
