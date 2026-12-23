@@ -148,4 +148,27 @@ final class DocumentRecordsTests: XCTestCase {
         object["isValid"] = true
         XCTAssertFalse(try JSONDecoder().decode(DocumentContact.self, from: JSONSerialization.data(withJSONObject: object)).isValid)
     }
+
+    func testPreviewsAndIconRequestsKeepTheirMessageFormat() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let preview = #"{"data":"AQIDBA==","height":1,"size":[16,12.5],"width":1}"#
+        let picture = try JSONDecoder().decode(DocumentImagePreview.self, from: Data(preview.utf8))
+        XCTAssertTrue(picture.isValid)
+        XCTAssertEqual(picture.size, CGSize(width: 16, height: 12.5))
+        XCTAssertEqual(String(decoding: try encoder.encode(picture), as: UTF8.self), preview)
+
+        let input = #"{"allowSVG":true,"data":"AQ==","scale":1.5,"size":[20,24]}"#
+        let request = try JSONDecoder().decode(DocumentFaviconInput.self, from: Data(input.utf8))
+        XCTAssertTrue(request.isValid && request.allowSVG)
+        XCTAssertEqual(request.scale, 1.5)
+        XCTAssertEqual(request.size, CGSize(width: 20, height: 24))
+        XCTAssertEqual(String(decoding: try encoder.encode(request), as: UTF8.self), input)
+    }
+
+    func testSubjectsNeedAnAreaInsideThePicture() {
+        for (size, valid) in [(CGSize(width: 0.5, height: 0.25), true), (CGSize(width: 0, height: 0.25), false), (CGSize(width: 0.5, height: 0), false), (CGSize(width: 0.5, height: 0.95), false)] {
+            XCTAssertEqual(DocumentSubject(width: 4, height: 4, rect: CGRect(origin: CGPoint(x: 0.25, y: 0.125), size: size)).isValid, valid)
+        }
+    }
 }

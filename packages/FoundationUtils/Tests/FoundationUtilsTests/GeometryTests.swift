@@ -25,4 +25,13 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(rect.apply(multiplier: CGSize(width: 2, height: 3)),
                        CGRect(x: -3, y: 5, width: 11, height: 8))
     }
+
+    func testRectanglesWithNegativeSizesCoverTheSameArea() {
+        let flipped = CGRect(origin: CGPoint(x: 14, y: 9), size: CGSize(width: -10, height: -6))
+        let plain = CGRect(x: 4, y: 3, width: 10, height: 6)
+        XCTAssertEqual(flipped.center, plain.center)
+        XCTAssertEqual(flipped.focus(CGSize(width: 4, height: 4)), plain.focus(CGSize(width: 4, height: 4)))
+        XCTAssertEqual(flipped.apply(multiplier: CGSize(width: 2, height: 3)), plain.apply(multiplier: CGSize(width: 2, height: 3)))
+        XCTAssertEqual(CGSize(width: 4, height: 2).centered(in: flipped), CGRect(x: 17, y: 11, width: 4, height: 2))
+    }
 }
