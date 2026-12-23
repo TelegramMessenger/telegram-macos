@@ -74,6 +74,34 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertEqual(image(.fileExtension("other"), generic: generic), "application-x-generic")
     }
 
+    func testCanonicalIconOrderAcrossDataDirectories() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func write(_ path: String, _ value: String) throws {
+            let file = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(value.utf8).write(to: file)
+        }
+        try write("own/mime/aliases", "# aliases\r\nimage/old text/middle\r\ntext/middle text/new # chain\r\ntext/a text/b\ntext/b text/a")
+        try write("system/mime/aliases", "image/old image/wrong\ntext/base text/plain")
+        try write("own/mime/icons", "text/new:custom\r\ntext/plain:..\r\ntext/a:../bad")
+        try write("system/mime/icons", "text/new:wrong\ntext/plain:document\napplication/root:base")
+        try write("own/mime/subclasses", "text/new text/base\r\ntext/plain application/root\napplication/root image/old")
+        try write("system/mime/subclasses", "text/new text/plain\ntext/new application/other\ntext/new ../bad")
+        try write("own/mime/generic-icons", "text/new:generic # first\r\ntext/plain:generic\ntext/a:bad/path")
+        try write("system/mime/generic-icons", "text/new:wrong\napplication/root:root-generic")
+        let env = ["XDG_DATA_HOME": root.path + "/own", "XDG_DATA_DIRS": "relative:" + root.path + "/system"]
+        let database = LinuxFileIcons.Database(env, home: "/none")
+        let input = LinuxFileIcons.Input.fileExtension("old")
+        theme.mime = "Image/Old"
+        XCTAssertEqual(input.names(in: theme, database: database), [
+            "custom", "text-new", "generic", "document", "text-plain", "application-other",
+            "base", "application-root", "root-generic", "text-x-generic", "unknown",
+        ])
+        theme.mime = "text/a"
+        XCTAssertEqual(input.names(in: theme, database: database), ["text-a", "text-x-generic", "unknown"])
+    }
+
     func testMalformedMIMECannotSupplyAnIconPath() {
         for mime in [nil, "../bad/path", "text/", "image/../../x", "image/png\0"] {
             theme.mime = mime

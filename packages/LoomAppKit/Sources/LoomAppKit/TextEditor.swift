@@ -411,6 +411,46 @@ public final class MacTextEditor: NSObject, PlatformTextEditor {
     }
 }
 
+public final class EditImageCanvasTextEditor: NSTextView {
+    public var onChange: ((String) -> Void)?
+    public var onCommit: (() -> Void)?
+
+    public convenience init() {
+        self.init(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        drawsBackground = false
+        isRichText = false
+        importsGraphics = false
+        allowsUndo = true
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isVerticallyResizable = false
+        isHorizontallyResizable = false
+        textContainerInset = .zero
+        textContainer?.widthTracksTextView = false
+        textContainer?.heightTracksTextView = false
+        focusRingType = .none
+    }
+
+    public override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil, let textStorage { undoManager?.removeAllActions(withTarget: textStorage) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    public override func keyDown(with event: NSEvent) {
+        if (event.keyCode == 36 || event.keyCode == 76) && event.modifierFlags.contains(.command) {
+            onCommit?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    public override func didChangeText() {
+        super.didChangeText()
+        onChange?(string)
+    }
+}
+
 private extension PlatformTextMenuItem {
     init(_ item: NSMenuItem) {
         self.init(title: item.title, action: item.action.map(NSStringFromSelector), children: (item.submenu?.items ?? []).map { Self(title: $0.title, action: $0.action.map(NSStringFromSelector)) })

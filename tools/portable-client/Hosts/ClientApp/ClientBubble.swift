@@ -7,6 +7,7 @@ import TelegramCore
 
 struct ClientRegion {
     enum Action {
+        case call
         case message(MessageId)
         case peer(PeerId)
         case play(ClientItem)
@@ -112,7 +113,7 @@ struct ClientBubble {
     }
 
     func joins(_ message: Message, _ other: Message?) -> Bool {
-        guard let other, labels.service(other) == nil, other.author?.id == message.author?.id, abs(other.timestamp - message.timestamp) < 600 else { return false }
+        guard let other, ClientCallCard.handles(other) || labels.service(other) == nil, other.author?.id == message.author?.id, abs(other.timestamp - message.timestamp) < 600 else { return false }
         return Calendar.current.isDate(Date(timeIntervalSince1970: Double(other.timestamp)), inSameDayAs: Date(timeIntervalSince1970: Double(message.timestamp)))
     }
 
@@ -163,12 +164,20 @@ struct ClientBubble {
             top = itemTop + size.height + 6
         }
 
+        var call = ClientCallCard(message, labels.events, incoming: incoming)
+        let callTop = top
+        if let card = call {
+            call?.title = shortened(card.title, limit - card.textX, keeping: 0)
+            call?.subtitle = shortened(card.subtitle, limit - card.subtitleX, keeping: 0)
+            top += card.height
+        }
+
         let entities = message.textEntitiesAttribute?.entities ?? []
         for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
         let allowsLinks = !incoming || !hidesIncomingLinks
         let todo = item == nil ? ClientTodo(message) : nil
         var paragraphs = todo?.paragraphs(labels, message: message, side: side) ?? ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
-        let label = item != nil || todo != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
+        let label = item != nil || todo != nil || call != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
         func task(_ index: Int) -> ClientTodo.Item? {
             guard let todo, todo.items.indices.contains(index - 2) else { return nil }
@@ -181,13 +190,15 @@ struct ClientBubble {
         let edit = ClientRun(text: labels.text("Chat.Message.edited"), size: 11, color: stamp.color), editWidth = edited ? ceil(size(edit).width) + 4 : 0
         let failed = album?.failed ?? message.flags.contains(.Failed)
         let sending = album?.sending ?? (message.flags.contains(.Unsent) || message.flags.contains(.Sending))
-        let meta = clock + editWidth + (incoming ? 0 : 20), last = paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit
-        let fits = !paragraphs.isEmpty && last + 12 + meta <= limit
+        let meta = clock + editWidth + (incoming ? 0 : 20), last = call.map { $0.subtitleX + size($0.subtitle).width } ?? (paragraphs.last?.kind == .plain ? CGFloat(blocks.last?.widths.last ?? 0) : limit)
+        let dateGap = call == nil ? 12 : ClientCallCard.dateGap
+        let fits = (call != nil || !paragraphs.isEmpty) && last + dateGap + meta <= limit
         for (index, block) in blocks.enumerated() {
             wide = max(wide, block.size.width + (task(index) == nil && paragraphs[index].kind == .plain ? 0 : 24))
         }
         if let card, paragraphs.isEmpty { wide = max(wide, card.line + 12 + meta) }
-        let content = ceil(max(wide, fits ? last + 12 + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
+        if let call { wide = max(wide, call.textX + size(call.title).width, last) }
+        let content = ceil(max(wide, fits ? last + dateGap + meta : meta)), origin = incoming ? left : width - content - 36, x = origin + (incoming ? 16 : 10), end = x + content
 
         var boxes: [Value] = [], texts: [Value] = [], checks: [Value] = []
         for (index, (paragraph, block)) in zip(paragraphs, blocks).enumerated() {
@@ -211,6 +222,13 @@ struct ClientBubble {
             texts.append(["k": .string("p\(index)"), "s": paragraph.spans(block), "x": number(x + inset), "y": number(top + ((rowHeight - height) / 2).rounded()), "f": ["block": .string("p\(index)")]])
             top += rowHeight + (index + 1 < paragraphs.count ? 4 : 0)
         }
+        if let call {
+            for (key, run, place) in [("ct", call.title, CGPoint(x: call.textX, y: 0)), ("cs", call.subtitle, CGPoint(x: call.subtitleX, y: size(call.title).height.rounded(.up) + call.lineGap))] {
+                texts.append(["k": .string(key), "s": [run.value(run.text)], "x": number(x + place.x), "y": number(callTop + place.y), "f": ["block": .string(key)]])
+            }
+            checks += call.marks.map { placed($0.frame.offsetBy(dx: x, dy: callTop), ["n": .string($0.name)]) }
+            if call.canCall { regions.append(ClientRegion(frame: CGRect(x: x, y: callTop, width: content, height: call.height), action: .call)) }
+        }
         func tileFrame(_ tile: ChatAlbumGrid.Cell) -> CGRect { tile.layoutFrame.offsetBy(dx: x - 6, dy: itemTop) }
         func ring(_ item: ClientItem, _ place: CGRect) -> CGRect {
             let side: CGFloat = album != nil && item.kind == .video ? min(30, place.width, place.height) : 48
@@ -227,7 +245,7 @@ struct ClientBubble {
         if isPicture && paragraphs.isEmpty {
             metaY = over ? pill.minY + 2 : top
         } else {
-            metaY = fits ? top - 13 : paragraphs.isEmpty ? top - (item == nil ? 2 : 14) : top + 2
+            metaY = fits ? top - 13 : call == nil && paragraphs.isEmpty ? top - (item == nil ? 2 : 14) : top + 2
         }
         let frame = CGRect(x: origin, y: 2, width: content + 26, height: over ? top - 4 : metaY + 22)
         let fill: [String: Value] = [
@@ -357,9 +375,9 @@ struct ClientBubble {
         return Card(name: name, download: download, reveal: reveal, line: line, width: max(line, 50 + width([name])))
     }
 
-    private func shortened(_ run: ClientRun, _ limit: CGFloat) -> ClientRun {
+    private func shortened(_ run: ClientRun, _ limit: CGFloat, keeping ending: Int = 10) -> ClientRun {
         guard size(run).width > limit else { return run }
-        let tail = run.text.suffix(10)
+        let tail = run.text.suffix(ending)
         var low = 0, high = run.text.count - tail.count, result = run
         while low < high {
             let middle = (low + high + 1) / 2

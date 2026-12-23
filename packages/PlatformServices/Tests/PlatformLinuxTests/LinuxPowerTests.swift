@@ -1,4 +1,4 @@
-import PlatformLinux
+@testable import PlatformLinux
 import PlatformServices
 import XCTest
 
@@ -131,5 +131,28 @@ final class LinuxPowerTests: XCTestCase {
         XCTAssertNil(bus.changed)
         XCTAssertNil(bus.started)
         XCTAssertEqual(answer(charged(15)), [])
+    }
+
+    func testSystemBatteriesWithoutUPower() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        func supply(_ name: String, _ fields: String...) throws {
+            let directory = root.appendingPathComponent(name)
+            try files.createDirectory(at: directory, withIntermediateDirectories: true)
+            let text = fields.map { "POWER_SUPPLY_" + $0 }.joined(separator: "\n")
+            try Data(text.utf8).write(to: directory.appendingPathComponent("uevent"))
+        }
+        XCTAssertNil(LinuxPower.battery(in: root))
+        defer { try? files.removeItem(at: root) }
+        try supply("AC", "TYPE=Mains")
+        try supply("mouse", "TYPE=Battery", "SCOPE=Device", "CAPACITY=10")
+        try supply("BAT1", "TYPE=Battery", "PRESENT=0")
+        XCTAssertEqual(LinuxPower.battery(in: root), .absent)
+        try supply("BAT0", "TYPE=Battery", "CAPACITY=80", "ENERGY_NOW=32000000", "ENERGY_FULL=40000000")
+        XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 80)
+        try supply("BAT1", "TYPE=Battery", "CHARGE_NOW=200000", "CHARGE_FULL=1000000", "VOLTAGE_MIN_DESIGN=10000000")
+        XCTAssertEqual(LinuxPower.battery(in: root)?.percent, 68)
+        try supply("BAT1", "TYPE=Battery", "PRESENT=1")
+        XCTAssertNil(LinuxPower.battery(in: root))
     }
 }

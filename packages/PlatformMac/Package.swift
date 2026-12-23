@@ -66,6 +66,7 @@ let package = Package(
             dependencies: [
                 "IsolatedXPC",
                 "PlatformMacSystem",
+                "AssetBytes",
                 "MacKeyboardLayout",
                 "PlatformFormulaMac",
                 .product(name: "PlatformServices", package: "PlatformServices"),
@@ -90,6 +91,7 @@ let package = Package(
         .testTarget(
             name: "PlatformMacTests",
             dependencies: [
+                "AssetBytes",
                 "PlatformLoom",
                 "PlatformMac",
                 .product(name: "LoomUIShared", package: "Loom"),

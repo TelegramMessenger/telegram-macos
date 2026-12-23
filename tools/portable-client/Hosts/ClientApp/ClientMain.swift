@@ -74,6 +74,11 @@ final class ClientMain {
         pages.emoji = { [media] in media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
+        pages.folder = { [weak self] id in
+            self?.leaveSearch()
+            self?.pages.leaveSettings()
+            self?.chats?.enter(.folder(id))
+        }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
         let chats = try ClientChats(app, account: account, media: media, avatars: avatars, open: { [weak self] in $1 ? self?.open($0.peerId) : self?.open($0) }, menu: { [weak self] in self?.rowMenu($0) }, folderMenu: { [weak self] in self?.pages.account.folders.menu($0) })
         self.chats = chats
@@ -249,6 +254,8 @@ final class ClientMain {
             self?.reveal(MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: message))
         }))
     }
+
+    func addFolder(_ slug: String) { pages.account.folders.sharing.join(slug) }
 
     func join(_ hash: String) {
         let link: Signal<ExternalJoiningChatState, JoinLinkInfoError> = app.sample ? .single(ClientSampleChannels.invited(hash)) : engine.peers.joinLinkInformation(hash)
@@ -556,6 +563,8 @@ extension ClientMain: ClientHistoryDelegate {
             finish(false)
         })
     }
+
+    func historyCalls(_ history: ClientHistory) { pages.unavailable() }
 
     func history(_ history: ClientHistory, press file: ClientItem) {
         if file.isUploading, let message = file.message.flatMap(history.message) {

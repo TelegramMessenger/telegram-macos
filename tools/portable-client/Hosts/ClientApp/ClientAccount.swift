@@ -45,7 +45,7 @@ final class ClientAccount: LoomAppDataBackend {
         blocked = BlockedPeersContext(account: account, subject: .blocked)
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
-        folders = ClientFolderSettings(account, engine: engine, labels: labels, avatars: avatars, store: { sample ? .complete() : $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) })
+        folders = ClientFolderSettings(account, engine: engine, labels: labels, avatars: avatars, requests: sample ? ClientSampleFolderLinks(engine) : LoomFolderSharingEngine(engine), store: { sample ? .complete() : $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) })
         passwords = sample ? ClientSamplePasswords() : engine.auth
         privacy.set(sample ? .single(ClientSample.privacy) : .single(nil) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
         content.set(.single(nil) |> then(contentSettingsConfiguration(network: account.network) |> map(Optional.init)))

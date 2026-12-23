@@ -24,12 +24,22 @@ public protocol UPowerBus: AnyObject {
 }
 
 public final class LinuxPower: PlatformPower {
-    private let bus: UPowerBus
+    private let bus: UPowerBus?
+
+    public init() { bus = nil }
 
     public init(bus: UPowerBus) { self.bus = bus }
 
     public func observeBattery(on queue: DispatchQueue, _ handler: @escaping (PlatformBattery) -> Void) -> PlatformObservation {
         let watch = PlatformWatch(queue: queue, handler: PlatformBattery.ignoringRisesOfOnePercent(handler))
+        guard let bus else {
+            watch.follow(PlatformBlockObservation.repeating(every: 30) { [weak watch] in
+                watch?.refresh { reply in
+                    if let battery = Self.battery(in: URL(fileURLWithPath: "/sys/class/power_supply")) { reply(battery) }
+                }
+            })
+            return watch
+        }
         let read: () -> Void = { [weak watch, bus] in
             watch?.refresh { reply in
                 bus.readDisplayDevice { if let battery = $0?.battery { reply(battery) } }
@@ -42,5 +52,41 @@ public final class LinuxPower: PlatformPower {
         })
         read()
         return watch
+    }
+
+    static func battery(in directory: URL) -> PlatformBattery? {
+        guard let supplies = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
+        var packs: [[String: Substring]] = []
+        for supply in supplies {
+            guard let data = try? Data(contentsOf: supply.appendingPathComponent("uevent")) else { return nil }
+            var fields: [String: Substring] = [:]
+            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") where line.hasPrefix("POWER_SUPPLY_") {
+                let pair = line.dropFirst("POWER_SUPPLY_".count).split(separator: "=", maxSplits: 1)
+                if pair.count == 2 { fields[String(pair[0])] = pair[1] }
+            }
+            guard let type = fields["TYPE"] else { return nil }
+            if type == "Battery", fields["SCOPE"] != "Device", fields["PRESENT"] != "0" { packs.append(fields) }
+        }
+        if packs.isEmpty { return .absent }
+        if packs.count == 1, let capacity = packs[0]["CAPACITY"].flatMap({ Double($0) }) {
+            return PlatformBattery(percent: capacity)
+        }
+        var remaining = 0.0, total = 0.0
+        for pack in packs {
+            func value(_ key: String) -> Double? { pack[key].flatMap({ Double($0) }) }
+            let energy = pack["ENERGY_FULL"] != nil
+            let unit = energy ? "ENERGY" : "CHARGE"
+            guard let now = value("\(unit)_NOW"), let full = value("\(unit)_FULL"), now >= 0, full > 0 else { return nil }
+            let scale: Double
+            if energy || packs.count == 1 {
+                scale = 1
+            } else {
+                guard let voltage = value("VOLTAGE_MIN_DESIGN"), voltage > 0 else { return nil }
+                scale = voltage / 1_000_000
+            }
+            remaining += min(now, full) * scale
+            total += full * scale
+        }
+        return PlatformBattery(percent: (10_000 * remaining / total).rounded() / 100)
     }
 }

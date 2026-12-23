@@ -43,6 +43,20 @@ final class HeadlessPlatform: PlatformServicing {
         self.input = input ?? application
     }
 
+    func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
+
+    func pngData(_ nativeImage: AnyObject) -> Data? {
+        guard let image = image(nativeImage), let pixels = image.pixels else { return nil }
+        if pixels.colorSpace == .sRGB { return PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels) }
+        let picture = pictures.picture(image)
+        guard let converted = pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.pixels else { return nil }
+        return PlatformPNG.encode(width: image.width, height: image.height, pixels: converted)
+    }
+
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? {
+        typeIdentifier == "public.png" ? pngData(nativeImage) : nil
+    }
+
     func pasteboard(named name: String) -> PlatformPasteboard {
         lock.withLock {
             if let board = named[name] { return board }

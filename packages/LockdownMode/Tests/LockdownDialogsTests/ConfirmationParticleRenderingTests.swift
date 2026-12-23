@@ -2,6 +2,8 @@ import Foundation
 import Colors
 import ImageIO
 import Metal
+import LoomUI
+@testable import LoomAppKit
 import XCTest
 @testable import LockdownDialogs
 
@@ -126,20 +128,6 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
         CGImageDestinationFinalize(destination)
     }
 
-    private func pipeline(_ device: MTLDevice, library: MTLLibrary, vertex: String, fragment: String) throws -> MTLRenderPipelineState {
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = library.makeFunction(name: vertex)
-        descriptor.fragmentFunction = library.makeFunction(name: fragment)
-        let color = descriptor.colorAttachments[0]!
-        color.pixelFormat = .bgra8Unorm
-        color.isBlendingEnabled = true
-        color.sourceRGBBlendFactor = .one
-        color.sourceAlphaBlendFactor = .one
-        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        return try device.makeRenderPipelineState(descriptor: descriptor)
-    }
-
     private func encodeOriginal(_ values: [SIMD4<Float>], size: CGSize, background: PlatformColor, texture: MTLTexture, command: MTLCommandBuffer, device: MTLDevice, dust: MTLRenderPipelineState, track: MTLRenderPipelineState, canvasSize: CGSize?, trackOrigin: CGPoint, drawsTrack: Bool, drawsAsh: Bool, caption: MTLTexture?) {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = texture
@@ -166,14 +154,44 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
         encoder.endEncoding()
     }
 
+    private func makePipeline() throws -> LoomHostedSpritePipeline {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is unavailable") }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..")
+        let source = try String(contentsOf: root.appendingPathComponent("Resources/shaders/LockdownParticles.metal"), encoding: .utf8)
+        let library = try device.makeLibrary(source: source, options: nil)
+        return try XCTUnwrap(LoomHostedSpritePipeline(library: library, name: "lockdown"))
+    }
+
+    func testTwoSlidersKeepTheirOwnCaption() throws {
+        let shared = try makePipeline()
+        let first = ConfirmationParticleField(pipeline: shared)
+        let second = ConfirmationParticleField(pipeline: shared)
+        let label = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Slide"))
+        let rect = CGRect(x: 10, y: 5, width: 48, height: 17)
+        first.prepareCaption(label, rect: rect, scale: 2)
+        let texture = try XCTUnwrap(first.caption?.texture)
+        XCTAssertNil(second.caption)
+        second.prepareCaption(label, rect: CGRect(x: 120, y: 4, width: 130, height: 22), scale: 2)
+        XCTAssertEqual(first.caption?.rect, rect)
+        XCTAssertTrue(first.caption?.texture === texture)
+        XCTAssertEqual(first.caption?.texture.width, 96)
+        XCTAssertEqual(second.caption?.texture.width, 260)
+    }
+
+    func testMissingPipelineKeepsTheStaticTrack() {
+        let field = ConfirmationParticleField(pipeline: nil)
+        let track = LoomHostedMetalLayer(sprites: nil, framebufferOnly: false, hasBackdrop: true) { _ in }
+        let ash = LoomHostedMetalLayer(sprites: nil) { _ in }
+        let frame = ConfirmationParticles().advance(size: CGSize(width: 300, height: 46), progress: 0.25, steps: 1)
+        XCTAssertNil(field.present(frame, scale: 2, background: .white, track: track, ash: ash))
+    }
+
     func testNormalAnimationMatchesTheOriginalShaderInBothThemes() throws {
-        guard let renderer = ConfirmationParticleRenderer.shared else {
-            throw XCTSkip("Metal is unavailable")
-        }
-        let device = renderer.device
+        let renderer = try makePipeline()
+        let device = renderer.queue.device
         let library = try device.makeLibrary(source: Self.originalSource, options: nil)
-        let dust = try pipeline(device, library: library, vertex: "dustVertex", fragment: "dustFragment")
-        let track = try pipeline(device, library: library, vertex: "trackVertex", fragment: "trackFragment")
+        let dust = try XCTUnwrap(LoomSnapshotPipeline.blended(library: library, vertex: "dustVertex", fragment: "dustFragment"))
+        let track = try XCTUnwrap(LoomSnapshotPipeline.blended(library: library, vertex: "trackVertex", fragment: "trackFragment"))
         let themes: [(String, PlatformColor)] = [("light", PlatformColor(red: 0.937, green: 0.937, blue: 0.945, alpha: 1)), ("dark", PlatformColor(red: 0.137, green: 0.137, blue: 0.145, alpha: 1))]
         let size = CGSize(width: 330, height: 46)
         let scale: CGFloat = 2
@@ -196,7 +214,7 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
             var ashAfterColumns = [Double](repeating: 0, count: 8)
             for (index, value) in progress.enumerated() {
                 let frame = particles.advance(ConfirmationParticleInput(size: size, progress: value, delta: 1 / 60))
-                let values = frame.values.map { SIMD4<Float>($0.x, $0.y, $0.z, $0.w) }
+                let values = frame.values
                 for ash in [false, true] {
                     let width = ash ? ashWidth : trackWidth
                     let height = ash ? ashHeight : trackHeight
@@ -208,9 +226,12 @@ final class ConfirmationParticleRenderingTests: XCTestCase {
                         XCTFail("command buffer")
                         return
                     }
-                    encodeOriginal(values, size: size, background: background, texture: original, command: reference, device: device, dust: dust, track: track, canvasSize: canvas, trackOrigin: origin, drawsTrack: !ash, drawsAsh: ash, caption: renderer.captionTexture)
+                    encodeOriginal(values, size: size, background: background, texture: original, command: reference, device: device, dust: dust, track: track, canvasSize: canvas, trackOrigin: origin, drawsTrack: !ash, drawsAsh: ash, caption: renderer.empty.texture)
                     reference.commit()
-                    renderer.encode(frame, size: size, scale: scale, background: background, texture: updated, command: current, canvasSize: canvas, trackOrigin: origin, drawsTrack: !ash, drawsAsh: ash)
+                    let rgb = background.sRGB
+                    let color = SIMD4<Float>(Float(rgb.redComponent), Float(rgb.greenComponent), Float(rgb.blueComponent), 1)
+                    let uniforms = frame.uniforms(color: color, scale: scale, phase: 0, caption: .zero, canvas: canvas, origin: origin)
+                    renderer.encode(ash ? .sprites(frame.spriteBuffer) : .fill(values, nil), uniforms: uniforms, target: updated, command: current)
                     current.commit()
                     reference.waitUntilCompleted()
                     current.waitUntilCompleted()

@@ -59,12 +59,17 @@ public struct PlatformImage: Equatable {
         (self.width, self.height, self.scale, self.storage) = (width, height, scale, storage)
     }
 
-    public static let empty = PlatformImage(width: 1, height: 1, storage: MemoryImage(PlatformPixels(premultipliedRGBA: Data(count: 4))))
+    init?(memory source: AnyObject) {
+        guard let storage = source as? MemoryImage else { return nil }
+        self = storage.image
+    }
+
+    public static let empty = MemoryImage(PlatformPixels(premultipliedRGBA: Data(count: 4)), width: 1, height: 1, scale: 1).image
 
     public init?(width: Int, height: Int, scale: CGFloat = 1, pixels: PlatformPixels) {
         let row = width.multipliedReportingOverflow(by: 4), size = row.partialValue.multipliedReportingOverflow(by: height)
         guard width > 0, height > 0, scale > 0, !row.overflow, !size.overflow, pixels.premultipliedRGBA.count == size.partialValue else { return nil }
-        self.init(width: width, height: height, scale: scale, storage: MemoryImage(pixels))
+        self.init(width: width, height: height, scale: scale, storage: MemoryImage(pixels, width: width, height: height, scale: scale))
     }
 
     public static func == (lhs: PlatformImage, rhs: PlatformImage) -> Bool {
@@ -83,8 +88,43 @@ public struct PlatformImage: Equatable {
 }
 
 private final class MemoryImage: PlatformImageStorage {
+    private let width, height: Int
+    private let scale: CGFloat
     private let value: PlatformPixels
 
-    init(_ value: PlatformPixels) { self.value = value }
+    init(_ value: PlatformPixels, width: Int, height: Int, scale: CGFloat) {
+        (self.value, self.width, self.height, self.scale) = (value, width, height, scale)
+    }
+
+    var image: PlatformImage { PlatformImage(width: width, height: height, scale: scale, storage: self) }
     func pixels() -> PlatformPixels? { value }
+
+    func blackOverlay(opacity: CGFloat, asMask: Bool) -> PlatformImage? {
+        let source = value.premultipliedRGBA
+        guard opacity.isFinite, source.count <= 64 * 1024 * 1024 else { return nil }
+        let alpha = Int((Float(min(1, max(0, opacity))) * 255).rounded())
+        if alpha == 0 && !asMask { return image }
+        func product(_ x: Int, _ y: Int) -> Int { (x * y + 127) / 255 }
+        var result = Data(capacity: source.count)
+        let batchSize = 16_384 * 4
+        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
+            let length = min(batchSize, source.endIndex - start)
+            var bytes = Array(source[start ..< start + length])
+            for i in stride(from: 0, to: length, by: 4) {
+                let coverage = Int(bytes[i + 3])
+                if asMask {
+                    let fill = alpha == 255 ? coverage * coverage / 255 : product(coverage, product(coverage, alpha))
+                    bytes[i] = 0
+                    bytes[i + 1] = 0
+                    bytes[i + 2] = 0
+                    bytes[i + 3] = UInt8(255 - coverage + fill)
+                } else {
+                    for c in i ..< i + 3 { bytes[c] = UInt8(product(Int(bytes[c]), 255 - alpha)) }
+                    bytes[i + 3] = UInt8(alpha + product(coverage, 255 - alpha))
+                }
+            }
+            result.append(contentsOf: bytes)
+        }
+        return PlatformImage(width: width, height: height, scale: scale, pixels: PlatformPixels(premultipliedRGBA: result, colorSpace: value.colorSpace))
+    }
 }
