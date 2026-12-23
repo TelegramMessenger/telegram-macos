@@ -44,7 +44,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 8 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 9 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 616 | Legend | 12 | 3 | 301 |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 544 | Core | 43 | 1 | 159 |
+| 10 | [@yakushevhk](https://github.com/yakushevhk) | 569 | Core | 44 | 1 | 159 |
 | 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 12 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 13 | [@Zhelobov](https://github.com/Zhelobov) | 444 | Core | 18 | 6 | 6 |
@@ -57,12 +57,12 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@Asofwar](https://github.com/Asofwar) | 271 | Regular | 9 | 0 | 90 |
 | 21 | [@atvrd](https://github.com/atvrd) | 266 | Regular | 22 | 0 | 6 |
 | 22 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 24 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 25 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 26 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 194 | Regular | 31 | 1 | 3 |
-| 27 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 28 | [@zetgame123](https://github.com/zetgame123) | 191 | Regular | 20 | 1 | 13 |
+| 23 | [@zetgame123](https://github.com/zetgame123) | 247 | Regular | 20 | 1 | 69 |
+| 24 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 25 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 26 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 194 | Regular | 31 | 1 | 3 |
+| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
 | 29 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 30 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 31 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
