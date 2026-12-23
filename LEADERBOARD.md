@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Asofwar](https://github.com/Asofwar) | 371 | Core | 11 | 0 | 140 |
 | 19 | [@Alkury](https://github.com/Alkury) | 361 | Core | 20 | 2 | 12 |
 | 20 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
-| 21 | [@set-night](https://github.com/set-night) | 344 | Core | 18 | 0 | 50 |
+| 21 | [@set-night](https://github.com/set-night) | 354 | Core | 19 | 0 | 50 |
 | 22 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 23 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
 | 24 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
@@ -99,8 +99,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 63 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 64 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 65 | [@savvax](https://github.com/savvax) | 64 | Contributor | 4 | 0 | 45 |
-| 66 | [@markovvii](https://github.com/markovvii) | 62 | Contributor | 4 | 0 | 28 |
+| 65 | [@markovvii](https://github.com/markovvii) | 65 | Contributor | 4 | 0 | 31 |
+| 66 | [@savvax](https://github.com/savvax) | 64 | Contributor | 4 | 0 | 45 |
 | 67 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 68 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 56 | Contributor | 5 | 0 | 19 |
 | 69 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
