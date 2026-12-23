@@ -88,7 +88,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@MrJackcall](https://github.com/MrJackcall) | 139 | Contributor | 21 | 0 | 18 |
 | 52 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
 | 53 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 54 | [@larrymandes](https://github.com/larrymandes) | 133 | Contributor | 14 | 0 | 20 |
+| 54 | [@larrymandes](https://github.com/larrymandes) | 136 | Contributor | 14 | 0 | 23 |
 | 55 | [@Sspozi](https://github.com/Sspozi) | 131 | Contributor | 7 | 0 | – |
 | 56 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 57 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
@@ -105,7 +105,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 68 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 69 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 70 | [@weeik28](https://github.com/weeik28) | 75 | Contributor | 2 | 0 | 25 |
-| 71 | [@Jevga22](https://github.com/Jevga22) | 72 | Contributor | 7 | 0 | 51 |
+| 71 | [@Jevga22](https://github.com/Jevga22) | 75 | Contributor | 8 | 0 | 51 |
 | 72 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 73 | [@LDY55](https://github.com/LDY55) | 68 | Contributor | 7 | 0 | 18 |
 | 74 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
