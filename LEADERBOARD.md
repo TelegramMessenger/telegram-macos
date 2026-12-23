@@ -63,7 +63,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
 | 27 | [@markovvii](https://github.com/markovvii) | 603 | Legend | 23 | 2 | 121 |
 | 28 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 563 | Core | 17 | 2 | 77 |
+| 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 601 | Legend | 18 | 2 | 77 |
 | 30 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 31 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 32 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
