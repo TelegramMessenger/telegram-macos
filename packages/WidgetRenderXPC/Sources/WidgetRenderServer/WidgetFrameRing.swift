@@ -278,6 +278,6 @@ extension WidgetColorMatrix {
     func apply(to surface: IOSurface) {
         guard WidgetSurfaceAllocation.acceptable(surface), surface.lock(options: [], seed: nil) == KERN_SUCCESS else { return }
         defer { surface.unlock(options: [], seed: nil) }
-        _ = WRSurfaceApplyColorMatrix(surface as IOSurfaceRef, coefficients, coefficients.count, Self.divisor)
+        _ = WRSurfaceApplyWidgetMatrix(surface as IOSurfaceRef, coefficients, coefficients.count)
     }
 }
