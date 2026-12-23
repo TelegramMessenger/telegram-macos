@@ -4,6 +4,6 @@
 #include <stdint.h>
 #include <IOSurface/IOSurfaceRef.h>
 
-bool WRSurfaceApplyColorMatrix(IOSurfaceRef surface, const int16_t *coefficients, size_t coefficientCount, int32_t divisor);
+bool WRSurfaceApplyWidgetMatrix(IOSurfaceRef surface, const int16_t *coefficients, size_t coefficientCount);
 
 #endif
