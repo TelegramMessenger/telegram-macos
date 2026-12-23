@@ -38,15 +38,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1822 | Legend | 24 | 10 | 1151 |
+| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1832 | Legend | 25 | 10 | 1151 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 8 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 700 | Legend | 14 | 3 | 357 |
-| 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 585 | Core | 45 | 1 | 165 |
-| 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 12 | [@akamevsworld](https://github.com/akamevsworld) | 507 | Core | 23 | 0 | 175 |
+| 9 | [@akamevsworld](https://github.com/akamevsworld) | 680 | Legend | 23 | 0 | 348 |
+| 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 585 | Core | 45 | 1 | 165 |
+| 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 14 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 443 | Core | 27 | 1 | 25 |
@@ -60,10 +60,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@zetgame123](https://github.com/zetgame123) | 247 | Regular | 20 | 1 | 69 |
 | 24 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 25 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 26 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 200 | Regular | 32 | 1 | 6 |
-| 28 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 29 | [@set-night](https://github.com/set-night) | 184 | Regular | 13 | 0 | – |
+| 26 | [@set-night](https://github.com/set-night) | 209 | Regular | 14 | 0 | – |
+| 27 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 28 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 200 | Regular | 32 | 1 | 6 |
+| 29 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
 | 30 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 31 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 32 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
