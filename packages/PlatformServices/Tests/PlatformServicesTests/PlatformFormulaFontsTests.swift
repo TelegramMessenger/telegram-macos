@@ -23,7 +23,13 @@ final class PlatformFormulaFontsTests: XCTestCase {
     }
 
     func testAFontFileIsLoadedOnceAndAnythingElseIsNoFont() throws {
-        XCTAssertTrue(try font() === font())
+        let fonts = fonts, lock = NSLock()
+        var loaded: [PlatformFormulaFont?] = []
+        DispatchQueue.concurrentPerform(iterations: 12) { _ in
+            let font = fonts.font(contentsOf: Self.file)
+            lock.withLock { loaded.append(font) }
+        }
+        XCTAssertTrue(loaded.allSatisfy { $0 != nil && $0 === loaded[0] })
         XCTAssertEqual(try font().unitsPerEm, 1000)
         XCTAssertNil(fonts.font(contentsOf: Self.file.appendingPathExtension("missing")))
         XCTAssertNil(fonts.font(contentsOf: Self.file.deletingLastPathComponent()))
@@ -132,6 +138,16 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertTrue((1..<30).contains(rejected), "\(rejected)")
     }
 
+    func testAPrivateAreaBeforeTheFontIsRejected() {
+        XCTAssertNil(OpenTypeFormulaFont(file([14], area: [-1, 10])))
+        XCTAssertNil(OpenTypeFormulaFont(file([14], area: [2, -1000])))
+    }
+
+    func testTheLastAdvanceServesTheGlyphsAfterIt() {
+        let font = OpenTypeFormulaFont(file([14], glyphs: 2))
+        XCTAssertEqual((0...2).map { font?.metrics(of: $0, size: 1000).advance }, [500, 500, 0])
+    }
+
     func testACharacterOutsideTheGlyphsIsRejected() {
         XCTAssertEqual(font([14], characters: [(0x41, 0x41, 0)])?.glyph(for: "A"), 0)
         XCTAssertNil(font([14], characters: [(0x41, 0x41, 1)]))
@@ -164,13 +180,15 @@ final class PlatformFormulaFontsTests: XCTestCase {
         XCTAssertNil(font(call(0) + [14], subroutines: chain(11)))
         XCTAssertNil(font(call(0) + [14], subroutines: [call(0) + [11]]))
         XCTAssertNil(font(call(1) + [14], subroutines: chain(1)))
+        let calls = { (number: Int) in Array(repeatElement(call(number), count: 100).joined()) + [11] }
+        XCTAssertNil(font(call(0) + [14], subroutines: [calls(1), calls(2), calls(3), [11]]))
     }
 
     private func font(_ charstring: [UInt8], subroutines: [[UInt8]] = [], characters: [(Int, Int, Int)] = []) -> OpenTypeFormulaFont? {
         OpenTypeFormulaFont(file(charstring, subroutines: subroutines, characters: characters))
     }
 
-    private func file(_ charstring: [UInt8], subroutines: [[UInt8]], characters: [(Int, Int, Int)]) -> [UInt8] {
+    private func file(_ charstring: [UInt8], subroutines: [[UInt8]] = [], characters: [(Int, Int, Int)] = [], glyphs: Int = 1, area: [Int]? = nil) -> [UInt8] {
         let number = { (value: Int, size: Int) -> [UInt8] in (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
         let index = { (items: [[UInt8]]) -> [UInt8] in
             guard !items.isEmpty else { return [0, 0] }
@@ -178,12 +196,13 @@ final class PlatformFormulaFontsTests: XCTestCase {
             return number(items.count, 2) + [2] + ([1] + ends).flatMap { number($0, 2) } + items.joined()
         }
         let offset = { (value: Int) -> [UInt8] in [29] + number(value, 4) }
-        let glyphs = index([charstring]), body = 34
-        let top = offset(body) + [15] + offset(body + 1) + [17, 141] + offset(body + 1 + glyphs.count) + [18]
-        let outlines = [1, 0, 4, 4] + index([]) + index([top]) + index([]) + [2] + glyphs + [141, 19] + index(subroutines)
+        let programs = index(Array(repeating: charstring, count: glyphs)), charset = [2] + (glyphs > 1 ? number(1, 2) + number(glyphs - 2, 2) : []), body = 38
+        let area = area ?? [2, body + charset.count + programs.count]
+        let top = offset(body) + [15] + offset(body + charset.count) + [17] + area.flatMap(offset) + [18]
+        let outlines = [1, 0, 4, 4] + index([]) + index([top]) + index([]) + charset + programs + [141, 19] + index(subroutines)
         let groups = characters.flatMap { number($0.0, 4) + number($0.1, 4) + number($0.2, 4) }
         let tables: [(String, [UInt8])] = [
-            ("head", number(1000, 20)), ("hhea", number(1, 36)), ("hmtx", number(500, 4)), ("maxp", number(1, 6)),
+            ("head", number(1000, 20)), ("hhea", number(1, 36)), ("hmtx", number(500, 2) + number(0, 2)), ("maxp", number(glyphs, 6)),
             ("cmap", number(1, 4) + number(12, 8) + number(12, 2) + number(16 + groups.count, 10) + number(characters.count, 4) + groups), ("CFF ", outlines),
         ]
         var records: [UInt8] = [], contents: [UInt8] = []

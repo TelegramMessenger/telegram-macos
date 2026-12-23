@@ -33,7 +33,8 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
               let metrics = file.uint(hhea + 34, 2), metrics > 0, let characters = Self.characters(file, at: cmap, glyphs: count),
               let outlines = GlyphOutlines(file, at: cff, glyphs: count) else { return nil }
         advances = (0..<count).compactMap { file.uint(hmtx + min($0, metrics - 1) * 4, 2) }
-        boxes = outlines.charstrings.compactMap(outlines.box)
+        var steps = 0
+        boxes = outlines.charstrings.compactMap { outlines.box($0, steps: &steps) }
         guard advances.count == count, boxes.count == count else { return nil }
         unitsPerEm = units
         names = outlines.names
@@ -153,6 +154,7 @@ private struct FontBytes {
 }
 
 private struct GlyphOutlines {
+    private static let maximumSteps = 1 << 20
     private let file: FontBytes
     private let subroutines: [Range<Int>]
     let charstrings: [Range<Int>]
@@ -184,15 +186,17 @@ private struct GlyphOutlines {
         return ids.map { $0 < standardNames.count ? standardNames[$0] : file.text(strings[$0 - standardNames.count]) }
     }
 
-    func box(_ charstring: Range<Int>) -> CGRect? {
+    func box(_ charstring: Range<Int>, steps: inout Int) -> CGRect? {
         var pen = OutlinePen()
-        return run(charstring, pen: &pen, depth: 0) ? pen.box : nil
+        return run(charstring, pen: &pen, depth: 0, steps: &steps) ? pen.box : nil
     }
 
-    private func run(_ range: Range<Int>, pen: inout OutlinePen, depth: Int) -> Bool {
+    private func run(_ range: Range<Int>, pen: inout OutlinePen, depth: Int, steps: inout Int) -> Bool {
         guard depth <= 10 else { return false }
         var at = range.lowerBound
         while at < range.upperBound {
+            steps += 1
+            guard steps <= Self.maximumSteps else { return false }
             let command = file.bytes[at]
             switch command {
             case 28, 32...254:
@@ -202,7 +206,7 @@ private struct GlyphOutlines {
             case 10:
                 let bias = subroutines.count < 1240 ? 107 : subroutines.count < 33900 ? 1131 : 32768
                 guard let number = pen.stack.popLast(), subroutines.indices.contains(number + bias),
-                      run(subroutines[number + bias], pen: &pen, depth: depth + 1) else { return false }
+                      run(subroutines[number + bias], pen: &pen, depth: depth + 1, steps: &steps) else { return false }
             case 11, 14: return true
             default:
                 guard pen.draw(command) else { return false }
