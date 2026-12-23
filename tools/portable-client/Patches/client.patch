@@ -210,6 +210,15 @@
      private let mock: Mock
      private let environment: Environment
      private let type: Typesetter
+@@ -18,7 +19,7 @@
+     private var background: Ink
+     private var updates: [String: Value]
+     private var known: [ObjectIdentifier: Element] = [:]
+-    private var size: CGSize
++    private(set) var size: CGSize
+     private var pointer: CGPoint?
+     private var hoverTarget: Element?
+     var files: [String] = []
 @@ -26,6 +27,7 @@
      private var pressStart = CGPoint.zero
      private(set) var pressedAt = CGPoint.zero
@@ -428,16 +437,24 @@
  }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
-@@ -55,7 +55,7 @@
+@@ -6,6 +6,7 @@
+     static var steps: [Options.Step] = []
+     static var ahead = 0.0
+     static var back: (() -> Bool)?
++    static var taken: ((String) -> Bool)?
+     static var draw: ((Double) -> Void)?
+     static var pause: ((Double) -> Void)?
+ 
+@@ -55,7 +56,7 @@
  func key(_ kind: UInt32, _ code: UInt32, _ modifiers: UInt32) {
      if kind == 0, Int(code) < Screen.keys.count {
          let name = Screen.keys[Int(code)]
 -        if name == "escape", Desktop.screen?.editing != true, Desktop.back?() == true { return }
-+        if name == "escape", Desktop.screen?.composing != true, Desktop.back?() == true { return }
++        if Desktop.screen?.composing != true, (name == "escape" ? Desktop.back?() : Desktop.taken?(name)) == true { return }
          Desktop.screen?.key(name, modifiers: modifiers)
      }
  }
-@@ -88,6 +88,8 @@
+@@ -88,6 +89,8 @@
      }
      switch step {
      case let .click(x, y): press(x, y, false)

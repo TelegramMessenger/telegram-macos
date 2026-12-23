@@ -25,6 +25,7 @@ state viewport = ["width": 900, "height": 640]
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
+func covered() = menu != nil || dialog != nil || modal != nil
 func forwards() = quote != nil && quote.forward == true
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
@@ -141,7 +142,7 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("search-close")
                             .onTap { leaveSearch() }
                     }
-                    SearchInput(text: $search).fillWidth().id("search")
+                    SearchInput(text: $search).fillWidth().disabled(covered()).id("search")
                         .onFocus {
                             finding = focused
                             if focused {
@@ -220,7 +221,7 @@ ZStack(alignment: .topLeading) {
                                 .onTap { emit("attach") }
                         }
                         VStack(spacing: 0) {
-                            PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage"), fill: "clear").lineLimit(8).fillWidth()
+                            PlainTextInput(text: $draft, placeholder: l10n("Messages.Placeholder.SentMessage"), fill: "clear").lineLimit(8).fillWidth().disabled(covered())
                                 .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
                                 .onChange { emit("typing", draft) }.onTap { submit() }
                         }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)

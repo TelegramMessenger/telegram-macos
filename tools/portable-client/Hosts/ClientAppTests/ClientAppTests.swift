@@ -2,6 +2,7 @@
 import ClientPlatform
 import Foundation
 import ImageDecodeIsolated
+import LoomCompiler
 import LoomCore
 import PlatformServices
 import Postbox
@@ -111,6 +112,137 @@ final class ClientAppTests: XCTestCase {
         XCTAssertNotEqual(window.value("quote"), .null)
         window.type("lost")
         XCTAssertEqual(window.value("search").asString, "")
+    }
+
+    private func click(_ place: CGPoint, _ window: Screen, at time: Double, during: () -> Void = {}) {
+        window.down(place, button: 0, clicks: 1, modifiers: 0)
+        window.frame(Self.size, scale: 1, time: time)
+        during()
+        window.up(place, button: 0, clicks: 1, modifiers: 0)
+        window.frame(Self.size, scale: 1, time: time + 0.1)
+        window.frame(Self.size, scale: 1, time: time + 0.2)
+    }
+
+    private func place(_ id: String, in column: Screen) -> CGPoint? {
+        stride(from: 4, to: 640, by: 4).lazy.map { CGPoint(x: 150, y: $0) }.first { column.hit($0) { $0.style.id == id } != nil }
+    }
+
+    private func embed(_ source: String, _ name: String, _ app: ClientApp) throws -> Screen {
+        let screen = try Screen(document: try LoomCompiler.compile(source), title: "", size: Self.size, state: [:])
+        app.place(screen, name)
+        return screen
+    }
+
+    func testTypingGoesToTheMessageAfterAClickInTheChat() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window), place = CGPoint(x: 600, y: 300)
+        app.show(Self.chat)
+        window.frame(Self.size, scale: 1, time: 0)
+        for time in [1.0, 2.0] {
+            click(place, window, at: time)
+            window.type("a")
+        }
+        XCTAssertEqual(window.value("draft").asString, "aa")
+    }
+
+    func testMenusAndDialogsKeepTheKeysFromTheMessage() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window), place = CGPoint(x: 600, y: 300)
+        let handle = window.emitted
+        var sent = 0
+        window.emitted = { name, arguments in
+            if name == "send" { sent += 1 }
+            return handle?(name, arguments) ?? false
+        }
+        app.show(Self.chat)
+        window.frame(Self.size, scale: 1, time: 0)
+        window.type("half")
+        for (time, cover) in [(1.0, { app.choose([["id": "pin", "title": "Pin"]]) { _ in } }), (2.0, { app.ask(ClientDialog(text: "Open?")) { _ in } })] {
+            click(place, window, at: time, during: cover)
+            XCTAssertFalse(window.editing)
+            window.type("x")
+            window.key("enter", modifiers: 0)
+            window.frame(Self.size, scale: 1, time: time + 0.3)
+            XCTAssertEqual(window.value("draft").asString, "half")
+            _ = window.send("escape")
+            window.frame(Self.size, scale: 1, time: time + 0.4)
+            window.frame(Self.size, scale: 1, time: time + 0.5)
+            XCTAssertTrue(window.editing)
+        }
+        XCTAssertEqual(sent, 0)
+    }
+
+    func testAFieldInsideAPageKeepsItsFocusWhileAChatIsOpen() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window)
+        let settings = try embed("state text = \"\"\nVStack { TextField(\"Find\", text: $text).frame(height: 32).fillWidth().id(\"find\") }.padding(top: 60)", "settings", app)
+        app.show(Self.chat.merging(["settings": true]) { $1 })
+        window.frame(Self.size, scale: 1, time: 0)
+        click(try XCTUnwrap(place("find", in: settings)), window, at: 1)
+        window.type("privacy")
+        XCTAssertEqual(settings.value("text").asString, "privacy")
+        XCTAssertEqual(window.value("draft").asString, "")
+    }
+
+    func testEscapeInTheSettingsSearchLeavesTheEditedMessageAlone() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window)
+        defer { Desktop.screen = nil }
+        let settings = try embed("state query = \"\"\nVStack { TextField(\"Find\", text: $query).frame(height: 32).fillWidth().id(\"find\") }.padding(top: 60)", "settings", app)
+        let quote: Value = ["title": "Edit Message", "text": "Hi", "icon": ""]
+        app.show(Self.chat.merging(["settings": true, "quote": quote, "draft": "changed"]) { $1 })
+        window.frame(Self.size, scale: 1, time: 0)
+        click(try XCTUnwrap(place("find", in: settings)), window, at: 1)
+        window.type("priv")
+        try press("escape", window, at: 2)
+        window.frame(Self.size, scale: 1, time: 3)
+        XCTAssertEqual(settings.value("query").asString, "")
+        XCTAssertFalse(settings.editing)
+        XCTAssertEqual(window.value("quote"), quote)
+        window.type("!")
+        XCTAssertEqual(window.value("draft").asString, "changed!")
+    }
+
+    func testTheSearchGetsTheFocusBackWhenTheChatTakesNoMessages() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window)
+        _ = try embed("Text(\"Result\")", "search", app)
+        app.show(["stage": "main", "searching": true, "chat": ["title": "News", "status": "", "typing": "", "writable": false, "muted": false]])
+        app.focus("draft")
+        window.frame(Self.size, scale: 1, time: 0)
+        click(CGPoint(x: 100, y: 400), window, at: 1)
+        window.type("a")
+        XCTAssertEqual(window.value("search").asString, "a")
+    }
+
+    func testAClickInTheResultsKeepsTheSearchField() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window)
+        _ = try embed("Text(\"Result\")", "search", app)
+        app.show(Self.chat.merging(["searching": true]) { $1 })
+        window.frame(Self.size, scale: 1, time: 0)
+        click(CGPoint(x: 100, y: 400), window, at: 1)
+        window.type("a")
+        XCTAssertEqual(window.value("search").asString, "a")
+        click(CGPoint(x: 600, y: 300), window, at: 2)
+        window.type("b")
+        XCTAssertEqual(window.value("draft").asString, "b")
+        XCTAssertTrue(window.focus(on: "search"))
+        try press("escape", window, at: 3)
+        window.frame(Self.size, scale: 1, time: 4)
+        window.type("c")
+        XCTAssertEqual(window.value("draft").asString, "bc")
+    }
+
+    func testPageKeysScrollTheChatWhileTheMessageHasTheFocus() throws {
+        let app = try sample(), window = try XCTUnwrap(app.window)
+        defer { Desktop.screen = nil }
+        let history = try embed("VStack { ScrollView { VStack { for i in range(100) { Rect().frame(width: 50, height: 40) } } }.fillWidth().fillHeight() }.fillWidth().fillHeight()", "history", app)
+        app.show(Self.chat)
+        window.frame(Self.size, scale: 1, time: 0)
+        XCTAssertTrue(window.focus(on: "draft"))
+        window.type("half")
+        try press("pagedown", window, at: 1)
+        let list = try XCTUnwrap(history.scroller)
+        XCTAssertGreaterThan(list.scrollOffset.y, 0)
+        try press("pageup", window, at: 2)
+        XCTAssertEqual(list.scrollOffset.y, 0)
+        XCTAssertTrue(window.editing)
+        XCTAssertEqual(window.value("draft").asString, "half")
     }
 
     func testWarningSurvivesWithoutErrorOutput() {
