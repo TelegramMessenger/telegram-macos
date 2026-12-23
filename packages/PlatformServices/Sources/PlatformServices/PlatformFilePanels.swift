@@ -109,7 +109,12 @@ public protocol PlatformPanel: AnyObject {
     func cancel()
 }
 
+public protocol PlatformPhoto: AnyObject {
+    func copy(into directory: URL, completion: @escaping (URL?) -> Void) -> Progress?
+}
+
 public protocol PlatformFilePanels: AnyObject {
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel?
     @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                                  completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel
     @discardableResult func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
@@ -117,6 +122,11 @@ public protocol PlatformFilePanels: AnyObject {
 }
 
 public extension PlatformFilePanels {
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        completion([])
+        return nil
+    }
+
     @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost,
                                  completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         return open(request, host: host, willPresent: nil, completion: completion)

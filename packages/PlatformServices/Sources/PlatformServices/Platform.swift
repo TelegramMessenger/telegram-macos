@@ -15,6 +15,7 @@ public protocol PlatformServicing: AnyObject {
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
     var capturePermissions: PlatformCapturePermissions { get }
+    var captureDevices: PlatformCaptureDevices { get }
     var location: PlatformLocation { get }
     var userVerification: PlatformUserVerification { get }
     var application: PlatformApplication { get }
@@ -43,6 +44,7 @@ public extension PlatformServicing {
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var network: PlatformNetwork { UnknownNetwork() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
+    var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()
