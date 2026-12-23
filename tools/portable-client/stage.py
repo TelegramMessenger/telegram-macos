@@ -58,6 +58,8 @@ PORTABLE = {
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
     "ImageDecodeIsolated": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeIsolated",
     "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
+    **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "IdentifiedEquatable", "Strings")},
+    "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
 }
 LOOM_COMMIT = "dfecb2b4f14615c92c3f89aeea0068b0100ee5dc"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"

@@ -1,4 +1,3 @@
-import CLoomHost
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -74,10 +73,9 @@ final class ClientLibraries: ScreenLibraries {
         result.implementAction("ui.toast") { [weak self] arguments, _ in
             self?.app?.ask(ClientDialog(title: text(arguments, 1), text: text(arguments, 0), single: true)) { _ in }
         }
-        result.implementAction("navigate.external") { arguments, _ in
-            if let url = Self.address(text(arguments, 0)) { loom_host_open_url(url) }
+        for name in ["navigate.external", "navigate.url"] {
+            result.implementAction(name) { [weak self] arguments, _ in if let url = Self.address(text(arguments, 0)) { self?.app?.visit(url) } }
         }
-        result.implementAction("navigate.url") { arguments, _ in if let url = Self.address(text(arguments, 0)) { loom_host_open_url(url) } }
     }
 
     static func address(_ link: String) -> String? {

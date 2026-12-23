@@ -32,6 +32,7 @@ final class ClientApp {
     private let state = MetaDisposable()
     private let adopting = MetaDisposable()
     private var theme: ClientTheme?
+    private var waiting: [ClientRoute] = []
 
     init(_ options: ClientOptions) throws {
         self.options = options
@@ -122,6 +123,7 @@ final class ClientApp {
     func start() {
         state.set((session.state.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0) }))
         session.start()
+        options.links.forEach(visit)
     }
 
     func run() throws -> Bool {
@@ -177,13 +179,28 @@ final class ClientApp {
             Log.warn("\(error)")
             window?.show(["stage": "loading", "notice": .string("\(error)")])
         }
+        let routes = waiting
+        waiting = []
+        routes.forEach(follow)
         loom_host_redraw()
     }
 
-    func visit(_ link: String) {
-        guard let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? ""), !Platform.current.workspace.open(url) else { return }
-        loom_host_open_url(url.absoluteString)
+    func visit(_ link: String) { follow(ClientRoute(link)) }
+
+    private func follow(_ route: ClientRoute) {
+        switch route {
+        case let .web(url): if !Platform.current.workspace.open(url) { loom_host_open_url(url.absoluteString) }
+        case _ where proxies == nil: waiting.append(route)
+        case let .proxy(server): proxies?.offer(server)
+        case let .chat(target, message) where main != nil: main?.follow(target, message: message)
+        case let .invite(hash) where main != nil: main?.join(hash)
+        case .chat, .invite: waiting.append(route)
+        case .unsupported: refuse()
+        case .rejected: ask(ClientDialog(text: strings.localized("InAppLinks.InvalidWalletLink"), single: true)) { _ in }
+        }
     }
+
+    func refuse() { ask(ClientDialog(title: strings.localized("Chat.Message.OpenLink"), text: strings.localized("MediaCell.Unsupported"), single: true)) { _ in } }
 
     func place(_ screen: Screen?, _ name: String) {
         screens[name] = screen

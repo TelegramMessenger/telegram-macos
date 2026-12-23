@@ -22,7 +22,15 @@
  bool loom_image_paint(uint32_t id, double time, float x, float y, float w, float h, float ix, float iy, float iw, float ih, float tl, float tr, float br, float bl, uint32_t tint, float opacity);
  
  bool loom_host_run(const char *_Nonnull title, float width, float height,
-@@ -141,6 +149,7 @@
+@@ -87,6 +95,7 @@
+ void loom_access_node(uint64_t id, uint32_t part, LoomAccessNode node, const char *_Nonnull label, const char *_Nonnull value, const char *_Nonnull help);
+ void loom_access_action(const char *_Nonnull name);
+ void loom_host_redraw(void);
++void loom_host_activate(void);
+ bool loom_host_active(void);
+ void loom_host_wake(double seconds);
+ void loom_host_attend(void (*_Nonnull work)(void));
+@@ -141,6 +150,7 @@
  } LoomMonitor;
  bool loom_monitors_observe(void (*_Nonnull changed)(void));
  void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
@@ -2323,6 +2331,39 @@
 +        assert_eq!(scheme(&HashMap::new()), 0);
 +    }
 +}
+--- a/host/gpui/src/desktop/window.rs
++++ b/host/gpui/src/desktop/window.rs
+@@ -29,6 +29,7 @@
+ #[derive(Default)]
+ struct Pending {
+     redraw: bool,
++    activate: bool,
+     quit: bool,
+     paste: bool,
+     wake: Option<f64>,
+@@ -178,6 +179,10 @@
+     if let Some(url) = pending.url {
+         cx.open_url(&url);
+     }
++    if pending.activate {
++        cx.activate(true);
++        window.activate_window();
++    }
+     if pending.quit {
+         cx.quit();
+     }
+@@ -690,6 +695,11 @@
+     PENDING.with_borrow_mut(|p| p.redraw = true);
+ }
+ 
++#[ffi_export]
++pub fn loom_host_activate() {
++    PENDING.with_borrow_mut(|p| p.activate = true);
++}
++
+ #[cfg(not(feature = "capture"))]
+ #[ffi_export]
+ pub fn loom_host_lifecycle() -> bool {
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
 @@ -1,5 +1,6 @@

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <wctype.h>
 
 #include "ClientPlatform.h"
 
@@ -118,6 +119,61 @@ int32_t client_unprotect(const uint8_t *data, int32_t count, uint8_t *result, in
     DATA_BLOB input = {(DWORD)count, (BYTE *)data};
     DATA_BLOB output = {0, NULL};
     return take(CryptUnprotectData(&input, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &output), output, result, capacity);
+}
+
+enum { instance_limit = 65536, path_limit = 4096 };
+
+static HANDLE instance;
+static uint8_t sealed[instance_limit];
+static char handed[instance_limit];
+static void (*deliver)(const char *message);
+
+static DWORD WINAPI attend(LPVOID context) {
+    (void)context;
+    while (ConnectNamedPipe(instance, NULL) || GetLastError() == ERROR_PIPE_CONNECTED) {
+        DWORD count = 0;
+        if (ReadFile(instance, sealed, sizeof(sealed), &count, NULL)) {
+            int32_t length = client_unprotect(sealed, (int32_t)count, (uint8_t *)handed, sizeof(handed));
+            if (length > 0 && handed[length - 1] == 0) {
+                deliver(handed);
+                WriteFile(instance, "", 1, &count, NULL);
+                FlushFileBuffers(instance);
+            }
+        }
+        DisconnectNamedPipe(instance);
+    }
+    return 0;
+}
+
+bool client_instance(const char *folder, const char *message, void (*received)(const char *message)) {
+    static wchar_t given[path_limit], full[path_limit];
+    wchar_t name[64];
+    uint64_t hash = 14695981039346656037u;
+    int32_t size = (int32_t)strnlen(message, instance_limit) + 1;
+    if (size > instance_limit || MultiByteToWideChar(CP_UTF8, 0, folder, -1, given, path_limit) == 0) {
+        return false;
+    }
+    DWORD length = GetFullPathNameW(given, path_limit, full, NULL);
+    for (DWORD index = 0; index < length && length < path_limit; index++) {
+        hash = (hash ^ towlower(full[index])) * 1099511628211u;
+    }
+    swprintf(name, 64, L"\\\\.\\pipe\\TelegramPortable-%016llx", hash);
+    HANDLE pipe = CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 1, instance_limit, 0, NULL);
+    if (pipe != INVALID_HANDLE_VALUE) {
+        instance = pipe;
+        deliver = received;
+        HANDLE thread = CreateThread(NULL, 0, attend, NULL, 0, NULL);
+        if (thread != NULL) {
+            CloseHandle(thread);
+        }
+        return false;
+    }
+    char answer;
+    DWORD count = 0;
+    static uint8_t letter[instance_limit];
+    int32_t protected = client_protect((const uint8_t *)message, size, letter, sizeof(letter));
+    AllowSetForegroundWindow(ASFW_ANY);
+    return protected > 0 && CallNamedPipeW(name, letter, (DWORD)protected, &answer, 1, &count, 2000) && count == 1;
 }
 
 bool client_shell_open(const uint16_t *target) {

@@ -76,6 +76,7 @@ let package = Package(
             .linkedLibrary("crypt32", .when(platforms: [.windows])),
             .linkedLibrary("shell32", .when(platforms: [.windows])),
             .linkedLibrary("advapi32", .when(platforms: [.windows])),
+            .linkedLibrary("user32", .when(platforms: [.windows])),
         ]),
         .target(name: "ClientNative", path: "Sources/ClientNative", publicHeadersPath: "include", linkerSettings: [
             .unsafeFlags(["-L\(nativeLibrary)"]),
@@ -217,6 +218,10 @@ let package = Package(
         service("PlatformServices"),
         service("PlatformLinux", ["PlatformServices"]),
         service("PlatformWindows", ["PlatformServices"]),
+        module("ColorLiterals"),
+        module("IdentifiedEquatable"),
+        module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
+        module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
         service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
         service("ImageDecodeIsolated", ["PlatformServices"]),
@@ -245,7 +250,7 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", linux, windows,
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
             ],
             path: "Sources/ClientApp",
             swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],
