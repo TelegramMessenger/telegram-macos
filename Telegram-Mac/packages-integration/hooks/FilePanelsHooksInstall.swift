@@ -41,6 +41,6 @@ func installFilePanelsHooks() {
         savePanel(file: file, ext: ext, for: window as! Window, defaultName: defaultName, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentPicturePicker = { window, context, completion in
-        pickImage(for: window as! Window, presentation: filePanelPresentation(context)) { completion($0.map { LoomImage($0) }) }
+        pickImage(for: window, presentation: filePanelPresentation(context), completion: completion)
     }
 }

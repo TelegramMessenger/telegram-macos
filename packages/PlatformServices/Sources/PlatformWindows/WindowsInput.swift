@@ -231,9 +231,10 @@ public final class WindowsInput: PlatformInput {
         PlatformBlockObservation { [weak self] in
             guard let self = self else { return }
             self.lock.lock()
-            self[keyPath: storage][id] = nil
+            let removed = self[keyPath: storage].removeValue(forKey: id)
             self[keyPath: order].removeAll { $0 == id }
             self.lock.unlock()
+            withExtendedLifetime(removed) {}
         }
     }
 

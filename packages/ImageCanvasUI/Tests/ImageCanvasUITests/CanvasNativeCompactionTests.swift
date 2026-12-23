@@ -227,7 +227,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let stroke = EditImageDrawTouch(action: .draw, point: origin, canvasSize: reference, color: PlatformColor(0xff0000), width: 7)
         let shape = EditImageCanvasEntity.Shape(type: .ellipse, drawType: .fill, color: .white, lineWidth: 0.3, size: CGSize(width: 15, height: 10))
         let entity = EditImageCanvasEntity(id: 8, content: .shape(shape), position: origin, rotation: 0.25, referenceSize: reference)
-        for orientation in [CGImagePropertyOrientation.up, .right, .down, .left, .rightMirrored] {
+        for orientation in [nil, .right, .down, .left] as [EditedImageData.Orientation?] {
             for flipped in [false, true] {
                 let data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: orientation, isHorizontalFlipped: flipped)
                 let point = stroke.transform(data)

@@ -80,7 +80,7 @@ func stringStatus(for peerView: PeerView, timeDifference: () -> TimeInterval, th
         return status(text + ", " + L.peer.statusMemberOnline(onlineCount))
     }
     func nowTimestamp() -> Int32 {
-        Int32(clamping: Int64(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970))
+        Int32(clamping: Int64(Date().timeIntervalSince1970))
     }
 
     if let user = peer as? TelegramUser {

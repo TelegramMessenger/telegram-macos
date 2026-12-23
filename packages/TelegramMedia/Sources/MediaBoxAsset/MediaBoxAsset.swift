@@ -1,6 +1,8 @@
 import Foundation
 import AVFoundation
 import Postbox
+import SwiftSignalKit
+import TelegramMediaImages
 
 private var mediaBoxAssetLoaderKey: UInt8 = 0
 
@@ -136,4 +138,8 @@ public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String?
     asset.resourceLoader.setDelegate(loader, queue: loader.queue)
     objc_setAssociatedObject(asset, &mediaBoxAssetLoaderKey, loader, .OBJC_ASSOCIATION_RETAIN)
     return asset
+}
+
+public func videoFileScrubberThumbs(path: String, size: CGSize, count: Int) -> Signal<([CGImage], Bool), NoError> {
+    return generateVideoScrubberThumbs(for: AVURLAsset(url: URL(fileURLWithPath: path)), composition: nil, size: size, count: count, gradually: true, blur: true)
 }

@@ -18,6 +18,5 @@ CMTimebaseRef _Nullable createTimebaseWithClock(CMClockRef clock);
 #import "DateUtils.h"
 #import "GZip.h"
 #import "FastBlur.h"
-#import "CalendarUtils.h"
 #import "TGCurrencyFormatter.h"
 #import "EDSunriseSet.h"

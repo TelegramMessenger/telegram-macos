@@ -173,7 +173,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     private func apply(_ settings: WidgetRenderSettings) {
-        let matrix = WidgetColorMatrix.validated(settings.colorMatrix)
+        let matrix = WidgetColorMatrix(settings.colorMatrix)
         if let ring = ring, ring.colorMatrix != matrix {
             ring.colorMatrix = matrix
             ring.invalidate()

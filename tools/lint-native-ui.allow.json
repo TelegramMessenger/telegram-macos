@@ -36,7 +36,6 @@
     {"extends": "AVSampleBufferDisplayLayer", "patterns": ["view-subclass"], "reason": "video sample-buffer surface"},
     {"extends": "AVPlayerView", "patterns": ["view-subclass"], "reason": "system video player"},
     {"extends": "WKWebView", "patterns": ["view-subclass"], "reason": "web content is a native slot"},
-    {"path": "packages/LockdownMode/Sources/LockdownDialogs/LockdownConfirmation.swift", "patterns": ["ca-animation", "layer-animation"], "reason": "Metal particle and ash layers of the lockdown slide-to-confirm: they fade out when the particles stop"},
     {"path": "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift", "patterns": ["cg-drawing", "appkit-import"], "reason": "Metal particle renderer of the lockdown slide-to-confirm: rasterizes the caption into the texture the burn shader samples"},
     {"path": "packages/SceneEffects/Sources/PremiumStarSceneView.swift", "patterns": ["view-subclass", "ca-animation"], "reason": "SceneKit 3D star and coin scenes, placed as native slots: GPU models and materials whose rotations and texture flows are SceneKit node and material animations"},
     {"class": "ModelPreviewSceneView", "patterns": ["view-subclass"], "reason": "SceneKit 3D model viewer placed as a native slot: an SCNView rendering the shared model on the GPU, with its own orbit, pan and zoom camera"},

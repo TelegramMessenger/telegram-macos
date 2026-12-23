@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -28,7 +29,7 @@ final class GalleryNativePlayerTests: XCTestCase {
         let resource = LocalFileMediaResource(fileId: 1, size: 128)
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 1), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [], alternativeRepresentations: [])
         let reference = FileMediaReference.standalone(media: file)
-        let players: [UniversalVideoContentView & NSView] = [
+        let players: [UniversalVideoContentView & View] = [
             NativeMediaPlayer(postbox: postbox, reference: reference),
             ChunkedNativeMediaPlayer(postbox: postbox, reference: reference, preventsCapture: true),
         ]

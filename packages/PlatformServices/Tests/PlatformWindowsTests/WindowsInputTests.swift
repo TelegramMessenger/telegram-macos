@@ -248,6 +248,24 @@ final class WindowsInputTests: XCTestCase {
         withExtendedLifetime(mouseObservation) {}
     }
 
+    func testCancellingLocalMonitorCanReleaseGlobalMonitor() {
+        let input = WindowsInput(host: FakeHost())
+        let local = input.monitorLocal(mask: keyDown) { [global = input.monitorGlobal(mask: keyDown) { _ in }] event in
+            global?.cancel()
+            return event
+        }
+        XCTAssertEqual(input.localMonitorCount, 1)
+        XCTAssertEqual(input.globalMonitorCount, 1)
+        let cancelled = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            local?.cancel()
+            cancelled.signal()
+        }
+        guard cancelled.wait(timeout: .now() + 2) == .success else { return XCTFail("Nested monitor cancellation blocked") }
+        XCTAssertEqual(input.localMonitorCount, 0)
+        XCTAssertEqual(input.globalMonitorCount, 0)
+    }
+
     func testMonitorIDsDoNotCollideAcrossLocalAndGlobal() {
         let input = WindowsInput(host: FakeHost())
         let local = input.monitorLocal(mask: keyDown) { $0 }

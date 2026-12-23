@@ -1,6 +1,5 @@
 import Foundation; import PlatformServices
 import AppAnalytics
-import CoreImage
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -19,8 +18,7 @@ enum EditVideoCropImages {
                     update(nil, false)
                     return nil
                 }
-                let image = EditVideoRenderer.orient(CIImage(cgImage: still), EditVideoOrientation(degrees: degrees, mirrored: parts[1] == "1"))
-                oriented = (name, EditVideoRenderer.context.createCGImage(image, from: image.extent))
+                oriented = (name, EditVideoRenderer.oriented(still, EditVideoOrientation(degrees: degrees, mirrored: parts[1] == "1")))
             }
             update(oriented?.image, false)
             return nil

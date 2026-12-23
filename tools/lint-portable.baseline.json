@@ -1,5 +1,5 @@
 {
-  "total": 127,
+  "total": 126,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
@@ -17,7 +17,7 @@
     "InputView": 4,
     "InstantPageRendering": 2,
     "InstantPageUI": 1,
-    "LockdownMode": 2,
+    "LockdownMode": 1,
     "LoomPlugins": 6,
     "LottiePlayer": 1,
     "MediaDecodeXPC": 6,
@@ -81,7 +81,6 @@
     "packages/InstantPageRendering/Sources/InstantPageRendering/DocumentPreviewRenderer.swift": ["AppKit"],
     "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": ["Cocoa"],
     "packages/InstantPageUI/Sources/InstantPageUI/instantPageWebEmbedView.swift": ["WebKit"],
-    "packages/LockdownMode/Sources/LockdownDialogs/LockdownConfirmation.swift": ["Cocoa"],
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": ["Cocoa"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": ["AppKit"],
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": ["AppKit"],
@@ -160,7 +159,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 567,
+  "drawing_total": 563,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -222,7 +221,7 @@
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageControls.swift": {"types": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCutoutController.swift": {"CoreGraphics": 1, "types": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageExport.swift": {"CoreGraphics": 1, "types": 2},
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": {"CoreImage": 1, "types": 13},
+    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoExport.swift": {"CoreImage": 1, "types": 16},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoPreview.swift": {"CoreImage": 1, "types": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditVideoToolsSession.swift": {"CoreImage": 1, "types": 4},
     "packages/ImageDecodeXPC/Sources/ImageDecodeServer/ImageDecodePDFEncodedStreams.swift": {"CoreGraphics": 1},
@@ -234,7 +233,6 @@
     "packages/InputView/Sources/InputView/ChatInputTextView.swift": {"types": 2},
     "packages/InstantPageRendering/Sources/InstantPageRendering/DocumentPreviewRenderer.swift": {"types": 5},
     "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": {"types": 3},
-    "packages/LockdownMode/Sources/LockdownDialogs/LockdownConfirmation.swift": {"types": 7},
     "packages/LockdownMode/Sources/LockdownDialogs/LockdownParticleField.swift": {"types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginGallery.swift": {"CoreGraphics": 1, "types": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"CoreGraphics": 1, "types": 1},
@@ -319,7 +317,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 247,
+  "objc_total": 245,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
@@ -350,7 +348,6 @@
     "InputView": 31,
     "InstantPageRendering": 2,
     "InstantPageUI": 2,
-    "LockdownMode": 2,
     "LoomPlugins": 5,
     "LottiePlayer": 4,
     "MediaDecodeXPC": 6,
