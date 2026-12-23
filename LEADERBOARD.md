@@ -98,8 +98,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
 | 62 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 63 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 64 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 65 | [@markovvii](https://github.com/markovvii) | 65 | Contributor | 4 | 0 | 31 |
+| 64 | [@markovvii](https://github.com/markovvii) | 75 | Contributor | 5 | 0 | 31 |
+| 65 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 66 | [@savvax](https://github.com/savvax) | 64 | Contributor | 4 | 0 | 45 |
 | 67 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 68 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 56 | Contributor | 5 | 0 | 19 |
