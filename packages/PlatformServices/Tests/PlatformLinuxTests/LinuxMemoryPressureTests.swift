@@ -81,6 +81,30 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertEqual(read(Self.app, stall(some: "20.00", full: "0.00")), [.warning])
     }
 
+    func testLocalLimitEventsWithoutStallFiles() {
+        observe(withPortal: false)
+        files[Self.app] = nil
+        files[Self.system] = nil
+        files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
+        let path = "/sys/fs/cgroup/user.slice/app-telegram.scope/memory.events.local"
+        let baseline = "high 12\nmax 3\noom 2\noom_kill 1\n"
+        XCTAssertEqual(read(path, baseline), [])
+        XCTAssertEqual(read(path, "high 13\nmax 3\noom 2\noom_kill 1\n"), [.warning])
+        let peak = "high 14\nmax 5\noom 3\noom_kill 1\n"
+        XCTAssertEqual(read(path, peak), [.warning, .critical])
+        for _ in 0 ..< 8 { XCTAssertEqual(read(path, peak), [.warning, .critical]) }
+        XCTAssertEqual(read(path, "max 6\nhigh 14\noom 3\noom_kill 1\n"), [.warning, .critical, .warning])
+        XCTAssertEqual(read(path, "oom_kill 2\n"), [.warning, .critical, .warning, .critical])
+    }
+
+    func testGroupChangeStartsNewCountersAndStrongerStallsWin() {
+        XCTAssertEqual(read("/sys/fs/cgroup/user.slice/app-telegram.scope/memory.events.local", "high 0\n"), [])
+        files["/proc/self/cgroup"] = "0::/other\n"
+        XCTAssertEqual(read("/sys/fs/cgroup/other/memory.events.local", "high 9\n"), [])
+        files[Self.system] = stall(some: "10.00", full: "8.00")
+        XCTAssertEqual(read("/sys/fs/cgroup/other/memory.events.local", "high 10\n"), [.critical])
+    }
+
     func testAnUnreadableAmountOfMemoryDoesNotHideAStall() {
         for text in [nil, "", "MemTotal: 16000 kB\n", "MemAvailable: 9 kB\n", "MemTotal: x kB\nMemAvailable: 9 kB\n", "MemTotal: 0 kB\nMemAvailable: 0 kB\n"] {
             observe()

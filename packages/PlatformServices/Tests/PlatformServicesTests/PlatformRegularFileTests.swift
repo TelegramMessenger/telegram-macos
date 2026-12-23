@@ -32,6 +32,23 @@ final class PlatformRegularFileTests: XCTestCase {
     }
 
     #if !os(Windows)
+    func testFailedAssetCloneKeepsTheDestinationAndReadsOnlyTheOpenFile() throws {
+        let file = root.appendingPathComponent("source"), target = root.appendingPathComponent("existing")
+        try Data([1, 2, 3]).write(to: file)
+        try Data([4]).write(to: target)
+        let reader = try FileHandle(forReadingFrom: file)
+        reader.seek(toFileOffset: 2)
+        var input = PlatformRegularFiles.AssetInput(file: reader, maximumBytes: 3, snapshot: target) { _, read in read }
+        XCTAssertNil(try XCTUnwrap(input).snapshotURL(fileExtension: "mp4"))
+        try Data([0]).write(to: file, options: .atomic)
+        XCTAssertEqual(input?.source(1, 2), Data([2, 3]))
+        XCTAssertNil(input?.source(2, 2))
+        XCTAssertNil(input?.source(-1, 1))
+        input = nil
+        XCTAssertEqual(reader.offsetInFile, 2)
+        XCTAssertEqual(try Data(contentsOf: target), Data([4]))
+    }
+
     func testOnlyBoundedReadOnlyRegularFilesAreAccepted() throws {
         let file = root.appendingPathComponent("input"), link = root.appendingPathComponent("link")
         try Data().write(to: file)

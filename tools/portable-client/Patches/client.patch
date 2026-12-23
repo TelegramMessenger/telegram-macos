@@ -140,6 +140,17 @@
      init(icons folder: URL?, media: URL?) throws {
          self.folder = folder
          let index = folder?.appendingPathComponent("icons.json")
+--- a/Sources/ClientApp/Desktop/Look.swift
++++ b/Sources/ClientApp/Desktop/Look.swift
+@@ -67,7 +67,7 @@
+         let ink: Ink?
+         switch e.kind {
+         case .circle, .rect: ink = palette.ink(s.background ?? s.foreground)
+-        case .divider, .slider, .progress, .toggle, .segments, .stepSlider: ink = nil
++        case .divider, .slider, .progress, .toggle, .segments, .stepSlider, .radialProgress: ink = nil
+         default: ink = palette.ink(s.background)
+         }
+         let border = e.kind == .segments ? 0 : Double(s.borderWidth)
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
 @@ -1,6 +1,7 @@

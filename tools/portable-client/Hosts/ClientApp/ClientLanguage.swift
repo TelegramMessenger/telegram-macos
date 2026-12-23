@@ -18,6 +18,7 @@ struct ClientLanguage: Equatable {
 
     var code: String { String(identifier.prefix { $0 != "-" }) }
     var locale: Locale { Locale(identifier: identifier) }
+    var documents: Locale { Locale(identifier: identifier + "-u-hc-h23") }
 
     init(preferred names: [String]) { identifier = names.lazy.compactMap(Self.tag).first ?? "en" }
 
@@ -45,4 +46,9 @@ struct ClientLanguage: Equatable {
         return text.split(separator: 0).map { String(decoding: $0, as: UTF16.self) }
     }
     #endif
+}
+
+extension Environment {
+    private static let locale = ClientLanguage.system.documents
+    var loomLocale: Locale { Self.locale }
 }

@@ -76,7 +76,7 @@ enum EditImageCanvasPaint {
                       space: LoomColorSpace = deviceColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
         guard size.width > 0, size.height > 0 else { return nil }
         var images = blur.map { ["blur": $0] } ?? [:]
-        let marks = touches.flatMap { marks(of: $0, size: size, images: &images) }
+        let marks = touches.flatMap { Self.marks(of: $0, size: size, images: &images) }
         var result = previous
         for start in stride(from: 0, to: max(1, marks.count), by: 32) {
             result = render(Array(marks[start ..< min(marks.count, start + 32)]), size: size, scale: min(scale, 4095 / sqrt(size.width * size.height)), part: part, images: images, space: space, over: result)

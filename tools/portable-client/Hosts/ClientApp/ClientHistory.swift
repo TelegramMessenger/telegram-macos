@@ -27,6 +27,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
+    func historyCalls(_ history: ClientHistory)
     func historyRemoved(_ history: ClientHistory)
 }
 
@@ -359,7 +360,7 @@ final class ClientHistory {
                 interactions[String(key)] = ["al": .string(labels.album(photos: album.items.count - videos, videos: videos)), "av": .string(labels.veiled(message)),
                                              "aa": .list(actions), "ah": "", "dx": 0, "dd": 0]
             }
-            if let event {
+            if let event, !ClientCallCard.handles(message) {
                 if let icon = event.icon { media.custom(icon, message) }
                 made.append(bubbles.service(event, key: key, kind: "action"))
             } else {
@@ -500,6 +501,7 @@ final class ClientHistory {
     private func tap(_ point: CGPoint) {
         guard let (row, local) = row(at: point), let region = row.regions.first(where: { $0.frame.contains(local) }) else { return }
         switch region.action {
+        case .call: delegate?.historyCalls(self)
         case let .message(id): openReply(id)
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)

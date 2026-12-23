@@ -6,7 +6,8 @@ import Postbox
 import TelegramCore
 
 final class ClientEvents {
-    private let shared, own: LoomDocumentEvaluator
+    private let shared, own, calls: LoomDocumentEvaluator
+    private(set) lazy var callSizes = value(calls, "metrics", [:], slot: "layout")?.fields
 
     init(_ strings: Environment, folder: URL) throws {
         func evaluator(_ id: String) throws -> LoomDocumentEvaluator {
@@ -15,13 +16,15 @@ final class ClientEvents {
         }
         shared = try evaluator("chat.service.presentation")
         own = try evaluator("client.service")
+        calls = try evaluator("chat.call.presentation")
     }
 
     func shared(_ handler: String, _ facts: [String: Value]) -> Value? { value(shared, handler, facts) }
     func own(_ handler: String, _ facts: [String: Value]) -> Value? { value(own, handler, facts) }
+    func call(_ facts: [String: Value]) -> [String: Value]? { value(calls, "present", facts, slot: "plan")?.fields }
 
-    private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value]) -> Value? {
-        evaluator.value(handler, facts.isEmpty ? [] : [.record(LoomRecord(facts))], slot: "output")
+    private func value(_ evaluator: LoomDocumentEvaluator, _ handler: String, _ facts: [String: Value], slot: String = "output") -> Value? {
+        evaluator.value(handler, facts.isEmpty ? [] : [.record(LoomRecord(facts))], slot: slot)
     }
 }
 

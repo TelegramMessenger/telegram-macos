@@ -155,9 +155,9 @@ component AttachedFiles() {
     }.frame(height: 76).fillWidth()
 }
 
-component DialogButton(title, primary = false, destructive = false) {
+component DialogButton(title, primary = false, destructive = false, enabled = true) {
     ZStack {
-        TintedLabel(text: title, font: 13, ink: primary ? "accentText" : "text", weight: "medium").lineLimit(1)
+        TintedLabel(text: title, font: 13, ink: primary ? "accentText" : "text", weight: "medium").lineLimit(1).opacity(enabled ? 1 : 0.5)
     }.frame(height: 36).fillWidth().cornerRadius(18).background(primary ? (destructive ? "red" : "accent") : "surface")
         .hoverColor(primary ? (destructive ? "red@0.85" : "accent@0.85") : "track")
         .accessibility(title, role: "button")
@@ -381,7 +381,7 @@ ZStack(alignment: .topLeading) {
                 }
                 Media("screen:modal").fillWidth().fillHeight().id("modal-page")
                 if modal.button != "" {
-                    DialogButton(title: modal.button, primary: true, destructive: modal.destructive).busy(modal.loading).margin(16).id("modal-primary").onTap { emit("modalPrimary") }
+                    DialogButton(title: modal.button, primary: true, destructive: modal.destructive, enabled: modal.enabled != false).busy(modal.loading).margin(16).id("modal-primary").onTap { if modal.enabled != false { emit("modalPrimary") } }
                 }
             }.frame(width: modal.width ?? 440, height: min(modal.height ?? 560, viewport.height - 40)).background("listBackground").cornerRadius(16).clip().id("modal")
         }.fillWidth().fillHeight()

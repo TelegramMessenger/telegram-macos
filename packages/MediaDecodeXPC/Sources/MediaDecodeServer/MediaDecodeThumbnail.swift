@@ -1,7 +1,7 @@
 import AssetBytes
 import Foundation
 import AVFoundation
-import Darwin
+import PlatformServices
 import MediaDecodeFFmpeg
 import MediaDecodeXPC
 import BoundedMemory
@@ -45,45 +45,41 @@ enum MediaDecodeThumbnail {
 }
 
 final class MediaDecodeThumbnailInput {
-    private let file: FileHandle
-    private let size: Int64
-    private var snapshot: URL?
+    private let input: PlatformRegularFiles.AssetInput<AssetByteLoader.Source>
+    private var loader: AssetByteLoader?
 
     init?(file: FileHandle, snapshot: Bool = true) {
-        var info = stat()
-        guard fstat(file.fileDescriptor, &info) == 0, info.st_size > 0, info.st_size <= 68_719_476_736 else { return nil }
-        self.file = file
-        self.size = info.st_size
-        guard snapshot else { return }
-        let snapshot = FileManager.default.temporaryDirectory.appendingPathComponent("media-input-" + UUID().uuidString + ".mp4")
-        if snapshot.path.withCString({ fclonefileat(file.fileDescriptor, AT_FDCWD, $0, 0) }) == 0 {
-            self.snapshot = snapshot
-        }
+        let url = snapshot ? FileManager.default.temporaryDirectory.appendingPathComponent("media-input-" + UUID().uuidString + ".mp4") : nil
+        guard let input = PlatformRegularFiles.AssetInput(file: file, maximumBytes: MediaDecodeLimits.maximumInputBytes,
+                                                         snapshot: url, makeSource: AssetByteLoader.Source.init) else { return nil }
+        self.input = input
     }
-
-    deinit {
-        if let snapshot { try? FileManager.default.removeItem(at: snapshot) }
-    }
-
-    private var loader: AssetByteLoader?
 
     func asset(fileExtension: String) -> AVURLAsset {
         let ext = fileExtension.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 122).contains($0) }) ? fileExtension : ""
-        if let snapshot {
-            let url = snapshot.appendingPathExtension(ext)
-            if snapshot.pathExtension != ext, rename(snapshot.path, url.path) == 0 { self.snapshot = url }
-            return AVURLAsset(url: self.snapshot ?? snapshot)
-        }
+        if let url = input.snapshotURL(fileExtension: ext) { return AVURLAsset(url: url) }
         let contentType = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue() as String?
         let asset = AVURLAsset(url: URL(string: "tgmedia://local/media." + ext)!)
-        let loader = AssetByteLoader(label: "org.telegram.media.thumbnail-input", contentType: contentType, isWholeAvailable: true) { [file, size] in
-            AssetByteLoader.Source(size: size) { offset, count in
-                var bytes = [UInt8](repeating: 0, count: count)
-                return pread(file.fileDescriptor, &bytes, count, offset) == count ? Data(bytes) : nil
-            }
-        }
+        let loader = AssetByteLoader(label: "org.telegram.media.thumbnail-input", contentType: contentType, isWholeAvailable: true) { [source = input.source] in source }
         loader.attach(to: asset)
         self.loader = loader
         return asset
+    }
+}
+
+extension MediaDecodeMetadataProbe {
+    static func read(file: FileHandle, fileExtension: String, snapshot: Bool = true) -> (values: [Int64], title: String?, performer: String?)? {
+        guard let input = MediaDecodeThumbnailInput(file: file, snapshot: snapshot) else { return nil }
+        let asset = input.asset(fileExtension: fileExtension)
+        return withExtendedLifetime(input) {
+            let video = asset.tracks(withMediaType: .video).first.map { ($0.naturalSize.applying($0.preferredTransform), Double($0.nominalFrameRate)) }
+            let audio = asset.tracks(withMediaType: .audio).first?.timeRange
+            guard let values = facts(duration: asset.duration.seconds, audio: audio.map { ($0.duration.seconds, $0.start.seconds) }, video: video) else { return nil }
+            let metadata = asset.commonMetadata
+            func text(_ identifier: AVMetadataIdentifier) -> String? {
+                boundedText(AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier).compactMap(\.stringValue).first { !$0.isEmpty })
+            }
+            return (values, text(.commonIdentifierTitle), text(.commonIdentifierArtist))
+        }
     }
 }

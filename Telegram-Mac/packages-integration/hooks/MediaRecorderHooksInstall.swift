@@ -113,6 +113,14 @@ private final class TGVideoRecorderExporter: VideoRecorderExporter {
     }
 }
 
+extension AVAsset: @retroactive VideoRecorderAsset {
+    public var durationSeconds: Double { duration.seconds }
+    public var hasVideoTrack: Bool {
+        guard let video = tracks(withMediaType: .video).first else { return false }
+        return video.timeRange.isValid && !video.timeRange.isEmpty && video.timeRange.start.isNumeric && video.timeRange.duration.isNumeric && video.timeRange.duration.seconds > 0
+    }
+}
+
 private func makeVideoComposition(_ assets: [any VideoRecorderAsset]) -> (any VideoRecorderAsset)? {
     let composition = AVMutableComposition()
     for source in assets {
@@ -144,7 +152,12 @@ func installMediaRecorderUIHooks() {
     hooks.makeVideoAsset = { AVURLAsset(url: $0) }
     hooks.makeVideoComposition = makeVideoComposition
     hooks.makeVideoExporter = makeVideoExporter
-    hooks.makeVideoCameraGLRenderer = { TGVideoCameraGLRenderer() }
+    hooks.makeVideoCameraGLRenderer = {
+        let renderer = TGVideoCameraGLRenderer()
+        renderer.orientation = .portrait
+        renderer.mirror = true
+        return renderer
+    }
     hooks.makeVideoCameraMovieRecorder = TGVideoCameraMovieRecorderBridge.init
     hooks.videoMessageAudioSettings = { bitrate in
         return TGMediaVideoConversionPresetSettings.audioSettings(for: TGMediaVideoConversionPresetVideoMessage, bitrate: bitrate)
@@ -152,9 +165,6 @@ func installMediaRecorderUIHooks() {
     hooks.videoMessageVideoSettings = { bitrate in
         let size = TGMediaVideoConversionPresetSettings.maximumSize(for: TGMediaVideoConversionPresetVideoMessage)
         return TGMediaVideoConversionPresetSettings.videoSettings(for: TGMediaVideoConversionPresetVideoMessage, dimensions: size, bitrate: bitrate)
-    }
-    hooks.saveBlurredThumbnail = { thumbnail, path in
-        return thumbnail.blurred.saveToFile(path)
     }
     MediaRecorderHooks.install(hooks)
 }

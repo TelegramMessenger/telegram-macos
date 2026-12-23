@@ -175,5 +175,41 @@ public struct PlatformRegularFiles {
         }
         return true
     }
+
+    public final class AssetInput<Source> {
+        public let source: Source
+        private var snapshot: URL?
+
+        public init?(file: FileHandle, maximumBytes: Int64, snapshot: URL?, makeSource: (Int64, @escaping (Int64, Int) -> Data?) -> Source) {
+            let files = PlatformRegularFiles()
+            guard let size = files.readOnlySize(file.fileDescriptor, maximumBytes: maximumBytes) else { return nil }
+            source = makeSource(size) { offset, count in
+                guard offset >= 0, count > 0, Int64(count) <= size - offset else { return nil }
+                var bytes = [UInt8](repeating: 0, count: count)
+                return pread(file.fileDescriptor, &bytes, count, off_t(offset)) == count ? Data(bytes) : nil
+            }
+            #if os(macOS)
+            guard let snapshot, snapshot.isFileURL, !snapshot.path.utf8.contains(0),
+                  fclonefileat(file.fileDescriptor, AT_FDCWD, snapshot.path, 0) == 0 else { return }
+            self.snapshot = snapshot
+            var info = stat()
+            guard lstat(snapshot.path, &info) == 0, files.regularSize(info, maximumBytes: size) == size else { return nil }
+            #endif
+        }
+
+        deinit {
+            if let snapshot { PlatformRegularFiles().removeFile(snapshot.path) }
+        }
+
+        public func snapshotURL(fileExtension: String) -> URL? {
+            #if os(macOS)
+            if let snapshot, snapshot.pathExtension != fileExtension, !fileExtension.isEmpty {
+                let url = snapshot.appendingPathExtension(fileExtension)
+                if renamex_np(snapshot.path, url.path, UInt32(RENAME_EXCL)) == 0 { self.snapshot = url }
+            }
+            #endif
+            return snapshot
+        }
+    }
     #endif
 }
