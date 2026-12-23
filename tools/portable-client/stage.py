@@ -77,6 +77,7 @@ APP = {
     "Account/TelegramEngine+LoomStickers.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/TelegramEngine+LoomStickers.swift",
     "Account/LoomAppDataStickerRecords.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStickerRecords.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
+    "Account/HiddenChatsSettings.swift": PACKAGES / "HiddenChats/Sources/HiddenChats/HiddenChatsSettings.swift",
     "Account/StickerSettings.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/StickerSettings.swift",
     "Account/AutoplayPreferences.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/AutoplayPreferences.swift",
     **{f"Composer/{name}.swift": PACKAGES / f"InputView/Sources/InputView/{name}.swift" for name in "ChatTextInputFormat ChatTextInputState ChatTextInputValues ComposerMarkdownScanner UpdatedChatTextInputState Portable/DateExtraction Portable/TextInputAttributes".split()},

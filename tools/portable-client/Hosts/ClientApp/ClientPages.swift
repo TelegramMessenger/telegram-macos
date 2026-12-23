@@ -188,10 +188,22 @@ final class ClientPages {
         let _ = (account.engine.peers.supportPeerId() |> deliverOnMainQueue).start(next: { [weak self] in if let id = $0 { self?.chat(id) } })
     }
 
-    func profile(_ id: PeerId) {
-        guard let page = make("client.profile") else { return }
+    func profile(_ id: PeerId, savedMedia: Bool = false) {
+        let account = self.account.account
+        guard !savedMedia || id == account.peerId,
+              let page = make("client.profile", savedMedia ? ["savedMedia": .bool(true)] : [:]) else { return }
+        let facts = ClientProfile(page, id, engine: self.account.engine, account: account, labels: labels, avatars: avatars)
+        if savedMedia {
+            page.emitted = { [weak self, weak page, weak facts] name, arguments in
+                guard let self, let page, self.stack.last?.screen === page else { return false }
+                return facts?.handleSavedMedia(name, arguments.first?.asString, on: self) == true
+            }
+            push(Page(id: "client.profile", screen: page, facts: facts, title: "Peer.SavedMessages"))
+            facts.startSavedMedia(HiddenChatsStorage.confirmedAbsent(accountManager: app.session.manager, postbox: account.postbox, userId: account.peerId))
+            return
+        }
         page.emitted = { [weak self] name, arguments in self?.handle(id, name, arguments.first?.asString ?? "") ?? false }
-        push(Page(id: "client.profile", screen: page, peer: id, facts: ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
+        push(Page(id: "client.profile", screen: page, peer: id, facts: facts))
     }
 
     private func handle(_ id: PeerId, _ name: String, _ value: String) -> Bool {

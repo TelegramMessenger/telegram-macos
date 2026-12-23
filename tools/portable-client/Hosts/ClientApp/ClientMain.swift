@@ -86,7 +86,12 @@ final class ClientMain {
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
         pages.chat = { [weak self] in self?.open($0) }
-        pages.reveal = { [weak self] in self?.reveal($0) }
+        pages.reveal = { [weak self] id in
+            guard let self else { return }
+            guard id.peerId == self.account.peerId else { return self.reveal(id) }
+            guard let place = self.place, place.peerId == id.peerId, place.threadId == nil else { return }
+            self.open(place, message: id)
+        }
         pages.folder = { [weak self] id in
             self?.leaveSearch()
             self?.pages.leaveSettings()
@@ -445,7 +450,8 @@ final class ClientMain {
         case "startBot": startBot()
         case "newest": history?.newest()
         case "keyboardToggle": keyboard?.toggle()
-        case "chatInfo": if let peerId { pages.profile(peerId) }
+        case "chatInfo":
+            if let place { pages.profile(place.peerId, savedMedia: place.peerId == account.peerId && place.threadId == nil) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
         case "chatTopics": if let peerId { chats?.enter(.forum(peerId)) }

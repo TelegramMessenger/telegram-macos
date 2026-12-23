@@ -11,6 +11,8 @@ import "./peermedia.track.loom"
 
 state person = nil
 state bar = nil
+state savedMedia = false
+state loadingMedia = true
 state members = []
 state management = nil
 state copied = false
@@ -22,8 +24,10 @@ state pressedValue = nil
 
 let photo = 100
 let thumb = 40
+let savedTabsHeight = 40
+let savedTabsInset = 12
 
-func width() = max(280, min(560, viewport.width - 40))
+func width() = savedMedia ? max(0, min(600, viewport.width - pageInset * 2)) : max(280, min(560, viewport.width - 40))
 func filled(value) = (value ?? "") != ""
 
 func tabTitle(id) = l10n(id == "members" ? (person.kind == "channel" ? "PeerInfo.Subscribers" : "PeerMedia.Members") : id == "media" ? "PeerMedia.Media" : id == "files" ? "PeerMedia.Files"
@@ -130,10 +134,15 @@ component MonthHeading(stamp) {
 }
 
 component SharedTile(item, side) {
-    ZStack(alignment: .bottomTrailing) {
-        if item.image == "" { ContentTile(variant: .placeholder) {}.frame(width: side, height: side) } else { Picture(name: item.image).frame(width: side, height: side) }
-        if item.seconds != nil { MediaTileDuration(text: durationText(item.seconds)).margin(bottom: 4, trailing: 4) }
-    }.frame(width: side, height: side).accessibility(l10n(item.seconds == nil ? "VoiceOver.Common.Photo" : "VoiceOver.Common.Video"), role: "button", value: day(item)).id(item.id).onTap { emit("message", item.id) }
+    if savedMedia && item.restricted == true {
+        ContentTile(variant: .placeholder) {}.frame(width: side, height: side)
+            .accessibility(l10n("MediaCell.Unsupported"), role: "staticText").id(item.id)
+    } else {
+        ZStack(alignment: .bottomTrailing) {
+            if item.image == "" { ContentTile(variant: .placeholder) {}.frame(width: side, height: side) } else { Picture(name: item.image).frame(width: side, height: side) }
+            if item.seconds != nil { MediaTileDuration(text: durationText(item.seconds)).margin(bottom: 4, trailing: 4) }
+        }.frame(width: side, height: side).accessibility(l10n(item.seconds == nil ? "VoiceOver.Common.Photo" : "VoiceOver.Common.Video"), role: "button", value: day(item)).id(item.id).onTap { emit("message", item.id) }
+    }
 }
 
 component SharedText(title, detail, link = "") {
@@ -156,25 +165,31 @@ component SharedPicture(name) {
 
 component SharedRow(row, hasNext) {
     VStack(spacing: 0) {
-        HStack(spacing: 12, alignment: .center) {
-            if tab == "music" || (tab == "voice" && row.image == "") {
-                VoiceStatusDisc(state: "play", progress: 0, ink: "white", fill: "accent", offset: [1, 0])
-            } else if row.image != "" {
-                SharedPicture(name: row.image)
-            } else {
-                SharedLetters(text: tab == "files" ? fileMark(row.name) : upper(substring(row.host, 0, 1)))
-            }
-            if tab == "files" {
-                SharedText(title: row.name == "" ? l10n("Media.UnknownFileName") : row.name, detail: joined([row.bytes == nil ? "" : sizeText(row.bytes, 0), day(row)]))
-            } else if tab == "links" {
-                SharedText(title: filled(row.name) ? row.name : row.host, detail: row.text, link: row.link)
-            } else if tab == "music" {
-                SharedText(title: trackTitle(row), detail: trackSubtitle(row) ?? "")
-            } else {
-                SharedText(title: row.author, detail: joined([row.duration == nil ? "" : durationText(row.duration), day(row)]))
-            }
-        }.padding(h: 14, v: 9).frame(minHeight: 58).fillWidth().id(row.id).onTap { emit("message", row.id) }
-        if hasNext { Divider().fillWidth().margin(leading: 66) }
+        if savedMedia && row.restricted == true {
+            let title = l10n("MediaCell.Unsupported")
+            Label(text: title, role: "rowValue", tone: "secondary").lineLimit(1).frame(height: thumb).fillWidth(alignment: .leading)
+                .padding(h: rowInset, v: 12).accessibility(title, role: "staticText").id(row.id)
+        } else {
+            HStack(spacing: savedMedia ? 10 : 12, alignment: .center) {
+                if tab == "music" || (tab == "voice" && row.image == "") {
+                    VoiceStatusDisc(state: "play", progress: 0, ink: "white", fill: "accent", offset: [1, 0])
+                } else if row.image != "" {
+                    SharedPicture(name: row.image)
+                } else {
+                    SharedLetters(text: tab == "files" ? fileMark(row.name) : upper(substring(row.host, 0, 1)))
+                }
+                if tab == "files" {
+                    SharedText(title: row.name == "" ? l10n("Media.UnknownFileName") : row.name, detail: joined([row.bytes == nil ? "" : sizeText(row.bytes, 0), day(row)]))
+                } else if tab == "links" {
+                    SharedText(title: filled(row.name) ? row.name : row.host, detail: row.text, link: row.link)
+                } else if tab == "music" {
+                    SharedText(title: trackTitle(row), detail: trackSubtitle(row) ?? "")
+                } else {
+                    SharedText(title: row.author, detail: joined([row.duration == nil ? "" : durationText(row.duration), day(row)]))
+                }
+            }.padding(h: rowInset, v: savedMedia ? 12 : 9).frame(minHeight: 58).fillWidth().id(row.id).onTap { emit("message", row.id) }
+        }
+        if hasNext { Divider().fillWidth().margin(leading: savedMedia ? 64 : 66) }
     }.fillWidth()
 }
 
@@ -199,6 +214,7 @@ component SharedMedia() {
 
 ScrollView {
     VStack(spacing: 0, alignment: .center) {
+        let showTabs = (person != nil || savedMedia) && count(tabs) > 0
         if person != nil {
             Avatar(image: person.avatar, size: photo).margin(top: 20, bottom: 12).id("photo")
             Label(text: person.title, role: "title").textAlign(.center).lineLimit(2).padding(h: 20)
@@ -227,14 +243,24 @@ ScrollView {
                     InfoCardRows(pressedValue: $pressedValue, data: infoCard(), rows: infoRows(infoCard()), agentIcons: [:])
                 }.frame(width: width()).background("card").cornerRadius(12).clip().id("info")
             }
-            if count(tabs) > 0 {
-                GlassSegments(titles: map(tabs, id => ["id": id, "title": tabTitle(id)]), selected: selectedTab(), position: selectedTab(), tint: nil, alpha: 0.3)
-                    .frame(maxWidth: width()).margin(top: 20, bottom: 12).id("tabs")
-                VStack(spacing: 0) {
-                    if tab == "members" { MemberList() } else if shared != nil { SharedMedia() }
-                }.frame(width: width()).background("card").cornerRadius(12).clip().id("section")
-            }
-            Spacer().frame(height: 24)
         }
+        if showTabs {
+            GlassSegments(titles: map(tabs, id => ["id": id, "title": tabTitle(id)]), selected: selectedTab(), position: selectedTab(), tint: nil, alpha: 0.3)
+                .frame(maxWidth: width(), height: savedMedia ? savedTabsHeight : nil).margin(top: savedMedia ? savedTabsInset : 20, bottom: 12).id("tabs")
+        }
+        if savedMedia && count(shared.rows ?? []) == 0 {
+            VStack(spacing: 0) {
+                if loadingMedia || shared.loading == true {
+                    LoadingState().accessibility(l10n("VoiceOver.Common.Loading")).id("mediaLoading")
+                } else {
+                    EmptyState(variant: .media, icon: "icon.peerMediaEmpty", text: l10n("Peer.Media.ShareMedia.SavedMessages"), width: max(60, width())).id("mediaEmpty")
+                }
+            }.frame(width: width(), height: max(0, viewport.height - (showTabs ? savedTabsHeight + savedTabsInset * 2 : 0))).id("section")
+        } else if showTabs {
+            VStack(spacing: 0) {
+                if tab == "members" { MemberList() } else if shared != nil { SharedMedia() }
+            }.frame(width: width()).background("card").cornerRadius(12).clip().id("section")
+        }
+        if person != nil { Spacer().frame(height: 24) }
     }.fillWidth()
 }.fillWidth().fillHeight().geometry($viewport).onChange(of: reached()) { if newValue > 0 && section().more && !section().loading { emit("more") } }

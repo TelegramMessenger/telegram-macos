@@ -17,12 +17,31 @@ final class ClientProfile {
     private var members: ClientMembers?
     private var shared: ClientShared?
     private var picked: String?
+    private var savedMedia = false
 
     init(_ screen: Screen, _ id: PeerId, engine: TelegramEngine, account: Account, labels: ClientLabels, avatars: ClientAvatars) {
         (self.screen, self.id, self.engine, self.account, self.labels, self.avatars) = (screen, id, engine, account, labels, avatars)
     }
 
     deinit { watching.dispose() }
+
+    func startSavedMedia(_ visibility: Signal<Bool, NoError>) {
+        savedMedia = true
+        screen?.draw { [weak self] name, canvas, rect in
+            guard let self, let tab = self.screen?.value("tab").asString else { return false }
+            return self.shared?.draw(name, canvas, rect, tab: tab) == true
+        }
+        watching.add((visibility |> deliverOnMainQueue).start(next: { [weak self] allowed in
+            guard let self else { return }
+            if allowed {
+                self.shared = ClientShared(self.id, account: self.account, labels: self.labels, pictures: self.avatars.pictures, savedMedia: true) { [weak self] in self?.present() }
+            } else {
+                self.shared = nil
+                self.picked = nil
+            }
+            self.present()
+        }))
+    }
 
     private func start(on pages: ClientPages) {
         self.pages = pages
@@ -50,7 +69,25 @@ final class ClientProfile {
 
     private func present() {
         if let tab { shared?.open(tab) }
-        screen?.show(["tabs": .list(tabs.map { .string($0) }), "tab": .string(tab ?? ""), "members": .list(members?.rows ?? []), "management": members?.management ?? .null, "shared": tab.flatMap { shared?.value($0) } ?? .null])
+        var state: [String: Value] = ["tabs": .list(tabs.map { .string($0) }), "tab": .string(tab ?? ""), "members": .list(members?.rows ?? []), "management": members?.management ?? .null, "shared": tab.flatMap { shared?.value($0) } ?? .null]
+        if savedMedia { state["loadingMedia"] = .bool(shared?.isLoading ?? false) }
+        screen?.show(state)
+    }
+
+    func handleSavedMedia(_ name: String, _ value: String?, on pages: ClientPages) -> Bool {
+        switch name {
+        case "more":
+            if let tab { shared?.more(tab) }
+        case "tab":
+            guard let value, tabs.contains(value) else { return false }
+            picked = value
+            present()
+        case "message":
+            guard let tab, screen?.value("tab").asString == tab, let value, let message = shared?.message(value, tab: tab) else { return false }
+            pages.reveal(message)
+        default: return false
+        }
+        return true
     }
 
     func handle(_ name: String, _ value: String, on pages: ClientPages) -> Bool {
