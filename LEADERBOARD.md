@@ -38,7 +38,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5172 | Legend | 265 | 14 | 30 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
-| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1663 | Legend | 23 | 9 | 1042 |
+| 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1719 | Legend | 23 | 9 | 1098 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
@@ -87,13 +87,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 50 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 51 | [@Jamshid0601](https://github.com/Jamshid0601) | 100 | Contributor | 2 | 1 | – |
 | 52 | [@viteax](https://github.com/viteax) | 99 | Contributor | 8 | 0 | 10 |
-| 53 | [@waitmyhomie](https://github.com/waitmyhomie) | 85 | Contributor | 3 | 0 | 25 |
-| 54 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
-| 55 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
-| 56 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 57 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
-| 58 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
-| 59 | [@MrJackcall](https://github.com/MrJackcall) | 71 | Contributor | 17 | 0 | 6 |
+| 53 | [@MrJackcall](https://github.com/MrJackcall) | 96 | Contributor | 18 | 0 | 6 |
+| 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 85 | Contributor | 3 | 0 | 25 |
+| 55 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
+| 56 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 84 | Contributor | 4 | 1 | – |
+| 57 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
+| 58 | [@goufon](https://github.com/goufon) | 75 | Contributor | 1 | 1 | – |
+| 59 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 72 | Contributor | 6 | 0 | 25 |
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
 | 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
