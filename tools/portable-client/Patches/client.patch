@@ -42,6 +42,28 @@
          let engine = self.engine
          let accountManager = self.accountManager
          let getCountries = hooks.languageCode |> mapToSignal { langCode in
+--- a/Sources/ClientApp/Desktop/Canvas.swift
++++ b/Sources/ClientApp/Desktop/Canvas.swift
+@@ -86,6 +86,19 @@
+     var supportsBlendCapture = true
+     #endif
+ 
++    private(set) var isInlineImage = false
++    private(set) var inlineRGBA: UInt32 = 0
++
++    var inlineInk: Ink? { isInlineImage ? Ink(rgba: inlineRGBA) : nil }
++
++    func forInlineImage(_ mark: Mark) -> Canvas {
++        var canvas = self
++        canvas.isInlineImage = true
++        canvas.inlineRGBA = mark.imageRGBA
++        canvas.alpha *= mark.shown
++        return canvas
++    }
++
+     func moved(_ x: Double, _ y: Double, opacity: Double) -> Canvas {
+         var canvas = self
+         canvas.t = Affine.translation(x, y).then(t)
 --- a/Sources/ClientApp/Desktop/Field.swift
 +++ b/Sources/ClientApp/Desktop/Field.swift
 @@ -18,6 +18,20 @@
@@ -102,9 +124,50 @@
          switch art(name) {
          case let .vector(vector, icon)?:
              if let base = icon.base { return CGSize(width: base.side, height: base.side) }
+--- a/Sources/ClientApp/Desktop/InlineImageLines.swift
++++ b/Sources/ClientApp/Desktop/InlineImageLines.swift
+@@ -5,12 +5,13 @@
+     var image: String?
+     var height: Double?
+     var spoiler = false
++    var imageRGBA: UInt32 = 0
+     var shown = 1.0
+ }
+ 
+ extension Mark {
+     static func imageFragments(_ marks: [Mark], lines: Int, bounds: (Int) -> Range<Int>,
+-                               visit: (String, Int, Range<Int>, Int, Double, Double?) -> Void) {
++                               visit: (String, Int, Range<Int>, Int, Mark) -> Void) {
+         var line = 0, cached: Range<Int>?
+         for mark in marks {
+             guard let image = mark.image, mark.shown > 0, mark.start < mark.end else { continue }
+@@ -20,7 +21,7 @@
+                 if r.lowerBound >= mark.end { break }
+                 let a = max(mark.start, r.lowerBound), b = min(mark.end, r.upperBound)
+                 if a < b {
+-                    visit(image, line, a..<b, r.upperBound, mark.shown, mark.height)
++                    visit(image, line, a..<b, r.upperBound, mark)
+                     break
+                 }
+                 line += 1
 --- a/Sources/ClientApp/Desktop/Painter.swift
 +++ b/Sources/ClientApp/Desktop/Painter.swift
-@@ -1392,6 +1392,15 @@
+@@ -1213,11 +1213,9 @@
+         let block = placed.block, x = placed.origin.x, y = placed.origin.y
+         block.forEachImageRect(placed.content.marks, origin: { line in
+             CGPoint(x: block.lead(line, width: placed.width, align: placed.align), y: 0)
+-        }) { name, rect, shown, height in
+-            var c = c
+-            c.alpha *= shown
+-            let height: Double = height ?? min(rect.width, rect.height * 1.25)
+-            picture(name, c, CGRect(x: x + rect.minX, y: y + rect.midY - height / 2, width: rect.width, height: height))
++        }) { name, rect, mark in
++            let height: Double = mark.height ?? min(rect.width, rect.height * 1.25)
++            picture(name, c.forInlineImage(mark), CGRect(x: x + rect.minX, y: y + rect.midY - height / 2, width: rect.width, height: height))
+         }
+     }
+ 
+@@ -1392,6 +1390,15 @@
          }, ink)
      }
  
@@ -120,7 +183,7 @@
      private func placeholder(_ name: String, _ c: Canvas, _ rect: CGRect, _ radii: Radii) {
          guard !isFixture else { return }
          switch stand(name) {
-@@ -1442,9 +1451,11 @@
+@@ -1442,9 +1449,11 @@
          return nil
      }
  
@@ -133,7 +196,7 @@
          if embed?(name, e, c, rect, radii) == true { return }
          guard let resolved = mediaPicture(name, c, rect, radii, mode: mode, tint: tint, useRegistry: true) else {
              return
-@@ -1548,6 +1559,9 @@
+@@ -1548,6 +1557,9 @@
              c.t = Affine.translation(shift, 0).then(c.t)
          }
          c.clipping(layout.area, Radii()) { inner in
@@ -464,6 +527,20 @@
              guard text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { throw Failure("bad color \(text) for \(key)") }
 --- a/Sources/ClientApp/Desktop/Typesetter.swift
 +++ b/Sources/ClientApp/Desktop/Typesetter.swift
+@@ -271,10 +271,10 @@
+         }
+     }
+ 
+-    func forEachImageRect(_ marks: [Mark], origin: (Int) -> CGPoint, draw: (String, CGRect, Double, Double?) -> Void) {
+-        Mark.imageFragments(marks, lines: lines, bounds: { start($0)..<end($0) }) { name, line, bytes, _, shown, height in
++    func forEachImageRect(_ marks: [Mark], origin: (Int) -> CGPoint, draw: (String, CGRect, Mark) -> Void) {
++        Mark.imageFragments(marks, lines: lines, bounds: { start($0)..<end($0) }) { name, line, bytes, _, mark in
+             let extent = extent(line, bytes), at = origin(line)
+-            draw(name, CGRect(x: Double(at.x) + extent.left, y: Double(at.y) + baselines[line] - ascent, width: extent.right - extent.left, height: ascent + descent), shown, height)
++            draw(name, CGRect(x: Double(at.x) + extent.left, y: Double(at.y) + baselines[line] - ascent, width: extent.right - extent.left, height: ascent + descent), mark)
+         }
+     }
+ 
 @@ -382,6 +382,7 @@
      var palette: Palette { didSet { generation += 1 } }
      private(set) var generation = 0
@@ -472,6 +549,14 @@
      let shaper = HostTextShaper()
      let spoilers = Spoilers()
      var measureChild: ((Element, CGSize) -> CGSize?)?
+@@ -648,6 +649,7 @@
+             var mark = Mark(start: offset, end: offset + piece.utf8.count, link: run.link, spoiler: run.spoiler, shown: run.spoiler ? shown * shown * (3 - 2 * shown) : 1)
+             if let image = run.image ?? run.emoji {
+                 mark.image = image
++                mark.imageRGBA = span.ink.packed
+                 let own = run.image.flatMap { size($0, for: element) }
+                 if let name = run.image { pictures.append((name, own)) }
+                 mark.height = own.map { Double($0.height) }
 --- a/Sources/ClientApp/Desktop/Window.swift
 +++ b/Sources/ClientApp/Desktop/Window.swift
 @@ -18,6 +18,7 @@
