@@ -23,25 +23,25 @@ static bool SvgValidStringLength(NSUInteger length) {
     return false;
 }
 
-static bool SvgApplyStyles(NSMutableString *xml, NSDictionary<NSString *, NSString *> *styles) {
+static bool SvgApplyStyles(NSMutableString *xml, NSDictionary<NSString *, NSArray<NSString *> *> *styles) {
     if (!SvgValidStringLength(xml.length)) return false;
-    for (NSString *name in styles) {
-        NSString *source = [NSString stringWithFormat:@"class=\"%@\"", name];
-        NSString *target = [NSString stringWithFormat:@"style=\"%@\"", styles[name]];
-        if (SvgMaximumStringLength != NSUIntegerMax && target.length > source.length) {
-            NSUInteger growth = target.length - source.length;
-            NSUInteger offset = 0;
-            NSUInteger length = xml.length;
-            while (offset < xml.length) {
-                NSRange range = [xml rangeOfString:source options:0 range:NSMakeRange(offset, xml.length - offset)];
-                if (range.location == NSNotFound) break;
-                if (growth > SvgMaximumStringLength - length) { SvgStringLimitExceeded = true; return false; }
-                length += growth;
-                offset = NSMaxRange(range);
-            }
+    NSMutableString *result = [NSMutableString string];
+    NSUInteger offset = 0;
+    while (offset < xml.length) @autoreleasepool {
+        NSRange open = [xml rangeOfString:@"class=\"" options:NSLiteralSearch range:NSMakeRange(offset, xml.length - offset)];
+        NSUInteger start = open.location == NSNotFound ? xml.length : NSMaxRange(open);
+        NSRange close = [xml rangeOfString:@"\"" options:NSLiteralSearch range:NSMakeRange(start, xml.length - start)];
+        if (close.location == NSNotFound) {
+            [result appendString:[xml substringFromIndex:offset]];
+            break;
         }
-        [xml replaceOccurrencesOfString:source withString:target options:0 range:NSMakeRange(0, xml.length)];
+        NSString *style = [styles[[xml substringWithRange:NSMakeRange(start, close.location - start)]] componentsJoinedByString:@";"];
+        [result appendString:[xml substringWithRange:NSMakeRange(offset, (style == nil ? close.location : open.location) - offset)]];
+        if (style != nil) [result appendFormat:@"style=\"%@", style];
+        offset = close.location;
+        if (!SvgValidStringLength(result.length + xml.length - offset)) return false;
     }
+    [xml setString:result];
     return true;
 }
 
@@ -82,7 +82,7 @@ static inline double SvgParseDouble(NSString * _Nullable s) {
     NSMutableString *_currentStyleString;
     NSInteger _giftGroupDepth;     // nesting depth counter for <g id="GiftPatterns">
 }
-@property (nonatomic, readonly) NSMutableDictionary<NSString*, NSString*> *styles;
+@property (nonatomic, readonly) NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *styles;
 @property (nonatomic, readonly) NSMutableArray<NSValue*> *slots; // NSValue-wrapped GiftSlot
 @end
 
@@ -171,39 +171,17 @@ static inline double SvgParseDouble(NSString * _Nullable s) {
   qualifiedName:(NSString *)qName
 {
     if ([_elementName isEqualToString:@"style"]) {
-        // parse accumulated CSS classes -> styles
-        NSInteger currentClassNameStartIndex = -1;
-        NSInteger currentClassContentsStartIndex = -1;
-
-        NSString *currentClassName = nil;
-        NSCharacterSet *alphanumeric = [NSCharacterSet alphanumericCharacterSet];
-
-        for (NSInteger i = 0; i < _currentStyleString.length; i++) {
-            unichar c = [_currentStyleString characterAtIndex:i];
-            if (currentClassNameStartIndex != -1) {
-                if (![alphanumeric characterIsMember:c]) {
-                    currentClassName = [_currentStyleString substringWithRange:
-                                        NSMakeRange(currentClassNameStartIndex, i - currentClassNameStartIndex)];
-                    currentClassNameStartIndex = -1;
-                }
-            } else if (currentClassContentsStartIndex != -1) {
-                if (c == '}') {
-                    NSString *classContents = [_currentStyleString substringWithRange:
-                                               NSMakeRange(currentClassContentsStartIndex, i - currentClassContentsStartIndex)];
-                    if (currentClassName != nil && classContents != nil) {
-                        _styles[currentClassName] = classContents;
-                        currentClassName = nil;
-                    }
-                    currentClassContentsStartIndex = -1;
-                }
-            }
-
-            if (currentClassNameStartIndex == -1 && currentClassContentsStartIndex == -1) {
-                if (c == '.') {
-                    currentClassNameStartIndex = (NSInteger)i + 1;
-                } else if (c == '{') {
-                    currentClassContentsStartIndex = (NSInteger)i + 1;
-                }
+        NSCharacterSet *whitespace = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+        for (NSString *rule in [_currentStyleString componentsSeparatedByString:@"}"]) {
+            NSRange brace = [rule rangeOfString:@"{"];
+            if (brace.location == NSNotFound) continue;
+            NSString *declarations = [rule substringFromIndex:NSMaxRange(brace)];
+            for (NSString *selector in [[rule substringToIndex:brace.location] componentsSeparatedByString:@","]) {
+                NSRange dot = [selector rangeOfString:@"." options:NSBackwardsSearch];
+                if (dot.location == NSNotFound) continue;
+                NSString *name = [[selector substringFromIndex:NSMaxRange(dot)] stringByTrimmingCharactersInSet:whitespace];
+                if (_styles[name] == nil) _styles[name] = [NSMutableArray array];
+                if (_styles[name].lastObject != declarations) [_styles[name] addObject:declarations];
             }
         }
         // clear style buffer after use
@@ -424,7 +402,7 @@ CGImageRef _Nullable createSvgImageNanoAtScale(NSData * _Nonnull data, CGSize si
     CGFloat scale = MAX(size.width / MAX(1.0, svgSize.width), size.height / MAX(1.0, svgSize.height));
     
     CGContextScaleCTM(context, scale, scale);
-    CGContextTranslateCTM(context, (size.width - drawingSize.width) / 2.0, (size.height - drawingSize.height) / 2.0);
+    CGContextTranslateCTM(context, (size.width - drawingSize.width) / (2.0 * scale), (size.height - drawingSize.height) / (2.0 * scale));
     
     // --- Draw the parsed SVG shapes (unchanged) ---
     for (NSVGshape *shape = image->shapes; shape != NULL; shape = shape->next) {
@@ -741,7 +719,7 @@ CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size,
     CGFloat renderScale = MAX(size.width / MAX(1.0, svgSize.width), size.height / MAX(1.0, svgSize.height));
     
     CGContextScaleCTM(context, renderScale, renderScale);
-    CGContextTranslateCTM(context, (size.width - drawingSize.width) / 2.0, (size.height - drawingSize.height) / 2.0);
+    CGContextTranslateCTM(context, (size.width - drawingSize.width) / (2.0 * renderScale), (size.height - drawingSize.height) / (2.0 * renderScale));
     
     while (playback.offset < count) {
         SvgCommand cmd;
@@ -758,7 +736,7 @@ CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size,
                 CGContextSetMiterLimit(context, cmd.miterLimit);
                 CGContextSetLineWidth(context, cmd.lineWidth);
                 CGContextSetLineCap(context, cmd.cap);
-                CGContextSetLineCap(context, cmd.join);
+                CGContextSetLineJoin(context, cmd.join);
                 break;
             case SvgBeginPath: CGContextBeginPath(context); break;
             case SvgMove: CGContextMoveToPoint(context, cmd.x1, cmd.y1); break;
@@ -950,7 +928,7 @@ CGImageRef _Nullable createSvgImage(NSData * _Nonnull data, CGSize size, CGColor
     CGFloat scale = MAX(size.width / MAX(1.0, svgSize.width), size.height / MAX(1.0, svgSize.height));
     
     CGContextScaleCTM(context, scale, scale);
-    CGContextTranslateCTM(context, (size.width - drawingSize.width) / 2.0, (size.height - drawingSize.height) / 2.0);
+    CGContextTranslateCTM(context, (size.width - drawingSize.width) / (2.0 * scale), (size.height - drawingSize.height) / (2.0 * scale));
     
     for (NSVGshape *shape = image->shapes; shape != NULL; shape = shape->next) {
         if (!(shape->flags & NSVG_FLAGS_VISIBLE)) {

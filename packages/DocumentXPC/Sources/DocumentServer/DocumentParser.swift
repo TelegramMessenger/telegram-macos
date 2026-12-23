@@ -91,10 +91,10 @@ enum DocumentParser {
         DocumentNaturalWire.encode(metadata: metadata, image: image) ?? DocumentNaturalWire.failure("pixel context")
     }
 
-    static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil) -> DocumentImagePreview? {
+    static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil, bitmapOnly: Bool = false) -> DocumentImagePreview? {
         guard input.isValid else { return nil }
         var source: NSImage?
-        if let image = NSImage(data: input.data) {
+        if let image = NSImage(data: input.data), !bitmapOnly || image.representations.first is NSBitmapImageRep {
             source = image
         } else if input.allowSVG {
             source = renderFaviconSVG(input)
