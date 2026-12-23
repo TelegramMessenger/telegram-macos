@@ -304,7 +304,7 @@ class TgdocsIosWithoutCheckoutTests(unittest.TestCase):
     def test_ios_lookup_keeps_unicode_paths_with_git_quoting_enabled(self):
         from unittest.mock import patch
         import tgdocs_ios
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, TGDOCS_IOS=root):
+        with tempfile.TemporaryDirectory() as root, patch.object(os, "environ", dict(os.environ, TGDOCS_IOS=root)):
             def git(*args):
                 subprocess.run(["git", "-C", root, *args], check=True)
 
