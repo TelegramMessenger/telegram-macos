@@ -8,10 +8,13 @@ import XCTest
 
 final class SampleApp {
     private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings")]
-    private static let logs: Void = {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-logs").path
-        Logger.setSharedLogger(Logger(rootPath: folder, basePath: folder))
-        (Logger.shared.logToConsole, Logger.shared.logToFile) = (false, false)
+    private static let logs: URL = {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-logs")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        Logger.setSharedLogger(Logger(rootPath: folder.path, basePath: folder.path))
+        Logger.shared.logToConsole = false
+        return folder
     }()
 
     let app: ClientApp
@@ -20,11 +23,11 @@ final class SampleApp {
     private let size = CGSize(width: 1100, height: 1600)
     private var time = 0.0
 
-    init(_ test: XCTestCase) throws {
-        Self.logs
+    init(_ test: XCTestCase, _ options: [String] = []) throws {
+        _ = Self.logs
         root = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-" + UUID().uuidString)
         let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/fixtures").standardized
-        app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"]))
+        app = try ClientApp(ClientOptions(["--root", root.path, "--documents", documents.path, "--sample"] + options))
         app.start()
         guard case let .ready(account)? = test.first(app.session.state.get(), where: { if case .ready = $0 { true } else { false } }) else { throw Failure("no sample account") }
         self.account = account
@@ -111,6 +114,15 @@ final class SampleApp {
         try body()
         try tap(close)
         try settle("page below \(title)") { sheet.isEmpty }
+    }
+
+    func written() throws -> [(name: String, data: Data)] {
+        Logger.shared.sync()
+        return try [root, Self.logs].flatMap { folder in
+            try FileManager.default.subpathsOfDirectory(atPath: folder.path).map(folder.appendingPathComponent).filter { !$0.hasDirectoryPath }.compactMap { file in
+                (try? Data(contentsOf: file)).map { (file.path, $0) }
+            }
+        }
     }
 
     func leave() throws {

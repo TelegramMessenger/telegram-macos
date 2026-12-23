@@ -3,6 +3,24 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 
+protocol LoomPasswordRequests {
+    func twoStepVerificationConfiguration() -> Signal<TwoStepVerificationConfiguration, NoError>
+    func twoStepVerificationSettings(password: String) -> Signal<(email: String, hasSecureValues: Bool), AuthorizationPasswordVerificationError>
+    func updateTwoStepVerificationPassword(currentPassword: String?, updatedPassword: UpdatedTwoStepVerificationPassword) -> Signal<UpdateTwoStepVerificationPasswordResult, UpdateTwoStepVerificationPasswordError>
+    func updateTwoStepVerificationEmail(currentPassword: String, updatedEmail: String) -> Signal<UpdateTwoStepVerificationPasswordResult, UpdateTwoStepVerificationPasswordError>
+    func confirmTwoStepRecoveryEmail(code: String) -> Signal<Never, ConfirmTwoStepRecoveryEmailError>
+    func requestTwoStepVerificationPasswordRecoveryCode() -> Signal<String, RequestTwoStepVerificationPasswordRecoveryCodeError>
+    func performPasswordRecovery(code: String, updatedPassword: UpdatedTwoStepVerificationPassword) -> Signal<RecoveredAccountData, PasswordRecoveryError>
+    func requestTwoStepPasswordReset() -> Signal<RequestTwoStepPasswordResetResult, NoError>
+    func declineTwoStepPasswordReset() -> Signal<Never, NoError>
+}
+
+extension TelegramEngine.Auth: LoomPasswordRequests {
+    func twoStepVerificationSettings(password: String) -> Signal<(email: String, hasSecureValues: Bool), AuthorizationPasswordVerificationError> {
+        requestTwoStepVerifiationSettings(password: password) |> map { ($0.email, $0.secureSecret != nil) }
+    }
+}
+
 public final class LoomPasswordFlow {
     public final class Credentials {
         var current = "", proposed = ""
@@ -37,7 +55,8 @@ public final class LoomPasswordFlow {
         case .error(.generic): return reply("error")
         }
     }
-    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ engine: TelegramEngine, _ secret: (String, LoomCall) -> String) {
+    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ engine: TelegramEngine, _ secret: (String, LoomCall) -> String) { perform(requestAction, call, engine.auth, secret) }
+    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ auth: any LoomPasswordRequests, _ secret: (String, LoomCall) -> String) {
         let action = requestAction.operation
         let credentials = credentials, event: String
         switch requestAction.fields {
@@ -67,16 +86,16 @@ public final class LoomPasswordFlow {
         case .twoStepHoldPassword: credentials.proposed = secret("twoStep.value", call)
         case .twoStepMatchPassword: reply(.bool(credentials.proposed == secret("twoStep.value", call)))
         case .twoStepConfiguration, .twoStepDeclineReset:
-            let read = engine.auth.twoStepVerificationConfiguration()
-            let signal = action == .twoStepConfiguration ? read : (engine.auth.declineTwoStepPasswordReset() |> map { _ -> TwoStepVerificationConfiguration in } |> then(read))
+            let read = auth.twoStepVerificationConfiguration()
+            let signal = action == .twoStepConfiguration ? read : (auth.declineTwoStepPasswordReset() |> map { _ -> TwoStepVerificationConfiguration in } |> then(read))
             run(signal, next: { reply(Self.configuration($0)) })
         case .twoStepCheck:
-            let password = secret("twoStep.password", call), check = engine.auth.requestTwoStepVerifiationSettings(password: password)
+            let password = secret("twoStep.password", call), check = auth.twoStepVerificationSettings(password: password)
             |> mapToSignal { settings -> Signal<Value, AuthorizationPasswordVerificationError> in
-                engine.auth.twoStepVerificationConfiguration() |> castError(AuthorizationPasswordVerificationError.self) |> map { config in
+                auth.twoStepVerificationConfiguration() |> castError(AuthorizationPasswordVerificationError.self) |> map { config in
                     var pending: Value = .null
                     if case let .set(_, _, email, _, _) = config { pending = Self.email(email) }
-                    return ["error": "", "email": .string(settings.email), "hasSecureValues": .bool(settings.secureSecret != nil), "pendingEmail": pending]
+                    return ["error": "", "email": .string(settings.email), "hasSecureValues": .bool(settings.hasSecureValues), "pendingEmail": pending]
                 }
             }
             run(check, next: { result in
@@ -89,7 +108,7 @@ public final class LoomPasswordFlow {
                 case .generic: reply(["error": "generic"])
                 }
             })
-        case .twoStepConfirmEmail(_, let inputCode): run(engine.auth.confirmTwoStepRecoveryEmail(code: inputCode), error: { failure in
+        case .twoStepConfirmEmail(_, let inputCode): run(auth.confirmTwoStepRecoveryEmail(code: inputCode), error: { failure in
                 switch failure {
                 case .invalidEmail: reply("invalidEmail")
                 case .invalidCode: reply("invalidCode")
@@ -100,13 +119,13 @@ public final class LoomPasswordFlow {
             }, completed: { reply("") })
         case .twoStepDisable, .twoStepAbort:
             let password = action == .twoStepDisable ? credentials.current : nil
-            run(engine.auth.updateTwoStepVerificationPassword(currentPassword: password, updatedPassword: .none), next: { _ in
+            run(auth.updateTwoStepVerificationPassword(currentPassword: password, updatedPassword: .none), next: { _ in
                 credentials.clear()
                 reply("")
             }, error: { _ in reply("generic") })
         case .twoStepRecoveryCode:
-            run(engine.auth.requestTwoStepVerificationPasswordRecoveryCode(), next: { call.send(event, ["", .string($0)]) }, error: { _ in call.send(event, ["generic", ""]) })
-        case .twoStepRecover(_, let inputCode): run(engine.auth.performPasswordRecovery(code: inputCode, updatedPassword: .none), error: { failure in
+            run(auth.requestTwoStepVerificationPasswordRecoveryCode(), next: { call.send(event, ["", .string($0)]) }, error: { _ in call.send(event, ["generic", ""]) })
+        case .twoStepRecover(_, let inputCode): run(auth.performPasswordRecovery(code: inputCode, updatedPassword: .none), error: { failure in
                 switch failure {
                 case .invalidCode: reply("invalidCode")
                 case .expired: reply("expired")
@@ -114,11 +133,11 @@ public final class LoomPasswordFlow {
                 case .generic: reply("generic")
                 }
             }, completed: { credentials.clear(); reply("") })
-        case .twoStepReset: run(engine.auth.requestTwoStepPasswordReset(), next: { reply(Self.reset($0)) })
+        case .twoStepReset: run(auth.requestTwoStepPasswordReset(), next: { reply(Self.reset($0)) })
         case .twoStepSetPassword(_, let inputUsesCurrent, let inputHint, let inputEmail):
             let current = inputUsesCurrent && !credentials.current.isEmpty ? credentials.current : nil
-            update(engine.auth.updateTwoStepVerificationPassword(currentPassword: current, updatedPassword: .password(password: credentials.proposed, hint: inputHint, email: Self.recoveryEmailUpdate(inputEmail, changesPassword: inputUsesCurrent))))
-        case .twoStepSetEmail(_, let inputEmail): update(engine.auth.updateTwoStepVerificationEmail(currentPassword: credentials.current, updatedEmail: inputEmail))
+            update(auth.updateTwoStepVerificationPassword(currentPassword: current, updatedPassword: .password(password: credentials.proposed, hint: inputHint, email: Self.recoveryEmailUpdate(inputEmail, changesPassword: inputUsesCurrent))))
+        case .twoStepSetEmail(_, let inputEmail): update(auth.updateTwoStepVerificationEmail(currentPassword: credentials.current, updatedEmail: inputEmail))
         default: break
         }
     }

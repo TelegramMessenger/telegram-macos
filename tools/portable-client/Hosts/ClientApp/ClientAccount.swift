@@ -22,6 +22,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
     private let rules: ClientPrivacyRules
+    private let passwords: any LoomPasswordRequests
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: "en")
@@ -35,6 +36,7 @@ final class ClientAccount: LoomAppDataBackend {
         blocked = BlockedPeersContext(account: account, subject: .blocked)
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
+        passwords = sample ? ClientSamplePasswords() : engine.auth
         privacy.set(sample ? .single(ClientSample.privacy) : .single(nil) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
         content.set(.single(nil) |> then(contentSettingsConfiguration(network: account.network) |> map(Optional.init)))
         watching.add((privacy.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.known = $0 }))
@@ -49,8 +51,7 @@ final class ClientAccount: LoomAppDataBackend {
     func present(_ native: Any, for call: LoomCall) {}
 
     private func refreshTwoStep() {
-        guard !sample else { return twoStep.set(.single(true)) }
-        twoStep.set(engine.auth.twoStepVerificationConfiguration() |> map { configuration in
+        twoStep.set(passwords.twoStepVerificationConfiguration() |> map { configuration in
             if case .set = configuration { return true }
             return false
         })
@@ -247,6 +248,7 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     private func open(_ kind: String) {
+        if kind == "twoStep" { return pages?.openTwoStep(passwords) ?? () }
         guard let settings = known else { return }
         switch kind {
         case "globalTimer":

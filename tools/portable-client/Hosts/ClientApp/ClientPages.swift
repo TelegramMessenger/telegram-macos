@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -26,6 +27,7 @@ final class ClientPages {
         let screen: Screen
         var facts: ClientProfile?
         var title = ""
+        var focus: [String] = []
     }
 
     private var stack: [Page] = []
@@ -71,17 +73,24 @@ final class ClientPages {
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 
-    func push(_ id: String, _ state: [String: Value], title: String, _ published: @escaping (Value, Screen?) -> Void) {
-        let screen = make(id, state) { libraries in libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) } }
-        if let screen { push(Page(id: id, screen: screen, title: title)) }
+    func push(_ id: String, _ state: [String: Value], title: String, focus: [String] = [], backend: (any LoomAppDataBackend)? = nil, _ published: @escaping (Value, Screen?) -> Void) {
+        let screen = make(id, state, backend: backend) { libraries in libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) } }
+        guard let screen else { return }
+        screen.emitted = { [weak self] name, _ in
+            if name == "submit" { self?.act() }
+            return name == "submit"
+        }
+        push(Page(id: id, screen: screen, title: title, focus: focus))
     }
 
     private func push(_ page: Page) {
         page.screen.settled = { [weak self, weak screen = page.screen] in
-            if let self, let screen, self.stack.last?.screen === screen { self.showTitle() }
+            guard let self, let screen, self.stack.last?.screen === screen else { return false }
+            if self.modal == nil, self.focus.contains(where: { screen.focus(on: $0) }) { self.focus = [] }
+            self.showTitle()
             return false
         }
-        stack.append(page)
+        (focus, stack) = (page.focus, stack + [page])
         _ = page.screen.send("appear")
         present()
     }
@@ -89,8 +98,13 @@ final class ClientPages {
     func back() {
         guard let page = stack.popLast()?.screen else { return }
         _ = page.send("removed")
+        focus = stack.last?.focus ?? []
         _ = stack.last?.screen.send("reappear")
         present()
+    }
+
+    func leave(_ family: String) {
+        while stack.last?.id.hasPrefix(family) == true { back() }
     }
 
     func clear() {
@@ -174,9 +188,9 @@ final class ClientPages {
         showTitle()
     }
 
-    func make(_ id: String, _ state: [String: Value] = [:], extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
+    func make(_ id: String, _ state: [String: Value] = [:], backend: (any LoomAppDataBackend)? = nil, extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
         do {
-            let account = account
+            let account = backend ?? account
             let made = try app.screen(id, state: state, backend: { _ in account }) { [weak self] in
                 self?.install($0, id)
                 extend($0)
