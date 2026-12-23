@@ -95,7 +95,7 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         if let data = shell.readFile(root + "/cgroup") {
             for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
                 for unit in line.split(separator: "/").reversed() {
-                    if let id = unitID(unit) { return id }
+                    if let id = unitID(unit) ?? activatedID(unit, shell) { return id }
                 }
             }
         }
@@ -122,6 +122,15 @@ final class LinuxRunningApplication: PlatformRunningApplication {
         let fields = isScope ? parts.dropLast() : parts[...]
         guard (1...2).contains(fields.count), parts.allSatisfy({ !$0.isEmpty }), let rawID = fields.last else { return nil }
         return identifier(rawID.replacingOccurrences(of: "\\x2d", with: "-"))
+    }
+
+    private static func activatedID(_ unit: Substring, _ shell: LinuxProcessShell) -> String? {
+        guard unit.hasPrefix("dbus-:"), unit.hasSuffix(".service"), let at = unit.lastIndex(of: "@"),
+              UInt64(unit[unit.index(after: at)...].dropLast(".service".count)) != nil else { return nil }
+        let parts = unit[..<at].dropFirst("dbus-:".count).split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 2, let id = identifier(parts[1].replacingOccurrences(of: "\\x2d", with: "-")),
+              shell.applicationDirectories.contains(where: { shell.readFile($0 + "/" + id + ".desktop") != nil }) else { return nil }
+        return id
     }
 
     private static func isIDPart(_ part: Substring) -> Bool {
