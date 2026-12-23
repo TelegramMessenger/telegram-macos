@@ -65,11 +65,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 28 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
 | 29 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
 | 30 | [@markovvii](https://github.com/markovvii) | 281 | Regular | 9 | 1 | 112 |
-| 31 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 32 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 33 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 196 | Regular | 7 | 0 | 21 |
-| 35 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
+| 31 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 242 | Regular | 7 | 3 | 58 |
+| 32 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 33 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 34 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
+| 35 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 196 | Regular | 7 | 0 | 21 |
 | 36 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 37 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 38 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
