@@ -141,6 +141,9 @@ static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **cont
 }
 
 static wchar_t desktop_name[48];
+static SRWLOCK profile_lock = SRWLOCK_INIT;
+
+static void wait_for_profiles(void) { AcquireSRWLockExclusive(&profile_lock); }
 
 static BOOL CALLBACK create_desktop(PINIT_ONCE once, void *parameter, void **context) {
     SECURITY_ATTRIBUTES access = { sizeof(access), NULL, FALSE };
@@ -149,8 +152,9 @@ static BOOL CALLBACK create_desktop(PINIT_ONCE once, void *parameter, void **con
     swprintf(desktop_name, sizeof(desktop_name) / sizeof(*desktop_name), L"Telegram.IsolatedHelper.%lu", GetCurrentProcessId());
     HDESK desktop = CreateDesktopW(desktop_name, NULL, NULL, 0, GENERIC_ALL, &access);
     LocalFree(access.lpSecurityDescriptor);
-    if (desktop) share_window_station();
-    return desktop != NULL;
+    if (!desktop) return FALSE;
+    share_window_station();
+    return atexit(wait_for_profiles) == 0;
 }
 
 static PSID create_container(wchar_t *name, size_t capacity) {
@@ -186,13 +190,15 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     if (!InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
     InitOnceExecuteOnce(&libraries, share_libraries, program, NULL);
     share_file(program);
-    InitializeProcThreadAttributeList(NULL, 4, 0, &size);
+    InitializeProcThreadAttributeList(NULL, 5, 0, &size);
     startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.lpDesktop = desktop_name;
     startup.lpAttributeList = malloc(size);
-    if (!startup.lpAttributeList || !InitializeProcThreadAttributeList(startup.lpAttributeList, 4, 0, &size)) goto finish;
+    if (!startup.lpAttributeList || !InitializeProcThreadAttributeList(startup.lpAttributeList, 5, 0, &size)) goto finish;
+    AcquireSRWLockShared(&profile_lock);
     if ((container.AppContainerSid = create_container(name, sizeof(name) / sizeof(*name)))
         && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &container, sizeof(container), NULL, NULL)
+        && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job, sizeof(job), NULL, NULL)
         && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), NULL, NULL)
         && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &no_children, sizeof(no_children), NULL, NULL)
         && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, &mitigations, sizeof(mitigations), NULL, NULL)) {
@@ -200,7 +206,8 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
                                  environment, root, &startup.StartupInfo, helper);
     }
     BOOL is_clean = container.AppContainerSid && SUCCEEDED(DeleteAppContainerProfile(name));
-    if (started && !(is_clean && AssignProcessToJobObject(job, helper->hProcess) && is_contained(helper->hProcess, job) && ResumeThread(helper->hThread) != (DWORD)-1)) {
+    ReleaseSRWLockShared(&profile_lock);
+    if (started && !(is_clean && is_contained(helper->hProcess, job) && ResumeThread(helper->hThread) != (DWORD)-1)) {
         TerminateProcess(helper->hProcess, EXIT_FAILURE);
         CloseHandle(helper->hProcess);
         started = FALSE;
