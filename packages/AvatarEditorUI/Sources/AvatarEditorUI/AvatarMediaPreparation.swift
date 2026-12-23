@@ -2,7 +2,6 @@ import Foundation
 import AVFoundation
 import Postbox
 import ImageIO
-import CoreServices
 import TelegramCore
 import TelegramContext
 import SwiftSignalKit
@@ -57,7 +56,7 @@ final class AvatarPreparedVideo: Equatable {
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 640, height: 640)
             let image = try generator.copyCGImage(at: .zero, actualTime: nil)
-            guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbnailPath) as CFURL, kUTTypeJPEG, 1, nil) else { return .failure(.generic) }
+            guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbnailPath) as CFURL, "public.jpeg" as CFString, 1, nil) else { return .failure(.generic) }
             CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
             guard CGImageDestinationFinalize(destination) else { return .failure(.generic) }
             succeeded = true
