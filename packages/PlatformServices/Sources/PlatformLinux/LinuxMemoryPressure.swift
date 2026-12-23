@@ -7,14 +7,14 @@ public protocol PortalMemoryBus: AnyObject {
 
 public final class LinuxMemoryPressure: PlatformMemoryPressure {
     private let bus: PortalMemoryBus?
-    private let files: LinuxMemoryFiles
+    private let readFile: (String) -> Data?
     private let clock: () -> TimeInterval
     private let schedule: (@escaping () -> Void) -> PlatformObservation
 
     public init(bus: PortalMemoryBus?, readFile: @escaping (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: $0)) },
                 clock: @escaping () -> TimeInterval = { PlatformClock.now },
                 schedule: @escaping (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 10, $0) }) {
-        (self.bus, self.files, self.clock, self.schedule) = (bus, LinuxMemoryFiles(read: readFile), clock, schedule)
+        (self.bus, self.readFile, self.clock, self.schedule) = (bus, readFile, clock, schedule)
     }
 
     public func observe(on queue: DispatchQueue, _ handler: @escaping (PlatformMemoryPressureLevel) -> Void) -> PlatformObservation {
@@ -24,9 +24,9 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
             shortages?.report(value == .max ? .critical : .warning)
             shortages?.report(nil)
         }
-        let readings = schedule { [weak shortages, files] in
-            guard let shortages, let stalls = files.stalls else { return }
-            shortages.report(stalls.compactMap(\.level).max())
+        var files = LinuxMemoryFiles(read: readFile)
+        let readings = schedule { [weak shortages] in
+            if let shortages { files.poll(shortages) }
         }
         shortages.follow(PlatformBlockObservation {
             warnings?.cancel()
@@ -48,12 +48,33 @@ private struct LinuxMemoryStall {
 private struct LinuxMemoryFiles {
     let read: (String) -> Data?
 
-    var stalls: [LinuxMemoryStall]? {
+    var previousGroup: String?
+    var previousEvents: [Substring: UInt64] = [:]
+
+    mutating func poll(_ shortages: PlatformMemoryShortages) {
         let group = self.group
         let system = [stall("/proc/pressure/memory"), group == "/" ? stall("/sys/fs/cgroup/memory.pressure") : nil].compactMap { $0 }
-        let app = group.flatMap { $0 == "/" ? nil : stall("/sys/fs/cgroup\($0)/memory.pressure") }
-        guard app != nil || !system.isEmpty else { return nil }
-        return (isMostlyAvailable ? [] : system) + [app].compactMap { $0 }
+        let directory = group.flatMap { $0 == "/" ? nil : "/sys/fs/cgroup\($0)" }
+        let app = directory.flatMap { stall($0 + "/memory.pressure") }
+        var events: [Substring: UInt64] = [:]
+        if let directory {
+            for line in lines(directory + "/memory.events.local") {
+                let pair = line.split(separator: " ")
+                if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
+            }
+        }
+        func increased(_ key: Substring) -> Bool {
+            guard group == previousGroup, let old = previousEvents[key], let new = events[key] else { return false }
+            return new > old
+        }
+        let critical = increased("oom") || increased("oom_kill")
+        let warning = increased("high") || increased("max")
+        previousGroup = group
+        previousEvents = events
+        guard app != nil || !system.isEmpty || !events.isEmpty else { return }
+        let systemLevel = isMostlyAvailable ? nil : system.compactMap(\.level).max()
+        let event: PlatformMemoryPressureLevel? = critical ? .critical : warning ? .warning : nil
+        shortages.report([systemLevel, app?.level, event].compactMap { $0 }.max())
     }
 
     private var group: String? {
