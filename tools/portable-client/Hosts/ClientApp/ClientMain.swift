@@ -39,6 +39,7 @@ final class ClientMain {
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
+    private(set) var alerts: ClientAlerts?
     private var header = ClientChatHeader()
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
@@ -65,7 +66,7 @@ final class ClientMain {
         avatars = ClientAvatars(labels, pictures: pictures)
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
-        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), passcode: ClientPasscode(app.lock, manager: app.session.manager)), labels: labels, avatars: avatars)
+        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), passcode: ClientPasscode(app.lock, manager: app.session.manager), manager: app.session.manager), labels: labels, avatars: avatars)
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.leave = { [weak self] id in self?.chat(id) { self?.perform("leave", id, $0) } }
@@ -87,6 +88,10 @@ final class ClientMain {
         app.place(chats.screen, "chats")
         app.show(["stage": "main"])
         if app.sample { ClientSample.arrange(engine) }
+        alerts = ClientAlerts(account, engine: engine, manager: app.session.manager, labels: labels, locked: app.lock.locked.get(), chat: { [weak self] in self?.pages.isEmpty == true ? self?.place : nil }) { [weak self] peer, message in
+            self?.pages.closeModal()
+            self?.open(peer, message: message)
+        }
     }
 
     deinit {
@@ -193,6 +198,7 @@ final class ClientMain {
             do {
                 header = ClientChatHeader()
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
+                made.isWatched = { [weak self] in self?.alerts?.isWatched ?? true }
                 history = made
                 app.place(made.screen, "history")
                 chats?.select(place)

@@ -28,7 +28,7 @@ final class SampleProfile {
     var modal: Screen? { sample.app.screens["modal"] }
 
     func open(_ id: PeerId) throws -> Screen {
-        let made = ClientAccount(account, accounts: sample.app.session.accounts, labels: labels, avatars: avatars, sample: true, proxy: .single(.null), passcode: ClientPasscode(sample.app.lock, manager: sample.app.session.manager))
+        let made = ClientAccount(account, accounts: sample.app.session.accounts, labels: labels, avatars: avatars, sample: true, proxy: .single(.null), passcode: ClientPasscode(sample.app.lock, manager: sample.app.session.manager), manager: sample.app.session.manager)
         (backend, pages) = (made, ClientPages(sample.app, account: made, labels: labels, avatars: avatars))
         pages?.profile(id)
         return try XCTUnwrap(page)

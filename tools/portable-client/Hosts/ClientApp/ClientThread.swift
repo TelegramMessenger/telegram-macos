@@ -26,8 +26,7 @@ extension PeerAndThreadId {
 
 extension MessageHistoryThreadData {
     func isMuted(in settings: PeerNotificationSettings?) -> Bool {
-        if case .default = notificationSettings.muteState { return (settings as? TelegramPeerNotificationSettings)?.isMuted ?? false }
-        return notificationSettings.isMuted
+        notificationSettings.over(settings as? TelegramPeerNotificationSettings).isMuted
     }
 
     func locks(_ peer: Peer?) -> Bool {

@@ -139,6 +139,7 @@ final class ClientApp {
 
     func run() throws -> Bool {
         guard let window else { return false }
+        if !options.rest.contains("--shot") { ClientWindow.shown = .host }
         return try Desktop.run(window, settings("client.window"))
     }
 

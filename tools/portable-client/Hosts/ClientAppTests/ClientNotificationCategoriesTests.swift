@@ -134,7 +134,7 @@ final class ClientNotificationCategoriesTests: XCTestCase {
 
     func testPagesReadBackEveryChangeFromTheDatabase() throws {
         let sample = try SampleApp(self), account = sample.account, labels = ClientLabels(sample.app.strings, events: sample.app.events, account: account.peerId)
-        let categories = ClientNotificationCategories(account, engine: TelegramEngine(account: account), labels: labels, avatars: ClientAvatars(labels, pictures: ClientPictures(account)), sample: true)
+        let categories = ClientNotificationCategories(account, engine: TelegramEngine(account: account), labels: labels, avatars: ClientAvatars(labels, pictures: ClientPictures(account)), manager: sample.app.session.manager, sample: true)
         func page(_ fields: LoomReadRequest.Fields, _ line: UInt = #line, where matches: @escaping ([String: Value]) -> Bool) throws -> [String: Value] {
             try XCTUnwrap(first(XCTUnwrap(categories.read(fields)), line, where: { $0.fields.map(matches) == true })?.fields)
         }

@@ -38,6 +38,7 @@ final class ClientPages {
     private var stack: [Page] = []
     private var modal: (screen: Screen, title: String, button: String?, done: (Value) -> Void)?
     private var focus: [String] = []
+    var isEmpty: Bool { stack.isEmpty && modal == nil }
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
         (self.app, self.account, self.labels, self.avatars) = (app, account, labels, avatars)
@@ -106,7 +107,7 @@ final class ClientPages {
 
     func open(_ id: String, _ state: [String: Value] = [:]) {
         if id == Self.passcode { return openPasscode(state) }
-        guard Self.known.contains(id), id != "settings.notificationsound" || state["target"] != nil else { return unavailable() }
+        guard Self.known.contains(id) else { return unavailable() }
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 

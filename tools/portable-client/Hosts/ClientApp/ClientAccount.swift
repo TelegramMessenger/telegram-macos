@@ -17,6 +17,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let sample: Bool
     private let proxy: Signal<Value, NoError>
     private let passcode: ClientPasscode
+    private let manager: ClientAlertSettings.Manager
     private let sessions: ActiveSessionsContext
     private let web: WebSessionsContext
     private let blocked: BlockedPeersContext
@@ -34,14 +35,14 @@ final class ClientAccount: LoomAppDataBackend {
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
-    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, passcode: ClientPasscode) {
-        (self.account, self.labels, self.avatars, self.sample, self.proxy, self.passcode) = (account, labels, avatars, sample, proxy, passcode)
+    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, passcode: ClientPasscode, manager: ClientAlertSettings.Manager) {
+        (self.account, self.labels, self.avatars, self.sample, self.proxy, self.passcode, self.manager) = (account, labels, avatars, sample, proxy, passcode, manager)
         self.accounts = accounts
         engine = TelegramEngine(account: account)
         sessions = engine.privacy.activeSessions()
         web = engine.privacy.webSessions()
         blocked = BlockedPeersContext(account: account, subject: .blocked)
-        categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
+        categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, manager: manager, sample: sample)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
         passwords = sample ? ClientSamplePasswords() : engine.auth
         privacy.set(sample ? .single(ClientSample.privacy) : .single(nil) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
@@ -179,14 +180,13 @@ final class ClientAccount: LoomAppDataBackend {
 
     private func notifications() -> Signal<Value, NoError> {
         categories.load()
-        return combineLatest(categories.global, categories.exceptions) |> map { global, exceptions in
+        return combineLatest(categories.global, categories.exceptions, categories.device) |> map { global, exceptions, device in
             let stories = global.privateChats.storySettings.mute
-            return [
-                "loaded": true, "authorization": "authorized", "accountCount": 1, "allAccounts": true, "privateChatsEnabled": .bool(global.privateChats.enabled), "groupChatsEnabled": .bool(global.groupChats.enabled),
+            return .record(LoomRecord(device.merging([
+                "loaded": true, "accountCount": 1, "allAccounts": true, "privateChatsEnabled": .bool(global.privateChats.enabled), "groupChatsEnabled": .bool(global.groupChats.enabled),
                 "channelsEnabled": .bool(global.channels.enabled), "storiesMute": .string(stories == .muted ? "muted" : stories == .unmuted ? "unmuted" : "default"),
-                "reactionMessages": .string("\(global.reactionSettings.messages)"), "contactsJoined": .bool(global.contactsJoined), "exceptions": .list(exceptions),
-                "enabled": false, "previews": false, "tone": "none", "attention": false, "showNotificationsOutOfFocus": true, "inAppSounds": false, "badge": false, "unreadTags": [], "unreadCountCategory": "chats",
-            ]
+                "reactionMessages": .string("\(global.reactionSettings.messages)"), "contactsJoined": .bool(global.contactsJoined), "exceptions": .list(exceptions), "inAppSounds": false,
+            ]) { $1 }))
         }
     }
 
@@ -220,6 +220,8 @@ final class ClientAccount: LoomAppDataBackend {
             }
         }
         case .toggleNotification(key: "contactsJoined"): notify { $0.contactsJoined.toggle() }
+        case let .toggleNotification(key): ClientAlertSettings.change(manager) { ClientAlertSettings.toggled(key, $0) }
+        case let .setNotificationTone(target, id) where target["kind"]?.asString == "app": ClientAlertSettings.change(manager) { settings in ClientTone.sound(id).map(settings.withUpdatedTone) }
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))

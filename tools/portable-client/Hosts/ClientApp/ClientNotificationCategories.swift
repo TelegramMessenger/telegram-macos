@@ -37,9 +37,18 @@ enum ClientTone {
     static func file(_ file: TelegramMediaFile) -> Value {
         ["id": .string(id(.cloud(fileId: file.fileId.id))), "fileName": file.fileName.map { .string($0) } ?? .null, "voice": .bool(file.isVoice)]
     }
+}
 
-    static func facts(_ name: String, _ sound: PeerMessageSound, _ saved: [TelegramMediaFile]) -> [String: Value] {
-        [name: .string(id(sound)), name + "Legacy": legacy(sound, saved), "defaultCloud": .string(id(defaultCloudPeerNotificationSound)), "appTone": "default", "appToneLegacy": .null]
+struct ClientTones {
+    let saved: [TelegramMediaFile]
+    let app: PeerMessageSound
+
+    var files: Value { .list(saved.map(ClientTone.file)) }
+
+    func file(_ sound: PeerMessageSound) -> Value { saved.first { sound == .cloud(fileId: $0.fileId.id) }.map(ClientTone.file) ?? .null }
+
+    func facts(_ name: String, _ sound: PeerMessageSound) -> [String: Value] {
+        [name: .string(ClientTone.id(sound)), name + "Legacy": ClientTone.legacy(sound, saved), "defaultCloud": .string(ClientTone.id(defaultCloudPeerNotificationSound)), "appTone": .string(ClientTone.id(app)), "appToneLegacy": ClientTone.legacy(app, saved)]
     }
 }
 
@@ -145,11 +154,12 @@ final class ClientNotificationCategories {
     private let list = Promise(ClientNotificationExceptions())
     private var known = ClientNotificationExceptions() { didSet { list.set(.single(known)) } }
     private let loading = MetaDisposable()
+    private let manager: ClientAlertSettings.Manager
     private let sample: Bool
     let global: Signal<GlobalNotificationSettingsSet, NoError>
 
-    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, sample: Bool) {
-        (self.account, self.engine, self.labels, self.avatars, self.sample) = (account, engine, labels, avatars, sample)
+    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, manager: ClientAlertSettings.Manager, sample: Bool) {
+        (self.account, self.engine, self.labels, self.avatars, self.manager, self.sample) = (account, engine, labels, avatars, manager, sample)
         server = sample ? .single(ClientSample.exceptions) : engine.peers.notificationExceptionsList()
         global = account.postbox.preferencesView(keys: [PreferencesKeys.globalNotifications]) |> map { $0.values[PreferencesKeys.globalNotifications]?.get(GlobalNotificationSettings.self)?.effective ?? .defaultSettings }
     }
@@ -177,9 +187,15 @@ final class ClientNotificationCategories {
         }
     }
 
-    private var saved: Signal<[TelegramMediaFile], NoError> { engine.peers.notificationSoundList() |> map { $0?.sounds.map(\.file) ?? [] } }
+    private var tones: Signal<ClientTones, NoError> {
+        combineLatest(engine.peers.notificationSoundList(), appNotificationSettings(accountManager: manager)) |> map { ClientTones(saved: $0?.sounds.map(\.file) ?? [], app: $1.tone) }
+    }
 
     private var limit: Signal<Value, NoError> { engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { .int(NotificationSoundSettings.extract(from: $0).maxSavedCount) } }
+
+    var device: Signal<[String: Value], NoError> {
+        combineLatest(ClientAlertSettings.fields(manager), tones) |> map { fields, tones in fields.merging(tones.facts("tone", tones.app)) { $1 }.merging(["file": tones.file(tones.app)]) { $1 } }
+    }
 
     var exceptions: Signal<[Value], NoError> { listed |> map { [labels] in $0.exceptions.map { .record(LoomRecord(Self.record($0, labels))) } } }
 
@@ -189,9 +205,9 @@ final class ClientNotificationCategories {
         case let .notificationException(peer, category): return Int64(peer).map { exception(PeerId($0), category) }
         case let .notificationSounds(target): return sounds(target)
         case .reactionNotifications:
-            return combineLatest(global, saved) |> map { global, saved in
+            return combineLatest(global, tones) |> map { global, tones in
                 let settings = global.reactionSettings
-                return .record(LoomRecord(ClientTone.facts("sound", settings.sound, saved).merging(["loaded": true, "messages": .string("\(settings.messages)"), "hideSender": .string("\(settings.hideSender)"), "file": Self.file(settings.sound, saved)]) { $1 }))
+                return .record(LoomRecord(tones.facts("sound", settings.sound).merging(["loaded": true, "messages": .string("\(settings.messages)"), "hideSender": .string("\(settings.hideSender)"), "file": tones.file(settings.sound)]) { $1 }))
             }
         default: return nil
         }
@@ -218,8 +234,8 @@ final class ClientNotificationCategories {
 
     func remove(_ tone: String, _ call: LoomCall) {
         let peers = engine.peers
-        let removing = saved |> take(1) |> castError(UploadNotificationSoundError.self) |> mapToSignal { files -> Signal<Never, UploadNotificationSoundError> in
-            guard let file = files.first(where: { ClientTone.id(.cloud(fileId: $0.fileId.id)) == tone }) else { return .complete() }
+        let removing = tones |> take(1) |> castError(UploadNotificationSoundError.self) |> mapToSignal { tones -> Signal<Never, UploadNotificationSoundError> in
+            guard let file = tones.saved.first(where: { ClientTone.id(.cloud(fileId: $0.fileId.id)) == tone }) else { return .complete() }
             return peers.removeNotificationSound(file: .standalone(media: file))
         }
         call.waiveTimeout()
@@ -244,8 +260,6 @@ final class ClientNotificationCategories {
         return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? PeerNotificationSettingsView)?.notificationSettings[id] as? TelegramPeerNotificationSettings ?? stored }
     }
 
-    private static func file(_ sound: PeerMessageSound, _ saved: [TelegramMediaFile]) -> Value { saved.first { sound == .cloud(fileId: $0.fileId.id) }.map(ClientTone.file) ?? .null }
-
     private static func mute(_ state: PeerMuteState) -> [String: Value] {
         switch state {
         case .default: return ["mute": "default"]
@@ -268,12 +282,12 @@ final class ClientNotificationCategories {
             if case let .peers(peers) = $0 { return peers }
             return []
         }
-        return combineLatest(global, saved, listed, recent) |> deliverOnMainQueue |> map { global, saved, listed, recent in
+        return combineLatest(global, tones, listed, recent) |> deliverOnMainQueue |> map { global, tones, listed, recent in
             let settings = global[name], stories = settings.storySettings, tone = global.tone(name)
             for peer in listed.exceptions.map(\.peer) + recent { _ = avatars.name(peer) }
-            return .record(LoomRecord(ClientTone.facts("tone", tone, saved).merging([
+            return .record(LoomRecord(tones.facts("tone", tone).merging([
                 "ready": true, "loaded": .bool(listed.loaded), "category": .string(name), "now": .int(Int(Date().timeIntervalSince1970)), "enabled": .bool(settings.enabled), "displayPreviews": .bool(settings.displayPreviews),
-                "storyMute": .string("\(stories.mute)"), "hideSender": .string("\(stories.hideSender)"), "file": Self.file(tone, saved),
+                "storyMute": .string("\(stories.mute)"), "hideSender": .string("\(stories.hideSender)"), "file": tones.file(tone),
                 "exceptions": .list(listed.exceptions.map { .record(LoomRecord(Self.record($0, labels))) }),
                 "automatic": .list(recent.map { ["id": .string(String($0.id.toInt64())), "title": .string(labels.person($0))] }),
             ]) { $1 }))
@@ -281,13 +295,13 @@ final class ClientNotificationCategories {
     }
 
     private func exception(_ id: PeerId, _ category: String) -> Signal<Value, NoError> {
-        combineLatest(settings(id) |> take(1), global |> take(1), saved, limit) |> map { settings, global, saved, limit in
+        combineLatest(settings(id) |> take(1), global |> take(1), tones, limit) |> map { settings, global, tones, limit in
             let isStories = category == "stories", stories = settings.storySettings, shared = global[category]
-            let own = ClientTone.facts("tone", isStories ? stories.sound : settings.messageSound, saved), inherited = ClientTone.facts("categoryTone", global.tone(category), saved)
+            let own = tones.facts("tone", isStories ? stories.sound : settings.messageSound), inherited = tones.facts("categoryTone", global.tone(category))
             return .record(LoomRecord(own.merging(inherited) { $1 }.merging(Self.mute(settings.muteState)) { $1 }.merging([
                 "ready": true, "now": .int(Int(Date().timeIntervalSince1970)), "enabled": .bool(shared.enabled), "displayPreviews": .string("\(settings.displayPreviews)"), "categoryDisplayPreviews": .bool(shared.displayPreviews),
                 "storyMute": .string("\(stories.mute)"), "categoryStoryMute": .string("\(shared.storySettings.mute)"), "hideSender": .string("\(stories.hideSender)"), "categoryHideSender": .string("\(shared.storySettings.hideSender)"),
-                "maxSaved": limit, "cloud": .list(saved.map(ClientTone.file)),
+                "maxSaved": limit, "cloud": tones.files,
             ]) { $1 }))
         }
     }
@@ -298,10 +312,10 @@ final class ClientNotificationCategories {
         case "reactions": tone = global |> map(\.reactionSettings.sound)
         case "category": tone = global |> map { $0.tone(category) }
         case "peer": tone = target?["peer"]?.asString.flatMap(Int64.init).map { settings(PeerId($0)) |> map { category == "stories" ? $0.storySettings.sound : $0.messageSound } } ?? .single(.default)
-        default: tone = .single(.default)
+        default: tone = tones |> map(\.app)
         }
-        return combineLatest(tone, saved, limit) |> map { tone, saved, limit in
-            .record(LoomRecord(ClientTone.facts("tone", tone, saved).merging(["ready": true, "maxSavedCount": limit, "cloud": .list(saved.map(ClientTone.file))]) { $1 }))
+        return combineLatest(tone, tones, limit) |> map { tone, tones, limit in
+            .record(LoomRecord(tones.facts("tone", tone).merging(["ready": true, "maxSavedCount": limit, "cloud": tones.files]) { $1 }))
         }
     }
 }

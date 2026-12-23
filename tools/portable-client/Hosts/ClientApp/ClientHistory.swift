@@ -67,6 +67,7 @@ final class ClientHistory {
     var count: Int { rows.count }
     private var goal: Goal? = .unread
     private var typing: ClientTimer?
+    var isWatched: () -> Bool = { true }
 
     var peerId: PeerId { place.peerId }
 
@@ -451,7 +452,7 @@ final class ClientHistory {
     }
 
     private func markRead(_ index: MessageIndex) {
-        guard !isQuiet, let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
+        guard !isQuiet, isWatched(), let last = entries.last(where: { $0.index <= index && $0.message.effectivelyIncoming(account.peerId) })?.index, read.map({ $0 < last }) ?? true else { return }
         read = last
         if let thread { return thread.read(last) }
         let _ = engine.messages.applyMaxReadIndexInteractively(index: last).start()
