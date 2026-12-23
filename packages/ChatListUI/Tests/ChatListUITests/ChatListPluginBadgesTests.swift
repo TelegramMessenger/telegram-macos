@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -40,7 +40,7 @@ final class ChatListPluginBadgesTests: XCTestCase {
             document: document,
             context: context,
             initialState: ["selected": .string("chat-1"), "spaceHeight": .double(0)],
-            frame: NSRect(x: 0, y: 0, width: 380, height: 280),
+            frame: CGRect(x: 0, y: 0, width: 380, height: 280),
             trust: .app
         )
         view.hostedViewsFollowScroll = true
@@ -54,7 +54,7 @@ final class ChatListPluginBadgesTests: XCTestCase {
         func makeBadge(for key: String) -> LoomView? {
             guard targets.contains(key) else { return nil }
             factoryCalls.append(key)
-            let badge = LoomView(document: badgeDocument, frame: NSRect(x: 0, y: 0, width: 70, height: 16))
+            let badge = LoomView(document: badgeDocument, frame: CGRect(x: 0, y: 0, width: 70, height: 16))
             created[key] = badge
             return badge
         }
@@ -69,7 +69,7 @@ final class ChatListPluginBadgesTests: XCTestCase {
             let row = try XCTUnwrap(view.element(id: key))
             let rect = view.renderedFrame(row)
             XCTAssertTrue(badge.superview === view)
-            XCTAssertEqual(badge.allowsHitTest?(NSPoint(x: 5, y: 5)), false)
+            XCTAssertEqual(badge.allowsHitTest?(CGPoint(x: 5, y: 5)), false)
             XCTAssertEqual(badge.frame.origin.x, rect.maxX - badge.frame.width - 12, accuracy: 0.5)
             XCTAssertEqual(badge.frame.origin.y, rect.minY + 5, accuracy: 0.5)
         }
@@ -107,7 +107,7 @@ final class ChatListPluginBadgesTests: XCTestCase {
             }
         }.fillWidth().fillHeight()
         """
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: 120))
+        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 300, height: 120))
         view.updateNow()
 
         let badgeDocument = try LoomCompiler.compile(#"Text("Tag")"#)
@@ -115,7 +115,7 @@ final class ChatListPluginBadgesTests: XCTestCase {
         let badges = ChatListPluginBadges()
         badges.update(in: view) { key in
             guard key == "row-2" else { return nil }
-            let badge = LoomView(document: badgeDocument, frame: NSRect(x: 0, y: 0, width: 60, height: 16))
+            let badge = LoomView(document: badgeDocument, frame: CGRect(x: 0, y: 0, width: 60, height: 16))
             mounted = badge
             return badge
         }
