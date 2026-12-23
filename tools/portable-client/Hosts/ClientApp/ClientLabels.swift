@@ -76,7 +76,7 @@ final class ClientLabels {
 
     func bytes(_ size: Int64) -> String {
         var value = Double(max(0, size)), units = ["B", "KB", "MB", "GB", "TB"][...]
-        while value >= 1024, units.count > 1 {
+        while units.count > 1, value >= 1024 || (Double(String(format: "%.1f", value)) ?? 0) >= 1024 {
             value /= 1024
             units.removeFirst()
         }
