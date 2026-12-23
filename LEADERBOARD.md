@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 359 | Core | 52 | 1 | 27 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 384 | Core | 53 | 1 | 27 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
@@ -98,9 +98,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 61 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 62 | [@Zeosp](https://github.com/Zeosp) | 59 | Contributor | 4 | 1 | – |
 | 63 | [@markovvii](https://github.com/markovvii) | 53 | Contributor | 2 | 0 | 25 |
-| 64 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
-| 65 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
-| 66 | [@savvax](https://github.com/savvax) | 46 | Newcomer | 2 | 0 | 33 |
+| 64 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
+| 65 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
+| 66 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 67 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
 | 68 | [@shttrkk](https://github.com/shttrkk) | 44 | Newcomer | 5 | 0 | – |
 | 69 | [@ludislav](https://github.com/ludislav) | 40 | Newcomer | 6 | 0 | – |
