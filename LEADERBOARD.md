@@ -55,11 +55,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
 | 19 | [@lincoln-study](https://github.com/lincoln-study) | 789 | Legend | 18 | 8 | 50 |
 | 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 21 | [@weeik28](https://github.com/weeik28) | 701 | Legend | 22 | 3 | 37 |
-| 22 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
-| 23 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 24 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 25 | [@null00x](https://github.com/null00x) | 637 | Legend | 12 | 3 | 353 |
+| 21 | [@null00x](https://github.com/null00x) | 712 | Legend | 13 | 4 | 353 |
+| 22 | [@weeik28](https://github.com/weeik28) | 701 | Legend | 22 | 3 | 37 |
+| 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
+| 24 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
+| 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 26 | [@Sspozi](https://github.com/Sspozi) | 534 | Core | 17 | 4 | – |
 | 27 | [@markovvii](https://github.com/markovvii) | 528 | Core | 21 | 1 | 121 |
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
