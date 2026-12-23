@@ -5,6 +5,7 @@ import TelegramUtils
 import OnDeviceSpeech
 import FeatureNavigation
 import ObjcUtils
+import PlatformMac
 import AVFoundation
 
 private let videoCameraRetainedBufferCount:Int = 16;
@@ -355,7 +356,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         if let renderedPixelBuffer = renderedPixelBuffer {
             if thumbnail == nil {
                 if let thumb = pixelBufferCGImage(renderedPixelBuffer) {
-                    status = .madeThumbnail(thumb)
+                    status = .madeThumbnail(PlatformImage(thumb))
                     thumbnail = thumb
                 }
             }
@@ -466,7 +467,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
             if !self.isDiscarded {
                 self.sentPath = path
             }
-            self.status = .finishRecording(path: path, duration: resultDuration, id: isOriginalFile ? self.liveUploading?.id : nil, thumb: self.thumbnail)
+            self.status = .finishRecording(path: path, duration: resultDuration, id: isOriginalFile ? self.liveUploading?.id : nil, thumb: self.thumbnail.map { PlatformImage($0) })
         }
     }
 
@@ -670,7 +671,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
             if case .finishRecording = self.status {
                 return
             }
-            self.status = .stopped(thumb: self.thumbnail)
+            self.status = .stopped(thumb: self.thumbnail.map { PlatformImage($0) })
         }
     }
   

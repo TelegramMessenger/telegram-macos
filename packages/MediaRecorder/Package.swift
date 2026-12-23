@@ -13,6 +13,8 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
+    ("PlatformMac", "../PlatformMac"),
+    ("PlatformServices", "../PlatformServices"),
     ("OpusBinding", "../../submodules/telegram-ios/submodules/OpusBinding"),
 ]
 
@@ -35,6 +37,7 @@ let package = Package(
                 "MediaRecorder",
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "OpusBinding", package: "OpusBinding"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "SharedCore", package: "SharedCore"),
             ]),
     ]
