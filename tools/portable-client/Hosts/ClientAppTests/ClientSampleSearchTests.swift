@@ -68,8 +68,10 @@ final class ClientSampleSearchTests: XCTestCase {
         XCTAssertEqual(first.messages.count, 40)
         let second = try XCTUnwrap(wait(ClientSample.search(postbox, query, after: first.next)))
         XCTAssertEqual(second.messages.prefix(40).map(\.id), first.messages.map(\.id))
-        XCTAssertEqual(second.messages.count, 55)
-        XCTAssertEqual(Set(second.messages.map(\.id)).count, 55)
+        XCTAssertEqual(second.messages.count, 56)
+        XCTAssertEqual(Set(second.messages.map(\.id)).count, 56)
+        let groupLinks = second.messages.filter { $0.id.peerId == group }.map(\.id.id)
+        XCTAssertEqual(groupLinks, [210, 202] + Array(stride(from: Int32(149), through: 2, by: -3)))
         XCTAssertNil(second.next)
     }
 
