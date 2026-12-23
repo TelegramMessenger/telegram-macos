@@ -270,24 +270,30 @@ public enum DocumentInlineMarkdownParser {
             return nil
         }
 
-        /// The bracket that the one at `end` closes, so brackets before a link stay out of its text.
         mutating func labelStart(end: Int, from lowerBound: Int) -> Int? {
             if let label, label.end == end { return label.start }
-            var start: Int?
-            var depth = 0
-            for j in (lowerBound ..< end).reversed() {
-                if chars[j] == closeBracket {
-                    depth += 1
-                } else if chars[j] == openBracket {
-                    if depth == 0 {
-                        start = j
-                        break
+            var openings: [Int] = []
+            var hasCode = true
+            var j = lowerBound
+            while j < end {
+                let unit = chars[j]
+                if unit == backslash {
+                    j += 1
+                } else if unit == backtick, hasCode {
+                    if let close = chars[j + 1 ..< end].firstIndex(of: backtick) {
+                        if close > j + 1 { j = close }
+                    } else {
+                        hasCode = false
                     }
-                    depth -= 1
+                } else if unit == openBracket {
+                    openings.append(j)
+                } else if unit == closeBracket {
+                    _ = openings.popLast()
                 }
+                j += 1
             }
-            label = (end, start)
-            return start
+            label = (end, openings.last)
+            return openings.last
         }
 
         mutating func linkEnd(open: Int) -> Int? {

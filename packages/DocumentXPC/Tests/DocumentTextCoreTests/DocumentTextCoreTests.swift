@@ -72,6 +72,11 @@ final class DocumentTextCoreTests: XCTestCase {
             ("[ ] \(link)", "[ ] web", "web"),
             ("[[a](https://example.org)]", "[a]", "a"),
             ("[a [b] c](https://example.org)", "a [b] c", "a [b] c"),
+            ("[`[[`](https://example.org)", "`[[`", "`[[`"),
+            ("[``a[``](https://example.org)", "``a[``", "``a[``"),
+            ("[a ` [b](https://example.org)", "[a ` b", "b"),
+            (#"[a \] b](https://example.org)"#, #"a \] b"#, #"a \] b"#),
+            (#"[\[0, 1)](https://example.org)"#, #"\[0, 1)"#, #"\[0, 1)"#),
         ]
         for (source, text, label) in cases {
             let parsed = try XCTUnwrap(DocumentInlineMarkdownParser.parse(data: Data(source.utf8), arriving: false, display: false), source)
