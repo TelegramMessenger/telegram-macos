@@ -1,4 +1,3 @@
-import AppKit
 import ChatDrawnRows
 import InlineStickerLayer
 import InputDataUI

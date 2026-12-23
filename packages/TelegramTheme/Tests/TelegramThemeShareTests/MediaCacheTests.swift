@@ -1,4 +1,3 @@
-import AppKit
 import Postbox
 import SwiftSignalKit
 import TelegramCore
