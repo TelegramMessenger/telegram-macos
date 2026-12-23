@@ -99,7 +99,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 62 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 63 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 64 | [@Zeosp](https://github.com/Zeosp) | 65 | Contributor | 6 | 1 | – |
-| 65 | [@savvax](https://github.com/savvax) | 61 | Contributor | 4 | 0 | 42 |
+| 65 | [@savvax](https://github.com/savvax) | 64 | Contributor | 4 | 0 | 45 |
 | 66 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 67 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
 | 68 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
@@ -154,3 +154,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 117 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 118 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
 | 119 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
+| 120 | [@Jevga22](https://github.com/Jevga22) | 3 | Newcomer | 1 | 0 | – |
