@@ -303,7 +303,7 @@ final class ClientLabels {
         entities.reduce(text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }
     }
 
-    private func veiled(_ message: Message) -> String {
+    func veiled(_ message: Message) -> String {
         let shown = veiled(message.text, message.textEntitiesAttribute?.entities ?? []), chat = message.id.peerId
         guard message.id.namespace == Namespaces.Message.Cloud, chat.isTelegramNotifications || chat.isVerificationCodes else { return shown }
         return loginCodeRanges(in: shown).reduce(shown) { $0.spoiler($1) }
