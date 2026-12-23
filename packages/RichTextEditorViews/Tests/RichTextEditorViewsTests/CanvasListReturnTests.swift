@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
@@ -112,16 +112,12 @@ final class CanvasListReturnTests: AppKitTestCase {
         XCTAssertEqual(listBoxes(v).count, 1, "Enter in a plain paragraph stays in the block (soft break, unchanged)")
     }
 
-    private func hostQuote(_ children: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks([.blockQuote(BlockQuote(id: BlockID("q"), children: children.map { .paragraph($0) }))], width: 400)
-        let win = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
-        return (v, win)
+    private func hostQuote(_ children: [ParagraphBlock]) -> DocumentCanvasSession {
+        host(blocks: [.blockQuote(BlockQuote(id: BlockID("q"), children: children.map { .paragraph($0) }))]).0
     }
 
     func test_backspaceInEmptyQuote_unquotesToBody() {
-        let (v, _) = hostQuote([ParagraphBlock(id: BlockID("qc"), runs: [])])
+        let v = hostQuote([ParagraphBlock(id: BlockID("qc"), runs: [])])
         guard let bq = v.boxes[0] as? BlockQuoteBox, let child = bq.children.boxes.first else {
             return XCTFail("expected a block-quote container")
         }
@@ -145,7 +141,7 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_quoteContainer_childrenEditInPlace() {
-        let (v, _) = hostQuote([
+        let v = hostQuote([
             ParagraphBlock(id: BlockID("q1"), runs: [TextRun(text: "ab")]),
             ParagraphBlock(id: BlockID("q2"), runs: [TextRun(text: "x")]),
         ])
@@ -161,7 +157,7 @@ final class CanvasListReturnTests: AppKitTestCase {
     }
 
     func test_backspaceAtStartOfNonEmptyLoneQuoteChild_unwrapsKeepingText() {
-        let (v, _) = hostQuote([ParagraphBlock(id: BlockID("qc"), runs: [TextRun(text: "hi")])])
+        let v = hostQuote([ParagraphBlock(id: BlockID("qc"), runs: [TextRun(text: "hi")])])
         guard let bq = v.boxes[0] as? BlockQuoteBox, let child = bq.children.boxes.first else {
             return XCTFail("expected a block-quote container")
         }

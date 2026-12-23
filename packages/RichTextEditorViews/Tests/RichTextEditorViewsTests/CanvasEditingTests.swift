@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
