@@ -56,9 +56,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@yakushevhk](https://github.com/yakushevhk) | 1032 | Legend | 65 | 5 | 243 |
 | 18 | [@Asofwar](https://github.com/Asofwar) | 1027 | Legend | 27 | 6 | 227 |
 | 19 | [@markovvii](https://github.com/markovvii) | 978 | Legend | 29 | 7 | 121 |
-| 20 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
-| 21 | [@scarexx](https://github.com/scarexx) | 737 | Legend | 28 | 12 | 154 |
-| 22 | [@null00x](https://github.com/null00x) | 737 | Legend | 16 | 6 | 353 |
+| 20 | [@null00x](https://github.com/null00x) | 812 | Legend | 17 | 7 | 353 |
+| 21 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
+| 22 | [@scarexx](https://github.com/scarexx) | 737 | Legend | 28 | 12 | 154 |
 | 23 | [@Sspozi](https://github.com/Sspozi) | 709 | Legend | 20 | 7 | – |
 | 24 | [@savvax](https://github.com/savvax) | 698 | Legend | 23 | 4 | 93 |
 | 25 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
