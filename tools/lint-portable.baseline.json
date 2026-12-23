@@ -1,11 +1,10 @@
 {
-  "total": 133,
+  "total": 132,
   "packages": {
     "AIAssistantUI": 4,
     "AuthUI": 2,
     "AvatarEditorUI": 1,
     "CallVideoLayer": 3,
-    "CallsUI": 1,
     "ChatHeaderPanels": 1,
     "ChatMessageContent": 2,
     "DocumentXPC": 6,
@@ -43,7 +42,6 @@
     "packages/CallVideoLayer/Sources/CallWindowTransition.swift": ["Cocoa"],
     "packages/CallVideoLayer/Sources/MetalCallVideoView.swift": ["QuartzCore"],
     "packages/CallVideoLayer/Sources/VideoSource.swift": ["CoreVideo", "MetalKit"],
-    "packages/CallsUI/Sources/CallsUI/CallNavigationLoomContent.swift": ["AppKit"],
     "packages/ChatHeaderPanels/Sources/ChatHeaderPanels/CaptureExclusion/CaptureProtectedMask.swift": ["CoreVideo"],
     "packages/ChatMessageContent/Sources/ChatMessageContent/ArticlePreview.swift": ["Cocoa"],
     "packages/ChatMessageContent/Sources/ChatMessageContent/ChatServiceContent+Chat.swift": ["Cocoa"],
@@ -333,12 +331,11 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"QuartzCore": 1, "types": 8},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": {"CoreGraphics": 1}
   },
-  "objc_total": 255,
+  "objc_total": 252,
   "objc": {
     "AIAssistantUI": 1,
     "AppAnalytics": 2,
     "AuthUI": 2,
-    "CallsUI": 3,
     "ChatCompactRows": 3,
     "ChatCore": 2,
     "ChatDrawnRows": 4,
