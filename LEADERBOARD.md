@@ -40,8 +40,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 1632 | Legend | 20 | 0 | 1375 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
-| 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1484 | Legend | 20 | 7 | 973 |
+| 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1534 | Legend | 21 | 8 | 973 |
+| 7 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 588 | Core | 11 | 3 | 298 |
@@ -50,7 +50,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 418 | Core | 26 | 1 | 25 |
-| 16 | [@TheStalin1](https://github.com/TheStalin1) | 390 | Core | 54 | 1 | 30 |
+| 16 | [@TheStalin1](https://github.com/TheStalin1) | 393 | Core | 54 | 1 | 33 |
 | 17 | [@Devilumen](https://github.com/Devilumen) | 324 | Core | 12 | 3 | – |
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
