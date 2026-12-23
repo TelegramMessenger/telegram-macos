@@ -259,8 +259,9 @@ public final class MediaPlayerSurface: VideoPlayerSurface {
             case let .restoreState(frames, atTime, soft):
                 let marks: [(PlatformSampleDisplay, Bool)] = frames.enumerated().map { index, frame in
                     guard !soft else { return (.normal, false) }
-                    let order = frame.positionOrder(to: atTime)
-                    return (order < 0 ? .hidden : (order == 0 ? .immediate : .normal), index == 0)
+                    let position = frame.positionSeconds
+                    let time = atTime.seconds
+                    return (position < time ? .hidden : (position == time ? .immediate : .normal), index == 0)
                 }
                 Queue.mainQueue().async {
                     guard let strongSelf = node else {

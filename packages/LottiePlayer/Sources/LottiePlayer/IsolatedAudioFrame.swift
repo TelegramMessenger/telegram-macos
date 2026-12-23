@@ -1,16 +1,11 @@
 import Foundation
-import CoreMedia
 import MediaDecodeXPC
 import TelegramMediaPlayer
 
 public extension MediaTrackFrame {
     var positionSeconds: Double { position.seconds }
-    var endSeconds: Double { CMTimeAdd(position, duration).seconds }
+    var endSeconds: Double { position.seconds + duration.seconds }
     var durationSeconds: Double { duration.seconds }
-
-    func positionOrder(to time: CMTime) -> Int32 {
-        CMTimeCompare(position, time)
-    }
 }
 
 public func isolatedMediaAudioTrackFrame(_ frame: MediaDecodeAudioFrame, reset: Bool) -> MediaTrackFrame? {
