@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3152 | Legend | 43 | 10 | 2144 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3202 | Legend | 44 | 11 | 2144 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -109,7 +109,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 72 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 59 | Contributor | 3 | 0 | 28 |
 | 74 | [@Sspozi](https://github.com/Sspozi) | 56 | Contributor | 4 | 0 | – |
-| 75 | [@Jevga22](https://github.com/Jevga22) | 51 | Contributor | 4 | 0 | 39 |
+| 75 | [@Jevga22](https://github.com/Jevga22) | 54 | Contributor | 4 | 0 | 42 |
 | 76 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 77 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 78 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
