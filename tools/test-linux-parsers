@@ -47,6 +47,11 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
+    {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
+    {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
+    {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": []},
+    {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": [], "platform": "linux"},
+    {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
 ]
 
