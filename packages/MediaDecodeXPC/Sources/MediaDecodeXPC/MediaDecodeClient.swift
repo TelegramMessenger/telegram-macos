@@ -5,6 +5,15 @@ import PlatformServices
 
 public extension MediaDecodeAudioFrame {
     var presentationTimeSeconds: Double { pts.seconds }
+    var endTimeSeconds: Double { CMTimeAdd(pts, CMTime(value: CMTimeValue(sampleCount), timescale: CMTimeScale(sampleRate))).seconds }
+
+    func presentationSampleIndex(rate: Int32) -> Int64? {
+        pts.value == Int64.min ? nil : CMTimeConvertScale(pts, timescale: rate, method: .roundAwayFromZero).value
+    }
+}
+
+public extension MediaDecodeInfo {
+    var durationSeconds: Double { duration.seconds }
 }
 
 public final class MediaDecodeStream {

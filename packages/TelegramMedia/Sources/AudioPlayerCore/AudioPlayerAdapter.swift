@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import MediaPlayerCore
 import RangeSet
@@ -25,7 +26,7 @@ final class APPlayerAdapter {
 
     func observe(buffer: @escaping ((RangeSet<Int64>, Int64)?) -> Void, timebase: @escaping (CMTimebase?) -> Void, send: @escaping (APPlayback.Event) -> Void) {
         subscriptions?.add(ranges.start(next: buffer))
-        subscriptions?.add((player.timebase |> deliverOnMainQueue).start(next: timebase))
+        subscriptions?.add((player.timebase |> map { $0.map { $0 as! CMTimebase } } |> deliverOnMainQueue).start(next: timebase))
         subscriptions?.add((player.status |> deliverOnMainQueue).start(next: { send(.status($0)) }))
         if !streamable {
             subscriptions?.add(item.pullResource().start(next: { send($0.complete ? .fetched : .fetching($0.progress)) }))

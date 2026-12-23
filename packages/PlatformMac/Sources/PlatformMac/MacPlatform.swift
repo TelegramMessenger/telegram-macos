@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import IsolatedXPC
 import LocalAuthentication
@@ -23,6 +24,10 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var cursor: PlatformCursor { feedback }
     public var haptics: PlatformHaptics { feedback }
     public var sounds: PlatformSounds { feedback }
+    public let audio: PlatformAudio = MacAudio()
+    public func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? {
+        (nativeLayer as? AVSampleBufferDisplayLayer).map { MacSampleVideoLayer($0) }
+    }
     public let notifications: PlatformNotifications = MacNotifications()
     public let filePanels: PlatformFilePanels = MacFilePanels()
     public var filePreviews: PlatformFilePreviews? { MacFilePreviews.shared }

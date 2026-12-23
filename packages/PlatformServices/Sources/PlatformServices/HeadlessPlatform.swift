@@ -24,6 +24,7 @@ final class HeadlessPlatform: PlatformServicing {
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
+    let audio: PlatformAudio
     let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
@@ -35,7 +36,7 @@ final class HeadlessPlatform: PlatformServicing {
          notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
          network: PlatformNetwork? = nil,
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) {
+         cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, audio: PlatformAudio? = nil) {
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
         self.screens = screens ?? HeadlessScreens()
@@ -46,6 +47,7 @@ final class HeadlessPlatform: PlatformServicing {
         self.captureDevices = captureDevices
         self.cameraSession = cameraSession
         self.speech = speech
+        self.audio = audio ?? UnavailableAudio()
         self.webViews = webViews
         let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application

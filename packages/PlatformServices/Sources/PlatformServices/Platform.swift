@@ -8,6 +8,8 @@ public protocol PlatformServicing: AnyObject {
     var cursor: PlatformCursor { get }
     var haptics: PlatformHaptics { get }
     var sounds: PlatformSounds { get }
+    var audio: PlatformAudio { get }
+    func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer?
     var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
@@ -103,6 +105,8 @@ public extension PlatformServicing {
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var pictures: PlatformPictures { HeadlessPictures() }
+    var audio: PlatformAudio { UnavailableAudio() }
+    func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
@@ -181,10 +185,11 @@ public enum Platform {
                                 notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
                                 appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil,
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
-                                cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) -> PlatformServicing {
+                                cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil,
+                                audio: PlatformAudio? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, filePanels: filePanels, appearance: appearance, input: input, network: network,
-                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession)
+                         capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, audio: audio)
     }
 
     public static func install(_ services: PlatformServicing) {
