@@ -11,6 +11,7 @@ final class ClientLabels {
     private let time = DateFormatter()
     private let weekday = DateFormatter()
     private let short = DateFormatter()
+    private let seen = DateFormatter()
     private let day = DateFormatter()
     private let year = DateFormatter()
     private let grouped = NumberFormatter()
@@ -20,7 +21,9 @@ final class ClientLabels {
         self.strings = strings
         self.events = events
         self.account = account
-        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy")] {
+        let order = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? "", mark = [".", "/", "-"].first(where: order.contains) ?? "."
+        let numeric = order.contains("M\(mark)d") ? "M\(mark)d\(mark)yy" : "d\(mark)MM\(mark)yy"
+        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, numeric), (seen, "d.MM.yy")] {
             formatter.locale = locale
             formatter.dateFormat = format
         }
@@ -220,8 +223,9 @@ final class ClientLabels {
             if gone < 0 { return text("Peer.Status.online") }
             if gone < 60 { return text("Peer.Status.justNow") }
             if gone < 3600 { return strings.formatted("Peer.Status.minAgo", [.int(gone / 60)]) ?? "" }
-            let at = date(until), day = Calendar.current.isDateInToday(at) ? text("Peer.Status.Today") : Calendar.current.isDateInYesterday(at) ? text("Peer.Status.Yesterday") : short.string(from: at)
-            return text("Peer.Status.LastSeenAt", day, time.string(from: at))
+            let at = date(until), today = Calendar.current.isDateInToday(at)
+            guard today || Calendar.current.isDateInYesterday(at) else { return text("Time.last_seen") + " " + seen.string(from: at) }
+            return text("Peer.Status.LastSeenAt", text(today ? "Peer.Status.Today" : "Peer.Status.Yesterday"), time.string(from: at))
         case .lastWeek: return text("Peer.Status.lastWeek")
         case .lastMonth: return text("Peer.Status.lastMonth")
         case .recently: return text("Peer.Status.recently")

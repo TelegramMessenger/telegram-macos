@@ -30,6 +30,11 @@ enum ClientSample {
         (2, 2, 2800, "voice.ogg", 0, 0, ""), (2, -1, 2790, "voice.ogg", 0, 0, ""), (2, 2, 2700, "music.mp3", 0, 0, ""), (2, 2, 2600, "round.mp4", 320, 320, ""), (2, -1, 2500, "video.mp4", 320, 180, ""),
         (3, 3, 4000, "notes.txt", 0, 0, ""), (3, 3, 3900, "panorama, the lake path from the north side.png", 0, 0, "The full size picture"), (3, 3, 3800, "survey.zip", 0, 0, ""), (3, -1, 3700, "notes.txt", 0, 0, ""),
     ]
+    private static let calls: [(talk: Int, author: Int, minutes: Int32, action: TelegramMediaActionType)] = [
+        (0, -1, 200, .phoneCall(callId: 1, discardReason: .hangup, duration: 312, isVideo: false)), (1, 1, 1600, .phoneCall(callId: 2, discardReason: .missed, duration: nil, isVideo: false)),
+        (1, 1, 1600, .phoneCall(callId: 3, discardReason: .missed, duration: nil, isVideo: false)), (2, 2, 2950, .phoneCall(callId: 4, discardReason: .hangup, duration: 45, isVideo: true)),
+        (3, -1, 4350, .phoneCall(callId: 5, discardReason: .missed, duration: nil, isVideo: false)), (4, 4, 12000, .conferenceCall(.init(callId: 6, duration: 600, flags: [], otherParticipants: []))),
+    ]
     static let emoji: Int64 = 8902
     private static let portrait: Int64 = 8900, thumbsUp: Int64 = 8901
     private static let extras: [(id: Int64, file: String)] = [(portrait, "photo.jpg"), (thumbsUp, "thumbsup.tgs"), (emoji, "diamond.tgs"), (emoji + 1, "sticker.tgs"), (emoji + 2, "emoji.webm")]
@@ -183,6 +188,10 @@ enum ClientSample {
         for talk in talks {
             let peer = talk.peer == 100 ? group.id : people[talk.peer].peer.id
             var stored: [StoreMessage] = []
+            for call in calls where call.talk == talk.peer {
+                id += 1
+                stored.append(self.call(MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: id), from: call.author < 0 ? own.peer.id : peer, incoming: call.author >= 0, at: now - call.minutes * 60, call.action))
+            }
             for line in talk.lines {
                 id += 1
                 let author = line.author < 0 ? own.peer.id : people[line.author].peer.id
@@ -202,6 +211,12 @@ enum ClientSample {
         }
         ClientSampleChannels.fill(transaction, now: now)
         sort(transaction, now, own: own.peer.id)
+    }
+
+    static func call(_ id: MessageId, from author: PeerId, incoming: Bool, at time: Int32, _ action: TelegramMediaActionType) -> StoreMessage {
+        let media = [TelegramMediaAction(action: action)], tags = tagsForStoreMessage(incoming: incoming, attributes: [], media: media, textEntities: nil, isPinned: false)
+        return StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: time, flags: incoming ? [.Incoming] : [], tags: tags.0, globalTags: tags.1, localTags: [], forwardInfo: nil,
+                            authorId: author, text: "", attributes: [], media: media)
     }
 
     static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {

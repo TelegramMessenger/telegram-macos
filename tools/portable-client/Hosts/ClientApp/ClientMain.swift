@@ -557,6 +557,8 @@ extension ClientMain: ClientHistoryDelegate {
         })
     }
 
+    func historyCalls(_ history: ClientHistory) { pages.unavailable() }
+
     func history(_ history: ClientHistory, press file: ClientItem) {
         if file.isUploading, let message = file.message.flatMap(history.message) {
             delete(message, .forLocalPeer)
