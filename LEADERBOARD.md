@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 6 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 7 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 638 | Legend | 10 | 3 | 387 |
+| 8 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 648 | Legend | 11 | 3 | 387 |
 | 9 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 461 | Core | 39 | 1 | 110 |
 | 11 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
@@ -110,8 +110,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 73 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 74 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 75 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
-| 76 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 77 | [@morodima465-droid](https://github.com/morodima465-droid) | 25 | Newcomer | 6 | 0 | – |
+| 76 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
+| 77 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 78 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 25 | Newcomer | 1 | 0 | – |
 | 79 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 80 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
