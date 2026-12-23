@@ -50,6 +50,27 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         }
     }
 
+    private final class UnreportedDeviceAudio: PlatformAudio {
+        private let base: HeadlessAudio
+        private(set) var asked = 0
+
+        init(_ base: HeadlessAudio) {
+            self.base = base
+        }
+
+        func makeOutput(_ format: PlatformPCMFormat, speed: Double, gain: Float, source: PlatformPCMSource) -> PlatformPCMOutput? {
+            base.makeOutput(format, speed: speed, gain: gain, source: source)
+        }
+
+        func makeOutputClock() -> PlatformMediaClock { base.makeOutputClock() }
+        func makeHostClock() -> PlatformMediaClock { base.makeHostClock() }
+
+        func observeDefaultOutput(_ changed: @escaping () -> Void) -> PlatformObservation? {
+            asked += 1
+            return nil
+        }
+    }
+
     private let time = Time()
     private lazy var audio = HeadlessAudio(now: { [time] in time.now })
     private let queue = DispatchQueue(label: "audio.frames")
@@ -67,6 +88,32 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
                                                 updatedRate: { [weak self] in self?.updates += 1 }, audioPaused: {})
         renderers.append(renderer)
         return renderer
+    }
+
+    func testPlaysAndClosesWhenTheSystemCannotReportDeviceChanges() throws {
+        let platform = UnreportedDeviceAudio(audio)
+        let previous = Platform.current
+        Platform.install(Platform.headless(audio: platform))
+        defer { Platform.install(previous) }
+        do {
+            let first = makeRenderer()
+            play(first)
+            feed(first, Frames(chunks(from: 0, count: 8820)))
+            XCTAssertEqual(try render(441), samples(0 ..< 441))
+            play(first, at: 0)
+            XCTAssertEqual(try render(64, elapses: false), [Int16](repeating: 0, count: 64))
+            let second = makeRenderer()
+            play(second)
+            XCTAssertTrue(running(second))
+            let outputs = audio.outputs
+            first.stop()
+            second.stop()
+            XCTAssertFalse(running(first))
+            XCTAssertFalse(running(second))
+            XCTAssertEqual(outputs.map(\.isClosed), [true, true])
+        }
+        renderers = []
+        XCTAssertEqual(platform.asked, 2)
     }
 
     private func value(at frame: Int) -> Int16 {
