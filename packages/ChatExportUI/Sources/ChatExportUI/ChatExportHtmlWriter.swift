@@ -18,6 +18,10 @@ public enum ExportMediaRender {
     case webpage(siteName: String?, title: String?, text: String?, url: String?, photo: String?, accent: String?)
     case unsupported(title: String, status: String?)
 
+    static func poll(_ poll: TelegramMediaPoll) -> ExportMediaRender {
+        return .poll(question: poll.text, options: poll.options.map { $0.text }, total: "", closed: poll.isClosed, anonymous: poll.publicity == .anonymous)
+    }
+
     static func checklist(_ todo: TelegramMediaTodo) -> ExportMediaRender {
         let completed = Set(todo.completions.map { $0.id })
         return .checklist(title: todo.text, items: todo.items.map { ($0.text, completed.contains($0.id)) })
@@ -898,8 +902,14 @@ final class ChatExportHtmlWriter {
         return openTags.joined() + content + closeTags.joined()
     }
 
+    /// Whether the text starts with a scheme, and does not only carry another address in its path or query.
+    private static func hasScheme(_ raw: String) -> Bool {
+        guard let separator = raw.range(of: "://"), raw.first?.isLetter == true else { return false }
+        return raw[..<separator.lowerBound].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) }
+    }
+
     private static func normalizeUrl(_ raw: String) -> String {
-        if raw.contains("://") || raw.hasPrefix("mailto:") || raw.hasPrefix("tel:") {
+        if hasScheme(raw) || raw.hasPrefix("mailto:") || raw.hasPrefix("tel:") {
             return raw
         }
         return "http://" + raw

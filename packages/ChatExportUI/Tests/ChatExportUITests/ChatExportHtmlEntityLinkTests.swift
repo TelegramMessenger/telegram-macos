@@ -37,6 +37,19 @@ final class ChatExportHtmlEntityLinkTests: XCTestCase {
         XCTAssertEqual(Set(hrefs(html)), ["telegram", "start", "mailto:me@example.com", "tel:+15550100", "#"])
     }
 
+    func testAnAddressWithoutASchemeIsAbsoluteEvenIfItCarriesAnother() {
+        let addresses = [
+            ("example.com/?u=https://telegram.org", "http://example.com/?u=https://telegram.org"),
+            ("example.com", "http://example.com"),
+            ("https://example.com/?u=http://telegram.org", "https://example.com/?u=http://telegram.org"),
+            ("tg://resolve?domain=durov", "tg://resolve?domain=durov"),
+        ]
+        for (text, href) in addresses {
+            let html = ChatExportHtmlWriter.renderEntities(text: text, entities: [MessageTextEntity(range: 0 ..< text.utf16.count, type: .Url)])
+            XCTAssertEqual(hrefs(html), [href])
+        }
+    }
+
     func testUnsplitEntitiesAreUnchanged() {
         let html = ChatExportHtmlWriter.renderEntities(text: "hi @user", entities: [MessageTextEntity(range: 3 ..< 8, type: .Mention)])
         XCTAssertEqual(html, "hi <a href=\"https://t.me/user\">@user</a>")

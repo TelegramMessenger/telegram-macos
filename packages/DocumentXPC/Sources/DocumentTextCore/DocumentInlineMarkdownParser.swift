@@ -131,7 +131,7 @@ public enum DocumentInlineMarkdownParser {
                 atLineStart = false
                 continue
             }
-            if chars[i] == openBracket, let middle = source.find(linkMiddle, slot: linkMiddleSlot, from: i + 1, stopAtNewline: true), middle > i + 1, let close = source.linkEnd(open: middle + 1) {
+            if chars[i] == openBracket, let middle = source.find(linkMiddle, slot: linkMiddleSlot, from: i + 1, stopAtNewline: true), middle > i + 1, source.labelStart(end: middle, from: i) == i, let close = source.linkEnd(open: middle + 1) {
                 let written = source.linkDestination(middle + 2 ..< close)
                 let begin = out.count
                 out.append(contentsOf: chars[i + 1 ..< middle])
@@ -204,6 +204,7 @@ public enum DocumentInlineMarkdownParser {
         private var scanResult: [Int]
         private var linkScanEnd = 0
         private var linkEnds: [Int: Int] = [:]
+        private var label: (end: Int, start: Int?)?
 
         init(_ input: String, holdsBackOpeningMarks: Bool) {
             var units = Array(input.utf16)
@@ -267,6 +268,26 @@ public enum DocumentInlineMarkdownParser {
             scanUntil[slot] = Int.max
             scanResult[slot] = -1
             return nil
+        }
+
+        /// The bracket that the one at `end` closes, so brackets before a link stay out of its text.
+        mutating func labelStart(end: Int, from lowerBound: Int) -> Int? {
+            if let label, label.end == end { return label.start }
+            var start: Int?
+            var depth = 0
+            for j in (lowerBound ..< end).reversed() {
+                if chars[j] == closeBracket {
+                    depth += 1
+                } else if chars[j] == openBracket {
+                    if depth == 0 {
+                        start = j
+                        break
+                    }
+                    depth -= 1
+                }
+            }
+            label = (end, start)
+            return start
         }
 
         mutating func linkEnd(open: Int) -> Int? {
