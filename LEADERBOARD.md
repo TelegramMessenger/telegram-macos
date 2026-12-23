@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3452 | Legend | 45 | 12 | 2344 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 3677 | Legend | 45 | 12 | 2569 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -88,13 +88,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 51 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
 | 52 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 53 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
-| 54 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
-| 55 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
-| 56 | [@savvax](https://github.com/savvax) | 116 | Contributor | 6 | 0 | 84 |
-| 57 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
-| 58 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
-| 59 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
-| 60 | [@ludislav](https://github.com/ludislav) | 102 | Contributor | 8 | 0 | 12 |
+| 54 | [@ludislav](https://github.com/ludislav) | 127 | Contributor | 9 | 0 | 12 |
+| 55 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
+| 56 | [@MrMeddox](https://github.com/MrMeddox) | 118 | Contributor | 8 | 0 | – |
+| 57 | [@savvax](https://github.com/savvax) | 116 | Contributor | 6 | 0 | 84 |
+| 58 | [@sozidatel](https://github.com/sozidatel) | 113 | Contributor | 8 | 0 | 25 |
+| 59 | [@larrymandes](https://github.com/larrymandes) | 105 | Contributor | 12 | 0 | 20 |
+| 60 | [@ixorium1337](https://github.com/ixorium1337) | 104 | Contributor | 6 | 1 | – |
 | 61 | [@zweeltow](https://github.com/zweeltow) | 100 | Contributor | 3 | 1 | – |
 | 62 | [@qobulovasror](https://github.com/qobulovasror) | 100 | Contributor | 3 | 1 | – |
 | 63 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
