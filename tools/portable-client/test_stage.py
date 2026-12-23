@@ -173,11 +173,23 @@ class PatchTests(FolderTests):
         with self.assertRaises(ValueError):
             files.applied(NUMBERS, SECTION[:-8])
 
+    def test_creation_refuses_an_existing_file(self):
+        section = files.sections(stage.PATCH.read_bytes())["host/media/src/photo.rs"]
+        photo = files.applied(None, section)
+        self.assertTrue(photo)
+        for content in (b"", photo, b"upstream\n"):
+            with self.subTest(size=len(content)), self.assertRaises(ValueError):
+                files.applied(content, section)
+
     def test_difference_applies_back(self):
         cases = {
             "edited": (NUMBERS, CHANGED),
             "added": (None, b"a\nb\n"),
             "removed": (b"a\nb\n", None),
+            "added empty": (None, b""),
+            "removed empty": (b"", None),
+            "emptied": (b"a\n", b""),
+            "filled": (b"", b"b\n"),
             "no final newline": (b"a\nb", b"a\nb\n"),
             "final newline dropped": (b"a\nb\n", b"a\nc"),
             "several hunks": (NUMBERS * 9, b"first\n" + (NUMBERS * 9).replace(b"seven", b"7", 8)),
@@ -189,7 +201,7 @@ class PatchTests(FolderTests):
                     if data is not None:
                         self.put(f"{side}/{name}", data)
                 section = files.difference(self.root, name, old, new)
-                self.assertEqual(files.applied(old or b"", files.sections(section)[name]), new or b"")
+                self.assertEqual(files.applied(old, files.sections(section)[name]), new)
 
     def test_binary_changes_are_refused(self):
         with self.assertRaises(ValueError):
@@ -218,7 +230,7 @@ class SaveTests(FolderTests):
         self.put("tree/empty.swift")
         self.put("tree/.DS_Store", b"\0")
         found = files.sections(self.save(SECTION))
-        self.assertEqual(list(found), ["two.swift"])
+        self.assertEqual(list(found), ["empty.swift", "two.swift"])
         self.assertEqual(found["two.swift"].count(b"\n-"), 1)
         self.assertEqual(files.applied(NUMBERS, found["two.swift"]), CHANGED)
 
@@ -226,12 +238,38 @@ class SaveTests(FolderTests):
         for side in ("base", "copy"):
             self.put(f"{side}/one.swift", NUMBERS)
             self.put(f"{side}/gone.swift", b"a\n")
+            self.put(f"{side}/remove-empty.swift")
+            self.put(f"{side}/clear.swift", b"value\n")
+            self.put(f"{side}/fill.swift")
         self.put("tree/one.swift", CHANGED)
         self.put("tree/new/two.swift", b"b\n")
-        self.save(b"")
+        self.put("tree/new/empty.swift")
+        self.put("tree/clear.swift")
+        self.put("tree/fill.swift", b"filled\n")
+        recorded = self.save(b"")
+        self.assertEqual(self.save(recorded), recorded)
         with patch.object(stage, "PATCH", self.root / "client.patch"):
             stage.patch(self.root / "copy")
-        self.assertEqual({name: (self.root / "copy" / name).read_bytes() for name in files.listed(self.root / "copy")}, {"one.swift": CHANGED, "new/two.swift": b"b\n"})
+        tree, copy = self.root / "tree", self.root / "copy"
+        self.assertEqual(files.listed(copy), files.listed(tree))
+        for name in files.listed(tree):
+            self.assertEqual((copy / name).read_bytes(), (tree / name).read_bytes(), name)
+
+    def test_failed_patch_leaves_the_previous_base_and_tree_together(self):
+        self.put("base/one.swift", NUMBERS)
+        self.put("tree/one.swift", CHANGED)
+        for side in ("base", "tree"):
+            self.put(f"{side}/other.swift", b"old\n")
+        target = self.put("client.patch", SECTION)
+
+        def build(base, cache):
+            (base / "one.swift").write_bytes(b"incompatible\n")
+            (base / "other.swift").write_bytes(b"new\n")
+
+        with patch.object(stage, "PATCH", target), patch.object(stage, "build_base", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", str(self.root)]):
+            with self.assertRaisesRegex(SystemExit, "does not apply to one.swift"):
+                stage.main()
+        self.assertEqual(self.save(target.read_bytes()), SECTION)
 
     def test_saving_without_a_staged_tree_is_refused(self):
         self.put("base/one.swift", NUMBERS)
