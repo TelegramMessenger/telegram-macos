@@ -1182,7 +1182,8 @@ private func installWalletAppActions() {
         WalletUIHooks.install(.init(submit: LoomAppDataAccountBackend.submitTransfer,
             walletContext: { ($0 as? AccountContext)?.walletContext },
             makeEnvironment: { makeAppWalletUIEnvironment($0 as! AccountContext) },
-            syncPasscodeCredential: syncPasscodeCredential(code:rootPath:)
+            syncPasscodeCredential: syncPasscodeCredential(code:rootPath:),
+            authenticateBiometrics: authenticateWalletBiometricsPrompt(namespace:lifetime:reason:completion:)
         ))
     }
     AppActions.register(.walletAppPasslock) { _, _ in (Platform.current.application.delegate as? AppDelegate)?.passlock ?? .single(false) }

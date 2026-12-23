@@ -38,6 +38,31 @@ func syncPasscodeCredential(code: String, rootPath: String) {
 }
 
 @available(macOS 10.15, *)
+func authenticateWalletBiometricsPrompt(
+    namespace: String,
+    lifetime: PasscodeSession.Lifetime,
+    reason: String,
+    completion: @escaping (PasscodeSession?) -> Void
+) {
+    let laContext = LAContext()
+    laContext.localizedReason = reason
+    laContext.localizedFallbackTitle = ""
+    laContext.touchIDAuthenticationAllowableReuseDuration = 0
+    laContext.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, _ in
+        Queue.concurrentDefaultQueue().async {
+            let value: PasscodeSession?
+            if success {
+                value = try? authenticateWalletBiometrics(namespace: namespace, lifetime: lifetime, context: laContext)
+            } else {
+                value = nil
+            }
+            laContext.invalidate()
+            completion(value)
+        }
+    }
+}
+
+@available(macOS 10.15, *)
 func syncPasscodeCredential(code: String, verified encryption: AppEncryptionParameters) {
     guard encryption.hasPasscode(), encryption.decrypt() != nil else {
         return
