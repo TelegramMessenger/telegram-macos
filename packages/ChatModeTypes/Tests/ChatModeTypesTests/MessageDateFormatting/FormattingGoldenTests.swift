@@ -3,7 +3,6 @@ import ChatModeTypes
 import XCTest
 import TelegramCore
 import FoundationUtils
-import AppKit
 import TelegramTheme
 import LoomAppKit; import Colors
 import ColorPalette
@@ -50,8 +49,8 @@ final class FormattingGoldenTests: XCTestCase {
 
     override class func setUp() {
         super.setUp()
-        let pixel: CGImage = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(NSImage(cgImage: pixel, size: NSMakeSize(1, 1))) }, icons: { palette, bubbled in
+        let pixel = LoomBitmap.image([0, 0, 0, 0], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB)!
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(pixel, size: CGSize(width: 1, height: 1)) }, icons: { palette, bubbled in
             return generateIcons(from: palette, bubbled: bubbled)
         }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         updateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper()))
