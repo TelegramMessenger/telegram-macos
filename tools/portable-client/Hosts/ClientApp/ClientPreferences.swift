@@ -127,6 +127,8 @@ final class ClientPreferences {
                     state.powerKeys = list.compactMap(\.asString).filter { allowed.contains($0) }
                 }
             }
+        case "app.interface_scale":
+            return makeSetting(key, .choice(["100"]), read: { _ in "100" }) { _, _ in }
         default:
             return nil
         }

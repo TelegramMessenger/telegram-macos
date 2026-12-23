@@ -15,6 +15,7 @@ final class ClientApp {
     let events: ClientEvents
     let session: ClientSession
     let presence: ClientPresence
+    let appearance: ClientAppearance
     var sample: Bool { options.sample }
     var isWalking: Bool { options.walk > 0 }
     private let options: ClientOptions
@@ -41,16 +42,14 @@ final class ClientApp {
         self.options = options
         self.presence = presence ?? ClientPresence(isUsed: options.rest.contains("--shot"))
         folder = try options.documents ?? Self.find()
-        strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
+        let assets = folder.deletingLastPathComponent().appendingPathComponent("assets")
+        strings = try Environment(assets.appendingPathComponent("Localizable.strings"))
         events = try ClientEvents(strings, folder: folder)
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample,
                                     present: options.sample ? nil : self.presence.changes, secrets: options.sample ? nil : ClientServices.secrets)
-        let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
-            Screen.theme = $0
-            loom_host_redraw()
-        }
-        Screen.theme = theme.name
-        self.theme = theme
+        appearance = ClientAppearance(manager: session.manager, assets: assets, root: URL(fileURLWithPath: options.root), forced: try Self.isDark(options.rest))
+        theme = ClientTheme(explicit: nil, application: Platform.current.application) { [weak self] _ in self?.appearance.refresh() }
+        appearance.changed = { [weak self] in self?.main?.history?.restyle() }
         let window = try screen("client.window", libraries: { _ in })
         window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
@@ -62,6 +61,10 @@ final class ClientApp {
         self.window = window
         Desktop.back = { [weak self] in self?.escape() ?? false }
         Desktop.taken = { [weak self] in self?.scroll($0) ?? false }
+    }
+
+    private static func isDark(_ arguments: [String]) throws -> Bool? {
+        arguments.contains("--theme") ? try Options(["client.window.loom"] + arguments).resolvedTheme(mockTheme: nil) == "Night" : nil
     }
 
     private func placeFocus() {

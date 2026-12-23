@@ -1,10 +1,20 @@
+import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+typealias AppDataSignal = Signal<LoomAppDataUpdate, NoError>
+typealias EngineItem = TelegramEngine.EngineData.Item
+
+enum FastSettings {
+    static let lastAgeVerification: TimeInterval? = nil
+}
+
 struct LoomAppDataAccountHooks {
+    var accountManager: AccountManager<TelegramAccountManagerTypes>?
+    var storageUsageHost: () -> StorageUsageHost? = { nil }
     var foldersHost: () -> FoldersHost? = { nil }
     var storeFolder: (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError> = { _, _ in .complete() }
     var folderSharing: (TelegramEngine) -> any LoomFolderSharingRequests
@@ -20,8 +30,12 @@ final class LoomAppDataAccountBackend {
     let engine: TelegramEngine
     let hooks: LoomAppDataAccountHooks
     let foldersStore = LoomAppDataFoldersStore()
+    let storageUsageStore: LoomStorageUsageStore
+    let dataStorageStore: LoomDataStorageState
 
-    init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
+    init(_ engine: TelegramEngine, _ hooks: LoomAppDataAccountHooks, storage: LoomStorageUsageStore = LoomStorageUsageStore(), totals: LoomDataStorageState = LoomDataStorageState()) {
+        (self.engine, self.hooks, storageUsageStore, dataStorageStore) = (engine, hooks, storage, totals)
+    }
 
     func complete<T, E>(_ call: LoomCall, _ signal: Signal<T, E>, value: @escaping (T) -> Value = { _ in .null }, error: @escaping (E) -> String = { _ in "failed" }, completed: @escaping () -> Value = { .null }) {
         call.waiveTimeout()
@@ -39,6 +53,18 @@ struct LoomAppDataRecords {
     static func peerId(_ value: String) -> PeerId? {
         guard let packed = Int64(value), (0 ..< (1 << 59)).contains(packed) else { return nil }
         return PeerId(packed)
+    }
+
+    func namedPeer(_ peer: EnginePeer, id: Int64, fields: [String: Value]) -> Value {
+        func text(_ value: String?) -> Value { value.map { .string($0) } ?? .null }
+        var result = fields
+        (result["id"], result["avatar"]) = (.string(String(id)), .string(avatarName(peer.id)))
+        if case let .user(user) = peer {
+            result["user"] = ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone), "anonymous": .bool(user.id.isAnonymousSavedMessages)]
+        } else {
+            result["title"] = .string(loomPeerDisplayName(peer._asPeer()))
+        }
+        return .record(LoomRecord(result))
     }
 
     func peer(_ peer: EnginePeer, presence: EnginePeer.Presence?, enrich: (inout LoomRecord) -> Void) -> Value {

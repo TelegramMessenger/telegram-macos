@@ -82,9 +82,14 @@ final class ClientMain {
         avatars = ClientAvatars(labels, pictures: pictures)
         media = ClientMedia(account, engine: engine, pictures: pictures)
         attachments = Attachments(account.postbox.mediaBox)
-        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager), labels: labels, avatars: avatars)
+        pages = ClientPages(app, account: ClientAccount(account, accounts: app.session.accounts, labels: labels, avatars: avatars, sample: app.sample, proxy: app.proxies?.summary ?? .single(.null), manager: app.session.manager, appearance: app.appearance), labels: labels, avatars: avatars)
         pages.account.registerSticker = { [media] in media.sticker($0) }
         pages.emoji = { [media] in media.draw($0, $1, $2, on: $3) || media.custom($0, $1, $2, on: $3) }
+        pages.preview = { [unowned app, labels, media, avatars] in
+            try ClientAppearancePreview(app) {
+                ClientBubble(screen: $0, labels: labels, account: PeerId(0), width: $1, media: media, avatars: avatars, textSize: app.appearance.shown.fontSize)
+            }
+        }
         pages.chat = { [weak self] in self?.open($0) }
         pages.reveal = { [weak self] in self?.reveal($0) }
         pages.folder = { [weak self] id in

@@ -48,6 +48,7 @@ enum ClientSample {
 
     private static let remote: Set = ["blurred", "panorama", "survey"]
     private static var samples = URL(fileURLWithPath: ".")
+    private static var box: MediaBox?
 
     private static func sample(_ file: String) -> Data? { try? Data(contentsOf: samples.appendingPathComponent(file.hasPrefix("panorama") ? "photo.png" : file)) }
 
@@ -241,7 +242,23 @@ enum ClientSample {
                             authorId: author, text: "", attributes: [], media: media)
     }
 
+    private static func register(_ message: StoreMessage) {
+        guard let box, case let .Id(id) = message.id else { return }
+        let reference = StorageBox.Reference(peerId: id.peerId.toInt64(), messageNamespace: UInt8(clamping: id.namespace), messageId: id.id)
+        for media in message.media {
+            var resources = ((media as? TelegramMediaImage)?.representations ?? []).map { ($0.resource, MediaResourceUserContentType.image) }
+            if let file = media as? TelegramMediaFile { resources = [(file.resource, MediaResourceUserContentType(file: file))] + file.previewRepresentations.map { ($0.resource, .image) } }
+            for (resource, type) in resources {
+                let key = Data(resource.id.stringRepresentation.utf8)
+                guard let path = box.completedResourcePath(resource), let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber else { continue }
+                box.storageBox.add(reference: reference, to: key, contentType: type.rawValue)
+                box.storageBox.update(id: key, size: size.int64Value)
+            }
+        }
+    }
+
     static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {
+        stored.forEach(register)
         let _ = transaction.addMessages(stored, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
         transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
@@ -293,7 +310,7 @@ enum ClientSample {
     }
 
     static func adopt(_ account: UnauthorizedAccount, _ session: ClientSession, samples: URL) -> Signal<Void, NoError> {
-        self.samples = samples
+        (self.samples, box) = (samples, account.postbox.mediaBox)
         var files = extras
         for index in attachments.indices where !remote.contains(where: attachments[index].file.hasPrefix) {
             files.append((Int64(9000 + index), attachments[index].file))

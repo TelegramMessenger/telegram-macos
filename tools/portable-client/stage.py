@@ -59,7 +59,8 @@ PORTABLE = {
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
     "ImageDecodeIsolated": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeIsolated",
     "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
-    **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "IdentifiedEquatable", "Strings")},
+    **{name: PACKAGES / "Strings/Sources" / name for name in ("ColorLiterals", "Colors", "IdentifiedEquatable", "Strings")},
+    "ColorPalette": PACKAGES / "ColorPalette/Sources/ColorPalette",
     "TelegramLinks": PACKAGES / "TelegramLinks/Sources/TelegramLinks",
 }
 LOOM_COMMIT = "c46cc0d8b602ed2019d4a7eaa8f8ef03751014a9"
@@ -88,6 +89,11 @@ APP = {
     "Folders/FolderIcons.swift": PACKAGES / "LocalAnimations/Sources/LocalAnimations/FolderIcons.swift",
     "Folders/ChatListFilterBadgeCounts.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/ChatListFilterBadgeCounts.swift",
     "Folders/ChatListFilterMatching.swift": PACKAGES / "TelegramUtils/Sources/TelegramUtils/ChatListFilterMatching.swift",
+    **{f"Appearance/{name}.swift": PACKAGES / f"ThemeSettings/Sources/ThemeSettings/{name}.swift" for name in ("AutoNightThemePreferences", "ThemeSettings")},
+    "Appearance/LoomChatPreviewMessages.swift": PACKAGES / "InputDataUI/Sources/InputDataUI/LoomChatPreviewMessages.swift",
+    "Storage/LoomAppDataStorage.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataStorage.swift",
+    "Storage/StorageUsageHostPolicy.swift": PACKAGES / "DataUsageUI/Sources/DataUsageUI/Portable/StorageUsageHostPolicy.swift",
+    **{f"Storage/{name}.swift": PACKAGES / f"InAppSettings/Sources/InAppSettings/{name}.swift" for name in ("AutomaticMediaDownloadCategoryPeers",)},
     "TonAmountFormat.swift": PACKAGES / "CurrencyFormat/Sources/CurrencyFormat/TonAmountFormat.swift",
     **{f"{name}.swift": PACKAGES / f"FoundationUtils/Sources/FoundationUtils/{name}.swift" for name in ("DateAndTextExtensions", "LoginCodes")},
 }
@@ -104,8 +110,9 @@ DOCUMENTS = {
     **{f"contacts.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "add")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
     "chat.call.presentation": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
-    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
-    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.messages settings.privacy.messages.price settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound settings.litemode settings.appearance settings.autonight settings.language stickers.installed stickers.archived stickers.featured stickers.customEmoji sessions.session proxy.list proxy.edit settings.logout settings.about".split()},
+    **{name: "packages/DataUsageUI/Sources/DataUsageUI/Loom" for name in ("settings.data_storage", "storage.usage", "storage.chats", "storage.medialist", "storage.exceptions")},
+    **{name: "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom" for name in "calendar.picker wallpaper.picker settings.folders settings.folders.folder settings.folders.icon sidebar.folder.actions".split()},
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu input.keyboard input.keyboard.view".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
@@ -119,6 +126,9 @@ DOCUMENTS = {
     "chat.reactions.bar": "packages/ChatCompactRows/Sources/ChatCompactRows/Loom",
     **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username", "phone.intro")},
 }
+STORAGE_COLORS = {"photos": "#5ac8fa", "videos": "#3478f6", "files": "#34c759", "music": "#ff2d55", "other": "#c4c4c6", "stickers": "#5856d6", "avatars": "#af52de", "misc": "#ff9500", "stories": "#3478f6"}
+STORAGE_PARTICLES = {**{name: "Icon_Svg_Particle_Other" for name in ("other", "misc", "stories")}, **{name: f"Icon_Svg_Particle_{name.capitalize()}" for name in ("photos", "videos", "files", "music")},
+                     **{name: f"StorageParticle{name.capitalize()}" for name in ("stickers", "avatars")}}
 ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"call": "callNavigationHeader", "videoCall": "VideoCall", "callIn": "MessageCallIncoming", "callOut": "MessageCallOutgoing", "play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "archive": "ArchiveAvatar", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
          **{f"client.poll.{name}.{side}": {"file": f"Icon_{file}.svg", "tint": "#ffffff" if side == "incoming" and color != "webPreviewActivityBubble" else f"palette.bubbleBackground_{side}", "plate": f"{shape}:palette.{color}_{side}:0:20"}
@@ -126,6 +136,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
             for name, file, shape, color in (("chosen", "PollSelected", "circle", "webPreviewActivityBubble"), ("checked", "PollSelected", "round", "webPreviewActivityBubble"), ("correct", "PollSelected", "circle", "greenBubble"), ("incorrect", "PollSelectedIncorrect", "circle", "redBubble"))},
          **{f"client.key.{name}": {"file": f"Icon_InlineBot{file}.svg"} for name, file in {"url": "Url", "share": "Share", "profile": "Profile", "webapp": "Web", "copy": "Copy"}.items()},
          "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
+         **{f"symbol:{name}:16:gray": {"file": f"Icon_{file}.svg", "tint": "grayIcon"} for name, file in {"eye": "Eye_On", "textformat": "EditImageTextDefault"}.items()},
          **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
          "icon.chatNavigation.scroller": {"file": "Icon_ChatNavigationScroller.svg", "tint": "palette.text"},
          **{f"client.folder.{name}": {"file": f"Icon_Filter{name}.svg"} for name in "PrivateChats NonContacts LargeGroups Channels Bots Muted Read Archive".split()},
@@ -137,6 +148,15 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"},
          **{f"icon.liteMode.{name}": {"file": f"Icon_LiteMode_{file}.svg"} for name, file in {"video": "Videos", "gif": "Gifs", "stickers": "Stickers", "emoji": "Emoji", "emoji_effects": "Emoji_Effects", "animations": "Effects", "blur": "Blur", "menu_animations": "Menu"}.items()},
+         "icon.dataStorageUsage": {"file": "Icon_StorageUsage.svg"},
+         "icon.dataNetworkUsage": {"file": "Icon_NetworkUsage.svg"},
+         **{f"icon.storageUsage.{name}": {"file": f"Icon_Colored_{file}.svg", "plate": "square:#ffffff:3:24"} for name, file in {"privateChats": "Private", "groups": "Group", "channels": "Channel"}.items()},
+         "icon.storageUsage.stories": {"file": "StorageStories.svg"},
+         **{f"icon.storageUsage.particle.{name}": {"file": f"{file}.svg"} for name, file in STORAGE_PARTICLES.items()},
+         **{f"icon.storageUsage.check.{name}": {"file": "Icon_Check.svg", "tint": color, "plate": "circle:#ffffff:0:24"} for name, color in STORAGE_COLORS.items()},
+         **{f"icon.networkUsage.chevron{name}": {"file": f"Icon_Small_Chevron_{name}.svg", "tint": "palette.grayIcon"} for name in ("Up", "Down")},
+         "icon.chatGroupToggleSelected": {"file": "Icon_Check.svg", "tint": "palette.accentIcon", "plate": "circle:palette.underSelectedColor:0:22"},
+         "icon.chatGroupToggleUnselected": {"file": "Icon_SelectionUncheck.svg", "tint": "palette.grayIcon"},
          "icon.messagePriceStar": {"file": "Icon_Star_Currency.svg", "zoom": 0.75}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty", "lottie:change_sim*": "change_sim",
               **{f"lottie:{name}*": name for name in ("folder", "folder_empty", "new_folder", "share_folder", "chiken_born", "global_autoremove")},

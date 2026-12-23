@@ -8,14 +8,14 @@ import TelegramCore
 
 final class ClientPages {
     private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.privacy.messages", "settings.autoremove", "settings.archive", "settings.sessions", "sessions.websites", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
-                                             "settings.notificationsound", "settings.litemode", "settings.language", "stickers.installed", "stickers.archived", "stickers.featured", "stickers.customEmoji", ClientFolderSettings.list]
+                                             "settings.notificationsound", "settings.litemode", "settings.appearance", "settings.autonight", "settings.data_storage", "storage.usage", "storage.exceptions", "settings.language", "stickers.installed", "stickers.archived", "stickers.featured", "stickers.customEmoji", ClientFolderSettings.list]
     private static let sheets: [String: (button: String, destructive: Bool)] = ["contacts.add": ("Modal.Create", false), "sessions.session": ("Modal.OK", false), "settings.notificationexception": ("Modal.Done", false), "settings.privacy.payment": ("PrivacySettings.Desktop.Clear", true), "settings.privacy.messages.price": ("Modal.OK", false), "settings.logout": ("LogoutOptions.LogOut", true), "settings.about": ("", false)]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
         ClientFolderSettings.list: ["edit", "addChats", "share", "delete"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
     ]
-    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications", "filters": ClientFolderSettings.list, "power": "settings.litemode", "language": "settings.language", "stickers": "stickers.installed"]
+    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications", "filters": ClientFolderSettings.list, "data": "settings.data_storage", "appearance": "settings.appearance", "power": "settings.litemode", "language": "settings.language", "stickers": "stickers.installed"]
 
     let destination = Promise<Value>(.null)
     let location = Promise<Value>([:])
@@ -28,6 +28,10 @@ final class ClientPages {
     var leave: (PeerId) -> Void = { _ in }
     var folder: (Int32) -> Void = { _ in }
     var emoji: (String, Canvas, CGRect, Screen?) -> Bool = { _, _, _, _ in false }
+    var play: (Message) -> Void = { _ in }
+    var resume: (String) -> Bool = { _ in false }
+    var sound: Signal<ClientSound, NoError> = .single(ClientSound())
+    var preview: (() throws -> ClientAppearancePreview)?
     private struct Page {
         let id: String
         let screen: Screen
@@ -103,6 +107,7 @@ final class ClientPages {
 
     func open(_ id: String, _ state: [String: Value] = [:]) {
         guard Self.known.contains(id), id != "settings.notificationsound" || state["target"] != nil else { return unavailable() }
+        if id == "storage.usage" { return openStorage(ClientStorage.Place()) }
         if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
     }
 
@@ -243,14 +248,17 @@ final class ClientPages {
         showTitle()
     }
 
-    func make(_ id: String, _ state: [String: Value] = [:], background: String? = nil, backend: (any LoomAppDataBackend)? = nil, extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
+    func make(_ id: String, _ state: [String: Value] = [:], background: String? = nil, backend: (any LoomAppDataBackend)? = nil, art: @escaping (String, Canvas, CGRect) -> Bool = { _, _, _ in false },
+              extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
         do {
             let account = backend ?? account
             let made = try app.screen(id, background: background, state: state, backend: { _ in account }) { [weak self] in
                 self?.install($0, id)
                 extend($0)
             }
-            made.draw { [weak self, weak made, avatars] in avatars.draw($0, $1, $2, on: made) || self?.emoji($0, $1, $2, made) == true }
+            let preview = id == "settings.appearance" ? try self.preview?() : nil
+            made.sized = preview?.size
+            made.draw { [weak self, weak made, avatars, appearance = app.appearance] in art($0, $1, $2) || appearance.thumbnail($0, $1, $2) || preview?.draw($0, $1, $2, on: made) == true || avatars.draw($0, $1, $2, on: made) || self?.emoji($0, $1, $2, made) == true }
             return made
         } catch {
             Log.warn("\(error)")
@@ -263,6 +271,13 @@ final class ClientPages {
         func state(_ arguments: [Value]) -> [String: Value] { arguments.count > 1 ? arguments[1].fields?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:] : [:] }
         libraries.implementAction("ui.open") { [weak self] arguments, _ in
             if text(arguments, 2) == "modal" { self?.show(text(arguments), state(arguments)) } else { self?.open(text(arguments), state(arguments)) }
+        }
+        libraries.implementAction("ui.push") { [weak self] arguments, _ in self?.open(text(arguments), state(arguments)) }
+        if id == "settings.appearance" {
+            libraries.implementAction("ui.publish") { [weak self] arguments, _ in
+                guard arguments.first == "theme_wallpaper", let self, let made = make("wallpaper.picker") else { return }
+                show(made, button: "Chat.WP.SelectFromFile", size: CGSize(width: 380, height: 400))
+            }
         }
         libraries.implementSource("account.canAdd") { [weak self] _, _, emit in
             guard let session = self?.app.session else {
@@ -293,6 +308,9 @@ final class ClientPages {
                 call.send(text(arguments), [.string(id), ["title": .string(labels.person(peer))]])
             }
         }
+        libraries.implementAsync("ui.pickStorageExceptions") { [weak self] arguments, call in
+            self?.pickStorageExceptions(text(arguments), excluded: arguments.last?.asList?.compactMap(\.asString) ?? [], call) ?? call.reply(.null)
+        }
         libraries.implementAction("ui.modal") { [weak self] arguments, call in
             let event = text(arguments, 2)
             self?.show(text(arguments), state(arguments)) { value in
@@ -309,7 +327,11 @@ final class ClientPages {
         libraries.implementAction("navigate.chat") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.chat(PeerId(id)) } }
         libraries.implementAction("navigate.back") { [weak self] _, _ in self?.back() }
         libraries.implementAction("navigate.peer") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.profile(PeerId(id)) } }
-        for name in ["navigate.storage", "navigate.passcode", "navigate.changePhone", "navigate.premium"] { libraries.implementAction(name) { [weak self] _, _ in self?.unavailable() } }
+        for name in ["navigate.passcode", "navigate.changePhone", "navigate.premium"] { libraries.implementAction(name) { [weak self] _, _ in self?.unavailable() } }
+        libraries.implementAction("navigate.storage") { [weak self] _, _ in
+            while self?.modal != nil { self?.closeModal() }
+            self?.section(screen: "storage.usage")
+        }
         libraries.implementAction("navigate.faq") { [weak self] _, _ in self?.help("faq") }
         libraries.implementAction("navigate.support") { [weak self] _, _ in self?.help("support") }
         libraries.implementSource("peers.get") { [weak self] arguments, _, emit in

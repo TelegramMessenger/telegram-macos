@@ -55,6 +55,7 @@ final class ClientHistory {
     private let cache = ClientRows()
     private let media: ClientMedia
     private let avatars: ClientAvatars
+    private let appearance: ClientAppearance
     private var clock = ""
     private var rings: [Double] = []
     private let view = MetaDisposable()
@@ -91,7 +92,7 @@ final class ClientHistory {
     var peerId: PeerId { place.peerId }
 
     init(_ app: ClientApp, account: Account, place: PeerAndThreadId, media: ClientMedia, avatars: ClientAvatars, delegate: ClientHistoryDelegate) throws {
-        (self.media, self.avatars, isQuiet, presence) = (media, avatars, app.isWalking, app.presence)
+        (self.media, self.avatars, appearance, isQuiet, presence) = (media, avatars, app.appearance, app.isWalking, app.presence)
         self.account = account
         self.place = place
         let peerId = place.peerId
@@ -100,7 +101,7 @@ final class ClientHistory {
         engine = TelegramEngine(account: account)
         labels = ClientLabels(app.strings, events: app.events, account: account.peerId)
         let cache = cache
-        screen = try app.screen("chat.history.list.drawn", background: "#cfdfe9|#0e1621", libraries: { libraries in
+        screen = try app.screen("chat.history.list.drawn", libraries: { libraries in
             libraries.implement("app.rowData") { cache.value($0.first?.asInt ?? 0) }
         })
         media.changed = { [weak self] in
@@ -110,6 +111,7 @@ final class ClientHistory {
         media.advanced = { [weak self] in self?.advance() }
         screen.draw { [weak screen] name, canvas, rect in media.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
         screen.repainted = { [weak self] in self?.layout() }
+        screen.backdrop = { ClientBackdrop.current.draw($0, $1) }
         screen.resized = { [weak self] size in
             guard let self, abs(size.width - self.width) > 0.5 else { return }
             self.width = size.width
@@ -372,7 +374,7 @@ final class ClientHistory {
         }
     }
 
-    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes) }
+    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes, textSize: appearance.shown.fontSize) }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
         guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
@@ -398,6 +400,8 @@ final class ClientHistory {
         let bubble = bubble
         screen.show(["live": .record(LoomRecord(Dictionary(live.map { ($0.row, bubble.live($0)) }) { $1 }))])
     }
+
+    func restyle() { layout() }
 
     private func layout() {
         guard width > 0 else { return }

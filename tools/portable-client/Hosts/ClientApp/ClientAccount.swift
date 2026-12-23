@@ -9,7 +9,7 @@ import TelegramCore
 final class ClientAccount: LoomAppDataBackend {
     let hub = LoomAppDataHub()
     let engine: TelegramEngine
-    weak var pages: ClientPages? { didSet { folders.pages = pages } }
+    weak var pages: ClientPages? { didSet { (folders.pages, storage.pages) = (pages, pages) } }
     var registerSticker: ((TelegramMediaFile) -> String)?
     let account: Account
     private let accounts: Signal<[ClientSession.AccountInfo], NoError>
@@ -23,6 +23,8 @@ final class ClientAccount: LoomAppDataBackend {
     private let categories: ClientNotificationCategories
     let preferences: ClientPreferences
     let stickers: ClientStickers
+    let storage: ClientStorage
+    private let appearance: ClientAppearance
     private let privacy = Promise<AccountPrivacySettings?>(nil)
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
@@ -39,8 +41,8 @@ final class ClientAccount: LoomAppDataBackend {
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
     lazy var editing = ClientEditing(account, engine: engine, labels: labels, avatars: avatars, profiles: sample ? ClientSampleProfiles(account, engine) : ClientEngineProfiles(engine), birthdayRule: privacy.get() |> map { $0?.birthday })
 
-    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil) {
-        (self.account, self.labels, self.avatars, self.sample, self.proxy) = (account, labels, avatars, sample, proxy)
+    init(_ account: Account, accounts: Signal<[ClientSession.AccountInfo], NoError>, labels: ClientLabels, avatars: ClientAvatars, sample: Bool, proxy: Signal<Value, NoError>, manager: AccountManager<TelegramAccountManagerTypes>? = nil, appearance: ClientAppearance) {
+        (self.account, self.labels, self.avatars, self.sample, self.proxy, self.appearance) = (account, labels, avatars, sample, proxy, appearance)
         self.accounts = accounts
         engine = TelegramEngine(account: account)
         sessions = engine.privacy.activeSessions()
@@ -49,6 +51,7 @@ final class ClientAccount: LoomAppDataBackend {
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
         preferences = ClientPreferences(account: account, engine: engine, manager: manager, sample: sample)
         stickers = ClientStickers(account: account, engine: engine, sample: sample)
+        storage = ClientStorage(engine, manager: manager, avatars: avatars, appearance: appearance)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
         folders = ClientFolderSettings(account, engine: engine, labels: labels, avatars: avatars, requests: sample ? ClientSampleFolderLinks(engine) : LoomFolderSharingEngine(engine), store: { sample ? .complete() : $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) })
         passwords = sample ? ClientSamplePasswords() : engine.auth
@@ -85,7 +88,7 @@ final class ClientAccount: LoomAppDataBackend {
             let disposable = (signal |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }
-        if let updates = stickers.read(request.fields) {
+        if let updates = stickers.read(request.fields) ?? storage.read(request.fields) {
             let disposable = (updates |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }
@@ -105,6 +108,7 @@ final class ClientAccount: LoomAppDataBackend {
     }
 
     private func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
+        if let values = appearance.read(fields, account, engine) { return values }
         switch fields {
         case .limits: return folders.limits
         case .settingsSidebar: return sidebar()
@@ -156,7 +160,7 @@ final class ClientAccount: LoomAppDataBackend {
                 "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
                 "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": .string(language), "proxy": proxy,
-                "skin": ["order": ["notifications", "privacy", "sessions", "filters", "language", "stickers"]],
+                "skin": ["order": ["notifications", "privacy", "data", "sessions", "appearance", "filters", "language", "stickers"]],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
             ]
@@ -310,6 +314,10 @@ final class ClientAccount: LoomAppDataBackend {
         case .setAvatarActive, .cancelAvatar, .disposeAvatar: break
         case .refreshTwoStep: refreshTwoStep()
         case .reloadSessions: sessions.loadMore()
+        case let .previewWallpaper(id), let .applyWallpaper(id):
+            appearance.choose(wallpaper: id)
+            pages?.closeModal()
+        case .importWallpaper: pages?.unavailable()
         case .loadBlockedPeers: blocked.loadMore()
         case let .savePrivacyRule(selection): save(selection)
         case let .setMessagePrivacy(selection): commitMessagePrivacy(selection)
@@ -339,7 +347,7 @@ final class ClientAccount: LoomAppDataBackend {
         case let .toggleIgnoredLanguage(code): preferences.toggleIgnoredLanguage(code)
         case .toggleRTL: preferences.toggleRTL()
         case .moreInviteLinks, .moreInviteImporters: invites.perform(request.fields)
-        default: if !stickers.perform(request.fields), !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
+        default: if !appearance.perform(request.fields, call), !storage.perform(request), !stickers.perform(request.fields), !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 
@@ -353,7 +361,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
-        if invites.write(request.fields, call) { return }
+        if invites.write(request.fields, call) || appearance.write(request.fields, call) || storage.write(request, call) { return }
         if let answer = stickers.write(request.fields) {
             finish(answer) { $0 }
             return

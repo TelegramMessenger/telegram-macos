@@ -79,6 +79,7 @@ struct ClientBubble {
     let avatars: ClientAvatars
     var hidesIncomingLinks = false
     var votes: [MessageId: ClientVote] = [:]
+    var textSize: CGFloat = 13
 
     static func color(_ peer: Peer?) -> String {
         var index = Int(abs(peer?.id.id._internalGetInt64Value() ?? 0) % 7)
@@ -189,6 +190,11 @@ struct ClientBubble {
         var paragraphs = todo?.paragraphs(labels, message: message, side: side) ?? ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
         let label = item != nil || todo != nil || poll != nil || call != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
         if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
+        if textSize != 13 {
+            for index in paragraphs.indices {
+                for run in paragraphs[index].runs.indices where paragraphs[index].runs[run].size == 13 { paragraphs[index].runs[run].size = textSize }
+            }
+        }
         func task(_ index: Int) -> ClientTodo.Item? {
             guard let todo, todo.items.indices.contains(index - 2) else { return nil }
             return todo.items[index - 2]

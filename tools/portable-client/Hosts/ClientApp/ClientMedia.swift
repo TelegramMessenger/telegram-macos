@@ -55,6 +55,11 @@ struct ClientItem {
     }
 }
 
+struct ClientSound: Equatable {
+    var message: MessageId?
+    var isPlaying = false
+}
+
 final class ClientMedia {
     static let prefix = "client-media:"
     static let emoji = "client-emoji:"
@@ -69,6 +74,7 @@ final class ClientMedia {
     var protected: Set<PeerId> = []
     var changed: (() -> Void)?
     var advanced: (() -> Void)?
+    private let sounds = ValuePromise(ClientSound(), ignoreRepeated: true)
     private let account: Account
     private let engine: TelegramEngine
     private let films = ClientFilms()
@@ -319,14 +325,29 @@ final class ClientMedia {
         let edge = Double(max(item.size.width, item.size.height)) * Screen.scale, path = account.postbox.mediaBox.completedResourcePath(motion.resource)
         guard let session = path.map({ Self.session($0, edge: edge) }) ?? stream(motion, item.bytes, edge: edge) else { return }
         player = nil
-        player = ClientPlayer(session, item: item, message: message, changed: { [weak self] in self?.advanced?() }, ended: { [weak self] in self?.stop() })
+        player = ClientPlayer(session, item: item, message: message, changed: { [weak self] in self?.report() }, ended: { [weak self] in self?.stop() })
         if item.kind == .voice || item.kind == .round { let _ = engine.messages.markMessageContentAsConsumedInteractively(messageId: message).start() }
+        report()
         changed?()
+    }
+
+    var sound: Signal<ClientSound, NoError> { sounds.get() }
+
+    func resume(_ key: String) -> Bool {
+        guard let player, ClientStorage.key(player.message) == key else { return false }
+        player.toggle()
+        return true
+    }
+
+    private func report() {
+        sounds.set(ClientSound(message: player?.message, isPlaying: player?.state == .playing))
+        advanced?()
     }
 
     func stop() {
         guard player != nil else { return }
         player = nil
+        report()
         changed?()
         loom_host_redraw()
     }

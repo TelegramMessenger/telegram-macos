@@ -83,7 +83,7 @@ final class ClientThemeTests: XCTestCase {
     #endif
 }
 
-private final class Appearance: PlatformAppearanceSource {
+final class Appearance: PlatformAppearanceSource {
     private var changed: (() -> Void)?
     var effectiveAppearance = PlatformAppearance.light { didSet { changed?() } }
 
