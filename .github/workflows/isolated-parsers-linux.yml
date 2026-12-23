@@ -99,8 +99,9 @@ jobs:
       - name: Parser sources
         run: |
           git config --global url."https://github.com/".insteadOf "git@github.com:"
-          mapfile -t modules < <(tools/test-linux-parsers --submodules --shard ${{ matrix.shard }} --shards 4)
-          if [ ${#modules[@]} -ne 0 ]; then
+          modules_output="$(tools/test-linux-parsers --submodules --shard ${{ matrix.shard }} --shards 4)" || exit $?
+          if [ -n "$modules_output" ]; then
+            mapfile -t modules <<< "$modules_output"
             for try in 1 2 3 4; do
               git submodule update --init --depth 1 -- "${modules[@]}" && break
               [ $try = 4 ] && exit 1
