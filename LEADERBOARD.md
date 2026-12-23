@@ -40,7 +40,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 999 | Legend | 15 | 5 | 618 |
+| 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1005 | Legend | 15 | 5 | 624 |
 | 7 | [@akamevsworld](https://github.com/akamevsworld) | 987 | Legend | 14 | 0 | 799 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -55,10 +55,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@atvrd](https://github.com/atvrd) | 263 | Regular | 21 | 0 | 6 |
 | 20 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 21 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 22 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 23 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
-| 24 | [@Alkury](https://github.com/Alkury) | 199 | Regular | 14 | 2 | – |
+| 21 | [@Alkury](https://github.com/Alkury) | 224 | Regular | 15 | 2 | – |
+| 22 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 23 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
+| 24 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 25 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 188 | Regular | 30 | 1 | – |
 | 26 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 27 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
@@ -129,14 +129,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 92 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
 | 93 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 94 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
-| 95 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 96 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
-| 97 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
-| 98 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
-| 99 | [@toolittlecakes](https://github.com/toolittlecakes) | 10 | Newcomer | 1 | 0 | – |
-| 100 | [@Nel1r](https://github.com/Nel1r) | 10 | Newcomer | 1 | 0 | – |
-| 101 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
-| 102 | [@H6Whub](https://github.com/H6Whub) | 10 | Newcomer | 1 | 0 | – |
+| 95 | [@H6Whub](https://github.com/H6Whub) | 13 | Newcomer | 1 | 0 | 3 |
+| 96 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
+| 97 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
+| 98 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
+| 99 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
+| 100 | [@toolittlecakes](https://github.com/toolittlecakes) | 10 | Newcomer | 1 | 0 | – |
+| 101 | [@Nel1r](https://github.com/Nel1r) | 10 | Newcomer | 1 | 0 | – |
+| 102 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 10 | Newcomer | 1 | 0 | – |
 | 103 | [@AlexandrBaranov7](https://github.com/AlexandrBaranov7) | 9 | Newcomer | 3 | 0 | – |
 | 104 | [@gistrec](https://github.com/gistrec) | 9 | Newcomer | 3 | 0 | – |
 | 105 | [@Shk337](https://github.com/Shk337) | 6 | Newcomer | 2 | 0 | – |
