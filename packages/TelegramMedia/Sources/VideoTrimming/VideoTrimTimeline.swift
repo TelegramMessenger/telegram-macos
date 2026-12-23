@@ -84,7 +84,7 @@ public final class VideoTrimTimeline {
     }
 
     public var position: Double {
-        return estimatedPosition()
+        return run.map(currentRunPosition) ?? model.position
     }
 
     public var isRunning: Bool {
@@ -228,6 +228,7 @@ public final class VideoTrimTimeline {
     }
 
     public func press(x: CGFloat) {
+        model.setPosition(position)
         perform(model.press(x: x))
     }
 
@@ -240,6 +241,7 @@ public final class VideoTrimTimeline {
     }
 
     public func step(forward: Bool) {
+        model.setPosition(position)
         perform(model.step(forward: forward))
     }
 
@@ -319,13 +321,6 @@ public final class VideoTrimTimeline {
         publish()
     }
 
-    private func estimatedPosition() -> Double {
-        guard let run else {
-            return model.position
-        }
-        return currentRunPosition(run)
-    }
-
     private func updateVoiceOverTimer() {
         let needsTimer = run != nil && Platform.current.accessibility.voiceOverEnabled
         if needsTimer {
@@ -387,7 +382,8 @@ public final class VideoTrimTimeline {
     private func record() -> Value {
         let layout = model.layout
         let strip = layout.strip
-        let stillHead = model.playhead(at: estimatedPosition(), adjoining: adjoiningTrackFrame)
+        let position = self.position
+        let stillHead = model.playhead(at: position, adjoining: adjoiningTrackFrame)
         var playheadX = stillHead.frame.minX
         var from = playheadX
         var moving = false
@@ -450,7 +446,7 @@ public final class VideoTrimTimeline {
             "collapsed": .bool(model.isCollapsedTrack),
             "enabled": .bool(model.isEnabled),
             "canTrim": .bool(canTrim),
-            "value": .double((estimatedPosition() * 10).rounded() / 10),
+            "value": .double((position * 10).rounded() / 10),
         ]
         return .record(fields)
     }

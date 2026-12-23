@@ -132,6 +132,37 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertEqual(head.value("x"), 199)
     }
 
+    func testStepUsesThePlayingPositionAfterTheHold() {
+        let timeline = makeTimeline(trimStart: 2, trimEnd: 8)
+        let now = clocked(timeline)
+        var seeks: [Double] = []
+        timeline.onSeek = { seeks.append($0) }
+        for forward in [true, false] {
+            timeline.play(from: 2, after: 1)
+            now.value += 4
+            XCTAssertEqual(timeline.position, 5)
+            timeline.step(forward: forward)
+            XCTAssertFalse(timeline.isRunning)
+        }
+        XCTAssertEqual(seeks, [5.25, 4.75])
+    }
+
+    func testDraggingTheMovingStoryPlayheadSeeksInsteadOfTrimming() {
+        let timeline = makeTimeline(trimStart: 2, trimEnd: 8)
+        let now = clocked(timeline)
+        timeline.usesStoryTrimming = true
+        var seeks: [Double] = []
+        timeline.onSeek = { seeks.append($0) }
+        timeline.onBeginTrimming = { XCTFail("Dragging the playhead should not move the trim range") }
+        timeline.play(from: 2)
+        now.value += 3
+        timeline.press(x: 200)
+        timeline.move(dx: 37.6)
+        timeline.release(x: 237.6)
+        XCTAssertEqual(seeks, [5, 6])
+        XCTAssertFalse(timeline.isInteracting)
+    }
+
     func testTrimDragHidesThePlayheadAndColoursTheFrame() {
         let timeline = makeTimeline()
         let state = latest(timeline)

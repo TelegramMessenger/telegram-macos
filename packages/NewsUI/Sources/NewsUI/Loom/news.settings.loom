@@ -52,7 +52,11 @@ on toggle(id) {
     if id == "archive" {
         newsSettings.setArchive(settings.excludeArchive)
     } else if id == "translate" {
-        newsSettings.setTranslation(newsSettingsTranslating(settings) ? nil : newsSettings.defaultLanguage(), newsSettingsExceptions(settings))
+        if newsSettingsTranslating(settings) {
+            newsSettings.setTranslation(nil, newsSettingsExceptions(settings))
+        } else {
+            emit("translateTo", [newsSettings.defaultLanguage()])
+        }
     }
 }
 

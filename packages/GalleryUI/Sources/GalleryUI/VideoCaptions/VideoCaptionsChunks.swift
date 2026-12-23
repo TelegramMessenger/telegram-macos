@@ -81,15 +81,12 @@ struct VideoCaptionsChunks: Equatable {
     }
 
     static func kept(_ words: [CaptionWord], lowerCut: Double?, upperCut: Double?) -> [CaptionWord] {
+        func halfSamples(_ seconds: Double) -> Double { (seconds * Double(VideoCaptionAudioWindow.timescale) * 2).rounded() }
+        let lower = lowerCut.map(halfSamples) ?? -.infinity
+        let upper = upperCut.map(halfSamples) ?? .infinity
         return words.filter { word in
-            let middle = (word.start + word.end) / 2.0
-            if let lowerCut, middle < lowerCut {
-                return false
-            }
-            if let upperCut, middle >= upperCut {
-                return false
-            }
-            return true
+            let middle = halfSamples((word.start + word.end) / 2)
+            return lower <= middle && middle < upper
         }
     }
 }

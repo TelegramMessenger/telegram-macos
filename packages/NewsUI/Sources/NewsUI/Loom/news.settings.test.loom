@@ -13,6 +13,12 @@ test "shows the defaults and toggles the Added sources and translation" {
     expectCall("newsSettings.setTranslation", args: [nil, ["ru"]])
 }
 
+test "enabling translation removes only the default language from saved exceptions" {
+    set(settings: ["excludeArchive": false, "filterIds": [], "openAdded": false, "forYouTranslateToLanguage": "", "forYouDoNotTranslateLanguages": ["ru", "en", "de"]])
+    tap("translate")
+    expectCall("newsSettings.setTranslation", args: ["en", ["ru", "de"]], count: 1)
+}
+
 test "applies folder and language picks from pushed pages" {
     handle("folders", args: [[2]])
     expectCall("newsSettings.setFolders", args: [[2]])

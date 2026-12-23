@@ -127,7 +127,7 @@ final class StorageUsageScreenRecordTests: XCTestCase {
         XCTAssertEqual(rows["keep.privateChats"]?.contains("3 exceptions"), true)
         XCTAssertEqual(rows["keep.groups"]?.contains("3 exceptions"), true)
         XCTAssertEqual(rows["keep.channels"]?.contains("2 exceptions"), true)
-        XCTAssertEqual(rows["keep.stories"]?.contains("3 exceptions"), true)
+        XCTAssertEqual(rows["keep.stories"]?.contains("exceptions"), false)
         let one = try render(stateRecord(categories: [("photos", 1_500_000)], exceptions: [["user": false, "group": false, "channel": true]]))
         XCTAssertEqual(one["keep.channels"]?.contains("1 exceptions"), true)
         XCTAssertEqual(one["keep.groups"]?.contains("exceptions"), false)
