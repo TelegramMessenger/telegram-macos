@@ -124,7 +124,7 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
 }
 
 func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
-    func decode(_ bytes: Data?, identity: String?, transform: Bool) -> CGImage? {
+    func decode(_ bytes: Data?, identity: String?, transform: Bool) -> LoomPixelImage? {
         guard let bytes, let source = remoteImageSourceCreateWithData(bytes as CFData, nil, sourceIdentity: identity) else { return nil }
         return remoteImageSourceCreateThumbnailAtIndex(source, 0, [RemoteImageOption.transform: transform] as CFDictionary)
             ?? (transform ? nil : remoteImageSourceCreateImageAtIndex(source, 0, nil))
@@ -167,7 +167,7 @@ func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRen
     }
 }
 
-private func isDarkTemplate(_ image: CGImage) -> Bool {
+private func isDarkTemplate(_ image: LoomPixelImage) -> Bool {
     guard image.bitsPerComponent == 8, image.bitsPerPixel == 32,
           [.first, .last, .premultipliedFirst, .premultipliedLast].contains(image.alphaInfo) else { return false }
     let scale = min(1, 128 / CGFloat(min(image.width, image.height)))

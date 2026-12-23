@@ -1,13 +1,13 @@
-import Foundation
+import Foundation; import LoomCore
 import LoomUI
 
 private struct CornerMask: Hashable {
     let radius: Int, right: Bool, bottom: Bool, scale: CGFloat
 
     private static let lock = NSLock()
-    private static var masks: [CornerMask: CGImage] = [:]
+    private static var masks: [CornerMask: LoomPixelImage] = [:]
 
-    var image: CGImage {
+    var image: LoomPixelImage {
         Self.lock.lock()
         defer { Self.lock.unlock() }
         if let mask = Self.masks[self] { return mask }

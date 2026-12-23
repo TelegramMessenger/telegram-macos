@@ -28,11 +28,11 @@ public func mapResourceToAvatarSizes(engine: TelegramEngine, resource: EngineMed
     }
 }
 
-public func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int = 3) -> CGImage? {
+public func blurredImage(_ image: LoomPixelImage, radius: CGFloat, iterations: Int = 3) -> LoomPixelImage? {
     blurredImage(image, radius: radius, iterations: iterations, accelerator: Platform.current as? PlatformBoxBlurring)
 }
 
-func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int, accelerator: PlatformBoxBlurring?) -> CGImage? {
+func blurredImage(_ image: LoomPixelImage, radius: CGFloat, iterations: Int, accelerator: PlatformBoxBlurring?) -> LoomPixelImage? {
     guard let plan = BoxBlurPlan(radius: Double(radius), iterations: iterations), image.dataProvider != nil else { return nil }
     let width = image.width
     let height = image.height
@@ -49,7 +49,7 @@ func blurredImage(_ image: CGImage, radius: CGFloat, iterations: Int, accelerato
           let provider = CGDataProvider(data: Data(pixels) as CFData) else {
         return nil
     }
-    return CGImage(width: width, height: height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
+    return LoomPixelImage(width: width, height: height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, bytesPerRow: rowBytes, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent)
 }
 
 public func prepareTextAttachments(_ attachments: [FileWrapper]) -> Signal<[URL], NoError> {
