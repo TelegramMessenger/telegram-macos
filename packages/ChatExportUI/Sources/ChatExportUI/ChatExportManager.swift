@@ -41,22 +41,6 @@ public struct ChatExportSettings {
     }
 }
 
-public struct ChatExportMediaProgress: Equatable {
-    public var name: String
-    public var progress: Float
-    public init(name: String, progress: Float) {
-        self.name = name
-        self.progress = progress
-    }
-}
-
-enum ChatExportUpdate: Equatable {
-    case progress(processed: Int, total: Int, stage: String, media: ChatExportMediaProgress?)
-    case encrypting(Float)
-    case completed(URL, encrypted: Bool)
-    case failed(String)
-}
-
 func currentExportThemeColors() -> ExportThemeColors {
     func hex(_ color: PlatformColor) -> String {
         return String(format: "#%06x", color.argb & 0xffffff)
@@ -82,8 +66,6 @@ public func chatExportIsRestricted(peer: Peer, cachedData: CachedPeerData?) -> B
     }
     return false
 }
-
-private let chatExportUnverifiedText = "Could not check this chat"
 
 private func chatExportVerifiedRestriction(context: any AccountContextProtocol, peerId: PeerId) -> Signal<Bool?, NoError> {
     let refreshed: Signal<Bool, NoError>
@@ -188,14 +170,14 @@ private func chatExportSkipsMessage(_ message: Message) -> Bool {
     return false
 }
 
-func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ChatExportUpdate, NoError> {
+func exportChatToHtml(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.chatExport")
         let cancelled = Atomic<Bool>(value: false)
         queue.async {
             if settings.encrypted {
                 guard let password = password, !password.isEmpty else {
-                    subscriber.putNext(.failed(encryptedExportMissingPasswordText()))
+                    subscriber.putNext(.failed(ExportFailure(.password)))
                     subscriber.putCompletion()
                     return
                 }
@@ -300,7 +282,7 @@ final class ChatExportRun {
     private let peerTitle: String
     private let settings: ChatExportSettings
     private let cancelled: Atomic<Bool>
-    private let emit: (ChatExportUpdate) -> Void
+    private let emit: (ExportUpdate) -> Void
     private let outputURL: URL?
     private let format: ExportFormat
     private let jsonSink: (([String: Any]) -> Void)?
@@ -312,12 +294,12 @@ final class ChatExportRun {
 
     private var processedCount = 0
     private var totalCount = 0
-    private var mediaValue: ChatExportMediaProgress?
+    private var mediaValue: ExportMediaProgress?
 
     private(set) var resultEntryURL: URL?
     private(set) var resultMessageCount: Int = 0
 
-    init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ChatExportUpdate) -> Void) {
+    init(context: any AccountContextProtocol, peerId: PeerId, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", emit: @escaping (ExportUpdate) -> Void) {
         self.context = context
         self.peerId = peerId
         self.peerTitle = peerTitle
@@ -341,7 +323,7 @@ final class ChatExportRun {
         if !isVerified {
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: context, peerId: peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
-                emit(.failed(isRestricted == true ? L.copyRestricted.chat : chatExportUnverifiedText))
+                emit(.failed(ExportFailure(isRestricted == true ? .copyRestricted : .unverified)))
                 return false
             }
         }
@@ -353,14 +335,14 @@ final class ChatExportRun {
             do {
                 try writer.begin()
             } catch {
-                emit(.failed("Could not create export folder"))
+                emit(.failed(ExportFailure(.folder)))
                 return false
             }
         } else {
             do {
                 try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true, attributes: nil)
             } catch {
-                emit(.failed("Could not create export folder"))
+                emit(.failed(ExportFailure(.folder)))
                 return false
             }
         }
@@ -383,7 +365,7 @@ final class ChatExportRun {
                 if isCancelled {
                     return false
                 }
-                emit(.failed("Could not load message history"))
+                emit(.failed(ExportFailure(.history)))
                 return false
             }
             selection = newest
@@ -405,7 +387,7 @@ final class ChatExportRun {
                 if isCancelled {
                     return false
                 }
-                emit(.failed("Could not load message history"))
+                emit(.failed(ExportFailure(.history)))
                 return false
             }
             if selection.coversWholeChat, let pageTotal = view.entries.compactMap({ $0.location?.count }).max(), pageTotal > totalCount {
@@ -438,7 +420,7 @@ final class ChatExportRun {
                 do {
                     try appendMessage(entry.message)
                 } catch {
-                    emit(.failed("Could not write export files: \(error.localizedDescription)"))
+                    emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
                     return false
                 }
                 processedCount += 1
@@ -460,7 +442,7 @@ final class ChatExportRun {
                 break
             }
             if let prev = previousLast, prev == last.index {
-                emit(.failed("Message history pagination did not advance"))
+                emit(.failed(ExportFailure(.pagination)))
                 return false
             }
             previousLast = last.index
@@ -475,7 +457,7 @@ final class ChatExportRun {
             do {
                 resultEntryURL = try writer.finish()
             } catch {
-                emit(.failed("Could not write export files: \(error.localizedDescription)"))
+                emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
                 return false
             }
         }
@@ -485,7 +467,7 @@ final class ChatExportRun {
             return false
         }
         mediaValue = nil
-        emit(.progress(processed: processedCount, total: max(totalCount, processedCount), stage: "Finished", media: nil))
+        emit(.progress(ExportProgress(processed: processedCount, total: max(totalCount, processedCount))))
         emit(.completed(resultEntryURL ?? chatBaseURL, encrypted: false))
         return true
     }
@@ -493,11 +475,11 @@ final class ChatExportRun {
     private func emitProgress() {
         // Use the real total when known (0 = unknown). Never fake it as
         // processedCount — that would show a misleading 100%.
-        emit(.progress(processed: processedCount, total: totalCount, stage: mediaValue != nil ? "Downloading media" : "Exporting messages", media: mediaValue))
+        emit(.progress(ExportProgress(processed: processedCount, total: totalCount, media: mediaValue)))
     }
 
     private func setMediaProgress(name: String, progress: Float) {
-        mediaValue = ChatExportMediaProgress(name: name, progress: progress)
+        mediaValue = ExportMediaProgress(name: name, progress: progress)
         emitProgress()
     }
 
@@ -1148,41 +1130,6 @@ struct FullExportSettings {
     }
 }
 
-public struct FullExportChatFailure: Equatable {
-    public let peer: PeerEquatable
-    public let reason: String
-}
-
-public struct FullExportProgress: Equatable {
-    public var stage: String
-    public var chatIndex: Int
-    public var chatCount: Int
-    public var currentTitle: String
-    public var currentPeer: PeerEquatable? = nil
-    public var processed: Int
-    public var total: Int
-    public var media: ChatExportMediaProgress?
-    public var failedChats: [FullExportChatFailure]
-    public init(stage: String, chatIndex: Int, chatCount: Int, currentTitle: String, currentPeer: PeerEquatable? = nil, processed: Int, total: Int, media: ChatExportMediaProgress? = nil, failedChats: [FullExportChatFailure] = []) {
-        self.stage = stage
-        self.chatIndex = chatIndex
-        self.chatCount = chatCount
-        self.currentTitle = currentTitle
-        self.currentPeer = currentPeer
-        self.processed = processed
-        self.total = total
-        self.media = media
-        self.failedChats = failedChats
-    }
-}
-
-enum FullExportUpdate: Equatable {
-    case progress(FullExportProgress)
-    case encrypting(Float)
-    case completed(URL, failedChats: [FullExportChatFailure], encrypted: Bool)
-    case failed(String)
-}
-
 enum TakeoutSessionResult {
     case ready(Int64)
     case delay(Int32)
@@ -1230,7 +1177,7 @@ func finishTakeoutSession(context: any AccountContextProtocol, success: Bool) {
     _ = finishTakeoutSession(network: context.account.network, success: success).start()
 }
 
-func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<FullExportUpdate, NoError> {
+func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
     return Signal { subscriber in
         let queue = Queue(name: "org.telegram.fullExport")
         let cancelled = Atomic<Bool>(value: false)
@@ -1239,11 +1186,11 @@ func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExp
         queue.async {
             if settings.encrypted {
                 guard let password = password, !password.isEmpty else {
-                    subscriber.putNext(.failed(encryptedExportMissingPasswordText()))
+                    subscriber.putNext(.failed(ExportFailure(.password)))
                     subscriber.putCompletion()
                     return
                 }
-                var failedChats: [FullExportChatFailure] = []
+                var failedChats: [ExportFailedChat] = []
                 let result = runEncryptedExport(destinationPath: settings.path, folderName: FullExportRun.folderName(), password: password, cancelled: cancelled, produce: { folder in
                     var completed = false
                     let run = FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, outputURL: folder, emit: { update in
@@ -1290,10 +1237,10 @@ private final class FullExportRun {
     private let sessionsSignal: Signal<ActiveSessionsContextState, NoError>?
     private let webSessionsSignal: Signal<WebSessionsContextState, NoError>?
     private let outputURL: URL?
-    private let emit: (FullExportUpdate) -> Void
+    private let emit: (ExportUpdate) -> Void
 
     private var baseURL: URL!
-    private var failedChats: [FullExportChatFailure] = []
+    private var failedChats: [ExportFailedChat] = []
 
     private struct PersonalInfo {
         public let user: TelegramUser?
@@ -1344,7 +1291,7 @@ private final class FullExportRun {
     private static let frequentAbout = "People and bots you interact with most often."
     private static let webSessionsAbout = "Websites and bots you have logged into with Telegram."
 
-    init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (FullExportUpdate) -> Void) {
+    init(context: any AccountContextProtocol, settings: FullExportSettings, cancelled: Atomic<Bool>, sessionsSignal: Signal<ActiveSessionsContextState, NoError>?, webSessionsSignal: Signal<WebSessionsContextState, NoError>?, outputURL: URL? = nil, emit: @escaping (ExportUpdate) -> Void) {
         self.context = context
         self.settings = settings
         self.cancelled = cancelled
@@ -1371,7 +1318,7 @@ private final class FullExportRun {
             try overview?.writeAssets()
             try jsonWriter?.begin(about: FullExportRun.topAbout)
         } catch {
-            emit(.failed("Could not create export folder"))
+            emit(.failed(ExportFailure(.folder)))
             return
         }
 
@@ -1380,7 +1327,7 @@ private final class FullExportRun {
         var menu: [ExportMenuItem] = []
 
         if !isCancelled, settings.sections.contains(.personalInfo) {
-            emitStage("Personal information", chatCount: chatCount)
+            emitStage(.personalInfo, chatCount: chatCount)
             if let info = gatherPersonalInfo() {
                 let name = info.user?.displayTitle ?? "You"
                 let colorIndex = colorIndexFor(context.account.peerId)
@@ -1416,7 +1363,7 @@ private final class FullExportRun {
         }
 
         if !isCancelled, settings.sections.contains(.contacts) {
-            emitStage("Contacts", chatCount: chatCount)
+            emitStage(.contacts, chatCount: chatCount)
             let contacts = gatherContacts()
             if overview != nil {
                 let entries = contacts.map { contact in
@@ -1449,7 +1396,7 @@ private final class FullExportRun {
         }
 
         if !isCancelled, settings.sections.contains(.stories) {
-            emitStage("Story archive", chatCount: chatCount)
+            emitStage(.stories, chatCount: chatCount)
             let storyItems = gatherStoryItems()
             let peerReference = accountPeerReference()
             var metas: [StoryMeta] = []
@@ -1458,7 +1405,7 @@ private final class FullExportRun {
                 if isCancelled {
                     break
                 }
-                emit(.progress(FullExportProgress(stage: "Story archive", chatIndex: 0, chatCount: chatCount, currentTitle: "Story archive", processed: index + 1, total: storyItems.count, media: nil)))
+                emit(.progress(ExportProgress(stage: .stories, chatCount: chatCount, processed: index + 1, total: storyItems.count)))
                 let media = item.media._asMedia()
                 let isVideo = (media as? TelegramMediaFile)?.isVideo ?? false
                 let mediaType: String
@@ -1495,7 +1442,7 @@ private final class FullExportRun {
         }
 
         if !isCancelled, settings.sections.contains(.sessions), let sessionsSignal = sessionsSignal {
-            emitStage("Active sessions", chatCount: chatCount)
+            emitStage(.sessions, chatCount: chatCount)
             let sessions = gatherSessions(sessionsSignal)
             if overview != nil {
                 let entries = sessions.map { session -> ExportListEntry in
@@ -1567,7 +1514,7 @@ private final class FullExportRun {
         }
 
         if !isCancelled, settings.sections.contains(.otherData) {
-            emitStage("Miscellaneous data", chatCount: chatCount)
+            emitStage(.other, chatCount: chatCount)
             let other = gatherOtherData()
             if overview != nil {
                 var entries: [ExportListEntry] = []
@@ -1604,7 +1551,7 @@ private final class FullExportRun {
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: context, peerId: chat.peerId), timeout: 30.0) ?? nil
             if isRestricted != false {
                 if isRestricted == nil, !isCancelled {
-                    failedChats.append(FullExportChatFailure(peer: PeerEquatable(chat.peer), reason: chatExportUnverifiedText))
+                    failedChats.append(ExportFailedChat(peerId: chat.peer.id.toInt64(), reason: ExportFailure(.unverified)))
                 }
                 continue
             }
@@ -1651,25 +1598,25 @@ private final class FullExportRun {
             return
         }
         if let error = overview?.writeError ?? jsonWriter?.writeError {
-            emit(.failed("Could not write export files: \(error.localizedDescription)"))
+            emit(.failed(ExportFailure(.files, detail: error.localizedDescription)))
             return
         }
         let indexURL = overview != nil ? baseURL.appendingPathComponent("export_results.html") : baseURL.appendingPathComponent("result.json")
         emit(.completed(indexURL, failedChats: failedChats, encrypted: false))
     }
 
-    private func emitStage(_ stage: String, chatCount: Int) {
-        emit(.progress(FullExportProgress(stage: stage, chatIndex: 0, chatCount: chatCount, currentTitle: stage, processed: 0, total: 0, media: nil, failedChats: failedChats)))
+    private func emitStage(_ stage: ExportProgress.Stage, chatCount: Int) {
+        emit(.progress(ExportProgress(stage: stage, chatCount: chatCount, failedChats: failedChats)))
     }
 
-    private func forwardChatProgress(_ update: ChatExportUpdate, chatIndex: Int, chatCount: Int, chat: ChatEntry) {
+    private func forwardChatProgress(_ update: ExportUpdate, chatIndex: Int, chatCount: Int, chat: ChatEntry) {
         switch update {
-        case let .progress(processed, total, _, media):
-            emit(.progress(FullExportProgress(stage: "Chats", chatIndex: chatIndex, chatCount: chatCount, currentTitle: chat.title, currentPeer: PeerEquatable(chat.peer), processed: processed, total: total, media: media, failedChats: failedChats)))
+        case let .progress(progress):
+            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, peerId: chat.peer.id.toInt64(), processed: progress.processed, total: progress.total, media: progress.media, failedChats: failedChats)))
         case let .failed(reason):
             if isCancelled { return }
-            failedChats.append(FullExportChatFailure(peer: PeerEquatable(chat.peer), reason: reason))
-            emit(.progress(FullExportProgress(stage: "Chats", chatIndex: chatIndex, chatCount: chatCount, currentTitle: chat.title, processed: 0, total: 0, failedChats: failedChats)))
+            failedChats.append(ExportFailedChat(peerId: chat.peer.id.toInt64(), reason: reason))
+            emit(.progress(ExportProgress(stage: .chats, chatIndex: chatIndex, chatCount: chatCount, failedChats: failedChats)))
         case .completed, .encrypting:
             break
         }
