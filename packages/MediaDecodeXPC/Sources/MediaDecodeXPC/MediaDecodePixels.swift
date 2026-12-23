@@ -1,5 +1,4 @@
 import Foundation
-import CoreVideo
 import MediaDecodeTransport
 
 public enum MediaDecodePixels {

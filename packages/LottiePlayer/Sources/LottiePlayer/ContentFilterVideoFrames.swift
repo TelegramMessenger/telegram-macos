@@ -1,5 +1,4 @@
 import Foundation
-import CoreVideo
 import VideoToolbox
 import Accelerate
 import ColorPalette
