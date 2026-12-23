@@ -12,7 +12,8 @@ public struct DesktopClipboardContent: Equatable {
 }
 
 struct DesktopClipboardLinks: Equatable {
-    static let formats = ["text/uri-list", "x-special/gnome-copied-files"]
+    private static let mozilla = "text/x-moz-url"
+    static let formats = ["text/uri-list", "x-special/gnome-copied-files", mozilla]
 
     var files: [URL] = []
     var web: [URL] = []
@@ -22,7 +23,16 @@ struct DesktopClipboardLinks: Equatable {
         self.web = web
     }
 
-    init(_ data: Data) {
+    init(_ data: Data, format: String) {
+        if DesktopClipboardFormat.normalized(format) == Self.mozilla {
+            guard data.count.isMultiple(of: 2), let text = String(data: data, encoding: .utf16LittleEndian) else { return }
+            let lines = text.drop(while: { $0 == "\u{FEFF}" }).prefix { $0 != "\0" }
+                .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
+            for index in stride(from: 0, to: lines.count, by: 2) {
+                if let url = URL(string: String(lines[index])), Self.isWebURL(url) { web.append(url) }
+            }
+            return
+        }
         for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
             let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
             if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
@@ -39,8 +49,14 @@ struct DesktopClipboardLinks: Equatable {
         let uris = fileURIs + webURLs.map(\.absoluteString)
         guard !uris.isEmpty else { return [] }
         let list = DesktopClipboardContent(format: Self.formats[0], data: Data(uris.map { $0 + "\r\n" }.joined().utf8))
-        guard !fileURIs.isEmpty else { return [list] }
-        return [list, DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8))]
+        var result = [list]
+        if !fileURIs.isEmpty {
+            result.append(DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8)))
+        }
+        if let url = webURLs.first, Self.isWebURL(url), let data = (url.absoluteString + "\n").data(using: .utf16LittleEndian) {
+            result.append(DesktopClipboardContent(format: Self.mozilla, data: data))
+        }
+        return result
     }
 
     private static func isWebURL(_ url: URL) -> Bool {
@@ -112,7 +128,7 @@ enum DesktopClipboardFormat {
         type.rawValue.addingPercentEncoding(withAllowedCharacters: privateCharacters).map { [privatePrefix + $0] } ?? []
     }
 
-    private static func normalized(_ format: String) -> String {
+    fileprivate static func normalized(_ format: String) -> String {
         format.lowercased().filter { !$0.isWhitespace && $0 != "\"" }
     }
 }
