@@ -73,7 +73,7 @@ struct Output {
 
 static OUTPUT: Mutex<Option<Output>> = Mutex::new(None);
 
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
