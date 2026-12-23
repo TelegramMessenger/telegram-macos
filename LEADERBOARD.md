@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 8 | [@Stognushenko12](https://github.com/Stognushenko12) | 1997 | Legend | 62 | 22 | – |
 | 9 | [@lincoln-study](https://github.com/lincoln-study) | 1752 | Legend | 40 | 25 | 50 |
 | 10 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
-| 11 | [@set-night](https://github.com/set-night) | 1667 | Legend | 52 | 10 | 334 |
+| 11 | [@set-night](https://github.com/set-night) | 1692 | Legend | 53 | 10 | 334 |
 | 12 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 13 | [@Alkury](https://github.com/Alkury) | 1302 | Legend | 46 | 6 | 108 |
 | 14 | [@farmneft](https://github.com/farmneft) | 1248 | Legend | 50 | 20 | 346 |
