@@ -2,6 +2,21 @@ test "Finder links use the visible UTF16 offset and ignore the Markdown destinat
     expect(captionSpans("🎁 [Finder](unused)") == [["text": "🎁 "], ["text": "Finder", "link": "3", "color": "#2481cc"]])
     expect(captionSpans("[Show In Finder]()")[0].link == "0")
     expect(noticeText("file") == "Saved!\n[Show In Finder]()")
+    expect(noticeText("webPhoto") == "Photo saved\n[Show In Finder]()")
     expect(noticeText("webVideo") == "Video saved\n[Show In Finder]()")
-    expect(noticeText("image") == "Image saved to\n[Downloads]()")
+    expect(noticeText("") == "")
+}
+
+test "Quick saves offer Finder without assuming the download folder" {
+    expect(noticeText("image") == "Photo saved\n[Show In Finder]()")
+    expect(noticeText("video") == "Video saved\n[Show In Finder]()")
+    expect(noticeText("gif") == "GIF saved\n[Show In Finder]()")
+}
+
+test "Only the current caption link reveals the saved file" {
+    set(kind: "image")
+    handle("link", args: ["15"])
+    expectCall("ui.publish", count: 0)
+    handle("link", args: ["12"])
+    expectCall("ui.publish", args: ["12"], count: 1)
 }
