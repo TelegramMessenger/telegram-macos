@@ -3,7 +3,6 @@ import Postbox
 import TelegramCore
 import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
-import MapKit
 import InputView
 import CurrencyFormat
 import TelegramTheme
