@@ -13,6 +13,7 @@
     "media-controls": 0,
     "location": 0,
     "network": 0,
+    "power": 0,
     "application": 0,
     "input": 0
   },

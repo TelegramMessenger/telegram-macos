@@ -30,7 +30,7 @@ public final class PortalNetwork: PlatformNetwork {
     public init(bus: PortalNetworkBus) { self.bus = bus }
 
     public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
-        let watch = PlatformNetworkWatch(queue: queue, handler: handler)
+        let watch = PlatformWatch(queue: queue, handler: handler)
         let read: () -> Void = { [weak watch, bus] in
             watch?.refresh { reply in bus.readNetworkStatus { reply($0?.path ?? .unknown) } }
         }

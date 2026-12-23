@@ -33,6 +33,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
     public let network: PlatformNetwork = MacNetwork()
+    public let power: PlatformPower = MacPower()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
 

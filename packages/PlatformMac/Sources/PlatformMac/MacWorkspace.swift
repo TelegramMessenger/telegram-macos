@@ -1,5 +1,4 @@
 import AppKit
-import IOKit.ps
 import PlatformServices
 
 final class MacRunningApplication: PlatformRunningApplication {
@@ -192,16 +191,4 @@ extension MacWorkspace {
         if let element = root as? NSAccessibilityProtocol { visit(element, "", 0) }
         return issues
     }
-}
-
-public func internalBatteryLevel() -> Double? {
-    let service = IOServiceGetMatchingService(kIOMasterPortDefault, IOServiceMatching("AppleSmartBattery"))
-    guard service != 0 else { return nil }
-    defer { IOObjectRelease(service) }
-    func capacity(_ key: String) -> Double? {
-        let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)
-        return (value?.takeRetainedValue() as? NSNumber)?.doubleValue
-    }
-    guard let current = capacity("CurrentCapacity"), let maximum = capacity("MaxCapacity"), maximum > 0 else { return 100 }
-    return current / maximum * 100
 }
