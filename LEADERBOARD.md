@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@akamevsworld](https://github.com/akamevsworld) | 1626 | Legend | 19 | 0 | 1372 |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1474 | Legend | 20 | 7 | 963 |
+| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1484 | Legend | 20 | 7 | 973 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 588 | Core | 11 | 3 | 298 |
@@ -61,7 +61,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 25 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 26 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
-| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 188 | Regular | 30 | 1 | – |
+| 27 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 191 | Regular | 31 | 1 | – |
 | 28 | [@Jiniys05](https://github.com/Jiniys05) | 180 | Regular | 9 | 0 | – |
 | 29 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 30 | [@tazhate](https://github.com/tazhate) | 177 | Regular | 55 | 0 | 12 |
