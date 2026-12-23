@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1373 | Legend | 22 | 7 | 796 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1423 | Legend | 23 | 8 | 796 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 1337 | Legend | 36 | 4 | 632 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
@@ -80,10 +80,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 43 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 147 | Contributor | 10 | 0 | 37 |
 | 44 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 45 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 46 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
-| 47 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 137 | Contributor | 5 | 0 | 12 |
-| 48 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
-| 49 | [@MrJackcall](https://github.com/MrJackcall) | 136 | Contributor | 21 | 0 | 15 |
+| 46 | [@MrJackcall](https://github.com/MrJackcall) | 139 | Contributor | 21 | 0 | 18 |
+| 47 | [@waitmyhomie](https://github.com/waitmyhomie) | 138 | Contributor | 5 | 0 | 28 |
+| 48 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 137 | Contributor | 5 | 0 | 12 |
+| 49 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
 | 50 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 51 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 52 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
