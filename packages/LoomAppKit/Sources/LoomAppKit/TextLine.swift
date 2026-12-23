@@ -94,7 +94,7 @@ public enum PlatformTextEffects {
 
     public static func font(in storage: NSAttributedString, at index: Int) -> PlatformFont? {
         guard index >= 0, index < storage.length else { return nil }
-        return storage.attribute(.font, at: index, effectiveRange: nil) as? PlatformFont
+        return (storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont).map { $0 as PlatformFont }
     }
 
     public static func setTemporaryForegroundColor(_ color: PlatformColor, on layoutManager: NSLayoutManager, for range: NSRange) {
