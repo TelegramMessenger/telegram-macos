@@ -1,8 +1,9 @@
 import Foundation
 
-public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens {
+public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens, PlatformWindowInspecting {
     private let readLayout: () -> Layout
     private let readScreens: (Layout) -> [PlatformScreen]
+    private let readWindow: ((Int, Layout) -> PlatformWindowInfo?)?
     private let lock = NSLock()
     private var layout: Layout
     private var observers: [UInt64: () -> Void] = [:]
@@ -13,11 +14,13 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens {
         initial: Layout,
         readLayout: @escaping () -> Layout,
         readScreens: @escaping (Layout) -> [PlatformScreen],
+        readWindow: ((Int, Layout) -> PlatformWindowInfo?)? = nil,
         observeChanges: (@escaping () -> Void) -> PlatformObservation
     ) {
         self.layout = initial
         self.readLayout = readLayout
         self.readScreens = readScreens
+        self.readWindow = readWindow
         self.sourceObservation = observeChanges { [weak self] in
             self?.refresh()
         }
@@ -34,6 +37,10 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens {
 
     public var all: [PlatformScreen] {
         readScreens(currentLayout())
+    }
+
+    public func inspectWindow(number: Int) -> PlatformWindowInfo? {
+        readWindow?(number, currentLayout())
     }
 
     public func currentLayout() -> Layout {
