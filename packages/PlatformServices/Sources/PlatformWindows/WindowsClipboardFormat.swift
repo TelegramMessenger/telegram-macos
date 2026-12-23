@@ -104,6 +104,7 @@ public enum WindowsClipboardCodec {
     public static let maxFiles = 4_096
     public static let maxImageDimension = 8_192
     public static let maxImagePixels = 16 << 20
+    private static let dibHeaderBytes = 40
 
     private static let htmlPrefix = Array("<html><body>\r\n<!--StartFragment-->".utf8)
     private static let htmlSuffix = Array("<!--EndFragment-->\r\n</body></html>".utf8)
@@ -364,29 +365,33 @@ public enum WindowsClipboardCodec {
         return validClipboardURL(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    public static func encodeDIB(width: Int, height: Int, premultipliedRGBA: Data) -> Data? {
+    static func dibPixelByteCount(width: Int, height: Int) -> Int? {
         guard width > 0, height > 0, width <= maxImageDimension, height <= maxImageDimension else { return nil }
-        let pixels = width.multipliedReportingOverflow(by: height)
-        guard !pixels.overflow, pixels.partialValue <= maxImagePixels else { return nil }
-        let byteCount = pixels.partialValue.multipliedReportingOverflow(by: 4)
-        guard !byteCount.overflow, premultipliedRGBA.count == byteCount.partialValue else { return nil }
+        let pixels = width * height
+        guard pixels <= maxImagePixels, pixels <= (maxPayloadBytes - dibHeaderBytes) / 4 else { return nil }
+        return pixels * 4
+    }
+
+    public static func encodeDIB(width: Int, height: Int, premultipliedRGBA: Data) -> Data? {
+        guard let byteCount = dibPixelByteCount(width: width, height: height), premultipliedRGBA.count == byteCount else { return nil }
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(40)
-        appendUInt32LE(40, to: &bytes)
+        bytes.reserveCapacity(dibHeaderBytes)
+        appendUInt32LE(UInt32(dibHeaderBytes), to: &bytes)
         appendUInt32LE(UInt32(width), to: &bytes)
         appendUInt32LE(UInt32(height), to: &bytes)
         appendUInt16LE(1, to: &bytes)
         appendUInt16LE(32, to: &bytes)
         appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(UInt32(byteCount.partialValue), to: &bytes)
+        appendUInt32LE(UInt32(byteCount), to: &bytes)
         appendUInt32LE(0, to: &bytes)
         appendUInt32LE(0, to: &bytes)
         appendUInt32LE(0, to: &bytes)
         appendUInt32LE(0, to: &bytes)
         let rowBytes = width * 4
-        let rowsPerBatch = min(height, max(1, 16_384 / width))
+        let pixelsPerBatch = 16_384
+        let rowsPerBatch = min(height, max(1, pixelsPerBatch / width))
         var block = [UInt8](repeating: 0, count: rowsPerBatch * rowBytes)
-        var dib = Data(capacity: bytes.count + byteCount.partialValue)
+        var dib = Data(capacity: bytes.count + byteCount)
         dib.append(contentsOf: bytes)
         for end in stride(from: height, to: 0, by: -rowsPerBatch) {
             let first = max(0, end - rowsPerBatch)

@@ -205,6 +205,31 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.pasteboardItems.first?.fileURL, file)
     }
 
+    func testOversizedClipboardImagesLeaveThePreviousCopyIntactWithoutReadingPixels() throws {
+        final class Storage: PlatformImageStorage {
+            var reads = 0
+            func pixels() -> PlatformPixels? {
+                reads += 1
+                return nil
+            }
+        }
+
+        let storage = Storage()
+        let image = PlatformImage(width: 4096, height: 4096, storage: storage)
+        XCTAssertTrue(pasteboard.copy("previous"))
+        let count = pasteboard.changeCount
+        XCTAssertFalse(pasteboard.copyImage(image))
+        XCTAssertFalse(pasteboard.copyImage(PlatformImage(width: 8192, height: 8192, storage: storage)))
+        XCTAssertFalse(pasteboard.write(fileURLs: [], images: [image]))
+        XCTAssertEqual(pasteboard.changeCount, count)
+        XCTAssertEqual(pasteboard.string(forType: .string), "previous")
+
+        let file = try XCTUnwrap(URL(string: "file:///C:/example.png"))
+        XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [image]))
+        XCTAssertEqual(transport.availableFormats(), [.dropFiles])
+        XCTAssertEqual(storage.reads, 0)
+    }
+
     func testDIBWritesBottomUpBGRAFromSlicedPixels() throws {
         let bytes = Data([
             222, 173, 190,
