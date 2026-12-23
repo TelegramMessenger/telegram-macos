@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomUI
 import RichTextEditorCore
 
@@ -17,6 +17,7 @@ final class PullQuoteBox {
 
     let authorLayout: BlockLayout
     private static let authorParagraph = ParagraphAttributes(alignment: .center)
+    private static let authorCharacters = CharacterAttributes(bold: true, italic: true)
 
     init(pullQuote: PullQuote, mapper: AttributedStringMapper, width: CGFloat) {
         self.id = pullQuote.id
@@ -50,18 +51,14 @@ final class PullQuoteBox {
         return max(height, font.ascender - font.descender + font.leading)
     }
 
-    private var authorFont: NSFont {
-        mapper.styleSheet.font(for: .caption, attributes: CharacterAttributes(bold: true, italic: true))
-    }
-
     private var authorEmptyLineHeight: CGFloat {
         guard authorLayout.length == 0 else { return 0 }
-        let font = authorFont
+        let font = mapper.styleSheet.font(for: .caption, attributes: Self.authorCharacters)
         return font.ascender - font.descender + font.leading
     }
 
     func authorTypingAttributes() -> [NSAttributedString.Key: Any] {
-        var ca = CharacterAttributes(); ca.bold = true; ca.italic = true
+        var ca = Self.authorCharacters
         ca.foreground = PullQuoteBox.authorColor(mapper)
         var attrs = mapper.attributes(for: ca, style: .caption)
         attrs[.paragraphStyle] = mapper.styleSheet.paragraphStyle(for: .caption, attributes: PullQuoteBox.authorParagraph)
@@ -140,6 +137,6 @@ extension PullQuoteBox: CanvasBlock {
     }
 
     private var authorPlaceholder: LoomCoreTextBackend.Label {
-        placeholderLabel(quoteAuthorPlaceholderText, font: authorFont, alignment: .center)
+        placeholderLabel(quoteAuthorPlaceholderText, font: mapper.styleSheet.font(for: .caption, attributes: Self.authorCharacters), alignment: .center)
     }
 }
