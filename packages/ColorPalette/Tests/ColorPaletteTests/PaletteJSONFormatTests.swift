@@ -9,26 +9,14 @@ final class PaletteJSONFormatTests: XCTestCase {
     }
 
     private func components(_ color: PlatformColor?) -> [Double]? {
-        guard let color = color else {
-            return nil
-        }
-        return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { Double($0) }
+        color.map { [$0.redComponent, $0.greenComponent, $0.blueComponent, $0.alphaComponent].map { Double($0) } }
     }
 
     func testASkinOverridesSomeColorsAndTakesTheRestFromTheSourcePalette() throws {
-        let skin = try file("""
-        {
-          "name": "Sunset",
-          "parent": "nightAccent",
-          "isDark": true,
-          "colors": {
-            "accent": "#ff8800",
-            "background": "#101010",
-            "bubbleBackground_outgoing": ["#ff8800", "#aa3300"]
-          }
-        }
-        """)
-        let palette = skin.palette(from: nightAccentPalette)
+        let palette = try file("""
+        {"name": "Sunset", "parent": "nightAccent", "isDark": true,
+         "colors": {"accent": "#ff8800", "background": "#101010", "bubbleBackground_outgoing": ["#ff8800", "#aa3300"]}}
+        """).palette(from: nightAccentPalette)
         XCTAssertEqual(palette.name, "Sunset")
         XCTAssertEqual(palette.parent, .nightAccent)
         XCTAssertTrue(palette.isDark)
@@ -55,6 +43,18 @@ final class PaletteJSONFormatTests: XCTestCase {
         let palette = try file(##"{"name": "Low contrast", "parent": "day", "colors": {"background": "#ffffff", "text": "#fefefe", "badge": "#ff0000:0.1"}}"##).palette()
         XCTAssertNotEqual(palette.text.argb, PlatformColor(rgb: 0xfefefe).argb)
         XCTAssertEqual(palette.badge.alphaComponent, 0.6, accuracy: 0.0001)
+    }
+
+    func testIncomingTextAndIconsUseTheirOwnBubbleForContrast() {
+        let day = PaletteFile.patched(dayClassicPalette, hexColors: ["bubbleBackground_incoming": "#000000",
+            "grayTextBubble_incoming": "#000000", "grayIconBubble_incoming": "#000000", "accentIconBubble_incoming": "#000000"])
+        for key in [PaletteColor.textBubble_incoming, .grayTextBubble_incoming, .grayIconBubble_incoming, .accentIconBubble_incoming] {
+            XCTAssertEqual(day[key], .white, key.stringValue)
+        }
+        let night = PaletteFile.patched(nightAccentPalette, hexColors: ["bubbleBackground_incoming": "#ffffff",
+            "bubbleBackground_outgoing": "#000000", "grayIconBubble_incoming": "#000000"])
+        XCTAssertEqual(night.textBubble_incoming, .black)
+        XCTAssertEqual(night.grayIconBubble_incoming, .black)
     }
 
     func testTheLegacyKeyNamesOfImportedPalettesStillWork() throws {
