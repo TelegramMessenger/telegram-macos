@@ -75,9 +75,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 38 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 39 | [@shttrkk](https://github.com/shttrkk) | 435 | Core | 16 | 3 | 21 |
 | 40 | [@savvax](https://github.com/savvax) | 435 | Core | 16 | 2 | 93 |
-| 41 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
-| 42 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 43 | [@ludislav](https://github.com/ludislav) | 401 | Core | 19 | 1 | 30 |
+| 41 | [@ludislav](https://github.com/ludislav) | 426 | Core | 20 | 1 | 30 |
+| 42 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
+| 43 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
 | 44 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 373 | Core | 53 | 0 | – |
 | 46 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
