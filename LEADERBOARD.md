@@ -47,9 +47,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@Stognushenko12](https://github.com/Stognushenko12) | 2122 | Legend | 59 | 21 | – |
 | 11 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 12 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 13 | [@set-night](https://github.com/set-night) | 1384 | Legend | 42 | 6 | 334 |
+| 13 | [@set-night](https://github.com/set-night) | 1459 | Legend | 43 | 7 | 334 |
 | 14 | [@yakushevhk](https://github.com/yakushevhk) | 1180 | Legend | 65 | 5 | 243 |
-| 15 | [@Alkury](https://github.com/Alkury) | 954 | Legend | 38 | 3 | 108 |
+| 15 | [@Alkury](https://github.com/Alkury) | 979 | Legend | 39 | 3 | 108 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 914 | Legend | 24 | 4 | 227 |
 | 17 | [@scarexx](https://github.com/scarexx) | 846 | Legend | 18 | 9 | 136 |
 | 18 | [@Devilumen](https://github.com/Devilumen) | 812 | Legend | 18 | 8 | 3 |
@@ -57,9 +57,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 20 | [@lincoln-study](https://github.com/lincoln-study) | 739 | Legend | 16 | 8 | 50 |
 | 21 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
 | 22 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 23 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 24 | [@weeik28](https://github.com/weeik28) | 623 | Legend | 20 | 2 | 34 |
-| 25 | [@null00x](https://github.com/null00x) | 587 | Core | 11 | 2 | 353 |
+| 23 | [@weeik28](https://github.com/weeik28) | 651 | Legend | 21 | 2 | 37 |
+| 24 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 25 | [@null00x](https://github.com/null00x) | 637 | Legend | 12 | 3 | 353 |
 | 26 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 27 | [@Jiniys05](https://github.com/Jiniys05) | 516 | Core | 18 | 1 | – |
 | 28 | [@markovvii](https://github.com/markovvii) | 503 | Core | 20 | 1 | 121 |
@@ -76,8 +76,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 39 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 397 | Core | 11 | 1 | 71 |
 | 40 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 41 | [@v0id-core](https://github.com/v0id-core) | 378 | Core | 21 | 1 | 13 |
-| 42 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
-| 43 | [@savvax](https://github.com/savvax) | 350 | Core | 12 | 2 | 93 |
+| 42 | [@savvax](https://github.com/savvax) | 375 | Core | 13 | 2 | 93 |
+| 43 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 328 | Core | 11 | 4 | 9 |
