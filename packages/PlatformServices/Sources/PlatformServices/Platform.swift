@@ -132,8 +132,12 @@ public enum Platform {
 
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
                                 isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
-                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
+                                speech: PlatformSpeech = HeadlessSpeech(),
+                                workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
+                                notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
+                                appearance: PlatformAppearanceSource? = nil) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, workspace: workspace, pasteboard: pasteboard, screens: screens,
+                         notifications: notifications, filePanels: filePanels, appearance: appearance)
     }
 
     public static func install(_ services: PlatformServicing) {

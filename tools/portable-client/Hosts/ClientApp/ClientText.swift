@@ -159,10 +159,4 @@ enum ClientLink {
     static let peer = "peer:"
     static let search = "search:"
     static let command = "command:"
-
-    static func username(_ link: String) -> String? {
-        guard let url = URL(string: link), let host = url.host?.lowercased(), ["t.me", "telegram.me"].contains(host), url.pathComponents.count == 2 else { return nil }
-        let name = url.pathComponents[1]
-        return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") } && name.count > 3 ? name : nil
-    }
 }

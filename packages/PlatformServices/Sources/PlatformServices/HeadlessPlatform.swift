@@ -1,16 +1,16 @@
 import Foundation
 
 final class HeadlessPlatform: PlatformServicing {
-    let workspace: PlatformWorkspace = HeadlessWorkspace()
+    let workspace: PlatformWorkspace
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
-    let pasteboard: PlatformPasteboard = MemoryPasteboard()
-    let screens: PlatformScreens = HeadlessScreens()
+    let pasteboard: PlatformPasteboard
+    let screens: PlatformScreens
     let formulaFonts: PlatformFormulaFonts = OpenTypeFormulaFonts()
     let cursor: PlatformCursor = HeadlessFeedback()
     let haptics: PlatformHaptics = HeadlessFeedback()
     let sounds: PlatformSounds = HeadlessFeedback()
-    let notifications: PlatformNotifications = HeadlessNotifications()
-    let filePanels: PlatformFilePanels = HeadlessFilePanels()
+    let notifications: PlatformNotifications
+    let filePanels: PlatformFilePanels
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
     let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
@@ -26,10 +26,17 @@ final class HeadlessPlatform: PlatformServicing {
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: IsolatedService] = [:]
 
-    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech()) {
+    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(),
+         workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
+         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil, appearance: PlatformAppearanceSource? = nil) {
+        self.workspace = workspace ?? HeadlessWorkspace()
+        self.pasteboard = pasteboard ?? MemoryPasteboard()
+        self.screens = screens ?? HeadlessScreens()
+        self.notifications = notifications ?? HeadlessNotifications()
+        self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
         self.speech = speech
-        let application = HeadlessApplication(windows: windows)
+        let application = HeadlessApplication(windows: windows, appearance: appearance)
         self.application = application
         self.input = application
     }
@@ -332,8 +339,9 @@ public final class HeadlessWindows {
 
 final class HeadlessApplication: PlatformApplication, PlatformInput {
     private let windows: HeadlessWindows
+    private let appearance: PlatformAppearanceSource?
 
-    init(windows: HeadlessWindows = HeadlessWindows()) { self.windows = windows }
+    init(windows: HeadlessWindows = HeadlessWindows(), appearance: PlatformAppearanceSource? = nil) { (self.windows, self.appearance) = (windows, appearance) }
 
     func windowState(_ window: AnyObject) -> PlatformWindowState { windows.state(of: window) }
     func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? { windows.hit(at: screenPoint) }
@@ -355,7 +363,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func setActivationPolicy(_ policy: PlatformActivationPolicy) {}
     func run() {}
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name { Notification.Name("Platform.\(event)") }
-    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { appearance?.observeAppearance(handler) ?? PlatformBlockObservation({}) }
     var isActive: Bool { windows.applicationIsActive }
     var isHidden: Bool { windows.applicationIsHidden }
     var keyWindow: AnyObject? { windows.keyWindow }
@@ -367,7 +375,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     let deviceModelName = ""
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
-    var effectiveAppearance: PlatformAppearance { return .light }
+    var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }
     var accentColor: PlatformDeviceRGBA?
     func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor { PlatformColor(red: 0, green: 122.0 / 255, blue: 1) }
