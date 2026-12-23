@@ -42,6 +42,7 @@ final class ClientMain {
     private var header = ClientChatHeader()
     private var drafts: [PeerId: Draft] = [:]
     private var forwarding: [MessageId] = []
+    private var pendingTasks: ClientTodo.Pending = .init()
     private var limits = EngineConfiguration.UserLimits.defaultValue
     private let attachments: Attachments
     private var staged: [Int64] = []
@@ -363,6 +364,34 @@ extension ClientMain: ClientHistoryDelegate {
         } else if !link.hasPrefix(ClientLink.search) {
             app.visit(link)
         }
+    }
+
+    func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId) {
+        guard history === self.history, id.peerId == history.peerId, pendingTasks.begin(id, item: item.task.id) else { return }
+        let finish = { [weak self] (failed: Bool) in
+            guard let self, self.pendingTasks.finish(id, item: item.task.id, failed: failed) else { return }
+            let reloaded: () -> Void = { [weak self] in self?.pendingTasks.reloaded(id) }
+            let refresh = self.engine.messages.getMessagesLoadIfNecessary([id], strategy: .cloud(skipLocal: true))
+            let _ = (refresh |> deliverOnMainQueue).start(error: { _ in reloaded() }, completed: reloaded)
+        }
+        let current = engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id), TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId))
+        let _ = (current |> deliverOnMainQueue).start(next: { [weak self, weak history] message, peer in
+            guard let self, let history, history === self.history, let message = message?._asMessage() else { return finish(false) }
+            switch ClientTodo.change(item, in: message, account: self.account.peerId, premium: peer?.isPremium == true) {
+            case .stale: break
+            case .forwarded: self.notice("Chat.Message.Todo.EditForwardedError")
+            case .restricted: self.notice("Chat.Message.Todo.EditRestrictedError", self.labels.person(message.author))
+            case .premium: self.notice("Chat.Message.Todo.CompletePremium")
+            case let .update(completed, incompleted):
+                let update = self.engine.messages.requestUpdateTodoMessageItems(messageId: id, completedIds: completed, incompletedIds: incompleted)
+                let _ = (update |> deliverOnMainQueue).start(error: { [weak self, weak history] _ in
+                    finish(true)
+                    if let self, let history, history === self.history { self.failed() }
+                }, completed: { finish(false) })
+                return
+            }
+            finish(false)
+        })
     }
 
     func history(_ history: ClientHistory, press file: ClientItem) {

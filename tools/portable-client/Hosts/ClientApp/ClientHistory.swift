@@ -23,6 +23,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, open peerId: PeerId)
     func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
+    func history(_ history: ClientHistory, toggle item: ClientTodo.Item, in id: MessageId)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
 }
@@ -98,8 +99,12 @@ final class ClientHistory {
             let tile: MessageId?
             switch arguments[1].asString {
             case "action":
-                guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }),
-                      row.tiles.indices.contains(index) else { return true }
+                guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }) else { return true }
+                if row.todo != nil {
+                    self.toggle(row, index)
+                    return true
+                }
+                guard row.tiles.indices.contains(index) else { return true }
                 tile = row.tiles[index].id
             case "menu":
                 let hit = self.row(at: self.screen.pressedAt)
@@ -331,8 +336,10 @@ final class ClientHistory {
             if let text = labels.service(message) {
                 made.append(bubbles.service(text, key: key, kind: "action"))
             } else {
-                made.append(bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
-                                        next: end < entries.count ? entries[end].message : nil, album: album))
+                let row = bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
+                                      next: end < entries.count ? entries[end].message : nil, album: album)
+                if let todo = row.todo { interactions[String(key)] = todo.accessibility(labels) }
+                made.append(row)
             }
         }
         for range in ChatAlbumGrid.batches(entries, joined: bubbles.inAlbum) {
@@ -444,7 +451,13 @@ final class ClientHistory {
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)
         case let .press(item): delegate?.history(self, press: item)
+        case let .todo(index): toggle(row, index)
         }
+    }
+
+    private func toggle(_ row: ClientRow, _ index: Int) {
+        guard let id = messages[row.key], let todo = row.todo, todo.items.indices.contains(index) else { return }
+        delegate?.history(self, toggle: todo.items[index], in: id)
     }
 
     private func visit(_ link: String) {
