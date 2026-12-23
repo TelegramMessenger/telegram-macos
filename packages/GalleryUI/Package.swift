@@ -8,6 +8,13 @@ let recognition: [Target] = [
 ]
 
 #if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
@@ -31,7 +38,7 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
-let package = Package(
+package = Package(
     name: "GalleryUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -78,12 +85,12 @@ let package = Package(
         .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
     ]
 )
-#else
-let package = Package(name: "GalleryUI", targets: recognition + [
+} else {
+package = Package(name: "GalleryUI", targets: recognition + [
     .target(name: "GalleryUI", path: "Sources/GalleryUI/VideoCaptions",
             exclude: ["VideoCaptionTiming.swift", "VideoCaptionsAudioSource.swift", "VideoCaptionsController.swift"]),
     .testTarget(name: "GalleryUITests", dependencies: ["GalleryUI"], path: "Tests/GalleryUITests/VideoCaptions"),
     .target(name: "FilePreviewRules"),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
 ])
-#endif
+}

@@ -8,7 +8,14 @@ let frameStorage: [Target] = [
 ]
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "LottiePlayer",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -43,6 +50,6 @@ let package = Package(
             path: "Tests/LottiePlayerTests"),
     ]
 )
-#else
-let package = Package(name: "LottiePlayer", targets: frameStorage)
-#endif
+} else {
+package = Package(name: "LottiePlayer", targets: frameStorage)
+}

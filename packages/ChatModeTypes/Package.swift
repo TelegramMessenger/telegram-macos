@@ -3,7 +3,14 @@
 import PackageDescription
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "ChatModeTypes",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -37,9 +44,9 @@ let package = Package(
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]
 )
-#else
-let package = Package(name: "ChatModeTypes", targets: [
+} else {
+package = Package(name: "ChatModeTypes", targets: [
     .target(name: "PreviewRanges"),
     .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
 ])
-#endif
+}

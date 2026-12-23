@@ -2,8 +2,15 @@
 
 import PackageDescription
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "FeatureScreensUI",
     targets: [
         .target(
@@ -15,7 +22,7 @@ let package = Package(
             path: "Tests/FeatureScreensUITests/Portable"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("ApiCredentials", "../ApiCredentials"),
@@ -38,7 +45,7 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
 ]
 
-let package = Package(
+package = Package(
     name: "FeatureScreensUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -95,4 +102,4 @@ let package = Package(
             path: "Tests/FeatureScreensUITests"),
     ]
 )
-#endif
+}

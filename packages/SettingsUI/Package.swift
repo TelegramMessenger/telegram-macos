@@ -3,8 +3,15 @@
 import PackageDescription
 import Foundation
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "SettingsUI",
     dependencies: [.package(path: "../Strings")],
     targets: [
@@ -16,7 +23,7 @@ let package = Package(
                     path: "Tests/SettingsUIAccountResetTests/SearchRouting"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("AssistantStudio", "../AssistantStudio"),
@@ -39,7 +46,7 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 
-let package = Package(
+package = Package(
     name: "SettingsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -106,4 +113,4 @@ let package = Package(
             path: "Tests/SettingsUIAccountResetTests"),
     ]
 )
-#endif
+}

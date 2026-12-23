@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(TOOLS))
 
 import lint_deps
-from lint_deps_manifest import Call, ManifestError, evaluate
+from lint_deps_manifest import Call, ManifestError, evaluate, mac_graph
 
 
 def simple(name, deps=(), products=None, extra_targets="", sources_path=None, settings=""):
@@ -142,6 +142,18 @@ if portableOnly {
             for mutation in ("package.targets = []", "package.products = []", 'package.targets.append(.target(name: "X"))'):
                 with self.subTest(condition=condition, mutation=mutation), self.assertRaises(ManifestError):
                     evaluate(f"if {condition} {{ {mutation} }}")
+
+    def test_the_mac_graph_leaves_out_the_portable_blocks(self):
+        flag = '#if os(macOS)\nlet portableOnly = Context.environment["LOOM_PORTABLE"] == "1"\n#else\nlet portableOnly = true\n#endif\n'
+        portable, mac = '.target(name: "A{}")', '.target(name: "B", dependencies: [{ "C" }()])'
+        for text in (f"if portableOnly {{\n{portable}\n}} else {{\n{mac}\n}}\n", f"if !portableOnly {{\n{mac}\n}} else {{\n{portable}\n}}\n",
+                     f"if portableOnly {{\n{portable}\n}}\n{mac}\n"):
+            with self.subTest(text=text):
+                result = mac_graph(flag + text)
+                self.assertNotIn(portable, result)
+                self.assertIn(mac, result)
+                self.assertEqual(len(result), len(flag + text))
+        self.assertEqual(mac_graph(f"if portableOnly {{ {portable} }}"), f"if portableOnly {{ {portable} }}")
 
     def test_os_conditions_keep_the_macos_branch(self):
         env = evaluate('''let first = "kept"

@@ -2,8 +2,15 @@
 
 import PackageDescription
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "AvatarEditorUI",
     products: [.library(name: "AvatarEditorUI", targets: ["AvatarEditorUI"])],
     targets: [
@@ -11,7 +18,7 @@ let package = Package(
         .testTarget(name: "AvatarEditorUITests", dependencies: ["AvatarEditorUI"], path: "Tests/AvatarEditorUITests/FrameSequence"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -25,7 +32,7 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
 ]
 
-let package = Package(
+package = Package(
     name: "AvatarEditorUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -53,4 +60,4 @@ let package = Package(
         ]),
     ]
 )
-#endif
+}

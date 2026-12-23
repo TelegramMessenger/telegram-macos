@@ -4,7 +4,14 @@ import PackageDescription
 import Foundation
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "WalletUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -57,9 +64,9 @@ let package = Package(
         .testTarget(name: "WalletUITests", dependencies: ["WalletUI", .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "WalletContext", package: "WalletContext"), .product(name: "WidgetSandbox", package: "WidgetSandbox"), .product(name: "WalletEngineFFI", package: "WalletEngine"), .product(name: "LoomAppKit", package: "LoomAppKit")]),
     ]
 )
-#else
-let package = Package(name: "WalletUI", targets: [
+} else {
+package = Package(name: "WalletUI", targets: [
     .target(name: "WalletUI", path: "Sources/WalletUI/Portable"),
     .testTarget(name: "WalletUITests", dependencies: ["WalletUI"], path: "Tests/WalletUITests/Portable"),
 ])
-#endif
+}
