@@ -6,6 +6,7 @@ import TelegramCore
 
 final class ClientAvatars {
     static let saved = "chatList:saved"
+    private static let colorNames = ["Red", "Orange", "Violet", "Green", "Cyan", "Blue", "Pink"]
 
     private let labels: ClientLabels
     let pictures: ClientPictures
@@ -47,9 +48,18 @@ final class ClientAvatars {
         if let photo = photo(peer, pictures: accounts[key]?.pictures ?? pictures, edge: Double(rect.width) * Screen.scale) {
             photo.draw(canvas, rect, Radii(Double(rect.width) / 2))
         } else {
-            screen?.portrait(labels.person(peer), canvas, rect)
+            guard let screen else { return true }
+            let colors = Self.colors(peer.id), initials = labels.person(peer).split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+            let letters = screen.type.line(initials, Face(family: Palette.rounded, size: (Double(rect.height) * 0.42).rounded(), weight: 600), Ink(1, 1, 1))
+            canvas.fill(rect, Radii(Double(rect.width) / 2), nil, gradient: Gradient(stops: [(0, screen.ink(colors.top)), (1, screen.ink(colors.bottom))], angle: 180))
+            canvas.text(letters, x: Double(rect.minX), y: Double(rect.midY) - Double(letters.size.height) / 2, width: Double(rect.width), align: .center)
         }
         return true
+    }
+
+    static func colors(_ id: PeerId) -> (top: String, bottom: String) {
+        let name = "palette.peerAvatar" + colorNames[Int(abs(id.id._internalGetInt64Value() % 7))]
+        return (name + "Top", name + "Bottom")
     }
 
     private func photo(_ peer: Peer, pictures: ClientPictures, edge: Double) -> ClientImage? {

@@ -74,6 +74,19 @@ final class ClientLabelsTests: XCTestCase {
         XCTAssertEqual(labels.preview(forwarded.withUpdatedMedia([expected[5].0])), "Ada started a giveaway")
     }
 
+    func testAnAvatarHasTheColorOfItsPeer() throws {
+        let window = try XCTUnwrap(SampleApp(self, opensSettings: false).app.window)
+        for (peer, color, top, bottom) in [
+            (SamplePeers.user(1001, "Kite Flyer 1"), "Red", 0xff885e, 0xff516a), (SamplePeers.user(1001, "Another Name"), "Red", 0xff885e, 0xff516a), (SamplePeers.user(1002, "Kite Flyer 1"), "Orange", 0xffcd6a, 0xffa85c),
+            (SamplePeers.user(2, "Ada"), "Violet", 0x82b1ff, 0x665fff), (SamplePeers.group(10, members: 3), "Green", 0xa0de7e, 0x54cb68), (SamplePeers.channel(11), "Cyan", 0x53edd6, 0x28c9b7),
+            (SamplePeers.channel(12), "Blue", 0x72d5fd, 0x2a9ef1), (SamplePeers.group(13, members: 3), "Pink", 0xe0a2f3, 0xd669ed),
+        ] as [(Peer, String, UInt32, UInt32)] {
+            let colors = ClientAvatars.colors(peer.id)
+            XCTAssertEqual([colors.top, colors.bottom], ["palette.peerAvatar\(color)Top", "palette.peerAvatar\(color)Bottom"])
+            XCTAssertEqual([window.ink(colors.top), window.ink(colors.bottom)], [Ink(rgb: top), Ink(rgb: bottom)], color)
+        }
+    }
+
     func testSpoilersAndLoginCodesAreHiddenInPreviews() throws {
         let labels = try labels(), ada = SamplePeers.user(2, "Ada"), text = "The gift is a red kite", spoiler = [MessageTextEntity(range: 14 ..< 22, type: .Spoiler)]
         func message(_ text: String, _ entities: [MessageTextEntity] = [], in peer: Peer = ada, media: [Media] = []) -> Message {
