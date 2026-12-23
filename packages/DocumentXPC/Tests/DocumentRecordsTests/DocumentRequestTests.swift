@@ -2,6 +2,32 @@ import DocumentRecords
 import XCTest
 
 final class DocumentRequestTests: XCTestCase {
+    func testPixelBudgetRoundsEachAllocationSeparately() throws {
+        let padded = try XCTUnwrap(DocumentPixelLayout(width: 71, height: 197, bytesPerRow: 384, pageSize: 16384))
+        XCTAssertEqual(padded.surfaceBytes, 81920)
+        XCTAssertEqual(padded.stripRows, 64)
+        XCTAssertEqual(padded.scratchBytes, 32768)
+        let small = try XCTUnwrap(DocumentPixelLayout(width: 1, height: 3, bytesPerRow: 128, pageSize: 4096))
+        XCTAssertEqual(small.stripRows, 3)
+        XCTAssertEqual(small.surfaceBytes, 4096)
+        XCTAssertEqual(small.scratchBytes, 4096)
+        let narrow = try XCTUnwrap(DocumentPixelLayout(width: 1, height: 8192, bytesPerRow: 128, pageSize: 16384))
+        XCTAssertEqual(narrow.surfaceBytes, 1048576)
+        XCTAssertEqual(narrow.scratchBytes, 16384)
+    }
+
+    func testPixelBudgetRejectsInvalidAndOversizedLayouts() {
+        for value in [Int.min, -1, 0, Int.max] {
+            XCTAssertNil(DocumentPixelLayout(width: value, height: 1, bytesPerRow: 4, pageSize: 4096))
+            XCTAssertNil(DocumentPixelLayout(width: 1, height: value, bytesPerRow: 4, pageSize: 4096))
+            XCTAssertNil(DocumentPixelLayout(width: 1, height: 1, bytesPerRow: value, pageSize: 4096))
+            XCTAssertNil(DocumentPixelLayout(width: 1, height: 1, bytesPerRow: 4, pageSize: value))
+        }
+        XCTAssertNil(DocumentPixelLayout(width: 71, height: 197, bytesPerRow: 283, pageSize: 4096))
+        XCTAssertNil(DocumentPixelLayout(width: 8192, height: 8192, bytesPerRow: 32769, pageSize: 4096))
+        XCTAssertEqual(DocumentPixelLayout(width: 8192, height: 8192, bytesPerRow: 32768, pageSize: 4096)?.surfaceBytes, DocumentLimits.maximumPixelBytes)
+    }
+
     func testWarmupAndPDFRequestsStayOnTheirLanes() {
         let subject = DocumentRequestKind.warmUp(.subject)
         XCTAssertEqual(subject.operation, .warmUpSubject)
