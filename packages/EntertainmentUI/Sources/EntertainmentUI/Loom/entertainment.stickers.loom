@@ -559,10 +559,12 @@ component Tabs(footer) {
             for tab in fixedTabs() key tab.id {
                 TabItem(tab: tab, active: selectedId == tab.id)
             }
-            for pack in packs.installed key "pack." + pack.packId {
-                let id = "pack." + pack.packId
-                TabItem(tab: tab("pack", id, pack.packId, pack.title, packCover(pack)), active: selectedId == id)
-            }.onMove(hold: true) { emit("movePack", from, to) }
+            List(.horizontal, spacing: 0) {
+                for pack in packs.installed key "pack." + pack.packId {
+                    let id = "pack." + pack.packId
+                    TabItem(tab: tab("pack", id, pack.packId, pack.title, packCover(pack)), active: selectedId == id)
+                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
+            }.frame(height: 36)
         }.frame(height: 36).fillWidth().margin(top: footer ? 1 : 5)
         if !menuPanel {
             ColorFill(color: chrome()) {}.frame(height: 1).fillWidth().margin(top: footer ? 0 : 45)
