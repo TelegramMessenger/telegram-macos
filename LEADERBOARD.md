@@ -74,9 +74,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 37 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 422 | Core | 12 | 1 | 71 |
 | 38 | [@MAKSIM496](https://github.com/MAKSIM496) | 409 | Core | 46 | 2 | – |
 | 39 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 40 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
-| 41 | [@v0id-core](https://github.com/v0id-core) | 378 | Core | 21 | 1 | 13 |
-| 42 | [@savvax](https://github.com/savvax) | 375 | Core | 13 | 2 | 93 |
+| 40 | [@savvax](https://github.com/savvax) | 385 | Core | 14 | 2 | 93 |
+| 41 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
+| 42 | [@v0id-core](https://github.com/v0id-core) | 378 | Core | 21 | 1 | 13 |
 | 43 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 44 | [@ZHURIk29](https://github.com/ZHURIk29) | 340 | Core | 9 | 3 | 31 |
 | 45 | [@starsinc1708](https://github.com/starsinc1708) | 335 | Core | 52 | 0 | – |
