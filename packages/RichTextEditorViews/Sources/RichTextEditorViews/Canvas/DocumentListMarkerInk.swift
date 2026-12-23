@@ -40,7 +40,7 @@ final class DocumentListMarkerInk {
         var theme = LoomTheme.light
         theme.colors["accent"] = input.accent
         theme.colors["text"] = input.label
-        theme.colors["separator"] = input.outline.copy(alpha: 1)
+        theme.colors["separator"] = input.outline
         var count = 0
         for start in stride(from: 0, to: input.markers.count, by: Self.batchSize) {
             if count == inks.count { inks.append(LoomContextInk(document: Self.document)) }
@@ -54,7 +54,7 @@ final class DocumentListMarkerInk {
 
     private func prepare(ink: LoomContextInk, markers: ArraySlice<DocumentCanvasSession.ListMarkerDraw>,
                          orderedLabels: [BlockID: DocumentListLabel], size: CGSize, theme: LoomTheme) {
-        let fonts = Dictionary(uniqueKeysWithValues: markers.enumerated().map { index, marker in (Self.fontName(index), marker.font.native) })
+        let fonts = Dictionary(uniqueKeysWithValues: markers.enumerated().map { index, marker in (Self.fontName(index), marker.font) })
         let values: [Value] = markers.enumerated().map { index, marker in
             let fontName = Self.fontName(index)
             let checkbox = marker.checkboxRect

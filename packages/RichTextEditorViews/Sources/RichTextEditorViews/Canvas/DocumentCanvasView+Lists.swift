@@ -1,6 +1,4 @@
-import Foundation
-import LoomCore
-import PlatformServices
+import AppKit
 import LoomUI
 import RichTextEditorCore
 
@@ -44,7 +42,7 @@ extension DocumentCanvasSession {
     struct ListMarkerDraw: Equatable {
         let label: String
         let origin: CGPoint
-        let font: LoomFont
+        let font: NSFont
         let id: BlockID
         let checkboxRect: CGRect?
         let checked: Bool
@@ -63,7 +61,7 @@ extension DocumentCanvasSession {
             let checkbox = list.marker == .checklist
                 ? CGRect(x: x, y: baseline - font.capHeight / 2 - size / 2, width: size, height: size)
                 : nil
-            visit(ListMarkerDraw(label: labels[paragraph.id] ?? "", origin: origin, font: font as LoomFont, id: paragraph.id,
+            visit(ListMarkerDraw(label: labels[paragraph.id] ?? "", origin: origin, font: font, id: paragraph.id,
                                  checkboxRect: checkbox, checked: list.checked ?? false, marker: list.marker, level: list.level))
         }
     }
@@ -83,7 +81,7 @@ extension DocumentCanvasSession {
             ($0.id, ($0 as? BlockBox)?.listMembership)
         })
         return listMarkerInk.paint(markers, orderedLabels: labels, size: bounds.size, accent: editorAppearance.linkColor.cgColor,
-                                  label: PlatformSystemColor.label.ink, outline: PlatformSystemColor.secondaryLabel.ink)
+                                  label: NSColor.labelColor.cgColor, outline: NSColor.secondaryLabelColor.withAlphaComponent(1).cgColor)
     }
 
     func checklistBox(atCanvasPoint point: CGPoint) -> BlockBox? {

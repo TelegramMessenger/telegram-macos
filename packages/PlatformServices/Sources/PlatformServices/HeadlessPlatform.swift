@@ -373,7 +373,6 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func keepDisplayAwake(reason: String) -> PlatformObservation? { nil }
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
         switch color {
-        case .label: return PlatformColor(red: 0, green: 0, blue: 0, alpha: 0.85)
         case .secondaryLabel: return PlatformColor(red: 0, green: 0, blue: 0, alpha: 0.5)
         case .textBackground: return PlatformColor(red: 1, green: 1, blue: 1)
         default: return PlatformColor(red: 0, green: 122.0 / 255, blue: 1)

@@ -140,7 +140,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
     }
     func testTextColorsAndTextChangesMatchAppKit() throws {
         XCTAssertEqual([PlatformTextChange.selection, .value].map(\.notification), [.selectedTextChanged, .valueChanged])
-        let pairs: [(PlatformSystemColor, NSColor)] = [(.label, .labelColor), (.secondaryLabel, .secondaryLabelColor), (.textBackground, .textBackgroundColor)]
+        let pairs: [(PlatformSystemColor, NSColor)] = [(.secondaryLabel, .secondaryLabelColor), (.textBackground, .textBackgroundColor)]
         for appearance in [PlatformAppearance.light, .dark] {
             for (color, native) in pairs {
                 var expected: PlatformColor?

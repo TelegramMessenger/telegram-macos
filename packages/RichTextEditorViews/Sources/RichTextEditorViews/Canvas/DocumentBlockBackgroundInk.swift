@@ -1,7 +1,6 @@
-import Foundation
+import AppKit
 import LoomCore
 import LoomUI
-import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -20,12 +19,12 @@ final class DocumentBlockBackgroundInk {
     private var quotes: Prepared?
     private var code: Prepared?
 
-    func prepare(quotes: [CGRect], code: [CGRect], size: CGSize, accent: LoomColor, dark: Bool) {
-        let quoteAccent = Platform.current.application.systemColor(.blue, appearance: nil).cgColor
+    func prepare(quotes: [CGRect], code: [CGRect], size: CGSize, accent: NSColor, dark: Bool) {
+        let quoteAccent = NSColor.systemBlue.cgColor
         self.quotes = prepare(self.quotes, input: Input(boxes: quotes, size: size, accent: quoteAccent,
                                                        body: quoteAccent, dark: false), quote: true)
-        self.code = prepare(self.code, input: Input(boxes: code, size: size, accent: accent,
-                                                   body: accent.copy(alpha: 1) ?? accent, dark: dark), quote: false)
+        self.code = prepare(self.code, input: Input(boxes: code, size: size, accent: accent.cgColor,
+                                                   body: accent.withAlphaComponent(1).cgColor, dark: dark), quote: false)
     }
 
     var quotePaint: LoomContextPaint? { quotes.map { .prepared($0.ink) } }
