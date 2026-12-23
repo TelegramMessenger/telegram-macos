@@ -4,7 +4,14 @@
   "width": 480,
   "height": 760,
   "scenarios": {
-    "once": {"state": {"everyMinutes": 0, "nextRun": 0, "saving": true}},
+    "once": {
+      "state": {"everyMinutes": 0, "nextRun": 0, "saving": true},
+      "strings": {
+        "AIRoutine.EditorController.EveryWeek": "Jede Woche",
+        "AIRoutine.EditorController.EveryWeeks_other": "Alle %1$d Wochen",
+        "AIRoutine.EditorController.RepeatAround": "%1$@ gegen %2$@"
+      }
+    },
     "watch": {"state": {"routine": {"kind": "watch", "id": 4, "title": "Design *chat*"}, "everyMinutes": 15}},
     "hook": {"state": {"routine": {"kind": "hook", "id": 5, "event": "before_send", "title": "", "chats": [1, 2]}, "allChats": false, "chats": [{"id": 1, "title": "Family"}, {"id": 2, "title": ""}]}},
     "dark": {"theme": "dark", "state": {"routine": {"kind": "hook", "id": 5, "event": "message_received", "title": "", "chats": null}}}
