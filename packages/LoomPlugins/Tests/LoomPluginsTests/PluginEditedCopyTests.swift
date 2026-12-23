@@ -1,4 +1,4 @@
-import CryptoKit
+import ContentDigest
 import LoomAssetWire
 import LoomCompiler
 import LoomCompilerXPC
@@ -13,8 +13,8 @@ final class PluginEditedCopyTests: PluginArchiveTestCase {
         try LoomCompiler.compile(source, libraries: LoomPluginLibraries.declarations(), trust: .user, modules: modules, sourceID: id)
     }
     private let id = "org.example.timer"
-    private let publisher = Curve25519.Signing.PrivateKey()
-    private var trust: LoomPluginInstallTrust { LoomPluginInstallTrust(publisherKey: publisher.publicKey.rawRepresentation) }
+    private let publisher = Ed25519.SigningKey()
+    private var trust: LoomPluginInstallTrust { LoomPluginInstallTrust(publisherKey: publisher.publicKey) }
     private let store = LoomStore(backend: LoomStoreMemoryBackend())
 
     private func fixture(version: String = "1.0.0", grants: [String] = ["messages.read", "clipboard"], text: String = "Fixture") throws -> [String: Data] {
