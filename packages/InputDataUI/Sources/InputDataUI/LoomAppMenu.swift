@@ -93,10 +93,6 @@ public final class LoomAppMenu {
         shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first
     }
 
-    public static func moveActive(by dy: CGFloat) {
-        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first.map { $0.setFrame($0.frame.offsetBy(dx: 0, dy: dy), display: true, animate: false) }
-    }
-
     public func show(event: PlatformInputEvent, view: PlatformHost) {
         if !menu.items.isEmpty {
             present(event: event, view: view)
@@ -151,7 +147,7 @@ public final class LoomAppMenu {
         presenter.rootSource = menu
         presenter.bottomAnchor = menu.options.bottomAnchor
         presenter.betterInside = menu.options.betterInside
-        presenter.sidePanelWindow = menu.options.sideWindow
+        presenter.sidePanelWindow = menu.options.sideWindow as? Window
         presenter.anchor(to: view)
         presenter.topPanel = menu.options.topWindow.flatMap(LoomMenuOptions.topPanel)
         presenter.onEvent = { [weak self] name, args in
@@ -188,7 +184,7 @@ public final class LoomAppMenu {
     }
 
     private func presentSideWindow(menu frame: NSRect, parent: PlatformWindow) {
-        guard let side = menu.options.sideWindow, let visible = parent.visibleScreenFrame else { return }
+        guard let side = menu.options.sideWindow as? Window, let visible = parent.visibleScreenFrame else { return }
         let size = side.frame.size
         var origin = NSPoint(x: frame.maxX - 14, y: frame.maxY - 12 - size.height)
         if origin.x + size.width > visible.maxX { origin.x = frame.minX + 14 - size.width }
@@ -199,7 +195,7 @@ public final class LoomAppMenu {
     }
 
     private func closeSideWindow() {
-        guard let window = menu.options.sideWindow, let view = window.contentView else { return }
+        guard let window = menu.options.sideWindow as? Window, let view = window.contentView else { return }
         LoomHostMotion.host.play("menuSideHide", [], [.hold("menu.side", on: view.layer, flippedParent: view.superview?.isFlipped ?? false)]) { [weak view, weak window] in
             view?.removeFromSuperview()
             window?.orderOut(nil)
@@ -443,7 +439,7 @@ extension LoomMenuPresenter {
         }
         Platform.current.cursor.set(.arrow)
         routeKeyboardThroughParent(window)
-        show(event: event, fromHost: anchor)
+        if let event = event as? LoomInputEvent { show(event: event, from: anchor) }
         guard menuFrame != nil else {
             LoomModalMorphContext.clearOwner(anchor)
             return false

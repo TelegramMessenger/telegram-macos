@@ -263,18 +263,14 @@ final class ControllerWindowTests: XCTestCase {
         }
     }
 
-    func testAttachmentTracksIdentityWithoutRetainingWindow() {
-        var attachment = WindowAttachment()
+    func testAClosedWindowIsReleased() {
         weak var weakWindow: Window?
         autoreleasepool {
             let window = makeWindow()
             weakWindow = window
-            attachment = WindowAttachment(window: window)
-            XCTAssertTrue(attachment.window === window)
             window.close()
         }
         XCTAssertNil(weakWindow)
-        XCTAssertNil(attachment.window)
     }
 
     func testRestoresLegacyArchiveAndWritesCompatibleClassName() throws {

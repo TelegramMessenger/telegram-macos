@@ -21,8 +21,8 @@ private final class ChatSearchInputContextHelperAdapter: ChatSearchInputContextH
                        viewport: placement?.viewport, mount: placement.map { target in { target.mount(LoomSplitSlot($0)) } })
     }
 
-    func updateLayout(animated: Bool) {
-        helper.updateLayout(animated: animated)
+    func updateLayout(_ transition: ContainedViewLayoutTransition) {
+        helper.updateLayout(transition)
     }
 
     func dismiss() {

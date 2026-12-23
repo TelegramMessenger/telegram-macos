@@ -231,6 +231,32 @@ final class ArgumentFormattingTests: XCTestCase {
         }
     }
 
+    func testARepeatedPlaceholderUsesTheSameArgument() throws {
+        let recorder = LocalizedTextRecorder(value: "Zoë")
+        let cases = [
+            ("%1$@ joined. %1$@ created %2$@.", "Zoë joined. Zoë created Team."),
+            ("%2$@: %1$@, %1$@", "Team: Zoë, Zoë"),
+            ("%1$@ %1$@ %10$@", "Zoë Zoë Team"),
+            (String(repeating: "%1$@", count: 8) + "%2$@", String(repeating: "Zoë", count: 8) + "Team")
+        ]
+        for (format, expected) in cases {
+            XCTAssertEqual(applyArguments(format, ["Zoë", "Team"], capture: recorder), expected)
+            XCTAssertEqual(recorder.range, (expected as NSString).range(of: "Zoë"))
+        }
+        XCTAssertEqual(applyArguments("%1$@ %1$@ %2$@", ["Zoë"]), "  ")
+        XCTAssertEqual(applyArguments("%1$@ %1$@", ["Bob", "Zoë"]), "Bob Zoë")
+        XCTAssertEqual(applyArguments("%1$@ %1$@ %1$@", ["Bob", "Zoë"]), "Zoë Zoë Zoë")
+
+        let catalog = try englishCatalog()
+        for key in ["UserTag.Info.AdminTagDesc", "UserTag.Info.OwnerTagDesc"] {
+            let text = applyArguments(try XCTUnwrap(catalog[key]), ["Zoë", "Team"])
+            XCTAssertEqual(text.components(separatedBy: "Zoë").count, 3, key)
+            XCTAssertEqual(text.components(separatedBy: "Team").count, 2, key)
+        }
+        XCTAssertTrue(applyArguments(try XCTUnwrap(catalog["TranslateModal.StyleByAuthor"]), ["zoe"]).contains("[@zoe](https://t.me/zoe)"))
+        XCTAssertTrue(applyArguments(try XCTUnwrap(catalog["AiStylePreview.AddByAuthor"]), ["@zoe"]).contains("[@zoe](@zoe)"))
+    }
+
     func testRecorderIsReleasedAfterNestedFormatting() {
         weak var released: LocalizedTextRecorder?
         autoreleasepool {
@@ -252,6 +278,10 @@ final class ArgumentFormattingTests: XCTestCase {
     private func reference(_ format: String, _ args: [CVarArg]) -> String {
         var args = args
         let ranges = scanArgumentRanges(format)
+        let positions = ranges.map { $0.2 }, distinct = Set(positions).sorted()
+        if args.count < positions.count, args.count >= distinct.count {
+            args = positions.sorted().map { position in args[args.count - distinct.filter { $0 >= position }.count] }
+        }
         var formatted = format
         while ranges.count != args.count, !args.isEmpty {
             args.removeFirst()

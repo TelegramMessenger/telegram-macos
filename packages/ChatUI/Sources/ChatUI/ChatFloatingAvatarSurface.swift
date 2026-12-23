@@ -1,4 +1,3 @@
-import LoomAppKit
 import Foundation
 import PlatformServices
 import InputDataUI
@@ -22,12 +21,12 @@ final class ChatFloatingAvatarSurface {
     private var press: (source: String, event: PlatformInputEvent)?
     var recycle: ((ChatFloatingAvatarNode) -> Void)?
 
-    convenience init?(frame: NSRect, contentLayer: CALayer? = nil) {
+    convenience init?(frame: NSRect, contentLayer: LoomHostLayer? = nil) {
         guard let document = Self.document else { return nil }
         self.init(document: document, frame: frame, contentLayer: contentLayer)
     }
 
-    init(document: Document, frame: NSRect, contentLayer: CALayer? = nil) {
+    init(document: Document, frame: NSRect, contentLayer: LoomHostLayer? = nil) {
         view = LoomView(document: document, initialState: ["accessibilityEnabled": .bool(Platform.accessibilityTreeEnabled), "followsScroll": .bool(contentLayer != nil)],
                         frame: frame,
                         trust: .app, startsSources: false, rendersInitially: false)
@@ -37,7 +36,7 @@ final class ChatFloatingAvatarSurface {
         view.userInterfaceLayoutDirection = .leftToRight
         view.autoresizingMask = [.width, .height]
         view.hostedLayers = { [weak self] in self?.bySource[$0.style.image] }
-        if let contentLayer {
+        if let contentLayer = contentLayer?.appKitLayer {
             view.usesWindowPointerForPressTarget = { _ in true }
             view.requiresTopmostPressTarget = { _ in true }
             view.mountRenderedLayers(in: contentLayer)
@@ -56,7 +55,7 @@ final class ChatFloatingAvatarSurface {
             case "tap":
                 let selecting = node.item?.chatInteraction.presentation.isSelecting == true
                 self.view.handle("activateFloatingAvatar", [.string(source), .bool(selecting)])
-                Window.lastHandledControlClickTimestamp = PlatformClock.now
+                controlClickHandled()
             case "select":
                 node.item?.chatInteraction.toggleUnderMouseMessage()
             case "open":

@@ -24,7 +24,11 @@ public enum CallsLoomScreens {
                 })
             return LoomViewSlot(player.view, owner: player)
         }
-        LoomScreenConfiguration.layerSources["callCamera"] = CallSettingsCameraLayer.make
+        LoomScreenConfiguration.layerSources["callCamera"] = { element in
+            let source = element.style.image
+            guard source.hasPrefix("camera:") else { return nil }
+            return DesktopCaptureCameraLayer(settingsDeviceID: String(source.dropFirst("camera:".count)))
+        }
     }
 }
 

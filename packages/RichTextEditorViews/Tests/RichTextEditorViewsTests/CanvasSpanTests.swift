@@ -67,16 +67,10 @@ final class CanvasSpanTests: XCTestCase {
     }
 
     func testTextAndSelectionGeometryAcrossParagraphsAndSecondaryRegions() {
-        let view = DocumentCanvasSession()
-        view.setBlocks([
-            .paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "a😀")])),
-            .pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "abc")], author: [TextRun(text: "Ada")])),
-            .buttonRow(ButtonRowBlock(id: BlockID("b"))),
-            .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x + y")])),
-            .paragraph(ParagraphBlock(id: BlockID("end"), runs: [TextRun(text: "fin")]))
-        ], width: 320)
-        view.frame = CGRect(x: 0, y: 0, width: 320, height: 500)
-        view.layoutSubtreeIfNeeded()
+        let view = makeCanvas([
+            para("p", "a😀"), .pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "abc")], author: [TextRun(text: "Ada")])),
+            .buttonRow(ButtonRowBlock(id: BlockID("b"))), .code(CodeBlock(id: BlockID("c"), language: "swift", runs: [TextRun(text: "x + y")])), para("end", "fin")
+        ], width: 320, height: 500)
         let regions = view.allLeafRegions()
         XCTAssertEqual(regions.count, 6)
         let positions = [0, view.documentSize] + regions.flatMap { [$0.globalStart, $0.globalStart + 1, $0.globalStart + $0.length] }

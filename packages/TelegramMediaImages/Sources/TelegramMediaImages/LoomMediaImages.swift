@@ -232,7 +232,13 @@ public final class LoomMediaImages: LoomImageSource {
         let scale = load.scale
         let emitted = Atomic<Bool>(value: false)
         let signal = item.signal(scale) |> mapToSignal { data -> Signal<TransformImageResult, NoError> in
-            data.rendered(arguments)
+            Signal { subscriber in
+                let request = data.render(arguments) { result in
+                    if let result { subscriber.putNext(result) }
+                    subscriber.putCompletion()
+                }
+                return ActionDisposable { request.cancel() }
+            }
         }
         load.disposable.set(signal.start(next: { [weak load] result in
             guard let image = result.image else { return }

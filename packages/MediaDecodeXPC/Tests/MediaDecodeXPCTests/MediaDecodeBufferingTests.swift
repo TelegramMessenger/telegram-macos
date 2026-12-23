@@ -1,6 +1,5 @@
 import XCTest
 @testable import MediaDecodeXPC
-@testable import MediaDecodeServer
 
 final class MediaDecodeBufferingTests: XCTestCase {
     private func prefetch(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (TimeInterval, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodePrefetch<Int, TimeInterval> {
@@ -186,20 +185,4 @@ final class MediaDecodeBufferingTests: XCTestCase {
         backoff.close()
     }
 
-    func testServerReadAheadOverlapReleaseAndBackpressure() {
-        var reads = 0
-        let overlap = MediaDecodeReadAhead<Int>(read: { reads += 1; return (1, reads) }, release: { _ in })
-        overlap.prefetch(); overlap.prefetch(); XCTAssertEqual(reads, 1); XCTAssertEqual(overlap.take().1, 1); XCTAssertEqual(reads, 1)
-        overlap.prefetch(); XCTAssertEqual(reads, 2); XCTAssertEqual(overlap.take().1, 2)
-
-        var resetReads = 0, released: [Int] = []
-        let resetting = MediaDecodeReadAhead<Int>(read: { resetReads += 1; return (1, resetReads) }, release: { released.append($0) })
-        resetting.prefetch(); resetting.reset(); resetting.reset()
-        XCTAssertEqual(released, [1]); XCTAssertEqual(resetting.take().1, 2); XCTAssertEqual(released, [1])
-
-        var busyReads = 0
-        let busy = MediaDecodeReadAhead<Int>(read: { busyReads += 1; return (busyReads == 1 ? -2 : 0, 0) }, release: { _ in })
-        busy.prefetch(); busy.prefetch(); busy.prefetch()
-        XCTAssertEqual(busyReads, 2); XCTAssertEqual(busy.take().0, 0)
-    }
 }

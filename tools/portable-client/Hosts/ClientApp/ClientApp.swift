@@ -29,6 +29,7 @@ final class ClientApp {
     private var picked: ((Value) -> Void)?
     private var escaped = false
     private let state = MetaDisposable()
+    private let adopting = MetaDisposable()
 
     init(_ options: ClientOptions) throws {
         self.options = options
@@ -77,6 +78,11 @@ final class ClientApp {
         return window?.send("escape") == true && escaped
     }
 
+    deinit {
+        state.dispose()
+        adopting.dispose()
+    }
+
     private static func find() throws -> URL {
         var base = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() ?? URL(fileURLWithPath: ".")
         while base.pathComponents.count > 1 {
@@ -88,7 +94,7 @@ final class ClientApp {
     }
 
     func settings(_ id: String) throws -> Options {
-        var made = try Options([folder.appendingPathComponent(id + ".loom").path] + options.rest)
+        var made = try Options([ClientScreens.file(id, in: folder).path] + options.rest)
         made.mock = nil
         if made.size == nil { made.size = CGSize(width: 900, height: 640) }
         return made
@@ -115,29 +121,44 @@ final class ClientApp {
         return try Desktop.run(window, settings("client.window"))
     }
 
+    private func reset() {
+        adopting.set(nil)
+        proxies?.close()
+        proxies = nil
+        screens = [:]
+        auth = nil
+        walk = nil
+        main = nil
+        art = nil
+        wanted = nil
+        dialogs.removeAll()
+        picked = nil
+        levels.removeAll()
+        window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
+                      "attached": [], "attachedLast": "",
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null])
+    }
+
     private func apply(_ state: ClientSession.State) {
         do {
             switch state {
             case .loading:
-                window?.show(["stage": "loading"])
+                reset()
             case let .signIn(account) where options.sample:
-                window?.show(["stage": "loading"])
-                let _ = ClientSample.adopt(account, session, samples: folder.deletingLastPathComponent().appendingPathComponent("assets/sample")).start()
+                reset()
+                let samples = folder.deletingLastPathComponent().appendingPathComponent("assets/sample")
+                adopting.set(ClientSample.adopt(account, session, samples: samples).start())
             case let .signIn(account):
-                main = nil
-                if auth?.account.id != account.id {
-                    proxies?.close()
-                    proxies = ClientProxies(self, network: account.network)
-                    let made = try ClientAuth(self, account: account)
-                    auth = made
-                    screens = ["auth": made.root]
-                }
-                window?.show(["stage": "auth", "chat": .null])
+                guard auth?.account.id != account.id else { return }
+                reset()
+                proxies = ClientProxies(self, network: account.network)
+                let made = try ClientAuth(self, account: account)
+                auth = made
+                screens["auth"] = made.root
+                window?.show(["stage": "auth"])
             case let .ready(account):
-                auth = nil
                 guard main?.account.id != account.id else { return }
-                proxies?.close()
-                screens = [:]
+                reset()
                 proxies = ClientProxies(self, network: account.network)
                 if options.sample { ClientSample.serve(account) }
                 let made = try ClientMain(self, account: account)
@@ -152,11 +173,6 @@ final class ClientApp {
     }
 
     func visit(_ url: String) { loom_host_open_url(url) }
-
-    func logout() {
-        guard let main else { return }
-        let _ = logoutFromAccount(id: main.account.id, accountManager: session.manager, alreadyLoggedOutRemotely: false).start()
-    }
 
     func place(_ screen: Screen?, _ name: String) {
         screens[name] = screen

@@ -200,11 +200,11 @@ VStack(spacing: 10, alignment: .leading) {
                                 }
                             }.id("watch-" + chat.peerId)
                         }.padding(10).fillWidth().background(.card).cornerRadius(10).onTap {
+                            if activePeer != chat.peerId || cursor != nil { linkPage = "__loading__" }
                             activePeer = chat.peerId
                             cursor = nil
-                            linkPage = "__loading__"
                             tab = .links
-                        }
+                        }.id("chat-" + chat.peerId)
                     }
                 }
             }.fillWidth()

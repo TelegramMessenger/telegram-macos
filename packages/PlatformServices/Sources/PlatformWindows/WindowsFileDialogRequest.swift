@@ -69,6 +69,7 @@ public struct WindowsFileDialogRequest: Equatable {
     }
 
     public init(save request: PlatformSavePanelRequest, host: PlatformPanelHost) {
+        let request = request.withoutBidiControls
         let extensions = Self.sanitizedExtensions(request.allowedFileExtensions)
         let filters = extensions.isEmpty ? [] : [Self.extensionFilter(extensions)]
         var options: WindowsFileDialogOptions = [.forceFileSystem, .noChangeDir, .overwritePrompt, .pathMustExist]

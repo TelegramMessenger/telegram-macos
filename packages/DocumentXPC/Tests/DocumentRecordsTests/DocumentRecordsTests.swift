@@ -40,6 +40,8 @@ final class DocumentRecordsTests: XCTestCase {
             XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
             XCTAssertEqual(contact.fields[3].label, "_$!<Home>!$_")
         }
+        let leapDay = DocumentVCardParser.contact(Data("BEGIN:VCARD\r\nVERSION:4.0\r\nBDAY:--0229\r\nEND:VCARD\r\n".utf8)) { $0 }
+        XCTAssertEqual(leapDay?.birthday, DateComponents(month: 2, day: 29))
     }
 
     func testValidVCardAcceptsLineEndingsFoldingEscapesAndFormattedName() throws {

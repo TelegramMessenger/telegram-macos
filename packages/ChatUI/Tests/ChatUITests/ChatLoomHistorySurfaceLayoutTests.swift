@@ -105,9 +105,7 @@ extension ChatHistoryMediaModeTests {
         host.surfaceAnimate(distance: 50, from: nil, duration: 0, timing: .linear, completion: { _ in })
         XCTAssertFalse(host.hasActiveScrollGlide)
 
-        let slot = NSRect(x: 25, y: 16, width: 530, height: 460)
-        model.projectedViewportFrame = slot
-        view.frame = NSRect(x: slot.minX, y: slot.minY + 19, width: 520, height: 400)
+        view.frame = NSRect(x: 0, y: 19, width: 520, height: 400)
         XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 520, height: 400) && model.twidgetViewport.size == NSSize(width: 520, height: 400) && view.bounds == NSRect(x: 0, y: 0, width: 520, height: 400))
         model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
         XCTAssertTrue(scroll.contentInsetTop == 48 && scroll.contentInsetBottom == 56 && view.structuralAnimation == initialStructural && host.hasPendingDrawnResizeRefresh)

@@ -1,6 +1,6 @@
 import AppAnalytics
 import InputDataUI
-import MapKit
+import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -8,7 +8,7 @@ import TelegramCore
 public protocol LocationChatInteraction: AnyObject {
     var locationContext: (any AccountContextProtocol) { get }
     var locationPeerId: PeerId { get }
-    func sendPickedLocation(_ coordinate: CLLocationCoordinate2D, _ venue: MapVenue?)
+    func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?)
 }
 
 public extension AppAction where Input == (any LocationChatInteraction, AnalyticsContext, () -> Void), Output == Void {

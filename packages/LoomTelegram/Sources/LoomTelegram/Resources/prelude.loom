@@ -642,9 +642,9 @@ component SearchRow(text, id = "search", placeholder = "") {
         }
     }.padding(h: rowInset, v: 10).frame(height: 50).fillWidth()
 }
-component TextInput(text, placeholder = "", size = 14, mono = false, fill = "clear") {
+component TextInput(text, placeholder = "", size = 14, mono = false, fill = "clear", weight = "regular") {
     if mono {
-        TextField(placeholder, text: text).font(size: size).monospaced().color(.text).background(fill)
+        TextField(placeholder, text: text).font(size: size, weight: weight).monospaced().color(.text).background(fill)
     } else {
         TextField(placeholder, text: text).font(size: size).background(fill)
     }

@@ -180,6 +180,7 @@ final class SharedNotificationManager : NSObject {
                 LocalAgentPasscodeGate.shared.setLocked(true)
                 closeGalleryViewer(false)
                 closePipVideo()
+                QuickLookPreview.current.hide()
                 
                 var signals:[Signal<Bool, NoError>] = []
 

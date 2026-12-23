@@ -1,4 +1,5 @@
 import CoreVideo
+import LoomAppKit
 import XCTest
 @testable import AvatarEditorUI
 
@@ -18,7 +19,7 @@ final class AvatarBackgroundTests: XCTestCase {
             for stops in [[0x5aa8ea], [0xff0000, 0x0000ff], [0x0000ff, 0xff0000], [0xff0000, 0x00ff00, 0x0000ff]] {
                 let background = try XCTUnwrap(avatarBackgroundImage(stops, side: side))
                 let still = try XCTUnwrap(avatarCompositedImage(from: foreground, zoom: 0.5, offset: .zero, background: background))
-                let buffer = try XCTUnwrap(avatarPixelBuffer(still))
+                let buffer = try XCTUnwrap(PlatformImage(still).opaquePixelBuffer)
                 XCTAssertEqual([still.width, still.height, CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer)], [side, side, side, side])
                 try assertPixels(still, [(side / 2, 0, stops[stops.count - 1]), (side / 2, side / 2, 0xffffff), (side / 2, side - 1, stops[0])])
                 let monogram = try XCTUnwrap(avatarMonogramImage("", size: 150, background: background))

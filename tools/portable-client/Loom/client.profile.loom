@@ -225,8 +225,7 @@ ScrollView {
             }
             if count(fields()) > 0 {
                 VStack(spacing: 0) {
-                    let card = infoCard()
-                    InfoCardRows(pressedValue: $pressedValue, data: card, rows: infoRows(card), agentIcons: [:])
+                    InfoCardRows(pressedValue: $pressedValue, data: infoCard(), rows: infoRows(infoCard()), agentIcons: [:])
                 }.frame(width: width()).background("card").cornerRadius(12).clip().id("info")
             }
             if count(tabs) > 0 {

@@ -58,12 +58,15 @@ public enum ModelPreviewLoomScreens {
 }
 
 private final class ModelViewerSceneControl: LoomHostProvider {
-    private let sceneView = ModelPreviewSceneView(frame: .zero)
+    private let sceneView: ModelPreviewSceneView
     private var task: ModelPreviewTask?, resets: String?
-    var nativeHost: LoomHost { sceneView }
+    let nativeHost: LoomHost
 
-    init(source: ModelPreviewSource, changed: @escaping (Value) -> Void) {
-        sceneView.scrollZooms = true; sceneView.rightDragPans = true; sceneView.doubleClickResets = true
+    init?(source: ModelPreviewSource, changed: @escaping (Value) -> Void) {
+        guard let view = Platform.current.modelPreview?.makeInteractiveView(), let host = view.host as? LoomHost else { return nil }
+        sceneView = view
+        nativeHost = host
+        sceneView.isViewer = true
         task = ModelPreviewStore.shared.loadModel(source, completion: { [weak self] model in
             guard let self else { return }
             self.task = nil

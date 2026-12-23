@@ -21,26 +21,26 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
 
     private func gifOptions(_ options: ImageDecodeOptions) throws -> DecodeOptions {
         var options = options; options.gifSession = true
-        return try XCTUnwrap(DecodeOptions(options.dictionary))
+        return try XCTUnwrap(DecodeOptions(options))
     }
 
     private func webPOptions(index: Int = 0, probe: Bool = false) throws -> DecodeOptions {
         var options = ImageDecodeOptions(maxPixelSize: 32, frameIndex: index, probeOnly: probe, format: .webP)
         options.webPSession = true
-        return try XCTUnwrap(DecodeOptions(options.dictionary))
+        return try XCTUnwrap(DecodeOptions(options))
     }
 
     private func checkSessionCapacity(data: Data, options: DecodeOptions, limit: Int) throws {
         var sessions = (0 ..< limit).map { _ in ImageDecodeEngine.SourceSession() }
         for session in sessions {
-            let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: options, session: session))
-            XCTAssertNotNil(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2))
+            let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: options, session: session))
+            XCTAssertNotNil(ImageDecodeResult(output))
         }
         let waiting = ImageDecodeEngine.SourceSession()
-        XCTAssertEqual(ImageDecodeEngine.decode(data, options: options, session: waiting)?.2["status"] as? String, "busy")
+        XCTAssertTrue(ImageDecodeEngine.isBusy(data, options: options, session: waiting))
         sessions.removeLast()
-        let admitted = try XCTUnwrap(ImageDecodeEngine.decode(data, options: options, session: waiting))
-        XCTAssertNotNil(ImageDecodeResult(surface: admitted.0, pixels: admitted.1, metadata: admitted.2))
+        let admitted = try XCTUnwrap(ImageDecodeEngine.reply(data, options: options, session: waiting))
+        XCTAssertNotNil(ImageDecodeResult(admitted))
         withExtendedLifetime(sessions) {}
     }
 
@@ -90,22 +90,37 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
         XCTAssertNotNil(expiring.reserve(owner: first, bytes: 80))
     }
 
-    func testWatchdogBudgetRestartsForEachFrame() {
-        var clock: TimeInterval = 0, terminations = 0
-        let watchdog = ImageDecodeWatchdog(limit: 5, clock: { clock }, terminate: { terminations += 1 })
-        for _ in 0 ..< 100 { watchdog.guarded(marker: nil) { clock += 4; watchdog.check() } }
-        XCTAssertEqual(clock, 400)
-        XCTAssertEqual(terminations, 0)
+    func testOutputBudgetAndScaledSVGDimensions() throws {
+        let budget = ImageDecodeOutputBudget(maximumBytes: 128)
+        let large = budget.reserve(bytes: 80)
+        XCTAssertNotNil(large)
+        XCTAssertNil(budget.reserve(bytes: 80))
+        let small = budget.reserve(bytes: 16)
+        XCTAssertNotNil(small)
+        XCTAssertNil(budget.reserve(bytes: 33))
+        large?.release()
+        let another = budget.reserve(bytes: 80)
+        XCTAssertNotNil(another)
+        small?.release(); another?.release()
+        XCTAssertNotNil(budget.reserve(bytes: 128))
+
+        let source = Data("<svg width=\"10\" height=\"10\"><path d=\"M0 0H10V10H0Z\" fill=\"black\"/></svg>".utf8)
+        var options = ImageDecodeOptions(maxPixelSize: 128, format: .svg)
+        options.size = CGSize(width: 20, height: 10); options.scale = 2; options.foregroundRGBA = [1, 0, 0, 1]
+        let reply = try XCTUnwrap(ImageDecodeEngine.reply(source, options: options))
+        let result = try XCTUnwrap(ImageDecodeResult(reply))
+        XCTAssertEqual(result.image?.width, 40)
+        XCTAssertEqual(result.image?.height, 20)
     }
 
     func testDefaultMaximumReservesActualDecodedOutputBytes() throws {
         let data = try gif(frameCount: 1)
-        let options = try XCTUnwrap(DecodeOptions(ImageDecodeOptions().dictionary))
+        let options = try XCTUnwrap(DecodeOptions(ImageDecodeOptions()))
         var tickets: [ImageDecodeServiceAdmission.Ticket] = []
         var results: [ImageDecodeResult] = []
         for _ in 0 ..< 16 {
-            let reply = try XCTUnwrap(ImageDecodeEngine.decode(data, options: options, retainOutput: { tickets.append($0) }))
-            let result = try XCTUnwrap(ImageDecodeResult(surface: reply.0, pixels: reply.1, metadata: reply.2))
+            let reply = try XCTUnwrap(ImageDecodeEngine.reply(data, options: options, retainOutput: { tickets.append($0) }))
+            let result = try XCTUnwrap(ImageDecodeResult(reply))
             XCTAssertEqual(result.image?.width, 64)
             XCTAssertEqual(result.image?.height, 64)
             results.append(result)
@@ -117,12 +132,12 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
     func testGIFSessionKeepsOneSourceThroughProbeAndSequentialFrames() throws {
         let data = try gif(frameCount: 200)
         let session = ImageDecodeEngine.SourceSession()
-        XCTAssertNotNil(try ImageDecodeEngine.decode(data, options: gifOptions(ImageDecodeOptions(probeOnly: true)), session: session))
+        XCTAssertNotNil(try ImageDecodeEngine.reply(data, options: gifOptions(ImageDecodeOptions(probeOnly: true)), session: session))
         let reference = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
         for index in 0 ..< 200 {
             let options = try gifOptions(ImageDecodeOptions(maxPixelSize: 64, frameIndex: index, thumbnail: false, transform: false))
-            let decoded = try XCTUnwrap(ImageDecodeEngine.decode(data, options: options, session: session))
-            let result = try XCTUnwrap(ImageDecodeResult(surface: decoded.0, pixels: decoded.1, metadata: decoded.2))
+            let decoded = try XCTUnwrap(ImageDecodeEngine.reply(data, options: options, session: session))
+            let result = try XCTUnwrap(ImageDecodeResult(decoded))
             let image = try XCTUnwrap(result.image)
             XCTAssertEqual(image.width, 64)
             XCTAssertEqual(result.frameCount, 200)
@@ -144,11 +159,11 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
 
     func testConcurrentDecodesOfOneCachedWebPSourceDoNotReturnBusy() throws {
         let data = try makeAnimatedWebP(canvas: 1024, frames: 4)
-        let options = try XCTUnwrap(DecodeOptions(ImageDecodeOptions(maxPixelSize: 1024, format: .webP).dictionary))
-        XCTAssertNotNil(ImageDecodeEngine.decode(data, options: options))
+        let options = try XCTUnwrap(DecodeOptions(ImageDecodeOptions(maxPixelSize: 1024, format: .webP)))
+        XCTAssertNotNil(ImageDecodeEngine.reply(data, options: options))
         let busy = Locked(0)
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
-            if ImageDecodeEngine.decode(data, options: options)?.2["status"] as? String == "busy" { busy.withLock { $0 += 1 } }
+            if ImageDecodeEngine.isBusy(data, options: options) { busy.withLock { $0 += 1 } }
         }
         XCTAssertEqual(busy.current, 0)
     }
@@ -156,25 +171,25 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
     func testLargeWebPSessionDecodesEachFrameOnceAndRejectsOverWorkingSetLimit() throws {
         let data = try makeAnimatedWebP(canvas: 2048, frames: 100)
         let session = ImageDecodeEngine.SourceSession()
-        let probe = try XCTUnwrap(ImageDecodeEngine.decode(data, options: webPOptions(probe: true), session: session))
-        XCTAssertEqual(probe.2["count"] as? Int, 100)
+        let probe = try XCTUnwrap(ImageDecodeEngine.reply(data, options: webPOptions(probe: true), session: session))
+        XCTAssertEqual(probe.count, 100)
         XCTAssertEqual(session.decodedWebPFrameCount, 0)
         for index in 0 ..< 100 {
             try autoreleasepool {
-                let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: webPOptions(index: index), session: session))
-                XCTAssertEqual(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2)?.image?.width, 32)
+                let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: webPOptions(index: index), session: session))
+                XCTAssertEqual(ImageDecodeResult(output)?.image?.width, 32)
                 XCTAssertEqual(session.decodedWebPFrameCount, index + 1)
             }
         }
         XCTAssertEqual(session.creationCount, 1)
-        XCTAssertNotNil(try ImageDecodeEngine.decode(data, options: webPOptions(), session: session))
+        XCTAssertNotNil(try ImageDecodeEngine.reply(data, options: webPOptions(), session: session))
         XCTAssertEqual(session.decodedWebPFrameCount, 101)
         XCTAssertEqual(session.creationCount, 1)
 
         let oversized = try makeAnimatedWebP(canvas: 4096, frames: 2)
         let limited = ImageDecodeEngine.SourceSession()
-        XCTAssertNotNil(try ImageDecodeEngine.decode(oversized, options: webPOptions(probe: true), session: limited))
-        XCTAssertNil(try ImageDecodeEngine.decode(oversized, options: webPOptions(), session: limited))
+        XCTAssertNotNil(try ImageDecodeEngine.reply(oversized, options: webPOptions(probe: true), session: limited))
+        XCTAssertNil(try ImageDecodeEngine.reply(oversized, options: webPOptions(), session: limited))
         XCTAssertEqual(limited.decodedWebPFrameCount, 0)
     }
 
@@ -208,79 +223,69 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
     func testSVGWorkingSetClassExpansionAndGradientAllocationLimits() throws {
         var largeOpt = ImageDecodeOptions(format: .svgNano); largeOpt.size = CGSize(width: 4096, height: 4096)
         let body = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4096\" height=\"4096\"><path d=\"M0 0h4096v4096z\"/>" + String(repeating: " ", count: 3 * 1024 * 1024) + "</svg>"
-        XCTAssertNil(ImageDecodeEngine.decode(Data(body.utf8), options: largeOpt))
+        XCTAssertNil(ImageDecodeEngine.reply(Data(body.utf8), options: largeOpt))
 
         var smallOpt = ImageDecodeOptions(maxPixelSize: 32, format: .svgNano); smallOpt.size = CGSize(width: 32, height: 32)
         let style = "stroke-dasharray:" + String(repeating: "1,", count: 16000) + "1;"
         let shapes = String(repeating: "<path class=\"a\" d=\"M0 0h32v32z\"/>", count: 500)
-        XCTAssertNil(ImageDecodeEngine.decode(Data(("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><style>.a{" + style + "}</style>" + shapes + "</svg>").utf8), options: smallOpt))
-        XCTAssertNotNil(ImageDecodeEngine.decode(Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><path d=\"M0 0h32v32z\"/></svg>".utf8), options: smallOpt))
+        XCTAssertNil(ImageDecodeEngine.reply(Data(("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><style>.a{" + style + "}</style>" + shapes + "</svg>").utf8), options: smallOpt))
+        XCTAssertNotNil(ImageDecodeEngine.reply(Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><path d=\"M0 0h32v32z\"/></svg>".utf8), options: smallOpt))
 
         let stops = String(repeating: "<stop offset=\"0.5\" stop-color=\"red\"/>", count: 800)
         let gradient = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"32\"><defs><linearGradient id=\"g\">" + stops + "</linearGradient></defs><path fill=\"url(#g)\" d=\"M0 0h32v32z\"/></svg>"
-        XCTAssertNil(ImageDecodeEngine.decode(Data(gradient.utf8), options: smallOpt))
+        XCTAssertNil(ImageDecodeEngine.reply(Data(gradient.utf8), options: smallOpt))
     }
 
-    func testStalledSourceCreationAndContendingSessionAttribution() throws {
+    func testStalledSourceCreationLeavesOtherSessionsWorking() throws {
         for sharedSession in [false, true] {
             let data = try gif(frameCount: 1, side: 16, red: 1), healthyData = try gif(frameCount: 1, side: 16, red: 0)
             XCTAssertNotEqual(data, healthyData)
             let options = try gifOptions(ImageDecodeOptions(maxPixelSize: 16, probeOnly: true))
-            let clock = Locked<TimeInterval>(0)
-            let watchdog = ImageDecodeWatchdog(limit: 5, clock: { clock.current }, terminate: {})
             let entered = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0), stalledDone = DispatchSemaphore(value: 0), healthyStarted = DispatchSemaphore(value: 0), healthyDone = DispatchSemaphore(value: 0)
-            let board = ImageDecodeLimits.makeBoard()!
-            let markers = [0, 1].map { ImageDecodeLimits.marker(board, slot: Int32($0))! }
             let stalled = ImageDecodeEngine.SourceSession(makeSource: { input, opt in
                 if input != healthyData { entered.signal(); _ = release.wait(timeout: .now() + 5) }
                 return ImageDecodeEngine.Source(data: input, options: opt)
             })
             let healthy = sharedSession ? stalled : ImageDecodeEngine.SourceSession()
-            DispatchQueue.global().async { watchdog.guarded(marker: markers[0]) { XCTAssertNotNil(ImageDecodeEngine.decode(data, options: options, session: stalled)) }; stalledDone.signal() }
+            DispatchQueue.global().async { XCTAssertNotNil(ImageDecodeEngine.reply(data, options: options, session: stalled)); stalledDone.signal() }
             XCTAssertEqual(entered.wait(timeout: .now() + 2), .success)
             DispatchQueue.global().async {
-                watchdog.guarded(marker: markers[1]) {
-                    healthyStarted.signal()
-                    let result = ImageDecodeEngine.decode(healthyData, options: options, session: healthy)
-                    if sharedSession { XCTAssertEqual(result?.2["status"] as? String, "busy") } else { XCTAssertEqual(result?.2["width"] as? Int, 16) }
+                healthyStarted.signal()
+                if sharedSession {
+                    XCTAssertTrue(ImageDecodeEngine.isBusy(healthyData, options: options, session: healthy))
+                } else {
+                    XCTAssertEqual(ImageDecodeEngine.reply(healthyData, options: options, session: healthy)?.width, 16)
                 }
                 healthyDone.signal()
             }
             XCTAssertEqual(healthyStarted.wait(timeout: .now() + 2), .success)
             let completed = healthyDone.wait(timeout: .now() + 1)
             XCTAssertEqual(completed, .success)
-            clock.withLock { $0 += 6 }; watchdog.check()
-            XCTAssertEqual(markers[0].value, 2); XCTAssertEqual(markers[1].value, 0)
             release.signal()
             XCTAssertEqual(stalledDone.wait(timeout: .now() + 2), .success)
             if completed != .success { XCTAssertEqual(healthyDone.wait(timeout: .now() + 2), .success) }
         }
     }
 
-    func testContendingFrameDecodeReturnsBusyWithoutAttribution() throws {
+    func testContendingFrameDecodeReturnsBusy() throws {
         let data = try gif(frameCount: 1, side: 16, red: 1)
         let options = try gifOptions(ImageDecodeOptions(maxPixelSize: 16, probeOnly: false))
         var made: ImageDecodeEngine.Source?
         let session = ImageDecodeEngine.SourceSession(makeSource: { let s = ImageDecodeEngine.Source(data: $0, options: $1); made = s; return s })
-        XCTAssertNotNil(ImageDecodeEngine.decode(data, options: options, session: session))
+        XCTAssertNotNil(ImageDecodeEngine.reply(data, options: options, session: session))
         let source = try XCTUnwrap(made)
-        let clock = Locked<TimeInterval>(0)
-        let watchdog = ImageDecodeWatchdog(limit: 5, clock: { clock.current }, terminate: {})
         let started = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
-        let marker = ImageDecodeLimits.marker(ImageDecodeLimits.makeBoard()!, slot: 0)!
         source.lock.lock()
         DispatchQueue.global().async {
-            watchdog.guarded(marker: marker) { started.signal(); XCTAssertEqual(ImageDecodeEngine.decode(data, options: options, session: session)?.2["status"] as? String, "busy") }
+            started.signal(); XCTAssertTrue(ImageDecodeEngine.isBusy(data, options: options, session: session))
             done.signal()
         }
         XCTAssertEqual(started.wait(timeout: .now() + 2), .success)
         let completed = done.wait(timeout: .now() + 1)
         XCTAssertEqual(completed, .success)
-        clock.withLock { $0 += 6 }; watchdog.check()
-        XCTAssertEqual(marker.value, 0)
         source.lock.unlock()
         if completed != .success { XCTAssertEqual(done.wait(timeout: .now() + 2), .success) }
-        XCTAssertNotNil(ImageDecodeEngine.decode(data, options: options, session: session))
+        XCTAssertNotNil(ImageDecodeEngine.reply(data, options: options, session: session))
         XCTAssertEqual(session.creationCount, 1)
     }
 }

@@ -1,4 +1,7 @@
 import Foundation
+import PlatformServices
+import WidgetEngineContract
+import WidgetRenderContract
 import XCTest
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -10,19 +13,6 @@ import WidgetSandboxNova
 @testable import WidgetServiceServer
 
 final class WidgetServiceTests: XCTestCase {
-    private final class Calls: NSObject, WidgetServiceClientXPC {
-        func taskStarted() {}; func taskCompleted() {}; func ops(_ json: String, canvas: Data?) {}
-        func binaryOps(words: Data, strings: Data, canvas: Data?) {}; func query(_ json: String, reply: @escaping (String, Data?) -> Void) { reply("{}", nil) }
-        func listen(_ json: String) {}; func preventDefault(_ json: String) {}; func anim(_ json: String) {}; func requestsFrame() {}
-        func log(_ level: String, text: String) {}; func diag(_ kind: String, detail: String) {}; func bridge(_ method: String, args: Data) {}
-        func copyText(_ text: String) {}; func request(_ id: Int, data: String, wallet: Bool) {}; func wallet(_ id: Int, payload: Data) {}
-        func storage(_ payload: Data) {}; func resizeAnchor(_ edge: String) {}; func watchesPublicData(_ on: Bool) {}
-        func loaded() {}; func stats(_ values: Data) {}; func died(_ reason: String) {}; func preparedMessage(_ payload: Data, sourceBytes: Int) {}
-        func reset() {}; func surface(_ slot: Int, surface: IOSurface) {}; func state(_ data: Data) {}; func surfaces(_ data: Data) {}
-        func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {}
-        func menu(_ data: Data, reply: @escaping (Int) -> Void) { reply(-1) }
-    }
-
     private var rig: WidgetServiceTestRig!
     private let scripted = "<div id='d'>a</div><canvas id='c' width='10' height='10'></canvas><script>var d=document.getElementById('d');d.style.height='50px';d.textContent='h:'+d.offsetHeight;var c=document.getElementById('c').getContext('2d');c.fillStyle='#f00';c.fillRect(0,0,5,5);</script>"
 
@@ -33,17 +23,6 @@ final class WidgetServiceTests: XCTestCase {
         switch batch { case .empty: return "[]"; case .json(let j): return j; case .ops(let o): return WidgetOp.json(o) }
     }
 
-    private func rawConnection() -> (NSXPCConnection, WidgetServiceXPC, () -> Bool) {
-        let c = NSXPCConnection(listenerEndpoint: rig.endpoint)
-        c.remoteObjectInterface = WidgetServiceXPCInterface.service()
-        c.exportedInterface = WidgetServiceXPCInterface.client()
-        c.exportedObject = Calls()
-        var invalidated = false
-        c.invalidationHandler = { invalidated = true }; c.interruptionHandler = { invalidated = true }
-        c.resume()
-        return (c, c.remoteObjectProxyWithErrorHandler { _ in } as! WidgetServiceXPC, { invalidated })
-    }
-
     func testEngineAndValidatorRunInOneServiceAndMatchInProcessValidator() throws {
         let probe = ServiceRendererProbe()
         var options = WidgetHost.Options(); options.features = ["binaryOps", "canvasWords", "webAnimations"]; options.asyncValidation = true
@@ -51,10 +30,11 @@ final class WidgetServiceTests: XCTestCase {
         defer { host.destroy() }
         pumpWidgetMain { host.diagnostics.loaded && host.diagnostics.rendered && probe.log.contains("h:20") }
         XCTAssertNil(host.diagnostics.dead); XCTAssertTrue(probe.log.contains("h:20") && probe.log.contains("fillRect"))
-        XCTAssertTrue(rig.service.openSessions.contains(.engine) && rig.service.openSessions.contains(.validator))
+        XCTAssertEqual(rig.channels.openCount, 2)
+        XCTAssertEqual(rig.launches, 1)
 
         let local = try TrustedValidator(theme: "light", onDiag: { _, _ in })
-        let remote = RemoteWidgetValidator(endpoint: rig.endpoint, theme: "light", shared: false) { _, _ in }
+        let remote = RemoteWidgetValidator(channels: rig.channels, theme: "light", shared: false) { _, _ in }
         let batches = [
             "[{\"op\":\"create\",\"id\":2,\"tag\":\"div\"},{\"op\":\"append\",\"parent\":1,\"id\":2},{\"op\":\"style\",\"id\":2,\"name\":\"color\",\"value\":\"red\"},{\"op\":\"text\",\"id\":2,\"value\":\"hi\"}]",
             "[{\"op\":\"create\",\"id\":3,\"tag\":\"script\"},{\"op\":\"attr\",\"id\":2,\"name\":\"onclick\",\"value\":\"x()\"},{\"op\":\"style\",\"id\":2,\"name\":\"background\",\"value\":\"url(https://example.com/a.png)\"}]",
@@ -77,8 +57,8 @@ final class WidgetServiceTests: XCTestCase {
     }
 
     func testSlowSilentAndMainThreadValidatorsFailClosed() throws {
-        let silent = StubValidatorService(); defer { silent.invalidate() }
-        WidgetValidators.factory = { theme, _, shared, onDiag in RemoteWidgetValidator(endpoint: silent.endpoint, theme: theme, shared: shared, timeout: 10, onDiag: onDiag) }
+        let silent = StubValidatorService()
+        WidgetValidators.factory = { theme, _, shared, onDiag in RemoteWidgetValidator(channels: silent.channels, theme: theme, shared: shared, timeout: 10, onDiag: onDiag) }
         var options = WidgetHost.Options(); options.asyncValidation = true
         let host = try WidgetHost(html: "<div>a</div>", options: options, rendererFactory: { _, _, _ in ServiceRendererProbe() })
         defer { host.destroy() }
@@ -90,7 +70,7 @@ final class WidgetServiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(pending.batches, WidgetHost.maxPendingBatches)
         XCTAssertEqual(host.diagnostics.dead, WidgetHost.backlogReason)
 
-        let remote = RemoteWidgetValidator(endpoint: silent.endpoint, theme: "light", shared: false, timeout: 0.5) { _, _ in }
+        let remote = RemoteWidgetValidator(channels: silent.channels, theme: "light", shared: false, timeout: 0.5) { _, _ in }
         var resultBatch: TrustedValidator.RenderBatch?, elapsed: TimeInterval = 0
         let done = expectation(description: "deadline")
         remote.perform {
@@ -105,37 +85,51 @@ final class WidgetServiceTests: XCTestCase {
         remote.perform { let s = Date(); XCTAssertNil(remote.validateQuery("{\"q\":\"viewport\"}")); XCTAssertLessThan(Date().timeIntervalSince(s), 0.1); later.fulfill() }
         wait(for: [later], timeout: 2)
 
-        let mainRemote = RemoteWidgetValidator(endpoint: silent.endpoint, theme: "light", shared: false, timeout: 30) { _, _ in }
+        let mainRemote = RemoteWidgetValidator(channels: silent.channels, theme: "light", shared: false, timeout: 30) { _, _ in }
         let t0 = Date()
         XCTAssertEqual(mainRemote.validateListen("[\"click\"]"), "[]")
         mainRemote.setPolicy(.strict); mainRemote.useNativeModel(true); mainRemote.setNativeScrolling(false); mainRemote.warmStylesheets(["a{color:red}"])
         XCTAssertLessThan(Date().timeIntervalSince(t0), 0.2); XCTAssertNotNil(mainRemote.stopped)
     }
 
-    func testConnectionRoleIsolationAndSetVisibleUnbound() {
-        let (c1, p1, inv1) = rawConnection(); defer { c1.invalidate() }
-        p1.setVisible(true)
-        var engineOpened: String? = "pending", renderOpened: String? = "pending"
-        p1.open(features: "", backend: QuickJSBackend.nova.rawValue) { engineOpened = $0 }
-        pumpWidgetMain { engineOpened != "pending" }
-        XCTAssertNil(engineOpened); XCTAssertEqual(rig.service.openSessions.compactMap { $0 }, [.engine])
-        p1.open(theme: "light", width: 320, scale: 2, settings: Data()) { renderOpened = $0 }
-        pumpWidgetMain { inv1() }
-        XCTAssertTrue(inv1()); XCTAssertNotEqual(renderOpened, nil); XCTAssertFalse(rig.service.renders.hasSessions)
-
-        let (c2, p2, inv2) = rawConnection(); defer { c2.invalidate() }
-        var vOpened: String? = "pending"
-        p2.validatorOpen(theme: "light", shared: false, icons: false) { vOpened = $0 }
-        pumpWidgetMain { vOpened != "pending" }; XCTAssertNil(vOpened)
-        p2.start(html: "<p>x</p>", config: SandboxConfigWire(SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light")))
-        pumpWidgetMain { inv2() }
-        XCTAssertTrue(inv2()); XCTAssertEqual(rig.service.engines.sessionsHoldingPriority, 0); XCTAssertFalse(rig.service.openSessions.contains(.engine))
-
-        let (c3, p3, inv3) = rawConnection(); defer { c3.invalidate() }
-        p3.setVisible(true); p3.setVisible(false)
-        var answered = false
-        p3.validatorOpen(theme: "light", shared: false, icons: false) { _ in answered = true }
-        pumpWidgetMain { answered }; XCTAssertFalse(inv3()); XCTAssertEqual(rig.service.openSessions.compactMap { $0 }, [.validator])
+    func testARoleIsFixedWhenItsChannelOpensAndAHostileChannelEndsAlone() {
+        let render = WidgetRenderServiceChannel.self
+        let survivor = RemoteWidgetValidator(channels: rig.channels, theme: "light", shared: false) { _, _ in }
+        let open = WidgetEngineWire.encodeOpen(features: "", backend: QuickJSBackend.nova.rawValue)
+        let hostile: [(String, (_ onEnd: @escaping () -> Void) -> IsolatedChannel)] = [
+            ("unknown role", { self.rig.channels.open(9, onMessage: { _ in }, onEnd: $0) }),
+            ("role with a payload", { self.rig.channels.open(WidgetServiceRole.engine.rawValue, Data([1]), onMessage: { _ in }, onEnd: $0) }),
+            ("engine call on a renderer", { end in
+                let channel = self.rig.channels.open(.renderer, onEnd: end)
+                channel.call(WidgetEngineWire.input, open) { XCTAssertNil($0) }
+                return channel
+            }),
+            ("engine call on a validator", { end in
+                let channel = self.rig.channels.open(.validator, onEnd: end)
+                channel.call(WidgetEngineWire.input, open) { XCTAssertNil($0) }
+                return channel
+            }),
+            ("renderer open on an engine", { end in
+                let channel = self.rig.channels.open(.engine, onEnd: end)
+                render.init(channel).open(theme: "light", width: 320, scale: 2, settings: Data()) { XCTAssertNotNil($0) }
+                return channel
+            }),
+        ]
+        for (name, attack) in hostile {
+            var hasEnded = false
+            let channel = attack { DispatchQueue.main.async { hasEnded = true } }
+            pumpWidgetMain { hasEnded }
+            XCTAssertTrue(hasEnded, name)
+            XCTAssertFalse(channel.isOpen, name)
+        }
+        let answered = expectation(description: "survivor")
+        survivor.perform {
+            XCTAssertEqual(survivor.validateListen("[\"click\"]"), "[\"click\"]")
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 10)
+        XCTAssertTrue(survivor.isAlive)
+        XCTAssertEqual(rig.launches, 1)
     }
 
     func testEveryPartRestartsAfterTheServiceDrops() throws {
@@ -151,7 +145,7 @@ final class WidgetServiceTests: XCTestCase {
         let remote = try XCTUnwrap(renderer)
         pumpWidgetMain(20) { remote.framesShown > 0 }; XCTAssertGreaterThan(remote.framesShown, 0, remote.deathReason ?? "")
         var rendererDied: String?; remote.onDied = { rendererDied = $0 }
-        rig.service.invalidateAll()
+        rig.crash()
         pumpWidgetMain { first.diagnostics.dead != nil && rendererDied != nil }
         XCTAssertEqual(first.diagnostics.dead, RemoteWidgetValidator.serviceEnded); XCTAssertNotNil(rendererDied)
         first.destroy(); drawn.destroy()
@@ -159,5 +153,6 @@ final class WidgetServiceTests: XCTestCase {
         defer { second.destroy() }
         pumpWidgetMain { second.diagnostics.loaded && second.diagnostics.rendered }
         XCTAssertNil(second.diagnostics.dead); XCTAssertTrue(second.diagnostics.loaded)
+        XCTAssertEqual(rig.launches, 2)
     }
 }

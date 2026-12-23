@@ -128,7 +128,6 @@ public final class LoomSceneParticles {
     public func install(_ scene: SCNScene, names: [String]) {
         let found = names.compactMap { scene.rootNode.childNode(withName: $0, recursively: false) }
         nodes = found.count == names.count ? found : []
-        if !visible { nodes.forEach { $0.removeFromParentNode() } }
         view.scene = scene
     }
 

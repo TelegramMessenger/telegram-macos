@@ -1,16 +1,15 @@
-import AppKit
-import LoomUI
+import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
 public extension RichTextButtonMetrics {
-    var inlineFontWeight: NSFont.Weight {
-        get { inlineWeightOverride.map(NSFont.Weight.init(rawValue:)) ?? .medium }
+    var inlineFontWeight: LoomFontWeight {
+        get { inlineWeightOverride.map(LoomFontWeight.init(rawValue:)) ?? .medium }
         set { inlineWeightOverride = newValue == .medium ? nil : newValue.rawValue }
     }
 
-    var blockFontWeight: NSFont.Weight {
-        get { blockWeightOverride.map(NSFont.Weight.init(rawValue:)) ?? .semibold }
+    var blockFontWeight: LoomFontWeight {
+        get { blockWeightOverride.map(LoomFontWeight.init(rawValue:)) ?? .semibold }
         set { blockWeightOverride = newValue == .semibold ? nil : newValue.rawValue }
     }
 }
@@ -37,62 +36,59 @@ public struct AttributedStringMapper {
         return AttributedStringMapper(styleSheet: s, appearance: appearance, emojiScale: emojiScale)
     }
 
-    public func emojiRenderBoost(forFont font: NSFont) -> CGFloat {
+    public func emojiRenderBoost(forFont font: LoomFont) -> CGFloat {
         return 4.0 * font.pointSize / 17.0
     }
 
     public func attributes(for ca: CharacterAttributes, style: ParagraphStyleName) -> [NSAttributedString.Key: Any] {
         if let button = ca.button {
             return [.font: styleSheet.font(for: style, attributes: ca),
-                    .attachment: buttonAttachment(button: button, isBlockPill: false, maxWidth: nil)]
+                    .attachment: buttonAttachment(button: button, isBlockPill: false, maxWidth: nil).attribute]
         }
         if let emoji = ca.emoji {
             let font = styleSheet.font(for: style, attributes: ca)
             return [.font: font,
                     .attachment: EmojiTextAttachment(ref: emoji, scale: emojiScale,
-                                                     renderBoost: emojiRenderBoost(forFont: font))]
+                                                     renderBoost: emojiRenderBoost(forFont: font)).attribute]
         }
         if let latex = ca.formula {
             let font = styleSheet.font(for: style, attributes: ca)
-            let color = ca.foreground?.nsColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
-            var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .rtFormula: latex]
+            let color = ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
+            var dict: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.ink, .rtFormula: latex]
             if let att = FormulaTextAttachment(latex: latex, fontSize: font.pointSize, color: color) {
-                dict[.attachment] = att
+                dict[.attachment] = att.attribute
             }
             return dict
         }
         var dict: [NSAttributedString.Key: Any] = [:]
         let font = styleSheet.font(for: style, attributes: ca)
         dict[.font] = font
-        dict[.foregroundColor] = ca.foreground?.nsColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)
-        if let hl = ca.highlight { dict[.backgroundColor] = hl.nsColor }
+        dict[.foregroundColor] = (ca.foreground?.platformColor ?? (style == .caption ? appearance.secondaryForeground : appearance.defaultForeground)).ink
+        if let hl = ca.highlight { dict[.backgroundColor] = hl.platformColor.ink }
         if ca.underline { dict[.underlineStyle] = PendingFormatToggle.underline.enabledValue }
         if ca.strikethrough { dict[.strikethroughStyle] = PendingFormatToggle.strikethrough.enabledValue }
         if let link = ca.link {
             dict[.link] = link
-            dict[.foregroundColor] = appearance.linkColor
+            dict[.foregroundColor] = appearance.linkColor.ink
         }
         if let b = ca.baselineOffset { dict[.baselineOffset] = b }
         if ca.inlineCode {
             dict[.font] = font.inlineCode(true)
-            dict[.backgroundColor] = appearance.inlineCodeBackground
+            dict[.backgroundColor] = appearance.inlineCodeBackground.ink
             dict[.rtInlineCode] = true
         }
         if ca.spoiler { dict[.rtSpoiler] = true }
         return dict
     }
 
-    private static let defaultSystemFamilyName: String = NSFont.systemFont(ofSize: NSFont.systemFontSize).familyName ?? ""
-    private static let defaultSerifFamilyName: String? = {
-        let system = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        return system.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: NSFont.systemFontSize)?.familyName }
-    }()
+    private static let systemFont = LoomFont.systemFont(ofSize: LoomFont.systemFontSize)
+    private static let systemFamilies = [systemFont.familyName ?? "", systemFont.designed("serif", size: LoomFont.systemFontSize).familyName]
 
     public func characterAttributes(from dict: [NSAttributedString.Key: Any]) -> CharacterAttributes {
-        if let att = dict[.attachment] as? ButtonTextAttachment {
+        if let att = ButtonTextAttachment.attribute(dict[.attachment]) {
             var ca = CharacterAttributes(); ca.button = att.button; return ca
         }
-        if let att = dict[.attachment] as? EmojiTextAttachment {
+        if let att = EmojiTextAttachment.attribute(dict[.attachment]) {
             var ca = CharacterAttributes(); ca.emoji = att.ref; return ca
         }
         if let latex = dict[.rtFormula] as? String {
@@ -100,20 +96,19 @@ public struct AttributedStringMapper {
         }
         var ca = CharacterAttributes()
         let isCode = (dict[.rtInlineCode] as? Bool) == true
-        if let font = dict[.font] as? NSFont {
-            let traits = font.fontDescriptor.symbolicTraits
-            ca.bold = traits.contains(.bold)
-            ca.italic = traits.contains(.italic)
+        if let font = LoomFont.attribute(dict[.font]) {
+            ca.bold = font.isBold
+            ca.italic = font.isItalic
             if !isCode {
                 ca.fontSize = Double(font.pointSize)
-                if let family = font.familyName, family != Self.defaultSystemFamilyName, family != Self.defaultSerifFamilyName {
+                if let family = font.familyName, !Self.systemFamilies.contains(family) {
                     ca.fontFamily = family
                 }
             }
         }
         if isCode { ca.inlineCode = true }
         let hasLink = dict[.link] != nil
-        if !isCode, let bg = dict[.backgroundColor] as? NSColor { ca.highlight = bg.rgba }
+        if !isCode, let bg = PlatformColor.attribute(dict[.backgroundColor]) { ca.highlight = bg.rgba }
         ca.underline = !hasLink && PendingFormatToggle.underline.isEnabled(dict[.underlineStyle])
         ca.strikethrough = PendingFormatToggle.strikethrough.isEnabled(dict[.strikethroughStyle])
         if let link = dict[.link] as? String { ca.link = link }
@@ -130,7 +125,7 @@ public struct AttributedStringMapper {
                                                        list: block.list)
         for run in block.runs {
             var attrs = attributes(for: run.attributes, style: block.style)
-            attrs[.paragraphStyle] = paragraphStyle
+            attrs[.paragraphStyle] = paragraphStyle.attribute
             result.append(NSAttributedString(string: run.text, attributes: attrs))
         }
         return result
@@ -146,7 +141,7 @@ public struct AttributedStringMapper {
         let vPad = isPlainLink ? 0.0 : metrics.verticalPadding
         let fontSize = isBlockPill ? metrics.blockFontSize : metrics.inlineFontSize
         let weight = isBlockPill ? metrics.blockFontWeight : metrics.inlineFontWeight
-        let font = NSFont.systemFont(ofSize: fontSize, weight: weight)
+        let font = LoomFont.systemFont(ofSize: fontSize, weight: weight)
 
         let colors = appearance.resolvedButtonColors(color: button.color,
                                                      isDisabled: button.action == .disabled,
@@ -164,22 +159,22 @@ public struct AttributedStringMapper {
                 if let emoji = attributes.emoji {
                     let base = runFont.ascender - runFont.descender
                     let side = isPlainLink ? base + emojiRenderBoost(forFont: runFont) : base
-                    span.metrics = emojiMetrics(font: runFont, side: side)
-                    span.attachment = EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale)
+                    span.metrics = native(Platform.current.textStyles.spacer(width: side, ascent: runFont.ascender, descent: -runFont.descender))
+                    span.attachment = native(EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale).attribute)
                 } else if let latex = attributes.formula {
                     let sourceFont = styleSheet.font(for: .body, attributes: attributes)
-                    span.attachment = FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
-                                                            color: attributes.foreground?.nsColor ?? appearance.defaultForeground)
+                    span.attachment = native(FormulaTextAttachment(latex: latex, fontSize: sourceFont.pointSize,
+                                                            color: attributes.foreground?.platformColor ?? appearance.defaultForeground)?.attribute)
                 } else {
-                    span.background = attributes.inlineCode ? appearance.inlineCodeBackground.cgColor : attributes.highlight?.nsColor.cgColor
+                    span.background = attributes.inlineCode ? appearance.inlineCodeBackground.cgColor : attributes.highlight?.platformColor.cgColor
                     span.underline = attributes.underline
                     span.strikethrough = attributes.strikethrough
                     span.link = attributes.link
                     span.baseline = attributes.baselineOffset
                 }
             }
-            if !isBlockPill && !isPlainLink && span.attachment == nil,
-               let smaller = NSFont(descriptor: runFont.fontDescriptor, size: runFont.pointSize * 0.75) {
+            if !isBlockPill && !isPlainLink && span.attachment == nil {
+                let smaller = runFont.resized(runFont.pointSize * 0.75)
                 var start = run.text.startIndex
                 for index in run.text.indices where richTextStringIsSingleEmoji(String(run.text[index])) {
                     if start < index { spans.append(span.replacingText(String(run.text[start..<index]))) }
@@ -193,43 +188,20 @@ public struct AttributedStringMapper {
         }
         let label = LoomCoreTextBackend.Label(spans: spans, color: colors.label.cgColor)
         let (effective, truncated) = maxWidth.map { label.fitting(width: max(0, $0 - hPad * 2.0)) } ?? (label, false)
-        var ascent: CGFloat = 0
-        var descent: CGFloat = 0
-        let inkWidth = CGFloat(CTLineGetTypographicBounds(effective.line,
-                                                          &ascent, &descent, nil))
+        let ink = Platform.current.textStyles.metrics(of: effective.bridged)
+        var (ascent, descent) = (ink.ascent, ink.descent)
         if effective.string.isEmpty {
             let emptyFont = isPlainLink ? styleSheet.font(for: .body, attributes: CharacterAttributes()) : font
             ascent = emptyFont.ascender
             descent = -emptyFont.descender
         }
-        let size = CGSize(width: inkWidth + hPad * 2.0, height: ascent + descent + vPad * 2.0)
+        let size = CGSize(width: ink.width + hPad * 2.0, height: ascent + descent + vPad * 2.0)
         return ButtonTextAttachment(button: button, label: effective, size: size,
                                     descent: descent + vPad,
                                     horizontalPadding: hPad, isTruncated: truncated, colors: colors)
     }
 
-    private func emojiMetrics(font: NSFont, side: CGFloat) -> CTRunDelegate? {
-        struct RunStruct {
-            let ascent: CGFloat
-            let descent: CGFloat
-            let width: CGFloat
-        }
-
-        do {
-            let extentBuffer = UnsafeMutablePointer<RunStruct>.allocate(capacity: 1)
-            extentBuffer.initialize(to: RunStruct(ascent: font.ascender, descent: -font.descender, width: side))
-            var callbacks = CTRunDelegateCallbacks(version: kCTRunDelegateVersion1, dealloc: { pointer in
-                pointer.assumingMemoryBound(to: RunStruct.self).deallocate()
-            }, getAscent: { pointer -> CGFloat in
-                return pointer.assumingMemoryBound(to: RunStruct.self).pointee.ascent
-            }, getDescent: { pointer -> CGFloat in
-                return pointer.assumingMemoryBound(to: RunStruct.self).pointee.descent
-            }, getWidth: { pointer -> CGFloat in
-                return pointer.assumingMemoryBound(to: RunStruct.self).pointee.width
-            })
-            return CTRunDelegateCreate(&callbacks, extentBuffer)
-        }
-    }
+    private func native<Value>(_ value: AnyObject?) -> Value? { value as? Value }
 
     public func runs(from attr: NSAttributedString) -> [TextRun] {
         var runs: [TextRun] = []
@@ -255,18 +227,17 @@ extension PendingFormatToggle {
         }
     }
 
-    fileprivate var fontTrait: NSFontDescriptor.SymbolicTraits { self == .bold ? .bold : .italic }
-
     fileprivate var enabledValue: Any {
         switch self {
-        case .strikethrough, .underline: return NSUnderlineStyle.single.rawValue
+        case .strikethrough, .underline: return 1
         default: return true
         }
     }
 
     func isEnabled(_ value: Any?) -> Bool {
         switch self {
-        case .bold, .italic: return (value as? NSFont)?.fontDescriptor.symbolicTraits.contains(fontTrait) == true
+        case .bold: return LoomFont.attribute(value)?.isBold == true
+        case .italic: return LoomFont.attribute(value)?.isItalic == true
         case .strikethrough, .underline: return (value as? Int ?? 0) != 0
         case .inlineCode, .spoiler: return value as? Bool ?? false
         }
@@ -279,27 +250,15 @@ extension PendingFormatToggle {
     }
 }
 
-private func editorFont(_ value: Any?) -> NSFont {
-    (value as? NSFont) ?? NSFont.systemFont(ofSize: 16)
-}
+private func editorFont(_ value: Any?) -> LoomFont { LoomFont.attribute(value) ?? .editorDefault }
 
 @available(macOS 12, *)
-extension NSFont {
-    fileprivate var hasColorGlyphs: Bool { fontDescriptor.symbolicTraits.contains(.init(rawValue: 1 << 13)) }
+private extension LoomFont {
+    func setting(_ format: PendingFormatToggle, enabled: Bool) -> LoomFont { format == .bold ? styled(bold: enabled) : styled(italic: enabled) }
 
-    func settingEditorTrait(_ trait: NSFontDescriptor.SymbolicTraits, enabled: Bool) -> NSFont? {
-        var traits = fontDescriptor.symbolicTraits
-        if enabled { traits.insert(trait) } else { traits.remove(trait) }
-        return NSFont(descriptor: fontDescriptor.withSymbolicTraits(traits), size: pointSize)
-    }
-
-    fileprivate func inlineCode(_ enabled: Bool) -> NSFont {
-        let base: NSFont = enabled ? .monospacedSystemFont(ofSize: pointSize, weight: .regular) : .systemFont(ofSize: pointSize)
-        let emphasis = fontDescriptor.symbolicTraits.intersection([.bold, .italic])
-        guard !emphasis.isEmpty else { return base }
-        let descriptor = base.fontDescriptor
-        let traits = descriptor.symbolicTraits.union(emphasis)
-        return NSFont(descriptor: descriptor.withSymbolicTraits(traits), size: pointSize) ?? base
+    func inlineCode(_ enabled: Bool) -> LoomFont {
+        let base: LoomFont = enabled ? .monospacedSystemFont(ofSize: pointSize, weight: .regular) : .systemFont(ofSize: pointSize)
+        return isBold || isItalic ? base.styled(bold: isBold ? true : nil, italic: isItalic ? true : nil) : base
     }
 }
 
@@ -314,14 +273,14 @@ extension AttributedStringMapper {
                 if format == .inlineCode {
                     if enabled {
                         storage.addAttribute(key, value: true, range: subrange)
-                        storage.addAttribute(.backgroundColor, value: appearance.inlineCodeBackground, range: subrange)
+                        storage.addAttribute(.backgroundColor, value: appearance.inlineCodeBackground.ink, range: subrange)
                     } else {
                         storage.removeAttribute(key, range: subrange)
                         storage.removeAttribute(.backgroundColor, range: subrange)
                     }
                     storage.addAttribute(.font, value: font.inlineCode(enabled), range: subrange)
-                } else if !font.hasColorGlyphs, let updated = font.settingEditorTrait(format.fontTrait, enabled: enabled) {
-                    storage.addAttribute(.font, value: updated, range: subrange)
+                } else if !font.hasColorGlyphs {
+                    storage.addAttribute(.font, value: font.setting(format, enabled: enabled), range: subrange)
                 }
             }
         default:
@@ -335,12 +294,12 @@ extension AttributedStringMapper {
         var font = editorFont(result[.font])
         for format in [PendingFormatToggle.bold, .italic] where formats.contains(format) {
             if font.hasColorGlyphs { font = .systemFont(ofSize: font.pointSize) }
-            font = font.settingEditorTrait(format.fontTrait, enabled: !format.isEnabled(font)) ?? font
+            font = font.setting(format, enabled: !format.isEnabled(font))
         }
         if formats.contains(.inlineCode) {
             let enabled = !PendingFormatToggle.inlineCode.isEnabled(result[.rtInlineCode])
             result[.rtInlineCode] = enabled ? true : nil
-            result[.backgroundColor] = enabled ? appearance.inlineCodeBackground : nil
+            result[.backgroundColor] = enabled ? appearance.inlineCodeBackground.ink : nil
             font = font.inlineCode(enabled)
         }
         result[.font] = font

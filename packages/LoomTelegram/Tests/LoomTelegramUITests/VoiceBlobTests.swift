@@ -37,9 +37,9 @@ final class VoiceBlobTests: XCTestCase {
     }
 
     func testStartMorphsWithOneKeyframeAnimationPerCycleAndStopFreezesTheShape() throws {
-        let previous = VoiceBlobShape.random
+        let random = VoiceBlobShape.random
         VoiceBlobShape.random = LoomVoiceBlobRandom(seed: 7)
-        defer { VoiceBlobShape.random = previous }
+        defer { VoiceBlobShape.random = random }
         let v = try view("""
         state level = 0
         state on = false
@@ -56,11 +56,11 @@ final class VoiceBlobTests: XCTestCase {
         XCTAssertNotNil(l.waves.animation(forKey: "transform") as? CASpringAnimation)
         XCTAssertNil(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey))
         let deadline = Date().addingTimeInterval(5)
-        while l.pending && Date() < deadline {
+        while l.playback.isPending && Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.005))
         }
-        XCTAssertFalse(l.pending)
-        XCTAssertTrue(l.active)
+        XCTAssertFalse(l.playback.isPending)
+        XCTAssertTrue(l.playback.isActive)
         let morph = try XCTUnwrap(l.blobs[0].shape.animation(forKey: VoiceBlobShape.morphKey) as? CAKeyframeAnimation)
         XCTAssertEqual(morph.duration, 1 / (1.5 + 5.5 * 0.5), accuracy: 0.0001)
         XCTAssertNotNil(l.waves.animation(forKey: "transform") as? CASpringAnimation)
@@ -78,11 +78,11 @@ final class VoiceBlobTests: XCTestCase {
 
     func testBlobPathMatchesTheLegacySmoothCurveShape() {
         let points = [CGPoint(x: 0, y: 20), CGPoint(x: 14, y: 14), CGPoint(x: 20, y: 0), CGPoint(x: 14, y: -14), CGPoint(x: 0, y: -20), CGPoint(x: -14, y: -14), CGPoint(x: -20, y: 0), CGPoint(x: -14, y: 14)]
-        let outline = LoomVoiceBlobGeometry.outline(points)
-        XCTAssertEqual(outline.start, points[0])
-        XCTAssertEqual(outline.curves.map(\.end), Array(points.dropFirst()) + [outline.start])
-        let xs = outline.curves.flatMap { [$0.control1.x, $0.control2.x, $0.end.x] }
-        XCTAssertEqual(try XCTUnwrap(xs.max()) - XCTUnwrap(xs.min()), 40, accuracy: 1.5)
+        let outline = LoomVoiceBlobGeometry.outline(points), path = CGMutablePath()
+        XCTAssertEqual(outline.curves.count, 8)
+        path.move(to: outline.start)
+        for curve in outline.curves { path.addCurve(to: curve.end, control1: curve.control1, control2: curve.control2) }
+        XCTAssertEqual(path.boundingBoxOfPath.width, 40, accuracy: 1.5)
         XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0), 0, accuracy: 1e-6)
         XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(1), 1, accuracy: 1e-6)
         XCTAssertEqual(LoomVoiceBlobGeometry.easeOut(0.5), Double(CAMediaTimingFunction(name: .easeOut).value(at: 0.5)), accuracy: 1e-4)

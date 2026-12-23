@@ -185,7 +185,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             id: 1, timestamp: 0, authorId: nil, authorName: "A", colorIndex: 0, initials: "A", textHtml: "",
             forwardedFrom: nil, replyToId: nil, viaBot: nil, editedSuffix: nil,
             media: [
-                .file(src: "files/1_Invoice #12%20.pdf", thumb: nil, title: "File", status: ""),
+                .file(src: "files/1_Invoice #12%20 #️⃣.pdf", thumb: nil, title: "File", status: ""),
                 .video(thumb: "thumbs/thumb.jpg", src: "video_files/1_#.mp4", duration: nil, width: nil, height: nil),
                 .sticker(src: "stickers/1_#.webp", thumb: nil, width: nil, height: nil, emoji: nil),
                 .location(latitude: 1, longitude: 2, title: "Place", address: nil),
@@ -193,7 +193,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             reactions: [], signature: nil
         ))
         let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-        XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520.pdf\""))
+        XCTAssertTrue(page.contains("href=\"files/1_Invoice %2312%2520 %23\u{fe0f}\u{20e3}.pdf\""))
         XCTAssertTrue(page.contains("href=\"video_files/1_%23.mp4\""))
         XCTAssertTrue(page.contains("src=\"stickers/1_%23.webp\""))
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
@@ -316,6 +316,15 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             ], bordered: true, striped: false, compact: false),
             .details(title: .plain("More"), blocks: [.paragraph(.plain("Hidden"))], expanded: false),
         ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
+    }
+
+    func testOrderedListsKeepTheirOwnNumbers() {
+        func html(_ items: [InstantPageListItem], ordered: Bool = true) -> String {
+            return ChatExportHtmlWriter.renderInstantPage(InstantPage(blocks: [.list(items: items, ordered: ordered)], media: [:], isComplete: true, rtl: false, url: "", views: nil))
+        }
+        XCTAssertEqual(html([.text(.plain("A"), "5", nil), .blocks([.paragraph(.plain("B"))], "6", nil)]), "<ol>\n<li value=\"5\">A</li>\n<li value=\"6\"><p>B</p>\n</li>\n</ol>\n")
+        XCTAssertEqual(html([.text(.plain("A"), nil, nil), .text(.plain("B"), "b", true)]), "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n")
+        XCTAssertEqual(html([.text(.plain("A"), "5", nil)], ordered: false), "<ul>\n<li>A</li>\n</ul>\n")
     }
 
     func testAutoDetectedLinksWithoutASchemeGetOne() {

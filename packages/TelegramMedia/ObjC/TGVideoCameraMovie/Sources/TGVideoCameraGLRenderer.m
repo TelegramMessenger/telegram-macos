@@ -1,7 +1,6 @@
 #import "TGVideoCameraGLRenderer.h"
 #import <OpenGL/gl.h>
 #import <OpenGL/glext.h>
-#import <AppKit/AppKit.h>
 #import "TGPaintShader.h"
 
 
@@ -82,10 +81,6 @@ static GLuint TGCreateTextureWithImage(CGImageRef image)
 
 - (void)setupOffscreenRenderContext
 {
-    CGDirectDisplayID display = CGMainDisplayID (); // 1
-    CGOpenGLDisplayMask myDisplayMask = CGDisplayIDToOpenGLDisplayMask (display); // 2
-    
-    // Check capabilities of display represented by display mask
     CGLPixelFormatAttribute attribs[13] = {
         // kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_GL4_Core, // This sets the context to 3.2
         kCGLPFAColorSize,     (CGLPixelFormatAttribute)24,

@@ -57,10 +57,10 @@ public func countNicePercent(votes:[Int], total: Int) -> [Int] {
     
     var left:Int = 100
     for i in 0 ..< votes.count {
-        let votes = votes[i]
+        let share = total.dividingFullWidth(votes[i].multipliedFullWidth(by: 100))
         items[i].index = i
-        items[i].percent = Int((Float(votes) * 100) / Float(total))
-        items[i].remainder = (votes * 100) - (items[i].percent * total)
+        items[i].percent = share.quotient
+        items[i].remainder = share.remainder
         left -= items[i].percent
     }
     

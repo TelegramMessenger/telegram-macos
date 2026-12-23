@@ -1,4 +1,5 @@
 import Foundation
+import PreviewRanges
 import TelegramCore
 import Postbox
 import LoomCore
@@ -122,6 +123,16 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public mutating func replace(_ range: NSRange, with replacement: String, inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true }, adding added: Style? = nil) {
+        if replacement.isEmpty, !inherits {
+            guard let range = Range(range), let deletion = PreviewDeletion(range, utf16Count: length) else { return }
+            text = (text as NSString).replacingCharacters(in: NSRange(deletion.removed), with: "")
+            marks = marks.compactMap { mark in
+                guard let moved = deletion.remap(mark.location..<mark.end) else { return nil }
+                if case .emoji = mark.style, moved.count != mark.length { return nil }
+                return Mark(location: moved.lowerBound, length: moved.count, style: mark.style)
+            }
+            return
+        }
         let start = range.location, end = range.upperBound
         let newLength = replacement.utf16.count
         let delta = newLength - range.length
@@ -152,25 +163,19 @@ public struct ChatListPreviewText: Equatable {
     }
 
     mutating func removeBoldMarkers() {
-        let string = text as NSString
-        var found: [NSRange] = []
         var cursor = 0
-        while cursor < string.length {
-            let marker = string.range(of: "**", options: [], range: NSRange(location: cursor, length: string.length - cursor))
-            if marker.location == NSNotFound || marker.length == 0 { break }
-            found.append(marker)
-            cursor = marker.upperBound
-        }
-        for marker in found.reversed() {
+        while cursor < length {
+            let marker = (text as NSString).range(of: "**", options: [], range: NSRange(cursor..<length))
+            guard marker.location != NSNotFound else { break }
             replace(marker, with: "", inherits: false)
+            cursor = marker.location
         }
     }
 
     mutating func insertIcon(_ name: String, for symbol: String) {
         let range = (text as NSString).range(of: symbol)
         guard range.location != NSNotFound else { return }
-        replace(range, with: "", inherits: false)
-        replace(NSRange(location: range.location, length: 0), with: Self.clown, inherits: false, adding: .icon(name))
+        replace(range, with: Self.clown, inherits: false, adding: .icon(name))
     }
 
     public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media], ignoreSpoiler: Bool = false, offset: Int = 0) {
@@ -245,15 +250,7 @@ public struct ChatListPreviewText: Equatable {
     public func trimmed() -> ChatListPreviewText {
         var result = self
         for separator in ["\u{2028}", "\u{fffc}"] {
-            var search = NSRange(location: 0, length: result.length)
-            while search.length > 0 {
-                let found = (result.text as NSString).range(of: separator, options: .literal, range: search)
-                guard found.location != NSNotFound else { break }
-                result.replace(found, with: "\n")
-                let next = found.location + 1
-                guard next < result.length else { break }
-                search = NSRange(location: next, length: result.length - next)
-            }
+            result.text = result.text.replacingOccurrences(of: separator, with: "\n", options: .literal)
         }
         while !result.text.isEmpty, (result.text as NSString).rangeOfCharacter(from: .whitespacesAndNewlines).location == 0 {
             result.replace(NSRange(location: 0, length: 1), with: "")

@@ -52,13 +52,14 @@ FILES = {
 PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
+    "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
     "PlatformServices": PACKAGES / "PlatformServices/Sources/PlatformServices",
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
     "ImageDecodeIsolated": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeIsolated",
     "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
 }
-LOOM_COMMIT = "0cd26807e6b87d1a47c4931e6cbd54a7d31ec777"
+LOOM_COMMIT = "dfecb2b4f14615c92c3f89aeea0068b0100ee5dc"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
 DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift"}
@@ -67,8 +68,6 @@ APP = {
     "Account/LoomAppDataAuth.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAuth.swift",
     "Account/LoomAppDataSessions.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataSessions.swift",
     "Account/LoomPasswordFlow.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPasswordFlow.swift",
-    "Account/AuthPhoneInputModel.swift": PACKAGES / "AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneInputModel.swift",
-    "Account/PhoneNumberFormatting.swift": PACKAGES / "AuthUI/Sources/AuthUI/PhoneInputComponents/PhoneNumberFormatting.swift",
     "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
     "ComposerMarkdownScanner.swift": PACKAGES / "InputView/Sources/InputView/ComposerMarkdownScanner.swift",
 }
@@ -77,9 +76,10 @@ APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|Input
 AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
 LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
 DOCUMENTS = {
-    "client.window": "tools/portable-client/Loom",
-    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search")},
+    **{f"client.{name}": "tools/portable-client/Loom" for name in ("window", "search")},
+    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs")},
     **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
+    "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
     "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
@@ -344,7 +344,10 @@ def shimmed(name):
     parts = Path(name).parts
     if parts[0] in {"Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
         return True
-    return parts[0] == "Sources" and len(parts) > 2 and any((root / Path(*parts[1:])).exists() for root in (HERE / "Shims", HERE / "Hosts"))
+    if parts[0] != "Sources" or len(parts) < 3:
+        return False
+    relative = Path(*parts[1:])
+    return relative.as_posix() in PORTABLE or any((root / relative).exists() for root in (HERE / "Shims", HERE / "Hosts"))
 
 
 def save(pristine, tree):

@@ -1,4 +1,3 @@
-import LoomAppKit
 import Foundation
 import InlineStickerLayer
 import PlatformServices; import FoundationUtils; import Colors
@@ -597,7 +596,7 @@ public struct ChatTextSpans {
                 guard strokesLink(link.value, plain.substring(with: link.range)) else { continue }
                 let ink = ink(at: link.range.location).cgColor
                 for (line, origin) in zip(host.lines, host.origins) {
-                    for span in ChatCompactTextLayout.spans(line, range: link.range) {
+                    for span in line.spans(of: link.range) {
                         let left = floor(span.minX)
                         strokes.append((CGRect(x: origin.x + left, y: origin.y + 1, width: ceil(span.maxX) - left, height: 1), ink))
                     }
@@ -612,7 +611,7 @@ public struct ChatTextSpans {
             for run in decorated {
                 guard let range = bounds.intersection(run.range), range.length > 0 else { continue }
                 let ink = (ink(of: run) ?? color).cgColor
-                for span in ChatCompactTextLayout.spans(line, range: range) {
+                for span in line.spans(of: range) {
                     let lower = floor(span.minX)
                     let upper = ceil(span.maxX)
                     if run.strike {

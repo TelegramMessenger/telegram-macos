@@ -2,7 +2,7 @@ import InlineStickerLayer
 import LoomUI
 import ChatDrawnRows
 import ColorPalette
-import InputTextView
+import Foundation; import InputTextView
 import Postbox
 import TelegramContext
 import Colors

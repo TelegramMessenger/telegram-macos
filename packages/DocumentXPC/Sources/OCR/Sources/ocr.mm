@@ -10,7 +10,6 @@
 #include <string.h>
 #include "fast-edge.h"
 #include "genann.h"
-#import <CoreGraphics/CoreGraphics.h>
 
 #ifndef max
 #define max(a, b) (a>b ? a : b)
@@ -622,7 +621,7 @@ NSString *recognizeMRZ(CGImage *input, CGRect *outBoundingRect, NSData *model)
     NSString *result = performRecognition(charsImageRef, (int)charRects.count, (int)[charRects.firstObject count], model);
     if (result != nil && outBoundingRect != NULL)
     {
-        CGRect firstRect = [[charRects.firstObject firstObject] CGRectValue];
+        CGRect firstRect = [[charRects.firstObject firstObject] rectValue];
         firstRect.origin.y = CGImageGetHeight(charsImageRef) - firstRect.origin.y;
         CGRect lastRect = [[charRects.lastObject lastObject] rectValue];
         lastRect.origin.y = CGImageGetHeight(charsImageRef) - lastRect.origin.y;

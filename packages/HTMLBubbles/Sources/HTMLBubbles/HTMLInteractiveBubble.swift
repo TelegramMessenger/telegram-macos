@@ -1,15 +1,18 @@
-import Cocoa
+import Foundation
+import FoundationUtils
+import HTMLBubblePolicy
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
-import PlatformServices; import FoundationUtils
+import PlatformServices
 import WidgetSandbox
 
 public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRenderMount {
     public private(set) var state: HTMLBubbleState?
     public var view: LoomView { screen.view }
     public var copyProtected = false
-    public var onContentChanged: ((NSSize, Bool) -> Void)?
+    public var onContentChanged: ((CGSize, Bool) -> Void)?
 
     private let screen: LoomEmbeddedScreen
     private let snapshot = HTMLSnapshotLayer()
@@ -20,13 +23,11 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     private var releaseObserver: NSObjectProtocol?
     private var windowObservers: [NSObjectProtocol] = []
     private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.state?.twidgetNeedsUpdate() }
-    private weak var renderer: NSView?
+    private weak var renderer: LoomHost?
     private var rendererVersion = 0
     private var rendererKey = ""
     private var wheelRoute: String?
-    private var pendingWheelEvents: [NSEvent] = []
-    private weak var wheelTarget: NSView?
-    private var forwardingWheelToRenderer = false
+    private let wheel = HTMLBubbleWheel<PlatformInputEvent>()
 
     public init?() {
         weak var owner: HTMLInteractiveBubble?
@@ -41,11 +42,11 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         view.acceptsFocus = true
         view.pointerTrackingRects = []
         view.claimsHitBeforeSubviews = { [weak self] point in
-            Platform.current.input.nativeEvent?.type == .scrollWheel && self?.surfaceContains(point) == true
+            Platform.current.input.currentEvent?.kind == .scroll && self?.surfaceContains(point) == true
         }
         view.onHostScrollWheel = { [weak self] event in
             guard let self else { return false }
-            self.routeWheel(event)
+            self.routeWheel(event, phase: event.eventPhase, momentum: event.eventMomentum)
             return true
         }
         view.horizontalScrollClaim = { [weak self] point in self?.containsHorizontalScrollRegion(at: point) == true }
@@ -99,7 +100,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         state.twidgetNeedsUpdate()
     }
 
-    public static func hasSelection(in responder: NSResponder?) -> Bool {
+    public static func hasSelection(in responder: LoomFocusTarget?) -> Bool {
         (responder as? LoomView)?.hostedTextSelection?.hasSelection() == true
     }
 
@@ -143,8 +144,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         observer = nil
         state = nil
         snapshot.image = nil
-        pendingWheelEvents.removeAll()
-        wheelTarget = nil
+        wheel.reset()
         if wasOwner, let previous {
             NotificationCenter.default.post(name: HTMLBubbleView.twidgetReleased, object: previous)
         }
@@ -192,7 +192,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         if state.twidgetHost != nil { reportSize() }
     }
 
-    private func setRenderer(_ guest: NSView?) {
+    private func setRenderer(_ guest: LoomHost?) {
         let changed = renderer !== guest || (guest == nil && !rendererKey.isEmpty)
         if changed {
             renderer = guest
@@ -258,7 +258,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         }
     }
 
-    private func observeWindow(_ window: NSWindow?) {
+    private func observeWindow(_ window: LoomHostWindow?) {
         removeWindowObservers()
         windowWatch.watch(nil)
         if let state, state.twidgetHostChangedOwner === self, !isWidgetHostDisplayed {
@@ -285,9 +285,9 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
                 }
             ]
             if let clip = view.enclosingScrollView?.contentView {
-                windowObservers.append(notifications.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))
+                windowObservers.append(notifications.addObserver(forName: LoomView.boundsDidChangeNotification, object: clip, queue: nil, using: visibilityChanged))
                 if let document = clip.documentView {
-                    windowObservers.append(notifications.addObserver(forName: NSView.frameDidChangeNotification, object: document, queue: nil, using: visibilityChanged))
+                    windowObservers.append(notifications.addObserver(forName: LoomView.frameDidChangeNotification, object: document, queue: nil, using: visibilityChanged))
                 }
             }
             attachHistory()
@@ -311,57 +311,32 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         surface.map { view.rect(of: $0).contains(point) } == true
     }
 
-    private func containsHorizontalScrollRegion(at windowPoint: NSPoint) -> Bool {
+    private func containsHorizontalScrollRegion(at windowPoint: CGPoint) -> Bool {
         guard state?.engine == .twidget, let renderer = state?.twidgetHost?.rendererObject as? TwidgetRendering else { return false }
         return renderer.containsHorizontalScrollRegion(at: renderer.view.convert(windowPoint, from: nil))
     }
 
-    private func routeWheel(_ event: NSEvent) {
-        let single = event.phase.isEmpty && event.momentumPhase.isEmpty
-        let starts = event.phase.contains(.mayBegin) || event.phase.contains(.began)
-        let point = view.convert(event.locationInWindow, from: nil)
-        let continuing = !single && !starts && (wheelTarget != nil || !pendingWheelEvents.isEmpty)
-        if forwardingWheelToRenderer || HTMLWidgetTestMode.usesPreviousBehavior || (!surfaceContains(point) && !continuing) {
-            view.nextResponder?.scrollWheel(with: event)
-            return
-        }
-        wheelRoute = nil
-        view.runtime.handle("wheel", [
-            .double(event.scrollingDeltaX), .double(event.scrollingDeltaY), .bool(single),
-            .bool(starts),
-            .bool(event.phase.contains(.ended) || event.phase.contains(.cancelled) || !event.momentumPhase.isEmpty)
-        ])
-        if wheelRoute == "continue" {
-            forwardWheel(event, to: wheelTarget)
-            return
-        }
-        if wheelRoute == "wait" {
-            pendingWheelEvents.append(event)
-            return
-        }
-        let target = wheelRoute == "horizontal" ? horizontalScrollTarget(for: event) : nil
-        if single {
-            forwardWheel(event, to: target)
-            return
-        }
-        wheelTarget = target
-        let events = pendingWheelEvents + [event]
-        pendingWheelEvents.removeAll()
-        for queued in events { forwardWheel(queued, to: wheelTarget) }
-    }
-
-    private func horizontalScrollTarget(for event: NSEvent) -> NSView? {
-        guard containsHorizontalScrollRegion(at: event.locationInWindow), let renderer, let parent = renderer.superview else { return nil }
-        return renderer.hitTest(parent.convert(event.locationInWindow, from: nil))
-    }
-
-    private func forwardWheel(_ event: NSEvent, to target: NSView?) {
-        guard let target else {
-            view.nextResponder?.scrollWheel(with: event)
-            return
-        }
-        forwardingWheelToRenderer = true
-        target.scrollWheel(with: event)
-        forwardingWheelToRenderer = false
+    private func routeWheel(_ event: PlatformInputEvent, phase: LoomEventPhase, momentum: LoomEventPhase) {
+        let single = phase.isEmpty && momentum.isEmpty
+        let starts = phase.contains(.mayBegin) || phase.contains(.began)
+        let point = event.locationInWindow
+        wheel.route(event, single: single, starts: starts, enabled: !HTMLWidgetTestMode.usesPreviousBehavior,
+                    inside: surfaceContains(view.convert(point, from: nil)), decide: {
+            wheelRoute = nil
+            view.runtime.handle("wheel", [
+                .double(event.scrollingDeltaX), .double(event.scrollingDeltaY), .bool(single), .bool(starts),
+                .bool(phase.contains(.ended) || phase.contains(.cancelled) || !momentum.isEmpty)
+            ])
+            return wheelRoute
+        }, horizontalTarget: {
+            guard containsHorizontalScrollRegion(at: point), let host = renderer?.appKitView, let parent = host.superview else { return nil }
+            return host.hitTest(parent.convert(point, from: nil))
+        }, deliver: { event, target in
+            if let host = target as? PlatformHost {
+                host.deliver(event)
+            } else if let native = event.nativeEvent {
+                view.nextResponder?.scrollWheel(with: native)
+            }
+        })
     }
 }

@@ -298,7 +298,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
                 continue
             }
             let shaders = LoomShaderCode.shaders(in: compiled.meta)
-            #if os(Linux)
+            #if os(Linux) || os(Windows)
             if !shaders.isEmpty {
                 XCTAssertThrowsError(try LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries)) { error in
                     XCTAssertEqual((error as? LoomScreenBuild.Failure)?.description, metalToolchainError(for: url))

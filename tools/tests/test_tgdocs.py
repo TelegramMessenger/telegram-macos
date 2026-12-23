@@ -361,7 +361,7 @@ class TgdocsMcpServerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for name, script in (("python3", "exit 49"), ("python", 'exec "%s" "$@"' % Path(sys.executable).as_posix())):
                 launcher = Path(folder, name)
-                launcher.write_text("#!/bin/sh\n" + script + "\n", encoding="utf-8", newline="\n")
+                launcher.write_bytes(("#!/bin/sh\n" + script + "\n").encode("utf-8"))
                 launcher.chmod(0o755)
             env = dict(os.environ, PATH=folder + os.pathsep + os.environ["PATH"])
             replies = self.session({"jsonrpc": "2.0", "id": 1, "method": "ping"}, env=env)

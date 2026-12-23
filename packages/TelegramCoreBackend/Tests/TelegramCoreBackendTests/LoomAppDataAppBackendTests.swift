@@ -344,6 +344,25 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, -30), 970)
     }
 
+    func testShareSlowModeSkipsBoostersWhoRemovedRestrictions() {
+        let group = TelegramChannel(
+            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
+            accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0,
+            participationStatus: .member, info: .group(.init(flags: [.slowModeEnabled])), flags: [], restrictionInfo: nil,
+            adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
+            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
+            emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
+            verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil
+        )
+        func blocker(required: Int32?, applied: Int32?) -> String? {
+            let cached = CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
+            return LoomShareSession.slowModeFailure([(group, cached)], unsentIds: [group.id], hasComment: true, timestamp: 0)?.blocker
+        }
+        XCTAssertNil(blocker(required: 2, applied: 2))
+        XCTAssertEqual(blocker(required: 2, applied: 1), "pendingMessages")
+        XCTAssertEqual(blocker(required: nil, applied: 2), "pendingMessages")
+    }
+
     func testTheUpdaterReadsAndActsThroughTheHooks() throws {
         let backend = backend()
         let updates = read(backend, .update) { self.update.set(LoomAppUpdate(status: "downloading", downloadedBytes: 10, totalBytes: 40, version: "Version 13.7", text: "Fixed")) }

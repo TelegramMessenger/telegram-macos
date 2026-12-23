@@ -62,6 +62,8 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. Unpack it anywhere and start `ClientApp.exe`. There is no installer: nothing needs administrator rights or the registry.
 - **Linux** makes `<new folder>.tar.gz`. Unpack it and start `Telegram`. The third-party libraries are in `lib`; the machine provides glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40) and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
 
+It also compiles the screens in `app/fixtures` to `.loomb` files beside their `.loom` sources, and the client loads those, so nothing is compiled when a screen opens. Delete the `.loomb` of a screen to run an edited source. A staged tree has none and always compiles the sources.
+
 `--smoke` unpacks the finished package into a temporary folder, starts it with `--sample --wait 10 --shot` (on Windows with only the system folders on `PATH`) and fails when the screenshot is missing or blank. On Windows `package.py` also checks that every program and library in the package is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
 
 The package holds the folder's name as its top folder, so name it like `Telegram-linux-arm64`. It is built for the machine's own processor and isn't signed.
@@ -73,7 +75,7 @@ ClientApp --root <folder>             # signs in on the test servers and keeps i
 ClientApp --root <folder> --sample    # a made-up local database, no network
 ```
 
-`ClientApp` looks for the `app` folder of the staged tree beside itself or above it; `--documents <tree>/app/fixtures` points at it. The LoomDesktop options `--size`, `--theme Night`, `--shot out.png`, `--click x,y`, `--type text`, `--key enter`, `--pull x,y,x2,y2` (a mouse drag) and `--wait seconds` work too.
+`ClientApp` looks for the `app` folder of the staged tree beside itself or above it; `--documents <tree>/app/fixtures` points at it. The LoomDesktop options `--size`, `--theme Night`, `--shot out.png`, `--click x,y`, `--type text`, `--key enter`, `--select x,y,x2,y2,1` (a mouse drag) and `--wait seconds` work too.
 
 `--walk 20` opens the first 20 chats one after another in the real window, scrolls each back a few pages and quits. It marks nothing as read and logs only row counts, times and the longest stall of the main thread, so it is the way to check a build on a real account.
 
@@ -81,7 +83,7 @@ Warnings go to `<root>/logs` and to the error output if there is one: a windowed
 
 ## Test
 
-`swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests`, `ClientDownloadsTests` and `ClientUploadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.
+`swift test` in the tree, with the same variables as `swift build`, runs `ClientAppTests`, `ClientDownloadsTests`, `ClientSessionTests` and `ClientUploadsTests` on Windows and Linux. On Windows put `host/gpui/target/release` on the `PATH` first.
 
 A real window drains only the main dispatch queue, not the run loop, so use `ClientTimer` and never `Foundation.Timer`. `--shot` pumps the run loop too and hides the difference.
 
@@ -102,6 +104,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list, chat, composer, pages, dialogs and menus |
 | `Loom/families/window.loom` | Prelude components this client draws differently from the Mac app: check marks, the chips of a peer picker, and rows and buttons that highlight under the pointer. Families load by name and the last one wins, so this name must sort after the shared families |
+| `Loom/client.search.loom` | The search column: the tabs of `chatlist.search-tabs.loom`, the filters, and the results of `chatlist.search.loom` or the calendar below them |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder, which also makes the JPEG of a photo to send: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
 | `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 and AAC), Ogg Opus and MP3, linked only into `MediaPlaybackHelper`. `playback/vp9` compiles the VP9 decoder of the libvpx that Telegram-iOS pins, without its assembly and threads |
@@ -133,7 +136,7 @@ Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client 
 - Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice, music and files. Other media shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
 - A click on a received file downloads it, a second click stops it, and the finished file is copied to the download folder. Save As in the message menu works for every photo and file that isn't copy protected. Until a platform with file panels and a file manager is installed ([#2155](https://github.com/TelegramMessenger/telegram-macos/issues/2155)), Save As uses the download folder and Show Folder tells the path. File rows have no thumbnails and files are never opened from the chat.
 - Photos and files are attached with the paper clip or by dropping them on the chat, wait above the text field and are sent in order, the first one with the text as its caption. The paper clip needs a platform with file panels too ([#2155](https://github.com/TelegramMessenger/telegram-macos/issues/2155)); without one it says to drop the files. JPEG, PNG and still WebP pictures go as photos of at most 1280 pixels per edge without their metadata, unless they are picked as files. When such a picture is too large or damaged for that, the client asks before it attaches the original as a file. Everything else, videos included, goes as a file. A click on the progress ring cancels the upload. Albums, pasting pictures, secret chats and replacing the media of a sent message are not connected.
-- Search finds chats, people and messages. Its media, links, files and music tabs, and the filters by date and sender, are not connected.
+- Search finds chats, people and messages, and has tabs for photos, videos, links, music, voice messages, GIFs and files. The server can't look for a sender in all chats at once, so a sender is a member of a chosen group. The tabs for downloads, channels, apps, posts and hashtags are not connected.
 - Settings has Privacy and Security with its rules, their exceptions and two-step verification, Active Sessions, Blocked Users and Notifications with a page and a list of exceptions for every category. `ClientAccount.swift` answers their typed bindings from the engine and `ClientPages.swift` keeps the open pages. Passcode, hidden chats, lockdown mode, editing the profile and uploading a sound answer "Unavailable". The switches under "On this device" stay off, because the client shows no notifications yet. A chosen sound is saved but not played, and a chat can't be muted until a date.
 - A profile shows the facts, the main actions and up to 64 members. Shared media, gifts, stories, editing and administration are missing: `peer.info.page.loom` expects its header and media rows from the Mac host.
 - Sending text and files, read marks and typing use the engine but haven't been checked against the servers: a real account was only used to restore the session, load the chat list and open and scroll chats.

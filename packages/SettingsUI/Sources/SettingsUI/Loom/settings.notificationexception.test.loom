@@ -23,6 +23,28 @@ test "the default row names the saved tone inherited from the category or app" {
     expect(element("default").text == "Default (Rain)")
 }
 
+test "an unmuted peer update shows previews without changing what Done saves" {
+    set(peer: "42", settings: ["ready": true, "mute": "muted", "muteUntil": 120, "now": 110, "tone": "default", "cloud": [], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(!element("previewOn").exists)
+    set(settings: ["ready": true, "mute": "unmuted", "now": 120, "tone": "default", "cloud": [], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(element("previewOn").exists)
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""])
+}
+
+test "a pending Always Off choice survives a peer update" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "tone": "default", "cloud": [], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    tap("alwaysOff")
+    set(settings: ["ready": true, "mute": "unmuted", "tone": "modern.1", "cloud": [], "maxSaved": 2])
+    handle("change", args: ["settings"])
+    expect(!element("previewOn").exists)
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "off", "", ""])
+}
+
 test "saved tone selection previews and saves its original file ID" {
     set(peer: "42", settings: ["ready": true, "mute": "unmuted", "enabled": true, "tone": "cloud.7",
         "cloud": [["id": "cloud.7", "fileName": "Night.m4a"], ["id": "cloud.8", "fileName": nil, "voice": true]], "maxSaved": 2])

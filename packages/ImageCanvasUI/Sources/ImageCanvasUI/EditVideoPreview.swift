@@ -18,7 +18,8 @@ enum EditVideoCropImages {
                     update(nil, false)
                     return nil
                 }
-                oriented = (name, EditVideoRenderer.oriented(still, EditVideoOrientation(degrees: degrees, mirrored: parts[1] == "1")))
+                let image = EditVideoRenderer.orient(EditVideoRenderer.picture(still), EditVideoOrientation(degrees: degrees, mirrored: parts[1] == "1"))
+                oriented = (name, EditVideoRenderer.renderer.image(image, in: image.extent)?.cgImage)
             }
             update(oriented?.image, false)
             return nil
@@ -60,7 +61,6 @@ func editorSize(_ size: CGSize) -> [String: Value] {
 final class EditVideoWindowAttachment {
     private(set) weak var window: Window?
     private var observer: NSObjectProtocol?
-    let keyOwner = NSObject()
 
     deinit { detach() }
 
@@ -73,7 +73,7 @@ final class EditVideoWindowAttachment {
         _ window: Window?,
         modal: @escaping () -> LoomScreenModal?,
         onResize: (() -> Void)? = nil,
-        onAttach: ((Window, NSObject) -> Void)? = nil
+        onAttach: ((Window, AnyObject) -> Void)? = nil
     ) {
         if self.window === window { return }
         detach()
@@ -89,13 +89,13 @@ final class EditVideoWindowAttachment {
             applyResize(window)
             onResize?()
         }
-        onAttach?(window, keyOwner)
+        onAttach?(window, self)
     }
 
     func detach() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        window?.removeAllHandlers(for: keyOwner)
+        window?.removeAllHandlers(for: self)
         window = nil
     }
 }

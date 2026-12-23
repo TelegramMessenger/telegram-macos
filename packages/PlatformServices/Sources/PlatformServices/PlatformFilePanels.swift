@@ -42,12 +42,18 @@ public struct PlatformSavePanelRequest {
                 message: String? = nil, prompt: String? = nil, appearanceName: String? = nil, fallbackFileExtension: String? = nil) {
         self.nameFieldStringValue = nameFieldStringValue
         if let ext = fallbackFileExtension, !ext.isEmpty, !nameFieldStringValue.isEmpty,
-           nameFieldStringValue.portablePathExtension.isEmpty,
-           let suggested = nameFieldStringValue.portableAppendingPathExtension(ext) {
+           nameFieldStringValue.pathWithSingleSlashes.pathExtension.isEmpty,
+           let suggested = nameFieldStringValue.pathWithSingleSlashes.appendingPathExtension(ext) {
             self.nameFieldStringValue = suggested
         }
         (self.allowedFileExtensions, self.canCreateDirectories) = (allowedFileExtensions, canCreateDirectories)
         (self.directoryURL, self.message, self.prompt, self.appearanceName) = (directoryURL, message, prompt, appearanceName)
+    }
+
+    public var withoutBidiControls: Self {
+        var request = self
+        request.nameFieldStringValue = String(String.UnicodeScalarView(nameFieldStringValue.unicodeScalars.map { $0.properties.isBidiControl ? "_" : $0 }))
+        return request
     }
 }
 
@@ -109,7 +115,14 @@ public protocol PlatformPanel: AnyObject {
     func cancel()
 }
 
+public protocol PlatformPhoto: AnyObject {
+    func copy(into directory: URL, completion: @escaping (URL?) -> Void) -> Progress?
+}
+
 public protocol PlatformFilePanels: AnyObject {
+    func mimeType(forExtension ext: String) -> String?
+    func filenameExtension(forMIMEType type: String) -> String?
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel?
     @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                                  completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel
     @discardableResult func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
@@ -117,6 +130,13 @@ public protocol PlatformFilePanels: AnyObject {
 }
 
 public extension PlatformFilePanels {
+    func mimeType(forExtension ext: String) -> String? { nil }
+    func filenameExtension(forMIMEType type: String) -> String? { nil }
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        completion([])
+        return nil
+    }
+
     @discardableResult func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost,
                                  completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
         return open(request, host: host, willPresent: nil, completion: completion)

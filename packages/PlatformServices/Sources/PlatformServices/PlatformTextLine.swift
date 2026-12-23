@@ -18,4 +18,5 @@ public protocol PlatformTextLine {
     var stringRange: NSRange { get }
     func offset(at index: Int) -> CGFloat
     func index(at position: CGPoint) -> Int
+    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)]
 }

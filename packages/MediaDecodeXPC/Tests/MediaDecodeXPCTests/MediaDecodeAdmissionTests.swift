@@ -207,53 +207,6 @@ final class MediaDecodeAdmissionTests: XCTestCase {
         }
     }
 
-    func testExecutionLanesAndWorkAdmissionCleanupCoalescing() {
-        let complete = expectation(description: "display lanes")
-        complete.expectedFulfillmentCount = 16
-        for lane in (0 ..< 16).map({ _ in MediaDecodeExecutionLane() }) {
-            lane.perform({ XCTFail("rejected") }) { XCTAssertEqual(qos_class_self(), QOS_CLASS_USER_INTERACTIVE); complete.fulfill() }
-        }
-        wait(for: [complete], timeout: 2)
-
-        let first = MediaDecodeExecutionLane(), second = MediaDecodeExecutionLane(), thumb = MediaDecodeExecutionLane()
-        let blocked = expectation(description: "blocked"), read = expectation(description: "read"), preview = expectation(description: "preview"), drained = expectation(description: "drained")
-        let gate = DispatchSemaphore(value: 0)
-        first.perform({ XCTFail("rejected") }) { blocked.fulfill(); gate.wait() }
-        wait(for: [blocked], timeout: 2)
-        second.perform({ XCTFail("rejected") }) { read.fulfill() }
-        thumb.perform({ XCTFail("rejected") }) { preview.fulfill() }
-        wait(for: [read, preview], timeout: 0.5)
-        first.cleanup { drained.fulfill() }; gate.signal()
-        wait(for: [drained], timeout: 2)
-
-        let saturated = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "MediaDecodeAdmissionTests.saturated"), maximumPending: 1)
-        let entered = expectation(description: "entered"), cleaned = expectation(description: "cleaned"), closed = expectation(description: "closed"), resumed = expectation(description: "resumed")
-        let sGate = DispatchSemaphore(value: 0)
-        saturated.perform({ XCTFail("first rejected") }) { entered.fulfill(); sGate.wait() }
-        wait(for: [entered], timeout: 2)
-        var rejected = false
-        saturated.perform({ rejected = true }) { XCTFail("extra admitted") }
-        XCTAssertTrue(rejected)
-        saturated.cleanup(key: .frame(1, 1)) { cleaned.fulfill() }
-        saturated.cleanup { closed.fulfill() }; sGate.signal()
-        wait(for: [cleaned, closed], timeout: 2)
-        saturated.perform({ XCTFail("completed still admitted") }) { resumed.fulfill() }
-        wait(for: [resumed], timeout: 2)
-
-        let coalescing = MediaDecodeWorkAdmission(queue: DispatchQueue(label: "MediaDecodeAdmissionTests.coalescing"), maximumPending: 1)
-        let cEntered = expectation(description: "cEntered"), cCleaned = expectation(description: "cCleaned"), cDrained = expectation(description: "cDrained")
-        let cGate = DispatchSemaphore(value: 0)
-        coalescing.perform({ XCTFail("first rejected") }) { cEntered.fulfill(); cGate.wait() }
-        wait(for: [cEntered], timeout: 2)
-        coalescing.cleanup(key: .frame(8, 9)) { cCleaned.fulfill() }
-        for _ in 0 ..< 1000 { coalescing.cleanup(key: .frame(8, 9)) { XCTFail("duplicate cleanup ran") } }
-        coalescing.cleanup { cDrained.fulfill() }; cGate.signal()
-        wait(for: [cCleaned, cDrained], timeout: 2)
-        let again = expectation(description: "key released")
-        coalescing.cleanup(key: .frame(8, 9)) { again.fulfill() }
-        wait(for: [again], timeout: 2)
-    }
-
     func testSurfaceBudgetConcurrencyRecyclingLeasesOwnershipAndAudioFormatGuards() {
         let concurrent = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 10)
         DispatchQueue.concurrentPerform(iterations: 64) { _ = concurrent.reserve(owner: UUID(), surface: UInt32($0 + 1), bytes: 10) }

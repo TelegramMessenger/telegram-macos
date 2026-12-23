@@ -8,6 +8,7 @@ public struct ChatInputDocumentMotion: Equatable {
     public var isAnimated: Bool { duration > 0 }
 
     public static let immediate = ChatInputDocumentMotion(duration: 0, curve: "easeOut")
+    static let popup = ChatInputDocumentMotion(duration: 0.4, curve: "spring")
     static let fieldSpring = ChatInputDocumentMotion(duration: 0.5, curve: "cubic-bezier(0.35, 1.35, 0.5, 1)")
 
     public init(duration: Double, curve: String) {

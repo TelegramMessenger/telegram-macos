@@ -1,5 +1,6 @@
 import Foundation
 import IOSurface
+@_exported import IsolatedBulk
 import PlatformServices
 
 @objc(TGIsolatedAppXPC) protocol IsolatedAppXPC {
@@ -11,13 +12,9 @@ import PlatformServices
     func receive(_ frame: Data)
     func receive(_ frame: Data, files: [FileHandle], surfaces: [IOSurface])
     func attach(crashBoard: IOSurface)
+    func holdPriority(_ onRelease: @escaping () -> Void)
+    func releasePriority()
     func stop()
-}
-
-public extension IsolatedAttachments {
-    init(files: [FileHandle] = [], ioSurfaces: [IOSurface]) { self.init(files: files, surfaces: ioSurfaces) }
-
-    var ioSurfaces: [IOSurface] { surfaces.compactMap { $0 as? IOSurface } }
 }
 
 extension IsolatedAttachments {

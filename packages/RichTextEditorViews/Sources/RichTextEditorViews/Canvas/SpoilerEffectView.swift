@@ -1,6 +1,4 @@
-import Foundation
-import LoomCore
-import LoomUI
+import Foundation; import LoomCore; import LoomUI
 
 @available(macOS 12, *)
 public protocol SpoilerEffect: AnyObject {
@@ -27,13 +25,9 @@ final class DefaultSpoilerEffect: SpoilerEffect {
         surface.performPresentationUpdate {
             if surface.frame.size != size { surface.setFrameSize(size) }
             if surface.theme.colors["editorSpoiler"] != color { surface.theme.colors["editorSpoiler"] = color }
-            surface.runtime.handle("updateCover", [.list(lineRects.map(Self.geometry)), .list(wordRects.map(Self.geometry))])
+            surface.runtime.handle("updateCover", [lineRects.map(DocumentFrame.init).loomValue, wordRects.map(DocumentFrame.init).loomValue])
             surface.updateNow()
         }
-    }
-
-    private static func geometry(_ rect: CGRect) -> Value {
-        .record(["x": .double(rect.minX), "y": .double(rect.minY), "width": .double(rect.width), "height": .double(rect.height)])
     }
 
     func dissolve(explodingAt _: CGPoint?, completion: @escaping () -> Void) {
@@ -42,7 +36,7 @@ final class DefaultSpoilerEffect: SpoilerEffect {
             completion()
             return
         }
-        surface._change(opacity: 0, duration: duration) { [weak surface] _ in
+        surface._change(opacity: 0, duration: duration, timingFunction: .default) { [weak surface] _ in
             surface?.removeFromSuperview()
             completion()
         }

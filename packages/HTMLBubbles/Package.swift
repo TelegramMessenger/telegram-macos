@@ -29,6 +29,7 @@ let package = Package(
     dependencies: portableOnly ? [] : [
         .package(name: "twidget", path: "../../third-party/twidget"),
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "WidgetRenderXPC", path: "../WidgetRenderXPC"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
@@ -56,6 +57,8 @@ let package = Package(
             dependencies: [
                 "HTMLBubbles",
                 .product(name: "LockdownMode", package: "LockdownMode"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetRenderServer", package: "WidgetRenderXPC", condition: nil),
                 .product(name: "LiteHTML", package: "twidget", condition: nil),
                 .product(name: "TwidgetRenderer", package: "twidget", condition: nil),

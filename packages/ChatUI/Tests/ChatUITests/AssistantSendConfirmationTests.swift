@@ -17,19 +17,9 @@ private final class FocusedAssistantWindow: Window { override var isKeyWindow: B
 
 extension XCTestCase {
     func installImageDecodeFixture() {
-        let service = ImageDecodeService()
-        service.requiresSandbox = false
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        let previous = ImageDecodeClient.shared
-        let endpoint = listener.endpoint
-        ImageDecodeClient.install(ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) })
-        addTeardownBlock {
-            ImageDecodeClient.install(previous)
-            service.invalidateAll()
-            listener.invalidate()
-        }
+        let service = ImageDecodeService.headless(), previous = ImageDecodeClient.shared
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        addTeardownBlock { ImageDecodeClient.install(previous) }
     }
 }
 

@@ -12,6 +12,18 @@ final class CodeSyntaxTests: XCTestCase {
         themeKeys: ["function-definition": PlatformColor(0xff0000), "string": PlatformColor(0x00ff00),
                     "keyword": PlatformColor(0xff8000), "comment": PlatformColor(white: 0.5, alpha: 1)])
 
+    func testHighlightCompletionMatchesTheDisplayedLanguageLabel() {
+        let code = "let answer = 42"
+        func key(_ language: String) -> InstantPageCodeHighlightKey { InstantPageCodeHighlightKey(code: code, language: language) }
+        for (label, grammar) in [("C++", "cpp"), ("C#", "csharp"), ("F#", "fsharp")] {
+            let completionKeys: Set = [key(grammar), key("diff-" + grammar)]
+            XCTAssertTrue(completionKeys.contains(key(label)))
+            XCTAssertTrue(completionKeys.contains(key("DiFf-" + label)))
+            XCTAssertNotEqual(key(label), key("diff-" + label))
+        }
+        XCTAssertEqual(key(" Unknown ").language, "unknown")
+    }
+
     func testChatPaletteKeepsItsTokenAliases() {
         XCTAssertEqual(theme.color(for: .function), PlatformColor(0xff0000))
         XCTAssertEqual(theme.color(for: .regex), PlatformColor(0x00ff00))

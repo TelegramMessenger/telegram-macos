@@ -24,23 +24,38 @@ func messageListDate(timestamp, now, s) = messageListParts(dateParts(timestamp),
 
 func sameDay(p, q) = p.year == q.year && p.month == q.month && p.day == q.day
 
-func localNoon(now) = now - dateParts(now).hour * 3600 - dateParts(now).minute * 60 - dateParts(now).second + 43200
+func localNoon(now) {
+    let p = dateParts(now)
+    return now - p.hour * 3600 - p.minute * 60 - p.second + 43200
+}
 
 func isTomorrow(timestamp, now) = sameDay(dateParts(timestamp), dateParts(localNoon(now) + 86400))
 
-func mediumDate(timestamp, now, s) = sameDay(dateParts(timestamp), dateParts(now)) || timestamp < now ? lastSeen(timestamp, now, s)
-    : (isTomorrow(timestamp, now) ? l10n("Time.TomorrowAt", shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
-    : l10n("Time.PreciseMediumDate_m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute)))
+func mediumDate(timestamp, now, s) {
+    let p = dateParts(timestamp)
+    let q = dateParts(now)
+    return sameDay(p, q) || timestamp < now ? lastSeenParts(p, q, s)
+        : isTomorrow(timestamp, now) ? l10n("Time.TomorrowAt", shortTime(p.hour, p.minute))
+        : dateWithoutYearParts(p)
+}
 
-func relativeTimestampIn(timestamp, now, locale, zone) = sameDay(dateParts(timestamp, zone), dateParts(now, zone))
-    ? l10n("Time.TodayAt", shortTime(dateParts(timestamp, zone).hour, dateParts(timestamp, zone).minute, locale))
-    : formatDate(timestamp, "dateTimeSeconds", locale, zone)
+func relativeTimestampIn(timestamp, now, locale, zone) {
+    let p = dateParts(timestamp, zone)
+    return sameDay(p, dateParts(now, zone))
+        ? l10n("Time.TodayAt", shortTime(p.hour, p.minute, locale))
+        : formatDate(timestamp, "dateTimeSeconds", locale, zone)
+}
 
 func relativeTimestamp(timestamp, now) = relativeTimestampIn(timestamp, now, nil, nil)
 
-func dateWithoutYear(timestamp) = l10n("Time.PreciseMediumDate_m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
+func dateWithoutYearParts(p) = l10n("Time.PreciseMediumDate_m" + str(p.month), str(p.day), shortTime(p.hour, p.minute))
 
-func fullDate(timestamp) = l10n("Time.PreciseDate_m" + str(dateParts(timestamp).month), str(dateParts(timestamp).day), str(dateParts(timestamp).year), shortTime(dateParts(timestamp).hour, dateParts(timestamp).minute))
+func dateWithoutYear(timestamp) = dateWithoutYearParts(dateParts(timestamp))
+
+func fullDate(timestamp) {
+    let p = dateParts(timestamp)
+    return l10n("Time.PreciseDate_m" + str(p.month), str(p.day), str(p.year), shortTime(p.hour, p.minute))
+}
 
 func presenceYesterday(p, q) = p.year == q.year ? p.dayOfYear + 1 == q.dayOfYear
     : q.month == 1 && q.day == 1 && p.year + 1 == q.year && p.month == 12 && p.day == 31

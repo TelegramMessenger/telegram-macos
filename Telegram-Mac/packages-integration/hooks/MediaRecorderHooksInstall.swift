@@ -76,6 +76,61 @@ private final class TGVideoCameraMovieRecorderBridge: NSObject, VideoCameraMovie
     }
 }
 
+private final class TGVideoRecorderExporter: VideoRecorderExporter {
+    private let asset: AVAsset
+    private var session: AVAssetExportSession?
+
+    init(asset: AVAsset) {
+        self.asset = asset
+    }
+
+    func start(outputPath: String, trimRange: Range<Double>?, completion: @escaping (Bool) -> Void) {
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough), session.supportedFileTypes.contains(.mp4) else {
+            completion(false)
+            return
+        }
+        self.session = session
+        session.outputURL = URL(fileURLWithPath: outputPath)
+        session.outputFileType = .mp4
+        session.shouldOptimizeForNetworkUse = true
+        if let trimRange {
+            let scale = max(60000, asset.duration.timescale)
+            let start = CMTime(seconds: trimRange.lowerBound, preferredTimescale: scale)
+            let end = min(CMTime(seconds: trimRange.upperBound, preferredTimescale: scale), asset.duration)
+            guard start.isNumeric, end.isNumeric, end > start else {
+                completion(false)
+                return
+            }
+            session.timeRange = CMTimeRange(start: start, end: end)
+        }
+        session.exportAsynchronously { [weak self] in
+            completion(self?.session?.status == .completed && self?.session?.error == nil)
+        }
+    }
+
+    func cancel() {
+        session?.cancelExport()
+    }
+}
+
+private func makeVideoComposition(_ assets: [any VideoRecorderAsset]) -> (any VideoRecorderAsset)? {
+    let composition = AVMutableComposition()
+    for source in assets {
+        guard let asset = source as? AVAsset, let video = asset.tracks(withMediaType: .video).first else { return nil }
+        do {
+            try composition.insertTimeRange(video.timeRange, of: asset, at: composition.duration)
+        } catch {
+            return nil
+        }
+    }
+    return composition
+}
+
+private func makeVideoExporter(_ asset: any VideoRecorderAsset) -> (any VideoRecorderExporter)? {
+    guard let asset = asset as? AVAsset else { return nil }
+    return TGVideoRecorderExporter(asset: asset)
+}
+
 func installMediaRecorderUIHooks() {
     var hooks = MediaRecorderHooks(setPendingRecording: { chatInteraction, data, analyticsContext, request in
         guard let chatInteraction = chatInteraction as? ChatInteraction else {
@@ -86,6 +141,9 @@ func installMediaRecorderUIHooks() {
     }, clearRecordingState: { chatInteraction in
         (chatInteraction as? ChatInteraction)?.update { $0.withoutRecordingState() }
     })
+    hooks.makeVideoAsset = { AVURLAsset(url: $0) }
+    hooks.makeVideoComposition = makeVideoComposition
+    hooks.makeVideoExporter = makeVideoExporter
     hooks.makeVideoCameraGLRenderer = { TGVideoCameraGLRenderer() }
     hooks.makeVideoCameraMovieRecorder = TGVideoCameraMovieRecorderBridge.init
     hooks.videoMessageAudioSettings = { bitrate in

@@ -62,7 +62,7 @@ public func resourceType(mimeType: String) -> Signal<String?, NoError> {
 }
 
 public func MIMEType(_ path: String, isExt: Bool = false) -> String {
-    let fileExtension = isExt ? path.lowercased() : path.portablePathExtension.lowercased()
+    let fileExtension = isExt ? path.lowercased() : path.pathWithSingleSlashes.pathExtension.lowercased()
     guard !fileExtension.isEmpty else {
         return !isExt && path.isDirectory ? "application/zip" : unknownMimeType
     }

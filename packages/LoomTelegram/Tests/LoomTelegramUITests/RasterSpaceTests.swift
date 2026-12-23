@@ -49,12 +49,6 @@ final class RasterSpaceTests: XCTestCase {
         return found
     }
 
-    private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
-        return found
-    }
-
     func testTextIsRasterisedInTheWindowColourSpace() throws {
         let view = try makeView("Screen { Text(\"Grey text\").color(.secondary) }", space: .displayP3)
         let text = try XCTUnwrap(element(view) { $0.kind == .text }?.renderObject as? TextLayer)

@@ -101,7 +101,7 @@ final class PortalGlobalShortcutsTests: XCTestCase, PortalParentWindow {
         XCTAssertEqual(bus.closed.last, bus.session, file: file, line: line)
     }
 
-    func testAPressAndItsReleaseAreReportedOnce() {
+    func testAPressAndItsReleaseAreReportedOnce() throws {
         begin()
         bus.press()
         XCTAssertEqual(timers.values.map(\.delay), [PortalGlobalShortcuts.timeout])
@@ -109,8 +109,11 @@ final class PortalGlobalShortcutsTests: XCTestCase, PortalParentWindow {
         bus.press()
         XCTAssertEqual(bus.bound.map(\.shortcut), [talk])
         XCTAssertEqual(bus.bound.map(\.parent), ["wayland:call"])
+        let bindTimeout = try XCTUnwrap(timers.values.first?.action)
         bus.reply()
         XCTAssertTrue(timers.isEmpty)
+        bindTimeout()
+        XCTAssertTrue(received.isEmpty)
         bus.respond(.init(code: 0, shortcuts: [.init(id: "other", triggerDescription: "F1"), .init(id: "talk", triggerDescription: " Ctrl+\nSpace ")]))
         for _ in 0 ..< 2 { bus.press() }
         for _ in 0 ..< 2 { bus.release() }
@@ -191,7 +194,7 @@ final class PortalGlobalShortcutsTests: XCTestCase, PortalParentWindow {
         }
     }
 
-    func testMissingRepliesTimeOutButTheDialogMayStayOpen() {
+    func testMissingRepliesTimeOut() {
         begin()
         fire()
         assertEnded([.failed(.unavailable)])
@@ -204,14 +207,6 @@ final class PortalGlobalShortcutsTests: XCTestCase, PortalParentWindow {
         create()
         fire()
         assertEnded([.failed(.unavailable)])
-        bus.replies = []
-
-        received = []
-        begin()
-        create()
-        bus.reply()
-        XCTAssertTrue(timers.isEmpty)
-        XCTAssertEqual(received, [])
     }
 
     func testCancellationIsSilentAndClosesWhatWasOpened() {

@@ -35,6 +35,14 @@ final class IsolatedPayloadTests: XCTestCase {
         XCTAssertEqual(data.prefix(4), Data([0xff, 0xff, 0xff, 0xfb]))
     }
 
+    func testTextKeepsAByteOrderMarkAtItsStart() {
+        for text in ["\u{feff}", "\u{feff}é", "\u{feff}\u{feff}a", "a\u{feff}"] {
+            var writer = IsolatedWriter()
+            writer.put(text)
+            XCTAssertEqual(IsolatedReader.read(writer.data) { Array(try $0.string(maximum: 8).utf8) }, Array(text.utf8))
+        }
+    }
+
     func testShortLongAndUnboundedInputIsRefused() {
         let data = encode(sample)
         for length in 0 ..< data.count { XCTAssertNil(decode(data.prefix(length))) }

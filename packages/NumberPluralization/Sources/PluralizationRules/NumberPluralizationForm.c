@@ -10,6 +10,8 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
             return NumberPluralizationFormMany;
         return NumberPluralizationFormOther;
     }
+    if ((lc == 0x6672 || lc == 0x6573 || lc == 0x6974 || lc == 0x6361) && n != 0 && n % 1000000 == 0)
+        return NumberPluralizationFormMany;
     switch (lc) {
             
             // set1
@@ -22,7 +24,7 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
             
             // set2
         case 0x6c76: // lv
-            if (n == 0) // n is 0
+            if (n >= 0 && (n % 10 == 0 || (n % 100 >= 11 && n % 100 <= 19)))
                 return NumberPluralizationFormZero;
             if (((n % 10) == 1) && ((n % 100) != 11)) // n mod 10 is 1 and n mod 100 is not 11
                 return NumberPluralizationFormOne;
@@ -168,9 +170,11 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x6d74: // mt
             if (n == 1) // n is 1
                 return NumberPluralizationFormOne;
+            if (n == 2)
+                return NumberPluralizationFormTwo;
             if (((n % 100) >= 11 && (n % 100) <= 19)) // n mod 100 in 11..19
                 return NumberPluralizationFormMany;
-            if ((n == 0) || (((n % 100) >= 2 && (n % 100) <= 10))) // n is 0 or n mod 100 in 2..10
+            if ((n == 0) || (((n % 100) >= 3 && (n % 100) <= 10)))
                 return NumberPluralizationFormFew;
             break;
             

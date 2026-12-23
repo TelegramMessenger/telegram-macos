@@ -5,8 +5,12 @@ public struct IsolatedWriter {
 
     public init(capacity: Int = 0) { data.reserveCapacity(capacity) }
 
-    public mutating func put<T: FixedWidthInteger>(_ value: T) {
-        for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) { data.append(UInt8(truncatingIfNeeded: value >> shift)) }
+    @inlinable public mutating func put<T: FixedWidthInteger>(_ value: T) { put(word: UInt64(truncatingIfNeeded: value), bytes: T.bitWidth / 8) }
+
+    @usableFromInline mutating func put(word: UInt64, bytes: Int) {
+        if bytes == 1 { return data.append(UInt8(truncatingIfNeeded: word)) }
+        let word = word.bigEndian >> (64 - bytes * 8)
+        data.append(contentsOf: (0 ..< bytes).lazy.map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) })
     }
 
     public mutating func put(_ value: Bool) { data.append(value ? 1 : 0) }
@@ -52,13 +56,17 @@ public struct IsolatedReader {
         guard condition else { throw IsolatedFailureCode.malformedInput }
     }
 
-    public mutating func integer<T: FixedWidthInteger>(_: T.Type = T.self, in range: ClosedRange<T> = T.min ... T.max) throws -> T {
-        let size = T.bitWidth / 8
-        try check(size <= data.endIndex - position)
-        var value = T.zero
-        for index in position ..< position + size { value = value << 8 | T(truncatingIfNeeded: data[index]) }
-        position += size
+    @inlinable public mutating func integer<T: FixedWidthInteger>(_: T.Type = T.self, in range: ClosedRange<T> = T.min ... T.max) throws -> T {
+        let value = T(truncatingIfNeeded: try word(bytes: T.bitWidth / 8))
         try check(range.contains(value))
+        return value
+    }
+
+    @usableFromInline mutating func word(bytes: Int) throws -> UInt64 {
+        try check(bytes <= data.endIndex - position)
+        var value: UInt64 = 0
+        for index in position ..< position + bytes { value = value << 8 | UInt64(data[index]) }
+        position += bytes
         return value
     }
 
@@ -83,8 +91,9 @@ public struct IsolatedReader {
     }
 
     public mutating func string(maximum: Int) throws -> String {
-        guard let value = String(data: try slice(maximum: maximum), encoding: .utf8) else { throw IsolatedFailureCode.malformedInput }
-        return value
+        let bytes = try slice(maximum: maximum)
+        guard let value = String(data: bytes, encoding: .utf8) else { throw IsolatedFailureCode.malformedInput }
+        return value.utf8.count == bytes.count ? value : "\u{feff}" + value
     }
 
     public mutating func optional<T>(_ read: (inout IsolatedReader) throws -> T) throws -> T? {

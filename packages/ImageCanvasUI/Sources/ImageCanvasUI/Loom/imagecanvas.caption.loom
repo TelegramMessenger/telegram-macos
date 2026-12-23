@@ -1,6 +1,7 @@
 state width = 200
 state height = 80
 state unit = 1
+state pad = 0
 state style = 0
 state right = false
 state empty = false
@@ -90,4 +91,4 @@ ZStack(alignment: .topLeading) {
             unit: unit, width: width, height: height).id("plate")
     }
     if !empty && spans != nil { CanvasCaptionText(spans: spans, shade: captionShadow(style, unit)).id("caption") }
-}.frame(width: width, height: height)
+}.frame(width: width, height: height).margin(pad)

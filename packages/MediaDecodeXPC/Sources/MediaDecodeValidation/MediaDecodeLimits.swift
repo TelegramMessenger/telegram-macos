@@ -14,9 +14,8 @@ public struct MediaDecodePlane {
 }
 
 public enum MediaDecodeLimits {
-    public static let bundleName = "MediaDecodeService.xpc"
-    public static let missingTrack: Int64 = -3
-    public static let busy: Int64 = -2
+    public static let maximumInputBytes: Int64 = 68_719_476_736
+    public static let maximumPictureSide: Int32 = 2048
     public static let maximumStreams = 64
     public static let audioReservedStreams = 4
 
@@ -35,9 +34,7 @@ public enum MediaDecodeLimits {
     }
 
     public static let watchdog: TimeInterval = 8
-    public static let boardStride = 256
-    public static let metadataOffset = 16
-    public static let metadataCapacity = 128
+    public static let timeout: TimeInterval = 10
 
     public static func validDimensions(width: Int, height: Int) -> Bool {
         return width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width <= maximumPixels / height

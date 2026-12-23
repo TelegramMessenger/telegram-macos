@@ -29,7 +29,7 @@ class ComposerMeasurementTests: XCTestCase {
         let draft = ChatTextInputState(inputText: "Hello 🐋\nאבגדה\n" + String(repeating: "mixed text ", count: 30), selectionRange: 0 ..< 0, attributes: [
             .bold(0 ..< 5), .quote(9 ..< 14, false), .italic(20 ..< 42), .spoiler(53 ..< 59)
         ])
-        storage.setAttributedString(textAttributedStringForStateText(chatInputStateText(draft.inputText, attributes: draft.attributes), fontSize: 15, textColor: .black, accentTextColor: PlatformColor(0x0000ff), writingDirection: nil, spoilersRevealed: false, availableEmojis: []))
+        storage.setAttributedString(textAttributedStringForStateText(chatInputStateText(draft.inputText, attributes: draft.attributes), fontSize: 15, textColor: .black, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: false, availableEmojis: []))
         view.setSelectedRange(NSRange(location: 6, length: 2))
         check(width)
         check(91)
@@ -79,8 +79,8 @@ class ComposerMeasurementTests: XCTestCase {
             func inputTextCanTransform() -> Bool { false }
             func inputTextSimpleTransform() -> Bool { false }
             func inputApplyTransform(_ reason: InputViewTransformReason) {}
-            func inputViewIsEnabled(_ event: NSEvent) -> Bool { true }
-            func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool { false }
+            func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
+            func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
             func inputViewMaybeClosed() -> Bool { false }
             func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
             func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
@@ -97,7 +97,7 @@ class ComposerMeasurementTests: XCTestCase {
         let draft = ChatTextInputState(inputText: "Quote line\n" + String(repeating: "hello world ", count: 20), selectionRange: 0 ..< 0, attributes: [
             .quote(0 ..< 10, false), .bold(11 ..< 25)
         ])
-        input.attributedText = textAttributedStringForStateText(chatInputStateText(draft.inputText, attributes: draft.attributes), fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), writingDirection: nil, spoilersRevealed: false, availableEmojis: [])
+        input.attributedText = textAttributedStringForStateText(chatInputStateText(draft.inputText, attributes: draft.attributes), fontSize: 13, textColor: .black, accentTextColor: PlatformColor(0x0000ff), spoilersRevealed: false, availableEmojis: [])
         input.updateLayout(size: NSMakeSize(width, 80), textHeight: input.textHeightForWidth(width), transition: .immediate)
         input.selectedRange = NSMakeRange(input.attributedText.length, 0)
 

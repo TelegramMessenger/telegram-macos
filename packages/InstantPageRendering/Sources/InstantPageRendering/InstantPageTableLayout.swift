@@ -262,11 +262,10 @@ func clampedTableSpan(_ value: Int32, max upperBound: Int) -> Int32 {
 
 func tableRowsWithClampedSpans(_ rows: [InstantPageTableRow]) -> [InstantPageTableRow] {
     let columnBound = maxTableColumnCount(rows)
-    let rowBound = rows.count
-    return rows.map { row in
+    return rows.enumerated().map { index, row in
         InstantPageTableRow(cells: row.cells.map { cell in
             let colspan = clampedTableSpan(cell.colspan, max: columnBound)
-            let rowspan = clampedTableSpan(cell.rowspan, max: rowBound)
+            let rowspan = clampedTableSpan(cell.rowspan, max: rows.count - index)
             if colspan == cell.colspan && rowspan == cell.rowspan {
                 return cell
             }

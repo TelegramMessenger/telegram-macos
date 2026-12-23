@@ -42,7 +42,7 @@ enum ExportHTMLAssets {
     }
 
     static func localHref(_ path: String) -> String {
-        return path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23")
+        return path.replacingOccurrences(of: "%", with: "%25", options: .literal).replacingOccurrences(of: "#", with: "%23", options: .literal)
     }
 
     static func write(to directory: URL, colors: ExportThemeColors?) throws {

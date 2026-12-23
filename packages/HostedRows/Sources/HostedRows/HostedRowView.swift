@@ -101,8 +101,8 @@ public final class HostedRowView {
         let request = combineLatest(queue: .mainQueue(), items, item.menuAdditionView, item.menuSideView).start(next: { [weak self, weak item] items, topWindow, sideWindow in
             guard let self, let item, self.menuVersion == version else { return }
             let menu = LoomMenuHost.menu(items, presentation: item.menuPresentation)
-            menu.options.topWindow = topWindow as? Window
-            menu.options.sideWindow = sideWindow as? Window
+            menu.options.topWindow = topWindow
+            menu.options.sideWindow = sideWindow
             menu.options.onClose = { [weak self] in
                 self?.isShowingMenu = false
                 self?.cancelMenuRequest()

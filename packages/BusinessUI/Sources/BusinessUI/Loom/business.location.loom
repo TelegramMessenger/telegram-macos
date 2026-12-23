@@ -81,7 +81,10 @@ on toggle(id) {
     }
 }
 on open(id) {
-    if id == "remove" { emit("removeMap") }
+    if id == "remove" {
+        address = ""
+        emit("removeMap")
+    }
 }
 
 SettingsPage(sections: [
@@ -90,7 +93,7 @@ SettingsPage(sections: [
     ["trailing": onMap() ? 0 : 1, "rows": [
         ["kind": "switch", "id": "map", "title": l10n("Business.Location.SetOnMap"), "on": onMap()],
         ["kind": "map", "id": "preview", "hidden": !onMap()]]],
-    ["hidden": !onMap(), "rows": [["kind": "action", "id": "remove", "title": l10n("Business.Location.Remove"), "color": "red"]]]
+    ["hidden": !onMap() && address == "", "rows": [["kind": "action", "id": "remove", "title": l10n("Business.Location.Remove"), "color": "red"]]]
 ]) {
     slot section(s) { StickerHeader(source: "lottie:business_location", text: l10n("Business.Location.Header")) }
     slot row(r) {

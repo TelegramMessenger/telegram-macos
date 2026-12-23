@@ -76,23 +76,17 @@ final class EditImageCanvasBadgePlan {
         radius = plan.dimension("r") * unit
     }
 
-    func ink(_ appearance: EditImageCanvasBadgeAppearance, icon: LoomPixelImage?) -> LoomContextInk {
+    func image(_ appearance: EditImageCanvasBadgeAppearance, icon: LoomPixelImage?, scale: CGFloat, colorSpace: LoomColorSpace) -> LoomPixelImage? {
+        let scale = scale * unit
+        func fitted(_ side: CGFloat) -> CGFloat { (max(1, (side * scale).rounded(.down)) - 0.001) / scale }
+        let box = CGSize(width: fitted(plan.dimension("w")), height: fitted(plan.dimension("h")))
         let state: [String: Value] = ["plan": .record(plan), "style": .string(String(describing: appearance.style)), "image": .string(icon == nil ? "" : "icon"),
-            "ink": .string("#" + appearance.color.hexString), "alpha": .double(appearance.color.alpha), "lightness": .double(appearance.color.lightness)]
-        if let known = artwork.with({ $0 }), known.state == state, known.icon === icon { return known.ink }
+            "ink": .string("#" + appearance.color.hexString), "alpha": .double(appearance.color.alpha), "lightness": .double(appearance.color.lightness),
+            "box": [.double(box.width), .double(box.height)]]
+        if let known = artwork.with({ $0 }), known.state == state, known.icon === icon { return known.ink.renderedImage(scale: scale, colorSpace: colorSpace) }
         let ink = LoomContextInk(document: Self.document, trust: .app)
-        ink.prepare(state: state, size: CGSize(width: plan.dimension("w"), height: plan.dimension("h")), theme: .light, images: icon.map { ["icon": $0] } ?? [:])
+        ink.prepare(state: state, size: box, theme: .light, images: icon.map { ["icon": $0] } ?? [:])
         _ = artwork.swap(Artwork(ink: ink, state: state, icon: icon))
-        return ink
-    }
-
-    func image(_ appearance: EditImageCanvasBadgeAppearance, icon: LoomPixelImage?, size: CGSize, scale: CGFloat, colorSpace: LoomColorSpace?) -> LoomPixelImage? {
-        editImageCanvasGenerateImage(size, colorSpace: colorSpace, flipped: true) { pixels, context in
-            let ink = ink(appearance, icon: icon)
-            context.translateBy(x: pixels.width / 2, y: pixels.height / 2)
-            context.scaleBy(x: scale * unit, y: scale * unit)
-            context.translateBy(x: -ink.size.width / 2, y: -ink.size.height / 2)
-            ink.draw(in: context, dirtyRect: CGRect(origin: .zero, size: ink.size), flipped: true)
-        }
+        return ink.renderedImage(scale: scale, colorSpace: colorSpace)
     }
 }

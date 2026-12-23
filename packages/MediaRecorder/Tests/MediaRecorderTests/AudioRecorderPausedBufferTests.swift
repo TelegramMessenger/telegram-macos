@@ -1,20 +1,10 @@
-import AVFoundation
+import Foundation
 import SwiftSignalKit
 @testable import MediaRecorder
 import OnDeviceSpeech
 import XCTest
 
 final class AudioRecorderPausedBufferTests: XCTestCase {
-    func testPCMBytesAreCopiedOnlyForAValidBuffer() {
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 64, mData: nil)), [])
-        let memory = malloc(4)!
-        defer { free(memory) }
-        memcpy(memory, [UInt8]([1, 2, 3, 4]), 4)
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: memory)), [])
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 3, mData: memory)), [1, 2, 3])
-        XCTAssertEqual(recorderPCMBytes(in: AudioBuffer(mNumberChannels: 1, mDataByteSize: 4, mData: memory)), [1, 2, 3, 4])
-    }
-
     func testBufferArrivingWhilePausedIsDroppedAndDoesNotReportRecording() {
         XCTAssertTrue(Thread.isMainThread)
         let micLevel = ValuePromise<Float>(0.0)
@@ -26,10 +16,9 @@ final class AudioRecorderPausedBufferTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: path) }
 
         let context = ManagedAudioRecorderContext(queue: Queue.mainQueue(), micLevel: micLevel, recordingState: recordingState, liveUploading: nil, dataItem: DataItem(path: path))
-        let size: UInt32 = 1920
-        let bytes = malloc(Int(size))!
-        memset(bytes, 0, Int(size))
-        context.processAndDisposeAudioBuffer(AudioBuffer(mNumberChannels: 1, mDataByteSize: size, mData: bytes))
+        var disposals = 0
+        context.processCapturedPCM(copy: { XCTFail("Paused capture copied PCM"); return [0, 0] }, dispose: { disposals += 1 })
+        XCTAssertEqual(disposals, 1)
 
         XCTAssertFalse(states.contains { state in
             if case .recording = state {

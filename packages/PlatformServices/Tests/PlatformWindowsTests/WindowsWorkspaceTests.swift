@@ -203,6 +203,12 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(failureError as? WindowsWorkspaceError, .recycleFailed)
     }
 
+    func testDownloadedFilesAreMarkedByTheBaseWorkspace() {
+        let file = URL(fileURLWithPath: "/tmp/report #1.pdf")
+        workspace.markDownloaded(file)
+        XCTAssertEqual(base.downloaded, [file])
+    }
+
     func testObserveRoutesThroughWindowsSessionEventsOrBase() {
         var received: [PlatformWorkspaceEvent] = []
         let obs = workspace.observe(.willSleep) { received.append(.willSleep) }
@@ -277,6 +283,7 @@ private final class FakeWorkspaceSessionBus: WindowsSessionBus {
 
 class FakeBaseWorkspace: PlatformWorkspace {
     var observedEvents: [PlatformWorkspaceEvent] = []
+    var downloaded: [URL] = []
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
     var frontmostApplication: PlatformRunningApplication? { nil }
     func open(_ url: URL) -> Bool { false }
@@ -290,7 +297,10 @@ class FakeBaseWorkspace: PlatformWorkspace {
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(path); return nil }
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { iconRequests.append(fileExtension); return nil }
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) { completion?([:], nil) }
+    func markDownloaded(_ file: URL) { downloaded.append(file) }
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
+    var defaultSchemes: [String] = []
+    func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) { defaultSchemes.append(scheme) }
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
         observedEvents.append(event)
         return PlatformBlockObservation {}

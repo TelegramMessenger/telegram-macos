@@ -5,6 +5,7 @@ import Foundation
 
 #if os(macOS)
 let deps: [(String, String)] = [
+    ("PlatformServices", "../PlatformServices"),
     ("SharedCore", "../SharedCore"),
     ("ChatCore", "../ChatCore"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
@@ -49,7 +50,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "PeerPresenceRefresh", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "PeerPresenceRefresh", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"),
             ] + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/ChatHeaderPanels"
         ),
@@ -67,7 +68,12 @@ let package = Package(
 #else
 let package = Package(
     name: "ChatHeaderPanels",
+    dependencies: [.package(path: "../PlatformServices")],
     targets: [
+        .target(name: "ChatHeaderPanels", dependencies: ["CaptureRegions", "PlatformServices"],
+                path: "Sources/ChatHeaderPanels/CaptureExclusion"),
+        .testTarget(name: "ChatHeaderPanelsTests", dependencies: ["ChatHeaderPanels", "PlatformServices"],
+                    path: "Tests/ChatHeaderPanelsTests/CaptureExclusion"),
         .target(name: "HeaderStackFacts"),
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(name: "CaptureRegions"),

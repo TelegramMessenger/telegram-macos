@@ -202,11 +202,11 @@ private final class FprintRequest {
     }
 
     private func update(_ result: String, done: Bool) {
-        if result == "verify-disconnected" { return lose() }
         guard lock.withLock({ !restarts && (phase == .starting || phase == .verifying) }) else { return }
         switch result {
         case "verify-match": finish(.success(()))
         case "verify-no-match": retry()
+        case "verify-disconnected": finish(.failure(.unavailable))
         case "verify-retry-scan", "verify-swipe-too-short", "verify-finger-not-centered", "verify-remove-and-retry", "verify-too-fast": break
         default: if done || result == "verify-unknown-error" { finish(.failure(.failed)) }
         }

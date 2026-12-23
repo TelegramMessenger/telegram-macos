@@ -7,7 +7,7 @@ import TelegramTheme
 import LoomAppKit; import FoundationUtils
 import PlatformServices
 
-func presentLockdownActionConfirmation(for window: Window, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
+func presentLockdownActionConfirmation(for window: PlatformWindow, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
           let controller = LoomScreens.modal("alerts.lockdown_confirm", environment: environment, state: ["title": .string(title), "information": .string(information), "action": .string(action)],
                                              native: ["session": LockdownConfirmationSession(completion: completion)]) else { return }

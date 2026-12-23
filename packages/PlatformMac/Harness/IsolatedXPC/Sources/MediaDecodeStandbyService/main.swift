@@ -1,0 +1,3 @@
+import MediaDecodeServer
+
+MediaDecodeService.run()

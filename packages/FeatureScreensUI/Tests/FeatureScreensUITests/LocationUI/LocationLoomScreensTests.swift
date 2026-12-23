@@ -54,11 +54,11 @@ final class LocationLoomScreensTests: XCTestCase {
         let coord = CLLocationCoordinate2D(latitude: 37.7955, longitude: -122.3937), rec = coord.loomValue
         XCTAssertEqual(rec, .record(["latitude": .double(37.7955), "longitude": .double(-122.3937)]))
         XCTAssertEqual(CLLocationCoordinate2D(loomValue: rec), coord)
+        XCTAssertEqual(CLLocationCoordinate2D(loomValue: ["latitude": 37.7955, "longitude": -122.3937, "title": "Pier", "address": .null]), coord)
         for invalid: Value in [.record(["latitude": .double(0), "longitude": .double(181)]), .record(["latitude": .double(91), "longitude": .double(0)]), .null] {
             XCTAssertNil(CLLocationCoordinate2D(loomValue: invalid))
         }
         XCTAssertEqual([SelectLocationDestination.chat, .business(nil), .select, .story(nil)].map(\.loomName), ["chat", "business", "select", "story"])
-
         let full = ReverseGeocodedPlacemark(street: "1 Main St", city: "Town", country: "Land", countryCode: "LD", state: "ST")
         XCTAssertEqual(full.fullAddress, "1 Main St, Town, Land")
         XCTAssertEqual(ReverseGeocodedPlacemark(street: nil, city: "Town", country: nil, countryCode: nil, state: nil).fullAddress, "Town")

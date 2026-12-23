@@ -15,6 +15,10 @@ func errorText(kind) = kind == "flood" ? l10n("Login.FloodWait") : kind == "inva
 func phrase() = data.kind == "phrase"
 func info() = (data.startsWith ?? "") != "" ? l10n(phrase() ? "Login.EnterPhraseBeginningText" : "Login.EnterWordBeginningText", data.startsWith, data.number) : l10n(phrase() ? "Login.EnterPhraseText" : "Login.EnterWordText", data.number)
 
+on willAppear() {
+    ui.focus("word")
+}
+
 on change(name) {
     if name == "data" {
         if data.error != "" {

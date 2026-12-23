@@ -99,7 +99,7 @@ final class MediaDustTests: WindowTestCase {
         XCTAssertEqual(d.opacity, 0)
         XCTAssertEqual(d.speed, 1)
         XCTAssertEqual(scheduled.count, 1)
-        XCTAssertEqual(scheduled[0].0, LoomMediaDustLayer.revealDuration + 0.05, accuracy: 0.0001)
+        XCTAssertEqual(scheduled[0].0, out.duration + 0.05, accuracy: 0.0001)
         scheduled[0].1()
         XCTAssertEqual(d.speed, 0, "frozen once faded out")
         view.runtime.set("revealed", .bool(false))

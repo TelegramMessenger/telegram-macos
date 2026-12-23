@@ -3,7 +3,7 @@ import XCTest
 @testable import HTMLBubblePolicy
 
 final class HTMLBubblePolicyTests: XCTestCase {
-    func testContentSafeArea() {
+    func testTimeBandIncludesBackingAndMarginAndMovesSides() {
         XCTAssertEqual(
             HTMLBubbleLayoutPolicy.contentSafeArea(timestampWidth: 60.2, timestampHeight: 15.1, overlays: true, rightToLeft: false),
             HTMLContentSafeArea(bottom: 24, cornerLeft: 0, cornerRight: 69)
@@ -21,18 +21,64 @@ final class HTMLBubblePolicyTests: XCTestCase {
             HTMLContentSafeArea()
         )
         XCTAssertEqual(
+            HTMLBubbleLayoutPolicy.contentSafeArea(timestampWidth: 61, timestampHeight: 0, overlays: true, rightToLeft: true),
+            HTMLContentSafeArea()
+        )
+        XCTAssertEqual(
             HTMLBubbleLayoutPolicy.contentSafeArea(timestampWidth: 400, timestampHeight: 100, overlays: true, rightToLeft: false),
             HTMLContentSafeArea(bottom: 64, cornerLeft: 0, cornerRight: 200)
         )
     }
 
+    func testQueuedLayoutReadsLatestViewportAndInsetsOnMain() {
+        struct Geometry: Equatable {
+            var viewport: Double
+            var top: Double
+            var content: HTMLContentSafeArea
+        }
+        final class Profile {
+            var geometry = Geometry(viewport: 700, top: 5, content: HTMLContentSafeArea(bottom: 64))
+            var delivered: [Geometry] = []
+
+            func update() {
+                HTMLBubbleLayoutPolicy.deliverLatest(\.geometry, of: self) { profile, geometry in
+                    XCTAssertTrue(Thread.isMainThread)
+                    profile.delivered.append(geometry)
+                }
+            }
+        }
+
+        let drained = expectation(description: "queued profile layout delivered")
+        DispatchQueue.main.async {
+            let profile = Profile()
+            let queued = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async { profile.update(); queued.signal() }
+            guard queued.wait(timeout: .now() + 2) == .success else {
+                XCTFail("Profile update did not enqueue")
+                return drained.fulfill()
+            }
+            let resized = Geometry(viewport: 580, top: 32, content: HTMLContentSafeArea(bottom: 12))
+            profile.geometry = resized
+            profile.update()
+            XCTAssertEqual(profile.delivered, [resized])
+            profile.geometry.content = HTMLContentSafeArea(bottom: 24, cornerRight: 69)
+            DispatchQueue.main.async {
+                XCTAssertEqual(profile.delivered, [resized, profile.geometry])
+                drained.fulfill()
+            }
+        }
+        wait(for: [drained], timeout: 5)
+    }
+
     func testTwidgetKeyAndPrefixMatching() {
         XCTAssertEqual(HTMLBubbleLayoutPolicy.twidgetKey(width: 320.9, theme: "dark"), "320|dark")
-        let keys = ["240|dark", "320|light", "320|dark"]
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingKey(liveKey: "320|dark", availableKeys: keys, width: 320.4), "320|dark")
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingKey(liveKey: "240|dark", availableKeys: keys, width: 320), "320|light")
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingKey(liveKey: "320|missing", availableKeys: keys, width: 320), "320|light")
-        XCTAssertNil(HTMLBubbleLayoutPolicy.matchingKey(liveKey: nil, availableKeys: keys, width: 400))
+        var layouts = ["240|dark": 100, "320|light": 110, "320|dark": 120]
+        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|dark", layouts: layouts, width: 320.4), 120)
+        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|light", layouts: layouts, width: 320), 110)
+        layouts.removeValue(forKey: "320|dark")
+        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "240|dark", layouts: layouts, width: 320), 110)
+        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|dark", layouts: layouts, width: 320), 110)
+        XCTAssertNil(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: nil, layouts: layouts, width: 32))
     }
 
     func testHeightChangeThreshold() {

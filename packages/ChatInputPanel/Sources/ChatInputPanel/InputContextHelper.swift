@@ -1,3 +1,4 @@
+import PlatformServices; import Foundation
 import ChatCore
 import LoomTelegramAPI
 import LoomCore
@@ -6,7 +7,6 @@ import InputView
 import LockdownMode
 import ChatPermissions
 import SwiftSignalKit
-import LoomAppKit
 import Postbox
 import TelegramCore
 import LoomUI
@@ -98,7 +98,7 @@ public enum InputContextEntry: Equatable {
 
 public enum InputContextPosition { case above, below }
 
-public final class InputContextHelper: NSObject {
+public final class InputContextHelper {
     private let disposable = MetaDisposable(), loadMoreDisposable = MetaDisposable()
     private let highlightInsteadOfSelect: Bool
     private let context: any AccountContextProtocol
@@ -110,9 +110,10 @@ public final class InputContextHelper: NSObject {
     private weak var container: PlatformHost?
     private weak var relativeView: PlatformHost?
     private weak var composerView: PlatformHost?
-    private weak var handlerWindow: Window?
+    private weak var handlerWindow: HandlerWindow?
     private var position: InputContextPosition = .above
     private var presentationViewport: (() -> NSRect)?
+    private var placementAnimated = false
 
     var isHostedByChatComposer: Bool { composerView != nil }
 
@@ -126,45 +127,39 @@ public final class InputContextHelper: NSObject {
         self.chatInteraction = chatInteraction
         self.context = chatInteraction.context
         self.highlightInsteadOfSelect = highlightInsteadOfSelect
-        super.init()
-    }
-
-    public var accessoryView: LoomView? {
-        guard let view = loomHost?.view, view.superview != nil else { return nil }
-        return view
     }
 
     private func navKey(_ name: String) -> Bool { loomHost?.navKey(name) ?? false }
 
     private func installWindowHandlers() {
         removeWindowHandlers()
-        let window = (container?.hostWindow as? Window) ?? context.window
+        let window: HandlerWindow = (container?.hostWindow as? HandlerWindow) ?? context.window
         handlerWindow = window
 
         let directions: [(KeyboardKey, String)] = [(.DownArrow, "down"), (.UpArrow, "up"), (.LeftArrow, "left"), (.RightArrow, "right")]
         for (key, direction) in directions {
             let vertical = key == .UpArrow || key == .DownArrow
-            window.set(handler: { [weak self] _ in
+            window.set(key, nil, with: self, priority: .modal) { [weak self] _ in
                 guard let self, self.isPresented else { return vertical ? .rejected : .invokeNext }
                 if self.navKey(direction) || vertical { return .invoked }
                 return self.loomHost?.resultKind == "emoji" ? .rejected : .invokeNext
-            }, with: self, for: key, priority: .modal)
-            window.set(handler: { _ in .invokeNext }, with: self, for: key, priority: .modal, modifierFlags: [.command])
+            }
+            window.set(key, .command, with: self, priority: .modal) { _ in .invokeNext }
         }
 
-        window.set(handler: { [weak self] event -> KeyHandlerResult in
+        window.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
             guard let self else { return .invokeNext }
             if self.isHostedByChatComposer, ChatSilentSendShortcut.matches(event) { return .rejected }
             if self.context.isInGlobalSearch || !self.isPresented { return .rejected }
             return self.navKey("return") ? .invoked : .rejected
-        }, with: self, for: .Return, priority: .modal)
+        }
 
         let commands: [(KeyboardKey, String, KeyHandlerResult)] = [(.Tab, "tab", .invokeNext), (.Escape, "escape", .rejected)]
         for (key, name, fallback) in commands {
-            window.set(handler: { [weak self] _ in
+            window.set(key, nil, with: self, priority: .modal) { [weak self] _ in
                 guard let self, self.isPresented else { return fallback }
                 return self.navKey(name) ? .invoked : fallback
-            }, with: self, for: key, priority: .modal)
+            }
         }
     }
 
@@ -173,36 +168,30 @@ public final class InputContextHelper: NSObject {
         handlerWindow = nil
     }
 
-    private func anchorFrame(for relativeView: PlatformHost, in container: PlatformHost) -> NSRect {
-        var frame = relativeView.rect(relativeView.bounds, toHost: container)
-        if let inset = fullWidthInset {
-            let viewport = presentationViewport?() ?? container.bounds
-            frame.origin.x = viewport.minX + inset
-            frame.size.width = max(0, viewport.width - inset * 2)
-        }
-        return frame
+    private func place(_ host: InputContextLoomHost, motion: ChatInputDocumentMotion) {
+        guard let container, let relativeView else { return }
+        placementAnimated = motion.duration > 0
+        host.place(in: presentationViewport?() ?? container.bounds, field: relativeView.rect(relativeView.bounds, toHost: container),
+                   height: getHeight?(), inset: fullWidthInset, above: position == .above, motion: motion)
     }
 
-    private func layout(_ host: InputContextLoomHost, container: PlatformHost, anchor: PlatformHost, animated: Bool) {
-        let relativeRect = anchorFrame(for: anchor, in: container)
-        if host.view.frame.width != relativeRect.width {
-            host.view.setFrameSize(NSSize(width: relativeRect.width, height: host.view.frame.height))
-        }
-        let viewport = presentationViewport?()
-        let geometry = host.geometry(containerHeight: viewport?.height ?? container.frame.height, containerBottom: viewport?.maxY ?? container.bounds.maxY,
-                                     anchor: relativeRect, anchorHeight: anchor.frame.height,
-                                     explicitHeight: getHeight?(), fullWidth: fullWidthInset != nil, above: position == .above)
-        let size = NSSize(width: relativeRect.width, height: geometry.height)
-        host.view._change(size: size, animated: animated && geometry.resizeDuration > 0 && host.view.layer?.opacity != 0,
-                          duration: geometry.resizeDuration)
-        host.view._change(pos: NSPoint(x: relativeRect.minX, y: geometry.y), animated: animated,
-                          duration: 0.4, timingFunction: .spring, forceAnimateIfHasAnimation: true)
-        updatedSize?(size, animated)
+    public func updateLayout(_ transition: ContainedViewLayoutTransition) {
+        guard isPresented, let host = loomHost, host.view.superview === container else { return }
+        place(host, motion: .init(transition))
+        host.view.updateNow()
     }
 
-    public func updateLayout(animated: Bool) {
-        guard isPresented, let host = loomHost, let container, let relativeView, host.view.superview === container else { return }
-        layout(host, container: container, anchor: relativeView, animated: animated)
+    func popupEvent(_ name: String, _ values: [Value]) {
+        if name == "resized", values.count == 2, let width = values[0].asDouble, let height = values[1].asDouble {
+            updatedSize?(NSSize(width: width, height: height), placementAnimated)
+        } else if name == "left", !isPresented, let host = loomHost {
+            remove(host)
+        }
+    }
+
+    private func remove(_ host: InputContextLoomHost) {
+        host.view.removeFromSuperview()
+        host.clear()
     }
 
     public func viewWillRemove() {
@@ -215,8 +204,7 @@ public final class InputContextHelper: NSObject {
         loadMoreDisposable.set(nil)
         guard let host = loomHost, host.view.superview != nil else { return }
         stopPresentation()
-        host.view.removeFromSuperview()
-        host.clear()
+        remove(host)
     }
 
     private func stopPresentation() {
@@ -235,8 +223,8 @@ public final class InputContextHelper: NSObject {
         self.position = position
         presentationViewport = viewport
 
-        let relativeRect = anchorFrame(for: relativeView, in: view)
-        let initialSize = NSSize(width: relativeRect.width, height: viewport?().height ?? view.frame.height)
+        let region = viewport?() ?? view.bounds
+        let initialSize = NSSize(width: fullWidthInset.map { max(0, region.width - $0 * 2) } ?? relativeView.bounds.width, height: region.height)
         let loomKind = InputContextEntry.kind(of: result)
         if loomKind != nil, !attemptedLoom {
             attemptedLoom = true
@@ -268,18 +256,10 @@ public final class InputContextHelper: NSObject {
         } |> deliverOnMainQueue
 
         disposable.set(makeSignal.start(next: { [weak self, weak view, weak relativeView] rows in
-            guard let self, let relativeView, let view else { return }
+            guard let self, relativeView != nil, let view else { return }
             let popup = host.view
-            let relativeRect = self.anchorFrame(for: relativeView, in: view)
+            self.place(host, motion: animated ? .popup : .immediate)
             if let rows, !rows.entries.isEmpty {
-                if !self.isPresented {
-                    popup.setFrameOrigin(relativeRect.origin)
-                    popup.layer?.opacity = 0
-                }
-                if popup.frame.width != relativeRect.width {
-                    popup.setFrameSize(NSSize(width: relativeRect.width, height: popup.frame.height))
-                }
-                host.update(rows, selectIndex: selectIndex, result: result, loadInlinePage: loomKind == "inline" ? loadInlinePage : nil, inlinePage: inlinePaging.swap(false))
                 if popup.superview !== view {
                     if let mount {
                         mount(popup)
@@ -288,26 +268,13 @@ public final class InputContextHelper: NSObject {
                         view.attachSlot(popup, below: self.composerView)
                     }
                 }
+                host.update(rows, selectIndex: selectIndex, result: result, loadInlinePage: loomKind == "inline" ? loadInlinePage : nil, inlinePage: inlinePaging.swap(false))
                 self.isPresented = true
-                self.layout(host, container: view, anchor: relativeView, animated: animated)
                 host.placed()
                 self.installWindowHandlers()
-                popup._change(opacity: 1, animated: animated)
             } else {
                 self.stopPresentation()
-                guard popup.superview != nil else { host.clear(); return }
-                if animated {
-                    popup._change(pos: relativeRect.origin, animated: true, removeOnCompletion: false, duration: 0.4,
-                                  timingFunction: .spring, forceAnimateIfHasAnimation: true, completion: { [weak self, weak host] _ in
-                        guard self?.isPresented != true, let host else { return }
-                        host.view.removeFromSuperview()
-                        host.clear()
-                    })
-                    popup._change(opacity: 0, animated: true)
-                } else {
-                    popup.removeFromSuperview()
-                    host.clear()
-                }
+                if animated, popup.superview != nil { host.leave() } else { self.remove(host) }
             }
         }))
     }

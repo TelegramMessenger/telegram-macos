@@ -305,7 +305,7 @@ ZStack(alignment: .bottom) {
                     .onTap { ui.publish(["forwardSelected"]) }.id("forwardSelected")
             }.padding(h: 12).fillWidth()
         }
-        .transition(.move(edge: .bottom)).animation(0.2)
+        .animation(0.2)
         .id("selectionPanel")
     }
     if sidePanel { SplitPaneDivider().alignSelf(.topLeading).id("media-edge") }

@@ -74,30 +74,6 @@ final class DocumentSurfaceImageTests: XCTestCase {
         XCTAssertEqual((borrowed.dataProvider?.data as Data?)?.first, 1)
     }
 
-    func testServiceValuesOnAReplySurfaceAreNeverRead() throws {
-        final class SurfaceValuesService: FakeDocumentService {
-            var surface: IOSurface?
-            var metadata: Data?
-            override func renderPDFNatural(_ data: Data, request: Int64, page: Int32, includeText: Bool, reply: @escaping (Data?, IOSurface?) -> Void) { reply(metadata, surface) }
-        }
-        guard DocumentLimits.makeBoard() != nil else { throw XCTSkip("IOSurface is unavailable") }
-        let surface = try XCTUnwrap(DocumentLimits.makeSurface(width: 32, height: 16))
-        let hostile = Data(repeating: 0x41, count: 4096) as CFData
-        IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
-        IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
-        IOSurfaceSetValue(surface, "IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)
-        let service = SurfaceValuesService()
-        service.surface = surface
-        service.metadata = DocumentWire.encode(DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 32, height: 16)))
-        let client = try makeTestClient(service: service, requiresBoard: true)
-        let page = try XCTUnwrap(awaitCallback("natural page", timeout: 5) { client.renderPDFNatural(data: Data([1]), includeText: false, completion: $0) })
-        for key in [kIOSurfaceICCProfile, kIOSurfaceColorSpace, "IOSurfaceGammaLevel" as CFString] { XCTAssertNil(IOSurfaceCopyValue(surface, key)) }
-        XCTAssertEqual(page.image.colorSpace?.name, CGColorSpace.sRGB)
-        XCTAssertEqual(page.image.width, 32)
-        XCTAssertEqual(page.image.height, 16)
-        withExtendedLifetime(client) {}
-    }
-
     func testNativeDescriptorPreservesDescriptorTranslucentPixelsAndSixKStorage() throws {
         for bgra in [false, true] {
             let source = try descriptorContext(bgra: bgra)

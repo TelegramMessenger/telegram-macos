@@ -13,9 +13,9 @@ final class ModelPreviewLivePool {
     private var view: ModelPreviewSceneView?
     private let owner = ModelPreviewLiveOwner<ModelPreviewBubbleView>()
 
-    func acquire(for owner: ModelPreviewBubbleView) -> ModelPreviewSceneView {
+    func acquire(for owner: ModelPreviewBubbleView) -> ModelPreviewSceneView? {
         self.owner.transfer(to: owner) { $0.detachLiveView(keepSnapshot: true) }
-        let view = self.view ?? ModelPreviewSceneView(frame: .zero)
+        let view = self.view ?? Platform.current.modelPreview?.makeInteractiveView()
         self.view = view
         return view
     }
@@ -26,7 +26,7 @@ final class ModelPreviewLivePool {
         }
         view.onClick = nil
         view.onInteraction = nil
-        view.removeFromSuperview()
+        view.host.removeFromSuperview()
         view.set(model: nil, orbit: nil, isDark: false)
     }
 }
@@ -57,7 +57,7 @@ public final class ModelPreviewBubbleView {
             return nil
         }
         let media: LoomNativeControlFactory = { [weak self] element, _ in
-            guard element.style.image == "modelpreview:live", let live = self?.liveView else { return nil }
+            guard element.style.image == "modelpreview:live", let live = (self?.liveView?.host as? LoomHost)?.appKitView else { return nil }
             return LoomNativeContainer.wrapping(LoomDocumentModalView.HostedControl(view: live))
         }
         let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
@@ -190,14 +190,14 @@ public final class ModelPreviewBubbleView {
         guard liveView == nil, let model = model, !failed, view.hostWindow != nil else {
             return
         }
-        let live = ModelPreviewLivePool.shared.acquire(for: self)
+        guard let live = ModelPreviewLivePool.shared.acquire(for: self) else { return }
         live.onClick = { [weak self] in
             self?.openHandler?()
         }
         live.onInteraction = { [weak self] interacting in
             if !interacting { self?.updateHover(.interactionEnded) }
         }
-        live.layer?.opacity = 0
+        live.previewOpacity = 0
         liveView = live
         view.publish("live", .bool(true))
         view.updateNow()
@@ -205,7 +205,7 @@ public final class ModelPreviewBubbleView {
             guard let self = self, let live = live, self.liveView === live else {
                 return
             }
-            live.layer?.opacity = 1
+            live.previewOpacity = 1
             self.view.publish("shown", .bool(true))
         })
         attachedOrbit = live.orbit
@@ -215,9 +215,9 @@ public final class ModelPreviewBubbleView {
         guard let live = liveView else {
             return
         }
-        if keepSnapshot, live.scene != nil, live.orbit != attachedOrbit, live.bounds.width > 0, live.bounds.height > 0 {
+        if keepSnapshot, live.orbit != nil, live.orbit != attachedOrbit, live.host.bounds.width > 0, live.host.bounds.height > 0 {
             orbit = live.orbit
-            setSnapshot(live.snapshot()._cgImage)
+            setSnapshot(live.currentImage().map { $0 as! LoomPixelImage })
         }
         attachedOrbit = nil
         view.publish("shown", .bool(false))
@@ -245,7 +245,7 @@ public final class ModelPreviewBubbleView {
         switch action {
         case .passThrough: return false
         case .consume: break
-        case .deliver: liveView?.deliver(event)
+        case .deliver: liveView?.host.deliver(event)
         case .fetch: fetchHandler?()
         case .fallback: fallbackHandler?()
         }

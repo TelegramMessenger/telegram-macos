@@ -20,6 +20,32 @@ public final class ClientSession {
         case ready(Account)
     }
 
+    public struct AccountInfo {
+        public let account: Account
+        public let user: TelegramUser?
+        public let unread: Int
+
+        fileprivate static func observe(_ account: Account) -> Signal<AccountInfo, NoError> {
+            let key = PostboxViewKey.unreadCounts(items: [.total(nil)])
+            let unread = account.postbox.combinedView(keys: [key]) |> map { view -> Int in
+                guard let counts = view.views[key] as? UnreadMessageCountsView, let (_, total) = counts.total() else { return 0 }
+                return Int(total.count(for: .filtered, in: .chats, with: .all))
+            } |> distinctUntilChanged
+            return combineLatest(account.postbox.peerView(id: account.peerId), unread) |> map { view, unread in
+                AccountInfo(account: account, user: peerViewMainPeer(view) as? TelegramUser, unread: unread)
+            }
+        }
+    }
+
+    public static let normalAccountLimit = 3
+    public var accounts: Signal<[AccountInfo], NoError> { accountInfo.get() }
+    public var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account)]), NoError> { active.get() }
+    public typealias Phone = (String, AccountRecordId, Bool)
+    public var otherAccountPhoneNumbers: (Phone?, [Phone]) {
+        let phones = current.map { ($0.user?.phone ?? "", $0.account.id, $0.account.testingEnvironment) }
+        return (phones.first { $0.1 == primary }, phones)
+    }
+
     public let manager: AccountManager<TelegramAccountManagerTypes>
     public let state = Promise<State>(.loading)
 
@@ -28,7 +54,16 @@ public final class ClientSession {
     private let online: Bool
     private let parameters: ValueBoxEncryptionParameters
     private let network: NetworkInitializationArguments
+    private let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
     private let records = MetaDisposable()
+    private let cleanup = MetaDisposable()
+    private let opening = MetaDisposable()
+    private let observing = MetaDisposable()
+    private let accountInfo = Promise<[AccountInfo]>([])
+    private let active = Promise<(primary: Account?, accounts: [(AccountRecordId, Account)])>((nil, []))
+    private var current: [AccountInfo] = []
+    private var primary: AccountRecordId?
+    private var authorizing: UnauthorizedAccount?
 
     public init(root: String, testing: Bool, version: String, device: String, online: Bool = true) throws {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
@@ -77,67 +112,207 @@ public final class ClientSession {
     }
 
     deinit {
-        self.records.dispose()
+        records.dispose()
+        cleanup.dispose()
+        opening.dispose()
+        observing.dispose()
+    }
+
+    private struct Record: Equatable {
+        let id: AccountRecordId
+        var order: Int32 = 0
+        var testing = false
+
+        init?(_ id: AccountRecordId, _ attributes: [TelegramAccountRecordAttribute]) {
+            self.id = id
+            for attribute in attributes {
+                switch attribute {
+                case .loggedOut: return nil
+                case let .sortOrder(value): order = value.order
+                case let .environment(value):
+                    if case .test = value.environment { testing = true }
+                default: break
+                }
+            }
+        }
+    }
+
+    private struct Records: Equatable {
+        let accounts: [Record]
+        let primary: AccountRecordId?
+        let auth: Record?
+    }
+
+    private static func available(_ records: [AccountRecord<TelegramAccountRecordAttribute>]) -> [Record] {
+        records.compactMap { Record($0.id, $0.attributes) }.sorted { ($0.order, $0.id) < ($1.order, $1.id) }
     }
 
     public func start() {
-        struct Current: Equatable {
-            let id: AccountRecordId?
-            let authorizing: Bool
-        }
-        let current = self.manager.accountRecords()
-        |> map { view -> Current in
-            if let auth = view.currentAuthAccount {
-                return Current(id: auth.id, authorizing: true)
-            }
-            return Current(id: view.currentRecord?.id, authorizing: false)
-        }
-        |> distinctUntilChanged
-        self.records.set((current |> deliverOnMainQueue).start(next: { [weak self] current in
-            guard let self else {
-                return
-            }
-            guard let id = current.id else {
-                self.beginSignIn()
-                return
-            }
-            self.state.set(self.open(id))
-        }))
+        cleanup.set(managedCleanupAccounts(networkArguments: network, accountManager: manager, rootPath: root, auxiliaryMethods: methods, encryptionParameters: parameters).start())
+        let snapshots = manager.accountRecords() |> map { view in
+            Records(accounts: Self.available(view.records), primary: view.currentRecord?.id,
+                    auth: view.currentAuthAccount.flatMap { Record($0.id, $0.attributes) })
+        } |> distinctUntilChanged
+        records.set((snapshots |> deliverOnMainQueue).start(next: { [weak self] in self?.update($0) }))
     }
 
-    private func beginSignIn() {
-        let environment: AccountEnvironment = self.testing ? .test : .production
-        let _ = self.manager.transaction { transaction -> Void in
-            let _ = transaction.createAuth([.environment(AccountEnvironmentAttribute(environment: environment))])
+    public func beginAddingAccount() {
+        guard authorizing == nil, !current.isEmpty else { return }
+        let premium = current.contains { $0.user?.isPremium == true }
+        guard current.count < Self.normalAccountLimit + (premium ? 1 : 0) else { return }
+        beginSignIn(keeping: current.map { $0.account.id })
+    }
+
+    private func beginSignIn(keeping ids: [AccountRecordId]) {
+        let environment: AccountEnvironment = testing ? .test : .production
+        let _ = manager.transaction { transaction -> Void in
+            guard transaction.getCurrentAuth() == nil, Self.available(transaction.getRecords()).map(\.id) == ids else { return }
+            _ = transaction.createAuth([.environment(AccountEnvironmentAttribute(environment: environment))])
         }.start()
     }
 
-    private func open(_ id: AccountRecordId) -> Signal<State, NoError> {
-        let methods = AccountAuxiliaryMethods(fetchResource: { _, _, _, _ in nil }, fetchResourceMediaReferenceHash: { _ in .single(nil) }, prepareSecretThumbnailData: { _ in nil }, backgroundUpload: { _, _, _ in .single(nil) })
-        return accountWithId(accountManager: self.manager, networkArguments: self.network, id: id, encryptionParameters: self.parameters, supplementary: false, isSupportUser: false, rootPath: self.root, beginWithTestingEnvironment: self.testing, backupData: nil, auxiliaryMethods: methods, encryptsDatabase: true)
-        |> deliverOnMainQueue
-        |> map { result -> State in
-            switch result {
-            case .upgrading:
-                return .loading
-            case let .unauthorized(account):
-                guard self.online else {
-                    return .signIn(account)
+    public func switchToAccount(_ id: AccountRecordId) {
+        let _ = manager.transaction { transaction -> Void in
+            guard transaction.getCurrent()?.0 != id, Self.available(transaction.getRecords()).contains(where: { $0.id == id }) else { return }
+            transaction.setCurrentId(id)
+        }.start()
+    }
+
+    public func logout(_ id: AccountRecordId) {
+        guard current.contains(where: { $0.account.id == id }) else { return }
+        let _ = logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: !online).start()
+    }
+
+    private func update(_ snapshot: Records) {
+        opening.set(nil)
+        let retained = current.filter { info in snapshot.accounts.contains { $0.id == info.account.id } }
+        if retained.count != current.count {
+            let selected = retained.first { $0.account.id == snapshot.primary } ?? retained.first
+            let auth = authorizing.flatMap { $0.id == snapshot.auth?.id ? $0 : nil }
+            publish(retained.map(\.account), selected: selected?.account, auth: auth)
+        }
+        let records = snapshot.accounts + (snapshot.auth.map { [$0] } ?? [])
+        let requests = records.map { record -> Signal<State, NoError> in
+            if let auth = authorizing, auth.id == record.id, record.id == snapshot.auth?.id { return .single(.signIn(auth)) }
+            if let known = current.first(where: { $0.account.id == record.id }) { return .single(.ready(known.account)) }
+            return open(record)
+        }
+        opening.set(combineLatest(queue: .mainQueue(), requests).start(next: { [weak self] states in
+            self?.observe(states, snapshot)
+        }))
+    }
+
+    private func observe(_ states: [State], _ snapshot: Records) {
+        var accounts: [Account] = []
+        var auth: UnauthorizedAccount?
+        var completed: AccountRecordId?
+        var primary = snapshot.primary
+        var stale: [AccountRecordId] = []
+        for state in states {
+            switch state {
+            case let .ready(account):
+                let existing = accounts.first { $0.peerId == account.peerId && $0.testingEnvironment == account.testingEnvironment }
+                if account.id == snapshot.auth?.id {
+                    completed = existing?.id ?? account.id
+                } else if let existing {
+                    stale.append(account.id)
+                    if account.id == primary { primary = existing.id }
+                } else {
+                    accounts.append(account)
                 }
-                account.shouldBeServiceTaskMaster.set(.single(.always))
-                return .signIn(account)
-            case let .authorized(account):
-                setupAccount(account)
-                guard self.online else {
-                    return .ready(account)
-                }
-                account.resetStateManagement()
-                account.shouldBeServiceTaskMaster.set(.single(.always))
-                account.shouldKeepOnlinePresence.set(.single(true))
-                account.network.shouldKeepConnection.set(.single(true))
-                return .ready(account)
+            case let .signIn(account) where account.id == snapshot.auth?.id: auth = account
+            case let .signIn(account): stale.append(account.id)
+            case .loading: return
             }
         }
+        let selected = accounts.first { $0.id == primary } ?? accounts.first
+        let target = completed ?? selected?.id
+        if !stale.isEmpty || completed != nil || (target != nil && target != snapshot.primary) {
+            let _ = manager.transaction { [stale, completed] transaction -> Void in
+                guard Self.available(transaction.getRecords()) == snapshot.accounts, transaction.getCurrent()?.0 == snapshot.primary,
+                      transaction.getCurrentAuth()?.id == snapshot.auth?.id else { return }
+                for id in stale { transaction.updateRecord(id) { _ in nil } }
+                if let completed, completed == snapshot.auth?.id {
+                    Self.finishSignIn(completed, transaction)
+                } else {
+                    if let target, target != snapshot.primary { transaction.setCurrentId(target) }
+                    if completed != nil { transaction.removeAuth() }
+                }
+            }.start()
+            return
+        }
+        publish(accounts, selected: selected, auth: auth)
+    }
+
+    private func publish(_ accounts: [Account], selected: Account?, auth: UnauthorizedAccount?) {
+        let subscriptions = DisposableSet()
+        observing.set(subscriptions)
+        for account in accounts {
+            if !current.contains(where: { $0.account === account }) {
+                setupAccount(account)
+                if online {
+                    account.resetStateManagement()
+                    account.shouldBeServiceTaskMaster.set(.single(.always))
+                    account.network.shouldKeepConnection.set(.single(true))
+                }
+            }
+            if online { account.shouldKeepOnlinePresence.set(.single(account === selected)) }
+            let revoked = account.loggedOut |> filter { $0 } |> take(1) |> mapToSignal { [manager, online, id = account.id] _ in
+                logoutFromAccount(id: id, accountManager: manager, alreadyLoggedOutRemotely: !online)
+            }
+            subscriptions.add(revoked.start())
+        }
+        if online {
+            auth?.shouldBeServiceTaskMaster.set(.single(.always))
+            for entry in current where !accounts.contains(where: { $0 === entry.account }) {
+                entry.account.shouldKeepOnlinePresence.set(.single(false))
+                entry.account.shouldBeServiceTaskMaster.set(.single(.never))
+                entry.account.network.shouldKeepConnection.set(.single(false))
+            }
+        }
+        active.set(.single((selected, accounts.map { ($0.id, $0) })))
+        let info = combineLatest(accounts.map(AccountInfo.observe)) |> deliverOnMainQueue
+        subscriptions.add(info.start(next: { [weak self] entries in
+            guard let self else { return }
+            self.current = entries
+            self.accountInfo.set(.single(entries))
+            let changed = self.primary != selected?.id || self.authorizing?.id != auth?.id
+            self.primary = selected?.id
+            self.authorizing = auth
+            if let auth {
+                if changed { self.state.set(.single(.signIn(auth))) }
+            } else if let selected {
+                if changed { self.state.set(.single(.ready(selected))) }
+            } else {
+                self.state.set(.single(.loading))
+                self.beginSignIn(keeping: [])
+            }
+        }))
+    }
+
+    private func open(_ record: Record) -> Signal<State, NoError> {
+        func whenStorageIsReady(_ media: MediaBox, _ state: State) -> Signal<State, NoError> {
+            combineLatest(media.storageBox.totalSize(), media.cacheStorageBox.totalSize()) |> map { _ in state }
+        }
+        return accountWithId(accountManager: self.manager, networkArguments: self.network, id: record.id, encryptionParameters: self.parameters, supplementary: false, isSupportUser: false, rootPath: self.root, beginWithTestingEnvironment: record.testing, backupData: nil, auxiliaryMethods: methods, encryptsDatabase: true)
+        |> mapToSignal { result -> Signal<State, NoError> in
+            switch result {
+            case .upgrading: return .complete()
+            case let .unauthorized(account): return whenStorageIsReady(account.postbox.mediaBox, .signIn(account))
+            case let .authorized(account): return whenStorageIsReady(account.postbox.mediaBox, .ready(account))
+            }
+        }
+        |> take(1)
+    }
+
+    private static func finishSignIn(_ id: AccountRecordId, _ transaction: AccountManagerModifier<TelegramAccountManagerTypes>) {
+        guard let auth = transaction.getCurrentAuth(), auth.id == id else { return }
+        let order = Int32(clamping: Int(available(transaction.getRecords()).last?.order ?? 0) + 1)
+        transaction.updateRecord(id) { existing in
+            existing ?? AccountRecord(id: id, attributes: auth.attributes + [.sortOrder(AccountSortOrderAttribute(order: order))], temporarySessionId: nil)
+        }
+        transaction.setCurrentId(id)
+        transaction.removeAuth()
     }
 
     public func adopt(_ account: UnauthorizedAccount, as peerId: PeerId, _ fill: @escaping (Transaction) -> Void) -> Signal<Void, NoError> {
@@ -146,13 +321,7 @@ public final class ClientSession {
             transaction.setState(AuthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, peerId: peerId, state: nil, invalidatedChannels: []))
         }
         |> mapToSignal { _ in
-            return self.manager.transaction { transaction -> Void in
-                transaction.updateRecord(account.id, { _ in
-                    return AccountRecord(id: account.id, attributes: [.environment(AccountEnvironmentAttribute(environment: account.testingEnvironment ? .test : .production)), .sortOrder(AccountSortOrderAttribute(order: 1))], temporarySessionId: nil)
-                })
-                transaction.setCurrentId(account.id)
-                transaction.removeAuth()
-            }
+            self.manager.transaction { Self.finishSignIn(account.id, $0) }
         }
     }
 

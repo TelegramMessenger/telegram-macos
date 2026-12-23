@@ -37,6 +37,7 @@ final class InputContextLoomHost {
         self.images = images
         session.view = screen.view
         screen.view.keepsLayoutOnResize = true
+        screen.view.passesThroughUnpainted = true
         if #available(macOS 14.0, *) { screen.view.clipsToBounds = false }
         screen.view.layer?.masksToBounds = false
         screen.view.runtime.rowHeightHint = { _, value in
@@ -53,24 +54,18 @@ final class InputContextLoomHost {
     var view: LoomView { screen.view }
     var resultKind: String? { view.runtime.value(of: "kind")?.asString }
 
-    func geometry(containerHeight: CGFloat, containerBottom: CGFloat, anchor: NSRect, anchorHeight: CGFloat,
-                  explicitHeight: CGFloat?, fullWidth: Bool, above: Bool) -> (height: CGFloat, y: CGFloat, resizeDuration: Double) {
-        let contentHeight = view.firstScroll().map { $0.contentSize.height - $0.contentInsetTop - $0.contentInsetBottom } ?? 0
-        let handled = view.runtime.handle("fitPopup", [.double(Double(containerHeight)), .double(Double(containerBottom)),
-                                                       .double(Double(anchor.minY)), .double(Double(anchor.maxY)), .double(Double(anchorHeight)),
-                                                       explicitHeight.map { .double(Double($0)) } ?? .null,
-                                                       .bool(fullWidth), .bool(above), .double(Double(contentHeight)),
-                                                       .double(Double(view.frame.height))])
-        if handled, let height = view.runtime.value(of: "popupHeight")?.asDouble, let y = view.runtime.value(of: "popupY")?.asDouble {
-            return (CGFloat(height), CGFloat(y), view.runtime.value(of: "popupResizeDuration")?.asDouble ?? 0)
-        }
-        let height = min(contentHeight, explicitHeight ?? floor(containerHeight / 2))
-        return (height, above ? anchor.minY - height - 10 : anchor.maxY + 10, above && height < view.frame.height ? 0.5 : 0)
+    func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: ChatInputDocumentMotion) {
+        view.runtime.handle("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
+                                      inset.map(loomD) ?? .null, .bool(above), .double(motion.duration), .string(motion.curve)])
+        if let stage = ChatInputRootPlanner.rect(view.runtime.value(of: "stage")), view.frame != stage { view.frame = stage }
     }
+
+    func leave() { screen.handle("leave") }
 
     func connect(to helper: InputContextHelper) {
         session.helper = helper
         session.onScroll = { [weak helper] in helper?.didScroll?() }
+        screen.onEvent = { [weak helper] name, values in helper?.popupEvent(name, values) }
     }
 
     func update(_ rows: InputContextLoomRows, selectIndex: Int?, result: ChatPresentationInputQueryResult?,

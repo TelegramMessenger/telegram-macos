@@ -58,8 +58,8 @@ final class QuickPreviewVideoLayer: LoomHostedArtwork {
 }
 
 public enum QuickPreviewPlayback {
-    public static func present(_ source: QuickPreviewSource, window: Window, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil, tracksPress: Bool = true) -> Bool {
-        guard window.isKeyWindow,
+    public static func present(_ source: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil, tracksPress: Bool = true) -> Bool {
+        guard window.isKeyWindow, let window = window as? Window,
               let initial = seed ?? source.previewTarget(atWindowPoint: window.mouseLocationOutsideOfEventStream) else { return false }
         let size = CGSize(width: min(context.window.frame.width - 50, 500), height: min(context.window.frame.height - 50, 500))
         let session = tracksPress ? Gesture(window: window, targetAtPointer: { [weak window] in
@@ -102,7 +102,7 @@ public enum QuickPreviewPlayback {
         return true
     }
 
-    private final class Gesture: NSObject {
+    private final class Gesture {
         private weak var preview: PreviewSession?
         weak var modal: LoomScreenModal?
         private weak var window: Window?

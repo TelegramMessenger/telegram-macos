@@ -22,7 +22,6 @@ enum L {
         static var filterConfirmRemoveOK: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.OK", hash: 0x7ffecbcc320bcf06) }
         static var filterConfirmRemoveText: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Text", hash: 0x55760f8e6e7bdf21) }
         static func filterExcludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Exclude.LimitReached.New", hash: 0x95297bcfa8735a05, [p1]) }
-        static var filterIncludeLimitReached: String { Localization.translate(key: "ChatList.Filter.Include.LimitReached", hash: 0xc22d787aa6d3222d) }
         static func filterIncludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Include.LimitReached.New", hash: 0x4c91138b2f4f077a, [p1]) }
         static var filterNewTitle: String { Localization.translate(key: "ChatList.Filter.NewTitle", hash: 0x9d93325b48ef17b3) }
     }

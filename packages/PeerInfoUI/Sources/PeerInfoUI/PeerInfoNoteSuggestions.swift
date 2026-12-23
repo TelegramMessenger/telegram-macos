@@ -1,5 +1,5 @@
 import ChatHistoryModel
-import InputTextView
+import Foundation; import InputTextView
 import InputView
 import PlatformServices
 import SwiftSignalKit
@@ -118,7 +118,7 @@ final class PeerInfoNoteSuggestions {
 
     private static func isVisible(_ editor: InputEditingSession, query: Query, viewport: PeerInfoLoomPage) -> Bool {
         guard let window = editor.editorWindow, window.isKeyWindow,
-              window.firstResponder === editor.responder, editor.interactions.canMutateContent else { return false }
+              window.focusTarget === editor.responder, editor.interactions.canMutateContent else { return false }
         let anchor = editor.highlight(for: query.range, whole: false)
         let point = NSPoint(x: anchor.midX, y: anchor.midY)
         return !anchor.isEmpty && editor.visibleEditorRect.contains(point)

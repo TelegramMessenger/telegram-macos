@@ -2,9 +2,9 @@ import TelegramContext
 import LoomAppKit
 
 public struct StickerPreviewHooks {
-    public let presentStickerPreview: (QuickPreviewSource, Window, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool
+    public let presentStickerPreview: (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool
 
-    public init(presentStickerPreview: @escaping (QuickPreviewSource, Window, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false }) {
+    public init(presentStickerPreview: @escaping (QuickPreviewSource, PlatformWindow, any AccountContextProtocol, QuickPreviewTarget?, Bool) -> Bool = { _, _, _, _, _ in false }) {
         self.presentStickerPreview = presentStickerPreview
     }
 

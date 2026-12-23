@@ -1,5 +1,4 @@
 import Foundation
-import LoomAppKit
 import LoomCore
 import LoomUI
 import InputTextView
@@ -278,7 +277,7 @@ public final class ChatDictationTextEffect {
     }
 
     private func step() {
-        guard let editor, let storage = editor.textStorage else {
+        guard let editor else {
             stopTicking()
             reveals.removeAll()
             wave = nil
@@ -287,7 +286,7 @@ public final class ChatDictationTextEffect {
             return
         }
         let now = PlatformClock.now
-        let length = storage.length
+        let storage = editor.textStorage, length = storage.length
         let scale = editor.editorWindow?.backingScaleFactor ?? 2
         reveals.removeAll { NSMaxRange($0.range) > length }
         moveReveals("step", at: now)
@@ -300,7 +299,7 @@ public final class ChatDictationTextEffect {
             let color = editor.textColor(at: reveal.range.location)
             editor.setEffectColor(color.withAlphaComponent(color.alphaComponent * shown), forCharacterRange: reveal.range)
             if let symbol = pose["shows"]?.asInt, let opacity = pose["ghost"]?.asDouble {
-                let rect = editor.textRect(forCharacterRange: reveal.range) ?? .zero, ghost = reveal.ghost ?? LoomTextGhost(scale: scale, name: "dictationScramble")
+                let rect = editor.textRect(forCharacterRange: reveal.range), ghost = reveal.ghost ?? LoomTextGhost(scale: scale, name: "dictationScramble")
                 if reveal.ghost == nil { editor.attach(ghost) }
                 if reveal.symbol != symbol, let glyph = image(Self.symbols[symbol], font: editor.textFont(at: reveal.range.location), color: color, scale: scale) {
                     ghost.mark(glyph.image)
@@ -401,7 +400,8 @@ public final class ChatDictationTextEffect {
             if let arrivals = pending.arrivals, !arrivals.contains(where: { NSIntersectionRange($0, character).length > 0 }) {
                 continue
             }
-            guard editor.hasGlyphs(forCharacterRange: character), let bounds = editor.textRect(forCharacterRange: character) else { continue }
+            guard editor.hasGlyphs(forCharacterRange: character) else { continue }
+            let bounds = editor.textRect(forCharacterRange: character)
             guard bounds.intersects(visible) else { continue }
             candidates.append((position, character, Self.pixelAligned(bounds.insetBy(dx: -3, dy: -2), scale: scale)))
         }

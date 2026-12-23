@@ -1129,7 +1129,7 @@ final class LoomAppDataTests: XCTestCase {
         }
         drainMainQueue(flushing: authRuntime)
         XCTAssertEqual(authRuntime.value(of: "langApplied"), .bool(true))
-        for expected in ["app.activate", "auth.selectCountry|US", "auth.submitPhone", "auth.sendCode|+15550100",
+        for expected in ["app.activate", "auth.submitPhone|+1 555", "auth.sendCode|+15550100",
                          "auth.useQr", "auth.submitSecret|code", "auth.clearSecret|code", "auth.clearError|code",
                          "auth.changeNumber", "auth.resendCode", "auth.submitSecret|password",
                          "auth.forgotPassword|recoveryFailed|false", "auth.performAccountReset", "auth.cancelQr",

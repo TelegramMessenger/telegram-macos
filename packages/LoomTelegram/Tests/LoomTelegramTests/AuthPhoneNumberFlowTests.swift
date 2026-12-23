@@ -4,26 +4,33 @@ import LoomCompiler
 import LoomTelegram
 
 final class AuthPhoneNumberFlowTests: XCTestCase {
-    static let legacyBehaviour = [
-        "Next (and Return in the number field) calls takeNext(country code + number as typed): authPhone.submit; nothing while locked",
-        "with QR enabled and nothing typed, Log in by QR Code replaces Next and calls takeToken: authPhone.qr(); typing brings Next back",
-        "Log in with Passkey shows under the QR button when a passkey is available and calls loginWithPasskey: authPhone.passkey()",
-        "locked: the phone field is locked and Next is grey and inactive",
-        "invalid, flood, banned, generic, timeout and outdated errors retain their legacy labels",
-        "the country code and the phone number are two native text fields (ids phoneCode, phoneNumber) that format as you type; the number field starts after the code text",
-        "the country list and a phone entry state (country code, number) fill the phone fields; set(number:) from later steps refills them",
-        "header: the app name and Login.New.PhoneNumber under the login_airplane animation",
-        "server calls (the confirmation alert, sendCode, the passkey login) stay in AuthController's unchanged closures",
-    ]
-
     private var calls: [String] = []
+    private var focus: [String] = []
     private var update: ((Value) -> Void)?
     private var menu: Value?
     private var pick: ((Value) -> Void)?
 
-    private func state(locked: Bool = false, error: String? = nil, qr: Bool = false, passkey: Bool = false, typed: Bool = false, codeWidth: Double = 24, country: Value? = nil, countries: [Value] = []) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "qrEnabled": .bool(qr), "passkeyAvailable": .bool(passkey), "appName": .string("Telegram"), "typed": .bool(typed), "codeWidth": .double(codeWidth), "country": country ?? .null, "countryResolved": .bool(country != nil), "countries": .list(countries)])
+    private func country(_ id: String, _ name: String, _ code: String, prefixes: [String] = [], patterns: [String] = ["XXX XXX XXXX"], sortName: String? = nil, flag: String = "", hidden: Bool = false) -> Value {
+        ["id": .string(id), "name": .string(name), "sortName": .string(sortName ?? name), "englishName": .string(name), "flag": .string(flag), "hidden": .bool(hidden),
+         "codes": [["code": .string(code), "prefixes": .list(prefixes.map(Value.string)), "patterns": .list(patterns.map(Value.string))]]]
     }
+
+    private lazy var us = country("US", "United States", "1", flag: "🇺🇸")
+    private lazy var gb = country("GB", "United Kingdom", "44", patterns: ["XXXX XXXXXX"], flag: "🇬🇧")
+    private lazy var ca = country("CA", "Canada", "1", prefixes: ["204"])
+
+    private func state(locked: Bool = false, error: String? = nil, qr: Bool = false, passkey: Bool = false, countries: [Value] = [], region: String = "US", entry: Value = .null, external: String = "") -> Value {
+        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "qrEnabled": .bool(qr), "passkeyAvailable": .bool(passkey), "appName": .string("Telegram"), "countries": .list(countries), "region": .string(region), "entry": entry, "external": .string(external)])
+    }
+
+    private func type(_ runtime: LoomRuntime, _ id: String, _ text: String) throws {
+        focus = []
+        runtime.writeBinding(try XCTUnwrap(find(runtime, id)), .string(text))
+        _ = runtime.flush()
+    }
+
+    private func typed(_ runtime: LoomRuntime) -> String { (runtime.value(of: "code")?.text ?? "") + "|" + (runtime.value(of: "number")?.text ?? "") }
+    private func country(_ runtime: LoomRuntime) -> String? { runtime.value(of: "country")?.field("id")?.text }
 
     private func makeRuntime(_ initial: Value) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
@@ -33,10 +40,10 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         libraries.implementSource("auth.step") { [unowned self] args, _, update in
             XCTAssertEqual(args.first, .string("phone")); self.update = update; update(initial); return {}
         }
-        libraries.implementAction("auth.submitPhone") { [unowned self] _, _ in self.calls.append("submit") }
+        libraries.implementAction("auth.submitPhone") { [unowned self] args, _ in self.calls.append("submit:" + args[0].text) }
+        libraries.implementAction("ui.focus") { [unowned self] args, _ in self.focus.append(args[0].text + (args.count > 1 && args[1].isTruthy ? "|all" : "")) }
         libraries.implementAction("auth.useQr") { [unowned self] _, _ in self.calls.append("qr") }
         libraries.implementAction("auth.passkey") { [unowned self] _, _ in self.calls.append("passkey") }
-        libraries.implementAction("auth.selectCountry") { [unowned self] args, _ in self.calls.append("country:" + (args.first?.text ?? "")) }
         libraries.implementAction("ui.menu") { [unowned self] args, call in
             self.menu = args[1]
             self.pick = { call.send(args[0].text, [$0]) }
@@ -49,36 +56,155 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         return runtime
     }
 
-    func testPhoneFieldsAreNativeTextFieldsWithTheLegacyLabels() throws {
+    func testPhoneFieldsAreTextFieldsWithTheirLabels() throws {
         let runtime = try makeRuntime(state())
         let code = try XCTUnwrap(find(runtime, "phoneCode"))
         let number = try XCTUnwrap(find(runtime, "phoneNumber"))
         XCTAssertEqual(code.kind, .textField)
         XCTAssertEqual(number.kind, .textField)
-        XCTAssertEqual(code.style.placeholder, "Login.codePlaceholder")
-        XCTAssertEqual(number.style.placeholder, "Login.phoneFieldPlaceholder")
+        XCTAssertEqual(number.style.contentType, "username")
         XCTAssertEqual(code.style.accessibilityLabel, "VoiceOver.Login.PhoneCountryCode")
         XCTAssertEqual(number.style.accessibilityLabel, "VoiceOver.Login.PhoneNumber")
         XCTAssertFalse(code.style.disabled)
         XCTAssertFalse(number.style.disabled)
     }
 
-    func testNumberFieldFollowsTheMeasuredCodeWidth() throws {
-        let runtime = try makeRuntime(state(codeWidth: 24))
-        let code = try XCTUnwrap(find(runtime, "phoneCode"))
-        let number = try XCTUnwrap(find(runtime, "phoneNumber"))
-        XCTAssertEqual(code.style.width, 24)
-        XCTAssertEqual(number.style.width, 226)
-        update?(state(codeWidth: 40))
+    func testTheRegionsCountryIsPickedAfterTheStepWaitedForItsData() throws {
+        let runtime = try makeRuntime(.record(["ready": .bool(false)]))
+        update?(state(countries: [gb, us], region: "GB"))
         _ = runtime.flush()
-        XCTAssertEqual(try XCTUnwrap(find(runtime, "phoneCode")).style.width, 40)
-        XCTAssertEqual(try XCTUnwrap(find(runtime, "phoneNumber")).style.width, 210)
+        XCTAssertEqual(country(runtime), "GB")
+        XCTAssertEqual(typed(runtime), "+44|")
+        XCTAssertEqual(runtime.value(of: "edited"), .bool(false))
     }
 
-    func testNextSubmitsTheFields() throws {
+    func testANumberTypedBeforeTheCountriesArriveFindsItsCountryLater() throws {
         let runtime = try makeRuntime(state())
+        try type(runtime, "phoneNumber", "4")
+        try type(runtime, "phoneCode", "+447700900123")
+        XCTAssertNil(country(runtime))
+        update?(state(countries: [gb, us]))
+        _ = runtime.flush()
+        XCTAssertEqual(country(runtime), "GB")
+        XCTAssertEqual(typed(runtime), "+44|7700 900123")
+    }
+
+    func testTheNumberFieldStartsAfterTheCode() throws {
+        let runtime = try makeRuntime(state(countries: [us]))
+        func widths() throws -> (CGFloat, CGFloat) {
+            (try XCTUnwrap(find(runtime, "phoneCode")?.style.width).rounded(), try XCTUnwrap(find(runtime, "phoneNumber")?.style.width).rounded())
+        }
+        let short = try widths()
+        try type(runtime, "phoneCode", "+1234")
+        let long = try widths()
+        XCTAssertGreaterThan(long.0, short.0)
+        XCTAssertEqual(long.0 + long.1, 250)
+        XCTAssertEqual(short.0 + short.1, 250)
+    }
+
+    func testNextAndReturnSubmitTheCodeAndNumber() throws {
+        let runtime = try makeRuntime(state(countries: [us]))
+        try tap(runtime, "phoneNumber")
+        XCTAssertEqual(calls, [])
         try tap(runtime, "next")
-        XCTAssertEqual(calls, ["submit"])
+        XCTAssertEqual(calls, ["submit:+1"])
+        try type(runtime, "phoneNumber", "5550100")
+        try tap(runtime, "phoneNumber")
+        XCTAssertEqual(calls, ["submit:+1", "submit:+1555 010 0"])
+        try tap(runtime, "phoneCode")
+        XCTAssertEqual(focus, ["phoneNumber|all"])
+        XCTAssertTrue(runtime.handle("fieldKey", [.string("tab"), .string("phoneCode"), .bool(false), .list([])]))
+        XCTAssertTrue(runtime.handle("fieldKey", [.string("tab"), .string("phoneNumber"), .bool(false), .list([])]))
+        XCTAssertEqual(focus, ["phoneNumber|all", "phoneNumber|all", "phoneCode|all"])
+    }
+
+    func testFormatsAsYouTypeAndCapsTheNumber() throws {
+        let runtime = try makeRuntime(state(countries: [us, gb]))
+        for (text, number) in [("5551", "555 1"), ("555", "555 "), ("555", "555"), ("55", "55"), ("5955 123", "595 512 3"), ("555123456789012345678", "555 123 456789012")] {
+            try type(runtime, "phoneNumber", text)
+            XCTAssertEqual(typed(runtime), "+1|" + number)
+        }
+        try type(runtime, "phoneNumber", "")
+        runtime.perform(action: try XCTUnwrap(find(runtime, "phoneNumber")?.style.onRemove), on: try XCTUnwrap(find(runtime, "phoneNumber")))
+        XCTAssertEqual(focus, ["phoneCode"])
+    }
+
+    func testTheCodePicksTheCountryAndMovesOnWhenItIsUnique() throws {
+        let runtime = try makeRuntime(state(countries: [us, gb], region: "ZZ"))
+        XCTAssertEqual(typed(runtime), "+|")
+        XCTAssertTrue(texts(runtime).contains("Login.InvalidCountryCode"))
+        try type(runtime, "phoneCode", "+1")
+        XCTAssertEqual(country(runtime), "US")
+        XCTAssertEqual(focus, ["phoneNumber|all"])
+        try type(runtime, "phoneCode", "+447700900123")
+        XCTAssertEqual(typed(runtime), "+44|7700 900123")
+        XCTAssertEqual(country(runtime), "GB")
+        XCTAssertEqual(focus, ["phoneNumber"])
+        try type(runtime, "phoneCode", "+88888888")
+        XCTAssertNil(country(runtime))
+        XCTAssertEqual(typed(runtime), "+88888888|7700 900123")
+        try type(runtime, "phoneNumber", "1555")
+        XCTAssertEqual(typed(runtime), "+1555|")
+        XCTAssertEqual(focus, ["phoneCode"])
+    }
+
+    func testASharedCodeWaitsForTheNumberToPickTheCountry() throws {
+        let runtime = try makeRuntime(state(countries: [us, ca], region: "ZZ"))
+        try type(runtime, "phoneCode", "+1")
+        XCTAssertEqual(country(runtime), "US")
+        XCTAssertEqual(focus, [])
+        try type(runtime, "phoneNumber", "2045550142")
+        XCTAssertEqual(country(runtime), "CA")
+        try type(runtime, "phoneNumber", "2125550142")
+        XCTAssertEqual(country(runtime), "US")
+    }
+
+    func testDigitsFromOtherKeyboardsBecomeLatin() throws {
+        for zero in [0x660, 0x6F0, 0x966, 0x1E950] as [UInt32] {
+            let typed = { (text: String) in
+                String(String.UnicodeScalarView(text.unicodeScalars.map { ("0"..."9").contains($0) ? Unicode.Scalar(zero + $0.value - 48) ?? $0 : $0 }))
+            }
+            let runtime = try makeRuntime(state(countries: [us, gb]))
+            try type(runtime, "phoneNumber", typed("5955123"))
+            XCTAssertEqual(self.typed(runtime), "+1|595 512 3")
+            try type(runtime, "phoneNumber", "")
+            try type(runtime, "phoneCode", typed("+447700900123"))
+            XCTAssertEqual(self.typed(runtime), "+44|7700 900123")
+        }
+    }
+
+    func testAnEntryIsReplacedByOneExternalNumberAndNeitherOverwritesLaterEdits() throws {
+        let entry: Value = ["code": 1, "number": "5550100123"]
+        let runtime = try makeRuntime(state(countries: [us, gb], region: "GB", entry: entry))
+        XCTAssertEqual(typed(runtime), "+1|555 010 0123")
+        update?(state(countries: [us, gb], region: "GB", entry: entry, external: "+447700900123"))
+        _ = runtime.flush()
+        XCTAssertEqual(typed(runtime), "+44|7700 900123")
+        update?(state(countries: [us, gb], region: "GB", entry: ["code": 1, "number": "5"], external: "+15550100123"))
+        _ = runtime.flush()
+        XCTAssertEqual(typed(runtime), "+44|7700 900123")
+    }
+
+    func testAPickedCountryKeepsItsCodeWhenTheCountriesArriveAgain() throws {
+        let runtime = try makeRuntime(state(countries: [us, ca, gb], entry: ["code": 44, "number": ""]))
+        XCTAssertEqual(typed(runtime), "+44|")
+        try choose(runtime, "CA")
+        XCTAssertEqual(typed(runtime), "+1|")
+        update?(state(countries: [gb, ca, us], entry: ["code": 44, "number": ""]))
+        _ = runtime.flush()
+        XCTAssertEqual(country(runtime), "CA")
+        try type(runtime, "phoneNumber", "2125550142")
+        XCTAssertEqual(country(runtime), "CA")
+        XCTAssertEqual(typed(runtime), "+1|212 555 0142")
+    }
+
+    private func choose(_ runtime: LoomRuntime, _ id: String) throws {
+        try tap(runtime, "country")
+        try XCTUnwrap(pick)(.string(id))
+        let delivered = expectation(description: "country selection delivered")
+        DispatchQueue.main.async { delivered.fulfill() }
+        wait(for: [delivered], timeout: 1)
+        _ = runtime.flush()
     }
 
     func testLockedStepLocksTheFieldsAndIgnoresNext() throws {
@@ -97,12 +223,12 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         XCTAssertNil(find(runtime, "passkey"))
         try tap(runtime, "qr")
         XCTAssertEqual(calls, ["qr"])
-        update?(state(qr: true, typed: true))
+        update?(state(qr: true, countries: [us]))
         _ = runtime.flush()
+        try type(runtime, "phoneNumber", "5")
         XCTAssertNil(find(runtime, "qr"))
         XCTAssertNotNil(find(runtime, "next"))
-        update?(state(qr: true, typed: false))
-        _ = runtime.flush()
+        try type(runtime, "phoneNumber", "")
         XCTAssertNotNil(find(runtime, "qr"))
         XCTAssertNil(find(try makeRuntime(state()), "qr"))
     }
@@ -135,37 +261,24 @@ final class AuthPhoneNumberFlowTests: XCTestCase {
         XCTAssertTrue(texts(runtime).contains("Login.New.PhoneNumber"))
     }
 
-    func testCountryPickerUsesTheLatestChoicesAndReportsTheSelection() throws {
-        let gb: Value = ["id": "GB", "name": "United Kingdom", "flag": "🇬🇧", "dialingCodes": ["44"], "hidden": false]
-        let us: Value = ["id": "US", "name": "United States", "flag": "🇺🇸", "dialingCodes": ["1"], "hidden": false]
-        let runtime = try makeRuntime(state(country: gb, countries: [gb]))
+    func testCountryPickerListsTheLatestCountriesAndSelectsOne() throws {
+        let runtime = try makeRuntime(state(countries: [gb], region: "GB"))
         XCTAssertTrue(texts(runtime).contains("🇬🇧 United Kingdom"))
         try tap(runtime, "country")
         XCTAssertEqual(menu, [["id": "GB", "title": "🇬🇧 United Kingdom +44"]])
-
-        update?(state(country: us, countries: [us]))
+        update?(state(countries: [gb, us, country("CP", "Canada VoIP", "1", hidden: true)], region: "GB"))
         _ = runtime.flush()
+        try choose(runtime, "US")
+        XCTAssertEqual(menu, [["id": "GB", "title": "🇬🇧 United Kingdom +44"], ["id": "US", "title": "🇺🇸 United States +1"]])
         XCTAssertTrue(texts(runtime).contains("🇺🇸 United States"))
-        try tap(runtime, "country")
-        XCTAssertEqual(menu, [["id": "US", "title": "🇺🇸 United States +1"]])
-        try XCTUnwrap(pick)(.string("US"))
-        let delivered = expectation(description: "country selection delivered")
-        DispatchQueue.main.async { delivered.fulfill() }
-        wait(for: [delivered], timeout: 1)
-        _ = runtime.flush()
-        XCTAssertEqual(calls, ["country:US"])
+        XCTAssertEqual(typed(runtime), "+1|")
     }
 
     func testCountryMenuSortsByTheFoldedLocalizedName() throws {
-        let zypern: Value = ["id": "CY", "name": "Zypern", "sortName": "zypern", "flag": "🇨🇾", "dialingCodes": ["357"], "hidden": false]
-        let osterreich: Value = ["id": "AT", "name": "Österreich", "sortName": "osterreich", "flag": "🇦🇹", "dialingCodes": ["43"], "hidden": false]
-        let deutschland: Value = ["id": "DE", "name": "Deutschland", "sortName": "deutschland", "flag": "🇩🇪", "dialingCodes": ["49"], "hidden": false]
-        let runtime = try makeRuntime(state(country: deutschland, countries: [zypern, osterreich, deutschland]))
+        let runtime = try makeRuntime(state(countries: [
+            country("CY", "Zypern", "357", sortName: "zypern"), country("AT", "Österreich", "43", sortName: "osterreich"), country("DE", "Deutschland", "49", sortName: "deutschland"),
+        ]))
         try tap(runtime, "country")
-        XCTAssertEqual(menu, [
-            ["id": "DE", "title": "🇩🇪 Deutschland +49"],
-            ["id": "AT", "title": "🇦🇹 Österreich +43"],
-            ["id": "CY", "title": "🇨🇾 Zypern +357"],
-        ])
+        XCTAssertEqual(menu?.asList?.compactMap { $0.field("id")?.text }, ["DE", "AT", "CY"])
     }
 }

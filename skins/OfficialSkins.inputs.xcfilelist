@@ -120,8 +120,8 @@ $(SRCROOT)/skins/desktop-base/components/AvatarStack.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarZoom.loom
 $(SRCROOT)/skins/desktop-base/components/BarBlur.loom
 $(SRCROOT)/skins/desktop-base/components/BirthdaySecondAvatar.loom
-$(SRCROOT)/skins/desktop-base/components/BlackHoleShockwave.loom
 $(SRCROOT)/skins/desktop-base/components/BlackHoleInk.loom
+$(SRCROOT)/skins/desktop-base/components/BlackHoleShockwave.loom
 $(SRCROOT)/skins/desktop-base/components/BlackHoleStamp.loom
 $(SRCROOT)/skins/desktop-base/components/BodySpans.loom
 $(SRCROOT)/skins/desktop-base/components/BoostAcceptButton.loom
@@ -199,6 +199,7 @@ $(SRCROOT)/skins/desktop-base/components/CallVideoSlot.loom
 $(SRCROOT)/skins/desktop-base/components/CallVideoUnderlay.loom
 $(SRCROOT)/skins/desktop-base/components/CallWallpaper.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasAction.loom
+$(SRCROOT)/skins/desktop-base/components/CanvasBrush.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasBrushPreview.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasCaptionPlate.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasCaptionText.loom
@@ -211,10 +212,13 @@ $(SRCROOT)/skins/desktop-base/components/CanvasCutoutSubject.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasDarkChecker.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasEditScrim.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasEmojiStamp.loom
+$(SRCROOT)/skins/desktop-base/components/CanvasEraser.loom
+$(SRCROOT)/skins/desktop-base/components/CanvasFill.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasFixedSwatch.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasFontButton.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasGlassBar.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasGlassPill.loom
+$(SRCROOT)/skins/desktop-base/components/CanvasGlow.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasGlyph.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasGradientSlider.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasHandle.loom
@@ -225,12 +229,14 @@ $(SRCROOT)/skins/desktop-base/components/CanvasInk.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasItemHandle.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasLoupe.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasModeHighlight.loom
+$(SRCROOT)/skins/desktop-base/components/CanvasNeon.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasPhoto.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasPickerPanel.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasPickerSegments.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasPlacement.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasPresetSwatch.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasQualityBadge.loom
+$(SRCROOT)/skins/desktop-base/components/CanvasReveal.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasRotationGuide.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasSelectionOutline.loom
 $(SRCROOT)/skins/desktop-base/components/CanvasSizeSlider.loom
@@ -731,6 +737,7 @@ $(SRCROOT)/skins/desktop-base/components/ModerationBoxOption.loom
 $(SRCROOT)/skins/desktop-base/components/ModerationBoxStrip.loom
 $(SRCROOT)/skins/desktop-base/components/ModerationOptionRow.loom
 $(SRCROOT)/skins/desktop-base/components/ModerationPage.loom
+$(SRCROOT)/skins/desktop-base/components/MonochromeIconBitmap.loom
 $(SRCROOT)/skins/desktop-base/components/MonoforumGlass.loom
 $(SRCROOT)/skins/desktop-base/components/MonoforumHolderTag.loom
 $(SRCROOT)/skins/desktop-base/components/MonoforumListClip.loom

@@ -7,13 +7,14 @@ final class TranslateLanguageCodeTests: XCTestCase {
         return Translate.codes.contains(where: { $0.code.contains(code) })
     }
 
-    func testTheInstalledPlatformDetectsTheLanguage() {
+    func testEveryPlatformDetectsTheLanguage() {
         let text = "Сегодня очень хорошая погода, и мы идём гулять в парк."
         let previous = Platform.current
         defer { Platform.install(previous) }
         XCTAssertEqual(Translate.detectLanguage(for: text), "ru")
         Platform.install(Platform.headless())
-        XCTAssertNil(Translate.detectLanguage(for: text))
+        XCTAssertEqual(Translate.detectLanguage(for: text), "ru")
+        XCTAssertNil(Translate.detectLanguage(for: "12:30"))
     }
 
     func testRegionalInterfaceLanguageIsNotATranslationTarget() {
@@ -30,7 +31,7 @@ final class TranslateLanguageCodeTests: XCTestCase {
     }
 
     func testTraditionalChineseIsNotSimplified() {
-        for code in ["zh-Hant", "zh-hant", "zh-hant-raw", "zh-Hant-TW"] {
+        for code in ["zh-Hant", "zh-hant", "zh-hant-raw", "zh-Hant-TW", "zh-tw", "zh-hk", "zh-mo"] {
             XCTAssertEqual(Translate.normalizeLanguageCode(code), "zh-TW", code)
         }
         XCTAssertTrue(Translate.supportedTranslationLanguages.contains("zh-TW"))
@@ -43,6 +44,15 @@ final class TranslateLanguageCodeTests: XCTestCase {
         }
         XCTAssertNotEqual(Translate.canonicalLanguageCode("zh-Hant"), Translate.canonicalLanguageCode("zh-CN"))
         XCTAssertEqual(Translate.canonicalLanguageCode("xx"), "xx")
+    }
+
+    func testDetectedLanguageMatchesInterfaceAndIgnoredCodes() {
+        for (detected, code) in [("zh-Hans", "zh-hans"), ("zh-Hans", "zh-CN"), ("zh-Hant", "zh-hant"), ("zh-Hant", "zh-TW"), ("nb", "no"), ("pt", "pt-br"), ("en", "en-GB")] {
+            XCTAssertTrue(Translate.isLanguage(detected, in: ["ru", code]), "\(detected) \(code)")
+        }
+        for (detected, code) in [("zh-Hans", "zh-TW"), ("zh-Hans", "zh-hk"), ("zh-Hant", "zh-CN"), ("nb", "da"), ("en", "xx"), ("en", "")] {
+            XCTAssertFalse(Translate.isLanguage(detected, in: ["ru", code]), "\(detected) \(code)")
+        }
     }
 
     func testSupportedCodesAreKept() {
@@ -64,5 +74,6 @@ final class TranslateLanguageCodeTests: XCTestCase {
         XCTAssertEqual(Translate.find("pt-br")?.code, ["pt"])
         XCTAssertEqual(Translate.find("nb")?.code, ["no"])
         XCTAssertEqual(Translate.find("zh-TW")?.code, ["zh-TW"])
+        XCTAssertEqual(Translate.find("fil")?.language, "Tagalog (Filipino)")
     }
 }

@@ -73,7 +73,7 @@ final class CanvasListReturnTests: AppKitTestCase {
         v.setCaret(global: v.boxes[0].textStart)
         let region = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
         let indent = AttributedStringMapper().styleSheet.paragraphStyle(
-            for: .body, attributes: .default, list: ListMembership(marker: .ordered, level: 0)).firstLineHeadIndent
+            for: .body, attributes: .default, list: ListMembership(marker: .ordered, level: 0)).firstIndent
         let caret = v.caretRect(forGlobal: v.head)
         XCTAssertGreaterThan(indent, 1, "an ordered list item is indented")
         XCTAssertEqual(caret.minX, region.canvasOrigin.x + indent, accuracy: 0.5,

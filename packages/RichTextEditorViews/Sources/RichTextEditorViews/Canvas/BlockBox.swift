@@ -60,12 +60,8 @@ final class BlockBox {
 
     func setWidth(_ width: CGFloat) { layout.setWidth(max(width, 1)) }
 
-    func listMarkerBaselineFromTop(ascender: CGFloat, descender: CGFloat) -> CGFloat {
-        if let baseline = layout.firstLineBaselineFromTop { return baseline }
-        let ps = mapper.styleSheet.paragraphStyle(for: style, attributes: paragraphAttributes, list: listMembership)
-        let mult = ps.lineHeightMultiple > 0 ? ps.lineHeightMultiple : 1
-        let naturalLineHeight = ascender - descender
-        return ascender + (mult - 1) * naturalLineHeight
+    var lineHeightMultiple: CGFloat {
+        mapper.styleSheet.paragraphStyle(for: style, attributes: paragraphAttributes, list: listMembership).lineHeightMultiple
     }
 
     private struct DisplayOverrideKey: Equatable {
@@ -86,8 +82,8 @@ final class BlockBox {
     }
 
     func emptyLineCaretOffset(width: CGFloat) -> CGFloat {
-        let paragraph = mapper.styleSheet.resolvedParagraph(for: style, attributes: displayParagraphAttributes, list: listMembership)
-        let indent = min(max(CGFloat(paragraph.firstLineIndent), 0), width)
+        let paragraph = mapper.styleSheet.paragraphStyle(for: style, attributes: displayParagraphAttributes, list: listMembership)
+        let indent = min(max(paragraph.firstIndent, 0), width)
         switch paragraph.alignment {
         case .center: return (indent + width) / 2
         case .right: return width

@@ -53,7 +53,9 @@ struct ClientRow {
     var uploads: [MessageId] = []
     var tiles: [(frame: CGRect, id: MessageId)] = []
 
-    func tile(at point: CGPoint) -> MessageId? { tiles.first { $0.frame.contains(point) }?.id }
+    func tile(at point: CGPoint) -> MessageId? {
+        tiles.first { $0.frame.contains(point) }?.id ?? tiles.first { $0.frame.insetBy(dx: -20, dy: 0).contains(point) }?.id
+    }
 }
 
 struct ClientBubble {
