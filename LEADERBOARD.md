@@ -40,8 +40,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2580 | Legend | 33 | 16 | 1571 |
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
-| 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1476 | Legend | 23 | 8 | 849 |
+| 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1526 | Legend | 24 | 9 | 849 |
+| 7 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 1368 | Legend | 37 | 4 | 660 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
@@ -49,7 +49,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 12 | [@set-night](https://github.com/set-night) | 542 | Core | 24 | 1 | 103 |
 | 13 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 14 | [@Alkury](https://github.com/Alkury) | 508 | Core | 25 | 2 | 49 |
-| 15 | [@vedma1337](https://github.com/vedma1337) | 496 | Core | 29 | 1 | 50 |
+| 15 | [@vedma1337](https://github.com/vedma1337) | 499 | Core | 29 | 1 | 53 |
 | 16 | [@Asofwar](https://github.com/Asofwar) | 474 | Core | 14 | 0 | 168 |
 | 17 | [@Zhelobov](https://github.com/Zhelobov) | 447 | Core | 19 | 6 | 6 |
 | 18 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
