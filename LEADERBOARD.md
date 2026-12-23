@@ -89,7 +89,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 52 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 53 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 54 | [@waitmyhomie](https://github.com/waitmyhomie) | 216 | Regular | 7 | 1 | 31 |
-| 55 | [@larrymandes](https://github.com/larrymandes) | 211 | Regular | 17 | 0 | 23 |
+| 55 | [@larrymandes](https://github.com/larrymandes) | 214 | Regular | 17 | 0 | 26 |
 | 56 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
 | 57 | [@viteax](https://github.com/viteax) | 199 | Regular | 10 | 1 | 10 |
 | 58 | [@ballisarium](https://github.com/ballisarium) | 198 | Regular | 9 | 1 | – |
