@@ -85,8 +85,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 48 | [@CBEPX](https://github.com/CBEPX) | 409 | Core | 4 | 3 | 9 |
 | 49 | [@Breakdownx](https://github.com/Breakdownx) | 404 | Core | 11 | 4 | 3 |
 | 50 | [@atvrd](https://github.com/atvrd) | 402 | Core | 27 | 2 | 33 |
-| 51 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
-| 52 | [@starsinc1708](https://github.com/starsinc1708) | 373 | Core | 53 | 0 | – |
+| 51 | [@starsinc1708](https://github.com/starsinc1708) | 383 | Core | 54 | 0 | – |
+| 52 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 53 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
 | 54 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 55 | [@egoritak](https://github.com/egoritak) | 325 | Core | 7 | 4 | – |
