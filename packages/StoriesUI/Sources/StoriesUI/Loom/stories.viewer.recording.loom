@@ -124,10 +124,9 @@ func recordingTimer(duration) {
     let seconds = duration < 0 ? ceil(duration) : floor(duration)
     let hours = floor(seconds / 3600)
     let minutes = (seconds < 0 ? ceil(seconds / 60) : floor(seconds / 60)) % 60
-    let hundredths = (duration - seconds) * 100
-    let fraction = hundredths < 0 ? ceil(hundredths) : floor(hundredths)
+    let hundredths = floor(abs(duration - seconds) * 100 + 0.0001)
     let time = padStart(minutes, 2, "0") + ":" + padStart(seconds % 60, 2, "0")
-    return (hours > 0 ? str(hours) + ":" : "") + time + "," + str(fraction)
+    return (hours > 0 ? str(hours) + ":" : "") + time + "," + padStart(hundredths, 2, "0")
 }
 
 func recordingHintX(width, statusWidth, hintWidth, scale) {

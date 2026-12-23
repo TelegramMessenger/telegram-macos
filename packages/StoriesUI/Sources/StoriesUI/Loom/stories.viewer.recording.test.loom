@@ -5,29 +5,29 @@ test "recording timer stays blank until the window supplies a duration" {
 
 test "recording timer keeps the captured hundredths and rollovers" {
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "00:00,0")
+    expect(element("recording.timer").text == "00:00,00")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0.01, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "00:00,1")
+    expect(element("recording.timer").text == "00:00,01")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0.099, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "00:00,9")
+    expect(element("recording.timer").text == "00:00,09")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 0.123, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
     expect(element("recording.timer").text == "00:00,12")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3.25, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
     expect(element("recording.timer").text == "00:03,25")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 12.09, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "00:12,8")
+    expect(element("recording.timer").text == "00:12,09")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 59.999, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
     expect(element("recording.timer").text == "00:59,99")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 60, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "01:00,0")
+    expect(element("recording.timer").text == "01:00,00")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3599.99, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "59:59,98")
+    expect(element("recording.timer").text == "59:59,99")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3600, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "1:00:00,0")
+    expect(element("recording.timer").text == "1:00:00,00")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 3661.05, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "1:01:01,5")
+    expect(element("recording.timer").text == "1:01:01,05")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 7200, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
-    expect(element("recording.timer").text == "2:00:00,0")
+    expect(element("recording.timer").text == "2:00:00,00")
     set(rec: ["part": "hud", "w": 326, "h": 50, "hud": ["duration": 12567.77777, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]])
     expect(element("recording.timer").text == "3:29:27,77")
 }
@@ -72,7 +72,7 @@ test "recording overlay hides and shows with its window" {
 test "recording hud appears on its first update" {
     handle("update", args: [["part": "hud", "animated": true, "w": 326, "h": 50, "hud": ["duration": 1, "hint": "", "accent": "#0088ff", "text": "#ffffff", "scale": 1, "statusWidth": 20, "hintW": 0, "hintWrap": 116]]])
     expect(element("hud").exists)
-    expect(element("recording.timer").text == "00:01,0")
+    expect(element("recording.timer").text == "00:01,00")
 }
 
 test "recording hints are localized and measured for each hold state" {
