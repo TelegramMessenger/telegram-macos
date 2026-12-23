@@ -186,6 +186,104 @@ final class ClientFolderSettingsTests: XCTestCase {
         try sample.settle("the list") { sample.title == self.list }
     }
 
+    private func modal(_ sample: SampleApp, _ name: String) -> Value { sample.app.screens["modal"]?.value(name) ?? .null }
+
+    private func primary(_ sample: SampleApp) -> String { sample.app.window?.value("modal").fields?["button"]?.asString ?? "" }
+
+    private func links(_ sample: SampleApp) -> [[String]] {
+        sample.page?.value("data").fields?["inviteLinks"]?.asList?.map { [$0.fields?["title"]?.asString ?? "", "\($0.fields?["chatCount"]?.asInt ?? 0)"] } ?? []
+    }
+
+    private func isMember(_ sample: SampleApp, _ peer: Peer) -> Bool {
+        let stored = first(sample.account.postbox.transaction { $0.getPeer(peer.id) }) ?? nil
+        return (stored as? TelegramChannel)?.participationStatus == .member
+    }
+
+    func testAFolderIsSharedByALink() throws {
+        let sample = try start(), club = ClientSampleChannels.club.id, mira = mira
+        let _ = sample.app.main!.engine.peers.updateChatListFiltersInteractively { filters in
+            var included = ChatListFilterIncludePeers()
+            included.setPeers([club, mira])
+            let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [], color: nil)
+            return filters + [.filter(id: 9, title: ChatFolderTitle(text: "Club", entities: [], enableAnimations: true), emoticon: nil, data: data)]
+        }.start()
+        try edit(sample, 9)
+        try sample.tap("shareInvite")
+        try sample.settle("the new link") { sample.sheet == "Share Folder" && self.modal(sample, "data").fields?["ready"] == true && self.primary(sample) == "Done" }
+        XCTAssertEqual(modal(sample, "link").fields?["url"], "https://t.me/addlist/sample-1")
+        try sample.tap("more")
+        try sample.pick("Name Link")
+        try sample.settle("the name") { sample.sheet == "Name Link" && sample.app.screens["modal"]?.focus(on: "text", selectAll: true) == true }
+        sample.type("Team")
+        try sample.tap("modal-primary")
+        try sample.settle("the named link") { sample.sheet == "Team" }
+        try sample.tap("modal-primary")
+        try sample.settle("the saved link") { sample.sheet.isEmpty && self.links(sample) == [["Team", "1"]] }
+
+        try sample.tap("link.sample-1")
+        try sample.settle("the link") { sample.sheet == "Team" && self.modal(sample, "data").fields?["ready"] == true }
+        try sample.tap("\(club.toInt64())")
+        try sample.settle("no chats") { self.primary(sample) == "Delete" }
+        try sample.tap("modal-close")
+        try sample.settle("the question") { !sample.dialog.isEmpty }
+        try sample.tap("dialog-ok")
+        try sample.settle("the editor") { sample.sheet.isEmpty }
+        XCTAssertEqual(links(sample).count, 1)
+        try sample.tap("link.sample-1", button: 1)
+        try sample.pick("Delete")
+        try sample.tap("dialog-ok")
+        try sample.settle("no links") { self.links(sample).isEmpty }
+    }
+
+    func testAFolderIsAddedByItsLinkAndLeft() throws {
+        let sample = try SampleApp(self, opensSettings: false), trail = ClientSampleFolderLinks.trail, harbour = ClientSampleFolderLinks.harbour
+        func visit(_ slug: String, _ button: String) throws {
+            sample.app.visit("https://t.me/addlist/" + slug)
+            try sample.settle(button) { sample.sheet == "Add Folder" && self.primary(sample) == button }
+        }
+        try visit("sample-weekend", "Add Folder")
+        try sample.tap("\(harbour.id.toInt64())")
+        try sample.tap("modal-primary")
+        try sample.settle("the added folder") { sample.sheet.isEmpty && !sample.dialog.isEmpty }
+        try sample.tap("dialog-ok")
+        XCTAssertEqual(folder(sample, "Weekend")?.data.includePeers.peers.contains(trail.id), true)
+        XCTAssertEqual([trail, harbour].map { isMember(sample, $0) }, [true, false])
+        try sample.settle("its chats") { sample.chats.contains(trail.id) && !sample.chats.contains(self.mira) }
+
+        try visit("sample-weekend", "Join Chats")
+        try sample.tap("modal-primary")
+        try sample.settle("the other chat") { sample.sheet.isEmpty && !sample.dialog.isEmpty }
+        try sample.tap("dialog-ok")
+        XCTAssertTrue(isMember(sample, harbour))
+        try visit("sample-weekend", "OK")
+        try sample.tap("modal-primary")
+        try sample.settle("nothing to add") { sample.sheet.isEmpty }
+
+        let id = try XCTUnwrap(folder(sample, "Weekend")?.id)
+        try sample.tap("folder.\(id)", button: 1)
+        try sample.pick("Delete")
+        try sample.settle("the chats to leave") { sample.sheet == "Remove Folder" && self.primary(sample) == "Remove Folder and Chats" }
+        try sample.tap("\(harbour.id.toInt64())")
+        try sample.tap("modal-primary")
+        try sample.settle("no folder") { sample.sheet.isEmpty && self.folder(sample, "Weekend") == nil }
+        XCTAssertEqual([trail, harbour].map { isMember(sample, $0) }, [false, true])
+    }
+
+    func testAFolderThatCannotBeAddedTellsWhy() throws {
+        let sample = try SampleApp(self, ["tg://addlist?slug=expired"], opensSettings: false)
+        try sample.settle("the notice") { sample.dialog == "The folder link has expired" }
+        try sample.tap("dialog-ok")
+        sample.app.visit("tg://addlist?slug=sample-crowded")
+        try sample.settle("the folder") { sample.sheet == "Add Folder" && self.primary(sample) == "Add Folder" }
+        try sample.tap("modal-primary")
+        try sample.settle("the limit") { sample.dialog.hasPrefix("You can only add ") }
+        try sample.tap("dialog-ok")
+        XCTAssertEqual(sample.sheet, "Add Folder")
+        XCTAssertNil(folder(sample, "Weekend"))
+        try sample.tap("modal-close")
+        try sample.settle("the chats") { sample.sheet.isEmpty }
+    }
+
     func testAddedChatsKeepTheirOrderAndTheLimit() throws {
         var included = ChatListFilterIncludePeers()
         included.setPeers([tomas, group])

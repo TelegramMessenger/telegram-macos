@@ -6,13 +6,16 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientFolderSettings {
-    private struct Facts {
+    struct Facts {
         var isPremium = false
         var plain = EngineConfiguration.UserLimits.defaultValue
         var premium = EngineConfiguration.UserLimits.defaultValue
 
         var chats: Int { Int((isPremium ? premium : plain).maxFolderChatsCount) }
         var folders: Int { Int((isPremium ? premium : plain).maxFoldersCount) }
+        var sharedFolders: Int { Int((isPremium ? premium : plain).maxSharedFolderJoin) }
+        var invites: Int { Int((isPremium ? premium : plain).maxSharedFolderInviteLinks) }
+        var channels: Int { Int((isPremium ? premium : plain).maxChannelsCount) }
     }
 
     static let list = "settings.folders"
@@ -20,7 +23,8 @@ final class ClientFolderSettings {
     static let icons = "settings.folders.icon"
     private static let kinds: Set<String> = ["contacts", "bots", "groups", "channels"]
 
-    weak var pages: ClientPages?
+    weak var pages: ClientPages? { didSet { sharing.pages = pages } }
+    let sharing: ClientFolderSharing
     private let account: Account
     private let engine: TelegramEngine
     private let labels: ClientLabels
@@ -33,14 +37,16 @@ final class ClientFolderSettings {
     private var known = Facts()
     private var opened: (filter: ChatListFilter, isNew: Bool)?
 
-    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, store: @escaping (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError>) {
+    init(_ account: Account, engine: TelegramEngine, labels: ClientLabels, avatars: ClientAvatars, requests: any ClientFolderRequests, store: @escaping (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError>) {
         (self.account, self.engine, self.labels, self.avatars) = (account, engine, labels, avatars)
         let named: [(ChatListFilterPeerCategories, String)] = [(.contacts, "Contacts"), (.nonContacts, "NonContacts"), (.groups, "Groups"), (.channels, "Channels"), (.bots, "Bots"),
                                                                (.init(rawValue: 1 << 7), "MutedChats"), (.init(rawValue: 1 << 6), "ReadChats"), (.init(rawValue: 1 << 8), "Archive")]
         categories = named.map { ($0, Self.stand($0, labels.text("ChatList.Filter." + $1))) }
-        var host: () -> LoomAppDataAccountHooks.FoldersHost? = { nil }
-        backend = LoomAppDataAccountBackend(engine, LoomAppDataAccountHooks(foldersHost: { host() }, storeFolder: store))
+        var host: () -> LoomAppDataAccountHooks.FoldersHost? = { nil }, limits: () -> Facts = { Facts() }
+        backend = LoomAppDataAccountBackend(engine, LoomAppDataAccountHooks(foldersHost: { host() }, storeFolder: store, folderSharing: { _ in requests }))
+        sharing = ClientFolderSharing(engine, requests: requests, labels: labels, avatars: avatars) { limits() }
         host = { [weak self] in self?.host() }
+        limits = { [weak self] in self?.known ?? Facts() }
         let data = engine.data
         facts.set(combineLatest(data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: account.peerId)), data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false)),
                                 data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: true))) |> map { Facts(isPremium: $0?.isPremium == true, plain: $1, premium: $2) })
@@ -65,7 +71,7 @@ final class ClientFolderSettings {
     func perform(_ request: LoomActionRequest, _ call: LoomCall) -> Bool {
         guard ["folders.", "folderEditor."].contains(where: request.operation.rawValue.hasPrefix) else { return false }
         switch request.fields {
-        case .foldersSetSidebar(on: true), .folderEditorCreateInviteLink, .folderEditorOpenInviteLink: pages?.unavailable()
+        case .foldersSetSidebar(on: true): pages?.unavailable()
         default: backend.performFoldersAction(request, call)
         }
         return true
@@ -75,11 +81,11 @@ final class ClientFolderSettings {
         func item(_ id: String, _ title: String, _ icon: String, _ destructive: Bool = false) -> Value {
             ["id": .string(id), "title": .string(labels.text(title)), "icon": .string(icon), "destructive": .bool(destructive)]
         }
-        guard case .filter = filter else {
+        guard case let .filter(_, _, _, data) = filter else {
             pages?.choose([item("list", "ChatList.Filter.EditFilters", "menu_edit")]) { [weak self] _ in self?.pages?.section(screen: Self.list) }
             return
         }
-        pages?.choose([item("edit", "ChatList.Filter.Edit", "menu_edit"), item("addChats", "ChatList.Filter.AddChats", "menu_plus"), ["separator": true], item("delete", "ChatList.Filter.Delete", "menu_delete", true)]) { [weak self] in
+        pages?.choose([item("edit", "ChatList.Filter.Edit", "menu_edit"), item("addChats", "ChatList.Filter.AddChats", "menu_plus")] + (data.isShared ? [item("share", "ChatList.Filter.Share", "menu_share")] : []) + [["separator": true], item("delete", "ChatList.Filter.Delete", "menu_delete", true)]) { [weak self] in
             if $0 == "edit" { self?.pages?.clear() }
             self?.act($0.asString ?? "", filter)
         }
@@ -90,7 +96,8 @@ final class ClientFolderSettings {
         switch action {
         case "edit": open(filter, isNew: false)
         case "addChats": addChats(filter, data)
-        case "delete" where data.isShared: leave(filter)
+        case "share": sharing.share(filter)
+        case "delete" where data.isShared: sharing.leave(filter)
         case "delete":
             pages?.ask(ClientDialog(title: labels.text("ChatList.Filter.Confirm.Remove.Header"), text: labels.text("ChatList.Filter.Confirm.Remove.Text"), ok: labels.text("ChatList.Filter.Confirm.Remove.OK"), destructive: true)) { [engine] in
                 if $0 == "ok" { let _ = engine.peers.updateChatListFiltersInteractively { $0.filter { $0.id != filter.id } }.start() }
@@ -117,23 +124,6 @@ final class ClientFolderSettings {
         data.includePeers.setPeers(Array((old + ids.filter { !old.contains($0) }).prefix(limit)))
         data.excludePeers.removeAll(where: data.includePeers.peers.contains)
         return .filter(id: id, title: title, emoticon: emoticon, data: data)
-    }
-
-    private func leave(_ filter: ChatListFilter) {
-        guard case let .filter(id, title, _, data) = filter else { return }
-        let joined = engine.peers.requestLeaveChatFolderSuggestions(folderId: id) |> timeout(5, queue: .mainQueue(), alternate: .single([]))
-        choosing.set((joined |> take(1) |> deliverOnMainQueue).start(next: { [weak self] joined in
-            guard let self else { return }
-            let leave: ([PeerId]) -> Void = { [engine] in let _ = engine.peers.leaveChatFolder(folderId: id, removePeerIds: $0).start() }
-            guard !joined.isEmpty else {
-                let key = data.hasSharedLinks ? "SharedFolder.Confirm.Delete" : "ChatList.Filter.Confirm.Remove.Header", text = data.hasSharedLinks ? "SharedFolder.Confirm.Delete.Text" : "ChatList.Filter.Confirm.Remove.Text"
-                pages?.ask(ClientDialog(title: labels.text(key), text: labels.text(text), ok: labels.text("ChatList.Filter.Confirm.Remove.OK"), destructive: true)) { if $0 == "ok" { leave([]) } }
-                return
-            }
-            let text = labels.text("SharedFolder.Status.Remove", title.text).replacingOccurrences(of: "**", with: "")
-            pages?.ask(ClientDialog(title: labels.text("SharedFolder.Title.RemoveFolder"), text: text, ok: labels.text("SharedFolder.Done.RemoveFolderAndChats"), cancel: labels.text("Alert.Cancel"),
-                                    third: labels.text("SharedFolder.Done.RemoveFolder"), destructive: true)) { if $0 == "ok" { leave(joined) } else if $0 == "third" { leave([]) } }
-        }))
     }
 
     private func select(_ selected: Set<PeerId>, _ offered: [Peer], _ limit: Int, _ include: Bool, _ done: @escaping ([PeerId]) -> Void) {
@@ -184,16 +174,13 @@ final class ClientFolderSettings {
             defaultTitle: { [weak self] in self?.defaultTitle($0, $1, $2) ?? "" },
             openEditor: { [weak self] filter, isNew, _ in self?.open(filter, isNew: isNew) },
             menuAction: { [weak self] action, filter, _ in self?.act(action, filter) },
-            showLimit: { [weak self] _, _ in
-                guard let self else { return }
-                pages?.ask(ClientDialog(text: labels.text("Premium.Limit.Locked.Folders.Info", String(self.known.folders)).replacingOccurrences(of: "**", with: ""), single: true))
-            },
+            showLimit: { [weak self] kind, _ in self?.sharing.limit(kind) },
             showTagsPremium: { [weak self] _ in self?.pages?.unavailable() },
-            deleteShared: { [weak self] filter, _ in self?.leave(filter) },
-            showInactiveChannels: { _ in },
-            peerCanBeShared: { _, _ in false },
+            deleteShared: { [weak self] filter, _ in self?.sharing.leave(filter) },
+            showInactiveChannels: { [weak self] _ in self?.sharing.limit("inactiveChannels") },
+            peerCanBeShared: { peer, _ in ClientFolderSharing.isShareable(peer) },
             openPeerInfo: { [weak self] id, _ in if self?.category(id) == nil { self?.pages?.profile(id) } },
-            openSharedLink: { [weak self] _, _, _, _ in self?.pages?.unavailable() },
+            openSharedLink: { [weak self] filter, link, _, updated in self?.sharing.open(filter, link, updated) },
             pickIcon: { [weak self] _, _, done in self?.pickIcon(done) },
             selectPeers: { [weak self] selected, offered, limit, include, _, done in self?.select(selected, offered, limit, include, done) },
             initialEditor: { [weak self] _ in self?.opened },
