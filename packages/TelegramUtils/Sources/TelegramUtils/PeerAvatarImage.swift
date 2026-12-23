@@ -196,7 +196,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                     image = image.map(makeDisplayImage)
                     let filter = theme.contentFilter
                     if !filter.isIdentity {
-                        image = image.map(filter.apply(to:))
+                        image = image.map { LoomImageTransform.mappingPixels($0, filter.applyBGRA) }
                     }
                     guard let image, !tiny else { return .single((image, animated)) }
                     return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }

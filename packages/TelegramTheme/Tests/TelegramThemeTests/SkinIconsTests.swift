@@ -232,3 +232,26 @@ final class SkinIconsTests: XCTestCase {
         for name in sources.keys { XCTAssertNotNil(icons.image(named: name), name) }
     }
 }
+
+final class ContentFilterImageTests: XCTestCase {
+    func testNativeLayouts() {
+        let rgba = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let bgra = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue).union(.byteOrder32Little)
+        XCTAssertEqual(filterUsesRGBA(bitsPerPixel: 32, bitsPerComponent: 8, info: rgba), true)
+        XCTAssertEqual(filterUsesRGBA(bitsPerPixel: 32, bitsPerComponent: 8, info: bgra), false)
+        XCTAssertNil(filterUsesRGBA(bitsPerPixel: 32, bitsPerComponent: 8, info: rgba.union(.byteOrder32Little)))
+        XCTAssertNil(filterUsesRGBA(bitsPerPixel: 32, bitsPerComponent: 8, info: rgba.union(.floatComponents)))
+        XCTAssertNil(filterUsesRGBA(bitsPerPixel: 64, bitsPerComponent: 16, info: rgba))
+    }
+
+    func testLoomTransformPreservesP3AndAlpha() throws {
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let image = try XCTUnwrap(LoomBitmap.image([0, 0, 128, 128, 255, 0, 0, 255], width: 2, height: 1, bytesPerRow: 8, space: space))
+        let result = LoomImageTransform.mappingPixels(image, ContentFilter.monochrome.applyBGRA)
+        XCTAssertEqual(result.width, 2)
+        XCTAssertEqual(result.height, 1)
+        XCTAssertEqual(result.colorSpace?.name, space.name)
+        let data = try XCTUnwrap(result.dataProvider?.data) as Data
+        XCTAssertEqual(Array(data.prefix(8)), [38, 38, 38, 128, 29, 29, 29, 255])
+    }
+}

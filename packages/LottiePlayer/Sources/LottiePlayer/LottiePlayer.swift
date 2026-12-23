@@ -109,7 +109,7 @@ final class RenderedWebpFrame : RenderedFrame, ValueEquatable {
         self.webpData = webpData
         let image = webpData.image
         let filter = ContentFilter.current
-        _image = filter.isIdentity ? image : image.map(filter.apply(to:))
+        _image = filter.isIdentity ? image : image.map { LoomImageTransform.mappingPixels($0, filter.applyBGRA) }
     }
     
     func releaseData() {
@@ -204,7 +204,7 @@ private func frameLayoutFits(_ count: Int, width: Int, height: Int, bytesPerRow:
 private func filterFrameIfNeeded(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
     let filter = ContentFilter.current
     guard !filter.isIdentity, frameLayoutFits(pixels.count, width: width, height: height, bytesPerRow: bytesPerRow) else { return }
-    filter.apply(&pixels, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: LoomBitmap.bgra))
+    filter.applyBGRA(bytes: &pixels, width: width, height: height, bytesPerRow: bytesPerRow)
 }
 
 func mirrorFrameRows(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {

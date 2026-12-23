@@ -30,12 +30,25 @@ public func updateTheme(_ theme: PresentationTheme) {
     LoomView.defaultBackgroundColor = { presentation.colors.background.cgColor }
     LoomView.defaultListBackgroundColor = { presentation.colors.listBackground.cgColor }
     CGContext.applyContentFilter = { ctx in
-        if let data = ctx.data, !presentation.contentFilter.isIdentity {
-            presentation.contentFilter.apply(data, width: ctx.width, height: ctx.height, bytesPerRow: ctx.bytesPerRow, bitsPerPixel: ctx.bitsPerPixel, bitsPerComponent: ctx.bitsPerComponent, bitmapInfo: ctx.bitmapInfo)
-        }
+        let filter = presentation.contentFilter
+        guard !filter.isIdentity, let data = ctx.data,
+              let rgba = filterUsesRGBA(bitsPerPixel: ctx.bitsPerPixel, bitsPerComponent: ctx.bitsPerComponent, info: ctx.bitmapInfo) else { return }
+        filter.apply(.init(data: data, height: UInt(ctx.height), width: UInt(ctx.width), rowBytes: ctx.bytesPerRow), rgba: rgba)
     }
     presentationThemeUpdates.putNext(theme)
 }
+
+func filterUsesRGBA(bitsPerPixel: Int, bitsPerComponent: Int, info: CGBitmapInfo) -> Bool? {
+    guard bitsPerPixel == 32, bitsPerComponent == 8, !info.contains(.floatComponents),
+          let alpha = CGImageAlphaInfo(rawValue: info.rawValue & CGBitmapInfo.alphaInfoMask.rawValue) else { return nil }
+    let little = info.rawValue & CGBitmapInfo.byteOrderMask.rawValue == CGBitmapInfo.byteOrder32Little.rawValue
+    switch alpha {
+    case .premultipliedFirst, .first, .noneSkipFirst: return little ? false : nil
+    case .premultipliedLast, .last, .noneSkipLast: return little ? nil : true
+    default: return nil
+    }
+}
+
 open class PresentationTheme: ValueEquatable {
     public let colors: ColorPalette
     public let search: SearchTheme<CGImage>

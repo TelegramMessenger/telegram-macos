@@ -1,5 +1,6 @@
 import Foundation
 import Colors
+import PlatformServices
 
 public struct ContentFilter: Hashable, Codable {
     public let saturation: Double
@@ -82,14 +83,29 @@ public struct ContentFilter: Hashable, Codable {
         return coefficients
     }
 
+    public func apply(to image: PlatformImage) -> PlatformImage {
+        guard !isIdentity, image.width > 0, image.height > 0 else { return image }
+        let row = image.width.multipliedReportingOverflow(by: 4)
+        let size = row.partialValue.multipliedReportingOverflow(by: image.height)
+        guard !row.overflow, !size.overflow, let source = image.pixels, source.premultipliedRGBA.count == size.partialValue else { return image }
+        var pixels = [UInt8](source.premultipliedRGBA)
+        apply(&pixels, width: image.width, height: image.height, bytesPerRow: row.partialValue, channels: [0, 1, 2])
+        let result = PlatformPixels(premultipliedRGBA: Data(pixels), colorSpace: source.colorSpace)
+        return PlatformImage(width: image.width, height: image.height, scale: image.scale, pixels: result) ?? image
+    }
+
     public func applyBGRA(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int) {
+        apply(&pixels, width: width, height: height, bytesPerRow: bytesPerRow, channels: [2, 1, 0])
+    }
+
+    private func apply(_ pixels: inout [UInt8], width: Int, height: Int, bytesPerRow: Int, channels: [Int]) {
         guard !isIdentity, width > 0, height > 0 else { return }
         let rowLength = width.multipliedReportingOverflow(by: 4)
         let lastRowStart = (height - 1).multipliedReportingOverflow(by: bytesPerRow)
         guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else { return }
         let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
         guard !end.overflow, end.partialValue <= pixels.count else { return }
-        let weights = coefficients(channels: [2, 1, 0]).map { Int32($0) }
+        let weights = coefficients(channels: channels).map { Int32($0) }
         for row in 0 ..< height {
             var index = row * bytesPerRow
             for _ in 0 ..< width {
@@ -110,53 +126,22 @@ public struct ContentFilter: Hashable, Codable {
     }
 }
 
-#if canImport(CoreGraphics) && canImport(Accelerate)
-import CoreGraphics
+#if canImport(Accelerate)
 import Accelerate
 
 extension ContentFilter {
-    public func apply(to image: CGImage) -> CGImage {
-        guard !isIdentity, image.width > 0, image.height > 0 else {
-            return image
-        }
-        let colorSpace = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), let data = context.data else {
-            return image
-        }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        applyBGRA(bytes: data, width: image.width, height: image.height, bytesPerRow: context.bytesPerRow)
-        return context.makeImage() ?? image
-    }
-
     public func applyBGRA(bytes data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int) {
-        apply(data, width: width, height: height, bytesPerRow: bytesPerRow, bitsPerPixel: 32, bitsPerComponent: 8, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
+        guard width > 0, height > 0 else { return }
+        apply(.init(data: data, height: UInt(height), width: UInt(width), rowBytes: bytesPerRow), rgba: false)
     }
 
-    @discardableResult
-    public func apply(_ data: UnsafeMutableRawPointer, width: Int, height: Int, bytesPerRow: Int, bitsPerPixel: Int, bitsPerComponent: Int, bitmapInfo: CGBitmapInfo) -> Bool {
-        guard bitsPerPixel == 32, bitsPerComponent == 8, !bitmapInfo.contains(.floatComponents) else {
-            return false
-        }
-        let alpha = CGImageAlphaInfo(rawValue: bitmapInfo.rawValue & CGBitmapInfo.alphaInfoMask.rawValue) ?? .none
-        let littleEndian = bitmapInfo.rawValue & CGBitmapInfo.byteOrderMask.rawValue == CGBitmapInfo.byteOrder32Little.rawValue
-        let alphaFirst = alpha == .premultipliedFirst || alpha == .first || alpha == .noneSkipFirst
-        let alphaLast = alpha == .premultipliedLast || alpha == .last || alpha == .noneSkipLast
-        let channels: [Int]
-        if littleEndian && alphaFirst {
-            channels = [2, 1, 0]
-        } else if !littleEndian && alphaLast {
-            channels = [0, 1, 2]
-        } else {
-            return false
-        }
-        guard !isIdentity, width > 0, height > 0, bytesPerRow >= width * 4 else {
-            return true
-        }
-        let coefficients = self.coefficients(channels: channels)
-        var buffer = vImage_Buffer(data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: bytesPerRow)
-        let flags = width * height > 256 * 256 ? vImage_Flags(kvImageNoFlags) : vImage_Flags(kvImageDoNotTile)
+    public func apply(_ image: vImage_Buffer, rgba: Bool) {
+        guard !isIdentity, image.data != nil, image.width > 0, image.height > 0, image.rowBytes > 0,
+              image.width <= UInt(image.rowBytes / 4), image.height <= UInt(Int.max / image.rowBytes) else { return }
+        let coefficients = self.coefficients(channels: rgba ? [0, 1, 2] : [2, 1, 0])
+        var buffer = image
+        let flags = image.width * image.height > 256 * 256 ? vImage_Flags(kvImageNoFlags) : vImage_Flags(kvImageDoNotTile)
         vImageMatrixMultiply_ARGB8888(&buffer, &buffer, coefficients, ContentFilter.divisor, nil, nil, flags)
-        return true
     }
 }
 #endif
