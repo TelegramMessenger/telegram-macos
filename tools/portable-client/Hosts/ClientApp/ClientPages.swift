@@ -25,6 +25,7 @@ final class ClientPages {
     private struct Page {
         let id: String
         let screen: Screen
+        var peer: PeerId?
         var facts: ClientProfile?
         var title = ""
         var focus: [String] = []
@@ -60,12 +61,19 @@ final class ClientPages {
             app.ask(ClientDialog(title: labels.text("Account.Confirm.Logout"), text: labels.text("Account.Confirm.LogoutText"), ok: labels.text("LogoutOptions.LogOut"), destructive: true)) { [weak self] in
                 if $0 == "ok" { self?.app.logout() }
             }
-        case "stories", "myAccount", "info", "info-photo": profile(account.account.peerId)
+        case "stories", "myAccount", "info", "info-photo":
+            clear()
+            profile(account.account.peerId)
         default:
             guard let page = Self.sections[id] else { return unavailable() }
-            clear()
-            open(page)
+            section(screen: page)
         }
+    }
+
+    func section(screen id: String) {
+        guard Self.known.contains(id) else { return unavailable() }
+        clear()
+        open(id)
     }
 
     func open(_ id: String, _ state: [String: Value] = [:]) {
@@ -138,7 +146,7 @@ final class ClientPages {
     func profile(_ id: PeerId) {
         guard let page = make("client.profile") else { return }
         page.emitted = { [weak self] name, arguments in self?.handle(id, name, arguments.first?.asString ?? "") ?? false }
-        push(Page(id: "client.profile", screen: page, facts: ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
+        push(Page(id: "client.profile", screen: page, peer: id, facts: ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
     }
 
     private func handle(_ id: PeerId, _ name: String, _ value: String) -> Bool {
@@ -184,7 +192,7 @@ final class ClientPages {
 
     private func present() {
         app.place(stack.last?.screen, "page")
-        destination.set(.single(stack.first.map { ["screen": .string($0.id)] } ?? .null))
+        destination.set(.single(stack.first.map { ["screen": .string($0.id), "ownProfile": .bool($0.peer == account.account.peerId)] } ?? .null))
         showTitle()
     }
 
