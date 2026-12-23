@@ -98,6 +98,12 @@ final class ClientHistory {
             guard name == "drawnRow", let self else { return false }
             let tile: MessageId?
             switch arguments[1].asString {
+            case "reply":
+                guard let row = self.rows.first(where: { $0.key == key }) else { return true }
+                for region in row.regions {
+                    if case let .message(id) = region.action { self.openReply(id); break }
+                }
+                return true
             case "action":
                 guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }) else { return true }
                 if row.todo != nil {
@@ -446,10 +452,14 @@ final class ClientHistory {
         return nil
     }
 
+    private func openReply(_ id: MessageId) {
+        id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
+    }
+
     private func tap(_ point: CGPoint) {
         guard let (row, local) = row(at: point), let region = row.regions.first(where: { $0.frame.contains(local) }) else { return }
         switch region.action {
-        case let .message(id): id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
+        case let .message(id): openReply(id)
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)
         case let .press(item): delegate?.history(self, press: item)
