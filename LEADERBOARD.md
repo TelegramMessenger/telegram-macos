@@ -60,9 +60,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@null00x](https://github.com/null00x) | 712 | Legend | 13 | 4 | 353 |
 | 24 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
 | 25 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
-| 26 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 27 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
-| 28 | [@markovvii](https://github.com/markovvii) | 603 | Legend | 23 | 2 | 121 |
+| 26 | [@markovvii](https://github.com/markovvii) | 678 | Legend | 24 | 3 | 121 |
+| 27 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
+| 28 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
 | 29 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 31 | [@TheStalin1](https://github.com/TheStalin1) | 536 | Core | 59 | 2 | 48 |
