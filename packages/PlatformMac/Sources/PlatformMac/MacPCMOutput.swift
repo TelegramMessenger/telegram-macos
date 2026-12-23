@@ -78,22 +78,23 @@ public final class MacPCMOutput: PlatformPCMOutput {
     public func render(frames: Int) -> [Float] {
         guard offline, let outputUnit, frames > 0, frames <= Int(Self.maximumFramesPerSlice) else { return [] }
         let buffers = AudioBufferList.allocate(maximumBuffers: 2)
-        var channels = [[Float]](repeating: [Float](repeating: 0, count: frames), count: 2)
+        var left = [Float](repeating: 0, count: frames)
+        var right = left
         defer { free(buffers.unsafeMutablePointer) }
         var flags = AudioUnitRenderActionFlags()
         var time = AudioTimeStamp()
         time.mSampleTime = renderedFrames
         time.mFlags = .sampleTimeValid
-        let status = channels[0].withUnsafeMutableBufferPointer { left in
-            channels[1].withUnsafeMutableBufferPointer { right in
-                buffers[0] = AudioBuffer(left, numberOfChannels: 1)
-                buffers[1] = AudioBuffer(right, numberOfChannels: 1)
+        let status = left.withUnsafeMutableBufferPointer { leftSamples in
+            right.withUnsafeMutableBufferPointer { rightSamples in
+                buffers[0] = AudioBuffer(leftSamples, numberOfChannels: 1)
+                buffers[1] = AudioBuffer(rightSamples, numberOfChannels: 1)
                 return AudioUnitRender(outputUnit, &flags, &time, 0, UInt32(frames), buffers.unsafeMutablePointer)
             }
         }
         guard status == noErr else { return [] }
         renderedFrames += Float64(frames)
-        return (0 ..< frames).flatMap { [channels[0][$0], channels[1][$0]] }
+        return (0 ..< frames).flatMap { [left[$0], right[$0]] }
     }
 
     private func build(speed: Double, gain: Float, refCon: UnsafeMutableRawPointer) -> Bool {
