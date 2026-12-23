@@ -62,8 +62,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@zetgame123](https://github.com/zetgame123) | 397 | Core | 23 | 2 | 134 |
 | 26 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 27 | [@oviron](https://github.com/oviron) | 349 | Core | 23 | 3 | 6 |
-| 28 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
-| 29 | [@markovvii](https://github.com/markovvii) | 315 | Core | 12 | 1 | 115 |
+| 28 | [@markovvii](https://github.com/markovvii) | 340 | Core | 13 | 1 | 115 |
+| 29 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
 | 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 32 | [@scarexx](https://github.com/scarexx) | 283 | Regular | 6 | 0 | 133 |
@@ -90,7 +90,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 53 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 54 | [@starsinc1708](https://github.com/starsinc1708) | 136 | Contributor | 43 | 0 | – |
 | 55 | [@larrymandes](https://github.com/larrymandes) | 136 | Contributor | 14 | 0 | 23 |
-| 56 | [@LDY55](https://github.com/LDY55) | 131 | Contributor | 9 | 0 | 75 |
+| 56 | [@LDY55](https://github.com/LDY55) | 134 | Contributor | 10 | 0 | 75 |
 | 57 | [@elaylama](https://github.com/elaylama) | 128 | Contributor | 9 | 1 | 3 |
 | 58 | [@Stolasbaby](https://github.com/Stolasbaby) | 127 | Contributor | 9 | 1 | 3 |
 | 59 | [@viteax](https://github.com/viteax) | 124 | Contributor | 9 | 0 | 10 |
