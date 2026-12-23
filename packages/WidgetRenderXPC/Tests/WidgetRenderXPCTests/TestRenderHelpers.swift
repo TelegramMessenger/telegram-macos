@@ -1,5 +1,4 @@
 import AppKit
-import CoreVideo
 import IOSurface
 import XCTest
 import PlatformServices
@@ -76,7 +75,7 @@ func makeTestWindow(width: CGFloat = 400, height: CGFloat = 600) -> NSWindow {
 }
 
 func makeTestSurface(_ width: Int, _ height: Int) -> IOSurface {
-    IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: width * 4, .pixelFormat: kCVPixelFormatType_32BGRA])!
+    IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: width * 4, .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat])!
 }
 
 @discardableResult

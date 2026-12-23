@@ -1,20 +1,20 @@
+import Foundation
+import LoomCore
+import LoomUI
 import XCTest
-import CoreGraphics
 @testable import AIAssistantUI
 
 final class AIAssistantActivityLayerTests: XCTestCase {
-    private func image() -> CGImage {
-        let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        return context.makeImage()!
+    private func image() throws -> LoomPixelImage {
+        let pixels = Array(repeating: [0, 0, 255, 255] as [UInt8], count: 64).flatMap { $0 }
+        return try XCTUnwrap(LoomBitmap.image(pixels, width: 8, height: 8, bytesPerRow: 32, space: LoomRasterSpace.sRGB))
     }
 
-    func testPlaysAsMediaInTheOverlayWindow() {
-        for host in [AIAssistantActivityLayer(), AIAssistantActivityLayer(image: image())] {
+    func testPlaysAsMediaInTheOverlayWindow() throws {
+        for host in [AIAssistantActivityLayer(), AIAssistantActivityLayer(image: try image())] {
             XCTAssertTrue(host.playsMedia)
             XCTAssertTrue(host.playsInBackgroundWindow)
-            XCTAssertEqual(host.layer.sublayers?.count, 1)
+            XCTAssertEqual(host.nativeContent.appKitLayer?.sublayers?.count, 1)
             host.setPlayable(true)
             host.setPlayable(false)
         }
@@ -26,12 +26,12 @@ final class AIAssistantActivityLayerTests: XCTestCase {
         XCTAssertTrue(finished)
     }
 
-    func testMosaicSettlesBeforeCompleting() {
+    func testMosaicSettlesBeforeCompleting() throws {
         let done = expectation(description: "settled")
-        let start = CACurrentMediaTime()
-        let host = AIAssistantActivityLayer(image: image())
+        let start = ProcessInfo.processInfo.systemUptime
+        let host = AIAssistantActivityLayer(image: try image())
         host.finish(mark: nil, markSize: .zero) {
-            XCTAssertGreaterThanOrEqual(CACurrentMediaTime() - start, 0.6)
+            XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - start, 0.6)
             done.fulfill()
         }
         wait(for: [done], timeout: 3)
