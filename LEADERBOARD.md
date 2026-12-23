@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@Sspozi](https://github.com/Sspozi) | 584 | Core | 18 | 5 | – |
 | 27 | [@markovvii](https://github.com/markovvii) | 578 | Core | 22 | 2 | 121 |
 | 28 | [@zetgame123](https://github.com/zetgame123) | 576 | Core | 31 | 2 | 143 |
-| 29 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
-| 30 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 513 | Core | 16 | 1 | 77 |
+| 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 563 | Core | 17 | 2 | 77 |
+| 30 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
+| 31 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 32 | [@MrJackcall](https://github.com/MrJackcall) | 507 | Core | 32 | 1 | 18 |
 | 33 | [@v0id-core](https://github.com/v0id-core) | 501 | Core | 25 | 3 | 16 |
 | 34 | [@TheStalin1](https://github.com/TheStalin1) | 486 | Core | 58 | 1 | 48 |
