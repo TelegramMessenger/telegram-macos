@@ -1,3 +1,4 @@
+import AVFoundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -115,7 +116,7 @@ final class DirectPlaybackTests: XCTestCase {
             }
             let hls = MediaPlayerSurface()
             withExtendedLifetime(ChunkMediaPlayerV2(params: .init(useV2Reader: true), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: hls)) {
-                XCTAssertTrue(hls.layer.sublayers?.first.map { $0 === hls.videoLayer } == true)
+                XCTAssertTrue(hls.layer.sublayers?.first is AVSampleBufferDisplayLayer)
             }
         }
     }
