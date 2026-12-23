@@ -3,6 +3,7 @@ import ClientSession
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -107,7 +108,7 @@ final class ClientApp {
         let library = ClientLibraries(self, backend: backend, extend: libraries)
         let made = try Screen(settings, state: state, host: library)
         library.screen = made
-        made.opened = { if $0.hasPrefix("https://") { loom_host_open_url($0) } }
+        made.opened = { [weak self] in self?.visit($0) }
         return made
     }
 
@@ -172,7 +173,10 @@ final class ClientApp {
         loom_host_redraw()
     }
 
-    func visit(_ url: String) { loom_host_open_url(url) }
+    func visit(_ link: String) {
+        guard let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? ""), !Platform.current.workspace.open(url) else { return }
+        loom_host_open_url(url.absoluteString)
+    }
 
     func place(_ screen: Screen?, _ name: String) {
         screens[name] = screen

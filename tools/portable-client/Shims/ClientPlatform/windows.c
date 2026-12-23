@@ -5,6 +5,7 @@
 #include <dpapi.h>
 #include <fcntl.h>
 #include <io.h>
+#include <shellapi.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -117,6 +118,11 @@ int32_t client_unprotect(const uint8_t *data, int32_t count, uint8_t *result, in
     DATA_BLOB input = {(DWORD)count, (BYTE *)data};
     DATA_BLOB output = {0, NULL};
     return take(CryptUnprotectData(&input, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &output), output, result, capacity);
+}
+
+bool client_shell_open(const uint16_t *target) {
+    SHELLEXECUTEINFOW open = {.cbSize = sizeof(open), .fMask = SEE_MASK_FLAG_NO_UI, .lpVerb = L"open", .lpFile = (const wchar_t *)target, .nShow = SW_SHOWNORMAL};
+    return ShellExecuteExW(&open);
 }
 
 #endif

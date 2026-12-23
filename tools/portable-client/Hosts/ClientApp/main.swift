@@ -2,7 +2,6 @@ import CLoomHost
 import ClientPlatform
 import ClientSession
 import Foundation
-import IsolatedProcess
 import SwiftSignalKit
 import TelegramCore
 
@@ -46,9 +45,7 @@ if options.rest.contains("--help") {
     exit(0)
 }
 
-#if !os(macOS)
-ProcessIsolatedBackend.install()
-#endif
+ClientServices.install()
 
 client_output_prepare()
 ClientLabels.useSystemTimeZone()

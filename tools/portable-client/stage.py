@@ -53,7 +53,7 @@ PACKAGES = REPO / "packages"
 PORTABLE = {
     "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
     "ClientDownloads/ChatPhotoBatchWriter.swift": PACKAGES / "ChatUI/Sources/ChatUI/ChatPhotoBatchWriter.swift",
-    "PlatformServices": PACKAGES / "PlatformServices/Sources/PlatformServices",
+    **{name: PACKAGES / "PlatformServices/Sources" / name for name in ("PlatformServices", "PlatformLinux", "PlatformWindows")},
     "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
     "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
     "ImageDecodeIsolated": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeIsolated",
@@ -62,7 +62,8 @@ PORTABLE = {
 LOOM_COMMIT = "dfecb2b4f14615c92c3f89aeea0068b0100ee5dc"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift"}
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift"}
+DESKTOP_SYSTEMS = {"LinuxPortal": "Linux", "WindowsClipboard": "Windows"}
 
 APP = {
     "Account/LoomAppDataAuth.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAuth.swift",
@@ -298,6 +299,10 @@ def build_app(base, cache):
     for source in sorted((desktop / "Sources/LoomDesktop").glob("*.swift")):
         if source.name not in DESKTOP_ONLY:
             copy(source, app / "Desktop" / source.name)
+    for folder, system in DESKTOP_SYSTEMS.items():
+        for source in sorted((desktop / "Sources" / folder).glob("*.swift")):
+            if source.name not in DESKTOP_ONLY:
+                write(app / "Desktop" / f"{folder}+{source.name}", f"#if os({system})\n{read(source)}#endif\n")
     for name, source in APP.items():
         (app / name).parent.mkdir(parents=True, exist_ok=True)
         write(app / name, APP_IMPORTS.sub("", read(source)))

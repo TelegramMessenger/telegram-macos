@@ -1,16 +1,16 @@
 import Foundation
 
 final class HeadlessPlatform: PlatformServicing {
-    let workspace: PlatformWorkspace = HeadlessWorkspace()
+    let workspace: PlatformWorkspace
     let accessibility: PlatformAccessibility = HeadlessWorkspace()
-    let pasteboard: PlatformPasteboard = MemoryPasteboard()
-    let screens: PlatformScreens = HeadlessScreens()
+    let pasteboard: PlatformPasteboard
+    let screens: PlatformScreens
     let formulaFonts: PlatformFormulaFonts = OpenTypeFormulaFonts()
     let cursor: PlatformCursor = HeadlessFeedback()
     let haptics: PlatformHaptics = HeadlessFeedback()
     let sounds: PlatformSounds = HeadlessFeedback()
-    let notifications: PlatformNotifications = HeadlessNotifications()
-    let filePanels: PlatformFilePanels = HeadlessFilePanels()
+    let notifications: PlatformNotifications
+    let filePanels: PlatformFilePanels
     let sharing: PlatformSharing = HeadlessFilePanels()
     let mediaControls: PlatformMediaControls = MemoryMediaControls()
     let capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions()
@@ -26,7 +26,14 @@ final class HeadlessPlatform: PlatformServicing {
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: IsolatedService] = [:]
 
-    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech()) {
+    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(),
+         workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
+         notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil) {
+        self.workspace = workspace ?? HeadlessWorkspace()
+        self.pasteboard = pasteboard ?? MemoryPasteboard()
+        self.screens = screens ?? HeadlessScreens()
+        self.notifications = notifications ?? HeadlessNotifications()
+        self.filePanels = filePanels ?? HeadlessFilePanels()
         self.isolatedHelpers = isolatedHelpers
         self.speech = speech
         let application = HeadlessApplication(windows: windows)
