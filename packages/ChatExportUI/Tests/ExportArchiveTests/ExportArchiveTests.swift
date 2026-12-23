@@ -32,10 +32,8 @@ final class ExportArchiveTests: XCTestCase {
         return url
     }
 
-    private func randomData(_ count: Int) -> Data {
-        var bytes = [UInt8](repeating: 0, count: count)
-        _ = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
-        return Data(bytes)
+    private func randomData(_ count: Int) throws -> Data {
+        return Data(try ExportPassword.secureRandomBytes(count))
     }
 
     private func textData(_ count: Int) -> Data {
@@ -300,7 +298,7 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertEqual(EncryptedWebExport.defaultIterations, 600_000)
         XCTAssertEqual(EncryptedWebExport.defaultChunkSize, 4 * 1024 * 1024)
         let source = try directory("staging/Big")
-        let big = randomData(9 * 1024 * 1024 + 7)
+        let big = try randomData(9 * 1024 * 1024 + 7)
         try big.write(to: source.appendingPathComponent("video.mp4"))
         try Data().write(to: source.appendingPathComponent("empty.bin"))
         let password = try ExportPassword.generate()
@@ -526,7 +524,7 @@ final class ExportArchiveTests: XCTestCase {
         let crashedWithFolderRecord = try makeCrashedStaging(root, recordedPartial: preciousFolder)
 
         let held = try makeCrashedStaging(root, recordedPartial: nil)
-        let holder = open(held.appendingPathComponent(".lock").path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+        let holder = openLockedFile(held.appendingPathComponent(".lock").path, flags: O_RDONLY, mode: 0)
         XCTAssertGreaterThanOrEqual(holder, 0)
         defer {
             _ = close(holder)
@@ -793,7 +791,7 @@ final class ExportArchiveTests: XCTestCase {
             try FileManager.default.createDirectory(at: destination.appendingPathComponent(name).appendingPathComponent("data"), withIntermediateDirectories: true)
             try Data().write(to: destination.appendingPathComponent(name).appendingPathComponent(".lock"))
         }
-        let holder = open(live.appendingPathComponent(".lock").path, O_RDONLY | O_EXLOCK | O_NONBLOCK)
+        let holder = openLockedFile(live.appendingPathComponent(".lock").path, flags: O_RDONLY, mode: 0)
         XCTAssertGreaterThanOrEqual(holder, 0)
         defer {
             _ = close(holder)

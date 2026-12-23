@@ -1,6 +1,24 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 func openLockedFile(_ path: String, flags: Int32, mode: mode_t) -> Int32 {
+    #if os(Linux)
+    let descriptor = open(path, flags | O_CLOEXEC, mode)
+    guard descriptor >= 0 else {
+        return -1
+    }
+    if flock(descriptor, LOCK_EX) == 0 {
+        return descriptor
+    }
+    let code = errno
+    _ = close(descriptor)
+    errno = code
+    return -1
+    #else
     let descriptor = open(path, flags | O_EXLOCK | O_CLOEXEC, mode)
     if descriptor >= 0 {
         return descriptor
@@ -11,6 +29,15 @@ func openLockedFile(_ path: String, flags: Int32, mode: mode_t) -> Int32 {
         return -1
     }
     return open(path, flags | O_CLOEXEC, mode)
+    #endif
+}
+
+func statModificationSeconds(_ info: stat) -> time_t {
+    #if os(Linux)
+    return info.st_mtim.tv_sec
+    #else
+    return info.st_mtimespec.tv_sec
+    #endif
 }
 
 func isUnlockedFile(_ path: String) -> Bool {
@@ -155,7 +182,7 @@ public final class ExportStagingDirectory {
             guard errno == ENOENT else {
                 return false
             }
-            let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
+            let modified = Date(timeIntervalSince1970: TimeInterval(statModificationSeconds(info)))
             return now.timeIntervalSince(modified) > unlockedGracePeriod
         }
         guard (lockInfo.st_mode & S_IFMT) == S_IFREG else {

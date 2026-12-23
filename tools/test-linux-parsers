@@ -86,6 +86,7 @@ SUITES = [
     {"package": "Strings", "suite": "StringsTests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
     {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
+    {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": [], "platform": "linux"},
     {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "optimized": False},
     {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
