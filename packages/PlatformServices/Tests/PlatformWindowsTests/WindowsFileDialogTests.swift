@@ -131,6 +131,30 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(unknown.filters, [])
     }
 
+    func testMovieFilterIncludesTheEditorsVideoExtensions() {
+        let movies = PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.movie"])
+        let pattern = "*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.qt;*.moov;*.mpeg;*.mpg;*.mpe;*.m1v;*.m2v;" +
+            "*.3gp;*.3g2;*.ts;*.mts;*.m2ts;*.asf;*.dv;*.dif;*.ogv;*.flv;*.wmv;*.vob"
+        XCTAssertEqual(WindowsFileDialogRequest(open: movies, host: .modal).filters, [WindowsFileFilter(name: "Videos", pattern: pattern)])
+
+        let media = PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image", "public.movie", "public.movie"])
+        let images = PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image"])
+        let imagePattern = WindowsFileDialogRequest(open: images, host: .modal).filters.first?.pattern ?? ""
+        XCTAssertEqual(WindowsFileDialogRequest(open: media, host: .modal).filters,
+                       [WindowsFileFilter(name: "Images, Videos", pattern: imagePattern + ";" + pattern)])
+    }
+
+    func testMovieTypeRespectsExplicitExtensionsAndFolderSelection() {
+        var request = PlatformOpenPanelRequest(allowedFileExtensions: ["mkv"], allowedContentTypeIdentifiers: ["public.movie"])
+        XCTAssertEqual(WindowsFileDialogRequest(open: request, host: .modal).filters, [WindowsFileFilter(name: "*.mkv", pattern: "*.mkv")])
+        request.allowedFileExtensions = []
+        XCTAssertEqual(WindowsFileDialogRequest(open: request, host: .modal).filters, [])
+        request.allowedFileExtensions = nil
+        request.canChooseFiles = false
+        request.canChooseDirectories = true
+        XCTAssertEqual(WindowsFileDialogRequest(open: request, host: .modal).filters, [])
+    }
+
     func testSaveFileNameSanitizesWindowsRestrictions() {
         let cases: [(String, [String]?, String?)] = [
             ("", ["txt"], nil),
