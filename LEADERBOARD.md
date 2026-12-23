@@ -40,13 +40,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 3 🥉 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 4 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 5 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 6 | [@akamevsworld](https://github.com/akamevsworld) | 1171 | Legend | 16 | 0 | 955 |
-| 7 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1071 | Legend | 17 | 6 | 630 |
+| 6 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 1327 | Legend | 17 | 6 | 886 |
+| 7 | [@akamevsworld](https://github.com/akamevsworld) | 1171 | Legend | 16 | 0 | 955 |
 | 8 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 9 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 10 | [@yakushevhk](https://github.com/yakushevhk) | 547 | Core | 41 | 1 | 168 |
-| 11 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 12 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 523 | Core | 9 | 3 | 283 |
+| 10 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 560 | Core | 10 | 3 | 295 |
+| 11 | [@yakushevhk](https://github.com/yakushevhk) | 547 | Core | 41 | 1 | 168 |
+| 12 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 13 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 14 | [@Zhelobov](https://github.com/Zhelobov) | 438 | Core | 17 | 6 | 3 |
 | 15 | [@vedma1337](https://github.com/vedma1337) | 393 | Core | 25 | 1 | 25 |
