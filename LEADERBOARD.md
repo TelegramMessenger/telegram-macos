@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1476 | Legend | 23 | 8 | 849 |
-| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1337 | Legend | 36 | 4 | 632 |
+| 8 | [@akamevsworld](https://github.com/akamevsworld) | 1362 | Legend | 36 | 4 | 657 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@yakushevhk](https://github.com/yakushevhk) | 678 | Legend | 52 | 1 | 180 |
 | 11 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -56,9 +56,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 20 | [@zetgame123](https://github.com/zetgame123) | 372 | Core | 22 | 2 | 134 |
 | 21 | [@null00x](https://github.com/null00x) | 371 | Core | 7 | 0 | 350 |
-| 22 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
-| 23 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
-| 24 | [@atvrd](https://github.com/atvrd) | 299 | Regular | 25 | 0 | 30 |
+| 22 | [@atvrd](https://github.com/atvrd) | 349 | Core | 26 | 1 | 30 |
+| 23 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
+| 24 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
 | 25 | [@v0id-core](https://github.com/v0id-core) | 280 | Regular | 17 | 0 | 10 |
 | 26 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 27 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
