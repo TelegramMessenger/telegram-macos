@@ -1023,7 +1023,7 @@ public final class ChatInputView: NSObject {
             keyboard.attach(to: document, role: "keyboard", animated: fade > 0)
             replyMarkupLoom = keyboard
         }
-        container.keyboardHeight = appearance.height
+        container.keyboardHeight = CGFloat(appearance.height)
         if reuse, let presenter = keyboard.presenter, let scroll = presenter.view.element(id: presenter.prefix + "scroll") {
             presenter.view.scroll(scroll, toOffset: 0, animated: false)
         }

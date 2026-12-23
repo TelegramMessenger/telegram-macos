@@ -38,8 +38,8 @@ final class VideoCaptionTiming {
             phrases = []
             fontSize = width >= 600 ? 22 : 19
             queue.async { [weak self, words, fontSize, generation] in
-                func measure(_ text: String) -> CGFloat { CGFloat(CTLineGetTypographicBounds(captionLine(text, fontSize: fontSize), nil, nil, nil)) }
-                let lines = captionsLinePhrases(words: words, widths: words.map { measure($0.text) }, spaceWidth: measure(" "), maxWidth: min(680, width - 16) - fontSize)
+                func measure(_ text: String) -> Double { CTLineGetTypographicBounds(captionLine(text, fontSize: fontSize), nil, nil, nil) }
+                let lines = captionsLinePhrases(words: words, widths: words.map { measure($0.text) }, spaceWidth: measure(" "), maxWidth: min(680, Double(width) - 16) - Double(fontSize))
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.generation == generation else { return }
                     self.phrases = lines

@@ -187,10 +187,10 @@ public final class ChatHistoryPositionBridge {
         if anchor.from <= 0, anchor.to <= 0 {
             return .end
         }
-        if anchor.from >= oldHeight - 0.5 {
+        if anchor.from >= Double(oldHeight) - 0.5 {
             return .start
         }
-        return .at(scale.px(Double(anchor.from)))
+        return .at(scale.px(anchor.from))
     }
 
     public func item(_ key: RowKey) -> HostedRowItem? {

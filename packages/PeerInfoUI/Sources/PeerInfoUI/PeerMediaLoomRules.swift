@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import InputDataUI
 import LoomCore
@@ -91,15 +90,15 @@ func peerMediaProfileHasArchive(isProfileIntended: Bool, isOwnPeer: Bool, isThre
 }
 
 struct PeerMediaProfilePageLayout {
-    static var cornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
-    let headerOverflow: CGFloat?
-    let tabsHeight: CGFloat
+    static var cornerRadius: Double { LoomSkinHost.tokens["profileCardRadius"] ?? 20 }
+    let headerOverflow: Double?
+    let tabsHeight: Double
 
-    var topInset: CGFloat {
+    var topInset: Double {
         headerOverflow.map { $0 + tabsHeight } ?? 0
     }
 
-    func maskTop(scrollOffset: CGFloat, blurEnabled: Bool) -> CGFloat? {
+    func maskTop(scrollOffset: Double, blurEnabled: Bool) -> Double? {
         guard headerOverflow != nil else { return nil }
         let minimumTop = blurEnabled ? -Self.cornerRadius : topInset
         return max(minimumTop, -scrollOffset)

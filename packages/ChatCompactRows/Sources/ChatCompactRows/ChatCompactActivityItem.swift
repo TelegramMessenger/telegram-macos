@@ -223,7 +223,7 @@ public final class ChatCompactActivityItem: HostedRowItem {
 
     public override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         guard let previous = previous as? ChatCompactActivityItem, previous.earlierLayout == nil, earlierLayout != nil else { return nil }
-        return .bottom(oldHeight: previous.height, newHeight: height)
+        return .bottom(oldHeight: Double(previous.height), newHeight: Double(height))
     }
 
     public func stepTime(_ step: ChatCustomActivity.Step, now: Int32) -> String {

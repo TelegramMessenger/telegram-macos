@@ -130,7 +130,7 @@ enum LoomPluginSnapshotCapture {
             region = view.rect(of: element).intersection(bounds)
         }
         let minimum = LoomPluginLimits.snapshotMinimumSide
-        guard !region.isNull, region.width.isFinite, region.height.isFinite, region.width >= minimum, region.height >= minimum else { return nil }
+        guard !region.isNull, region.width.isFinite, region.height.isFinite, Double(region.width) >= minimum, Double(region.height) >= minimum else { return nil }
         return region
     }
 

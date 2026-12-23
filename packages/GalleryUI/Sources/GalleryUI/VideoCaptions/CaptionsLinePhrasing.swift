@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 private let linePauseThreshold: Double = 0.7
 private let lineSmallPauseThreshold: Double = 0.2
@@ -18,15 +17,15 @@ private func captionsLineEndsClause(_ text: String) -> Bool {
     return captionsLastMark(text).flatMap { ",;:—–،、؛".contains($0) } ?? false
 }
 
-func captionsLinePhrases(words: [CaptionWord], widths: [CGFloat], spaceWidth: CGFloat, maxWidth: CGFloat) -> [CaptionsPhrase] {
+func captionsLinePhrases(words: [CaptionWord], widths: [Double], spaceWidth: Double, maxWidth: Double) -> [CaptionsPhrase] {
     if words.isEmpty {
         return []
     }
-    var offsets: [CGFloat] = [0.0]
+    var offsets: [Double] = [0.0]
     for width in widths {
         offsets.append(offsets[offsets.count - 1] + width + spaceWidth)
     }
-    func width(_ range: Range<Int>) -> CGFloat {
+    func width(_ range: Range<Int>) -> Double {
         return offsets[range.upperBound] - offsets[range.lowerBound] - spaceWidth
     }
     func gap(before index: Int) -> Double {
@@ -83,7 +82,7 @@ func captionsLinePhrases(words: [CaptionWord], widths: [CGFloat], spaceWidth: CG
     return phrases
 }
 
-private func captionsBalancedLines(range: Range<Int>, maxWidth: CGFloat, width: (Range<Int>) -> CGFloat, endsClause: (Int) -> Bool, gapBefore: (Int) -> Double) -> [Range<Int>] {
+private func captionsBalancedLines(range: Range<Int>, maxWidth: Double, width: (Range<Int>) -> Double, endsClause: (Int) -> Bool, gapBefore: (Int) -> Double) -> [Range<Int>] {
     let total = width(range)
     if total <= maxWidth || range.count == 1 {
         return [range]
@@ -99,7 +98,7 @@ private func captionsBalancedLines(range: Range<Int>, maxWidth: CGFloat, width: 
     if lineCount == 1 {
         return [range]
     }
-    let target = total / CGFloat(lineCount)
+    let target = total / Double(lineCount)
 
     var best = [[(cost: Double, from: Int)?]](repeating: [(cost: Double, from: Int)?](repeating: nil, count: count + 1), count: lineCount + 1)
     best[0][0] = (0.0, 0)

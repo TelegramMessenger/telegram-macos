@@ -8,7 +8,7 @@ final class PeerMediaLoomProfileScroll {
 
     var tabsHeight = PeerMediaLoomTabsBar.tabsHeight + PeerMediaLoomTabsBar.contentTabsInset * 2
     private var pageLayout: PeerMediaProfilePageLayout {
-        PeerMediaProfilePageLayout(headerOverflow: headerOverflow, tabsHeight: tabsHeight)
+        PeerMediaProfilePageLayout(headerOverflow: headerOverflow.map(Double.init), tabsHeight: Double(tabsHeight))
     }
 
     deinit {
@@ -48,17 +48,17 @@ final class PeerMediaLoomProfileScroll {
 
     private func updateMask(_ view: NSView, table: LoomScreenController) {
         guard let layer = view.layer else { return }
-        guard let top = pageLayout.maskTop(scrollOffset: table.pageOffset.y, blurEnabled: System.blurEnabled) else {
+        guard let top = pageLayout.maskTop(scrollOffset: Double(table.pageOffset.y), blurEnabled: System.blurEnabled) else {
             if layer.mask != nil { layer.mask = nil }
             return
         }
-        let frame = NSRect(x: 0, y: top, width: view.frame.width, height: max(0, view.frame.height - top))
+        let frame = NSRect(x: 0, y: CGFloat(top), width: view.frame.width, height: max(0, view.frame.height - CGFloat(top)))
         guard layer.mask?.frame != frame else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let mask = layer.mask ?? CALayer()
         mask.backgroundColor = NSColor.black.cgColor
-        mask.cornerRadius = PeerMediaProfilePageLayout.cornerRadius
+        mask.cornerRadius = CGFloat(PeerMediaProfilePageLayout.cornerRadius)
         mask.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         mask.frame = frame
         if layer.mask == nil {

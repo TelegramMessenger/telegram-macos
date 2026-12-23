@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import LoomAssetWire
 import LoomCore
@@ -90,8 +89,8 @@ public enum LoomPluginLimits {
     public static let overlayParticleScale = 4.0
     public static let overlayShaders = 2
     public static let overlayScenes = 1
-    public static let overlayInteractiveSide: CGFloat = 360
-    public static let overlayInteractiveCoverage: CGFloat = 0.25
+    public static let overlayInteractiveSide: Double = 360
+    public static let overlayInteractiveCoverage: Double = 0.25
     public static let overlayInteractiveOpacity: Float = 0.5
     public static let overlayPayloadFields = 8
     public static let overlayPayloadTextBytes = 256
@@ -108,7 +107,7 @@ public enum LoomPluginLimits {
     public static let snapshotsPerPlugin = 2
     public static let snapshots = 8
     public static let snapshotBytes = 16 * 1024 * 1024
-    public static let snapshotMinimumSide: CGFloat = 16
+    public static let snapshotMinimumSide: Double = 16
     public static let shareActionWindow: Double = 5
     public static let shareCancelCooldown: Double = 10
     public static let shareTextBytes = 700

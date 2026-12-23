@@ -45,7 +45,7 @@ public extension ChatHistoryMessageRow {
             return nil
         }
         if table.isAtBottom {
-            return .bottom(oldHeight: previous.height, newHeight: height)
+            return .bottom(oldHeight: Double(previous.height), newHeight: Double(height))
         }
         return .top
     }

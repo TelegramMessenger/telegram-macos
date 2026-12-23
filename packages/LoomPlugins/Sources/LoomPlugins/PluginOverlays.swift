@@ -256,12 +256,12 @@ public final class LoomPluginOverlayView: NSView {
     static func admits(_ element: Element, in view: LoomView, area: CGFloat) -> Bool {
         let frame = view.renderedFrame(element)
         let side = LoomPluginLimits.overlayInteractiveSide
-        guard frame.width <= side, frame.height <= side, frame.width * frame.height > 0 else { return false }
+        guard Double(frame.width) <= side, Double(frame.height) <= side, frame.width * frame.height > 0 else { return false }
         let covered = view.elements(where: takesPointer, limit: 64).reduce(CGFloat(0)) { total, other in
             let rect = view.renderedFrame(other)
             return total + max(0, rect.width) * max(0, rect.height)
         }
-        guard covered <= area * LoomPluginLimits.overlayInteractiveCoverage else { return false }
+        guard Double(covered) <= Double(area) * LoomPluginLimits.overlayInteractiveCoverage else { return false }
         guard let layer = element.renderObject as? CALayer else { return false }
         var opacity: Float = 1
         var current: CALayer? = layer

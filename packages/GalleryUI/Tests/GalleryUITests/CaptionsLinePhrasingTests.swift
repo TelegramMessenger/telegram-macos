@@ -3,14 +3,14 @@ import XCTest
 
 final class CaptionsLinePhrasingTests: XCTestCase {
 
-    private func phrases(_ text: String, maxWidth: CGFloat, gaps: [Int: Double] = [:]) -> [String] {
+    private func phrases(_ text: String, maxWidth: Double, gaps: [Int: Double] = [:]) -> [String] {
         let (words, widths) = self.words(text, gaps: gaps)
         return captionsLinePhrases(words: words, widths: widths, spaceWidth: 10.0, maxWidth: maxWidth).map { phrase in
             return words[phrase.words].map(\.text).joined(separator: " ")
         }
     }
 
-    private func words(_ text: String, gaps: [Int: Double] = [:]) -> ([CaptionWord], [CGFloat]) {
+    private func words(_ text: String, gaps: [Int: Double] = [:]) -> ([CaptionWord], [Double]) {
         var time = 0.0
         var words: [CaptionWord] = []
         for (index, word) in text.split(separator: " ").enumerated() {
@@ -18,7 +18,7 @@ final class CaptionsLinePhrasingTests: XCTestCase {
             words.append(CaptionWord(text: String(word), start: time, end: time + 0.3))
             time += 0.3
         }
-        return (words, words.map { CGFloat($0.text.count) * 10.0 })
+        return (words, words.map { Double($0.text.count) * 10.0 })
     }
 
     func testSentencesAndPausesSplit() {
@@ -55,7 +55,7 @@ final class CaptionsLinePhrasingTests: XCTestCase {
         let phrases = captionsLinePhrases(words: words, widths: widths, spaceWidth: 10.0, maxWidth: 260.0)
         XCTAssertEqual(phrases.flatMap { Array($0.words) }, Array(0 ..< words.count))
         for phrase in phrases {
-            let width = widths[phrase.words].reduce(0.0, +) + 10.0 * CGFloat(phrase.words.count - 1)
+            let width = widths[phrase.words].reduce(0.0, +) + 10.0 * Double(phrase.words.count - 1)
             XCTAssertLessThanOrEqual(width, 260.0)
         }
     }

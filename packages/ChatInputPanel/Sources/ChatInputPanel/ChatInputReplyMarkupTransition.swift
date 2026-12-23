@@ -1,9 +1,8 @@
 import ChatCore
-import CoreGraphics
 
 struct ChatInputReplyKeyboardAppearance {
     let shown, toggle: Bool
-    let height: CGFloat
+    let height: Double
 
     init(_ state: ChatPresentationInterfaceState, document: ChatInputDocumentHost?) {
         let message = state.keyboardButtonsMessage
@@ -16,6 +15,6 @@ struct ChatInputReplyKeyboardAppearance {
         ], document: document)
         shown = plan["shown"] == .bool(true)
         toggle = plan["toggle"] == .bool(true)
-        height = CGFloat(plan["height"]?.asDouble ?? 0)
+        height = plan["height"]?.asDouble ?? 0
     }
 }
