@@ -3,7 +3,7 @@ import LoomCore
 import Postbox
 import TelegramCore
 
-enum LoomStickerPackRecords {
+package enum LoomStickerPackRecords {
     static func thumbnail(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, preview: Bool = false) -> TelegramMediaFile? {
         guard let thumbnail = info.thumbnail else { return topItem?.file._parse() }
         return TelegramMediaFile(
@@ -20,7 +20,7 @@ enum LoomStickerPackRecords {
         )
     }
 
-    static func pack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, name: (TelegramMediaFile) -> String, files: inout [TelegramMediaFile]) -> Value {
+    package static func pack(_ info: StickerPackCollectionInfo, topItem: StickerPackItem?, stored: Int32, installed: Bool?, name: (TelegramMediaFile) -> String, files: inout [TelegramMediaFile]) -> Value {
         var thumbnailName = ""
         if let file = thumbnail(info, topItem: topItem) {
             files.append(file)

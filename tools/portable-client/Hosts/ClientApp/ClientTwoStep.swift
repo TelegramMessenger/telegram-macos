@@ -3,6 +3,7 @@ import LoomCore
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientTwoStep: LoomAppDataBackend {
     struct Step {

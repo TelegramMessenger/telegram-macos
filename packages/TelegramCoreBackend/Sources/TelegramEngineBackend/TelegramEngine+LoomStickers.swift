@@ -3,9 +3,9 @@ import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
-    func loomReadSyncedFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> { account.viewTracker.featuredStickerPacks() }
+    package func loomReadSyncedFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> { account.viewTracker.featuredStickerPacks() }
 
-    func loomReorderStickerPacks(namespace: ItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
+    package func loomReorderStickerPacks(namespace: ItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
         account.postbox.transaction { transaction in
             let infos = transaction.getItemCollectionsInfos(namespace: namespace)
             let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
@@ -19,7 +19,7 @@ extension TelegramEngine {
         }
     }
 
-    func loomReadInstalledPacks(namespace: ItemCollectionId.Namespace) -> Signal<[StickerPackCollectionInfo], NoError> {
+    package func loomReadInstalledPacks(namespace: ItemCollectionId.Namespace) -> Signal<[StickerPackCollectionInfo], NoError> {
         account.postbox.combinedView(keys: [.itemCollectionInfos(namespaces: [namespace])]) |> map { view in
             guard let infos = view.views[.itemCollectionInfos(namespaces: [namespace])] as? ItemCollectionInfosView else { return [] }
             return (infos.entriesByNamespace[namespace] ?? []).compactMap { $0.info as? StickerPackCollectionInfo }

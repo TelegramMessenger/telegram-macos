@@ -3,7 +3,7 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 
-protocol LoomPasswordRequests {
+package protocol LoomPasswordRequests {
     func twoStepVerificationConfiguration() -> Signal<TwoStepVerificationConfiguration, NoError>
     func twoStepVerificationSettings(password: String) -> Signal<(email: String, hasSecureValues: Bool), AuthorizationPasswordVerificationError>
     func updateTwoStepVerificationPassword(currentPassword: String?, updatedPassword: UpdatedTwoStepVerificationPassword) -> Signal<UpdateTwoStepVerificationPasswordResult, UpdateTwoStepVerificationPasswordError>
@@ -16,14 +16,15 @@ protocol LoomPasswordRequests {
 }
 
 extension TelegramEngine.Auth: LoomPasswordRequests {
-    func twoStepVerificationSettings(password: String) -> Signal<(email: String, hasSecureValues: Bool), AuthorizationPasswordVerificationError> {
+    package func twoStepVerificationSettings(password: String) -> Signal<(email: String, hasSecureValues: Bool), AuthorizationPasswordVerificationError> {
         requestTwoStepVerifiationSettings(password: password) |> map { ($0.email, $0.secureSecret != nil) }
     }
 }
 
 public final class LoomPasswordFlow {
     public final class Credentials {
-        var current = "", proposed = ""
+        var current = ""
+        package var proposed = ""
         public init() {}
         func clear() { (current, proposed) = ("", "") }
     }
@@ -56,7 +57,7 @@ public final class LoomPasswordFlow {
         }
     }
     func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ engine: TelegramEngine, _ secret: (String, LoomCall) -> String) { perform(requestAction, call, engine.auth, secret) }
-    func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ auth: any LoomPasswordRequests, _ secret: (String, LoomCall) -> String) {
+    package func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ auth: any LoomPasswordRequests, _ secret: (String, LoomCall) -> String) {
         let action = requestAction.operation
         let credentials = credentials, event: String
         switch requestAction.fields {

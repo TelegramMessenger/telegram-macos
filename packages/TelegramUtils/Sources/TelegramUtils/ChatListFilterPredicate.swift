@@ -25,11 +25,6 @@ extension ChatListFilter {
         return false
     }
 
-    public var emoticon: String? {
-        if case let .filter(_, _, emoticon, _) = self { return emoticon }
-        return nil
-    }
-
     public func withUpdatedData(_ data: ChatListFilterData) -> ChatListFilter {
         if case let .filter(id, title, emoticon, _) = self {
             return .filter(id: id, title: title, emoticon: emoticon, data: data)

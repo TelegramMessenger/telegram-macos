@@ -2,9 +2,6 @@ import Foundation
 import LoomCore
 import LoomTelegramAPI
 
-public typealias NSWindow = AnyObject
-public protocol LoomScreenLibrary: AnyObject {}
-
 final class ClientLibraries: ScreenLibraries {
     private static let day = formatter("MMM d, yyyy"), clock = formatter("HH:mm")
 

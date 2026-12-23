@@ -4,54 +4,57 @@ import LoomTelegramAPI
 import Postbox
 import TelegramCore
 
-enum LoomAppDataInviteRecords {
+package enum LoomAppDataInviteRecords {
     #if DEBUG
-    static let subscriptionPeriod: Int32 = 300
+    package static let subscriptionPeriod: Int32 = 300
     #else
-    static let subscriptionPeriod: Int32 = 2_592_000
+    package static let subscriptionPeriod: Int32 = 2_592_000
     #endif
 
-    struct Creator: Equatable {
-        let peer: Peer
-        let count: Int32
+    package struct Creator: Equatable {
+        package let peer: Peer
+        package let count: Int32
+        package init(peer: Peer, count: Int32) { (self.peer, self.count) = (peer, count) }
 
-        static func == (lhs: Creator, rhs: Creator) -> Bool {
+        package static func == (lhs: Creator, rhs: Creator) -> Bool {
             lhs.peer.id == rhs.peer.id && lhs.count == rhs.count
         }
     }
 
-    struct Importer: Equatable {
+    package struct Importer: Equatable {
         let peer: Peer
         let date: Int32
         let viaFolder: Bool
+        package init(peer: Peer, date: Int32, viaFolder: Bool) { (self.peer, self.date, self.viaFolder) = (peer, date, viaFolder) }
 
-        static func == (lhs: Importer, rhs: Importer) -> Bool {
+        package static func == (lhs: Importer, rhs: Importer) -> Bool {
             lhs.peer.id == rhs.peer.id && lhs.date == rhs.date && lhs.viaFolder == rhs.viaFolder
         }
     }
 
-    struct Importers: Equatable {
+    package struct Importers: Equatable {
         let count: Int32
         let canLoadMore: Bool
         let items: [Importer]
+        package init(count: Int32, canLoadMore: Bool, items: [Importer]) { (self.count, self.canLoadMore, self.items) = (count, canLoadMore, items) }
     }
 
-    struct CreateSpec: Equatable {
-        let title: String?
-        let expireDate: Int32?
-        let usageLimit: Int32?
-        let requestNeeded: Bool
-        let pricing: StarsSubscriptionPricing?
+    package struct CreateSpec: Equatable {
+        package let title: String?
+        package let expireDate: Int32?
+        package let usageLimit: Int32?
+        package let requestNeeded: Bool
+        package let pricing: StarsSubscriptionPricing?
     }
 
-    struct EditSpec: Equatable {
-        let title: String?
-        let expireDate: Int32?
-        let usageLimit: Int32?
-        let requestNeeded: Bool?
+    package struct EditSpec: Equatable {
+        package let title: String?
+        package let expireDate: Int32?
+        package let usageLimit: Int32?
+        package let requestNeeded: Bool?
     }
 
-    static func createSpec(_ spec: LoomRecord) -> CreateSpec {
+    package static func createSpec(_ spec: LoomRecord) -> CreateSpec {
         let pricing = spec["stars"]?.asInt.map { StarsSubscriptionPricing(period: subscriptionPeriod, amount: StarsAmount(value: Int64($0), nanos: 0)) }
         return CreateSpec(
             title: spec["title"]?.asString,
@@ -62,7 +65,7 @@ enum LoomAppDataInviteRecords {
         )
     }
 
-    static func editSpec(_ spec: LoomRecord) -> EditSpec {
+    package static func editSpec(_ spec: LoomRecord) -> EditSpec {
         EditSpec(
             title: spec["title"]?.asString,
             expireDate: spec["expireDate"]?.asInt.map { Int32(clamping: $0) },
@@ -71,7 +74,7 @@ enum LoomAppDataInviteRecords {
         )
     }
 
-    static func link(_ invitation: ExportedInvitation) -> Value {
+    package static func link(_ invitation: ExportedInvitation) -> Value {
         guard case let .link(link, title, isPermanent, requestApproval, isRevoked, _, date, startDate, expireDate, usageLimit, count, requestedCount, pricing) = invitation else { return .null }
         return [
             "url": .string(link), "title": optionalString(title), "permanent": .bool(isPermanent), "revoked": .bool(isRevoked),
@@ -82,7 +85,7 @@ enum LoomAppDataInviteRecords {
         ]
     }
 
-    static func peerName(_ peer: EnginePeer, id: Int64, avatar: String?, fields: [String: Value] = [:]) -> Value {
+    package static func peerName(_ peer: EnginePeer, id: Int64, avatar: String?, fields: [String: Value] = [:]) -> Value {
         var result = fields
         result["id"] = .string(String(id))
         if let avatar { result["avatar"] = .string(avatar) }
@@ -104,7 +107,7 @@ enum LoomAppDataInviteRecords {
         return .record(result)
     }
 
-    static func inviteLinks(
+    package static func inviteLinks(
         state: LoomAppDataInviteLinkStore.State,
         chat: Peer,
         creator: Peer?,
@@ -133,7 +136,7 @@ enum LoomAppDataInviteRecords {
         ]
     }
 
-    static func inviteLinkDetails(
+    package static func inviteLinkDetails(
         url: String,
         invitation: ExportedInvitation,
         admin: Peer?,
@@ -166,7 +169,7 @@ enum LoomAppDataInviteRecords {
         return (value, [admin].compactMap { $0 } + joinedPeople.map(\.peer) + requestedPeople.map(\.peer))
     }
 
-    static func storeKey(_ id: PeerId, adminId: PeerId?) -> String {
+    package static func storeKey(_ id: PeerId, adminId: PeerId?) -> String {
         "\(id.toInt64())|\(adminId?.toInt64() ?? 0)"
     }
 

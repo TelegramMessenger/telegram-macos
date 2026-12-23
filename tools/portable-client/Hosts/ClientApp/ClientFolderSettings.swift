@@ -4,6 +4,7 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientFolderSettings {
     struct Facts {
@@ -30,7 +31,7 @@ final class ClientFolderSettings {
     private let labels: ClientLabels
     private let avatars: ClientAvatars
     private let categories: [(category: ChatListFilterPeerCategories, peer: TelegramUser)]
-    private let backend: LoomAppDataAccountBackend
+    let backend: LoomAppDataAccountBackend
     private let facts = Promise<Facts>()
     private let watching = MetaDisposable()
     private let choosing = MetaDisposable()
@@ -43,7 +44,9 @@ final class ClientFolderSettings {
                                                                (.init(rawValue: 1 << 7), "MutedChats"), (.init(rawValue: 1 << 6), "ReadChats"), (.init(rawValue: 1 << 8), "Archive")]
         categories = named.map { ($0, Self.stand($0, labels.text("ChatList.Filter." + $1))) }
         var host: () -> LoomAppDataAccountHooks.FoldersHost? = { nil }, limits: () -> Facts = { Facts() }
-        backend = LoomAppDataAccountBackend(engine, LoomAppDataAccountHooks(foldersHost: { host() }, storeFolder: store, folderSharing: { _ in requests }))
+        var hooks = LoomAppDataAccountHooks(avatars, sharing: requests)
+        (hooks.foldersHost, hooks.storeFolder) = ({ host() }, store)
+        backend = LoomAppDataAccountBackend(engine: engine, hooks: hooks)
         sharing = ClientFolderSharing(engine, requests: requests, labels: labels, avatars: avatars) { limits() }
         host = { [weak self] in self?.host() }
         limits = { [weak self] in self?.known ?? Facts() }
@@ -62,17 +65,11 @@ final class ClientFolderSettings {
         facts.get() |> map { ["premium": .bool($0.isPremium), "current": ["folders": .int($0.folders)], "max": ["folders": .int(Int($0.premium.maxFoldersCount))]] }
     }
 
-    func startList(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void { backend.startFoldersList(call, emit) }
-
-    func startEditor(_ call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void { backend.startFolderEditor(call, emit) }
-
-    func save(_ call: LoomCall) { backend.saveFolderEditor(call) }
-
     func perform(_ request: LoomActionRequest, _ call: LoomCall) -> Bool {
         guard ["folders.", "folderEditor."].contains(where: request.operation.rawValue.hasPrefix) else { return false }
         switch request.fields {
         case .foldersSetSidebar(on: true): pages?.unavailable()
-        default: backend.performFoldersAction(request, call)
+        default: backend.perform(request, call)
         }
         return true
     }
@@ -134,7 +131,7 @@ final class ClientFolderSettings {
             let missing = ids.subtracting(peers.map(\.id)), named = peers.map { ($0, self.labels.title($0)) }.sorted { ($0.1, $0.0.id) < ($1.1, $1.0.id) }.map(\.0)
             let request = ClientPicker.Request(title: labels.text(include ? "ChatList.Filter.Include.AddChat" : "ChatList.Filter.Exclude.AddChat"), kinds: Self.kinds, isMultiple: true, offersOwn: true, choices: choices, chosen: chosen, selected: named, limit: limit,
                                                limitText: labels.text(include ? "ChatList.Filter.Include.LimitReached.New" : "ChatList.Filter.Exclude.LimitReached.New", limit))
-            pages?.pick(request) { keys, _ in done(keys.compactMap(LoomAppDataRecords.peerId) + missing) }
+            pages?.pick(request) { keys, _ in done(keys.compactMap { Int64($0).map(PeerId.init) } + missing) }
         }))
     }
 

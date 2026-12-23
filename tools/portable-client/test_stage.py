@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -435,6 +436,18 @@ class GeneratedTests(FolderTests):
         with patch("platform.system", return_value="Darwin"), self.assertRaises(SystemExit) as refused:
             generated.download("lean", self.root)
         self.assertIn("put it on PATH", str(refused.exception))
+
+
+class EngineTargetTests(unittest.TestCase):
+    def test_the_data_layer_is_linked_and_never_copied(self):
+        self.assertIn("TelegramEngineBackend", stage.PORTABLE)
+        self.assertEqual([name for name, source in stage.APP.items() if "TelegramCoreBackend" in source.parts], [])
+
+    def test_the_linked_target_imports_no_ui(self):
+        ui = re.compile(r"\bimport (?:AppKit|InputDataUI|Localization|LoomAppKit|LoomTelegram|LoomUI|ObjcUtils|TelegramContext|TelegramTheme|TelegramUtils)\b")
+        sources = {path.name: files.read(path) for path in stage.PORTABLE["TelegramEngineBackend"].glob("*.swift")}
+        self.assertIn("LoomAppDataAccountBackend.swift", sources)
+        self.assertEqual([name for name, text in sources.items() if ui.search(text)], [])
 
 
 if __name__ == "__main__":

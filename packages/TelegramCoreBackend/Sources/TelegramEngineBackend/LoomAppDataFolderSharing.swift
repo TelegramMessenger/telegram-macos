@@ -11,7 +11,7 @@ extension LoomAppDataAccountHooks {
     public typealias FolderLink = (id: Int32, link: ExportedChatFolderLink?, included: [PeerId], exposed: [PeerId], eligible: (Peer) -> Bool, result: (ExportedChatFolderLink?) -> Void)
 }
 
-protocol LoomFolderSharingRequests {
+package protocol LoomFolderSharingRequests {
     func links(_ id: Int32) -> Signal<[ExportedChatFolderLink]?, NoError>
     func export(_ id: Int32, _ peers: [PeerId]) -> Signal<ExportedChatFolderLink, ExportChatFolderError>
     func edit(_ id: Int32, _ link: ExportedChatFolderLink, title: String, peers: [PeerId]?) -> Signal<ExportedChatFolderLink, EditChatFolderLinkError>
@@ -22,28 +22,28 @@ protocol LoomFolderSharingRequests {
     func leave(_ id: Int32, _ peers: [PeerId]) -> Signal<Never, NoError>
 }
 
-struct LoomFolderSharingEngine: LoomFolderSharingRequests {
-    let peers: TelegramEngine.Peers
+package struct LoomFolderSharingEngine: LoomFolderSharingRequests {
+    package let peers: TelegramEngine.Peers
 
-    init(_ engine: TelegramEngine) { peers = engine.peers }
+    package init(_ engine: TelegramEngine) { peers = engine.peers }
 
-    func links(_ id: Int32) -> Signal<[ExportedChatFolderLink]?, NoError> { peers.getExportedChatFolderLinks(id: id) }
+    package func links(_ id: Int32) -> Signal<[ExportedChatFolderLink]?, NoError> { peers.getExportedChatFolderLinks(id: id) }
 
-    func export(_ id: Int32, _ peers: [PeerId]) -> Signal<ExportedChatFolderLink, ExportChatFolderError> { self.peers.exportChatFolder(filterId: id, title: "", peerIds: peers) }
+    package func export(_ id: Int32, _ peers: [PeerId]) -> Signal<ExportedChatFolderLink, ExportChatFolderError> { self.peers.exportChatFolder(filterId: id, title: "", peerIds: peers) }
 
-    func edit(_ id: Int32, _ link: ExportedChatFolderLink, title: String, peers: [PeerId]?) -> Signal<ExportedChatFolderLink, EditChatFolderLinkError> {
+    package func edit(_ id: Int32, _ link: ExportedChatFolderLink, title: String, peers: [PeerId]?) -> Signal<ExportedChatFolderLink, EditChatFolderLinkError> {
         self.peers.editChatFolderLink(filterId: id, link: link, title: title, peerIds: peers, revoke: false)
     }
 
-    func delete(_ id: Int32, _ link: ExportedChatFolderLink) -> Signal<Never, RevokeChatFolderLinkError> { peers.deleteChatFolderLink(filterId: id, link: link) }
+    package func delete(_ id: Int32, _ link: ExportedChatFolderLink) -> Signal<Never, RevokeChatFolderLinkError> { peers.deleteChatFolderLink(filterId: id, link: link) }
 
-    func join(_ slug: String, _ peers: [PeerId]) -> Signal<JoinChatFolderResult, JoinChatFolderLinkError> { self.peers.joinChatFolderLink(slug: slug, peerIds: peers) }
+    package func join(_ slug: String, _ peers: [PeerId]) -> Signal<JoinChatFolderResult, JoinChatFolderLinkError> { self.peers.joinChatFolderLink(slug: slug, peerIds: peers) }
 
-    func join(_ updates: ChatFolderUpdates, _ peers: [PeerId]) -> Signal<Never, JoinChatFolderLinkError> { self.peers.joinAvailableChatsInFolder(updates: updates, peerIds: peers) }
+    package func join(_ updates: ChatFolderUpdates, _ peers: [PeerId]) -> Signal<Never, JoinChatFolderLinkError> { self.peers.joinAvailableChatsInFolder(updates: updates, peerIds: peers) }
 
-    func hideUpdates(_ id: Int32) -> Signal<Never, NoError> { peers.hideChatFolderUpdates(folderId: id) }
+    package func hideUpdates(_ id: Int32) -> Signal<Never, NoError> { peers.hideChatFolderUpdates(folderId: id) }
 
-    func leave(_ id: Int32, _ peers: [PeerId]) -> Signal<Never, NoError> { self.peers.leaveChatFolder(folderId: id, removePeerIds: peers) }
+    package func leave(_ id: Int32, _ peers: [PeerId]) -> Signal<Never, NoError> { self.peers.leaveChatFolder(folderId: id, removePeerIds: peers) }
 }
 
 extension LoomAppDataAccountBackend {

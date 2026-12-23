@@ -7,6 +7,11 @@ extension ChatListFilter {
         if case let .filter(_, _, _, data) = self { return data }
         return nil
     }
+
+    public var emoticon: String? {
+        if case let .filter(_, _, emoticon, _) = self { return emoticon }
+        return nil
+    }
 }
 
 private func communityFilterCategories(view: PeerView?) -> ChatListFilterPeerCategories {

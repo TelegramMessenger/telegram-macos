@@ -7,22 +7,6 @@ import TelegramCore
 import XCTest
 
 final class ClientMessagePrivacyTests: XCTestCase {
-    func testConfigValuesConvertBooleansNumbersStringsAndCollections() {
-        XCTAssertEqual(ClientAccount.configValue(true), .bool(true))
-        XCTAssertEqual(ClientAccount.configValue(false), .bool(false))
-        XCTAssertEqual(ClientAccount.configValue(NSNumber(value: true)), .bool(true))
-        XCTAssertEqual(ClientAccount.configValue(NSNumber(value: false)), .bool(false))
-        XCTAssertEqual(ClientAccount.configValue(NSNumber(value: 850)), .int(850))
-        XCTAssertEqual(ClientAccount.configValue(10000.0), .int(10000))
-        XCTAssertEqual(ClientAccount.configValue(1.5), .double(1.5))
-        XCTAssertEqual(ClientAccount.configValue(Int32(42)), .int(42))
-        XCTAssertEqual(ClientAccount.configValue(Int64(99)), .int(99))
-        XCTAssertEqual(ClientAccount.configValue("ok"), .string("ok"))
-        XCTAssertEqual(ClientAccount.configValue([1, "two", true] as [Any]), .list([.int(1), .string("two"), .bool(true)]))
-        XCTAssertEqual(ClientAccount.configValue(["k": 7] as [String: Any]), .record(LoomRecord(["k": .int(7)])))
-        XCTAssertEqual(ClientAccount.configValue(nil), .null)
-    }
-
     func testMessageSelectionEncodesEveryMode() {
         XCTAssertEqual(ClientAccount.messageSelection(.everybody), ["mode": "everyone", "price": 0, "nanos": 0])
         XCTAssertEqual(ClientAccount.messageSelection(.requirePremium), ["mode": "contacts", "price": 0, "nanos": 0])

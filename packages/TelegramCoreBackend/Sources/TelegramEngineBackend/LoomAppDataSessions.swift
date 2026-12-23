@@ -8,14 +8,14 @@ public struct LoomSessionEnvironment {
         (self.renamed, self.custom, self.limit) = (renamed, custom, limit)
         (self.monochrome, self.language) = (monochrome, language)
     }
-    func list(_ state: ActiveSessionsContextState) -> Value {
+    package func list(_ state: ActiveSessionsContextState) -> Value {
         let rows = state.sessions.map { s in
             LoomAppData.sessionRow(id: String(s.hash), current: s.isCurrent, deviceModel: s.deviceModel, appName: s.appName, apiId: s.apiId, appVersion: s.appVersion,
                 platform: s.platform, systemVersion: s.systemVersion, ip: s.ip, country: s.country, activityDate: s.activityDate, passwordPending: s.flags.contains(.passwordPending), simBindPrimary: s.flags.contains(.simBindPrimary))
         }
         return LoomAppData.sessionList(loading: state.isLoadingMore, sessions: rows, deviceModel: renamed, ttlDays: state.ttlDays, monochrome: monochrome, customName: custom, limit: limit)
     }
-    func details(_ s: RecentAccountSession) -> Value {
+    package func details(_ s: RecentAccountSession) -> Value {
         LoomAppData.sessionDetails(device: s.deviceModel, renamedDevice: s.isCurrent ? renamed : nil, customName: custom, limit: limit, monochrome: monochrome,
             app: s.appName, apiId: s.apiId, version: s.appVersion, platform: s.platform, system: s.systemVersion, official: s.flags.contains(.isOfficial),
             ip: s.ip, country: s.country, region: s.region, secret: s.flags.contains(.acceptsSecretChats), calls: s.flags.contains(.acceptsIncomingCalls),

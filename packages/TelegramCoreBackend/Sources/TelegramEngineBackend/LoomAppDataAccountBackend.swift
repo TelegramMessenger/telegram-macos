@@ -157,7 +157,7 @@ public struct LoomAppDataAccountHooks {
     public var channelAdminHost: () -> ChannelAdminHost? = { nil }, foldersHost: () -> FoldersHost? = { nil }, wallpapersHost: () -> WallpapersHost? = { nil }, giveawayHost: () -> GiveawayHost? = { nil }, audioPlaylistHost: () -> AudioPlaylistHost? = { nil }
     public var canSend: (Peer, Bool, MessageHistoryThreadData?) -> Bool = { _, _, _ in false }
     public var storeFolder: (TelegramEngine, ChatListFilter) -> Signal<Never, RequestUpdateChatListFilterError> = { $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) }
-    var folderSharing: (TelegramEngine) -> any LoomFolderSharingRequests = { LoomFolderSharingEngine($0) }
+    package var folderSharing: (TelegramEngine) -> any LoomFolderSharingRequests = { LoomFolderSharingEngine($0) }
     public var refreshSelection: () -> Void = {}
     public typealias PasscodeForm = (checkNew: (String, Bool, LoomCall) -> Void, verifyCurrent: (String, LoomCall) -> Void, apply: (String, Bool, LoomCall) -> Void)
     public var passcodeForm: (LoomCall) -> PasscodeForm? = { _ in nil }

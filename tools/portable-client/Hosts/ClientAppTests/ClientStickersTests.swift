@@ -1,5 +1,6 @@
 @testable import ClientApp
 import Foundation
+import InAppSettings
 import LoomCore
 import SwiftSignalKit
 import XCTest

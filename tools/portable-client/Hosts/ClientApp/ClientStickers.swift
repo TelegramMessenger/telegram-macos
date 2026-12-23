@@ -1,9 +1,11 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientStickers {
     struct SamplePack: Equatable {

@@ -1,4 +1,5 @@
 import Foundation
+import InAppSettings
 import LoomCore
 import Postbox
 import SwiftSignalKit

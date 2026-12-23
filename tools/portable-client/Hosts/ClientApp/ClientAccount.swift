@@ -5,6 +5,7 @@ import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
 final class ClientAccount: LoomAppDataBackend {
     let hub = LoomAppDataHub()
@@ -80,29 +81,25 @@ final class ClientAccount: LoomAppDataBackend {
         })
     }
 
-    private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
+    private lazy var invites = sample ? ClientSampleInvites(account, avatars: avatars) : nil
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if let signal = invites.read(request.fields) {
-            let disposable = (signal |> deliverOnMainQueue).start(next: emit)
-            return { disposable.dispose() }
-        }
-        if let updates = stickers.read(request.fields) {
+        if let updates = invites?.read(request.fields) ?? stickers.read(request.fields) {
             let disposable = (updates |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }
-        guard let values = read(request.fields) else { return {} }
+        guard let values = read(request.fields) else { return [.config, .inviteLinks, .inviteLinkDetails].contains(request.operation) ? folders.backend.start(request, emit) : {} }
         let disposable = (values |> deliverOnMainQueue).start(next: { emit(LoomAppDataUpdate($0)) })
         return { disposable.dispose() }
     }
 
     func startScoped(_ request: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
-        if case .foldersList = request.fields { return folders.startList(call, emit) }
+        if case .foldersList = request.fields { return folders.backend.startScoped(request, call, emit) }
         return start(request) { emit($0.value) }
     }
 
     func startScoped(_ request: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if case .folderEditorState = request.fields { return folders.startEditor(call, emit) }
+        if case .folderEditorState = request.fields { return folders.backend.startScoped(request, for: call, emit) }
         return start(request, emit)
     }
 
@@ -131,9 +128,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .blockedPeers: return blockedPeers()
         case .languages: return preferences.languages()
         case .notificationPreferences: return notifications()
-        case let .config(key):
-            if sample, key == "autoarchive_setting_available" { return .single(.bool(true)) }
-            return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { Self.configValue($0.data?[key]) }
+        case .config(key: "autoarchive_setting_available") where sample: return .single(.bool(true))
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
         default: return contacts.read(fields) ?? categories.read(fields) ?? topics.read(fields)
         }
@@ -178,32 +173,6 @@ final class ClientAccount: LoomAppDataBackend {
                 "debug": false, "languageCode": .string(ClientLanguage.system.identifier), "privacy": privacy.map(Self.record) ?? .null, "canAdjustSensitiveContent": content.map { .bool($0.canAdjustSensitiveContent) } ?? .null,
                 "sensitiveContentEnabled": content.map { .bool($0.sensitiveContentEnabled) } ?? .null, "suggestions": .bool(suggestions), "webSessions": .bool(web > 0), "webSessionCount": .int(web),
             ]
-        }
-    }
-
-    static func configValue(_ value: Any?, depth: Int = 0) -> Value {
-        guard depth < 8, let value else { return .null }
-        if type(of: value) == Bool.self, let flag = value as? Bool { return .bool(flag) }
-        if let number = value as? NSNumber {
-            if [66, 99].contains(number.objCType.pointee) { return .bool(number.boolValue) }
-            let double = number.doubleValue
-            if double.isFinite, double.rounded() == double, abs(double) < 9.0e15 { return .int(Int(double)) }
-            return double.isFinite ? .double(double) : .null
-        }
-        switch value {
-        case let number as Int: return .int(number)
-        case let number as Int32: return .int(Int(number))
-        case let number as Int64: return .int(Int(clamping: number))
-        case let number as Double:
-            if number.isFinite, number.rounded() == number, abs(number) < 9.0e15 { return .int(Int(number)) }
-            return number.isFinite ? .double(number) : .null
-        case let text as String: return .string(String(text.prefix(4096)))
-        case let list as [Any]: return .list(list.prefix(256).map { configValue($0, depth: depth + 1) })
-        case let record as [String: Any]:
-            var fields: [String: Value] = [:]
-            for (key, item) in record.prefix(256) { fields[key] = configValue(item, depth: depth + 1) }
-            return .record(LoomRecord(fields))
-        default: return .null
         }
     }
 
@@ -340,7 +309,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .toggleTranslation: preferences.toggleTranslation()
         case let .toggleIgnoredLanguage(code): preferences.toggleIgnoredLanguage(code)
         case .toggleRTL: preferences.toggleRTL()
-        case .moreInviteLinks, .moreInviteImporters: invites.perform(request.fields)
+        case .moreInviteLinks, .moreInviteImporters: if !sample { folders.backend.perform(request, call) }
         default: if !stickers.perform(request.fields), !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
@@ -355,7 +324,7 @@ final class ClientAccount: LoomAppDataBackend {
             let _ = (answer |> deliverOnMainQueue).start(next: { result = $0 }, error: { _ in call.fail(.string("generic")) }, completed: { call.reply(result) })
             return
         }
-        if invites.write(request.fields, call) { return }
+        if invites?.write(request.fields, call) == true { return }
         if let answer = stickers.write(request.fields) {
             finish(answer) { $0 }
             return
@@ -409,7 +378,7 @@ final class ClientAccount: LoomAppDataBackend {
             if sample { return call.reply(.null) }
             let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
             finish(engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
-        case .folderEditorSave: folders.save(call)
+        case .folderEditorSave, .createInviteLink, .editInviteLink, .revokeInviteLink, .deleteInviteLink, .deleteRevokedInviteLinks: folders.backend.write(request, call)
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
         case let .applyLanguage(code): finish(preferences.applyLanguage(code)) { $0 }
         case let .removeNotificationTone(id): categories.remove(id, call)

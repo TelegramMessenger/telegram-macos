@@ -51,8 +51,8 @@ let commonCrypto = Target.Dependency.target(name: "CommonCrypto", condition: .wh
 let linux = Target.Dependency.target(name: "PlatformLinux", condition: .when(platforms: [.linux]))
 let windows = Target.Dependency.target(name: "PlatformWindows", condition: .when(platforms: [.windows]))
 
-func module(_ name: String, _ dependencies: [Target.Dependency] = [], settings: [SwiftSetting] = []) -> Target {
-    return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", swiftSettings: portable + settings)
+func module(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], settings: [SwiftSetting] = []) -> Target {
+    return .target(name: name, dependencies: dependencies + ["PortableFoundation"], path: "Sources/\(name)", resources: resources, swiftSettings: portable + settings)
 }
 
 func loom(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], linker: [LinkerSetting] = []) -> Target {
@@ -62,6 +62,12 @@ func loom(_ name: String, _ dependencies: [Target.Dependency] = [], resources: [
 func service(_ name: String, _ dependencies: [Target.Dependency] = []) -> Target {
     return .target(name: name, dependencies: dependencies, path: "Sources/\(name)", swiftSettings: [.swiftLanguageMode(.v5)])
 }
+
+#if os(macOS)
+let nativeColors = [service("PlatformColorMac", ["PlatformServices"])]
+#else
+let nativeColors: [Target] = []
+#endif
 
 let package = Package(
     name: "PortableClient",
@@ -222,6 +228,14 @@ let package = Package(
         module("ColorLiterals"),
         module("IdentifiedEquatable"),
         module("Strings", ["ColorLiterals", "IdentifiedEquatable", "PlatformServices"]),
+        module("Colors", ["PlatformServices", "Strings"] + nativeColors.map { .target(name: $0.name) }),
+        module("ColorPalette", ["Colors", "PlatformServices", "Strings"], resources: [.copy("Palettes")]),
+        module("FoundationUtils", ["SwiftSignalKit"]),
+        module("TextDetection", ["LoomCore"]),
+        module("InAppSettings", ["PlatformServices", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore"]),
+        module("ThemeSettings", ["ColorPalette", "Colors", "InAppSettings", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore"]),
+        module("TelegramMediaResources", ["Colors", "PlatformServices", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore"]),
+        module("TelegramEngineBackend", ["Colors", "FoundationUtils", "InAppSettings", "LoomCore", "LoomTelegramAPI", "NetworkPrimitives", "PlatformServices", "Postbox", "Strings", "SwiftSignalKit", "TelegramCore", "TelegramMediaResources", "TextDetection", "ThemeSettings"]),
         module("TelegramLinks", ["NetworkPrimitives", "Postbox", "Strings", "TelegramCore"]),
         .target(name: "IsolatedProcessNative", path: "Sources/IsolatedProcessNative"),
         service("IsolatedProcess", ["IsolatedProcessNative", "PlatformServices"]),
@@ -251,7 +265,7 @@ let package = Package(
             name: "ClientApp",
             dependencies: [
                 "AlbumGeometry", "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
-                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", linux, windows,
+                "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices", "TelegramLinks", "FoundationUtils", "InAppSettings", "TelegramEngineBackend", linux, windows,
             ],
             path: "Sources/ClientApp",
             swiftSettings: portable + [.define("LOOM_CAPTURE"), .define("LOOM_PLATFORM_SERVICES", .when(platforms: [.windows]))],
@@ -262,10 +276,10 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "ImageDecodeIsolated", "InAppSettings", "IsolatedProcess", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "TelegramEngineBackend", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),
-    ],
+    ] + nativeColors,
     cxxLanguageStandard: .cxx20
 )

@@ -11,6 +11,10 @@ public final class LoomAppDataInviteLinkStore {
         public var effectiveCount: Int32 { totalCount + (creators?.reduce(0) { $0 + $1.count } ?? 0) }
         public var canLoadMore: Bool { !activeLoaded || !revokedLoaded }
         public func invitation(_ link: String) -> ExportedInvitation? { (list ?? []).first { $0.link == link } ?? (revokedList ?? []).first { $0.link == link } }
+        package init(list: [ExportedInvitation]?, next: ExportedInvitation?, creators: [ExportedInvitationCreator]?, totalCount: Int32, activeLoaded: Bool, revokedList: [ExportedInvitation]?, nextRevoked: ExportedInvitation?, totalRevokedCount: Int32, revokedLoaded: Bool) {
+            (self.list, self.next, self.creators, self.totalCount, self.activeLoaded) = (list, next, creators, totalCount, activeLoaded)
+            (self.revokedList, self.nextRevoked, self.totalRevokedCount, self.revokedLoaded) = (revokedList, nextRevoked, totalRevokedCount, revokedLoaded)
+        }
         static let initial = State(list: nil, next: nil, creators: nil, totalCount: 0, activeLoaded: false, revokedList: nil, nextRevoked: nil, totalRevokedCount: 0, revokedLoaded: false)
     }
     public let peerId: PeerId, adminId: PeerId?
@@ -38,11 +42,11 @@ public final class LoomAppDataInviteLinkStore {
         if case .link = invitation { return true }
         return false
     }
-    static func revoked(_ invitation: ExportedInvitation) -> ExportedInvitation {
+    package static func revoked(_ invitation: ExportedInvitation) -> ExportedInvitation {
         guard case let .link(link, title, isPermanent, requestApproval, _, adminId, date, startDate, expireDate, usageLimit, count, requestedCount, _) = invitation else { return invitation }
         return .link(link: link, title: title, isPermanent: isPermanent, requestApproval: requestApproval, isRevoked: true, adminId: adminId, date: date, startDate: startDate, expireDate: expireDate, usageLimit: usageLimit, count: count, requestedCount: requestedCount, pricing: nil)
     }
-    static func applyingUpdate(_ invitation: ExportedInvitation, to state: State) -> State {
+    package static func applyingUpdate(_ invitation: ExportedInvitation, to state: State) -> State {
         var state = state
         state.list = state.list ?? []
         if isLink(invitation) {
@@ -54,7 +58,7 @@ public final class LoomAppDataInviteLinkStore {
         }
         return state
     }
-    static func applyingReplace(_ previous: ExportedInvitation, with new: ExportedInvitation, to state: State) -> State {
+    package static func applyingReplace(_ previous: ExportedInvitation, with new: ExportedInvitation, to state: State) -> State {
         var state = state
         state.list = state.list ?? []
         if isLink(previous), isLink(new) {
