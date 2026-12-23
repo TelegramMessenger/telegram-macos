@@ -116,6 +116,7 @@ SUITES = [
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
+    {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": [], "platform": "linux"},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]

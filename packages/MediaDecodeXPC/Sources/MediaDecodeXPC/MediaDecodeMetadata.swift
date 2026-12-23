@@ -1,4 +1,5 @@
 import Foundation
+import MediaDecodeValidation
 
 public struct MediaDecodeMetadata: Equatable {
     public let duration: Double
@@ -32,12 +33,9 @@ public struct MediaDecodeMetadata: Equatable {
     }
 }
 
+#if os(macOS)
 private func mediaDecodeFileTimes(_ info: stat) -> (modificationSeconds: Int64, modificationNanoseconds: Int64, changeSeconds: Int64, changeNanoseconds: Int64) {
-    #if os(macOS)
     return (Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
-    #elseif os(Linux)
-    return (Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
-    #endif
 }
 
 final class MediaDecodeMetadataCache {
@@ -68,3 +66,4 @@ final class MediaDecodeMetadataCache {
         while order.count > maximumCount { values.removeValue(forKey: order.removeFirst()) }
     }
 }
+#endif
