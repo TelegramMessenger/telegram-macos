@@ -596,6 +596,7 @@ open class Window: NSWindow, PlatformNamedWindow {
 
     public var textFieldOwner: AnyObject? { (firstResponder as? NSText)?.delegate }
     public var isEditingText: Bool { (firstResponder as? NSTextView)?.isEditable == true }
+    public var hasTypedText: Bool { (firstResponder as? NSTextView)?.string.isEmpty == false }
     public var isComposingText: Bool { (firstResponder as? NSTextInputClient)?.hasMarkedText() == true }
 
     func routeKeyDown(_ event: NSEvent, isKeyWindow: () -> Bool) -> KeyHandlerResult {

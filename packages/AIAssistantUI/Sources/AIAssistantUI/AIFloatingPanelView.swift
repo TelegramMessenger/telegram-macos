@@ -20,6 +20,7 @@ final class AIFloatingPanelView {
         didSet {
             guard frame != oldValue else { return }
             settled()
+            if plan?["frame"] != AIFloatingPanelResize.rect(frame) { content.handle("interrupt") }
             content.frame = AIFloatingPanelResize.canvas(frame)
             layoutChat()
         }

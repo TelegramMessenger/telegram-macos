@@ -521,6 +521,7 @@ public final class AIFloatingAssistant {
     }
 
     private func setOverlaySpace(_ frame: NSRect, display: Bool) {
+        releasePanel()
         overlaySpace = frame
         compactSince = nil
         viewportRect = NSRect(origin: .zero, size: frame.size)
@@ -721,10 +722,6 @@ public final class AIFloatingAssistant {
         let target = physics.target.flatMap { toScreen($0) }
         let press = pressPoint.flatMap { toScreen($0) }
         let drag = dragPoint.flatMap { toScreen($0) }
-        if resizePress != nil {
-            panel.map { AIFloatingPanelResize.store($0.frame.size) }
-            interruptResize()
-        }
         setOverlaySpace(frame, display: true)
         if let position = position.flatMap({ fromScreen($0) }) { physics.position = position }
         physics.target = target.flatMap { fromScreen($0) }
@@ -1508,6 +1505,7 @@ public final class AIFloatingAssistant {
 
     private func layoutPanel() {
         guard let panel, plan == nil, host != nil else { return }
+        releasePanel()
         panel.frame = panelFrame(in: fullSpace)
     }
 
@@ -2621,6 +2619,14 @@ public final class AIFloatingAssistant {
         placePanel(panel, in: frame, right: press.right, top: press.top)
         Platform.current.cursor.set(press.cursor)
         return nil
+    }
+
+    private func releasePanel() {
+        headerPress = nil
+        if draggingPanel { draggingPanel = false }
+        guard resizePress != nil else { return }
+        panel.map { AIFloatingPanelResize.store($0.frame.size) }
+        interruptResize()
     }
 
     private func interruptResize() {

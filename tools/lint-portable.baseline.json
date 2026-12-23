@@ -1,7 +1,7 @@
 {
-  "total": 121,
+  "total": 120,
   "packages": {
-    "AIAssistantUI": 4,
+    "AIAssistantUI": 3,
     "AuthUI": 2,
     "AvatarEditorUI": 1,
     "CallVideoLayer": 3,
@@ -30,7 +30,6 @@
     "WidgetRenderXPC": 5
   },
   "files": {
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": ["Cocoa"],
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingAssistant.swift": ["Cocoa"],
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingOverlayWindow.swift": ["Cocoa"],
     "packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift": ["Cocoa"],
