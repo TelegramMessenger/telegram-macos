@@ -99,6 +99,7 @@ SUITES = [
     {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "submodules": []},
     {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": []},
     {"package": "Loom", "suite": "LoomAudioPayloadTests", "submodules": ["packages/Loom"]},
+    {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},

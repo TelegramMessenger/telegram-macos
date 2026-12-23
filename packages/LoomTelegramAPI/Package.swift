@@ -24,8 +24,11 @@ let package = Package(
                 "LoomTelegramAPI",
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomTools", package: "Loom"),
             ], exclude: ["Fixtures"]
         )
     ]
 )
+
+#if !os(macOS)
+package.platforms = nil
+#endif
