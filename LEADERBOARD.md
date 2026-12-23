@@ -101,9 +101,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 64 | [@kirrpletnev-svg](https://github.com/kirrpletnev-svg) | 84 | Contributor | 6 | 0 | 22 |
 | 65 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
 | 66 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 67 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 68 | [@shttrkk](https://github.com/shttrkk) | 65 | Contributor | 6 | 0 | 18 |
-| 69 | [@savvax](https://github.com/savvax) | 64 | Contributor | 4 | 0 | 45 |
+| 67 | [@savvax](https://github.com/savvax) | 74 | Contributor | 5 | 0 | 45 |
+| 68 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
+| 69 | [@shttrkk](https://github.com/shttrkk) | 65 | Contributor | 6 | 0 | 18 |
 | 70 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 71 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 72 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
