@@ -19,9 +19,53 @@ loom = root.parent / "tools/loom/loom"
 info_plist = root.parent / "Telegram-Mac/Info.plist"
 contracts_file = root.parent / "packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json"
 parts = ("manifest.json", "theme.json", "style.json", "palette.json")
+variant_parts = ("theme", "style", "palette")
+platforms = ("macos", "ios", "android", "linux", "windows", "web")
+form_factors = ("desktop", "mobile")
+targets = set(platforms) | set(form_factors)
 palette_groups = {"loom": None, "native": "palette"}
 sides = ("day", "night")
 maximum_line = 200
+
+
+def form_factor(platform):
+    return "mobile" if platform in ("ios", "android") else "desktop"
+
+
+def declared_platforms(manifest):
+    if "platforms" in manifest:
+        value = manifest["platforms"]
+        if not isinstance(value, list) or not value or any(not isinstance(item, str) or item not in platforms for item in value) or len(set(value)) != len(value):
+            raise ValueError(f"manifest.platforms must list unique platforms from {', '.join(platforms)}")
+        return list(value)
+    single = manifest.get("platform", "macos")
+    if single == "any":
+        return list(platforms)
+    if single not in platforms:
+        raise ValueError(f"manifest.platform must be one of {', '.join(platforms)} or any")
+    return [single]
+
+
+def variant_file(name):
+    if not name.endswith(".json") or "@" not in name:
+        return None
+    part, target = name[:-5].split("@", 1)
+    if part not in variant_parts:
+        return None
+    if target not in targets:
+        raise ValueError(f"unknown platform variant @{target} in {name}")
+    return part, target
+
+
+def variant_directory(name):
+    if "@" not in name:
+        return None
+    prefix, target = name.split("@", 1)
+    if prefix not in ("components", "icons"):
+        return None
+    if target not in targets:
+        raise ValueError(f"unknown platform variant @{target} in {name}")
+    return prefix, target
 
 
 read_contracts = runpy.run_path(str(root.parent / "tools/skins/contracts.py"))["read_contracts"]
@@ -59,6 +103,36 @@ def sources(folder):
     return groups
 
 
+def variant_sources(folder):
+    result = {}
+    for entry in sorted(folder.iterdir()):
+        if not entry.is_dir():
+            continue
+        parsed = variant_directory(entry.name)
+        if not parsed:
+            continue
+        kind, target = parsed
+        suffix = "*.loom" if kind == "components" else "*.svg"
+        files = {path.stem: path for path in sorted(entry.glob(suffix))
+                 if kind != "components" or not path.name.endswith((".test.loom", ".mock.loom"))}
+        if files:
+            result.setdefault(target, {})[kind] = files
+    return result
+
+
+def apply_palette(path, style):
+    for group, colors in read_json(path).items():
+        if group not in palette_groups or not isinstance(colors, dict):
+            raise ValueError(f"{path}: use the groups {', '.join(palette_groups)}")
+        target = style.setdefault(palette_groups[group], {}) if palette_groups[group] else style
+        for color, pair in colors.items():
+            if not isinstance(pair, dict) or not set(pair) <= set(sides):
+                raise ValueError(f"{path}: {group}.{color} needs day and night values")
+            for side in sides:
+                if side in pair:
+                    target.setdefault(side, {})[color] = pair[side]
+
+
 def assemble(folder):
     if (folder / "skin.json").exists():
         if any((folder / name).exists() for name in parts):
@@ -79,16 +153,31 @@ def assemble(folder):
         package["style"] = read_json(folder / "style.json")
     if (folder / "palette.json").exists():
         style = package.setdefault("style", {})
-        for group, colors in read_json(folder / "palette.json").items():
-            if group not in palette_groups or not isinstance(colors, dict):
-                raise ValueError(f"{folder / 'palette.json'}: use the groups {', '.join(palette_groups)}")
-            target = style.setdefault(palette_groups[group], {}) if palette_groups[group] else style
-            for color, pair in colors.items():
-                if not isinstance(pair, dict) or not set(pair) <= set(sides):
-                    raise ValueError(f"{folder / 'palette.json'}: {group}.{color} needs day and night values")
-                for side in sides:
-                    if side in pair:
-                        target.setdefault(side, {})[color] = pair[side]
+        apply_palette(folder / "palette.json", style)
+    variant_files = {}
+    for entry in sorted(folder.iterdir()):
+        if entry.is_file():
+            parsed = variant_file(entry.name)
+            if parsed:
+                variant_files.setdefault(parsed[1], {})[parsed[0]] = entry
+    variants = {}
+    for target, mapping in sorted(variant_files.items()):
+        entry = {}
+        if "theme" in mapping:
+            theme = read_json(mapping["theme"])
+            if "slots" in theme:
+                entry["slots"] = theme.pop("slots")
+            if theme:
+                entry["theme"] = theme
+        if "style" in mapping:
+            entry["style"] = read_json(mapping["style"])
+        if "palette" in mapping:
+            style = entry.setdefault("style", {})
+            apply_palette(mapping["palette"], style)
+        if entry:
+            variants[target] = entry
+    if variants:
+        package["variants"] = variants
     return package, True
 
 
@@ -97,10 +186,22 @@ def pack(folder):
     files = sources(folder)
     for kind, paths in files.items():
         package[kind] = {**package.get(kind, {}), **{name: path.read_text(encoding="utf-8") for name, path in paths.items()}}
-    if split and "components" in files:
+    component_names = set(files.get("components", {}))
+    v_sources = variant_sources(folder)
+    if v_sources:
+        variants = dict(package.get("variants", {}))
+        for target, kinds in sorted(v_sources.items()):
+            entry = dict(variants.get(target, {}))
+            for kind, paths in kinds.items():
+                entry[kind] = {**entry.get(kind, {}), **{name: path.read_text(encoding="utf-8") for name, path in paths.items()}}
+                if kind == "components":
+                    component_names.update(paths)
+            variants[target] = entry
+        package["variants"] = variants
+    if split and component_names:
         versions = contract_versions()
         manifest = package["manifest"]
-        derived = {name: versions[name] for name in files["components"] if name in versions}
+        derived = {name: versions[name] for name in sorted(component_names) if name in versions}
         if derived or "contracts" in manifest:
             manifest["contracts"] = {**derived, **manifest.get("contracts", {})}
     icons = {path.stem: path.read_text(encoding="utf-8") for path in sorted((folder / "icons").glob("*.svg"))}
@@ -242,13 +343,57 @@ def format_problems(path, text, component):
     return [f"{path}: {problem}" for problem in problems]
 
 
+def component_signature(text):
+    comments = []
+    scan(text, comments)
+    code = list(text)
+    for start, end in comments:
+        code[start:end] = ["\n" if ch == "\n" else " " for ch in text[start:end]]
+    cleaned = "".join(code)
+    depth = 0
+    in_string = False
+    index = 0
+    while index < len(cleaned):
+        ch = cleaned[index]
+        if ch == '"':
+            in_string = not in_string
+        elif in_string and ch == "\\":
+            index += 2
+            continue
+        elif not in_string:
+            if ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth -= 1
+            elif ch == "{" and depth == 0:
+                return " ".join(cleaned[:index].split())
+        index += 1
+    return None
+
+
 def check(folder):
-    assemble(folder)
+    assembled, _ = assemble(folder)
+    declared_platforms(assembled.get("manifest", {}))
     contract_versions()
     problems = []
+    signatures = {}
     for kind, paths in sources(folder).items():
-        for path in paths.values():
-            problems += format_problems(path, path.read_text(encoding="utf-8"), kind == "components")
+        for name, path in paths.items():
+            text = path.read_text(encoding="utf-8")
+            problems += format_problems(path, text, kind == "components")
+            if kind == "components":
+                sig = component_signature(text)
+                if sig:
+                    signatures[name] = ("base", sig)
+    for target, kinds in sorted(variant_sources(folder).items()):
+        for name, path in kinds.get("components", {}).items():
+            text = path.read_text(encoding="utf-8")
+            problems += format_problems(path, text, True)
+            sig = component_signature(text)
+            if name in signatures and sig != signatures[name][1]:
+                problems.append(f"{path}: contract {name} signature differs from {signatures[name][0]}")
+            elif sig:
+                signatures[name] = (target, sig)
     return problems
 
 
@@ -256,26 +401,44 @@ def app_build():
     return str(plistlib.loads(info_plist.read_bytes())["CFBundleVersion"])
 
 
-def test_contracts(folder=None, *, environment=None):
+def distinct_platforms(folder):
+    data = package(folder)
+    supported = declared_platforms(data.get("manifest", {}))
+    variants = data.get("variants", {})
+    seen = set()
+    chosen = []
+    for item in supported:
+        key = (form_factor(item) if form_factor(item) in variants else "", item if item in variants else "")
+        if key not in seen:
+            seen.add(key)
+            chosen.append(item)
+    return chosen or supported[:1]
+
+
+def test_contracts(folder=None, *, platform=None, environment=None):
     env = dict(os.environ if environment is None else environment, LOOM_SKIN_STRICT="1", LOOM_LOCALE="en_US", LOOM_TIMEZONE="UTC")
     env.pop("LOOM_SKIN_SOURCE", None)
     env.pop("LOOM_SKIN_PROTECTED", None)
+    env.pop("LOOM_SKIN_PLATFORM", None)
     if folder:
         env["LOOM_SKIN_SOURCE"] = str(folder.resolve())
+    if platform:
+        env["LOOM_SKIN_PLATFORM"] = platform
     skin = folder.name if folder else "builtin"
+    label = f"{skin}[{platform}]" if platform else skin
     check = subprocess.run([str(loom), "contract-test", "--json"], env=env, cwd=root.parent, capture_output=True, text=True)
     try:
         report = json.loads(check.stdout)
     except ValueError:
-        return [f"{skin}: contract runner exited {check.returncode} {(check.stderr or check.stdout)[-1024:]}"]
+        return [f"{label}: contract runner exited {check.returncode} {(check.stderr or check.stdout)[-1024:]}"]
     if check.returncode or not report.get("passed"):
-        return [f"{skin}: contract check failed {str(report.get('failures') or report)[:2000]}"]
+        return [f"{label}: contract check failed {str(report.get('failures') or report)[:2000]}"]
     limits = json.loads((root.parent / "tools/skins/contract-coverage.json").read_text())
     expected = limits.get(skin, limits["builtin"])
     gaps = {name: sorted(set(messages) - set(expected.get(name, []))) for name, messages in report["conditional"].items()}
-    failures = [f"{skin}: {name}: {issue}" for name, issues in gaps.items() for issue in issues]
+    failures = [f"{label}: {name}: {issue}" for name, issues in gaps.items() for issue in issues]
     if report["checked"] != len(contract_versions()):
-        failures.append(f"{skin}: incomplete sample catalog")
+        failures.append(f"{label}: incomplete sample catalog")
     return failures
 
 
@@ -298,7 +461,8 @@ def validate(folders):
                 lines = [line for line in result.stdout.splitlines() if line.strip()] or [f"loom skin-check exited with {result.returncode}"]
                 problems += [f"{folder}: {line}" for line in lines]
             else:
-                problems += test_contracts(folder, environment=environment)
+                for target in distinct_platforms(folder):
+                    problems += test_contracts(folder, platform=target, environment=environment)
     return problems
 
 
@@ -340,8 +504,14 @@ def official_input_paths():
             candidate = folder / name
             if candidate.exists():
                 paths.append(candidate)
+        for entry in sorted(folder.iterdir()):
+            if entry.is_file() and variant_file(entry.name):
+                paths.append(entry)
         for group in sources(folder).values():
             paths.extend(group.values())
+        for kinds in variant_sources(folder).values():
+            for group in kinds.values():
+                paths.extend(group.values())
         paths.extend(sorted((folder / "icons").glob("*.svg")))
     return sorted({"$(SRCROOT)/" + path.relative_to(repo).as_posix() for path in paths})
 

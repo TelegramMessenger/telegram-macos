@@ -54,7 +54,9 @@ def palette(style):
 def layout_files(folder, package):
     manifest = dict(package["manifest"])
     versions = packer["contract_versions"]()
-    components = packer["sources"](folder).get("components", {})
+    components = set(packer["sources"](folder).get("components", {}))
+    for kinds in packer["variant_sources"](folder).values():
+        components.update(kinds.get("components", {}))
     derived = {name: versions[name] for name in components if name in versions}
     pinned = {name: version for name, version in manifest.pop("contracts", {}).items() if derived.get(name) != version}
     if pinned:
@@ -66,7 +68,21 @@ def layout_files(folder, package):
     theme = dict(package.get("theme", {}))
     if "slots" in package:
         theme["slots"] = package["slots"]
-    return {"manifest.json": manifest, "theme.json": theme, "style.json": style, "palette.json": colors}
+    files = {"manifest.json": manifest, "theme.json": theme, "style.json": style, "palette.json": colors}
+    for target, raw in sorted(package.get("variants", {}).items()):
+        variant = dict(raw)
+        v_style = dict(variant.get("style", {}))
+        v_colors = palette(v_style)
+        v_theme = dict(variant.get("theme", {}))
+        if "slots" in variant:
+            v_theme["slots"] = variant["slots"]
+        if v_theme:
+            files[f"theme@{target}.json"] = v_theme
+        if v_style:
+            files[f"style@{target}.json"] = v_style
+        if v_colors:
+            files[f"palette@{target}.json"] = v_colors
+    return files
 
 
 def split(folder):
@@ -76,7 +92,7 @@ def split(folder):
     if backup.exists():
         raise ValueError(f"{backup} already exists")
     package = json.loads(source.read_text(encoding="utf-8"))
-    unknown = set(package) - {"formatVersion", "manifest", "theme", "slots", "style", "components", "screens", "replacements"}
+    unknown = set(package) - {"formatVersion", "manifest", "theme", "slots", "style", "components", "screens", "replacements", "variants"}
     if unknown:
         raise ValueError(f"{folder}: move {', '.join(sorted(unknown))} by hand")
     with ExitStack() as rollback:
@@ -89,6 +105,20 @@ def split(folder):
                     directory.mkdir()
                     rollback.callback(directory.rmdir)
                 write(path, text, rollback)
+        for target, variant in sorted(package.get("variants", {}).items()):
+            for kind, suffix in [("components", ".loom"), ("icons", ".svg")]:
+                items = variant.get(kind, {})
+                if not items:
+                    continue
+                directory = folder / f"{kind}@{target}"
+                for name, text in items.items():
+                    path = directory / (name + suffix)
+                    if path.exists():
+                        raise ValueError(f"{path} exists and {source} has an inline {name}")
+                    if not directory.exists():
+                        directory.mkdir()
+                        rollback.callback(directory.rmdir)
+                    write(path, text, rollback)
         files = layout_files(folder, package)
         source.rename(backup)
         rollback.callback(backup.rename, source)

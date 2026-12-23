@@ -1,0 +1,12 @@
+{
+  "loom": {
+    "accent": {"day": "#1A73E8", "night": "#8AB4F8"},
+    "background": {"day": "#F4F6F9", "night": "#13171D"},
+    "card": {"day": "#FFFFFF", "night": "#1C222B"}
+  },
+  "native": {
+    "accent": {"day": "#1A73E8", "night": "#8AB4F8"},
+    "bubbleBackground_incoming": {"day": "#FFFFFF", "night": "#1E2631"},
+    "bubbleBackground_outgoing": {"day": "#DCEBFF", "night": "#23466E"}
+  }
+}

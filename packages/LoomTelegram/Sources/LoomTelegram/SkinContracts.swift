@@ -22,7 +22,7 @@ public enum LoomSkinContracts {
         sample.name = component(contract.name)
         return sample
     }
-    public static let platform = "macos"
+    public static var platform: String { LoomSkinPlatform.current }
     public static let maximumChain = 4
     public static let sourceURL = LoomTelegramResources.source.appendingPathComponent("contracts.json")
     public static func named(_ name: String) -> LoomComponentContract? { all[name] }
@@ -55,6 +55,45 @@ public enum LoomSkinContracts {
             lines.append("| `\(path(contract.name).joined(separator: " ← "))` | \(contract.family) | \(contract.version) | `\(contract.parameters.joined(separator: ", "))` | \(events) | \(marks) |")
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+public enum LoomSkinPlatform {
+    public static let all = ["macos", "ios", "android", "linux", "windows", "web"]
+    public static let allSet: Set<String> = Set(all)
+    public static let formFactors = ["desktop", "mobile"]
+    public static let formFactorSet: Set<String> = Set(formFactors)
+    public static let targets: Set<String> = allSet.union(formFactorSet)
+
+    public static var current: String {
+        #if os(macOS)
+        return "macos"
+        #elseif os(iOS)
+        return "ios"
+        #elseif os(Android)
+        return "android"
+        #elseif os(Linux)
+        return "linux"
+        #elseif os(Windows)
+        return "windows"
+        #else
+        return "web"
+        #endif
+    }
+
+    public static var currentFormFactor: String { formFactor(for: current) }
+
+    public static func formFactor(for platform: String) -> String {
+        platform == "ios" || platform == "android" ? "mobile" : "desktop"
+    }
+
+    public static func isPlatform(_ value: String) -> Bool { allSet.contains(value) }
+    public static func isFormFactor(_ value: String) -> Bool { formFactorSet.contains(value) }
+    public static func isTarget(_ value: String) -> Bool { targets.contains(value) }
+
+    public static func precedence(platform: String, formFactor: String? = nil) -> [String] {
+        let factor = formFactor ?? Self.formFactor(for: platform)
+        return factor == platform ? [platform] : [factor, platform]
     }
 }
 

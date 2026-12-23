@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import LoomTelegram
 import PlatformServices
 
 public enum LoomCompileProfile: UInt8 {
@@ -267,23 +268,37 @@ public struct LoomEditRequest {
 public struct LoomSkinRequest {
     public let build: Int
     public let source: Data
+    public let platform: String
+    public let formFactor: String
 
-    public init(build: Int, source: Data) {
+    public init(build: Int, source: Data, platform: String = LoomSkinPlatform.current, formFactor: String? = nil) {
         self.build = build
         self.source = source
+        self.platform = platform
+        self.formFactor = formFactor ?? LoomSkinPlatform.formFactor(for: platform)
     }
 
     public init?(_ payload: Data) {
-        guard let decoded: (Int64, Data) = IsolatedReader.read(payload, {
-            (try $0.integer(), try $0.bytes(maximum: LoomCompilerXPCInterface.maximumSkinChainBytes))
-        }) else { return nil }
-        self.init(build: Int(decoded.0), source: decoded.1)
+        if let decoded: (Int64, Data, String, String) = IsolatedReader.read(payload, { reader in
+            (try reader.integer(), try reader.bytes(maximum: LoomCompilerXPCInterface.maximumSkinChainBytes),
+             try reader.string(maximum: 32), try reader.string(maximum: 32))
+        }) {
+            self.init(build: Int(decoded.0), source: decoded.1, platform: decoded.2, formFactor: decoded.3)
+        } else if let decoded: (Int64, Data) = IsolatedReader.read(payload, { reader in
+            (try reader.integer(), try reader.bytes(maximum: LoomCompilerXPCInterface.maximumSkinChainBytes))
+        }) {
+            self.init(build: Int(decoded.0), source: decoded.1)
+        } else {
+            return nil
+        }
     }
 
     public func encode() -> Data {
-        var writer = IsolatedWriter(capacity: source.count + 12)
+        var writer = IsolatedWriter(capacity: source.count + platform.utf8.count + formFactor.utf8.count + 20)
         writer.put(Int64(build))
         writer.put(source)
+        writer.put(platform)
+        writer.put(formFactor)
         return writer.data
     }
 }

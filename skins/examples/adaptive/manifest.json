@@ -1,0 +1,12 @@
+{
+  "formatVersion": 2,
+  "id": "adaptive",
+  "name": "Adaptive",
+  "author": "Telegram",
+  "platforms": ["macos", "linux", "windows", "ios", "android"],
+  "version": "1.0.0",
+  "minimumBuild": 0,
+  "maximumBuild": 99999999,
+  "minimumLoom": 9,
+  "maximumLoom": 10
+}
