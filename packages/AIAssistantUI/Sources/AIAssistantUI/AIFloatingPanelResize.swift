@@ -6,11 +6,6 @@ import PlatformServices
 enum AIFloatingPanelResize {
     static let sizeKey = "ai_floating_panel_size"
 
-    struct Grip {
-        let cursor: PlatformCursorShape
-        fileprivate let sides: Value
-    }
-
     private static let cursors: [String: PlatformCursorShape] = [
         "left": .frameResize(.left), "right": .frameResize(.right), "top": .frameResize(.top), "bottom": .frameResize(.bottom),
         "topLeft": .frameResize(.topLeft), "topRight": .frameResize(.topRight), "bottomLeft": .frameResize(.bottomLeft), "bottomRight": .frameResize(.bottomRight)
@@ -35,16 +30,15 @@ enum AIFloatingPanelResize {
         UserDefaults.standard.set([Double(size.width), Double(size.height)], forKey: sizeKey)
     }
 
-    static func grip(at point: NSPoint, in frame: NSRect, slack: CGFloat, flipped: Bool) -> Grip? {
-        let grip = layout.evaluate("grip", [.double(point.x), .double(point.y), rect(frame), .double(slack), .bool(flipped)])
-        return grip["name"]?.asString.flatMap { cursors[$0] }.map { Grip(cursor: $0, sides: .record(grip)) }
+    static func cursor(_ name: Value?) -> PlatformCursorShape? {
+        name?.asString.flatMap { cursors[$0] }
     }
 
-    static func resized(_ frame: NSRect, grip: Grip, by delta: CGVector, bounds: NSRect, margin: CGFloat) -> NSRect {
-        layout.evaluate("resize", [rect(frame), grip.sides, .double(delta.dx), .double(delta.dy), rect(bounds), .double(margin)]).frame("frame")
+    static func cursor(at point: NSPoint, in frame: NSRect, flipped: Bool) -> PlatformCursorShape? {
+        cursor(layout.evaluate("grip", [.double(point.x), .double(point.y), rect(frame), .double(0), .bool(flipped)])["name"])
     }
 
-    private static func rect(_ rect: NSRect) -> Value {
+    static func rect(_ rect: NSRect) -> Value {
         .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })
     }
 }

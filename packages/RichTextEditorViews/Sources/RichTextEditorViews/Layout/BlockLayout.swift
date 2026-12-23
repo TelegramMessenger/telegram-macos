@@ -67,8 +67,7 @@ final class BlockLayout: NSObject, NSTextStorageDelegate {
             restyled.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
                 guard let font = value as? NSFont,
                       !font.fontDescriptor.symbolicTraits.contains(.bold) else { return }
-                let traits = font.fontDescriptor.symbolicTraits.union(.bold)
-                if let bold = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) {
+                if let bold = font.settingEditorTrait(.bold, enabled: true) {
                     restyled.addAttribute(.font, value: bold, range: range)
                 }
             }
@@ -86,8 +85,10 @@ final class BlockLayout: NSObject, NSTextStorageDelegate {
         return true
     }
 
+    var editableText: NSMutableAttributedString? { contentStorage.textStorage }
+
     var attributedString: NSAttributedString {
-        get { contentStorage.textStorage ?? NSAttributedString() }
+        get { editableText ?? NSAttributedString() }
         set {
             clearSpoilerRendering()
             contentStorage.textStorage?.setAttributedString(newValue)

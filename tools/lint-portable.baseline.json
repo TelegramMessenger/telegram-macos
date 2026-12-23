@@ -1,7 +1,7 @@
 {
-  "total": 128,
+  "total": 127,
   "packages": {
-    "AIAssistantUI": 5,
+    "AIAssistantUI": 4,
     "AuthUI": 2,
     "AvatarEditorUI": 1,
     "CallVideoLayer": 3,
@@ -34,7 +34,6 @@
   "files": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": ["Cocoa"],
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingAssistant.swift": ["Cocoa"],
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingBubbleView.swift": ["Cocoa"],
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingOverlayWindow.swift": ["Cocoa"],
     "packages/AIAssistantUI/Sources/AIAssistantUI/DictatorController.swift": ["Cocoa"],
     "packages/AuthUI/Sources/AuthUI/AuthFieldLoomControl.swift": ["Cocoa"],
@@ -161,12 +160,12 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 568,
+  "drawing_total": 567,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingAssistant.swift": {"types": 3},
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingBubbleView.swift": {"types": 2},
+    "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingBubbleView.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingExternalWindow.swift": {"CoreGraphics": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarImageRendering.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AvatarEditorUI/Sources/AvatarEditorUI/VideoAvatarLoomController.swift": {"types": 2},

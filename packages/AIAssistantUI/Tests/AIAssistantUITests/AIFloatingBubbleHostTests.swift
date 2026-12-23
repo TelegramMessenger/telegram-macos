@@ -7,6 +7,11 @@ import ColorPalette
 import TelegramTheme
 @testable import AIAssistantUI
 
+private final class ScaledWindow: NSWindow {
+    var scale: CGFloat = 1
+    override var backingScaleFactor: CGFloat { scale }
+}
+
 final class AIFloatingBubbleHostTests: XCTestCase {
     private func makeBubble() throws -> (AIFloatingBubbleView, LoomView, NSView) {
         AIFloatingTestTheme.installIfNeeded()
@@ -74,6 +79,53 @@ final class AIFloatingBubbleHostTests: XCTestCase {
         XCTAssertEqual(mapped.y, center.y, accuracy: 1e-9)
         XCTAssertEqual(bubble.pivot.x, center.x, accuracy: 1e-9)
         XCTAssertEqual(bubble.pivot.y, center.y, accuracy: 1e-9)
+    }
+
+    func testHiddenCountsAreCenteredInBothThemesAndScalesAndNeverStale() throws {
+        let square = CGRect(x: 0, y: 0, width: 120, height: 120)
+        let document = try LoomScreenSource.bundled(id: "ai.floating.bubble", bundle: .module).bundledDocument()
+        for (theme, scale) in [(LoomTheme.light, CGFloat(1)), (.light, 2), (.dark, 1), (.dark, 2)] {
+            let window = ScaledWindow(contentRect: square, styleMask: .borderless, backing: .buffered, defer: true)
+            window.scale = scale
+            let view = LoomView(document: document, theme: theme, initialState: ["chatSurface": .bool(true)], frame: square, trust: .app)
+            view.backgroundToken = "clear"
+            window.contentView?.wantsLayer = true
+            window.contentView?.addSubview(view)
+            view.viewDidChangeBackingProperties()
+            var shapes: Set<[Int]> = []
+            for count in [99, 0, 1, 9, 10, 99] {
+                let name = "\(count) at \(scale)", size = Double(scale)
+                let avatar: Value = ["id": "7", "image": "", "more": .int(count), "x": 60, "y": 75, "k": 1, "turn": 0, "o": 1]
+                let soap: Value = ["o": 1, "avatars": .list([avatar]), "drops": [], "gathered": 0, "popped": false]
+                XCTAssertTrue(view.handle("showSoap", [soap]))
+                view.updateNow()
+                let image = try XCTUnwrap(LoomLayerSnapshot.image(of: try XCTUnwrap(view.layer), native: (scale, CGColorSpaceCreateDeviceRGB())))
+                let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+                var xs: [Double] = [], ys: [Double] = [], tint = 0
+                for row in 0 ..< image.height {
+                    let y = (Double(image.height - 1 - row) + 0.5) / size
+                    for column in 0 ..< image.width where abs(y - 75) < 5 && abs((Double(column) + 0.5) / size - 60) < 11 {
+                        let pixel = row * image.bytesPerRow + column * 4, blue = data[pixel], red = data[pixel + 2]
+                        if red > 200, blue > 200 {
+                            xs.append((Double(column) + 0.5) / size)
+                            ys.append(y)
+                        } else if red < 120, blue > 170, data[pixel + 3] > 240 {
+                            tint += 1
+                        }
+                    }
+                }
+                guard count > 0 else {
+                    XCTAssertEqual(tint, 0, name)
+                    continue
+                }
+                XCTAssertGreaterThan(tint, Int(100 * scale * scale), name)
+                let left = try XCTUnwrap(xs.min(), name), right = try XCTUnwrap(xs.max(), name)
+                XCTAssertEqual((left + right) / 2, 60, accuracy: 1.5, name)
+                XCTAssertEqual((try XCTUnwrap(ys.min(), name) + XCTUnwrap(ys.max(), name)) / 2, 75, accuracy: 1.5, name)
+                shapes.insert([xs.count, Int((right - left) * size)])
+            }
+            XCTAssertEqual(shapes.count, 4)
+        }
     }
 }
 
