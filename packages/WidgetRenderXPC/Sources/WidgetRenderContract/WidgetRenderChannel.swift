@@ -1,21 +1,48 @@
 import Foundation
-import IOSurface
 import PlatformServices
 
-final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
+public protocol WidgetRenderServiceXPC: AnyObject {
+    func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void)
+    func prewarm(width: Double, scale: Double)
+    func load()
+    func send(_ json: String)
+    func setTheme(_ theme: String)
+    func setVisible(_ visible: Bool)
+    func setSize(width: Double, height: Double, scale: Double)
+    func setViewport(top: Double, height: Double)
+    func update(settings: Data)
+    func input(_ event: Data)
+    func ask(_ request: Data, reply: @escaping (Data) -> Void)
+    func shown(frame: Int)
+    func destroy()
+}
+
+public protocol WidgetRenderClientXPC: AnyObject {
+    associatedtype Surface: AnyObject
+    func preparedMessage(_ payload: Data, sourceBytes: Int)
+    func diag(_ kind: String, detail: String)
+    func reset()
+    func surface(_ slot: Int, surface: Surface)
+    func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int)
+    func state(_ data: Data)
+    func surfaces(_ data: Data)
+    func menu(_ data: Data, reply: @escaping (Int) -> Void)
+}
+
+public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
     fileprivate enum Kind: UInt16 {
         case open = 1, prewarm, load, send, setTheme, setVisible, setSize, setViewport, update, input, ask, shown, destroy
     }
 
     private let channel: IsolatedChannel
 
-    init(_ channel: IsolatedChannel) { self.channel = channel }
+    public init(_ channel: IsolatedChannel) { self.channel = channel }
 
     private func post(_ kind: Kind, capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void = { _ in }) {
         channel.send(kind.rawValue, WidgetRenderChannel.body(capacity: capacity, write))
     }
 
-    func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) {
+    public func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void) {
         let body = WidgetRenderChannel.body { $0.put(theme); $0.put(width); $0.put(scale); $0.put(settings) }
         channel.call(Kind.open.rawValue, body) { answer in
             guard let answer else { return }
@@ -23,21 +50,21 @@ final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
         }
     }
 
-    func prewarm(width: Double, scale: Double) { post(.prewarm) { $0.put(width); $0.put(scale) } }
-    func load() { post(.load) }
-    func send(_ json: String) { post(.send, capacity: 4 + json.utf8.count) { $0.put(json) } }
-    func setTheme(_ theme: String) { post(.setTheme) { $0.put(theme) } }
-    func setVisible(_ visible: Bool) { post(.setVisible) { $0.put(visible) } }
-    func setSize(width: Double, height: Double, scale: Double) { post(.setSize) { $0.put(width); $0.put(height); $0.put(scale) } }
-    func setViewport(top: Double, height: Double) { post(.setViewport) { $0.put(top); $0.put(height) } }
-    func update(settings: Data) { post(.update) { $0.put(settings) } }
-    func input(_ event: Data) { post(.input) { $0.put(event) } }
-    func ask(_ request: Data, reply: @escaping (Data) -> Void) { channel.call(Kind.ask.rawValue, request) { reply($0 ?? Data()) } }
-    func shown(frame: Int) { post(.shown) { $0.put(Int64(frame)) } }
-    func destroy() { post(.destroy) }
+    public func prewarm(width: Double, scale: Double) { post(.prewarm) { $0.put(width); $0.put(scale) } }
+    public func load() { post(.load) }
+    public func send(_ json: String) { post(.send, capacity: 4 + json.utf8.count) { $0.put(json) } }
+    public func setTheme(_ theme: String) { post(.setTheme) { $0.put(theme) } }
+    public func setVisible(_ visible: Bool) { post(.setVisible) { $0.put(visible) } }
+    public func setSize(width: Double, height: Double, scale: Double) { post(.setSize) { $0.put(width); $0.put(height); $0.put(scale) } }
+    public func setViewport(top: Double, height: Double) { post(.setViewport) { $0.put(top); $0.put(height) } }
+    public func update(settings: Data) { post(.update) { $0.put(settings) } }
+    public func input(_ event: Data) { post(.input) { $0.put(event) } }
+    public func ask(_ request: Data, reply: @escaping (Data) -> Void) { channel.call(Kind.ask.rawValue, request) { reply($0 ?? Data()) } }
+    public func shown(frame: Int) { post(.shown) { $0.put(Int64(frame)) } }
+    public func destroy() { post(.destroy) }
 }
 
-public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
+public final class WidgetRenderClientChannel<Surface: AnyObject>: WidgetRenderClientXPC {
     fileprivate enum Kind: UInt16 {
         case preparedMessage = 1, diag, reset, surface, frame, state, surfaces, menu
     }
@@ -56,7 +83,7 @@ public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
 
     public func diag(_ kind: String, detail: String) { post(.diag) { $0.put(kind); $0.put(detail) } }
     public func reset() { post(.reset) }
-    public func surface(_ slot: Int, surface: IOSurface) { post(.surface, attachments: IsolatedAttachments(surfaces: [surface])) { $0.put(Int32(slot)) } }
+    public func surface(_ slot: Int, surface: Surface) { post(.surface, attachments: IsolatedAttachments(surfaces: [surface])) { $0.put(Int32(slot)) } }
 
     public func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
         post(.frame) { $0.put(Int64(number)); $0.put(Int32(slot)); $0.put(width); $0.put(height); $0.put(top); $0.put(Int64(sizes)) }
@@ -126,8 +153,8 @@ public enum WidgetRenderChannel {
         }
     }
 
-    static func receive(_ message: IsolatedChannel.Message, for client: WidgetRenderClientXPC) -> Bool {
-        guard let kind = WidgetRenderClientChannel.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
+    public static func receive<Client: WidgetRenderClientXPC>(_ message: IsolatedChannel.Message, for client: Client) -> Bool {
+        guard let kind = WidgetRenderClientChannel<Client.Surface>.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
         if let reply = message.reply {
             guard kind == .menu else { return false }
             client.menu(message.body) { choice in reply(body { $0.put(Int32(truncatingIfNeeded: choice)) }) }
@@ -144,7 +171,7 @@ public enum WidgetRenderChannel {
             case .reset: return client.reset
             case .surface:
                 let slot = Int(try reader.integer(Int32.self))
-                guard let surface = message.attachments.surfaces[0] as? IOSurface else { throw IsolatedFailureCode.malformedInput }
+                guard let surface = message.attachments.surfaces[0] as? Client.Surface else { throw IsolatedFailureCode.malformedInput }
                 return { client.surface(slot, surface: surface) }
             case .frame:
                 let (number, slot) = (Int(try reader.integer(Int64.self)), Int(try reader.integer(Int32.self)))

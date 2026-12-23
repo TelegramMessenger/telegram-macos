@@ -66,7 +66,11 @@ let package = Package(
             path: "Sources/WidgetRenderServer"),
         .testTarget(
             name: "WidgetRenderCoreTests",
-            dependencies: ["WidgetRenderContract", "WidgetRenderCore"],
+            dependencies: [
+                "WidgetRenderContract",
+                "WidgetRenderCore",
+                .product(name: "PlatformServices", package: "PlatformServices"),
+            ],
             path: "Tests/WidgetRenderCoreTests"),
         .testTarget(
             name: "WidgetRenderXPCTests",

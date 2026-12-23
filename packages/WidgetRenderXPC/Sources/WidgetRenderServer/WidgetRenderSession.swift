@@ -9,7 +9,7 @@ import WidgetRenderXPC
 import WidgetSandbox
 
 final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
-    private var client: WidgetRenderClientXPC?
+    private var client: WidgetRenderClientChannel<IOSurface>?
     private var generation = 0
     private var sizes = 0
     private let permitted: Bool
@@ -50,7 +50,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         aliveLock.unlock()
     }
 
-    init(client: WidgetRenderClientXPC?, permitted: Bool) {
+    init(client: WidgetRenderClientChannel<IOSurface>?, permitted: Bool) {
         self.client = client
         self.permitted = permitted
         super.init()
