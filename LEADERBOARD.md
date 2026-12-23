@@ -82,10 +82,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@roxyash](https://github.com/roxyash) | 388 | Core | 11 | 3 | 6 |
 | 46 | [@Nel1r](https://github.com/Nel1r) | 379 | Core | 16 | 1 | – |
 | 47 | [@starsinc1708](https://github.com/starsinc1708) | 373 | Core | 53 | 0 | – |
-| 48 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
-| 49 | [@ZHURIk29](https://github.com/ZHURIk29) | 365 | Core | 10 | 3 | 31 |
-| 50 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
-| 51 | [@ded-achtung](https://github.com/ded-achtung) | 344 | Core | 10 | 2 | – |
+| 48 | [@ded-achtung](https://github.com/ded-achtung) | 369 | Core | 11 | 2 | – |
+| 49 | [@Stolasbaby](https://github.com/Stolasbaby) | 368 | Core | 13 | 4 | 6 |
+| 50 | [@ZHURIk29](https://github.com/ZHURIk29) | 365 | Core | 10 | 3 | 31 |
+| 51 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
 | 52 | [@Jevga22](https://github.com/Jevga22) | 331 | Core | 13 | 4 | 57 |
 | 53 | [@LDY55](https://github.com/LDY55) | 324 | Core | 18 | 1 | 84 |
 | 54 | [@larrymandes](https://github.com/larrymandes) | 292 | Regular | 19 | 1 | 29 |
