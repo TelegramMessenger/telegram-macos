@@ -7,7 +7,16 @@ final class ArgumentFormattingTests: XCTestCase {
         XCTAssertEqual(applyArguments(" is %1$@'s admin tag. %1$@ is an administrator of %2$@.", ["Bob", "Bob’s room"]), " is Bob's admin tag. Bob is an administrator of Bob’s room.")
         XCTAssertEqual(applyArguments("Style by [@%1$@](https://t.me/%1$@)", ["bob"]), "Style by [@bob](https://t.me/bob)")
         XCTAssertEqual(applyArguments("%2$@ joined %1$@", ["Bob", "Bob’s room"]), "Bob’s room joined Bob")
-        XCTAssertEqual(applyArguments("%1$@ %3$@", ["Bob", "Ann"]), "Bob ")
+        XCTAssertEqual(applyArguments("%1$@ %3$@", ["Bob", "Ann"]), "Bob Ann")
+    }
+
+    func testLegacyNumberedPlaceholdersKeepTrailingArguments() {
+        XCTAssertEqual(applyArguments("%2$@ per each document", ["4 GB"]), "4 GB per each document")
+        XCTAssertEqual(applyArguments("You unlocked media for %3$@.", [1, "4 GB"]), "You unlocked media for 4 GB.")
+        XCTAssertEqual(applyArguments("The topic \"%2$@\" was created", ["General"]), "The topic \"General\" was created")
+        XCTAssertEqual(applyArguments("%2$@ per each document", [1, "4 GB"]), "4 GB per each document")
+        XCTAssertEqual(applyArguments("**%1$@** organized a giveaway for **%2$@ Stars**", [3, "Alice", "100"]), "**Alice** organized a giveaway for **100 Stars**")
+        XCTAssertEqual(applyArguments("%10 %2$@ per each document", ["4 GB"]), "%10 4 GB per each document")
     }
 
     func testCanonicalSpellingsKeepTheirOwnPlaceholderPositions() {
@@ -156,8 +165,8 @@ final class ArgumentFormattingTests: XCTestCase {
     func testOrderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
-            ("%@", "Zoë"), ("%d", "Zoë"), ("%f", "Zoë"), ("%1$@", "Bob"), ("%2$d", "Ann"), ("%9$f", ""),
-            ("%@ + %@", "Ann + Zoë"), ("%1$@ + %2$d", "Bob + Ann"), ("%@ + %@ + %@", "Bob + Ann + Zoë")
+            ("%@", "Zoë"), ("%d", "Zoë"), ("%f", "Zoë"), ("%1$@", "Zoë"), ("%2$d", "Zoë"), ("%9$f", "Zoë"),
+            ("%@ + %@", "Ann + Zoë"), ("%1$@ + %2$d", "Ann + Zoë"), ("%@ + %@ + %@", "Bob + Ann + Zoë")
         ]
         checkLayoutAllocations(cases)
     }
@@ -165,7 +174,7 @@ final class ArgumentFormattingTests: XCTestCase {
     func testReorderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
-            ("%2$@ %1$@", "Ann Bob"),
+            ("%2$@ %1$@", "Zoë Ann"),
             ("%3$@ %1$@ %1$@", "Zoë Bob Bob"),
             ("%3$@ %2$@ %1$@", "Zoë Ann Bob"),
             ("%1$@ %3$@ %1$@", "Bob Zoë Bob"),
@@ -258,20 +267,34 @@ final class ArgumentFormattingTests: XCTestCase {
 
     private func reference(_ format: String, _ args: [CVarArg]) -> String {
         let ranges = scanArgumentRanges(format)
-        let unnumbered = ranges.filter { $0.2 == 0 }.count
-        let unnumberedOffset = args.count - unnumbered
-        var nextUnnumbered = 0
+        let positions = ranges.enumerated().map { occurrence, range -> (position: Int, numbered: Bool) in
+            let numbered = range.2 != 0
+            return (numbered ? (range.2 < 0 ? 0 : range.2) : occurrence, numbered)
+        }
+        var fallbackIndexes = Array(positions.indices)
+        if positions.indices.dropFirst().contains(where: { positions[$0 - 1].position > positions[$0].position }) {
+            let sorted = positions.enumerated().sorted { lhs, rhs in
+                if lhs.element.position != rhs.element.position {
+                    return lhs.element.position < rhs.element.position
+                }
+                return lhs.offset < rhs.offset
+            }
+            for (index, match) in sorted.enumerated() {
+                fallbackIndexes[match.offset] = index
+            }
+        }
+        let arity = positions.reduce(0) { max($0, $1.position + ($1.numbered ? 0 : 1)) }
+        let numberedPositions = args.count == arity
+        let offset = args.count - ranges.count
         var values: [String] = []
         values.reserveCapacity(ranges.count)
-        for range in ranges {
+        for (occurrence, range) in ranges.enumerated() {
+            let slot = positions[occurrence]
             let index: Int?
-            if range.2 > 0 {
-                index = range.2 - 1
-            } else if range.2 == 0 {
-                index = unnumberedOffset < 0 ? nil : unnumberedOffset + nextUnnumbered
-                nextUnnumbered += 1
+            if slot.numbered, numberedPositions, slot.position > 0, slot.position <= args.count {
+                index = slot.position - 1
             } else {
-                index = nil
+                index = offset < 0 ? nil : offset + fallbackIndexes[occurrence]
             }
             values.append(index.flatMap { $0 >= 0 && $0 < args.count ? "\(args[$0])" : nil } ?? "")
         }

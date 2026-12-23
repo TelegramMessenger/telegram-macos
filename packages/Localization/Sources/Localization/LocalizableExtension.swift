@@ -267,18 +267,20 @@ private func argumentText(_ argument: CVarArg) -> String {
 
 @available(macOS 26.0, *)
 private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstPercent: Int, args: [CVarArg], capture: LocalizedTextRecorder?) -> String? {
-    var slots = InlineArray<8, (range: Range<String.Index>, position: Int)>(repeating: (format.startIndex..<format.startIndex, 0))
+    var slots = InlineArray<8, (range: Range<String.Index>, position: Int, numbered: Bool)>(repeating: (format.startIndex..<format.startIndex, 0, false))
     var count = 0
-    var unnumbered = 0
     var start = firstPercent
+    var lastPosition = 0
+    var ordered = true
     while start < bytes.count {
         var typeIndex = start + 1
         if typeIndex == bytes.count { break }
-        var position = 0
+        var position = count
+        var numbered = false
         if bytes[typeIndex] >= UInt8(ascii: "0"), bytes[typeIndex] <= UInt8(ascii: "9"),
            typeIndex + 2 < bytes.count, bytes[typeIndex + 1] == UInt8(ascii: "$") {
-            let numbered = Int(bytes[typeIndex] - UInt8(ascii: "0"))
-            position = numbered == 0 ? -1 : numbered
+            position = Int(bytes[typeIndex] - UInt8(ascii: "0"))
+            numbered = true
             typeIndex += 2
         }
         let code = bytes[typeIndex]
@@ -286,8 +288,11 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
             let lower = format.utf8.index(format.startIndex, offsetBy: start)
             let upper = format.utf8.index(format.startIndex, offsetBy: typeIndex + 1)
             guard count < slots.count else { return nil }
-            if position == 0 { unnumbered += 1 }
-            slots[count] = (lower..<upper, position)
+            if position < lastPosition {
+                ordered = false
+            }
+            lastPosition = position
+            slots[count] = (lower..<upper, position, numbered)
             count += 1
             start = typeIndex + 1
         } else {
@@ -299,21 +304,32 @@ private func applyInlineArguments(_ format: String, _ bytes: Span<UInt8>, firstP
         }
     }
     guard count > 0 else { return format }
+    var arity = 0
+    for index in 0..<count {
+        let slot = slots[index]
+        arity = max(arity, slot.position + (slot.numbered ? 0 : 1))
+    }
+    let numberedPositions = args.count == arity
     var result = ""
-    let unnumberedOffset = args.count - unnumbered
-    var nextUnnumbered = 0
+    let offset = args.count - count
     var cursor = format.startIndex
     for index in 0..<count {
         let slot = slots[index]
         let range = slot.range
+        var fallback = index
+        if !ordered {
+            fallback = 0
+            for other in 0..<count {
+                if (slots[other].position, other) < (slot.position, index) {
+                    fallback += 1
+                }
+            }
+        }
         let argument: Int?
-        if slot.position > 0 {
+        if slot.numbered, numberedPositions, slot.position > 0, slot.position <= args.count {
             argument = slot.position - 1
-        } else if slot.position == 0 {
-            argument = unnumberedOffset < 0 ? nil : unnumberedOffset + nextUnnumbered
-            nextUnnumbered += 1
         } else {
-            argument = nil
+            argument = offset < 0 ? nil : offset + fallback
         }
         let value = argument.flatMap { $0 >= 0 && $0 < args.count ? argumentText(args[$0]) : nil } ?? ""
         if index == 0, count > 1 {
@@ -359,12 +375,13 @@ internal func applyArguments(_ format: String, _ args: [CVarArg], capture: Local
     return applyCachedArguments(format, source: source, args, capture: capture)
 }
 
-private func argumentValue(_ args: [CVarArg], slot: ArgumentSlot, unnumberedOffset: Int) -> String {
+private func argumentValue(_ args: [CVarArg], slot: ArgumentSlot, slotCount: Int, numberedPositions: Bool) -> String {
     let index: Int?
-    if slot.numbered {
-        index = slot.index
+    if slot.numbered, numberedPositions, slot.position > 0, slot.position <= args.count {
+        index = slot.position - 1
     } else {
-        index = unnumberedOffset < 0 ? nil : unnumberedOffset + slot.index
+        let offset = args.count - slotCount
+        index = offset < 0 ? nil : offset + slot.fallbackIndex
     }
     guard let index, index >= 0, index < args.count else { return "" }
     return argumentText(args[index])
@@ -373,10 +390,10 @@ private func argumentValue(_ args: [CVarArg], slot: ArgumentSlot, unnumberedOffs
 private func applyCachedArguments(_ format: String, source: NSString, _ args: [CVarArg], capture: LocalizedTextRecorder?) -> String {
     let layout = argumentLayout(source)
     guard !layout.isEmpty else { return format }
-    let unnumbered = layout.reduce(0) { $0 + ($1.numbered ? 0 : 1) }
-    let unnumberedOffset = args.count - unnumbered
+    let arity = layout.reduce(0) { max($0, $1.position + ($1.numbered ? 0 : 1)) }
+    let numberedPositions = args.count == arity
     if layout.count == 1 {
-        let value = argumentValue(args, slot: layout[0], unnumberedOffset: unnumberedOffset)
+        let value = argumentValue(args, slot: layout[0], slotCount: layout.count, numberedPositions: numberedPositions)
         let range = layout[0].range
         if let capture, !capture.value.isEmpty, value == capture.value {
             capture.range = NSRange(location: range.location, length: value.utf16.count)
@@ -403,7 +420,7 @@ private func applyCachedArguments(_ format: String, source: NSString, _ args: [C
         if cursor < range.location {
             appendLiteral(NSRange(location: cursor, length: range.location - cursor), to: &result)
         }
-        let value = argumentValue(args, slot: slot, unnumberedOffset: unnumberedOffset)
+        let value = argumentValue(args, slot: slot, slotCount: layout.count, numberedPositions: numberedPositions)
         if let capture, capture.range == nil, !capture.value.isEmpty, value == capture.value {
             capture.range = NSRange(location: result.utf16.count, length: value.utf16.count)
         }
@@ -493,8 +510,9 @@ private var largeArgumentLayoutBytes = 0
 
 private struct ArgumentSlot {
     let range: NSRange
-    let index: Int
+    let position: Int
     let numbered: Bool
+    let fallbackIndex: Int
 }
 
 @inline(never)
@@ -543,16 +561,28 @@ private func argumentLayout(_ value: NSString) -> [ArgumentSlot] {
     }
     argumentLayoutLock.unlock()
     let ranges = simpleArgumentRanges(value) ?? scanArgumentRanges(value as String)
+    var positions: [(position: Int, numbered: Bool)] = []
+    positions.reserveCapacity(ranges.count)
+    for (occurrence, range) in ranges.enumerated() {
+        let numbered = range.2 != 0
+        positions.append((numbered ? (range.2 < 0 ? 0 : range.2) : occurrence, numbered))
+    }
+    var fallbackIndexes = Array(positions.indices)
+    if positions.indices.dropFirst().contains(where: { positions[$0 - 1].position > positions[$0].position }) {
+        let sorted = positions.enumerated().sorted { lhs, rhs in
+            if lhs.element.position != rhs.element.position {
+                return lhs.element.position < rhs.element.position
+            }
+            return lhs.offset < rhs.offset
+        }
+        for (index, match) in sorted.enumerated() {
+            fallbackIndexes[match.offset] = index
+        }
+    }
     var result: [ArgumentSlot] = []
     result.reserveCapacity(ranges.count)
-    var unnumbered = 0
-    for range in ranges {
-        if range.2 == 0 {
-            result.append(ArgumentSlot(range: range.1, index: unnumbered, numbered: false))
-            unnumbered += 1
-        } else {
-            result.append(ArgumentSlot(range: range.1, index: range.2 < 0 ? -1 : range.2 - 1, numbered: true))
-        }
+    for (occurrence, range) in ranges.enumerated() {
+        result.append(ArgumentSlot(range: range.1, position: positions[occurrence].position, numbered: positions[occurrence].numbered, fallbackIndex: fallbackIndexes[occurrence]))
     }
     let estimatedBytes = value.length * MemoryLayout<UInt16>.stride + result.count * MemoryLayout<ArgumentSlot>.stride
     let largeLayoutBudget = 128 * 1024
