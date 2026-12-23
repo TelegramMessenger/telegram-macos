@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 26 | [@Sspozi](https://github.com/Sspozi) | 584 | Core | 18 | 5 | – |
 | 27 | [@markovvii](https://github.com/markovvii) | 578 | Core | 22 | 2 | 121 |
-| 28 | [@zetgame123](https://github.com/zetgame123) | 541 | Core | 29 | 2 | 143 |
+| 28 | [@zetgame123](https://github.com/zetgame123) | 551 | Core | 30 | 2 | 143 |
 | 29 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 30 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
 | 31 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 513 | Core | 16 | 1 | 77 |
