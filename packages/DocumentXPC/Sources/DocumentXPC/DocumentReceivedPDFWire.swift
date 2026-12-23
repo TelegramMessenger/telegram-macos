@@ -3,6 +3,12 @@ import ContentDigest
 import DocumentMessages
 import DocumentRecords
 
+extension DocumentLimits {
+    public static func surfaceLayout(_ surface: IOSurface) -> DocumentSurfaceLayout {
+        DocumentSurfaceLayout(width: surface.width, height: surface.height, pixelBytes: surface.bytesPerElement, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, planeCount: surface.planeCount, pixelFormat: surface.pixelFormat)
+    }
+}
+
 public enum DocumentReceivedPDFWire {
     #if DEBUG
     static var testDidClearPixels: ((Int) -> Void)?
@@ -58,7 +64,7 @@ public enum DocumentReceivedPDFWire {
         let format = DocumentSurfaceLayout.format(pixelBits: pixelBits, info: info)
         guard row <= DocumentLimits.maximumPixelBytes / height,
               let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: pixelBytes, .bytesPerRow: row, .pixelFormat: format]),
-              validSurface(surface, width: width, height: height, pixelBytes: pixelBytes, format: format) else { return nil }
+              DocumentLimits.surfaceLayout(surface).isValid(width: width, height: height, pixelBytes: pixelBytes, format: format) else { return nil }
         guard initializePixels(source: pixels, sourceRow: sourceRow, surface: surface, activeRow: width * pixelBytes) else { return nil }
         return (metadata, surface)
     }
@@ -103,9 +109,7 @@ public enum DocumentReceivedPDFWire {
         return true
     }
 
-    private static func frame(_ data: Data) -> DocumentRasterFrame? {
-        DocumentRasterFrame.header(data, colorSpaces: colorSpaces.count)
-    }
+    public static var colorSpaceCount: Int { colorSpaces.count }
 
     private static func page(_ frame: DocumentRasterFrame, row: Int? = nil, provider: (Int) -> CGDataProvider?) -> DocumentPDFPage? {
         let space: CGColorSpace
@@ -129,12 +133,8 @@ public enum DocumentReceivedPDFWire {
 
     static func accepts(metadata: Data, surface: IOSurface) -> Bool { surfaceFrame(metadata, surface: surface) != nil }
 
-    private static func validSurface(_ surface: IOSurface, width: Int, height: Int, pixelBytes: Int, format: UInt32) -> Bool {
-        DocumentSurfaceLayout(width: surface.width, height: surface.height, pixelBytes: surface.bytesPerElement, bytesPerRow: surface.bytesPerRow, allocationSize: surface.allocationSize, planeCount: surface.planeCount, pixelFormat: surface.pixelFormat).isValid(width: width, height: height, pixelBytes: pixelBytes, format: format)
-    }
-
     private static func surfaceFrame(_ data: Data, surface: IOSurface) -> (frame: DocumentRasterFrame, row: Int)? {
-        guard let frame = frame(data), validSurface(surface, width: frame.width, height: frame.height, pixelBytes: frame.pixelBits / 8, format: DocumentSurfaceLayout.format(pixelBits: frame.pixelBits, info: frame.info)) else { return nil }
+        guard let frame = DocumentLimits.surfaceLayout(surface).rasterFrame(data, colorSpaces: colorSpaceCount) else { return nil }
         return (frame, surface.bytesPerRow)
     }
 
