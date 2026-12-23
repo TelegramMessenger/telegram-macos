@@ -35,17 +35,17 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 6908 | Legend | 134 | 31 | 3450 |
+| 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 6965 | Legend | 136 | 32 | 3450 |
 | 2 🥈 | [@idkemty](https://github.com/idkemty) | 6169 | Legend | 292 | 18 | 289 |
-| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 4969 | Legend | 525 | 14 | 61 |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 5194 | Legend | 528 | 17 | 61 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3284 | Legend | 38 | 18 | 2130 |
-| 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 3207 | Legend | 59 | 27 | 1285 |
+| 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 3232 | Legend | 61 | 27 | 1285 |
 | 6 | [@Stognushenko12](https://github.com/Stognushenko12) | 2122 | Legend | 59 | 21 | – |
 | 7 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 9 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 1398 | Legend | 57 | 9 | 452 |
+| 9 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 1473 | Legend | 59 | 10 | 452 |
 | 10 | [@vedma1337](https://github.com/vedma1337) | 1392 | Legend | 36 | 7 | 621 |
-| 11 | [@set-night](https://github.com/set-night) | 1008 | Legend | 31 | 4 | 334 |
+| 11 | [@set-night](https://github.com/set-night) | 1046 | Legend | 32 | 4 | 334 |
 | 12 | [@yakushevhk](https://github.com/yakushevhk) | 879 | Legend | 58 | 2 | 243 |
 | 13 | [@Zhelobov](https://github.com/Zhelobov) | 803 | Legend | 27 | 11 | 9 |
 | 14 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
@@ -69,14 +69,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@ludislav](https://github.com/ludislav) | 326 | Core | 18 | 0 | 30 |
 | 33 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
 | 34 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
-| 35 | [@Stolasbaby](https://github.com/Stolasbaby) | 277 | Regular | 10 | 2 | 3 |
-| 36 | [@Sspozi](https://github.com/Sspozi) | 256 | Regular | 11 | 1 | – |
-| 37 | [@ixorium1337](https://github.com/ixorium1337) | 254 | Regular | 7 | 2 | – |
-| 38 | [@savvax](https://github.com/savvax) | 250 | Regular | 10 | 1 | 93 |
-| 39 | [@Jiniys05](https://github.com/Jiniys05) | 243 | Regular | 11 | 0 | – |
-| 40 | [@Jamshid0601](https://github.com/Jamshid0601) | 238 | Regular | 4 | 2 | – |
-| 41 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
-| 42 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 35 | [@Jiniys05](https://github.com/Jiniys05) | 281 | Regular | 12 | 0 | – |
+| 36 | [@Stolasbaby](https://github.com/Stolasbaby) | 277 | Regular | 10 | 2 | 3 |
+| 37 | [@MAKSIM496](https://github.com/MAKSIM496) | 271 | Regular | 43 | 1 | – |
+| 38 | [@Sspozi](https://github.com/Sspozi) | 256 | Regular | 11 | 1 | – |
+| 39 | [@ixorium1337](https://github.com/ixorium1337) | 254 | Regular | 7 | 2 | – |
+| 40 | [@savvax](https://github.com/savvax) | 250 | Regular | 10 | 1 | 93 |
+| 41 | [@Jamshid0601](https://github.com/Jamshid0601) | 238 | Regular | 4 | 2 | – |
+| 42 | [@synt2x](https://github.com/synt2x) | 225 | Regular | 19 | 0 | 3 |
 | 43 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 44 | [@waitmyhomie](https://github.com/waitmyhomie) | 216 | Regular | 7 | 1 | 31 |
 | 45 | [@tazhate](https://github.com/tazhate) | 205 | Regular | 57 | 0 | 12 |
