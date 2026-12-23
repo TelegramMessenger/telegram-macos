@@ -110,10 +110,25 @@ final class LinuxRunningApplication: PlatformRunningApplication {
     private static func desktopName(_ id: String, _ shell: LinuxProcessShell) -> String? {
         for directory in shell.applicationDirectories {
             if let data = shell.readFile(directory + "/" + id + ".desktop") {
-                return value("Name", in: "Desktop Entry", data: data)
+                return value("Name", in: "Desktop Entry", data: data).map(decodeDesktopString)
             }
         }
         return nil
+    }
+
+    private static func decodeDesktopString(_ raw: String) -> String {
+        let escapes: [Unicode.Scalar: Unicode.Scalar] = ["s": " ", "n": "\n", "t": "\t", "r": "\r", "\\": "\\"]
+        var scalars = raw.unicodeScalars.makeIterator()
+        var decoded = String.UnicodeScalarView()
+        while let scalar = scalars.next() {
+            if scalar == "\\", let next = scalars.next() {
+                if let escaped = escapes[next] { decoded.append(escaped) }
+                else { decoded.append(scalar); decoded.append(next) }
+            } else {
+                decoded.append(scalar)
+            }
+        }
+        return String(decoded)
     }
 
     private static func value(_ key: String, in group: String, data: Data) -> String? {

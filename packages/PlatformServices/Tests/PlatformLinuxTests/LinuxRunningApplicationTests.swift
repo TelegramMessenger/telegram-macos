@@ -45,6 +45,23 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertEqual(app.localizedName, "Чат")
     }
 
+    func testDesktopEntryNameDecodesEscapesOnce() throws {
+        shell.files["/proc/42/cmdline"] = "/app/bin/org.telegram.desktop\0"
+        shell.files["/user/applications/org.telegram.desktop.desktop"] =
+            "[Desktop Entry]\nName=" + #"\sChat\tRoom\nLine\rReturn\\s\s"#
+        let app = try XCTUnwrap(workspace.frontmostApplication)
+        XCTAssertEqual(app.bundleIdentifier, "org.telegram.desktop")
+        XCTAssertEqual(app.localizedName, " Chat\tRoom\nLine\rReturn\\s ")
+    }
+
+    func testDesktopEntryEscapeBeforeCombiningMark() throws {
+        shell.files["/proc/42/cmdline"] = "/app/bin/org.telegram.desktop\0"
+        shell.files["/user/applications/org.telegram.desktop.desktop"] =
+            "[Desktop Entry]\nName=" + #"\s"# + "\u{0301}Chat"
+        let app = try XCTUnwrap(workspace.frontmostApplication)
+        XCTAssertEqual(app.localizedName?.unicodeScalars.map(\.value), [32, 769, 67, 104, 97, 116])
+    }
+
     func testScopeIgnoresLauncher() throws {
         shell.stat(pid: 12345)
         shell.files["/proc/12345/cgroup"] = "0::/app.slice/app-gnome-org.gnome.Evince-12345.scope"
