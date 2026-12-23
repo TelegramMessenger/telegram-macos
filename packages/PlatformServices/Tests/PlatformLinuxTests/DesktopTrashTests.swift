@@ -106,7 +106,13 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "hello")
         XCTAssertFalse(exists(path))
         let values = try info(data + "/Trash", "Отчёт #1% draft.txt")
-        XCTAssertEqual(values["Path"], path.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
+        #if os(macOS)
+        let original = try XCTUnwrap(values["Path"]?.removingPercentEncoding)
+        XCTAssertEqual(original, path)
+        #else
+        let original = path
+        #endif
+        XCTAssertEqual(values["Path"], original.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()/")))
         XCTAssertTrue(values["Path"]?.contains("%20%231%25%20") == true)
         let date = try XCTUnwrap(values["DeletionDate"])
         XCTAssertNotNil(date.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$"#, options: .regularExpression))
