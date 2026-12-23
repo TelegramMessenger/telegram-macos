@@ -321,7 +321,7 @@ enum DocumentParser {
     }
 
     private static func cancellationHandler(_ register: (([() -> Void]) -> Void)?) -> ([VNRequest]) -> Void {
-        { requests in register?(requests.map { request in { request.cancel() } }) }
+        { requests in register?(requests.map { request in { if #available(macOS 10.15, *) { request.cancel() } } }) }
     }
 
     @available(macOS 10.15, *)
