@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LocalAgent
 import TelegramContext
@@ -33,9 +33,8 @@ public enum DictatorArtwork {
         let source: CGImage?
         if let installed = installed(), let image = Platform.current.workspace.iconImage(forFile: installed.path, pixelSize: iconSize)?.cgImage {
             source = image
-        } else if let bundled = NSImage(named: "DictatorAppIcon") {
-            var rect = CGRect(origin: .zero, size: CGSize(width: size, height: size))
-            source = bundled.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        } else if let bundled = LoomImage(named: "DictatorAppIcon") {
+            source = bundled.cgImage(scale: System.backingScale, size: CGSize(width: size, height: size))
         } else {
             return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }

@@ -377,10 +377,10 @@ public enum QrCard {
                     return QrStudioNoGiftsLayer()
                 case "qrStudio.pillEffects":
                     let root = qrStudioMakeRootLayer(masksToBounds: false)
-                    self.pillEffects.attach(to: root)
+                    root.addSublayer(self.pillEffects.layer)
                     return QrStudioHostedLayer(layer: root) { [weak self] layer, size, scale, content in
                         guard let self else { return }
-                        self.pillEffects.attach(to: layer)
+                        if self.pillEffects.layer.superlayer !== layer { layer.addSublayer(self.pillEffects.layer) }
                         self.pillEffects.layout(size: size, scale: scale, content: content) {
                             self.screen?.loomView?.artworkImage(source: "pill-burn-ink", scale: scale)
                         }

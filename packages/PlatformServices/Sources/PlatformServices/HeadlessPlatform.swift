@@ -55,6 +55,7 @@ final class HeadlessPlatform: PlatformServicing {
 
 private final class HeadlessCompositor: PlatformCompositor {
     func begin(animated: Bool?) {}
+    func afterAnimations(_ action: @escaping () -> Void) { action() }
     func commit() {}
     func flush() {}
     func openImplicit() {}

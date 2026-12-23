@@ -2,6 +2,7 @@ import Foundation
 
 public protocol PlatformCompositor: AnyObject {
     func begin(animated: Bool?)
+    func afterAnimations(_ action: @escaping () -> Void)
     func commit()
     func flush()
     func openImplicit()
