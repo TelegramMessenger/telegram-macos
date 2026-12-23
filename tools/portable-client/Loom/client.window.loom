@@ -36,6 +36,7 @@ func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
 func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
 func covered() = menu != nil || dialog != nil || modal != nil || drawer || settingsLayer
+func chatStatus() = (chat.connection ?? "") == "" ? chat.status : lower(l10n("Chat.ConnectingStatus." + chat.connection))
 func forwards() = quote != nil && quote.forward == true
 func files() = quote != nil && quote.edit == true ? [] : attached
 func canSend() = count(filter(files(), file => !file.ready)) == 0 && (trim(draft) != "" || count(files()) > 0 || forwards())
@@ -273,8 +274,8 @@ ZStack(alignment: .topLeading) {
                             Label(text: chat.title, role: "headline").lineLimit(1)
                             if chat.typing != "" {
                                 TintedLabel(text: chat.typing, font: 11, ink: "accent", weight: "regular").lineLimit(1)
-                            } else if chat.status != "" {
-                                Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
+                            } else if chatStatus() != "" {
+                                Label(text: chatStatus(), role: "caption", tone: "secondary").lineLimit(1)
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
                         IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")

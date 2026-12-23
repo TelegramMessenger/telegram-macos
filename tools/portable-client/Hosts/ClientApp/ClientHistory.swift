@@ -10,6 +10,7 @@ struct ClientChatHeader {
     var title = ""
     var status = ""
     var typing = ""
+    var connection = ""
     var writable = true
     var attachable = false
     var photosBanned = false
@@ -162,9 +163,36 @@ final class ClientHistory {
                 self?.header.typing = labels.activity(active, group: labels.isGroup(peer))
                 self?.present()
             }))
+        if let connection = app.proxies?.connection {
+            disposables.add(Self.shown(connection, app.sample ? .single(false) : account.stateManager.isUpdating).start(next: { [weak self] in
+                self?.header.connection = Self.name($0)
+                self?.present()
+            }))
+        }
         disposables.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: peerId).start())
         if let id = place.threadId { disposables.add(engine.peers.fetchForumChannelTopic(id: peerId, threadId: id).start()) }
         load(account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(place.location, count: Self.page))
+    }
+
+    static func name(_ connection: ConnectionStatus) -> String {
+        switch connection {
+        case let .connecting(proxy, _): return proxy == nil ? "connecting" : "connectingToProxy"
+        case .updating: return "updating"
+        case .waitingForNetwork: return "waitingNetwork"
+        case .online: return ""
+        }
+    }
+
+    static func shown(_ connection: Signal<ConnectionStatus, NoError>, _ isUpdating: Signal<Bool, NoError>) -> Signal<ConnectionStatus, NoError> {
+        let network = connection |> mapToSignal { status -> Signal<ConnectionStatus, NoError> in
+            if case .online = status { return .single(status) }
+            return .single(status) |> delay(1, queue: .mainQueue())
+        }
+        let updating = isUpdating |> mapToSignal { $0 ? .single(true) |> delay(1, queue: .mainQueue()) : .single(false) }
+        return combineLatest(queue: .mainQueue(), network, updating) |> map { status, isUpdating in
+            guard isUpdating, case let .online(proxyAddress) = status else { return status }
+            return .updating(proxyAddress: proxyAddress)
+        }
     }
 
     deinit {

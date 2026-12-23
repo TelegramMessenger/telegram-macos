@@ -22,6 +22,19 @@ final class PlatformNetworkTests: XCTestCase {
         observation.cancel()
     }
 
+    func testAnAddressIsAWayOutWhateverTheSystemSays() {
+        let paths = [(true, nil), (false, Data([10, 0, 0, 2])), (false, nil)].map { PlatformNetworkPath(isConnected: $0, isMetered: false, address: $1) }
+        XCTAssertEqual(paths.map(\.hasWayOut), [true, true, false])
+    }
+
+    func testTheServiceOfTheSystemReplacesTheFallback() {
+        final class Network: PlatformNetwork {
+            func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+        }
+        let network = Network()
+        XCTAssertTrue(Platform.headless(network: network).network === network)
+    }
+
     func testOnlyADifferentPathIsReported() {
         let watch = makeWatch()
         for path in [home, home, phone, phone, home] {

@@ -53,6 +53,20 @@ final class WindowsNetworkTests: XCTestCase {
         }
     }
 
+    func testAnotherAddressIsAnotherNetwork() {
+        let cable = Data([10, 0, 0, 2]), radio = Data([192, 168, 1, 7])
+        var address = cable
+        source.state = WindowsNetworkState(connectivity: .ipv4Internet, cost: [])
+        let observation = WindowsNetwork(source: source) { address }.observePath(on: queue) { [unowned self] in self.paths.append($0) }
+        defer { observation.cancel() }
+        for next in [cable, cable, radio] {
+            queue.sync { address = next }
+            source.changed?()
+            _ = reported()
+        }
+        XCTAssertEqual(reported().map(\.address), [cable, radio])
+    }
+
     func testChangesAreReadAgainAndOnlyDifferencesReported() {
         source.state = WindowsNetworkState(connectivity: .ipv4Internet, cost: [])
         let observation = observe()
