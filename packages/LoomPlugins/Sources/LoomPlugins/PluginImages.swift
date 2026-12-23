@@ -172,13 +172,9 @@ final class LoomPluginImages: LoomImageSource {
         let ratio = min(1, Double(maxDimension) / Double(longest))
         let newW = max(1, Int((Double(image.width) * ratio).rounded()))
         let newH = max(1, Int((Double(image.height) * ratio).rounded()))
-        guard let ctx = CGContext(
-            data: nil, width: newW, height: newH, bitsPerComponent: 8, bytesPerRow: 0,
-            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        ctx.interpolationQuality = .high
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: newW, height: newH))
-        return ctx.makeImage()
+        var drawing = LoomPictureDrawing(size: CGSize(width: newW, height: newH), space: colorSpace)
+        drawing.draw(image, in: CGRect(x: 0, y: 0, width: newW, height: newH), quality: .high)
+        return drawing.image()
     }
 }
 

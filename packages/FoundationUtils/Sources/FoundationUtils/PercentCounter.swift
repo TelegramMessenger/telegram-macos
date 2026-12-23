@@ -45,6 +45,26 @@ func adjustPercentCount(_ items: [PercentCounterItem], left: Int) -> [PercentCou
     return items
 }
 
+private func percentShare(votes: Int, total: Int) -> (quotient: Int, remainder: Int) {
+    let product = votes.multipliedFullWidth(by: 100)
+    if votes >= 0 {
+        let (hi, lo) = Int.max.multipliedFullWidth(by: total)
+        let (maxLo, carry) = lo.addingReportingOverflow(UInt(total - 1))
+        let maxHi = hi + (carry ? 1 : 0)
+        guard product.high < maxHi || (product.high == maxHi && product.low <= maxLo) else {
+            return (Int.max, 0)
+        }
+    } else {
+        let (hi, lo) = Int.min.multipliedFullWidth(by: total)
+        let (minLo, borrow) = lo.subtractingReportingOverflow(UInt(total - 1))
+        let minHi = hi - (borrow ? 1 : 0)
+        guard product.high > minHi || (product.high == minHi && product.low >= minLo) else {
+            return (Int.min, 0)
+        }
+    }
+    return total.dividingFullWidth(product)
+}
+
 public func countNicePercent(votes:[Int], total: Int) -> [Int] {
     var result:[Int] = Array(repeating: 0, count: votes.count)
     var items:[PercentCounterItem] = Array(repeating: PercentCounterItem(), count: votes.count)
@@ -57,11 +77,12 @@ public func countNicePercent(votes:[Int], total: Int) -> [Int] {
     
     var left:Int = 100
     for i in 0 ..< votes.count {
-        let share = total.dividingFullWidth(votes[i].multipliedFullWidth(by: 100))
+        let share = percentShare(votes: votes[i], total: total)
         items[i].index = i
         items[i].percent = share.quotient
         items[i].remainder = share.remainder
-        left -= items[i].percent
+        let remaining = left.subtractingReportingOverflow(items[i].percent)
+        left = remaining.overflow ? (items[i].percent > 0 ? .min : .max) : remaining.partialValue
     }
     
     if left > 0 && left <= count {

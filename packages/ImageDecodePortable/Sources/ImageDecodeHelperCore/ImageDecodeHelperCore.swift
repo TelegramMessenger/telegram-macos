@@ -28,7 +28,7 @@ public final class ImageDecodeHelperCore {
 
     public static func fitted(_ image: DecodedImage, maximumEdge: Int) -> DecodedImage {
         let longest = max(image.width, image.height)
-        guard longest > maximumEdge else { return image }
+        guard maximumEdge > 0, longest > maximumEdge else { return image }
         let width = max(1, image.width * maximumEdge / longest), height = max(1, image.height * maximumEdge / longest)
         let source = image.pixels, sourceRow = image.width * 4
         var pixels = [UInt8](repeating: 0, count: width * height * 4)

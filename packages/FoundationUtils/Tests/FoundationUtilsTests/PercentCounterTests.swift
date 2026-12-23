@@ -17,4 +17,12 @@ final class PercentCounterTests: XCTestCase {
         XCTAssertEqual(countNicePercent(votes: [1, 1, 1], total: 3), [33, 33, 33])
         XCTAssertEqual(countNicePercent(votes: [0, 0], total: 0), [0, 0])
     }
+
+    func testOverflowingVoteSharesSaturateWithoutTrapping() {
+        XCTAssertEqual(countNicePercent(votes: [Int.max], total: 99), [Int.max])
+        XCTAssertEqual(countNicePercent(votes: [Int.max, Int.max], total: 99), [Int.max, Int.max])
+        XCTAssertEqual(countNicePercent(votes: [Int.max], total: 100), [Int.max])
+        XCTAssertEqual(countNicePercent(votes: [Int.min], total: 99), [Int.min])
+        XCTAssertEqual(countNicePercent(votes: [Int.min], total: 100), [Int.min])
+    }
 }

@@ -17,4 +17,13 @@ final class NumberFormattingTests: XCTestCase {
         let value: Int64 = 999_999_999_999_999_999
         XCTAssertEqual(value.prettyFormatter(value, iteration: 0, rounded: true), "999999T")
     }
+
+    func testPrettyFormatterClampsOutOfRangeIteration() {
+        XCTAssertEqual(Int64(1_500).prettyFormatter(1_500, iteration: -1), "1.5K")
+        XCTAssertEqual(Int64(1_000_000).prettyFormatter(1_000_000, iteration: -1), "1M")
+        XCTAssertEqual(Int64(1_500).prettyFormatter(1_500, iteration: 4), "1.5T")
+        XCTAssertEqual(Int64(1_000_000).prettyFormatter(1_000_000, iteration: 99), "1000T")
+        XCTAssertEqual(Int64(1_000).prettyFormatter(1_000, iteration: 2), "1B")
+        XCTAssertEqual(Int64(1_500).prettyFormatter(1_500, iteration: 1, rounded: true), "1M")
+    }
 }
