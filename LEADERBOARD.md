@@ -36,7 +36,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@idkemty](https://github.com/idkemty) | 5300 | Legend | 268 | 14 | 83 |
-| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4547 | Legend | 53 | 17 | 3144 |
+| 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 4597 | Legend | 53 | 17 | 3194 |
 | 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 2961 | Legend | 35 | 17 | 1877 |
 | 5 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
@@ -106,11 +106,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 69 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
 | 70 | [@Jevga22](https://github.com/Jevga22) | 72 | Contributor | 7 | 0 | 51 |
 | 71 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
-| 72 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 65 | Contributor | 4 | 0 | 31 |
-| 74 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
-| 75 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 76 | [@LDY55](https://github.com/LDY55) | 58 | Contributor | 6 | 0 | 18 |
+| 72 | [@LDY55](https://github.com/LDY55) | 68 | Contributor | 7 | 0 | 18 |
+| 73 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
+| 74 | [@ZHURIk29](https://github.com/ZHURIk29) | 65 | Contributor | 4 | 0 | 31 |
+| 75 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
+| 76 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 77 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 78 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
 | 79 | [@polikhronidi](https://github.com/polikhronidi) | 44 | Newcomer | 7 | 0 | 9 |
