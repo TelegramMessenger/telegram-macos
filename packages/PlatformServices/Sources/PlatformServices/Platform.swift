@@ -37,6 +37,7 @@ public protocol PlatformServicing: AnyObject {
     var passkeys: PlatformPasskeys { get }
     var store: PlatformStore? { get }
     var network: PlatformNetwork { get }
+    var webViews: PlatformWebViews? { get }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
     var languageRecognition: PlatformLanguageRecognition { get }
     var secrets: PlatformSecrets { get }
@@ -57,6 +58,7 @@ public extension PlatformServicing {
     var store: PlatformStore? { nil }
     var network: PlatformNetwork { UnknownNetwork() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
+    var webViews: PlatformWebViews? { nil }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
@@ -105,8 +107,9 @@ public enum Platform {
 
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
                                 isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
-                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
+                                speech: PlatformSpeech = HeadlessSpeech(),
+                                webViews: PlatformWebViews? = nil) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews)
     }
 
     public static func install(_ services: PlatformServicing) {

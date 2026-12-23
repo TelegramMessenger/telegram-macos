@@ -21,14 +21,16 @@ final class HeadlessPlatform: PlatformServicing {
     let glass: PlatformGlassFactory = HeadlessGlass()
     let compositor: PlatformCompositor = HeadlessCompositor()
     let speech: PlatformSpeech
+    let webViews: PlatformWebViews?
     private let lock = NSLock()
     private var named: [String: MemoryPasteboard] = [:]
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: IsolatedService] = [:]
 
-    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech()) {
+    init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil) {
         self.isolatedHelpers = isolatedHelpers
         self.speech = speech
+        self.webViews = webViews
         let application = HeadlessApplication(windows: windows)
         self.application = application
         self.input = application

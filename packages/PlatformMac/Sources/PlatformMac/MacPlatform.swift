@@ -41,6 +41,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let passkeys: PlatformPasskeys = MacPasskeys()
     public let store: PlatformStore? = MacStore()
     public let network: PlatformNetwork = MacNetwork()
+    public let webViews: PlatformWebViews? = MacWebViews()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
 
