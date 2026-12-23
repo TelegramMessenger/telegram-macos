@@ -61,8 +61,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 24 | [@TheStalin1](https://github.com/TheStalin1) | 399 | Core | 55 | 1 | 36 |
 | 25 | [@null00x](https://github.com/null00x) | 399 | Core | 8 | 0 | 353 |
 | 26 | [@markovvii](https://github.com/markovvii) | 368 | Core | 14 | 1 | 118 |
-| 27 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
-| 28 | [@oviron](https://github.com/oviron) | 352 | Core | 24 | 3 | 6 |
+| 27 | [@oviron](https://github.com/oviron) | 355 | Core | 24 | 3 | 9 |
+| 28 | [@atvrd](https://github.com/atvrd) | 352 | Core | 26 | 1 | 33 |
 | 29 | [@Devilumen](https://github.com/Devilumen) | 337 | Core | 13 | 3 | 3 |
 | 30 | [@scarexx](https://github.com/scarexx) | 311 | Core | 7 | 0 | 136 |
 | 31 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
@@ -82,8 +82,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 45 | [@Zeosp](https://github.com/Zeosp) | 168 | Regular | 8 | 2 | 50 |
 | 46 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 168 | Regular | 7 | 1 | 9 |
 | 47 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 48 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 49 | [@LDY55](https://github.com/LDY55) | 162 | Regular | 11 | 0 | 78 |
+| 48 | [@LDY55](https://github.com/LDY55) | 165 | Regular | 12 | 0 | 78 |
+| 49 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 50 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 51 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 52 | [@Reitar0](https://github.com/Reitar0) | 150 | Regular | 9 | 1 | – |
