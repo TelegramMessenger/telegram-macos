@@ -139,10 +139,10 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         XCTAssertEqual(ImageDecodeSessionState.key(sliced), ImageDecodeSessionState.key(Data(sliced)))
 
         let surface = try XCTUnwrap(IOSurface(properties: [.width: 16, .height: 16, .bytesPerElement: 4, .bytesPerRow: 64, .pixelFormat: 0x42475241]))
-        for count in [0, -1, surface.allocationSize + 1, Int.max] { XCTAssertNil(ImageDecodeSurfaceCreateReadOnlyBytes(surface, count)) }
+        for count in [0, -1, surface.allocationSize + 1, Int.max] { XCTAssertNil(BMSurfaceCreateReadOnlyBytes(surface, count) as Data?) }
         XCTAssertTrue(SurfaceBytes.write(Data(repeating: 7, count: 64), to: surface, at: 0))
-        let whole = try XCTUnwrap(ImageDecodeSurfaceCreateReadOnlyBytes(surface, surface.allocationSize))
-        XCTAssertEqual(ImageDecodeDataStorageIdentity(whole), ImageDecodeDataStorageIdentity(try XCTUnwrap(ImageDecodeSurfaceCreateReadOnlyBytes(surface, 64))))
+        let whole = try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, surface.allocationSize) as Data?)
+        XCTAssertEqual(ImageDecodeDataStorageIdentity(whole), ImageDecodeDataStorageIdentity(try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, 64) as Data?)))
         XCTAssertEqual(whole.prefix(64), Data(repeating: 7, count: 64))
         XCTAssertEqual(try XCTUnwrap(ImageDecodeLimits.image(surface: surface)).dataProvider?.data.map { ($0 as Data).prefix(64) }, Data(repeating: 7, count: 64))
 
@@ -277,7 +277,7 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
 
         let count = data.count
         let surface = try surfaceHolding(data)
-        let first = try XCTUnwrap(ImageDecodeSurfaceCreateReadOnlyBytes(surface, count))
+        let first = try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, count) as Data?)
         XCTAssertNotNil(try XCTUnwrap(remote(first)).image)
         XCTAssertNotNil(client.decodeSynchronously(first)?.image)
         let window = 64
@@ -285,10 +285,10 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
         for offset in [100, 4096 + (count - 8192 - window) * 15 / 31 + 10, count - 100] {
             XCTAssertFalse(oldWindows.contains { offset >= $0 && offset < $0 + window })
             XCTAssertTrue(SurfaceBytes.write(Data([data[offset] ^ 0x5A]), to: surface, at: offset))
-            XCTAssertNil(client.decodeSynchronously(try XCTUnwrap(ImageDecodeSurfaceCreateReadOnlyBytes(surface, count))), "offset \(offset)")
+            XCTAssertNil(client.decodeSynchronously(try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, count) as Data?)), "offset \(offset)")
             XCTAssertTrue(SurfaceBytes.write(Data([data[offset]]), to: surface, at: offset))
         }
-        XCTAssertNotNil(client.decodeSynchronously(try XCTUnwrap(ImageDecodeSurfaceCreateReadOnlyBytes(surface, count)))?.image)
+        XCTAssertNotNil(client.decodeSynchronously(try XCTUnwrap(BMSurfaceCreateReadOnlyBytes(surface, count) as Data?))?.image)
     }
 
     func testStickerAnimatedWebPSVGAndPreparedBounds() throws {

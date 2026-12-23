@@ -221,17 +221,58 @@ static void BMSurfaceOwnerRelease(BMSurfaceOwner *owner) {
     free(owner);
 }
 
-CFDataRef BMSurfaceCreateBytesNoCopy(IOSurfaceRef surface, size_t offset, size_t count, bool useCount) {
+static dispatch_queue_t BMSurfaceReleaseQueue(void) {
+    static dispatch_once_t once;
+    static dispatch_queue_t queue;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("org.telegram.BoundedMemory.surfaceRelease", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+    });
+    return queue;
+}
+
+static void BMSurfaceUnlockAndRelease(void *context) {
+    IOSurfaceRef surface = context;
+    IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
+    CFRelease(surface);
+}
+
+static void BMSurfaceReleaseData(IOSurfaceRef surface, bool useCount, bool readLock) {
+    if (readLock) {
+        if (pthread_main_np()) {
+            dispatch_async_f(BMSurfaceReleaseQueue(), surface, BMSurfaceUnlockAndRelease);
+        } else {
+            BMSurfaceUnlockAndRelease(surface);
+        }
+    } else {
+        if (useCount) IOSurfaceDecrementUseCount(surface);
+        CFRelease(surface);
+    }
+}
+
+static CFDataRef BMSurfaceData(IOSurfaceRef surface, size_t offset, size_t count, bool useCount, bool readLock) {
     if (count == 0 || count > LONG_MAX) return NULL;
+    if (readLock && (!BMRangeWithin(offset, count, IOSurfaceGetAllocSize(surface)) ||
+                     IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) != KERN_SUCCESS)) return NULL;
     uint8_t *bytes = BMSurfaceBytes(surface, offset, count);
-    if (!bytes) return NULL;
-    BMSurfaceOwner *owner = BMSurfaceOwnerCreate(surface, useCount);
-    if (!owner) return NULL;
-    return BMRetainedData([[NSData alloc] initWithBytesNoCopy:bytes length:count deallocator:^(void *pointer, NSUInteger length) {
-        (void)pointer;
-        (void)length;
-        BMSurfaceOwnerRelease(owner);
-    }]);
+    if (!bytes) {
+        if (readLock) IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
+        return NULL;
+    }
+    CFRetain(surface);
+    if (useCount) IOSurfaceIncrementUseCount(surface);
+    NSData *data = [[NSData alloc] initWithBytesNoCopy:bytes length:count deallocator:^(void *pointer, NSUInteger length) {
+        BMSurfaceReleaseData(surface, useCount, readLock);
+    }];
+    if (!data) BMSurfaceReleaseData(surface, useCount, readLock);
+    return BMRetainedData(data);
+}
+
+CFDataRef BMSurfaceCreateBytesNoCopy(IOSurfaceRef surface, size_t offset, size_t count, bool useCount) {
+    return BMSurfaceData(surface, offset, count, useCount, false);
+}
+
+CFDataRef BMSurfaceCreateReadOnlyBytes(IOSurfaceRef surface, size_t count) {
+    return BMSurfaceData(surface, 0, count, false, true);
 }
 
 static void BMSurfaceProviderRelease(void *info, const void *data, size_t size) {

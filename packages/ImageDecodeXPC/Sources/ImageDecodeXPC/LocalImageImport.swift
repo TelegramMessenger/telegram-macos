@@ -1,5 +1,5 @@
 import Foundation
-import ImageDecodeTransportNative
+import BoundedMemory
 import PlatformServices
 
 public func isPDFImport(_ data: Data) -> Bool {
