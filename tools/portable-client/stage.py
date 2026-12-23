@@ -352,6 +352,7 @@ def build_app(base, cache):
         mock.unlink()
     files.use_unix_newlines(output)
     copy(desktop / "windows/LoomDesktop.exe.manifest", output / "ClientApp.exe.manifest")
+    copy(REPO / "Telegram-Mac/Assets.xcassets/AppIcon.appiconset/Logo_256.png", output / "icon.png")
     table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16")
     lines = (re.sub(r'"\s*=\s*"', '" = "', line.strip(), count=1) for line in table.splitlines())
     write(output / "assets/Localizable.strings", "\n".join(line for line in lines if re.fullmatch(r'".+" = ".*";', line)) + "\n")

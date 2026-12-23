@@ -20,8 +20,13 @@ enum ClientServices {
     static let idle = LinuxIdleTime(isWaylandSession: isWaylandSession(ProcessInfo.processInfo.environment), mutter: { UInt64(exactly: loom_idle_mutter()) },
                                     screenSaver: { UInt32(exactly: loom_idle_screen_saver()) })
 
+    static func links(_ program: String) -> DesktopLinkHandler {
+        let icon = URL(fileURLWithPath: program).deletingLastPathComponent().appendingPathComponent("app/icon.png").path
+        return DesktopLinkHandler(executable: program, menuIcon: FileManager.default.fileExists(atPath: icon) ? icon : nil)
+    }
+
     static func install() {
-        let links = program().map { DesktopLinkHandler(executable: $0) }
+        let links = program().map(links)
         ProcessIsolatedBackend.install { linux(helpers: $0, portal: HostPortal(), notifications: HostNotifications(), settings: HostSettings(), links: links, idle: idle) }
     }
 
