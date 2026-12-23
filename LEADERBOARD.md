@@ -68,7 +68,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@v0id-core](https://github.com/v0id-core) | 303 | Core | 19 | 0 | 13 |
 | 32 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 296 | Regular | 8 | 1 | 71 |
 | 33 | [@Sspozi](https://github.com/Sspozi) | 256 | Regular | 11 | 1 | – |
-| 34 | [@savvax](https://github.com/savvax) | 225 | Regular | 9 | 1 | 93 |
+| 34 | [@savvax](https://github.com/savvax) | 250 | Regular | 10 | 1 | 93 |
 | 35 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 36 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 37 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
