@@ -12,8 +12,8 @@ enum SamplePeers {
         return ClientLabels(strings, events: try ClientEvents(strings, folder: app.appendingPathComponent("fixtures")), account: id(1), locale: Locale(identifier: locale))
     }
 
-    static func user(_ number: Int64, _ name: String? = "Person", isBot: Bool = false, restriction: PeerAccessRestrictionInfo? = nil) -> TelegramUser {
-        TelegramUser(id: id(number), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: isBot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: restriction, flags: [],
+    static func user(_ number: Int64, _ name: String? = "Person", isBot: Bool = false, restriction: PeerAccessRestrictionInfo? = nil, flags: UserInfoFlags = []) -> TelegramUser {
+        TelegramUser(id: id(number), accessHash: nil, firstName: name, lastName: nil, username: nil, phone: nil, photo: [], botInfo: isBot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: restriction, flags: flags,
                      emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 

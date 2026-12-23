@@ -16,6 +16,7 @@ state attachedLast = ""
 state forwarding = ""
 state searching = false
 state folders = false
+state contacts = nil
 state place = nil
 state search = ""
 state finding = false
@@ -69,6 +70,8 @@ on escape() {
         emit("escapeUnused")
     } else if settings {
         emit("settingsClosed")
+    } else if contacts != nil {
+        emit("contactsClosed")
     } else if place != nil {
         emit("placeBack")
     } else {
@@ -76,11 +79,12 @@ on escape() {
     }
 }
 
-func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || place == nil || place.forum != chat.forum)
+func topicsHidden() = (chat.forum ?? "") != "" && (searching || settings || contacts != nil || place == nil || place.forum != chat.forum)
 
 func showTopics() {
     if searching { leaveSearch() }
     if settings { emit("settingsClosed") }
+    if contacts != nil { emit("contactsClosed") }
     emit("chatTopics")
 }
 
@@ -162,6 +166,23 @@ ZStack(alignment: .topLeading) {
                         IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
                             .onTap { emit("settingsClosed") }
                     }.fillWidth().fillHeight()
+                } else if contacts != nil {
+                    HStack(spacing: 8, alignment: .center) {
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("contacts-close")
+                            .onTap { emit("contactsClosed") }
+                        Label(text: l10n("PeerList.Title.Contacts"), role: "headline").textAlign(.center).lineLimit(1).fillWidth()
+                        IconAction(image: "icon.chatListContactsAdd", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.Contacts.AddContact"), role: "button").id("contact-add")
+                            .onTap { emit("contactAdd") }
+                    }.padding(h: 10).frame(height: 50).fillWidth()
+                    Divider().fillWidth()
+                    ZStack {
+                        Media("screen:contacts").fillWidth().fillHeight().id("contacts")
+                        if contacts.empty {
+                            ZStack {
+                                Label(text: l10n("Contacts.AddContact"), role: "headline", tone: "secondary")
+                            }.fillWidth().fillHeight().accessibility(l10n("Contacts.AddContact"), role: "button").id("contacts-empty").onTap { emit("contactAdd") }
+                        }
+                    }.fillWidth().fillHeight()
                 } else {
                 if place != nil && !searching {
                     TitleBar(title: place.title) {
@@ -185,6 +206,10 @@ ZStack(alignment: .topLeading) {
                         }
                         .onChange { emit("search", search) }
                     if !searching {
+                        ZStack {
+                            Icon(name: "theme:Icon_TabContacts:grayIcon").frame(width: 32, height: 32)
+                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("PeerList.Title.Contacts"), role: "button").id("contacts-open")
+                            .onTap { emit("contacts") }
                         ZStack {
                             Icon(name: "theme:Icon_TabSettings:grayIcon").frame(width: 32, height: 32)
                         }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")

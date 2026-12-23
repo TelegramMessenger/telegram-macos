@@ -147,7 +147,7 @@ final class ClientApp {
         picked = nil
         levels.removeAll()
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
-                      "attached": [], "attachedLast": "", "folders": false, "place": .null,
+                      "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null,
                       "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null])
     }
 

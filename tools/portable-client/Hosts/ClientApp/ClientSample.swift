@@ -112,7 +112,18 @@ enum ClientSample {
                              profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil), online)
     }
 
+    private static let seen: [Int64: Int32] = [4: 300, 6: 86_400]
     static let blocked = [people[4].peer.id]
+
+    static func importContact(_ phone: String, _ postbox: Postbox) -> Signal<PeerId?, NoError> {
+        let digits = phone.filter(\.isNumber)
+        return postbox.transaction { transaction in
+            guard let person = (accounts + people).first(where: { $0.peer.phone == digits })?.peer else { return nil }
+            transaction.updatePeersInternal([person]) { $1 }
+            transaction.replaceContactPeerIds(transaction.getContactPeerIds().union([person.id]))
+            return person.id
+        } |> delay(0.3, queue: .mainQueue())
+    }
 
     private static let devices: [(id: String, model: String, app: String, apiId: Int32, version: String, platform: String, system: String, place: String, minutes: Int32)] = [
         ("0", "Portable client", "Telegram Portable", 1, "12.0", "Desktop", "", "Oslo", 0), ("21", "Pixel 9", "Telegram Android", 6, "12.4", "Android", "SDK 36", "Oslo", 42),
@@ -160,7 +171,7 @@ enum ClientSample {
             return CachedUserData().withUpdatedAbout("Type, grids and long walks").withUpdatedBirthday(TelegramBirthday(day: 14, month: 5, year: nil))
         }
         let presences = [own] + people
-        transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : .recently(isHidden: false), lastActivity: now)) }), merge: { $1 })
+        transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : seen[$0.peer.id.id._internalGetInt64Value()].map { .present(until: now - $0) } ?? .recently(isHidden: false), lastActivity: $0.online ? now : now - 3_600)) }), merge: { $1 })
         transaction.replaceContactPeerIds(Set(people.map(\.peer.id)))
         for (name, id) in [("mira", people[0].peer.id), ("cloud_diary_sample", ClientSampleChannels.diary.id)] {
             let place = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.resolvedByNamePeers, key: CachedResolvedByNamePeer.key(name: name))
