@@ -1,5 +1,5 @@
 {
-  "total": 314,
+  "total": 313,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
@@ -19,7 +19,7 @@
     "HTMLBubbles": 7,
     "HostedRows": 1,
     "ImageCanvasUI": 7,
-    "InlineStickerLayer": 5,
+    "InlineStickerLayer": 4,
     "InputDataUI": 10,
     "InputTextView": 8,
     "InputView": 7,
@@ -162,7 +162,6 @@
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageControls.swift": ["Cocoa"],
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/InlineStickerItemLayer.swift": ["AppKit"],
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/LoomNativeShimmer/ShimmerLayer.swift": ["Cocoa"],
-    "packages/InlineStickerLayer/Sources/InlineStickerLayer/PeerInfoSpawnEmojiPattern.swift": ["Cocoa"],
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/PremiumStatusViews/LoomEmojiLayers.swift": ["Cocoa"],
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/PremiumStatusViews/PremiumStatusControl.swift": ["AppKit", "QuartzCore"],
     "packages/InputDataUI/Sources/InputDataUI/LoomAppMenu.swift": ["Cocoa"],
@@ -368,7 +367,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 698,
+  "drawing_total": 693,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -467,10 +466,8 @@
     "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/ImageDecodeRedraw.swift": {"CoreGraphics": 1},
     "packages/ImageDecodeXPC/Sources/ImageDecodeXPC/IsolatedIcnsImage.swift": {"CoreGraphics": 1},
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/LoomNativeShimmer/ShimmerLayer.swift": {"types": 2},
-    "packages/InlineStickerLayer/Sources/InlineStickerLayer/PeerInfoSpawnEmojiPattern.swift": {"types": 2},
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/PremiumStatusViews/LoomEmojiLayers.swift": {"types": 3},
     "packages/InlineStickerLayer/Sources/InlineStickerLayer/PremiumStatusViews/PremiumStatusControl.swift": {"QuartzCore": 1, "types": 3},
-    "packages/InlineStickerLayer/Sources/InlineStickerLayer/TelegramTextLayout.swift": {"CoreText": 1, "types": 2},
     "packages/InputDataUI/Sources/InputDataUI/LoomPopovers.swift": {"types": 3},
     "packages/InputTextView/Sources/InputTextView/InputSwapSuggestionsPanel.swift": {"QuartzCore": 1, "types": 1},
     "packages/InputTextView/Sources/InputTextView/LoomInputControl.swift": {"CoreText": 1, "types": 6},

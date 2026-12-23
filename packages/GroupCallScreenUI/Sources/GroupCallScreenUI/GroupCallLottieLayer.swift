@@ -2,15 +2,14 @@ import Foundation
 import LoomCore
 import LoomUI
 import LottiePlayer
-import QuartzCore
 import SwiftSignalKit
 import TelegramMediaResources
 
-final class GroupCallLottieLayer: LoomHostedPlaybackLayer {
+final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
     static let prefix = "gcLottie:"
     private static let stickers = Atomic<[String: Data]>(value: [:])
 
-    let layer = CALayer()
+    let nativeContent: LoomHostLayer = SimpleLayer()
     var onPlaybackEvent: ((Value) -> Void)?
     private var context: AnimationPlayerContext?
     private var current: LottieAnimation?
@@ -31,17 +30,17 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer {
             }
             return
         }
-        let parts = source.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
-        guard parts.count == 6, let side = Double(parts[3]), let tintRef = ColorRef(string: parts[5]) else { return }
+        guard let parsed = GroupCallLottieRequest.parse(source, prefix: Self.prefix),
+              let tintRef = ColorRef(string: parsed.tintName) else { return }
         let tint = theme.color(tintRef, default: "text")
         let isFresh = current == nil
         request = (source, scale)
-        play(sticker: parts[1], mode: parts[2], side: CGFloat(side), run: parts[4], tint: tint, isFresh: isFresh, scale: scale)
+        play(parsed, tint: tint, isFresh: isFresh, scale: scale)
     }
 
-    private func play(sticker: String, mode: String, side: CGFloat, run: String, tint: CGColor, isFresh: Bool, scale: Int) {
+    private func play(_ parsed: GroupCallLottieRequest, tint: CGColor, isFresh: Bool, scale: Int) {
         let policy: LottiePlayPolicy
-        switch mode {
+        switch parsed.mode {
         case "first": policy = .framesCount(1)
         case "last": policy = .toEnd(from: .max)
         case "follow": policy = .toEnd(from: isFresh ? .max : 1)
@@ -56,9 +55,9 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer {
             policy = .toEnd(from: 1)
         default: policy = .toEnd(from: 1)
         }
-        guard let data = Self.data(sticker) else { return }
-        let key = mode == "wave" || mode == "resume" ? sticker + run : sticker
-        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(key), size: CGSize(width: side, height: side), backingScale: scale), cachePurpose: .none, playPolicy: policy, colors: [LottieColor(keyPath: "", cgColor: tint)], runOnQueue: .mainQueue())
+        guard let data = Self.data(parsed.sticker) else { return }
+        let side = CGFloat(parsed.side)
+        let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(parsed.bundleCacheKey), size: CGSize(width: side, height: side), backingScale: scale), cachePurpose: .none, playPolicy: policy, colors: [LottieColor(keyPath: "", cgColor: tint)], runOnQueue: .mainQueue())
         guard current != animation else { return }
         start(animation)
     }

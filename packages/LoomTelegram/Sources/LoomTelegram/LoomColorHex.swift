@@ -14,10 +14,12 @@ public enum LoomColorHex {
         return prefixed ? ColorRef.rgba(rgba).string : String(format: "%08x", rgba)
     }
 
+    #if os(macOS)
     public static func clampedSRGB(_ color: LoomColor) -> String? {
         guard let space = LoomColorSpace(name: LoomColorSpace.sRGB),
               let components = color.converted(to: space, intent: .defaultIntent, options: nil)?.components, components.count == 4 else { return nil }
         let rgba = components.reduce(UInt32(0)) { $0 << 8 | UInt32(max(0, min(255, ($1 * 255).rounded()))) }
         return ColorRef.rgba(rgba).string
     }
+    #endif
 }

@@ -128,7 +128,7 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                 
                 
             } else if fileMedia.isMusic  {
-                messageText = ("🎵 " + fileMedia.musicText.0 + " - " + fileMedia.musicText.1)
+                messageText = "🎵 " + [fileMedia.musicText.0, fileMedia.musicText.1].filter { !$0.isEmpty }.joined(separator: " - ")
             } else {
                 if !message.text.isEmpty {
                     if mediaViewType == .emoji {

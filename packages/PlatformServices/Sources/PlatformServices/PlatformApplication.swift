@@ -104,12 +104,14 @@ public protocol PlatformApplication: AnyObject {
     func keepDisplayAwake(reason: String) -> PlatformObservation?
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
     var signingCertificateDigest: String? { get }
 }
 
 public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
@@ -138,7 +140,7 @@ public enum PlatformScrollPhase: Equatable, Sendable {
 
 public enum PlatformEventKind: Hashable {
     case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
-    case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, keyDown, keyUp, modifiersChanged, other
+    case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
 }
 
 public protocol PlatformInputEvent: AnyObject {

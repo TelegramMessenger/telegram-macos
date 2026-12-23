@@ -80,6 +80,7 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
+    public var isOccluded: Bool { !occlusionState.contains(.visible) }
     public func hasFocus(in host: PlatformHost) -> Bool {
         (firstResponder as? PlatformHost)?.isWithin(host) == true
     }

@@ -1,12 +1,11 @@
 import Foundation
-import CoreGraphics
 
 public enum ImageDecodeRedraw {
     struct Drawn {
         let client: ImageDecodeClient
         let data: Data
         let options: ImageDecodeOptions
-        let image: CGImage
+        let image: AnyObject
     }
 
     private final class Scope: NSObject {
@@ -39,7 +38,7 @@ public enum ImageDecodeRedraw {
         Thread.current.threadDictionary[key] is Scope
     }
 
-    static func record(_ client: ImageDecodeClient, data: Data, options: ImageDecodeOptions, image: CGImage?) {
+    static func record(_ client: ImageDecodeClient, data: Data, options: ImageDecodeOptions, image: AnyObject?) {
         guard let image, let scope = Thread.current.threadDictionary[key] as? Scope else { return }
         scope.drawn[ObjectIdentifier(image)] = Drawn(client: client, data: data, options: options, image: image)
     }

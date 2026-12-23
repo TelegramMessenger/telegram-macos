@@ -10,7 +10,6 @@ import TelegramTheme
 import HostedRows
 import LoomAppKit
 import ChatModeTypes
-import Quartz.ImageKit
 
 extension ChatLoomDrawnCard {
     mutating func tapRegion(_ name: String, frame: CGRect) {
@@ -69,7 +68,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
     public let canHasFloatingPhoto = false
     public let itemType: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
 
-    public static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    public static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool? = nil) -> ChatCompactServiceCardItem? {
         guard let media = ChatCompactRowsHooks.shared.serviceAction(entry), case .customText = media.action,
               case let .MessageEntry(message, _, _, _, _, _, _) = entry,
@@ -86,7 +85,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
                                           header: header, channelCommentButton: channelCommentButton)
     }
 
-    public init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    public init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
          header: ChatServicePayloads.SuggestpostHeader?, channelCommentButton: Bool?) {
         self.entry = entry
         self.chatInteraction = interaction
@@ -152,7 +151,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         chatInteraction.withToggledSelectedMessage { $0.withToggledSelectedMessage(message.id) }
     }
 
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         return ChatCompactRowsHooks.shared.chatMenuItems(message, entry, nil, chatInteraction)
     }

@@ -310,7 +310,7 @@ Screen {
             Header(text: l10n("StoryPrivacy.PostStoryAs"))
             if sender != nil {
                 Card {
-                    PeerRow(id: "sender", avatar: sender.avatar, title: sender.title, status: initialSender == "" ? l10n("StoryPrivacy.PersonalAccount") : senderStatus(sender), pending: pending == "sender")
+                    PeerRow(id: "sender", avatar: sender.avatar, title: sender.title, status: senderStatus(sender), pending: pending == "sender")
                 }
                 SectionGap()
             }

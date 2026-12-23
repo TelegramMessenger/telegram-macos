@@ -9,6 +9,22 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
     var background = PlatformColor(NSColor.white), lightBackground = PlatformColor(NSColor.white), darkBackground = PlatformColor(NSColor.black)
     var appearance = PlatformAppearance.light, isDark = false, usesPlainMaterial = true
 
+    func testDefinitionConvertsTheWindowPointToContentCoordinates() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        let content = try XCTUnwrap(window.contentView)
+        content.setBoundsOrigin(CGPoint(x: 7, y: 13))
+        let application = MacApplication()
+        let point = CGPoint(x: 31, y: 47)
+        XCTAssertEqual(application.definitionPoint(point, in: window), CGPoint(x: 38, y: 60))
+        application.showDefinition("", at: point, in: window)
+        application.showDefinition("word", at: point, in: NSObject())
+        window.contentView = nil
+        XCTAssertNil(application.definitionPoint(point, in: window))
+        application.showDefinition("word", at: point, in: window)
+    }
+
     func testGlassButtonHasOnlyOneHostAboveItsEffect() throws {
         _ = NSApplication.shared
         let document = try LoomCompiler.compile(#"ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 20, interactive: true).id("button") }"#)

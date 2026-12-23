@@ -10,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import HostedRows
 import PlatformServices
-import Quartz.ImageKit
+import Foundation
 
 final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     static let verticalInset: CGFloat = 4
@@ -36,14 +36,14 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     }
     private(set) var cardFrame: CGRect = .zero
 
-    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool?) -> ChatCompactUnsupportedItem? {
         guard let message = ChatMessageEligibility.unsupportedMessage(in: entry), let itemType = entry.itemType else { return nil }
         return ChatCompactUnsupportedItem(size, entry: entry, message: message, itemType: itemType, interaction: interaction,
                                           presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, itemType: ChatItemType, interaction: ChatInteraction,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, message: Message, itemType: ChatItemType, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
         self.entry = entry
         self.chatInteraction = interaction
@@ -103,7 +103,7 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
         return ChatTextSpans(segments: [.init(title, link: LinkHooks.shared.callbackLink(title, { _ in openAppUpdate() }))], color: color, font: font)
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }

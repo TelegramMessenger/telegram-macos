@@ -1,6 +1,5 @@
 import AppKit
 import ChatCompactRows
-import CoreText
 import LoomUI
 @testable import ChatDrawnRows
 @testable import ChatUI
@@ -133,7 +132,7 @@ extension TelegramTextLayout {
     }
 
     convenience init(_ string: NSAttributedString, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
-                     truncation: CTLineTruncationType = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
+                     cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
                      truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
         let label = LoomCoreTextBackend.Label(input: string)
         let marks = ReferenceMarks(string)
@@ -144,7 +143,7 @@ extension TelegramTextLayout {
         let paragraph = TextSystem.AttributedParagraph(label, blocks: blocks, embeddedRanges: marks.embedded.map(\.range),
                                                        underlineRanges: marks.underline, undecoratedRanges: marks.undecorated)
         self.init(label, paragraph: paragraph, embedded: marks.embedded.map(\.value), width: width, lineLimit: lineLimit, alignment: alignment,
-                  truncation: truncation, cutouts: cutouts, lineSpacing: lineSpacing, truncationColor: truncationColor,
+                  cutouts: cutouts, lineSpacing: lineSpacing, truncationColor: truncationColor,
                   isBigEmoji: isBigEmoji, centersOnlyFirstLine: centersOnlyFirstLine, value: value ?? ChatAttributedTextValue(string)) { block in
             let data = marks.quotes[block.index].data
             return Quote(frame: block.frame, range: block.firstLine, colors: data.colors, isCode: data.isCode, header: data.header)

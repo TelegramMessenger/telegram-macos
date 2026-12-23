@@ -125,7 +125,12 @@ public protocol PlatformWindow: AnyObject {
     func convertFromScreen(_ rect: CGRect) -> CGRect
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
+    var isOccluded: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
+}
+
+public extension PlatformWindow {
+    var isOccluded: Bool { false }
 }
 
 public protocol PlatformHost: AnyObject {

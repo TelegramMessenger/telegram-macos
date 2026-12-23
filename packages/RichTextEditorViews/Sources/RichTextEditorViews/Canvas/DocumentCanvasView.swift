@@ -48,6 +48,7 @@ final class DocumentCanvasSession {
     func setFrameSize(_ size: NSSize) { view.setFrameSize(size) }
     func layoutSubtreeIfNeeded() { view.layoutSubtreeIfNeeded() }
     func canvasPoint(fromWindow point: NSPoint) -> NSPoint { view.convert(point, from: nil) }
+    func windowPoint(fromCanvas point: CGPoint) -> CGPoint { view.convert(point, to: nil) }
 
     let root = BlockStack()
     var boxes: [CanvasBlock] { get { root.boxes } set { root.boxes = newValue } }
@@ -142,6 +143,7 @@ final class DocumentCanvasSession {
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
     var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: NSEvent) -> Bool)?
     var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
+    var selectionActions = EditorSelectionActions()
     var mediaGroupTileViews: [String: HostedMediaBlock] = [:]
     var mediaControlsViews: [String: HostedMediaControls] = [:]
     var selectedCollageTile: (group: BlockID, index: Int)?
