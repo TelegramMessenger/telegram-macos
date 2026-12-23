@@ -105,7 +105,7 @@ private struct RasterPaint {
 
     init(fill: UInt32, bounds: CGRect, canvas: RasterCanvas, convert: UniqueGiftBackgroundRenderer.ColorConversion) {
         let color = SIMD4<Float>(SIMD4(convert(UniqueGiftBackgroundRenderer.components(fill)), 1) * 255)
-        self.init(ramp: [SIMD4](repeating: color, count: Self.steps + 1), clip: canvas.scaled(bounds), center: SIMD2(), slope: SIMD2(), glyphs: nil, canvas: canvas)
+        self.init(ramp: [color], clip: canvas.scaled(bounds), center: SIMD2(), slope: SIMD2(), glyphs: nil, canvas: canvas)
     }
 
     init(_ layer: UniqueGiftGradientLayer, glyph: UniqueGiftGlyphMask?, canvas: RasterCanvas, convert: UniqueGiftBackgroundRenderer.ColorConversion) {
@@ -137,13 +137,15 @@ private struct RasterPaint {
 
     func blend(into line: inout [UInt32], row: Int, shape: RoundedRow, mask: inout [Float]) {
         let vertical = PixelSpan.coverage(row, clip.top, clip.bottom)
-        let dy = (Float(row) + 0.5 - center.y) * slope.y, square = dy * dy
+        let isSolid = slope == SIMD2()
+        let dy = isSolid ? 0 : (Float(row) + 0.5 - center.y) * slope.y
+        let square = dy * dy
         func step(_ x: Int) -> Int {
             let dx = (Float(x) + 0.5 - center.x) * slope.x
             return Int(min(1, (dx * dx + square).squareRoot()) * Float(Self.steps) + 0.5)
         }
         func blend(_ x: Int, _ coverage: Float) {
-            let color = ramp[step(x)] * coverage
+            let color = (isSolid ? ramp[0] : ramp[step(x)]) * coverage
             line[x] = Self.pack(color + Self.unpack(line[x]) * (1 - color.w / 255))
         }
         if let glyphs = glyphs {
@@ -154,7 +156,7 @@ private struct RasterPaint {
         }
         let inner = vertical < 1 ? columns.lowerBound ..< columns.lowerBound : shape.solid.clamped(to: PixelSpan.inside(clip.left, clip.right, columns))
         for x in columns.lowerBound ..< inner.lowerBound { blend(x, vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
-        if slope == SIMD2() {
+        if isSolid {
             for x in inner { line[x] = packed[0] }
         } else {
             for x in inner { line[x] = packed[step(x)] }
@@ -183,6 +185,7 @@ private struct PlacedGlyph {
     private let alpha: Float
     private let columns: Range<Int>
     private let rows: GlyphResampling
+    private let firstRow: Int
     private let samples: [Float]
 
     init(_ glyph: UniqueGiftGlyphMask, frame: CGRect, alpha: CGFloat, canvas: RasterCanvas) {
@@ -190,28 +193,55 @@ private struct PlacedGlyph {
         rows = GlyphResampling(from: frame.top, length: frame.size.height, count: glyph.height, limit: canvas.height)
         columns = horizontal.pixels
         self.alpha = Float(alpha)
-        samples = (0 ..< glyph.height).flatMap { y in
-            horizontal.taps.map { tap in
-                var position = y * glyph.width + tap.start
+        guard !rows.pixels.isEmpty, !columns.isEmpty else {
+            firstRow = 0
+            samples = []
+            return
+        }
+        var minRow = glyph.height
+        var maxRow = -1
+        for tap in rows.taps where !tap.weights.isEmpty {
+            let start = tap.start
+            let end = start + tap.weights.count - 1
+            if start < minRow { minRow = start }
+            if end > maxRow { maxRow = end }
+        }
+        guard minRow <= maxRow else {
+            firstRow = 0
+            samples = []
+            return
+        }
+        firstRow = minRow
+        let columnCount = columns.count
+        var built: [Float] = []
+        built.reserveCapacity((maxRow - minRow + 1) * columnCount)
+        for y in minRow ... maxRow {
+            let rowOffset = y * glyph.width
+            for tap in horizontal.taps {
+                var position = rowOffset + tap.start
                 var sum: Float = 0
                 for weight in tap.weights {
                     sum += Float(glyph.alpha[position]) * weight
                     position += 1
                 }
-                return sum / 255
+                built.append(sum / 255)
             }
         }
+        samples = built
     }
 
     func screen(onto mask: inout [Float], row: Int) {
-        guard rows.pixels.contains(row) else { return }
+        guard !samples.isEmpty, rows.pixels.contains(row) else { return }
         let tap = rows.taps[row - rows.pixels.lowerBound]
-        for column in 0 ..< columns.count {
-            var position = tap.start * columns.count + column
+        guard !tap.weights.isEmpty else { return }
+        let columnCount = columns.count
+        let baseOffset = (tap.start - firstRow) * columnCount
+        for column in 0 ..< columnCount {
+            var position = baseOffset + column
             var sum: Float = 0
             for weight in tap.weights {
                 sum += samples[position] * weight
-                position += columns.count
+                position += columnCount
             }
             let x = columns.lowerBound + column
             mask[x] += sum * alpha * (1 - mask[x])
@@ -224,13 +254,22 @@ private struct GlyphResampling {
     let taps: [(start: Int, weights: [Float])]
 
     init(from start: CGFloat, length: CGFloat, count: Int, limit: Int) {
+        guard start.isFinite, length.isFinite, length > 0, count > 0, limit > 0 else {
+            pixels = 0 ..< 0
+            taps = []
+            return
+        }
         let ratio = CGFloat(count) / length, reach = max(1, ratio)
         pixels = PixelSpan.covering(start, start + length, limit: limit)
         taps = pixels.map { pixel in
             let center = (CGFloat(pixel) + 0.5 - start) * ratio - 0.5
-            let sources = Int((center - reach).rounded(.up)) ... Int((center + reach).rounded(.down))
+            let lower = Int((center - reach).rounded(.up))
+            let upper = Int((center + reach).rounded(.down))
+            guard lower <= upper else { return (0, []) }
+            let sources = lower ... upper
             let weights = sources.map { reach - abs(CGFloat($0) - center) }
             let total = weights.reduce(0, +)
+            guard total > 0 else { return (0, []) }
             let inside = sources.clamped(to: 0 ... count - 1)
             return (inside.lowerBound, inside.map { sources.contains($0) ? Float(weights[$0 - sources.lowerBound] / total) : 0 })
         }

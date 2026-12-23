@@ -70,6 +70,18 @@ final class MacImageEncodingTests: XCTestCase {
         XCTAssertNil(Platform.headless().imageData(image, typeIdentifier: "public.png"))
     }
 
+    func testJpegThumbnailRespectsMaximumPixelSizeAndRejectsInvalidInputs() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
+        let encoded = try XCTUnwrap(services.jpegThumbnail(image, maximumPixelSize: 16, quality: 0.7))
+        XCTAssertEqual(Array(encoded.prefix(2)), [0xFF, 0xD8])
+        let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
+        XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [16, 8])
+        XCTAssertNil(services.jpegThumbnail(image, maximumPixelSize: 0, quality: 0.7))
+        XCTAssertNil(services.jpegThumbnail(NSObject(), maximumPixelSize: 16, quality: 0.7))
+        XCTAssertNil(Platform.headless().jpegThumbnail(image, maximumPixelSize: 16, quality: 0.7))
+    }
+
     @MainActor
     func testFrozenBitmapRetainsItsStrideScaleAndNativeImageWhenInstalled() throws {
         _ = NSApplication.shared

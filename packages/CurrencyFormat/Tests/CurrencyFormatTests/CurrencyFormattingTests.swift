@@ -39,4 +39,19 @@ final class CurrencyFormattingTests: XCTestCase {
         XCTAssertEqual(formatCurrencyAmount(1234, currency: "KWD"), "د.ك.‏ 1.234")
         XCTAssertEqual(formatCurrencyAmount(.min, currency: "JPY"), "-¥9,223,372,036,854,775,808")
     }
+
+    func testZeroNegativeMinimumAndGroupingBoundaries() {
+        XCTAssertEqual(formatCurrencyAmount(0, currency: "USD"), "$0.00")
+        XCTAssertEqual(formatCurrencyAmount(0, currency: "TON"), "0.000000000")
+        XCTAssertEqual(formatCurrencyAmount(0, currency: "XTR"), "0")
+        XCTAssertEqual(formatCurrencyAmount(-1, currency: "USD"), "-$0.01")
+        XCTAssertEqual(formatCurrencyAmount(-1, currency: "TON"), "-0.000000001")
+        XCTAssertEqual(formatCurrencyAmount(999, currency: "XTR"), "999")
+        XCTAssertEqual(formatCurrencyAmount(1000, currency: "XTR"), "1,000")
+        XCTAssertEqual(formatCurrencyAmount(1000000, currency: "XTR"), "1,000,000")
+        XCTAssertEqual(formatCurrencyAmount(123456789012, currency: "TON"), "123.456789012")
+        XCTAssertEqual(formatCurrencyAmount(.min, currency: "XTR"), "-9,223,372,036,854,775,808")
+        XCTAssertEqual(formatCurrencyAmount(.min, currency: "TON"), "-9,223,372,036.854775808")
+        XCTAssertEqual(formatCurrencyAmount(.min, currency: "USD"), "-$92,233,720,368,547,758.08")
+    }
 }

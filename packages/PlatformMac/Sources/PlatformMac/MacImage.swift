@@ -144,6 +144,16 @@ public extension MacPlatform {
         guard preservingColorProfile else { return jpegData(nativeImage, quality: quality) }
         return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
+
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Float) -> Data? {
+        guard maximumPixelSize > 0 else { return nil }
+        let options: CFDictionary = [
+            kCGImageDestinationImageMaxPixelSize: maximumPixelSize as NSNumber,
+            kCGImageSourceCreateThumbnailWithTransform: true as NSNumber,
+            kCGImageDestinationLossyCompressionQuality: quality as NSNumber,
+        ] as CFDictionary
+        return imageData(nativeImage, typeIdentifier: "public.jpeg", options: options)
+    }
 }
 
 public extension PlatformImage {

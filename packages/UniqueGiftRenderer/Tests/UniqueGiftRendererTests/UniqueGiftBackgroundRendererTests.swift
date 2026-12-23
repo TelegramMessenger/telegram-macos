@@ -171,10 +171,49 @@ final class UniqueGiftBackgroundRendererTests: XCTestCase {
     func testGlyphMaskReadsAlphaAndMakesAWhiteImage() {
         XCTAssertNil(UniqueGiftGlyphMask(width: 2, height: 2, alpha: [1, 2, 3]))
         XCTAssertNil(UniqueGiftGlyphMask(width: 0, height: 0, alpha: []))
+        XCTAssertNil(UniqueGiftGlyphMask(width: -2, height: 2, alpha: []))
+        XCTAssertNil(UniqueGiftGlyphMask(width: Int.max, height: 2, alpha: []))
         XCTAssertNil(UniqueGiftGlyphMask(width: 2, height: 1, premultipliedRGBA: Data([1, 2, 3, 4])))
+        XCTAssertNil(UniqueGiftGlyphMask(width: 1, height: 1, premultipliedRGBA: Data([1, 2, 3, 4, 5])))
+        XCTAssertNil(UniqueGiftGlyphMask(width: Int.max, height: 2, premultipliedRGBA: Data()))
+        XCTAssertNil(UniqueGiftGlyphMask(width: Int.max / 2, height: 2, premultipliedRGBA: Data()))
         let bytes = Data([9, 9, 1, 2, 3, 4, 5, 6, 7, 200]).dropFirst(2)
         let mask = UniqueGiftGlyphMask(width: 1, height: 2, premultipliedRGBA: bytes)!
         XCTAssertEqual(mask.alpha, [4, 200])
         XCTAssertEqual(Bitmap(mask.whitePixels).bytes, [4, 4, 4, 4, 200, 200, 200, 200])
+    }
+
+    func testSolidPlaceholderFillMatchesExactColorAndCorners() {
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 24.0, height: 24.0), giftCenterY: 12.0, cornerRadius: 4.0)
+        let bitmap = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: nil, scale: 2.0, placeholder: true)!)
+        assertColor(bitmap.pixel(24, 24), channels(colors.edge), tolerance: 0)
+        assertColor(bitmap.pixel(24, 0), channels(colors.edge), tolerance: 0)
+        assertColor(bitmap.pixel(24, 47), channels(colors.edge), tolerance: 0)
+        XCTAssertEqual(bitmap.pixel(0, 0).a, 0)
+        XCTAssertEqual(bitmap.pixel(47, 47).a, 0)
+        XCTAssertEqual(bitmap.pixel(2, 2).a, bitmap.pixel(45, 45).a)
+    }
+
+    func testClippedAndOffscreenGlyphsRenderSafely() {
+        var clipped = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 100.0, height: 60.0), giftCenterY: 10.0, cornerRadius: 0.0, patternOnly: true)
+        clipped.patternIconScale = 2.0
+        let asymmetric = makeCircleGlyph(asymmetric: true)
+        let rendered = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: clipped, colors: colors, glyph: asymmetric, scale: 1.0)!)
+        XCTAssertEqual(rendered.width, 100)
+        XCTAssertEqual(rendered.height, 60)
+        XCTAssertTrue(rendered.bytes.contains(where: { $0 != 0 }))
+        var offscreen = clipped
+        offscreen.patternCenter = CGPoint(x: -4000.0, y: -4000.0)
+        let empty = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: offscreen, colors: colors, glyph: asymmetric, scale: 1.0)!)
+        XCTAssertTrue(empty.bytes.allSatisfy { $0 == 0 })
+    }
+
+    func testZeroScaleGlyphFrameDoesNotTrap() {
+        var geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 80.0, height: 80.0), giftCenterY: 40.0, cornerRadius: 0.0, patternOnly: true)
+        geometry.patternIconScale = 0.0
+        let bitmap = Bitmap(UniqueGiftBackgroundRenderer.render(geometry: geometry, colors: colors, glyph: makeCircleGlyph(), scale: 1.0)!)
+        XCTAssertEqual(bitmap.width, 80)
+        XCTAssertEqual(bitmap.height, 80)
+        XCTAssertTrue(bitmap.bytes.allSatisfy { $0 == 0 })
     }
 }

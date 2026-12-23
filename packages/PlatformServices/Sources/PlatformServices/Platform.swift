@@ -38,6 +38,7 @@ public protocol PlatformServicing: AnyObject {
     func image(_ nativeImage: AnyObject) -> PlatformImage?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data?
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Float) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
@@ -75,6 +76,7 @@ public extension PlatformServicing {
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
         preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
     }
+    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Float) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }

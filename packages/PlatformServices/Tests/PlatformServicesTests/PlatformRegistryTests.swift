@@ -23,6 +23,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. ", "Two."])
         XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 1).keys.map(\.rawValue), ["en"])
         XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
+        XCTAssertNil(Platform.current.jpegThumbnail(NSObject(), maximumPixelSize: 320, quality: 0.7))
         XCTAssertNil(Platform.current.pngData(NSObject()))
         XCTAssertNil(Platform.current.imageData(NSObject(), typeIdentifier: "public.png"))
         XCTAssertNil(Platform.current.tiffData(NSObject()))
