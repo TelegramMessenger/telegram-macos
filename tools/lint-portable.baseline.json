@@ -371,7 +371,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 725,
+  "drawing_total": 722,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -569,7 +569,6 @@
     "packages/StoriesUI/Sources/StoriesUI/StoryViewerImages.swift": {"types": 4},
     "packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift": {"types": 2},
     "packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCallManager.swift": {"types": 2},
-    "packages/TelegramHelpers/Sources/TelegramHelpers/QRCodeUtils/QRCode.swift": {"CoreImage": 1, "types": 2},
     "packages/TelegramIconsTheme/Sources/TelegramIconsDisplay.swift": {"CoreGraphics": 1, "types": 1},
     "packages/TelegramIconsTheme/Sources/TelegramIconsTheme.swift": {"CoreGraphics": 1},
     "packages/TelegramMedia/Sources/GIFContainer/GifPlayerBufferView.swift": {"types": 2},

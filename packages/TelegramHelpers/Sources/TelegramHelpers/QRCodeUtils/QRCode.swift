@@ -1,18 +1,15 @@
-import CoreImage
+import Foundation
+import FoundationUtils
 import LoomAppKit
 import TelegramTheme
 import Colors
 
 public enum QRCode {
     public static func matrix(_ payload: String, level: String = "M", scale: CGFloat) -> Value {
-        guard !payload.isEmpty, let data = payload.data(using: .isoLatin1), let filter = CIFilter(name: "CIQRCodeGenerator") else { return .null }
-        filter.setValue(data, forKey: "inputMessage")
-        filter.setValue(level, forKey: "inputCorrectionLevel")
-        guard let output = filter.outputImage, let image = CIContext(options: [.useSoftwareRenderer: true]).createCGImage(output, from: output.extent),
-              let pixels = PlatformImage(image).pixels.map({ [UInt8]($0.premultipliedRGBA) }) else { return .null }
-        let size = image.width
-        let rows = (0 ..< size).map { y in Value.list((0 ..< size).map { .int(pixels[(y * size + $0) * 4] < 128 ? 1 : 0) }) }
-        return .record(["size": .int(size), "rows": .list(rows), "scale": .double(Double(scale))])
+        guard let correction = QRCodeEncoder.Correction(rawValue: level), let code = QRCodeEncoder(payload, correction: correction) else { return .null }
+        let modules = -1 ... code.size
+        let rows = modules.map { y in Value.list(modules.map { .int(code[$0, y] ? 1 : 0) }) }
+        return .record(["size": .int(modules.count), "rows": .list(rows), "scale": .double(Double(scale))])
     }
 
     public static func image(_ payload: String, ink: PlatformColor, paper: PlatformColor, emblem: CGImage?, side: CGFloat, radius: CGFloat = 0, scale: CGFloat = System.backingScale) -> CGImage? {
