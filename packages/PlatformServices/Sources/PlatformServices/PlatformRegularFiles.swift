@@ -182,21 +182,51 @@ public struct PlatformRegularFiles {
     }
 
     public func openReadOnly(_ path: String, maximumBytes: Int64, followLinks: Bool = false) -> FileHandle? {
+        openRegularFile(path, maximumBytes: maximumBytes, followLinks: followLinks)?.handle
+    }
+
+    public func openReadOnlyWithIdentity(_ path: String, maximumBytes: Int64) -> (handle: FileHandle, size: Int64, identity: String)? {
+        guard let file = openRegularFile(path, maximumBytes: maximumBytes, followLinks: false) else { return nil }
+        let info = file.info
+        #if canImport(Darwin)
+        let modified = info.st_mtimespec
+        let changed = info.st_ctimespec
+        #else
+        let modified = info.st_mtim
+        let changed = info.st_ctim
+        #endif
+        let identity = "\(info.st_dev):\(info.st_ino):\(file.size):\(modified.tv_sec):\(modified.tv_nsec):\(changed.tv_sec):\(changed.tv_nsec)"
+        return (file.handle, file.size, identity)
+    }
+
+    private func openRegularFile(_ path: String, maximumBytes: Int64, followLinks: Bool) -> (handle: FileHandle, size: Int64, info: stat)? {
         guard maximumBytes > 0, !path.utf8.contains(0) else { return nil }
         let descriptor = open(path, readFlags | (followLinks ? 0 : O_NOFOLLOW))
         guard descriptor >= 0 else { return nil }
-        guard readOnlySize(descriptor, maximumBytes: maximumBytes) != nil else {
+        guard let metadata = readOnlyMetadata(descriptor, maximumBytes: maximumBytes) else {
             close(descriptor)
             return nil
         }
-        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), metadata.size, metadata.info)
     }
 
     public func readOnlySize(_ descriptor: Int32, maximumBytes: Int64) -> Int64? {
+        readOnlyMetadata(descriptor, maximumBytes: maximumBytes)?.size
+    }
+
+    private func readOnlyMetadata(_ descriptor: Int32, maximumBytes: Int64) -> (size: Int64, info: stat)? {
         let flags = fcntl(descriptor, F_GETFL)
         var info = stat()
-        guard flags >= 0, flags & O_ACCMODE == O_RDONLY, fstat(descriptor, &info) == 0 else { return nil }
-        return regularSize(info, maximumBytes: maximumBytes)
+        guard flags >= 0, flags & O_ACCMODE == O_RDONLY, fstat(descriptor, &info) == 0,
+              let size = regularSize(info, maximumBytes: maximumBytes) else { return nil }
+        return (size, info)
+    }
+
+    public func readChunk(_ descriptor: Int32, at offset: Int64, count: Int, into buffer: inout [UInt8]) -> Int? {
+        guard offset >= 0, count > 0, count <= buffer.count, let position = off_t(exactly: offset) else { return nil }
+        var length: Int
+        repeat { length = pread(descriptor, &buffer, count, position) } while length < 0 && errno == EINTR
+        return length >= 0 ? length : nil
     }
 
     public func readChunks(_ descriptor: Int32, size: Int64, consume: ([UInt8]) -> Void) -> Bool {

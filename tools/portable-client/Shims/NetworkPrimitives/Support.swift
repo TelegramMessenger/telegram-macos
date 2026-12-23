@@ -1,6 +1,7 @@
 import ClientNative
 import Dispatch
 import Foundation
+import PlatformServices
 
 public final class MTGzip {
     private static func take(_ bytes: OpaquePointer?) -> Data? {
@@ -116,9 +117,28 @@ public protocol MTNetworkAvailabilityDelegate: AnyObject {
 
 public final class MTNetworkAvailability {
     public weak var delegate: MTNetworkAvailabilityDelegate?
+    private var isAvailable = true
+    private var address: Data?
+    private var observation: PlatformObservation?
 
     public init!(delegate: MTNetworkAvailabilityDelegate!) {
         self.delegate = delegate
+        self.observation = Platform.current.network.observePath(on: DispatchQueue(label: "org.telegram.network-availability")) { [weak self] path in
+            self?.follow(path)
+        }
+    }
+
+    deinit {
+        self.observation?.cancel()
+    }
+
+    private func follow(_ path: PlatformNetworkPath) {
+        let isAnother = path.address != nil && self.address != nil && path.address != self.address
+        self.address = path.address ?? self.address
+        if isAnother || self.isAvailable != path.hasWayOut {
+            self.isAvailable = path.hasWayOut
+            self.delegate?.networkAvailabilityChanged(self, networkIsAvailable: path.hasWayOut)
+        }
     }
 }
 

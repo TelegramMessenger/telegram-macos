@@ -16,8 +16,8 @@ final class ClientSampleSearchTests: XCTestCase {
         let opened = openPostbox(basePath: folder.path, seedConfiguration: telegramPostboxSeedConfiguration, encryptionParameters: ValueBoxEncryptionParameters(forceEncryptionIfNoSet: true, key: key, salt: salt),
                                  timestampForAbsoluteTimeBasedOperations: 0, isMainProcess: true, isTemporary: false, isReadOnly: false, useCopy: false, useCaches: true, removeDatabaseOnError: true)
         postbox = try XCTUnwrap(wait(opened |> mapToSignal { result -> Signal<Postbox, NoError> in
-            if case let .postbox(postbox) = result { return .single(postbox) }
-            return .complete()
+            guard case let .postbox(postbox) = result else { return .complete() }
+            return combineLatest(postbox.mediaBox.storageBox.totalSize(), postbox.mediaBox.cacheStorageBox.totalSize()) |> map { _ in postbox }
         }))
         _ = wait(postbox.transaction { ClientSample.fill($0, own: ClientSample.accounts[0]) })
     }

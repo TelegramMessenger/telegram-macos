@@ -118,7 +118,7 @@ public extension PlatformServicing {
 
     var codeSigning: PlatformCodeSigning { UnsignedCode() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
-    var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
+    var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
@@ -175,10 +175,10 @@ public enum Platform {
                                 webViews: PlatformWebViews? = nil,
                                 workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
                                 notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
-                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
+                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil, network: PlatformNetwork? = nil,
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
-                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input,
+                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input, network: network,
                          capturePermissions: capturePermissions, cameraSession: cameraSession)
     }
 

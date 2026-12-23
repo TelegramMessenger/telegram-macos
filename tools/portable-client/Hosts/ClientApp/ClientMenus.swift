@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 
 final class ClientMenus {
-    private let app: ClientApp
+    private unowned let app: ClientApp
     private var documents: [String: Screen] = [:]
 
     init(_ app: ClientApp) { self.app = app }

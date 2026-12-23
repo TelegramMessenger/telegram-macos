@@ -197,6 +197,22 @@ final class LinuxCaptureDevicesTests: XCTestCase {
         XCTAssertEqual(devices.defaultAudioOutputID, "hw:CARD=PCH,DEV=0")
     }
 
+    func testSoundNodesWithoutProcListings() throws {
+        try write("USB\n", to: "sys/class/sound/card10/id")
+        try write("PCH\n", to: "sys/class/sound/card2/id")
+        for node in ["pcmC10D0c", "pcmC2D7p", "pcmC2D0c", "pcmC2D0p", "controlC2", "pcmC1D0p", "pcmC2D256p"] {
+            try write("", to: "sys/class/sound/\(node)/uevent")
+        }
+        XCTAssertEqual(devices.microphones.map(\.uniqueID), ["hw:CARD=PCH,DEV=0", "hw:CARD=USB,DEV=0"])
+        XCTAssertEqual(devices.audioOutputs, [
+            PlatformAudioOutput(id: 512, uniqueID: "hw:CARD=PCH,DEV=0", localizedName: "PCH, PCM 0"),
+            PlatformAudioOutput(id: 519, uniqueID: "hw:CARD=PCH,DEV=7", localizedName: "PCH, PCM 7"),
+        ])
+        try addLaptopAndWebcam()
+        XCTAssertEqual(devices.defaultAudioOutputID, "hw:CARD=PCH,DEV=0")
+        XCTAssertEqual(devices.defaultMicrophone?.localizedName, "HDA Intel PCH")
+    }
+
     func testSoundDevicesAreSortedAndNumbered() throws {
         try addSound(cards: " 0 [A              ]: X - First\n10 [B              ]: X - Second - Hand\n", pcm: "10-01: b : : playback 1\n00-02: a : a : playback 1\n")
         XCTAssertEqual(devices.audioOutputs.map(\.id), [2, 2561])

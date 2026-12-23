@@ -130,15 +130,6 @@ public enum HeapBytes {
         guard offset >= 0, count > 0 else { return nil }
         return BMBytesCreateDataProvider(data as CFData, offset, count)
     }
-
-    public static func sha256(_ data: Data) -> Data? {
-        BMBytesCreateSHA256(data as CFData, 0, data.count) as Data?
-    }
-
-    public static func sha256(_ data: CFData, range: Range<Int>) -> Data? {
-        guard range.lowerBound >= 0 else { return nil }
-        return BMBytesCreateSHA256(data, range.lowerBound, range.count) as Data?
-    }
 }
 #endif
 
