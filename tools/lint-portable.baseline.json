@@ -66,7 +66,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": {"types": 2}
   },
-  "objc_total": 22,
+  "objc_total": 18,
   "objc": {
     "AIAssistantUI": 1,
     "ChatListUI": 1,
@@ -80,7 +80,6 @@
     "MediaRecorder": 1,
     "SettingsUI": 1,
     "TelegramCallsCore": 1,
-    "TelegramXPC": 1,
-    "WidgetRenderXPC": 4
+    "TelegramXPC": 1
   }
 }

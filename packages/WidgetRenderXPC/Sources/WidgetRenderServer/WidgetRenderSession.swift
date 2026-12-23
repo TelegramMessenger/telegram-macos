@@ -8,7 +8,7 @@ import WidgetRenderCore
 import WidgetRenderXPC
 import WidgetSandbox
 
-final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
+final class WidgetRenderSession: WidgetRenderServiceXPC {
     private var client: WidgetRenderClientChannel<IOSurface>?
     private var generation = 0
     private var sizes = 0
@@ -53,7 +53,6 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     init(client: WidgetRenderClientChannel<IOSurface>?, permitted: Bool) {
         self.client = client
         self.permitted = permitted
-        super.init()
         WidgetRenderSession.count(1)
     }
 
@@ -102,7 +101,8 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         WidgetRenderSession.configureWatchdog(renderer)
         self.renderer = renderer
         _ = WidgetRenderSession.menus
-        WidgetRenderSession.menuOwners.setObject(self, forKey: renderer.view)
+        WidgetRenderSession.menuOwners = WidgetRenderSession.menuOwners.filter { $0.value.session != nil }
+        WidgetRenderSession.menuOwners[ObjectIdentifier(renderer.view)] = WeakSession(self)
         self.ring = ring
         self.settings = settings
         apply(settings)
@@ -138,11 +138,11 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         return nil
     }
 
-    private static let menuOwners = NSMapTable<NSView, WidgetRenderSession>.weakToWeakObjects()
+    private static var menuOwners: [ObjectIdentifier: WeakSession] = [:]
 
     private static let menus: Void = {
         WidgetRendererEnvironment.presentMenu = { items, anchor, view, _, completion in
-            guard let session = menuOwners.object(forKey: view) else {
+            guard let session = menuOwners[ObjectIdentifier(view)]?.session else {
                 return completion(nil)
             }
             session.presentMenu(items, anchor: anchor, completion: completion)
@@ -824,6 +824,9 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         renderer?.surfaceLayout = nil
         placeholders.removeAll()
         placed.removeAll()
+        if let view = renderer?.view {
+            WidgetRenderSession.menuOwners.removeValue(forKey: ObjectIdentifier(view))
+        }
         renderer?.destroy()
         renderer = nil
         stage?.close()
