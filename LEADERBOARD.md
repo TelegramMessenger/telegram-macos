@@ -35,7 +35,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5556 | Legend | 270 | 15 | 286 |
+| 1 🥇 | [@idkemty](https://github.com/idkemty) | 5559 | Legend | 270 | 15 | 289 |
 | 2 🥈 | [@akamevsworld](https://github.com/akamevsworld) | 5106 | Legend | 61 | 21 | 3447 |
 | 3 🥉 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3264 | Legend | 36 | 18 | 2130 |
 | 4 | [@kremnyi](https://github.com/kremnyi) | 2966 | Legend | 450 | 1 | 58 |
@@ -138,13 +138,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 101 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
 | 102 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
 | 103 | [@roxyash](https://github.com/roxyash) | 15 | Newcomer | 3 | 0 | 6 |
-| 104 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
-| 105 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
-| 106 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
-| 107 | [@cardanobuybot](https://github.com/cardanobuybot) | 13 | Newcomer | 1 | 0 | 3 |
-| 108 | [@0443n](https://github.com/0443n) | 13 | Newcomer | 2 | 0 | – |
-| 109 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
-| 110 | [@escloseeysss](https://github.com/escloseeysss) | 12 | Newcomer | 3 | 0 | 3 |
+| 104 | [@escloseeysss](https://github.com/escloseeysss) | 15 | Newcomer | 4 | 0 | 3 |
+| 105 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
+| 106 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
+| 107 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
+| 108 | [@cardanobuybot](https://github.com/cardanobuybot) | 13 | Newcomer | 1 | 0 | 3 |
+| 109 | [@0443n](https://github.com/0443n) | 13 | Newcomer | 2 | 0 | – |
+| 110 | [@xOrb1t](https://github.com/xOrb1t) | 12 | Newcomer | 4 | 0 | – |
 | 111 | [@Anton4ikk](https://github.com/Anton4ikk) | 10 | Newcomer | 1 | 0 | – |
 | 112 | [@bw496915-cmyk](https://github.com/bw496915-cmyk) | 10 | Newcomer | 1 | 0 | – |
 | 113 | [@st3ffix](https://github.com/st3ffix) | 10 | Newcomer | 1 | 0 | – |
