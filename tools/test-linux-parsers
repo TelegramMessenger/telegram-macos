@@ -88,7 +88,7 @@ SUITES = [
     {"package": "Strings", "suite": "StringsTests", "submodules": []},
     {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
     {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
-    {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": [], "platform": "linux"},
+    {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": []},
     {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": [], "platform": "linux"},
