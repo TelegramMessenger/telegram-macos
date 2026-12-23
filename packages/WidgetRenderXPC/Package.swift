@@ -25,6 +25,7 @@ let package = Package(
         .target(
             name: "WidgetRenderCore",
             dependencies: [
+                "WidgetPixelMatrix",
                 "WidgetRenderContract",
                 .product(name: "BoundedInflateNative", package: "BoundedInflate", condition: .when(platforms: [.macOS])),
                 .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.linux, .windows])),
@@ -41,10 +42,12 @@ let package = Package(
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
             ],
             path: "Sources/WidgetRenderXPC"),
+        .target(name: "WidgetPixelMatrix"),
         .target(
             name: "WidgetRenderNative",
+            dependencies: ["WidgetPixelMatrix"],
             path: "Sources/WidgetRenderNative",
-            linkerSettings: [.linkedFramework("Accelerate"), .linkedFramework("IOSurface")]),
+            linkerSettings: [.linkedFramework("IOSurface")]),
         .target(
             name: "WidgetRenderServer",
             dependencies: [
@@ -64,7 +67,7 @@ let package = Package(
             path: "Sources/WidgetRenderServer"),
         .testTarget(
             name: "WidgetRenderCoreTests",
-            dependencies: ["WidgetRenderContract", "WidgetRenderCore"],
+            dependencies: ["WidgetRenderContract", "WidgetRenderCore", "WidgetPixelMatrix"],
             path: "Tests/WidgetRenderCoreTests"),
         .testTarget(
             name: "WidgetRenderXPCTests",
