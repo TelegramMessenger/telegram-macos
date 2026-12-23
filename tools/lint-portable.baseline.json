@@ -1,5 +1,5 @@
 {
-  "total": 117,
+  "total": 116,
   "packages": {
     "AIAssistantUI": 3,
     "AuthUI": 2,
@@ -21,7 +21,7 @@
     "ModelPreviewUI": 1,
     "NeuralActivityViews": 3,
     "QrStudioUI": 8,
-    "RichTextEditorViews": 32,
+    "RichTextEditorViews": 31,
     "StoriesUI": 2,
     "TelegramXPC": 1,
     "WebAppUI": 8,
@@ -102,7 +102,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/CanvasMediaSelectionSurface.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/CodeBlockBox.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentBlockBackgroundInk.swift": ["AppKit"],
-    "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView+Accessibility.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView+Buttons.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView+CharacterFormat.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView+Decorations.swift": ["AppKit"],
