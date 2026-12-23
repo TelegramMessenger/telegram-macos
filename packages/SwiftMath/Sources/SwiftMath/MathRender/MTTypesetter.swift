@@ -268,10 +268,10 @@ func changeFont(_ str:String, fontStyle:MTFontStyle) -> String {
 }
 
 func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) {
-    ascent = max(0, bbox.maxY - 0)
+    ascent = max(0, NSMaxY(bbox))
     
     // Descent is how much the line goes below the origin. However if the line is all above the origin, then descent can't be negative.
-    descent = max(0, 0 - bbox.minY)
+    descent = max(0, -NSMinY(bbox))
 }
 
 // MARK: - MTTypesetter
@@ -345,7 +345,7 @@ func getBboxDetails(_ bbox:CGRect, ascent:inout CGFloat, descent:inout CGFloat) 
 class MTTypesetter {
     var font:MTFont!
     var displayAtoms = [MTDisplay]()
-    var currentPosition = CGPoint.zero
+    var currentPosition = CGPoint()
     var style:MTLineStyle { didSet { _styleFont = nil } }
     private var _styleFont:MTFont?
     var styleFont:MTFont {
@@ -396,7 +396,6 @@ class MTTypesetter {
     init(withFont font:MTFont?, style:MTLineStyle, cramped:Bool, spaced:Bool, maxWidth:CGFloat = 0) {
         self.font = font
         self.displayAtoms = [MTDisplay]()
-        self.currentPosition = CGPoint.zero
         self.cramped = cramped
         self.spaced = spaced
         self.maxWidth = maxWidth
@@ -722,7 +721,7 @@ class MTTypesetter {
 
         var innerElements = [MTDisplay]()
         let glyphHeight = self.fractionDelimiterHeight
-        var position = CGPoint.zero
+        var position = CGPoint()
         if !frac.leftDelimiter.isEmpty {
             if let leftGlyph = self.findGlyphForBoundary(frac.leftDelimiter, withHeight: glyphHeight()) {
                 leftGlyph.position = position
@@ -1043,7 +1042,7 @@ class MTTypesetter {
         }
 
         var innerElements = [MTDisplay]()
-        var position = CGPoint.zero
+        var position = CGPoint()
 
         // Add horizontal padding between delimiters and content
         // Use 2 mu (about 1/9 em) for breathing room, matching TeX standards
@@ -1172,16 +1171,16 @@ class MTTypesetter {
         let variants = styleFont.mathTable!.getHorizontalVariantsForGlyph(glyph)
         var selected = variants.first ?? glyph
         var metrics = styleFont.metrics(of: selected)
-        if metrics.bounds.maxX <= maxWidth {
+        if NSMaxX(metrics.bounds) <= maxWidth {
             for variant in variants.dropFirst() {
                 let candidate = styleFont.metrics(of: variant)
-                guard candidate.bounds.maxX <= maxWidth else { break }
+                guard NSMaxX(candidate.bounds) <= maxWidth else { break }
                 selected = variant
                 metrics = candidate
             }
         }
         glyphWidth = metrics.advance
-        glyphMinY = metrics.bounds.minY
+        glyphMinY = NSMinY(metrics.bounds)
         getBboxDetails(metrics.bounds, ascent: &glyphAscent, descent: &glyphDescent)
         return selected
     }
@@ -1354,9 +1353,9 @@ class MTTypesetter {
                 let metrics = styleFont.metrics(of: accentGlyph)
                 glyphWidth = metrics.advance
                 // Recalculate ascent and descent for the variant glyph
-                glyphMinY = metrics.bounds.minY
-                glyphAscent = metrics.bounds.maxY
-                glyphDescent = -metrics.bounds.minY
+                glyphMinY = NSMinY(metrics.bounds)
+                glyphAscent = NSMaxY(metrics.bounds)
+                glyphDescent = -glyphMinY
             }
         }
 
@@ -1529,7 +1528,7 @@ class MTTypesetter {
         var first = true
         for row in rows {
             if first {
-                row.position = .zero;
+                row.position = CGPoint()
                 ascent += row.ascent;
                 first = false;
             } else {

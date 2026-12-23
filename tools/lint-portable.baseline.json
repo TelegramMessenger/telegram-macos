@@ -26,7 +26,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 80,
+  "drawing_total": 79,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -55,7 +55,6 @@
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": {"types": 1},
     "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": {"types": 8},
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/SubjectLifting.swift": {"types": 1},
-    "packages/PlatformServices/Sources/PlatformServices/CoreGraphicsValues.swift": {"CoreGraphics": 1},
     "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift": {"types": 1},
     "packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCallManager.swift": {"types": 2},
     "packages/TelegramMedia/Sources/GIFContainer/GifPlayerBufferView.swift": {"types": 2},

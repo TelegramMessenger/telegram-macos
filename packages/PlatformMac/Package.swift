@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
+        .library(name: "PlatformColorMac", targets: ["PlatformColorMac"]),
         .library(name: "PlatformFormulaMac", targets: ["PlatformFormulaMac"]),
         .library(name: "PlatformGiftMac", targets: ["PlatformGiftMac"]),
     ],
@@ -23,6 +24,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "AssetBytes", linkerSettings: [.linkedFramework("AVFoundation")]),
+        .target(name: "PlatformColorMac", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
         .target(
@@ -68,6 +70,7 @@ let package = Package(
                 "PlatformMacSystem",
                 "AssetBytes",
                 "MacKeyboardLayout",
+                "PlatformColorMac",
                 "PlatformFormulaMac",
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],

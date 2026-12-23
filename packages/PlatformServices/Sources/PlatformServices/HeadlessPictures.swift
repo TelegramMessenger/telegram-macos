@@ -63,6 +63,15 @@ private final class PictureSpace {
         return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
     }
 
+    static func standardRGB(_ color: PlatformColor) -> PlatformColor? {
+        let c = color.components
+        guard c.count == 4, c.allSatisfy(\.isFinite) else { return nil }
+        if color.space == .sRGB { return color }
+        guard color.space == .displayP3 else { return nil }
+        let rgb = Conversion.toSRGB.apply(decode(Float(c[0])), decode(Float(c[1])), decode(Float(c[2])))
+        return PlatformColor(red: CGFloat(encode(rgb.x)), green: CGFloat(encode(rgb.y)), blue: CGFloat(encode(rgb.z)), alpha: color.alpha)
+    }
+
     static let decoded = (0...255).map { decode(Float($0) / 255) }
 
     func color(_ color: PlatformColor) -> Ink? {
@@ -146,16 +155,17 @@ private final class Picture: PlatformPicture {
     func transformed(by transform: AffineTransform) -> PlatformPicture {
         guard let inverse = transform.inverted(),
               [inverse.m11, inverse.m12, inverse.m21, inverse.m22, inverse.tX, inverse.tY].allSatisfy(\.isFinite) else {
-            return Self.unavailable(.null)
+            return Self.unavailable(.missing)
         }
         let bounds: CGRect
-        if extent.isInfinite || extent.isNull {
+        if extent.isUnbounded || extent.isMissing {
             bounds = extent
         } else {
-            let corners = [(extent.minX, extent.minY), (extent.maxX, extent.minY), (extent.minX, extent.maxY), (extent.maxX, extent.maxY)]
+            let rect = extent.normalized
+            let corners = [(NSMinX(rect), NSMinY(rect)), (NSMaxX(rect), NSMinY(rect)), (NSMinX(rect), NSMaxY(rect)), (NSMaxX(rect), NSMaxY(rect))]
                 .map { transform.transform(CGPoint(x: $0, y: $1)) }
             let x = corners.map(\.x).sorted(), y = corners.map(\.y).sorted()
-            bounds = CGRect(x: x[0], y: y[0], width: x[3] - x[0], height: y[3] - y[0])
+            bounds = NSMakeRect(x[0], y[0], x[3] - x[0], y[3] - y[0])
         }
         return Picture(bounds, cost: cost + 1) { [prepare] space in
             guard let source = prepare(space) else { return nil }
@@ -167,30 +177,31 @@ private final class Picture: PlatformPicture {
     }
 
     func resized(to size: CGSize) -> PlatformPicture {
-        guard size != extent.size else { return self }
-        let bounds = CGRect(origin: .zero, size: size)
+        guard !NSEqualSizes(size, extent.size) else { return self }
+        let bounds = CGRect(origin: CGPoint(), size: size)
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
-              !extent.isEmpty, !extent.isInfinite else { return Self.unavailable(bounds) }
-        let sx = extent.width / size.width, sy = extent.height / size.height
-        return Picture(bounds, cost: cost + 1) { [prepare, extent] space in
+              extent.size.width != 0, extent.size.height != 0, !extent.isUnbounded else { return Self.unavailable(bounds) }
+        let sourceRect = extent.normalized
+        let sx = sourceRect.size.width / size.width, sy = sourceRect.size.height / size.height
+        return Picture(bounds, cost: cost + 1) { [prepare] space in
             guard let source = prepare(space) else { return nil }
             return { x, y in
                 guard x >= 0, y >= 0, x < size.width, y < size.height else { return .zero }
-                return source(extent.minX + x * sx, extent.minY + y * sy)
+                return source(sourceRect.origin.x + x * sx, sourceRect.origin.y + y * sy)
             }
         }
     }
 
     func cropped(to rect: CGRect) -> PlatformPicture {
-        let bounds = extent.intersection(rect)
+        let bounds = extent.clipped(to: rect)
         return Picture(bounds, cost: cost + 1) { [prepare] space in
             guard let source = prepare(space) else { return nil }
-            return { x, y in bounds.contains(CGPoint(x: x, y: y)) ? source(x, y) : .zero }
+            return { x, y in NSPointInRect(CGPoint(x: x, y: y), bounds) ? source(x, y) : .zero }
         }
     }
 
     private func combine(_ other: PlatformPicture, _ blend: @escaping (Ink, Ink) -> Ink) -> Picture {
-        let bounds = extent.union(other.extent)
+        let bounds = extent.combined(with: other.extent)
         guard let base = other as? Picture else { return Self.unavailable(bounds) }
         return Picture(bounds, cost: cost + base.cost + 1) { [prepare] space in
             guard let a = prepare(space), let b = base.prepare(space) else { return nil }
@@ -210,7 +221,7 @@ private final class Picture: PlatformPicture {
         case let .maximum(other):
             return combine(other) { a, b in Ink(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z), max(a.w, b.w)) }
         case let .masked(mask, background, byAlpha):
-            let bounds = extent.union(background.extent)
+            let bounds = extent.combined(with: background.extent)
             guard let mask = mask as? Picture, let base = background as? Picture else { return Self.unavailable(bounds) }
             return Picture(bounds, cost: cost + base.cost + mask.cost + 1) { [prepare] space in
                 guard let front = prepare(space), let back = base.prepare(space), let coverage = mask.prepare(space) else { return nil }
@@ -229,19 +240,19 @@ private final class Picture: PlatformPicture {
     func enhancer() -> PlatformPictureEnhancer? { nil }
 
     func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {
-        guard rect.size.width > 0, rect.size.height > 0, !rect.isInfinite,
-              rect.minX.isFinite, rect.minY.isFinite, rect.maxX.isFinite, rect.maxY.isFinite else { return nil }
-        let bounds = rect.integral
-        guard let width = Int(exactly: bounds.width), let height = Int(exactly: bounds.height),
+        guard rect.size.width > 0, rect.size.height > 0, !rect.isUnbounded,
+              rect.origin.x.isFinite, rect.origin.y.isFinite, NSMaxX(rect).isFinite, NSMaxY(rect).isFinite else { return nil }
+        let bounds = NSIntegralRect(rect)
+        guard let width = Int(exactly: bounds.size.width), let height = Int(exactly: bounds.size.height),
               (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
               width * height <= Self.maximumPixels, width * height <= Self.maximumSamples / cost,
               let source = prepare(space) else { return nil }
         var data = Data(capacity: width * height * 4)
         var scanline = [UInt8](repeating: 0, count: width * 4)
         for row in 0..<height {
-            let y = bounds.maxY - CGFloat(row) - 0.5
+            let y = NSMaxY(bounds) - CGFloat(row) - 0.5
             for column in 0..<width {
-                let c = space.bytes(source(bounds.minX + CGFloat(column) + 0.5, y))
+                let c = space.bytes(source(bounds.origin.x + CGFloat(column) + 0.5, y))
                 for i in 0..<4 { scanline[column * 4 + i] = UInt8(clamping: Int(c[i].rounded())) }
             }
             data.append(contentsOf: scanline)
@@ -266,9 +277,13 @@ private final class PictureRenderer: PlatformPictureRenderer {
     func draw(_ picture: PlatformPicture, into nativeBuffer: AnyObject) -> Bool { false }
 }
 
+public extension PlatformColor {
+    func convertedToSRGB() -> PlatformColor? { PictureSpace.standardRGB(self) }
+}
+
 final class HeadlessPictures: PlatformPictures {
     func picture(_ image: PlatformImage) -> PlatformPicture {
-        Picture(CGRect(x: 0, y: 0, width: image.width, height: image.height)) { space in
+        Picture(NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height))) { space in
             guard let bitmap = PictureBitmap(image, space: space) else { return nil }
             return bitmap.sample
         }
@@ -277,14 +292,14 @@ final class HeadlessPictures: PlatformPictures {
     func picture(ofNative source: AnyObject) -> PlatformPicture? { PlatformImage(memory: source).map(picture) }
 
     func color(_ color: PlatformColor) -> PlatformPicture {
-        Picture(.infinite) { space in
+        Picture(.unbounded) { space in
             guard let ink = space.color(color) else { return nil }
             return { _, _ in ink }
         }
     }
 
     private func gradient(_ colors: (PlatformColor, PlatformColor), fraction: @escaping (CGFloat, CGFloat) -> CGFloat) -> Picture {
-        Picture(.infinite) { space in
+        Picture(.unbounded) { space in
             guard let a = space.color(colors.0), let b = space.color(colors.1) else { return nil }
             return { x, y in mix(a, b, Float(min(1, max(0, fraction(x, y))))) }
         }
@@ -293,26 +308,27 @@ final class HeadlessPictures: PlatformPictures {
     func linearGradient(_ colors: (PlatformColor, PlatformColor), from start: CGPoint, to end: CGPoint) -> PlatformPicture {
         let dx = end.x - start.x, dy = end.y - start.y
         let length = hypot(dx, dy)
-        guard length.isFinite, length > 0 else { return Picture.unavailable(.infinite) }
+        guard length.isFinite, length > 0 else { return Picture.unavailable(.unbounded) }
         let nx = dx / length, ny = dy / length
         return gradient(colors) { x, y in ((x - start.x) * nx + (y - start.y) * ny) / length }
     }
 
     func radialGradient(_ colors: (PlatformColor, PlatformColor), center: CGPoint, radii: (CGFloat, CGFloat)) -> PlatformPicture {
         guard center.x.isFinite, center.y.isFinite, radii.0 >= 0, radii.1.isFinite, radii.1 > radii.0 else {
-            return Picture.unavailable(.infinite)
+            return Picture.unavailable(.unbounded)
         }
         return gradient(colors) { x, y in (hypot(x - center.x, y - center.y) - radii.0) / (radii.1 - radii.0) }
     }
 
     func roundedRect(_ rect: CGRect, radius: CGFloat, color: PlatformColor) -> PlatformPicture {
         Picture(rect) { space in
-            guard let ink = space.color(color), !rect.isEmpty, !rect.isInfinite, radius.isFinite, radius >= 0 else { return nil }
-            let r = min(radius, min(rect.width, rect.height) / 2)
-            let w = rect.width / 2 - r, h = rect.height / 2 - r
+            let rect = rect.normalized
+            guard let ink = space.color(color), !NSIsEmptyRect(rect), !rect.isUnbounded, radius.isFinite, radius >= 0 else { return nil }
+            let r = min(radius, min(rect.size.width, rect.size.height) / 2)
+            let w = rect.size.width / 2 - r, h = rect.size.height / 2 - r
             return { x, y in
-                guard rect.contains(CGPoint(x: x, y: y)) else { return .zero }
-                let dx = abs(x - rect.midX) - w, dy = abs(y - rect.midY) - h
+                guard NSPointInRect(CGPoint(x: x, y: y), rect) else { return .zero }
+                let dx = abs(x - NSMidX(rect)) - w, dy = abs(y - NSMidY(rect)) - h
                 if (dx <= 0 || dy <= 0) && max(dx, dy) <= r - 0.5 { return ink }
                 let distance = hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - r
                 return ink * Float(min(1, max(0, 0.5 - distance)))

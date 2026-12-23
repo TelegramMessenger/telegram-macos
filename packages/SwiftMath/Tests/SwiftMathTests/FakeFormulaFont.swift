@@ -1,5 +1,8 @@
 import Foundation
 import PlatformServices
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 final class FakeFormulaFonts: PlatformFormulaFonts {
     func font(contentsOf url: URL) -> PlatformFormulaFont? { FakeFormulaFont() }

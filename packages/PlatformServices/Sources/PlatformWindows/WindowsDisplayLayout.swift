@@ -30,7 +30,7 @@ public struct WindowsDisplayLayout: Equatable {
     public func frame(of window: WindowsRect) -> CGRect? {
         index(for: window).map { index in
             let screen = screens[index].frame
-            return Self.frame(window, on: monitors[index], origin: CGPoint(x: screen.minX, y: 0), topY: screen.maxY)
+            return Self.frame(window, on: monitors[index], origin: NSMakePoint(NSMinX(screen), 0), topY: NSMaxY(screen))
         }
     }
 
@@ -75,7 +75,7 @@ public struct WindowsDisplayLayout: Equatable {
     private static func origins(_ monitors: [WindowsMonitor]) -> [CGPoint] {
         guard let primary = monitors.first else { return [] }
         var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
-        origins[0] = .zero
+        origins[0] = CGPoint()
         var reached = [0]
         var deferredCorners: [(index: Int, origin: CGPoint)] = []
         var next = 0

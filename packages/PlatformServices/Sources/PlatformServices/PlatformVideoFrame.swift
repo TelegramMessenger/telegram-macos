@@ -41,7 +41,8 @@ public struct PlatformVideoFrame: Equatable {
     }
 
     public var displaySize: CGSize {
-        look.turn == .quarter || look.turn == .threeQuarters ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+        let rotated = look.turn == .quarter || look.turn == .threeQuarters
+        return CGSize(width: CGFloat(rotated ? height : width), height: CGFloat(rotated ? width : height))
     }
 }
 

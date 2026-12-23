@@ -330,11 +330,13 @@ public final class HeadlessWindows {
 
     fileprivate func hit(at point: CGPoint) -> PlatformWindowHit? {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
-        for surface in surfaces where surface.frame.contains(point) {
+        for surface in surfaces {
+            let frame = surface.frame.normalized
+            guard NSPointInRect(point, frame) else { continue }
             guard let window = surface.window else { return nil }
             let state = state(of: window)
             guard state.isOrderedIn, !state.isMinimized else { continue }
-            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
+            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y))
         }
         return nil
     }
@@ -405,7 +407,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
-    var mouseLocation: CGPoint { return .zero }
+    var mouseLocation: CGPoint { CGPoint() }
     var pressedMouseButtons: Int { return 0 }
 }
 

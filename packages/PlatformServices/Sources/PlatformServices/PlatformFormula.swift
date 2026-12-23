@@ -27,6 +27,18 @@ public enum PlatformFormulaMark: Equatable {
     case glyphs([UInt16], offsets: [CGPoint], size: CGFloat, stretch: CGFloat, at: CGPoint)
     case text(String, size: CGFloat, at: CGPoint, origin: CGPoint)
     case line(from: CGPoint, to: CGPoint, thickness: CGFloat, round: Bool)
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case let (.glyphs(a, offsets, size, stretch, at), .glyphs(b, otherOffsets, otherSize, otherStretch, otherAt)):
+            return a == b && size == otherSize && stretch == otherStretch && NSEqualPoints(at, otherAt) && offsets.elementsEqual(otherOffsets, by: NSEqualPoints)
+        case let (.text(a, size, at, origin), .text(b, otherSize, otherAt, otherOrigin)):
+            return a == b && size == otherSize && NSEqualPoints(at, otherAt) && NSEqualPoints(origin, otherOrigin)
+        case let (.line(from, to, width, round), .line(otherFrom, otherTo, otherWidth, otherRound)):
+            return width == otherWidth && round == otherRound && NSEqualPoints(from, otherFrom) && NSEqualPoints(to, otherTo)
+        default: return false
+        }
+    }
 }
 
 public struct PlatformFormulaDrawing {

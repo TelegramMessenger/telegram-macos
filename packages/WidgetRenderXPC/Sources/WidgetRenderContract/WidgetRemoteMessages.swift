@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public struct WidgetRenderSettings: Codable, Equatable {
     public var selectsTextByDefault: Bool
@@ -33,16 +34,17 @@ public struct WidgetRemoteSurface: Codable, Equatable {
     public var active: Bool
 
     public init(token: String, rect: CGRect, active: Bool) {
+        let bounds = rect.normalized
         self.token = token
-        self.x = Double(rect.minX)
-        self.y = Double(rect.minY)
-        self.width = Double(rect.width)
-        self.height = Double(rect.height)
+        self.x = Double(bounds.origin.x)
+        self.y = Double(bounds.origin.y)
+        self.width = Double(bounds.size.width)
+        self.height = Double(bounds.size.height)
         self.active = active
     }
 
     public var rect: CGRect {
-        return CGRect(x: x, y: y, width: width, height: height)
+        NSMakeRect(x, y, width, height)
     }
 
     public static func bounded(_ surfaces: [WidgetRemoteSurface], within size: CGSize) -> [WidgetRemoteSurface] {
@@ -56,8 +58,8 @@ public struct WidgetRemoteSurface: Codable, Equatable {
             guard values.allSatisfy({ $0.isFinite }), surface.width >= 1, surface.height >= 1 else {
                 continue
             }
-            let clipped = surface.rect.intersection(CGRect(origin: .zero, size: size))
-            guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1, surface.width <= Double(size.width) + 1, surface.height <= Double(size.height) + 1 else {
+            let clipped = NSIntersectionRect(surface.rect, CGRect(origin: CGPoint(), size: size))
+            guard clipped.size.width >= 1, clipped.size.height >= 1, surface.width <= Double(size.width) + 1, surface.height <= Double(size.height) + 1 else {
                 continue
             }
             seen.insert(surface.token)
@@ -87,19 +89,60 @@ public struct WidgetRemoteResizeDiff: Codable, Equatable {
     }
 }
 
+private struct WidgetScrollRegions: Codable, Equatable {
+    var frames: [CGRect]
+
+    init(_ frames: [CGRect]) { self.frames = frames }
+
+    init(from decoder: Decoder) throws {
+        var regions = try decoder.unkeyedContainer()
+        frames = []
+        while !regions.isAtEnd {
+            var rect = try regions.nestedUnkeyedContainer()
+            var origin = try rect.nestedUnkeyedContainer(), size = try rect.nestedUnkeyedContainer()
+            frames.append(try NSMakeRect(origin.decode(Double.self), origin.decode(Double.self), size.decode(Double.self), size.decode(Double.self)))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var regions = encoder.unkeyedContainer()
+        for frame in frames {
+            var rect = regions.nestedUnkeyedContainer()
+            try rect.encode(SIMD2(Double(frame.origin.x), Double(frame.origin.y)))
+            try rect.encode(SIMD2(Double(frame.size.width), Double(frame.size.height)))
+        }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.frames.elementsEqual(rhs.frames) { NSEqualRects($0.normalized, $1.normalized) }
+    }
+}
+
 public struct WidgetRenderState: Codable, Equatable {
+    private enum CodingKeys: String, CodingKey {
+        case hasSelection, selectedText, resizeDiff, horizontal = "horizontalScrollRegions", vertical = "verticalScrollRegions"
+    }
+
     public var hasSelection: Bool
     public var selectedText: String?
     public var resizeDiff: WidgetRemoteResizeDiff?
-    public var horizontalScrollRegions: [CGRect]
-    public var verticalScrollRegions: [CGRect]
+    private var horizontal: WidgetScrollRegions
+    private var vertical: WidgetScrollRegions
+    public var horizontalScrollRegions: [CGRect] {
+        get { horizontal.frames }
+        set { horizontal.frames = newValue }
+    }
+    public var verticalScrollRegions: [CGRect] {
+        get { vertical.frames }
+        set { vertical.frames = newValue }
+    }
 
     public init(hasSelection: Bool = false, selectedText: String? = nil, resizeDiff: WidgetRemoteResizeDiff? = nil, horizontalScrollRegions: [CGRect] = [], verticalScrollRegions: [CGRect] = []) {
         self.hasSelection = hasSelection
         self.selectedText = selectedText
         self.resizeDiff = resizeDiff
-        self.horizontalScrollRegions = horizontalScrollRegions
-        self.verticalScrollRegions = verticalScrollRegions
+        horizontal = WidgetScrollRegions(horizontalScrollRegions)
+        vertical = WidgetScrollRegions(verticalScrollRegions)
     }
 
     public var bounded: WidgetRenderState {
