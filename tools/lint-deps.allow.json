@@ -156,7 +156,6 @@
   "StarsUI -> TelegramHelpers": "InAppPurchaseManager merged into TelegramHelpers",
   "DocumentNative -> BoundedMemory": "The native crash markers resolve board words through the shared bounds-checked word address; the C half comes only with BoundedMemory, so a process links one copy of its crash-marker state",
   "ImageDecodeTransport -> BoundedMemory": "SVG slot pixels are drawn through the shared bounds-checked heap helper",
-  "LottieRenderXPC -> BoundedMemory": "Board words, surface and heap bytes, and callback contexts go through the shared bounds-checked helper instead of raw pointers",
   "WidgetRenderXPC -> BoundedMemory": "Board words, surface and heap bytes, and callback contexts go through the shared bounds-checked helper instead of raw pointers",
   "TelegramMediaResources -> PlatformServices": "Use the platform map snapshot service for cached JPEGs without linking MapKit.",
   "PlatformMac -> PlatformServices": "The AppKit implementation of the platform service protocols",

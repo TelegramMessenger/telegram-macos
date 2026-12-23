@@ -1,6 +1,4 @@
-import BoundedMemory
 import Foundation
-import IOSurface
 import LottieRenderCore
 import PlatformServices
 
@@ -81,11 +79,29 @@ public final class LottieRenderPool {
 }
 
 public final class LottieRemoteRenderer: NSObject {
+    private enum Frames {
+        case surface(IsolatedFrameSurface)
+        case bytes([Data])
+
+        func copy(offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool {
+            switch self {
+            case let .surface(surface):
+                return surface.copy(offset: offset, count: count, into: &pixels)
+            case let .bytes(frames):
+                let index = offset / count
+                guard frames.indices.contains(index), frames[index].count == count, count <= pixels.count else { return false }
+                pixels.replaceSubrange(0 ..< count, with: frames[index])
+                return true
+            }
+        }
+    }
+
+    private typealias Reply = Result<(TimeInterval, Frames), IsolatedServiceError>
+
     private struct Request {
         let animation: LottieIsolatedAnimation
         let batch: LottieFrameBatch
         let colorsVersion: Int
-        let surface: IOSurface
         let isFreshlyOpened: Bool
     }
 
@@ -104,12 +120,13 @@ public final class LottieRemoteRenderer: NSObject {
     private(set) var animation: LottieIsolatedAnimation?
     private var colors: [LottieColorValue] = []
     private(set) var colorsVersion = 0
-    private var surface: IOSurface?
+    private let surfaceType: IsolatedFrameSurface.Type?
+    private var surface: IsolatedFrameSurface?
     private var isSurfaceAttached = false
     private(set) var surfaceAttachCount = 0
     private var lastIndex: Int32?
     private var stride = 0
-    private var batch: LottieFrameBatch?
+    private var batch: (range: LottieFrameBatch, frames: Frames)?
     private var isWaiting = false
     private var cleanSince: TimeInterval
     private var cleanCovered: Int32?
@@ -147,6 +164,7 @@ public final class LottieRemoteRenderer: NSObject {
         }
         guard let opened else { return nil }
         self.pool = pool
+        surfaceType = pool.client.frameSurface
         self.data = data
         self.options = options
         self.key = key
@@ -193,8 +211,9 @@ public final class LottieRemoteRenderer: NSObject {
     }
 
     private func isValid(_ index: Int32, _ pixels: [UInt8], _ width: Int32, _ height: Int32, _ bytesPerRow: Int32) -> Bool {
-        (start ... end).contains(index) && LottieRenderLimits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow)
-            && pixels.count >= LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow)
+        guard (start ... end).contains(index), LottieRenderLimits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else { return false }
+        let count = LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow)
+        return pixels.count >= count && (surfaceType != nil || count <= LottieRenderReply.maximumFrameBytes)
     }
 
     private func render(_ index: Int32, _ pixels: inout [UInt8], _ width: Int32, _ height: Int32, _ bytesPerRow: Int32, deadline: TimeInterval = .infinity) -> Bool {
@@ -223,10 +242,10 @@ public final class LottieRemoteRenderer: NSObject {
         case .draw:
             break
         }
-        let pending = LottieRenderPending<Result<TimeInterval, IsolatedServiceError>>()
+        let pending = LottieRenderPending<Reply>()
         guard let request = stateLock.withLock({ makeRequest(index, width, height, bytesPerRow, isFreshlyOpened, pending) }) else { return false }
-        let settle: (Result<TimeInterval, IsolatedServiceError>) -> Bool = { [weak self] result in
-            guard let self else { return false }
+        let settle: (Reply) -> Frames? = { [weak self] result in
+            guard let self else { return nil }
             return stateLock.withLock { self.settle(result, request) }
         }
         let timeout = isMain ? 0 : min(pool.timeout, deadline - ProcessInfo.processInfo.systemUptime)
@@ -234,7 +253,7 @@ public final class LottieRemoteRenderer: NSObject {
             stateLock.withLock { restartCleanLoop() }
             return false
         }
-        return settle(result) && Self.copy(from: request.surface, offset: 0, count: request.batch.frameByteCount, into: &pixels)
+        return settle(result)?.copy(offset: 0, count: request.batch.frameByteCount, into: &pixels) == true
     }
 
     private func prepare(_ index: Int32, _ pixels: inout [UInt8], _ width: Int32, _ height: Int32, _ bytesPerRow: Int32) -> Step {
@@ -244,8 +263,8 @@ public final class LottieRemoteRenderer: NSObject {
         }
         stride = lastIndex.map { Int(index) - Int($0) } ?? 0
         lastIndex = index
-        if let batch, let surface, let offset = batch.offset(of: index, width: width, height: height, bytesPerRow: bytesPerRow) {
-            return .done(Self.copy(from: surface, offset: offset, count: batch.frameByteCount, into: &pixels))
+        if let batch, let offset = batch.range.offset(of: index, width: width, height: height, bytesPerRow: bytesPerRow) {
+            return .done(batch.frames.copy(offset: offset, count: batch.range.frameByteCount, into: &pixels))
         }
         batch = nil
         if policy.isPoisoned(key) {
@@ -257,53 +276,63 @@ public final class LottieRemoteRenderer: NSObject {
     }
 
     private func makeRequest(_ index: Int32, _ width: Int32, _ height: Int32, _ bytesPerRow: Int32, _ isFreshlyOpened: Bool,
-                             _ pending: LottieRenderPending<Result<TimeInterval, IsolatedServiceError>>) -> Request? {
+                             _ pending: LottieRenderPending<Reply>) -> Request? {
         guard let animation else { return nil }
         let frameBytes = LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow)
         let capacity = LottieRenderLimits.batchCapacity(frameBytes: frameBytes)
         let isSequential = stride >= 1 && stride <= Int(LottieRenderLimits.maximumBatchStep)
         let step = isSequential ? stride : 1
         let count = isSequential && index < end ? max(1, min(capacity, (Int(end) - 1 - Int(index)) / step + 1)) : 1
-        let surfaceFrames = surface == nil ? max(count, min(capacity, Int(end) - Int(start))) : count
-        if (surface?.allocationSize ?? 0) < frameBytes * surfaceFrames {
-            surface = Self.makeSurface(byteCount: frameBytes * surfaceFrames, rowBytes: Int(bytesPerRow))
-            isSurfaceAttached = false
+        guard let batch = LottieFrameBatch(frame: index, count: Int32(count), step: Int32(step), width: width, height: height, bytesPerRow: bytesPerRow) else { return nil }
+        if let surfaceType {
+            let surfaceFrames = surface == nil ? max(count, min(capacity, Int(end) - Int(start))) : count
+            if (surface?.allocationSize ?? 0) < frameBytes * surfaceFrames {
+                surface = surfaceType.init(byteCount: frameBytes * surfaceFrames, rowBytes: Int(bytesPerRow))
+                isSurfaceAttached = false
+            }
+            guard let surface else { return nil }
+            pool.client.draw(animation, batch, colors: colors, onto: isSurfaceAttached ? nil : surface.attachment) { result in
+                pending.finish(result.map { ($0, .surface(surface)) })
+            }
+            if !isSurfaceAttached { surfaceAttachCount += 1 }
+            isSurfaceAttached = true
+        } else {
+            pool.client.render(animation, batch, colors: colors) { result in
+                pending.finish(result.map { ($0.duration, .bytes($0.frames)) })
+            }
         }
-        guard let surface, let batch = LottieFrameBatch(frame: index, count: Int32(count), step: Int32(step), width: width, height: height, bytesPerRow: bytesPerRow) else { return nil }
         isWaiting = true
-        pool.client.draw(animation, batch, colors: colors, onto: isSurfaceAttached ? nil : surface) { pending.finish($0) }
-        if !isSurfaceAttached { surfaceAttachCount += 1 }
-        isSurfaceAttached = true
-        return Request(animation: animation, batch: batch, colorsVersion: colorsVersion, surface: surface, isFreshlyOpened: isFreshlyOpened)
+        return Request(animation: animation, batch: batch, colorsVersion: colorsVersion, isFreshlyOpened: isFreshlyOpened)
     }
 
-    private func settle(_ result: Result<TimeInterval, IsolatedServiceError>, _ request: Request) -> Bool {
+    private func settle(_ result: Reply, _ request: Request) -> Frames? {
         isWaiting = false
         guard !policy.hasTerminalFailure(key) else {
             drop()
-            return false
+            return nil
         }
         guard request.animation == animation else {
             restartCleanLoop()
-            return false
+            return nil
         }
         switch result {
         case let .failure(error):
             restartCleanLoop()
             isSurfaceAttached = false
-            guard case .rejected = error, pool.client.isLive(request.animation) else { return false }
+            guard case .rejected = error, pool.client.isLive(request.animation) else { return nil }
             if request.isFreshlyOpened { policy.recordFailure(key, "render refused after open") }
             closeAnimation()
-            return false
-        case let .success(duration):
-            guard request.colorsVersion == colorsVersion, surface === request.surface else { return false }
+            return nil
+        case let .success((duration, frames)):
+            guard request.colorsVersion == colorsVersion else { return nil }
+            if case let .surface(target) = frames, surface !== target { return nil }
             if policy.recordSlowRender(key, duration: duration, frames: request.batch.count) {
                 restartCleanLoop()
             } else {
                 noteCleanFrames(request.batch)
             }
-            batch = request.batch
-            return true
+            batch = (request.batch, frames)
+            return frames
         }
     }
 
@@ -372,23 +401,5 @@ public final class LottieRemoteRenderer: NSObject {
             }
             return false
         }
-    }
-
-    static func makeSurface(byteCount: Int, rowBytes: Int) -> IOSurface? {
-        let aligned = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, max(16, rowBytes))
-        let rows = max(1, (byteCount + aligned - 1) / aligned)
-        guard let surface = IOSurface(properties: [.width: aligned / 4, .height: rows, .bytesPerElement: 4, .bytesPerRow: aligned, .pixelFormat: 0x42475241]),
-              surface.allocationSize >= byteCount else { return nil }
-        return surface
-    }
-
-    static func copy(from surface: IOSurface, offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool {
-        guard surface.planeCount == 0, offset >= 0, count > 0, count <= min(pixels.count, LottieRenderLimits.maximumFrameBytes),
-              SurfaceBytes.contains(surface, offset: offset, count: count),
-              surface.lock(options: .readOnly, seed: nil) == kIOReturnSuccess else { return false }
-        defer { surface.unlock(options: .readOnly, seed: nil) }
-        guard let bytes = BMSurfaceCreateBytesNoCopy(surface as IOSurfaceRef, offset, count, false) as NSData?, bytes.length == count else { return false }
-        bytes.getBytes(&pixels, length: count)
-        return true
     }
 }

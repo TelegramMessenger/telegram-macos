@@ -1,3 +1,4 @@
+import IsolatedBulk
 @testable import LottieRenderCore
 @testable import LottieRenderXPC
 import PlatformServices
@@ -42,7 +43,7 @@ private final class ScriptedLottie {
     }
 
     func makePool(timeout: TimeInterval = 5) -> LottieRenderPool {
-        let service = IsolatedTransport(helper: .lottieRender, backend: helpers)
+        let service = IsolatedTransport(helper: .lottieRender, backend: helpers, frameSurface: XPCFrameSurface.self)
         let pool = LottieRenderPool(client: LottieIsolatedClient { service })
         pool.isMainThread = { false }
         pool.timeout = timeout
@@ -84,6 +85,12 @@ private final class ScriptedLottie {
 }
 
 final class LottieRenderFailureTests: XCTestCase {
+    func testAByteOnlyBackendDeclinesTheSurfaceType() {
+        let helpers = HeadlessIsolatedHelpers(carriesAttachments: false)
+        let service = IsolatedTransport(helper: .lottieRender, backend: helpers, frameSurface: XPCFrameSurface.self)
+        XCTAssertNil(service.frameSurface)
+    }
+
     private let script = ScriptedLottie()
 
     private func make(_ pool: LottieRenderPool, _ name: String) -> LottieRemoteRenderer? { pool.makeRenderer(data: Data(name.utf8)) }

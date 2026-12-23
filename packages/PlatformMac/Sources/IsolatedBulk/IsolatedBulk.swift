@@ -3,6 +3,34 @@ import Foundation
 import IOSurface
 import PlatformServices
 
+public final class XPCFrameSurface: IsolatedFrameSurface {
+    private let surface: IOSurface
+
+    public init?(byteCount: Int, rowBytes: Int) {
+        guard byteCount > 0, (1 ... Int(Int32.max)).contains(rowBytes) else { return nil }
+        let aligned = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, max(16, rowBytes))
+        guard aligned >= rowBytes else { return nil }
+        let rows = (byteCount - 1) / aligned + 1
+        guard rows <= Int.max / aligned,
+              let surface = IOSurface(properties: [.width: aligned / 4, .height: rows, .bytesPerElement: 4, .bytesPerRow: aligned, .pixelFormat: 0x42475241]),
+              surface.allocationSize >= byteCount else { return nil }
+        self.surface = surface
+    }
+
+    public var allocationSize: Int { surface.allocationSize }
+    public var attachment: AnyObject { surface }
+
+    public func copy(offset: Int, count: Int, into pixels: inout [UInt8]) -> Bool {
+        guard surface.planeCount == 0, count > 0, count <= pixels.count,
+              SurfaceBytes.contains(surface, offset: offset, count: count),
+              surface.lock(options: .readOnly, seed: nil) == kIOReturnSuccess else { return false }
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        guard let bytes = BMSurfaceCreateBytesNoCopy(surface as IOSurfaceRef, offset, count, false) as NSData?, bytes.length == count else { return false }
+        bytes.getBytes(&pixels, length: count)
+        return true
+    }
+}
+
 public extension IsolatedAttachments {
     init(files: [FileHandle] = [], ioSurfaces: [IOSurface]) { self.init(files: files, surfaces: ioSurfaces) }
 
