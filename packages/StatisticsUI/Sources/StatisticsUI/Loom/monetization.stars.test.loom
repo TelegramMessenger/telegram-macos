@@ -60,6 +60,17 @@ test "stars dashboard formats raw usdRate and transaction amounts without prefor
     expect(element("tx-ton-raw").text == "Fragment Nov 21 -2.5")
 }
 
+test "the balance and the overview show fractional Stars" {
+    set(dashboard: [...dashboard, "available": 0, "availableNanos": 500000000, "availableUSD": "$0.01", "current": 1234567, "currentNanos": 250000000, "currentUSD": "$16049.37"])
+    expect(element("balance").text == "0.50")
+    expect(element("available").text == "0.50 ≈$0.01 Available Balance")
+    expect(element("current").text == "1,234,567.25 ≈$16049.37 Total Balance")
+    set(dashboard: [...dashboard, "available": 5000, "availableNanos": 0, "availableUSD": "$65"])
+    expect(element("balance").text == "5,000")
+    expect(element("available").text == "5,000 ≈$65 Available Balance")
+    expect(starsText(12, 999999999) == "13.00")
+}
+
 test "zero whole stars transactions use amountNanos sign" {
     expect(txValueNegative(["amountValue": 0, "amountNanos": -500000000, "isTon": false]))
     expect(!txValuePositive(["amountValue": 0, "amountNanos": -500000000, "isTon": false]))
