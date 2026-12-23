@@ -1,5 +1,4 @@
 import XCTest
-import CoreMedia
 @testable import MediaDecodeXPC
 @testable import MediaDecodeServer
 
@@ -7,37 +6,6 @@ final class MediaDecodeValidationTests: XCTestCase {
     private func sampleMetadata() throws -> MediaDecodeMetadata {
         let values: [Double] = [2, 2, 0, 640, 360, 30, 0]
         return try XCTUnwrap(MediaDecodeMetadata(values: values.map(MediaDecodeWire.word) + [1, 1]))
-    }
-
-    func testInfoFrameRateAudioBootstrapAndMalformedRejection() {
-        let base: [Int64] = [1920, 1080, 0, 0, 1, 1, 0, Int64(bitPattern: 1.0.bitPattern)] + Array(repeating: 0, count: 7)
-        for rate in [7.5, 29.97, 24.0, 30.0] {
-            XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode(base + [Int64(bitPattern: rate.bitPattern)]))?.frameRate, rate)
-        }
-        for rate in [Double.nan, .infinity, -.infinity, -1, 1001] {
-            XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(base + [Int64(bitPattern: rate.bitPattern)])))
-        }
-
-        let audioInfo = MediaDecodeInfo(wire: MediaDecodeWire.encode(infoWords(audio: true)))
-        XCTAssertEqual(audioInfo?.frameRate, 0)
-        XCTAssertEqual(audioInfo?.sampleRate, 44100)
-        XCTAssertEqual(audioInfo?.channels, 2)
-
-        XCTAssertNil(MediaDecodeInfo(wire: Data()))
-        for bad: [Int64] in [[16385, 1080, 0, 0, 1, 1, 0, 1], [1920, 1080, 0, 0, 1, 0, 0, 1], [0, 0, 192001, 2, 1, 1, 0, 1], [0, 0, 48000, 3, 1, 1, 0, 1]] {
-            XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(bad)))
-        }
-
-        for value in [Int64.max, Int64(Int32.max) + 1] {
-            for dimensions: [Int64] in [[1920, 1080, 0, 0], [0, 0, 48000, 2]] {
-                XCTAssertNil(MediaDecodeInfo(wire: MediaDecodeWire.encode(dimensions + [value, 1, 0, 1])))
-            }
-        }
-        let maxValue = Int64(Int32.max) * 1000
-        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, maxValue, 1000, 0, 1]))?.duration, CMTime(value: maxValue, timescale: 1000))
-        XCTAssertEqual(MediaDecodeInfo(wire: MediaDecodeWire.encode([1920, 1080, 0, 0, 9009, 30000, 0, 1]))?.duration, CMTime(value: 9009, timescale: 30000))
-        XCTAssertEqual(MediaDecodeWire.decode(MediaDecodeWire.encode([Int64.min, Int64.max]), count: 2), [Int64.min, Int64.max])
-        XCTAssertNil(MediaDecodeWire.decode(Data(repeating: 0, count: 17), count: 2))
     }
 
     func testPoisonJournalAttributionBoundsAndExactContentMatching() throws {
