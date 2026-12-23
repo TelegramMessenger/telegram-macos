@@ -41,7 +41,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 4 | [@Stognushenko12](https://github.com/Stognushenko12) | 2097 | Legend | 58 | 21 | – |
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1049 | Legend | 18 | 5 | 578 |
+| 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1058 | Legend | 18 | 5 | 587 |
 | 8 | [@akamevsworld](https://github.com/akamevsworld) | 871 | Legend | 26 | 1 | 454 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -114,11 +114,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 77 | [@saidraxmonovumarbek](https://github.com/saidraxmonovumarbek) | 31 | Newcomer | 3 | 0 | – |
 | 78 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
 | 79 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
-| 80 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
-| 81 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
-| 82 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 83 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 84 | [@H6Whub](https://github.com/H6Whub) | 23 | Newcomer | 2 | 0 | 3 |
+| 80 | [@H6Whub](https://github.com/H6Whub) | 29 | Newcomer | 2 | 0 | 9 |
+| 81 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
+| 82 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
+| 83 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 84 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 85 | [@null00x](https://github.com/null00x) | 21 | Newcomer | 7 | 0 | – |
 | 86 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
 | 87 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
