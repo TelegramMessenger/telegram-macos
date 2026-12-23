@@ -358,3 +358,36 @@ test "Share stays hidden until the pointer is over the row" {
     set(chromeHover: -1)
     expect(element("senderName-1").exists && !element("share-1").exists)
 }
+
+test "A widget keeps its place, its install button and its focus ring inside the history" {
+    scenario("widget")
+    expect(element("chatsurface:1:7").frame.x == 12)
+    expect(element("chatsurface:1:7").frame.width == 254)
+    expect(element("chatsurface:1:7").frame.height == 100)
+    expect(element("widget.install.1").frame.x == 6)
+    expect(element("widget.install.1").frame.height <= 26)
+    tap("widget.install.1")
+    expectEvent("surfaceInstall", args: [1], count: 1)
+    menu("widget.1")
+    expectEvent("surfaceMenu", args: [1], count: 1)
+    expect(!element("widget.focus.1").exists)
+    handle("widgetFocus", args: [1, true])
+    expect(element("widget.focus.1").frame.width == 252)
+    handle("widgetFocus", args: [2, false])
+    expect(state("widgetFocused") == 1)
+    handle("widgetFocus", args: [1, false])
+    expect(!element("widget.focus.1").exists)
+}
+
+test "An assistant card keeps its physical place and shows no widget controls" {
+    scenario("surface")
+    expect(element("chatsurface:1:9").frame.x == 58)
+    expect(element("chatsurface:1:9").frame.width == 240)
+    expect(element("chatsurface:1:9").frame.height == 94)
+    expect(!element("widget.install.1").exists)
+}
+
+test "A row without data keeps its height and hosts nothing" {
+    scenario("unavailable")
+    expect(element("m1").frame.height == 44)
+}

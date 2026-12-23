@@ -27,12 +27,32 @@ public struct LinuxKeyboardLanguages {
             languages = reader.languages
         }
 
+        public func resolve(x11RulesNames: Data, activeGroup: Int) -> LinuxKeyboardLanguages? {
+            let fields = x11RulesNames.split(separator: 0, omittingEmptySubsequences: false)
+            guard fields.count == 6, fields[5].isEmpty else { return nil }
+            return resolve(layouts: String(decoding: fields[2], as: UTF8.self),
+                           variants: String(decoding: fields[3], as: UTF8.self), activeGroup: activeGroup)
+        }
+
+        public func resolve(gnomeSources: [(type: String, id: String)], activeSourceIndex: Int) -> LinuxKeyboardLanguages {
+            resolve(gnomeSources.map { source in
+                guard source.type == "xkb" else { return ("", "") }
+                guard let plus = source.id.firstIndex(of: "+") else { return (source.id, "") }
+                return (String(source.id[..<plus]), String(source.id[source.id.index(after: plus)...]))
+            }, activeGroup: activeSourceIndex)
+        }
+
         public func resolve(layouts: String, variants: String = "", activeGroup: Int) -> LinuxKeyboardLanguages {
             let variants = variants.components(separatedBy: ",")
+            return resolve(layouts.components(separatedBy: ",").enumerated().map { index, layout in
+                (layout, variants.indices.contains(index) ? variants[index] : "")
+            }, activeGroup: activeGroup)
+        }
+
+        private func resolve(_ groups: [(String, String)], activeGroup: Int) -> LinuxKeyboardLanguages {
             var current: String?
             var ordered: [String] = []
-            for (index, layout) in layouts.components(separatedBy: ",").enumerated() {
-                let variant = variants.indices.contains(index) ? variants[index] : ""
+            for (index, (layout, variant)) in groups.enumerated() {
                 let codes = languages[layout + "+" + variant] ?? languages[layout] ?? []
                 if index == activeGroup { current = codes.first }
                 for code in codes where !ordered.contains(code) { ordered.append(code) }

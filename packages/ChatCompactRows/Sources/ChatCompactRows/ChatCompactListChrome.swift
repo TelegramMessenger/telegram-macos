@@ -47,8 +47,7 @@ extension ChatCompactChrome {
         public var forwardShare = false
         public var leadingInset: CGFloat = 0
         public var reply: ChatCompactReply?
-        public let edit: Edit?
-        public let paid: Paid?
+        public let marks: Stamp
         private let measured = Measured()
 
         public final class Measured {
@@ -94,7 +93,7 @@ extension ChatCompactChrome {
 
         public init?(_ message: Message, itemType: ChatItemType, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
               incoming: Bool, read: Bool, storyAvatar: Bool = false, delivery: (sending: Bool, failed: Bool) = (false, false),
-              group: [Message] = []) {
+              group: [Message] = [], pins: Bool = false) {
             let context = interaction.interactionContext
             guard let chat = ChatCompactChrome.chat(message, interaction: interaction),
                   let peer = message.chatPeer(context.peerId) else { return nil }
@@ -131,23 +130,11 @@ extension ChatCompactChrome {
             let channel = chat == .channel ? ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: true) : nil
             if chat == .channel && channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
             self.channel = channel
-            guard let edit = ChatCompactChrome.edit(message, interaction: interaction, look: look, lead: channel?.rightLead ?? 0, group: group) else { return nil }
-            self.edit = edit
-            guard let paid = ChatCompactChrome.paid(message, presentation: presentation, isIncoming: incoming, lead: edit?.lead ?? channel?.rightLead ?? 0,
-                                                    count: max(1, group.count), isList: true) else { return nil }
-            self.paid = paid
-            let layout: Value = [
-                "date": ChatHistoryStatus.size(date.layoutSize), "state": ChatHistoryStatus.size(state?.backingSize),
-                "read": ChatHistoryStatus.size(read?.backingSize), "sending": .bool(delivery.sending),
-                "failed": ChatHistoryStatus.size(delivery.failed ? look.icon("failedIcon")?.backingSize : nil),
-                "hidesDate": .bool(ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: incoming, isList: true)),
-                "hasEdit": .bool(edit?.label != nil), "editLead": edit.map { .double($0.lead) } ?? .null,
-                "paidLead": paid.map { .double($0.lead) } ?? .null, "channelLead": channel.map { .double($0.rightLead) } ?? .null,
-                "height": .double(ChatCompactRowGeometry.rightHeight), "rtl": .bool(LoomView.interfaceRightToLeft),
-                "m": ChatHistoryMetrics.current.status
-            ]
-            guard let right = ChatHistoryStatus.plan("place", layout).flatMap(ChatHistoryStatus.frames) else { return nil }
-            self.right = right
+            marks = Stamp(group.isEmpty ? [message] : group, channel: channel, interaction: interaction, look: look, pins: pins)
+            right = ChatCompactRowGeometry.rightFrames(.init(date: date.layoutSize, state: state?.backingSize, read: read?.backingSize, sending: delivery.sending,
+                                                             failed: delivery.failed ? look.icon("failedIcon")?.backingSize : nil,
+                                                             hidesDate: ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: incoming, isList: true)),
+                                                       isIncoming: incoming, isList: true, leading: marks.lead)
 
             switch itemType {
             case let .Full(rank, rankType, header):
@@ -187,7 +174,8 @@ extension ChatCompactChrome {
         }
 
         public func blockWidth(_ width: CGFloat) -> CGFloat {
-            ChatCompactRowGeometry.listBlockWidth(rowWidth: width, rightWidth: showsAvatar && right.date != nil ? date.layoutSize.width : right.width, leadingInset: leadingInset, avatarColumn: avatarColumn) - forwardInset - forwardTrailingInset
+            ChatCompactRowGeometry.block(width, list: true, avatarColumn: avatarColumn, chrome: .init(forwardInset: leadingInset + forwardInset, forwardTrailingInset: forwardTrailingInset),
+                                         right: showsAvatar && right.date != nil ? date.layoutSize.width : right.width)
         }
 
         public func header(width: CGFloat) -> Header? {
@@ -266,24 +254,11 @@ extension ChatCompactChrome {
                 ChatCompactChrome.addAvatar(peer, message: row.message, frame: frame,
                                             hosted: ChatCompactChrome.hostsListAvatar(peer, hasStories: storyAvatar), to: &chrome)
             }
-            if let edit, let label = edit.label, let frame = edit.frame {
-                chrome.parts.append(.init(suffix: "le", text: .init(label, drawingSize: label.layoutSize, origin: frame.origin.offsetBy(dx: stamp.minX, dy: stamp.minY))))
-                chrome.families.insert(.status)
-            }
-            if let paid {
-                chrome.parts.append(.init(suffix: "$", text: .init(paid.count, drawingSize: paid.count.layoutSize,
-                                                                  origin: paid.countFrame.origin.offsetBy(dx: stamp.minX, dy: stamp.minY))))
-                chrome.marks.append(.init(image: paid.icon, frame: paid.iconFrame.offsetBy(dx: stamp.minX, dy: stamp.minY)))
-                chrome.families.insert(.status)
-            }
-            channel?.appendListStamp(at: stamp, to: &chrome)
+            marks.append(to: &chrome, at: stamp)
             ChatCompactChrome.shareButton(bubble: .zero, stamp: stamp, presentation: row.presentation, scale: row.presentation.scaleFactor,
                                           listWidth: row.width, shares: row.isSharable).map { chrome.addShare($0) }
             if let media = row as? ChatCompactMediaChromeRow, let comments = media.comments {
-                let height = Comments.height
-                let content = media.chromeContent
-                let frame = CGRect(x: content.minX, y: row.height - 2 - height, width: max(content.width, comments.width + 10), height: height)
-                _ = chrome.addComments(comments.drawn(bubbleMode: false), frame: frame)
+                _ = chrome.addComments(comments.drawn(bubbleMode: false), content: media.chromeContent, rowHeight: row.height)
             }
             return chrome
         }

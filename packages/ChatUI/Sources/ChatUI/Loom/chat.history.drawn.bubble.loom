@@ -57,9 +57,13 @@ component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil
         }
         ZStack(alignment: .topLeading) {
             MessageMetaText(spans: b.time, x: b.dx, y: b.dy, motion: upd)
-            if b.edit || b.state || b.read {
-                if b.edit {
-                    MessageMetaText(spans: b.edit, x: b.ex, y: b.ey, motion: upd)
+            if b.lead || b.state || b.read {
+                for p in slice(b.lead ?? [], 0, 8) key p.k {
+                    if p.n {
+                        Icon(name: p.n).frame(width: p.w, height: p.h).offset(x: b.ex + p.x, y: b.ey + p.y).animation(upd)
+                    } else {
+                        MessageMetaText(spans: p.s, x: b.ex + p.x, y: b.ey + p.y, motion: upd)
+                    }
                 }
                 if b.state {
                     Icon(name: b.state).frame(width: b.sw, height: b.sh).offset(x: b.sx, y: b.sy)

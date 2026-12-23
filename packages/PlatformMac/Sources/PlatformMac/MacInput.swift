@@ -19,6 +19,7 @@ extension NSEvent: PlatformInputEvent {
     }
     public var scrollPhase: PlatformScrollPhase { hasGesturePhase ? PlatformScrollPhase(phase) : .none }
     public var momentumScrollPhase: PlatformScrollPhase { hasGesturePhase ? PlatformScrollPhase(momentumPhase) : .none }
+    public var isFromHardware: Bool { cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0 }
     private var hasGesturePhase: Bool { [.scrollWheel, .magnify, .rotate, .swipe].contains(type) }
     public var displayLocation: CGPoint? { cgEvent?.location }
 

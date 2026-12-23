@@ -22,19 +22,18 @@ enum PeerCallBackdropMedia {
 
 final class PeerCallMedia: LoomScreenLibrary {
     let chrome = PeerCallChrome()
-    let video = PeerCallVideoFrames()
+    let video: PeerCallVideoFrames
     private let avatars: (any PeerCallAvatarImages)?
     var audioLevel: ((Double) -> Void)?
 
     init(avatars: (any PeerCallAvatarImages)? = nil) {
         self.avatars = avatars
+        video = PeerCallVideoFrames(photos: avatars)
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.libraries = chrome.bindings()
-        screen.media = { [weak self] element, _ in self?.video.control(for: element) }
-        screen.layers = { [weak self] in self?.video.layer(for: $0) }
-        screen.images = avatars
+        screen.images = video
     }
 
     func attach(_ screen: LoomScreenController) { chrome.screen = screen }
@@ -62,8 +61,6 @@ final class PeerCallSurface {
         self.media = media
         self.controller = controller
         controller.loadViewIfNeeded(.zero)
-        loomView?.nativesFollowPaintOrder = true
-        loomView?.nativeMovesFollowCurve = true
         loomView?.dragThreshold = 0
         loomView?.passesThroughNonInteractive = true
         loomView?.claimsUnhandledHit = { _ in true }

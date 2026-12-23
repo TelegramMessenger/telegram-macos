@@ -4,6 +4,7 @@ import PlatformServices
 public final class LoomWidgetHostView {
     public var returnToInput: (() -> Void)?
     public var released: (() -> Void)?
+    public var focusMoved: ((Bool) -> Void)?
     public var captureHint: String? { didSet { game?.inputCaptureHint = captureHint } }
     public private(set) var game: (LoomView & PlatformWidgetSurface)?
     private var held: [UInt16: PlatformInputEvent] = [:]
@@ -59,9 +60,7 @@ public final class LoomWidgetHostView {
 
     private func focusChanged(_ focused: Bool) {
         capturedGestures.removeAll()
-        var parent = game?.parentHost
-        while let current = parent, !(current is LoomView) { parent = current.parentHost }
-        _ = (parent as? LoomView)?.handle("widgetFocus", [.bool(focused)])
+        focusMoved?(focused)
         if focused {
             game?.showInputCaptureHint()
         } else {

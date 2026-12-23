@@ -279,7 +279,7 @@ This pass revisited the open call, chat, authentication, media, update, payment 
 | Checking an invoice | Close sheet or progress overlay | Payment submitted | Request remains active | The overlay may close while the request delivers its outcome. Mini Apps receive the controller result even after the sheet deallocates. [Stars checkout](../packages/StarsUI/Sources/StarsUI/Star_PurchaseInApp.swift), [card checkout](../packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentsCheckoutController.swift), [Mini App bridge](../Telegram-Mac/packages-integration/hooks/BrowserHooksInstall.swift) |
 | Card payment in flight | Server requests verification | Checkout still open | Waiting for verification | Keep Pay locked through the verification. A successful return reports paid. Closing verification while the checkout is open permits retry. [Card checkout](../packages/StarsUI/Sources/StarsUI/PaymentsUI/PaymentsCheckoutController.swift) |
 | No export, preparing takeout or exporting | Export requested | Shared slot free | Preparing or exporting | Hold the first job across modal dismissal and hand over ownership on takeout success. Further requests preserve the existing job. Release after delay, failure or job completion. [Export entry points](../packages/ChatExportUI/Sources/ChatExportUI/ChatExportController.swift) |
-| Video segment preparing or finishing | Pause or send | Callback belongs to current recorder | Pending stop or paused preview | Wait for preparation and segment finish, use measured duration and ignore duplicate finish callbacks. The native writer cancels an empty segment before invoking its normal finished callback. [Pipeline](../packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift), [movie recorder](../packages/TelegramMedia/ObjC/TGVideoCameraMovie/Sources/TGVideoCameraMovieRecorder.m) |
+| Video segment preparing or finishing | Pause or send | Callback belongs to current recorder | Pending stop or paused preview | Wait for preparation and segment finish, use measured duration and ignore duplicate finish callbacks. The native writer cancels an empty segment before invoking its normal finished callback. [Pipeline](../packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift), [movie recorder](../packages/PlatformMac/Sources/PlatformMac/MacVideoMessageMovies.swift) |
 | In-chat search with outstanding request | Cancel or replace search header | Header removed | Closed | Dispose result and mention lookup subscriptions before clearing highlights and loading. [Search controller](../packages/ChatHeaderPanels/Sources/ChatHeaderPanels/ChatSearchController.swift) |
 | Authorizing voice recording | Permission or paid confirmation | Same chat and normal composer, no recorder, hold still down when applicable | Recording | Publish recording state in the same main-queue turn that starts the recorder, enabling keyboard and mouse handlers immediately. [Chat controller](../packages/ChatUI/Sources/ChatUI/ChatController.swift) |
 
@@ -1009,18 +1009,18 @@ The lifecycle is Idle (paused, no AU) → Recording (`!paused`, AU running) → 
 
 **Violations:** MEDIA-B3 (R2/R3) and MEDIA-B4 (R1/R2).
 
-#### MEDIA-M7. `VideoRecorderPipeline` + `TGVideoCameraMovieRecorder` (video message recording)
+#### MEDIA-M7. `VideoRecorderPipeline` + `VideoMessageRecorder` (video message recording)
 **Files:**
 - `packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift`, with the status enum in `VideoCameraStructures.swift:29-39`.
-- Recorder: `packages/TelegramMedia/ObjC/TGVideoCameraMovie/Sources/TGVideoCameraMovieRecorder.m`.
+- Recorder: `packages/PlatformMac/Sources/PlatformMac/MacVideoMessageMovies.swift`.
 
 **States**
 - `status: VideoCameraRecordingStatus` (104): `idle`, `startingRecording`, `recording`, `madeThumbnail`, `stoppingRecording`, `paused(info)`, `stopped`, `failed`, or `finishRecording`.
 - Flags: `isPaused` (139), `renderingEnabled` (123), `isDiscarded` (136), `startRecordAfterAudioBuffer` (153), `pipelineSetupFailed` (154).
 - Recorder bookkeeping (added by the MEDIA-B5/B6 fix): `recorderPreparing` (between `prepareToRecord` and `movieRecorderDidFinishPreparing`), `finishAfterPrepare` (a finish requested while preparing), `finishPending` (a finish requested and not yet answered).
 - Segment bookkeeping: `segments` / `currentURL` / `completedDuration` / `lastSegmentDuration` (130-138).
-- Recorder sub-machine (`.m`): `Idle` → `PreparingToRecord` (async on a LOW-priority global queue, 322-367) → `Recording` → `FinishingWaiting` → `FinishingCommiting` → `Finished` / `Failed`. The delegate is called asynchronously on the pipeline queue (579-627).
-- Everything runs on `VideoRecorderPipeline.queue`.
+- The pipeline and its recorder delegate run on `VideoRecorderPipeline.queue`. The app bridge in `Telegram-Mac/packages-integration/hooks/MediaRecorderHooksInstall.swift` creates a writer through `Platform.current.videoMessageMovies` for each segment.
+- The Mac writer prepares on a serial writing queue, accepts samples after preparation and starts the MP4 session on the first video sample. Finish drains preceding work, cancels an empty session or commits the movie, then reports completion on the pipeline queue. Failure removes the output before notifying the delegate.
 
 **Invariants (intended)**
 - **V1.** Every `finishRecording()` the pipeline issues is answered by exactly one `movieRecorderDidFinishRecording` or `didFailWithError`.
@@ -3490,6 +3490,22 @@ The existing fake queue test drives both assignment states, then delivers the ne
 The focused regressions reproduced the original failures. The final checks passed all 12 pager cases, seven outgoing launch cases, 64 call core cases and 14 purchase-manager cases. The arm64 Debug workspace build and strict signature verification passed. The purchase-manager bundle ran directly with XCTest after Xcode's test launcher stalled. Live calls, trackpad delivery and App Store transactions were outside the test environment.
 
 Call-state observation can still start after TelegramCore has removed a short-lived call context. The late-observer path in `CallSessionManagerContext.callState` waits for a future context by ID. The terminal-before-subscribe interleaving has not been replayed in the running app. Group-call creation and live receipt assignment were also outside this pass.
+
+## Portable media playback
+
+[PlaybackSession](../tools/portable-client/Hosts/MediaPlayback/PlaybackSession.swift) owns one decoder ID. A lease keeps its helper alive. The transport can carry a queued `open` into a new process after revoking its lease, so `releaseDecoder` closes the ID even when the lease is gone.
+
+| State | Event | Transition and effects |
+|---|---|---|
+| Idle or ready | Open | Close any previous ID. Take a fresh ID and lease and start opening. |
+| Opening | Another open, frames or sound request | Join the same open. On success, deliver metadata and resume waiting requests. On failure, release the decoder and return nil. |
+| Opening or decoding | Missing range | Wait for the source. Consume each read once. Only the matching ID and live lease may receive bytes. |
+| Opening | Successful reply or range callback after lease loss | Retire the old ID and retry the open once with a fresh lease. A rejected open or a second loss ends the request. |
+| Decoding | Failure, replacement or lease loss | Join an open in progress, use the replacement or start one. Retry the original frames or sound request once, discarding any obsolete bytes. |
+| Any | Close or deinit | Enter closed before callbacks. Release the ID and finish all open waiters and pending source reads with nil. |
+| Closed | Late reply, source callback or new request | Send no more work. Ignore consumed callbacks and fail outstanding transport requests as their replies arrive. |
+
+Each request completes at most once. A recovery open shares the request's single retry. [PlaybackSessionTests](../tools/portable-client/Hosts/ClientAppTests/PlaybackSessionTests.swift) exercise these transitions on the isolated transport.
 
 ## Isolated media
 

@@ -43,6 +43,20 @@ final class HeadlessPlatform: PlatformServicing {
         self.input = input ?? application
     }
 
+    func image(_ nativeImage: AnyObject) -> PlatformImage? { PlatformImage(memory: nativeImage) }
+
+    func pngData(_ nativeImage: AnyObject) -> Data? {
+        guard let image = image(nativeImage), let pixels = image.pixels else { return nil }
+        if pixels.colorSpace == .sRGB { return PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels) }
+        let picture = pictures.picture(image)
+        guard let converted = pictures.renderer(managesColor: true).image(picture, in: picture.extent)?.pixels else { return nil }
+        return PlatformPNG.encode(width: image.width, height: image.height, pixels: converted)
+    }
+
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? {
+        typeIdentifier == "public.png" ? pngData(nativeImage) : nil
+    }
+
     func pasteboard(named name: String) -> PlatformPasteboard {
         lock.withLock {
             if let board = named[name] { return board }
@@ -316,11 +330,13 @@ public final class HeadlessWindows {
 
     fileprivate func hit(at point: CGPoint) -> PlatformWindowHit? {
         surfaces.removeAll { $0.window == nil && !$0.isForeign }
-        for surface in surfaces where surface.frame.contains(point) {
+        for surface in surfaces {
+            let frame = surface.frame.normalized
+            guard NSPointInRect(point, frame) else { continue }
             guard let window = surface.window else { return nil }
             let state = state(of: window)
             guard state.isOrderedIn, !state.isMinimized else { continue }
-            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - surface.frame.minX, y: point.y - surface.frame.minY))
+            return PlatformWindowHit(window: window, point: CGPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y))
         }
         return nil
     }
@@ -391,7 +407,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func postEvent(_ event: PlatformInputEvent, atStart: Bool) {}
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? { nil }
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? { nil }
-    var mouseLocation: CGPoint { return .zero }
+    var mouseLocation: CGPoint { CGPoint() }
     var pressedMouseButtons: Int { return 0 }
 }
 

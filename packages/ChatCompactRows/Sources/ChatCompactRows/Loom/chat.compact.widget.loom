@@ -2,13 +2,9 @@ meta background = "clear"
 meta structuralAnimation = 0
 meta acceptsFocus = false
 
-state row = nil
 state output = nil
-state smooth = false
-state focusRingRun = 0
-state focused = false
+state widgetTop = 3
 
-let widgetTop = 3
 let installRowHeight = 26
 
 func widgetLeading(m) = m.inset + (!m.bubble && m.avatarColumn ? m.avatarInset : 0)
@@ -17,43 +13,9 @@ func widgetRenderWidth(width, preferred, m) = preferred > 0
     ? min(max(preferred, 200), widgetAvailable(width, m))
     : widgetAvailable(width, m)
 func widgetRowHeight(height, installable) = height + widgetTop * 2 + (installable ? installRowHeight : 0)
-func widgetInstallBounds(row, left) = [
-    left - 6,
-    widgetTop + row.widgetHeight + floor((installRowHeight - (row.install.height + 6)) / 2),
-    row.install.width + 12,
-    row.install.height + 6
-]
-
 on measureWidth(width, preferred, placement) { output = widgetRenderWidth(width, preferred, placement) }
+on measureLeading(placement) { output = widgetLeading(placement) }
 on measureHeight(height, installable) { output = widgetRowHeight(height, installable) }
-on widgetFocus(on) {
-    focused = on
-    if on { focusRingRun += 1 }
-}
 on menuActions(installable) { output = installable ? ["install", "copy", "separator"] : ["copy", "separator"] }
 
-if row {
-    let left = widgetLeading(row.placement)
-    ZStack(alignment: .topLeading) {
-        MediaTileClip(corners: [10, 10, 10, 10]) {
-            Media("chat.widget.surface").frame(width: row.widgetWidth, height: row.widgetHeight).id("widget-surface")
-        }.margin(top: widgetTop, leading: left)
-        WidgetFocusRing().frame(width: row.widgetWidth - 2, height: row.widgetHeight - 2).margin(top: widgetTop + 1, leading: left + 1)
-            .opacity(focused ? 1 : 0)
-            .keyframes(opacity: focused ? [0, 1] : [], duration: 0.12, restart: focusRingRun)
-            .aboveNatives().hitThrough().accessibility(role: "none").id("widget.focus-ring")
-        if row.install {
-            let button = widgetInstallBounds(row, left)
-            ZStack(alignment: .topLeading) {
-                Label(row.install.title, role: smooth ? .calloutStrongSmooth : .calloutStrong)
-                    .spans(row.install.spans).lineLimit(1).padding(h: 2, v: 3)
-                    .frame(width: row.install.width + 4, height: row.install.height + 6)
-                    .offset(x: 4, y: 0).accessibility(role: "none")
-            }.frame(width: button[2], height: button[3])
-                .margin(top: button[1], leading: button[0]).pressScale(1.03)
-                .accessibility(row.install.title, role: "button")
-                .onTap { emit("installWidget") }.onAccessibilityPress { emit("installWidget") }.id("install-widget")
-        }
-    }.frame(width: row.width, height: row.height).layoutDirection(.leftToRight)
-        .onMenu { emit("widgetMenu") }.id("widget-row")
-}
+Spacer()

@@ -125,10 +125,13 @@ final class ClientPicker {
 }
 
 extension ClientPages {
-    func pick(_ request: ClientPicker.Request, _ done: @escaping ([String], [PeerId: Peer]) -> Void) {
+    func pick(_ request: ClientPicker.Request, cancelled: @escaping () -> Void = {}, _ done: @escaping ([String], [PeerId: Peer]) -> Void) {
         let picker = ClientPicker(request, account: account.account, labels: labels, avatars: avatars)
-        guard let screen = make("app.peer_picker", picker.state, extend: { [weak self] in picker.install($0) { self?.ask(ClientDialog(text: $0, single: true)) } }) else { return }
+        guard let screen = make("app.peer_picker", picker.state, extend: { [weak self] in picker.install($0) { self?.ask(ClientDialog(text: $0, single: true)) } }) else {
+            cancelled()
+            return
+        }
         picker.start(screen)
-        show(screen, title: request.title, button: request.isMultiple ? "Modal.OK" : nil, focus: ["search"]) { done(picker.picked($0), picker.peers) }
+        show(screen, title: request.title, button: request.isMultiple ? "Modal.OK" : nil, focus: ["search"], cancelled: cancelled) { done(picker.picked($0), picker.peers) }
     }
 }

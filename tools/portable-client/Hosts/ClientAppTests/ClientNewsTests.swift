@@ -208,22 +208,24 @@ final class ClientNewsTests: XCTestCase {
         try run.settle("destination") { window.value("forwarding") == "" && window.value("quote").fields?["forward"] == true }
     }
 
-    func testDesktopDrawerOpensTheSameReaderAndDismisses() throws {
-        let theme = Screen.skinTheme
-        defer {
-            Screen.skinTheme = theme
-            Screen.clearCompiledDocuments()
-        }
-        let run = try SampleApp(self, ["--skin", "tdesktop"], opensSettings: false)
-        try run.tap("drawer-open")
-        try run.settle("News in the drawer") { run.app.screens["drawer"] != nil && run.shows("news") }
-        XCTAssertFalse(run.shows("news-open"))
-        try run.tap("news")
-        try run.settle("reader") { run.shows("readerTabs") && run.app.screens["drawer"] == nil }
+    func testOpeningAChannelFromNewsKeepsSharedTextForTheChosenChat() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        let window = try XCTUnwrap(run.app.window)
+        run.app.visit("tg://msg_url?url=https%3A%2F%2Fexample.org")
+        try run.settle("shared text") { window.value("sharing") == "https://example.org" }
+        try run.tap("news-open")
         let reader = try XCTUnwrap(run.app.screens["news"])
-        _ = try waitForPost(run, reader)
-        XCTAssertTrue(run.shows("chats"))
-        try closeWithEscape(run)
+        let key = try waitForPost(run, reader)
+        reader.send("newsPeer", [key])
+        try run.settle("source channel") { run.history?.peerId == ClientSampleChannels.diary.id }
+        XCTAssertEqual(window.value("sharing"), "https://example.org")
+        XCTAssertEqual(window.value("draft"), "")
+        try run.tap("news-open")
+        let recipient = PeerAndThreadId(peerId: SamplePeers.id(3), threadId: nil)
+        try run.tap(recipient.row)
+        try run.settle("recipient draft") { run.history?.place == recipient && window.value("draft") == "https://example.org" }
+        XCTAssertEqual(window.value("sharing"), "")
+        XCTAssertNil(run.app.screens["news"])
     }
 
     func testNewsAccessibilityAndPlacementBesideTheChatList() throws {

@@ -162,6 +162,18 @@ For [#729](https://github.com/TelegramMessenger/telegram-macos/issues/729), star
 
 Four passes mean both packages built and passed their tests. If the first build fails, the loop skips its tests and still checks Loom. The logs stay in the printed directory. The subshell returns a nonzero status if any step failed. Report both revisions, the Swift version and target, and the first error from each failed log. Check logs for private paths before sharing.
 
+## Compile the packages for Linux
+
+`tools/lint-portable` counts imports, and the Apple type names that reach a package without one, through the re-exports of LoomUI, LoomAppKit and PlatformMac (`CGImage`, `CGColor`, `NSView`, the `TextRun` aliases); the census is per file and only goes down, and `--all --package <Name>` lists the files. `tools/lint-linux` compiles every module of `packages/` for Linux in dependency order, on a Mac too. It checks declarations and function bodies and stops before machine code and linking, so it doesn't replace the tests in `tools/test-linux-parsers`.
+
+1. On a Mac install Swift 6.2.3 and its static Linux SDK from [swift.org](https://www.swift.org/install/) into `~/Library/Developer/Toolchains` and `~/Library/org.swift.swiftpm/swift-sdks`. `LINUX_SWIFT_TOOLCHAIN` and `LINUX_SWIFT_SDK` name other folders. On Linux it uses the `swiftc` on `PATH`.
+2. Stage the engine once: `python3 -B tools/portable-client/stage.py <folder>` needs Python 3.10. Its TelegramCore, Postbox and SwiftSignalKit stand in for the submodules. Pass `--engine <folder>/tree` or set `LINUX_ENGINE_TREE`. Without it the modules that need them are skipped.
+3. Run `python3 -B tools/lint-linux <Package>` for the errors of one package, or `--all` for every module with its first errors or the modules that block it. The first full run takes a few minutes; later ones compile only what changed.
+4. Fix a module by its own errors first. Make a dependency on Mac code conditional in `Package.swift` with `.when(platforms: [.macOS])`, move the Mac part behind `Platform.current` or a Loom protocol, and use `#if os(macOS)` only for code that hands over native views.
+5. Record what passes with `python3 -B tools/lint-linux --update-baseline`. It adds modules to `tools/lint-linux.baseline.json` and removes only deleted ones. `--ci` fails when a recorded module stops compiling.
+
+The static SDK has no kernel headers, so the sandbox code of `PlatformIsolation` is compiled only on Linux itself.
+
 ## Check a change before committing
 
 1. Review [AGENTS.md](../AGENTS.md) and [START_HERE §7](START_HERE.md#7-testing). For Swift run `tools/tgcheck --changed` against an existing Debug build. Add `--base origin/beta` to include committed changes or `--flavour release` for beta, stable and App Store conditions. Check new API uses with `tools/tgcheck --1013 <package>`.

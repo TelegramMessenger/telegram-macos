@@ -1065,7 +1065,7 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         details.hostModal?.close()
     }
 
-    private func showPluginDetailsModal(_ id: String, source: (() -> NSView?)?) {
+    private func showPluginDetailsModal(_ id: String, source: (() -> AnyObject?)?) {
         guard runtime.available, let context else { return }
         if let detailsScreen, detailsScreen.hostModal != nil { return }
         interface.handleSettingsAction("details", args: [.string(id)])

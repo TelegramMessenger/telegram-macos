@@ -59,9 +59,9 @@ struct PlaybackRequest {
 }
 
 struct PlaybackReader {
-    private(set) var rest: ArraySlice<UInt8>
+    private(set) var rest: Data
 
-    init(_ data: Data) { rest = Array(data)[...] }
+    init(_ data: Data) { rest = data }
 
     mutating func word() -> Int64? {
         guard rest.count >= 8 else { return nil }

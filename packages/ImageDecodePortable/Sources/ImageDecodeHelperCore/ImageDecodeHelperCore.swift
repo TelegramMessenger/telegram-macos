@@ -28,35 +28,34 @@ public final class ImageDecodeHelperCore {
 
     public static func fitted(_ image: DecodedImage, maximumEdge: Int) -> DecodedImage {
         let longest = max(image.width, image.height)
-        guard longest > maximumEdge else { return image }
+        guard maximumEdge > 0, longest > maximumEdge else { return image }
         let width = max(1, image.width * maximumEdge / longest), height = max(1, image.height * maximumEdge / longest)
-        let source = image.pixels, sourceRow = image.width * 4
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        var sums = [Int](repeating: 0, count: width * 4)
+        let source = image.pixels, sourceRow = image.width * 4, columns = (0 ... width).map { $0 * image.width / width }
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(width * height * 4)
         for y in 0 ..< height {
-            let top = y * image.height / height, bottom = max(top + 1, (y + 1) * image.height / height)
-            for index in sums.indices { sums[index] = 0 }
-            var counts = [Int](repeating: 0, count: width)
-            for x in 0 ..< width {
-                let left = x * image.width / width, right = max(left + 1, (x + 1) * image.width / width)
-                counts[x] = (right - left) * (bottom - top)
-                for row in top ..< bottom {
-                    var offset = row * sourceRow + left * 4
-                    for _ in left ..< right {
-                        sums[x * 4] += Int(source[offset])
-                        sums[x * 4 + 1] += Int(source[offset + 1])
-                        sums[x * 4 + 2] += Int(source[offset + 2])
-                        sums[x * 4 + 3] += Int(source[offset + 3])
-                        offset += 4
-                    }
+            let top = y * image.height / height, bottom = (y + 1) * image.height / height
+            var sums = [UInt32](repeating: 0, count: sourceRow)
+            for row in top ..< bottom {
+                var index = 0
+                for value in source[row * sourceRow ..< (row + 1) * sourceRow] {
+                    sums[index] &+= UInt32(value)
+                    index &+= 1
                 }
             }
-            let start = y * width * 4
             for x in 0 ..< width {
-                let count = counts[x]
-                for channel in 0 ..< 4 {
-                    pixels[start + x * 4 + channel] = UInt8((sums[x * 4 + channel] + count / 2) / count)
+                let count = (columns[x + 1] - columns[x]) * (bottom - top)
+                var red = count / 2, green = red, blue = red, alpha = red
+                for index in stride(from: columns[x] * 4, to: columns[x + 1] * 4, by: 4) {
+                    red += Int(sums[index])
+                    green += Int(sums[index + 1])
+                    blue += Int(sums[index + 2])
+                    alpha += Int(sums[index + 3])
                 }
+                pixels.append(UInt8(red / count))
+                pixels.append(UInt8(green / count))
+                pixels.append(UInt8(blue / count))
+                pixels.append(UInt8(alpha / count))
             }
         }
         return DecodedImage(width: width, height: height, pixels: pixels) ?? image

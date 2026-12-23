@@ -2,6 +2,7 @@ import Foundation
 import LoomAssetClient
 import LoomAssetWire
 import LoomCore
+import PlatformServices
 
 enum LoomPluginSocketLimits {
     static let perPlugin = 2
@@ -391,7 +392,7 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
         return connection
     }
 
-    final class Connection: NSObject, LoomPluginSocketConnection, URLSessionWebSocketDelegate, @unchecked Sendable {
+    final class Connection: LoomPluginSocketConnection, @unchecked Sendable {
         private var session: URLSession?
         private var task: URLSessionWebSocketTask?
         private var events: ((LoomPluginSocketEvent) -> Void)?
@@ -406,7 +407,15 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
 
         func start(_ url: URL) {
             let config = LoomPluginNetwork.ephemeralSessionConfiguration(requestTimeout: 24 * 3600, resourceTimeout: 7 * 24 * 3600)
-            let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+            var handlers = PlatformSessionHandlers()
+            handlers.open = { self.opened($0) }
+            handlers.close = { self.end(code: $0, reason: "server") }
+            handlers.redirect = { _ in self.refusal = "redirect"; return nil }
+            handlers.complete = { _ in self.end(code: 1006, reason: self.refusal ?? "network") }
+            guard let session = Platform.current.network.session(config, handlers: handlers) else {
+                DispatchQueue.main.async { self.end(code: 1006, reason: "network") }
+                return
+            }
             self.session = session; host = url.host; schemes = url.scheme == "wss" ? ["wss", "https"] : ["ws", "http"]
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 24 * 3600)
             request.httpShouldHandleCookies = false
@@ -449,9 +458,9 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
             }
         }
 
-        func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+        private func opened(_ request: URLRequest?) {
             guard events != nil else { return }
-            guard let final = webSocketTask.currentRequest?.url, final.scheme.map(schemes.contains) == true, final.host == host else {
+            guard let final = request?.url, final.scheme.map(schemes.contains) == true, final.host == host else {
                 refusal = "redirect"; finish(code: 1008, reason: "redirect"); return
             }
             events?(.opened); receive()
@@ -462,19 +471,9 @@ final class LoomPluginSocketURLSession: LoomPluginSocketTransport {
             ping = timer
         }
 
-        func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        private func end(code: Int, reason: String) {
             guard events != nil else { return }
-            finish(code: closeCode.rawValue, reason: "server")
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            refusal = "redirect"
-            completionHandler(nil)
-        }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            guard events != nil else { return }
-            finish(code: 1006, reason: refusal ?? "network")
+            finish(code: code, reason: reason)
         }
     }
 }

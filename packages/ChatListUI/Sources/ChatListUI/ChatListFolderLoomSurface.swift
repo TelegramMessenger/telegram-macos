@@ -11,26 +11,26 @@ final class ChatListFolderLoomSurface {
 
     private struct Backing {
         weak var element: Element?
-        let layer: CALayer
+        let layer: LoomHostLayer
     }
 
     private(set) weak var view: LoomView?
     private(set) var targetFrame: CGRect = .zero
     private weak var element: Element?
-    private let layer: CALayer?
+    private let layer: LoomHostLayer?
     private let backings: [Backing]
     private let ancestry: [Ancestor]
     private let hiddenKey = "chatFolderDragHidden." + UUID().uuidString
     private var hidden = false
 
     init?(view: LoomView, element: Element) {
-        let layer = element.renderObject as? CALayer
+        let layer = element.renderObject as? LoomHostLayer
         self.view = view
         self.element = element
         self.layer = layer
         var backings: [Backing] = []
         func collect(_ element: Element) {
-            if let layer = element.renderObject as? CALayer {
+            if let layer = element.renderObject as? LoomHostLayer {
                 backings.append(Backing(element: element, layer: layer))
             } else {
                 for child in element.children where element.hostsChosenAlternative(child) && !child.style.hidden { collect(child) }
@@ -64,7 +64,7 @@ final class ChatListFolderLoomSurface {
             var ancestor: Element? = content
             while let node = ancestor, node !== element { ancestor = node.parent }
             guard ancestor === element else { return false }
-            var parent: CALayer? = backing.layer
+            var parent = backing.layer.appKitLayer
             while let node = parent, node !== view.contentLayer { parent = node.superlayer }
             guard parent === view.contentLayer else { return false }
         }
@@ -107,9 +107,9 @@ final class ChatListFolderLoomSurface {
     func snapshot(scale: CGFloat? = nil) -> CGImage? {
         guard let view, let frame else { return nil }
         let bounds = layer?.bounds ?? CGRect(origin: .zero, size: frame.size)
-        let scale = scale ?? max(1, view.window?.backingScaleFactor ?? backings.first?.layer.contentsScale ?? 1)
+        let scale = scale ?? max(1, view.window?.backingScaleFactor ?? backings.first?.layer.appKitLayer?.contentsScale ?? 1)
         guard scale.isFinite, scale > 0, bounds.width * scale <= 8192, bounds.height * scale <= 8192, bounds.width * bounds.height * scale * scale <= 16_777_216 else { return nil }
-        if let layer {
+        if let layer = layer?.appKitLayer {
             let flipped = layer.contentsAreFlipped() || layer.isGeometryFlipped || layer.superlayer?.contentsAreFlipped() == true
             return LoomRaster.image(in: bounds, scale: scale, flipped: flipped) { layer.render(in: $0) }
         }
@@ -119,7 +119,7 @@ final class ChatListFolderLoomSurface {
             for (layer, child) in parts {
                 context.saveGState()
                 context.translateBy(x: child.minX - layer.bounds.minX, y: child.minY - layer.bounds.minY)
-                layer.render(in: context)
+                layer.appKitLayer?.render(in: context)
                 context.restoreGState()
             }
         }
@@ -127,13 +127,13 @@ final class ChatListFolderLoomSurface {
 
     func hide() {
         guard !hidden, isCurrent else { return }
-        LoomLayerConceal.hide(backings.map(\.layer), key: hiddenKey)
+        LoomLayerConceal.hide(backings.compactMap(\.layer.appKitLayer), key: hiddenKey)
         hidden = true
     }
 
     func restore() {
         guard hidden else { return }
-        LoomLayerConceal.show(backings.map(\.layer), key: hiddenKey)
+        LoomLayerConceal.show(backings.compactMap(\.layer.appKitLayer), key: hiddenKey)
         hidden = false
     }
 

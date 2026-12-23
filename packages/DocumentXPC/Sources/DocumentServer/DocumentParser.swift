@@ -6,6 +6,7 @@ import DocumentXPC
 import DocumentImportCore
 import DocumentNative
 import BoundedMemory
+import PlatformRasterMac
 
 enum DocumentParser {
     private static let recognitionQueue = DispatchQueue(label: "org.telegram.Document.qr", qos: .userInitiated, autoreleaseFrequency: .workItem)
@@ -21,9 +22,10 @@ enum DocumentParser {
         guard needsConversion else { return nil }
         guard metadata.isValid, metadata.renderedSize == CGSize(width: image.width, height: image.height),
               DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4),
-              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { rejected(); return nil }
-        copyNaturalRaster(image, to: context)
-        guard let converted = context.makeImage() else { rejected(); return nil }
+              let converted = MacRaster.image(width: image.width, height: image.height, space: CGColorSpace(name: CGColorSpace.sRGB)!, .bgra, bytesPerRow: image.width * 4, draw: { context in
+                  context.setBlendMode(.copy)
+                  context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+              }) else { rejected(); return nil }
         return DocumentReceivedPDFWire.encodeSurface(metadata: metadata, image: converted, rejected: rejected)
     }
 
@@ -66,10 +68,8 @@ enum DocumentParser {
             resized.addRepresentation(representation)
             source = resized
         }
-        guard let source, source.size.width.isFinite, source.size.height.isFinite, source.size.width > 0, source.size.height > 0, source.size.width <= 8192, source.size.height <= 8192, let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil), DocumentLimits.validPixels(width: image.width, height: image.height, bytesPerRow: image.width * 4), image.width * image.height * 4 <= DocumentTextAttachment.maximumBytes, let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue), let pixels = context.data else { return nil }
-        context.setBlendMode(.copy)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return DocumentImagePreview(data: Data(bytes: pixels, count: image.width * image.height * 4), width: image.width, height: image.height, size: source.size)
+        guard let source, source.size.width.isFinite, source.size.height.isFinite, source.size.width > 0, source.size.height > 0, source.size.width <= 8192, source.size.height <= 8192, let image = source.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return DocumentImagePreview(image: image, size: source.size)
     }
 
     static func renderFaviconSVG(_ input: DocumentFaviconInput) -> NSImage? {
@@ -144,17 +144,6 @@ enum DocumentParser {
         let metadata = DocumentPDFMetadata(text: text, pageCount: pageCount, pageSize: pageSize, renderedSize: CGSize(width: width, height: height), imageSize: imageSize)
         guard metadata.isValid else { rejected("metadata"); return nil }
         return (metadata, image)
-    }
-
-    static func copyNaturalRaster(_ image: CGImage, to context: CGContext) {
-        guard image.colorSpace == context.colorSpace, image.bitmapInfo.rawValue == context.bitmapInfo.rawValue,
-              image.bitsPerComponent == 8, image.bitsPerPixel == 32, image.bytesPerRow >= image.width * 4,
-              let bytes = image.dataProvider?.data, CFDataGetLength(bytes) >= image.bytesPerRow * image.height,
-              document_bitmap_copy_rows(context, bytes, image.bytesPerRow, image.width * 4, image.height) else {
-            context.setBlendMode(.copy)
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return
-        }
     }
 
     static func importText(data: Data, format: DocumentTextFormat) -> DocumentAttributedText? {

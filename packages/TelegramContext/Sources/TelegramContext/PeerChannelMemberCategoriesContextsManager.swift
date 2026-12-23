@@ -477,7 +477,7 @@ extension PeerChannelMemberCategoriesContextsManager: SmallChannelPresenceSource
             guard let presences = (view.views[key] as? PeerPresencesView)?.presences else {
                 return 0
             }
-            let timestamp = CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970
+            let timestamp = Date().timeIntervalSince1970
             return SmallChannelPresence.onlineCount(presences, timestamp: timestamp) {
                 account.network.globalTime
             }

@@ -58,29 +58,21 @@ final class MacCaptureDevicesTests: XCTestCase {
     }
 
     @available(macOS 13.0, *)
-    private func photo(_ file: URL, _ type: UTType) -> MacPhoto {
+    private func photo(_ file: URL, _ type: UTType) -> PlatformPhoto {
         let provider = NSItemProvider()
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { completion in
             completion(file, false, nil)
             return nil
         }
-        return MacPhoto(provider)
+        return provider.platformFilePhoto
     }
 
     func testPhotosAreCopiedWithAnExtensionThatMatchesTheirType() throws {
         guard #available(macOS 13.0, *) else { throw XCTSkip("needs macOS 13") }
-        XCTAssertEqual(MacPhoto.mediaType(for: ["public.heic", "com.apple.quicktime-movie"]), .quickTimeMovie)
-        XCTAssertEqual(MacPhoto.mediaType(for: ["com.apple.live-photo", "public.heic", "com.apple.quicktime-movie"]), .heic)
-        XCTAssertNil(MacPhoto.mediaType(for: ["public.plain-text"]))
-        XCTAssertEqual(MacPhoto.fileExtension(of: URL(fileURLWithPath: "/a.JPG"), as: .jpeg), "JPG")
-        XCTAssertEqual(MacPhoto.fileExtension(of: URL(fileURLWithPath: "/a.txt"), as: .png), "png")
-        XCTAssertEqual(MacPhoto.fileExtension(of: URL(fileURLWithPath: "/a"), as: .movie), "mov")
-        XCTAssertEqual(MacPhoto.fileExtension(of: URL(fileURLWithPath: "/a"), as: .image), "jpg")
-
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let source = folder.appendingPathComponent("source.png")
+        let source = folder.appendingPathComponent("source.jpg")
         try Data([1, 2, 3]).write(to: source)
         let copied = expectation(description: "copied")
         var result: URL?

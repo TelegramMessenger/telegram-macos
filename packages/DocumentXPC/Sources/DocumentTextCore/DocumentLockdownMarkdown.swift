@@ -74,7 +74,7 @@ public enum DocumentLockdownMarkdown {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
-    private static func replace(_ regex: NSRegularExpression?, in text: String, with transform: ([String]) -> String) -> String? {
+    private static func replace(_ regex: NSRegularExpression?, in text: String, with transform: @escaping ([String]) -> String) -> String? {
         guard let regex = regex else { return nil }
         let source = text as NSString
         let totalLength = source.length

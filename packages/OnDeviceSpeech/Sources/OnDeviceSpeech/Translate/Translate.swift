@@ -1,6 +1,9 @@
 import FoundationUtils
 import SwiftSignalKit
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct Translate {
     

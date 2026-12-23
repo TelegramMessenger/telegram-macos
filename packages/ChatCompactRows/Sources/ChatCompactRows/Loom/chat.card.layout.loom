@@ -1,6 +1,8 @@
 meta background = "clear"
 meta acceptsFocus = false
 
+import "telegram:bubble"
+
 state plan = nil
 
 func frame(x, y, w, h) = ["x": x, "y": y, "w": w, "h": h]
@@ -10,7 +12,7 @@ func lastLine(f, line, width) {
     let below = line.single ? f.m.historyInset + f.avatar + line.inset + needed > line.block
         : max(f.size[0], max(f.forward, f.name - 8)) < needed
     let extend = !below && line.single && (!line.reaction || f.stamp[0] > 0)
-    let inner = f.m.bubblePadding * 2 + 6
+    let inner = bubbleInner(f.m.bubblePadding)
     let fit = extend ? max(f.size[0], needed) + inner : width
     return ["below": below, "width": line.reaction ? max(fit, line.size[0] + inner) : fit]
 }
@@ -29,24 +31,22 @@ func stampFit(f, width) {
 
 func place(f, width, base, y) {
     let m = f.m
-    let wide = m.historyWideWidth > 0 && f.row >= m.historyWideWidth
-    let leading = f.incoming || wide
-    let x = f.centered ? round((f.row - (width + m.centeredThreadTailInset)) / 2)
-        : leading ? m.historyInset + f.avatar + (wide ? f.wide : 0) : f.row - width - m.historyInset
+    let side = bubbleSide(m, f.row, f.incoming, f.avatar, f.wide)
+    let x = bubbleX(m, f.row, side, width, f.centered)
     let h = (f.attachment ? base : max(f.stamp[1] + 8, base)) + f.comments[1]
-    let content = frame(x + m.bubblePadding + (leading ? 6 : 0), y, f.size[0], f.size[1])
-    let stamp = frame(x + width - f.stamp[0] - m.bubblePadding - (leading ? 0 : 6),
+    let content = frame(bubbleContentX(x, side, m.bubblePadding), y, f.size[0], f.size[1])
+    let stamp = frame(bubbleStampX(x, width, side, f.stamp[0], m.bubblePadding),
         h - 2 - f.stamp[1] - m.timestampBottomInset - f.comments[1], f.stamp[0], f.stamp[1])
     let bottom = content.y + content.h
     let caption = f.caption == nil ? nil : frame(content.x, bottom + 7, f.caption[0], f.caption[1])
     let end = caption == nil ? bottom : max(bottom, caption.y + caption.h)
     let reactions = f.chips == nil ? nil : frame(content.x, end + 7, f.chips.size[0], f.chips.size[1])
-    return ["leading": leading, "height": h + f.bottom, "bubble": frame(x, 2, width, h - 4),
+    return ["leading": side.leading, "height": h + f.bottom, "bubble": frame(x, 2, width, h - 4),
         "content": content, "stamp": stamp, "caption": caption, "reactions": reactions]
 }
 
 func card(f) {
-    let inner = f.m.bubblePadding * 2 + 6
+    let inner = bubbleInner(f.m.bubblePadding)
     let fit = stampFit(f, f.size[0] + inner)
     let extra = f.attachment && (f.reply != nil || f.header > 0) ? 7 : 0
     let y = f.m.rowTopOffset + f.header + (f.reply ?? 0) + extra
@@ -59,7 +59,7 @@ func card(f) {
 
 func invoice(f) {
     let inset = f.m.bubblePadding
-    let inner = 2 * inset + 6
+    let inner = bubbleInner(inset)
     let full = f.photo
     let width = full ? f.size[0] + 8 : max(f.size[0], f.name) + inner
     let top = f.top
@@ -70,7 +70,28 @@ func invoice(f) {
     return place(f, f.reply == nil ? width : max(width, f.replyWidth + inner), height, y)
 }
 
+func ad(f) = place(f, f.size[0] + bubbleInner(f.m.bubblePadding), f.size[1] + f.m.rowTopOffset + 9, 6)
+
+func listAd(f) = ["leading": true, "height": max(24, f.size[1] + 10 + (f.full ? 2 : 0)), "bubble": frame(0, 0, 0, 0),
+    "content": frame(f.m.historyInset + 46, 4, f.size[0], f.size[1]), "stamp": frame(f.row - 12, 6, 0, 16)]
+
+func gift(f) {
+    let card = place(f, f.size[0] + bubbleInner(f.m.bubblePadding), f.size[1] + 5, 0)
+    let width = f.size[0] + 20
+    return [...card, "stamp": frame(0, 0, 0, 0),
+        "content": frame(round((f.row - width) / 2), round((card.height - f.size[1]) / 2), width, f.size[1])]
+}
+
+func move(f) {
+    let side = bubbleSide(f.m, f.row, f.incoming, f.avatar, f.wide)
+    return ["leading": side.leading, "x": bubbleX(f.m, f.row, side, f.size[0], f.centered)]
+}
+
 on layout(f) { plan = f.photo == nil ? card(f) : invoice(f) }
 on music(f) { plan = stampFit(f, 0) }
+on ad(f) { plan = ad(f) }
+on listAd(f) { plan = listAd(f) }
+on gift(f) { plan = gift(f) }
+on move(f) { plan = move(f) }
 
 Spacer()

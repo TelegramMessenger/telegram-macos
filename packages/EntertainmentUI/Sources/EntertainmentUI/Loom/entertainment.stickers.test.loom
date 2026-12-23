@@ -398,3 +398,22 @@ test "reaching the section of a tapped tab keeps that tab selected and a repeate
     expect(count(searchResult(["relatedCount": 0, "local": ["infos": [["packId": "a"]], "entries": [["packId": "a", "file": ["id": "1"]]]],
         "remote": ["infos": [["packId": "a"]], "entries": []]]).found) == 1)
 }
+
+test "a long installed strip builds only the tabs near the view, reveals the selected one and reports the order after a move" {
+    set(width: 350, packs: ["installed": [
+        ["packId": "1_100", "items": [["id": "100"]]], ["packId": "1_101", "items": [["id": "101"]]], ["packId": "1_102", "items": [["id": "102"]]], ["packId": "1_103", "items": [["id": "103"]]], ["packId": "1_104", "items": [["id": "104"]]],
+        ["packId": "1_105", "items": [["id": "105"]]], ["packId": "1_106", "items": [["id": "106"]]], ["packId": "1_107", "items": [["id": "107"]]], ["packId": "1_108", "items": [["id": "108"]]], ["packId": "1_109", "items": [["id": "109"]]],
+        ["packId": "1_110", "items": [["id": "110"]]], ["packId": "1_111", "items": [["id": "111"]]], ["packId": "1_112", "items": [["id": "112"]]], ["packId": "1_113", "items": [["id": "113"]]], ["packId": "1_114", "items": [["id": "114"]]],
+        ["packId": "1_115", "items": [["id": "115"]]], ["packId": "1_116", "items": [["id": "116"]]], ["packId": "1_117", "items": [["id": "117"]]], ["packId": "1_118", "items": [["id": "118"]]], ["packId": "1_119", "items": [["id": "119"]]],
+        ["packId": "1_120", "items": [["id": "120"]]], ["packId": "1_121", "items": [["id": "121"]]], ["packId": "1_122", "items": [["id": "122"]]], ["packId": "1_123", "items": [["id": "123"]]], ["packId": "1_124", "items": [["id": "124"]]],
+        ["packId": "1_125", "items": [["id": "125"]]], ["packId": "1_126", "items": [["id": "126"]]], ["packId": "1_127", "items": [["id": "127"]]], ["packId": "1_128", "items": [["id": "128"]]], ["packId": "1_129", "items": [["id": "129"]]],
+        ["packId": "1_130", "items": [["id": "130"]]], ["packId": "1_131", "items": [["id": "131"]]], ["packId": "1_132", "items": [["id": "132"]]], ["packId": "1_133", "items": [["id": "133"]]], ["packId": "1_134", "items": [["id": "134"]]],
+        ["packId": "1_135", "items": [["id": "135"]]], ["packId": "1_136", "items": [["id": "136"]]], ["packId": "1_137", "items": [["id": "137"]]], ["packId": "1_138", "items": [["id": "138"]]], ["packId": "1_139", "items": [["id": "139"]]]
+    ]])
+    handle("selectTab", args: ["pack.1_100"])
+    expect(element("tab.pack.1_100").visible && !element("tab.pack.1_139").exists)
+    move("tab.pack.1_100", to: 2)
+    expectCall("stickers.reorder", args: ["stickers", ["101", "102", "100", "103", "104", "105", "106", "107", "108", "109", "110", "111", "112", "113", "114", "115", "116", "117", "118", "119", "120", "121", "122", "123", "124", "125", "126", "127", "128", "129", "130", "131", "132", "133", "134", "135", "136", "137", "138", "139"]])
+    handle("selectTab", args: ["pack.1_139"])
+    expect(element("tab.pack.1_139").visible && element("tab.pack.1_139").frame.width == 36)
+}

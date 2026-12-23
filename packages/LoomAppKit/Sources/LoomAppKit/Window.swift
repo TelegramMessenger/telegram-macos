@@ -632,8 +632,8 @@ open class Window: NSWindow, PlatformNamedWindow {
                 if result != .rejected { return result }
             }
         }
-        if pressed.menuKeyEquivalent == nil, isKeyWindow(), let selector = commands.lazy.compactMap(shortcuts.menuSelector).first,
-           Platform.current.application.sendAction(named: NSStringFromSelector(selector), from: self) {
+        if pressed.menuKeyEquivalent == nil, isKeyWindow(), let action = commands.lazy.compactMap(shortcuts.menuAction).first,
+           Platform.current.application.sendAction(named: action, from: self) {
             return .invoked
         }
         return .invokeNext

@@ -5,7 +5,7 @@ import LoomAppKit; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramTheme
 import AppAnalytics
-open class LoomScreenModal: NSObject, ModalPresentable {
+open class LoomScreenModal: ModalPresentable {
     public var modal: LoomDocumentModal?
     public var analyticsContext: AnalyticsContext?
     public var onDeinit: (() -> Void)?
@@ -266,7 +266,6 @@ open class LoomScreenModal: NSObject, ModalPresentable {
         let width = screen.meta["size"]?.asString == "fixed" ? size.width : max(Self.minimumWidth, size.width)
         screen._frameRect = NSMakeRect(0, 0, width, size.height)
         self.modalFrame = screen._frameRect
-        super.init()
         screen.hostModal = self
         screen.pageHost = self
         updateHeaderInset()

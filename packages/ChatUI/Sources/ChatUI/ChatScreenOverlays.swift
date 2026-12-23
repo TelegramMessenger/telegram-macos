@@ -27,17 +27,17 @@ extension ChatControllerView {
     }
 
     func forceCancelPendingStars() {
-        screenNavigationChrome?.send("hideStar", [])
+        screenHost.send("hideStar")
     }
 
     func updateStars(context: any AccountContextProtocol, count: Int32, messageId: MessageId) {
         noticeActions["undoStars"] = { context.engine.messages.cancelPendingSendStarsReaction(id: messageId) }
-        screenNavigationChrome?.send("star", [.string("\(messageId)"), .int(Int(count)), .string(TelegramThemeHooks.shared.darkAppearance().colors.accent.loomSRGBHex)])
+        screenHost.send("star", .string("\(messageId)"), .int(Int(count)), .string(TelegramThemeHooks.shared.darkAppearance().colors.accent.loomSRGBHex))
     }
 
     func showVideoProccessingTooltip(context: any AccountContextProtocol, message: Message, published: Bool) {
         if published {
-            screenNavigationChrome?.setVideoThumbnail(LoomMediaImages.Item.messageThumbnail(account: context.account, message: message))
+            if let item = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message) { screenHost.images.update(["videoThumb": item]) }
             noticeActions["viewVideo"] = {
                 let navigation = context.bindings.rootNavigation()
                 func chat() -> ChatInteraction? { ((navigation.controller as? LoomScreenController)?.pageSession as? ChatInterfaceController)?.chatInteraction }
@@ -45,14 +45,14 @@ extension ChatControllerView {
                 chat()?.focusMessageId(message.id, .init(messageId: message.id, string: nil), .CenterEmpty)
             }
         }
-        screenNavigationChrome?.send("video", [.bool(published), .bool(message.forwardInfo != nil)])
+        screenHost.send("video", .bool(published), .bool(message.forwardInfo != nil))
     }
 
     func showToaster(text: String) {
-        screenNavigationChrome?.send("toast", [.string(text)])
+        screenHost.send("toast", .string(text))
     }
 
     func removeToaster() {
-        screenNavigationChrome?.send("hideToast", [])
+        screenHost.send("hideToast")
     }
 }

@@ -4,6 +4,7 @@ import LoomCompilerXPC
 import LoomCore
 @testable import LoomPlugins
 @_spi(LoomTools) import LoomUI
+import PlatformMac
 import XCTest
 @testable import AssistantStudio
 

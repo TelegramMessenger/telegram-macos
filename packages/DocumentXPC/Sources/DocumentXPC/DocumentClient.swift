@@ -3,6 +3,7 @@ import DocumentMessages
 import DocumentNative
 import DocumentRecords
 import Foundation
+import PlatformRasterMac
 import IOSurface
 import PlatformServices
 
@@ -254,13 +255,9 @@ public final class DocumentClient {
     private static func pixelCost(_ image: CGImage) -> Int { image.width * image.height * 4 + DocumentDigest.scratchBytes(image) }
 
     static func surface(_ image: CGImage, space: CGColorSpace) -> IOSurface? {
-        guard let surface = DocumentLimits.makeSurface(width: image.width, height: image.height, clear: false, bgra: usesBGRA(image)),
-              let context = DocumentLimits.context(surface, colorSpace: space) else { return nil }
-        context.setBlendMode(.copy)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        guard document_bitmap_clear_padding(context, context.width * 4) else { return nil }
-        let count = context.bytesPerRow * context.height
-        return surface.allocationSize == count || SurfaceBytes.zero(surface, offset: count, count: surface.allocationSize - count) ? surface : nil
+        DocumentLimits.makeSurface(width: image.width, height: image.height, clear: false, bgra: usesBGRA(image)).flatMap {
+            SurfaceBytes.draw(image, in: $0, space: space, DocumentLimits.layout(of: $0)) ? $0 : nil
+        }
     }
 
     private static func usesBGRA(_ image: CGImage) -> Bool {

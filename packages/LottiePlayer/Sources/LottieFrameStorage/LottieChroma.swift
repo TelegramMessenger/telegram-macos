@@ -1,6 +1,6 @@
 package struct LottieChroma {
     package let saturation: Double
-    @usableFromInline let samples: [UInt16]
+    @usableFromInline package let samples: [UInt16]
 
     package static func byteTable(saturation: Double) -> [UInt8] {
         (0 ..< 256).map { value in

@@ -47,7 +47,7 @@ final class ClientChats {
             libraries.implementAction("ui.menu") { arguments, _ in offer(arguments.count > 1 ? arguments[1].asList ?? [] : []) }
         })
         measure.screen = screen
-        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) }
+        screen.draw { [weak screen] name, canvas, rect in topics.draw(name, canvas, rect, on: screen) || avatars.draw(name, canvas, rect, on: screen) || media.custom(name, canvas, rect, on: screen) }
         screen.settled = { [weak self] in self?.restore() ?? false }
         screen.resized = { [weak screen] in screen?.show(["viewportWidth": .double(Double($0.width)), "viewportHeight": .double(Double($0.height))]) }
         page = { [weak self] in self?.more() }
@@ -243,7 +243,13 @@ final class ClientChats {
             "peerStatus": status(peer),
         ]
         var row = labels.line(message, group: labels.isGroup(peer)).merging(fields) { $1 }
-        if let message, row["sending"] != nil { row["outgoingRead"] = .bool(entry.readState?.state.isOutgoingMessageIndexRead(message.index) ?? false) }
+        if let draftText = ClientDraftSync.previewText(from: entry.embeddedInterfaceState) {
+            row["senderName"] = ""
+            row["text"] = .list(ClientDraftSync.chatListSpans(label: labels.text("ChatList.Draft"), draftText: draftText))
+            row["sending"] = nil
+        } else if let message, row["sending"] != nil {
+            row["outgoingRead"] = .bool(entry.readState?.state.isOutgoingMessageIndexRead(message.index) ?? false)
+        }
         return row
     }
 

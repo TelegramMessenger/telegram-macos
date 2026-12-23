@@ -1,6 +1,7 @@
 import EncryptionProvider
 import Foundation
 import MTProtoRustEngine
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -66,9 +67,9 @@ public final class ClientSession {
     private var primary: AccountRecordId?
     private var authorizing: UnauthorizedAccount?
 
-    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil) throws {
+    public init(root: String, testing: Bool, version: String, device: String, online: Bool = true, present: Signal<Bool, NoError>? = nil, secrets: PlatformSecrets? = nil) throws {
         try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
-        guard let parameters = try ClientStorageKey.load(root: root).parameters else {
+        guard let parameters = try ClientStorageKey.load(root: root, secrets: secrets, warn: { Logger.shared.log("Client", $0) }).parameters else {
             throw ClientSessionError("the storage key in \(root) is damaged")
         }
         self.root = root

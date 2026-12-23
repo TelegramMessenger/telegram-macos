@@ -272,6 +272,19 @@ final class ClientEditingTests: SampleProfileTests {
         XCTAssertEqual(profile.value("bar"), .null)
     }
 
+    func testChangePhoneIntroShowsFormattedPhoneAndMobileNotice() throws {
+        let run = try sample(), (_, editor) = try edit(run, own)
+        let phone = try XCTUnwrap((run.peer(own) as? TelegramUser)?.phone)
+        editor.send("open", ["phone"])
+        XCTAssertTrue(run.wait { run.modal?.value("ready") == true && run.shown("modal")?["title"]?.asString == ClientPhone.format("+" + phone) })
+        let modal = try XCTUnwrap(run.modal)
+        XCTAssertEqual(run.shown("modal")?["button"]?.asString, "")
+        modal.send("button", ["next"])
+        XCTAssertEqual(try run.dialog()["text"], run.labels.text("ChangePhone.UseMobile"))
+        run.pages?.closeModal()
+        XCTAssertTrue(run.wait { run.modal == nil })
+    }
+
     func testEveryAnswerAboutANameIsPassedOn() {
         let formats: [(AddressNameFormatError, String)] = [(.startsWithUnderscore, "underscoreStart"), (.endsWithUnderscore, "underscoreEnd"), (.startsWithDigit, "digitStart"), (.tooShort, "tooShort"), (.invalidCharacters, "invalidCharacters")]
         for (error, name) in formats { XCTAssertEqual(ClientEditing.check(.invalidFormat(error), "a"), ["username": "a", "kind": "invalidFormat", "format": .string(name)]) }

@@ -1,5 +1,5 @@
 test "The measured reply sits above a full width map and reactions sit below it" {
-    handle("measure", args: [["map": true, "full": true, "bubbled": true, "incoming": true, "m": ["historyWideWidth": 0, "timestampBottomInset": 4],
+    handle("measure", args: [["map": true, "full": true, "bubbled": true, "incoming": true, "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4],
         "width": 460, "size": [300, 120], "stamp": [50, 16], "inset": 8, "corner": 1, "left": 12, "shift": 0,
         "top": 3, "header": 0, "reply": 55, "replyWidth": 200, "name": 0, "forward": 0, "comments": 0, "reactions": [100, 24]]])
     expect(plan.content == ["x": 19, "y": 58, "w": 300, "h": 120])
@@ -21,7 +21,7 @@ test "A side reply grows the sticker row without pushing reactions into the bubb
 }
 test "A live map insets its labels and places the timer at the trailing edge" {
     handle("measure", args: [["map": true, "live": true, "full": true, "bubbled": true, "incoming": true,
-        "m": ["historyWideWidth": 0, "timestampBottomInset": 4], "size": [240, 100], "width": 400,
+        "m": ["historyInset": 12, "historyWideWidth": 0, "timestampBottomInset": 4], "size": [240, 100], "width": 400,
         "title": [120, 16], "updated": [160, 14], "timer": 28, "stamp": [50, 16], "inset": 8,
         "corner": 1, "left": 12, "shift": 0, "top": 10, "header": 0, "replyWidth": 0, "name": 0, "forward": 0, "comments": 0]])
     expect(plan.title.x == 27 && plan.title.y == 110 && plan.updated.y == 126)

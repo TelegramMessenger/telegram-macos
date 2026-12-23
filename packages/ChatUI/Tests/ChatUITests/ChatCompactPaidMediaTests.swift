@@ -46,34 +46,32 @@ extension ChatHistoryMediaModeTests {
         for render: ChatItemRenderType in [.bubble, .list] {
             let photoPaid = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: entry(msg(10, media: localTestPhoto(10), paid: true), render), interaction: interaction, presentation: theme))
             let photoPlain = try XCTUnwrap(ChatCompactMediaItem.make(size, entry: entry(msg(11, media: localTestPhoto(11), paid: false), render), interaction: interaction, presentation: theme))
-            XCTAssertEqual((render == .bubble ? photoPaid.mediaChrome?.paid : photoPaid.listChrome?.paid)?.count.attributedString.string, "3", "photo \(render)")
-            XCTAssertNil((render == .bubble ? photoPlain.mediaChrome?.paid : photoPlain.listChrome?.paid)?.count)
+            XCTAssertEqual((render == .bubble ? photoPaid.mediaChrome?.marks?.paid : photoPaid.listChrome?.marks.paid)?.count.attributedString.string, "3", "photo \(render)")
+            XCTAssertNil((render == .bubble ? photoPlain.mediaChrome?.marks?.paid : photoPlain.listChrome?.marks.paid)?.count)
 
             for (media, name) in [(round, "round"), (music, "music")] {
                 let paid = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(msg(12, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
                 let plain = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(msg(13, media: media, paid: false), render), interaction: interaction, presentation: theme))
-                XCTAssertEqual((render == .bubble ? paid.mediaChrome?.paid : paid.listChrome?.paid)?.count.attributedString.string, "3", "\(name) \(render)")
-                XCTAssertNil((render == .bubble ? plain.mediaChrome?.paid : plain.listChrome?.paid)?.count)
+                XCTAssertEqual((render == .bubble ? paid.mediaChrome?.marks?.paid : paid.listChrome?.marks.paid)?.count.attributedString.string, "3", "\(name) \(render)")
+                XCTAssertNil((render == .bubble ? plain.mediaChrome?.marks?.paid : plain.listChrome?.marks.paid)?.count)
             }
 
             for (media, name) in [(doc, "file"), (voice, "voice")] {
                 let paid = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(msg(14, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
                 let plain = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(msg(15, media: media, paid: false), render), interaction: interaction, presentation: theme))
-                XCTAssertEqual((render == .bubble ? paid.mediaChrome?.paid : paid.listChrome?.paid)?.count.attributedString.string, "3", "\(name) \(render)")
-                XCTAssertNil((render == .bubble ? plain.mediaChrome?.paid : plain.listChrome?.paid)?.count)
+                XCTAssertEqual((render == .bubble ? paid.mediaChrome?.marks?.paid : paid.listChrome?.marks.paid)?.count.attributedString.string, "3", "\(name) \(render)")
+                XCTAssertNil((render == .bubble ? plain.mediaChrome?.marks?.paid : plain.listChrome?.marks.paid)?.count)
             }
 
             let stickerPaid = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg(16, media: sticker, paid: true), render), interaction: interaction, presentation: theme))
             let stickerPlain = try XCTUnwrap(ChatCompactStickerItem.make(size, entry: entry(msg(17, media: sticker, paid: false), render), interaction: interaction, presentation: theme))
-            XCTAssertEqual(stickerPaid.paid?.count.attributedString.string, "3", "sticker \(render)")
-            XCTAssertNotNil(stickerPaid.stampParts.paid)
-            XCTAssertNil(stickerPlain.paid)
+            XCTAssertEqual(stickerPaid.marks.paid?.count.attributedString.string, "3", "sticker \(render)")
+            XCTAssertNil(stickerPlain.marks.paid)
             XCTAssertGreaterThan(stickerPaid.stampParts.size.width, stickerPlain.stampParts.size.width)
 
             for (media, name) in [(map, "map"), (venue, "venue")] {
                 let row = try XCTUnwrap(ChatCompactLocationItem.make(size, entry: entry(msg(18, media: media, paid: true), render), interaction: interaction, presentation: theme), "\(name) \(render)")
-                XCTAssertEqual(row.paid?.count.attributedString.string, "3", "\(name) \(render)")
-                XCTAssertNotNil(row.stampParts.paid)
+                XCTAssertEqual(row.marks.paid?.count.attributedString.string, "3", "\(name) \(render)")
             }
 
             let text = try XCTUnwrap(ChatCompactTextItem(size, entry: entry(msg(19, media: nil, paid: true, text: "Hello"), render), interaction: interaction, presentation: theme, channelCommentButton: nil))
@@ -83,7 +81,7 @@ extension ChatHistoryMediaModeTests {
         let info = MessageGroupInfo(stableId: 4)
         let album = ChatHistoryEntry.groupedPhotos([msg(20, media: music, paid: true, group: info), msg(21, media: music, paid: true, group: info)].map(bubbleTestEntry), groupInfo: info)
         let albumRow = try XCTUnwrap(ChatCompactGroupedAudioItem.make(size, entry: album, interaction: interaction, presentation: theme))
-        XCTAssertEqual(albumRow.mediaChrome?.paid?.count.attributedString.string, "6")
+        XCTAssertEqual(albumRow.mediaChrome?.marks?.paid?.count.attributedString.string, "6")
     }
 
     func testPaidMediaPreviewsAreDustedTilesWithUnlockButtonAndCaptionSupport() throws {

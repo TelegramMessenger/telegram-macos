@@ -1,8 +1,8 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+import PlatformServices
 
 public enum LoomPluginImageHandle {
     case avatar(TelegramReadPeerID)
@@ -67,7 +67,7 @@ public enum LoomPluginAssetImages {
 }
 
 public protocol LoomPluginHostImageProvider: AnyObject {
-    func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (CGImage?) -> Void) -> LoomImageRequest?
+    func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, completion: @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest?
 }
 
 public enum LoomPluginImageDecoding {
@@ -84,7 +84,7 @@ public enum LoomPluginImageDecoding {
         }
     }
 
-    public static var isolatedDecode: ((Data, Format, @escaping (CGImage?) -> Void) -> LoomImageRequest?)?
+    public static var isolatedDecode: ((Data, Format, @escaping (LoomPixelImage?) -> Void) -> LoomImageRequest?)?
 }
 
 final class LoomPluginImages: LoomImageSource {
@@ -95,7 +95,7 @@ final class LoomPluginImages: LoomImageSource {
     private weak var hostProvider: LoomPluginHostImageProvider?
     private let canSeePeer: (String) -> Bool
     private let allows: (String) -> Bool
-    private var cache: [String: CGImage] = [:]
+    private var cache: [String: LoomPixelImage] = [:]
     private var pixels = 0
 
     init(files: [String: Data], hostProvider: LoomPluginHostImageProvider? = nil,
@@ -114,7 +114,7 @@ final class LoomPluginImages: LoomImageSource {
         return format.accepts(data) ? (data, format) : nil
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard LoomPlatform.supportsUntrustedContent else { update(nil, false); return nil }
         if let (data, format) = imageAsset(named: name) {
             if let image = cache[name] { update(image, false); return nil }
@@ -132,7 +132,7 @@ final class LoomPluginImages: LoomImageSource {
         }
     }
 
-    private func deliver(_ image: CGImage?, named name: String, maximum: Int, handle: LoomPluginImageHandle? = nil, update: @escaping (CGImage?, Bool) -> Void) {
+    private func deliver(_ image: LoomPixelImage?, named name: String, maximum: Int, handle: LoomPluginImageHandle? = nil, update: @escaping (LoomPixelImage?, Bool) -> Void) {
         onMain { [weak self] in
             guard let self else { return }
             if let handle, !self.isAuthorized(handle) { update(nil, false); return }
@@ -155,30 +155,22 @@ final class LoomPluginImages: LoomImageSource {
         }
     }
 
-    static func downscale(_ image: CGImage, maxDimension: Int) -> CGImage? {
+    static func downscale(_ image: LoomPixelImage, maxDimension: Int) -> LoomPixelImage? {
         let w = image.width
         let h = image.height
         guard w > 0, h > 0 else { return nil }
         if w <= maxDimension && h <= maxDimension { return image }
-        return bitmap(image, maxDimension: maxDimension, colorSpace: CGColorSpaceCreateDeviceRGB())
+        return bitmap(image, maxDimension: maxDimension)
     }
 
-    static func sRGBBitmap(_ image: CGImage, maxDimension: Int) -> CGImage? {
-        bitmap(image, maxDimension: maxDimension, colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
-    }
-
-    static func bitmap(_ image: CGImage, maxDimension: Int, colorSpace: CGColorSpace) -> CGImage? {
+    static func bitmap(_ image: LoomPixelImage, maxDimension: Int, colorSpace: PlatformColorSpace? = nil) -> LoomPixelImage? {
         let longest = max(image.width, image.height)
         let ratio = min(1, Double(maxDimension) / Double(longest))
         let newW = max(1, Int((Double(image.width) * ratio).rounded()))
         let newH = max(1, Int((Double(image.height) * ratio).rounded()))
-        guard let ctx = CGContext(
-            data: nil, width: newW, height: newH, bitsPerComponent: 8, bytesPerRow: 0,
-            space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        ctx.interpolationQuality = .high
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: newW, height: newH))
-        return ctx.makeImage()
+        return Platform.current.image(image)?.pixels(width: newW, height: newH, colorSpace: colorSpace)
+            .flatMap { PlatformImage(width: newW, height: newH, pixels: $0) }
+            .flatMap { Platform.current.nativeImage($0, as: LoomPixelImage.self) }
     }
 }
 
@@ -242,7 +234,7 @@ final class LoomPluginSettingsImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix(prefix) }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(prefix.count).split(separator: ":", maxSplits: 1)
         guard LoomPlatform.supportsUntrustedContent, handles(name), parts.count == 2,
               let bytes = registry?.icon(String(parts[0]), digest: String(parts[1])),

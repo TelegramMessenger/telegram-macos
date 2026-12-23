@@ -7,6 +7,6 @@ component StoryStripRing(total, unseen, active, close, live, loading, upload, pr
     StoryRing(count: total, unseen: unseen, active: active, close: close, live: live, rounded: false,
               colors: colors, closeColors: friends, liveColors: stream, seen: seen,
               lineWidth: 1.5 + progress / 2, seenWidth: progress, spacing: progress,
-              loading: loading, loadingColors: live ? stream : (close ? friends : (active ? colors : seen)), upload: upload)
+              loading: loading, loadingColors: live ? stream : (close ? friends : (active ? colors : seen)), upload: upload, size: size)
         .frame(width: size, height: size)
 }

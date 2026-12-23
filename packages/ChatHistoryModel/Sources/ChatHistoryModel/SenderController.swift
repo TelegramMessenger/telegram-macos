@@ -5,7 +5,7 @@ import ObjcUtils
 import Postbox
 import SwiftSignalKit
 import AVFoundation
-import QuickLook
+import PlatformServices
 import ImageDecodeXPC
 import InAppSettings
 import TelegramMediaResources
@@ -26,8 +26,8 @@ public enum Sender {
         if isVideo {
             destinationQuality = 0.3
             destinationSize = 320
-            if let frame = PendingVideoRenders.shared.info(for: path)?.frame, let source = remoteImageSourceCreateWithData(frame as CFData, nil) {
-                image = remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary)
+            if let frame = PendingVideoRenders.shared.info(for: path)?.frame {
+                image = ImageDecodeClient.shared.decodeSynchronously(frame, options: ImageDecodeOptions(maxPixelSize: 320, transform: false))?.image
             } else {
                 let asset = AVAsset(url: URL(fileURLWithPath: path))
                 let imageGenerator = AVAssetImageGenerator(asset: asset)
@@ -58,29 +58,16 @@ public enum Sender {
             return []
         }
         guard let image else { return [] }
-        let options = NSMutableDictionary()
-        options.setValue(destinationSize as NSNumber, forKey: kCGImageDestinationImageMaxPixelSize as String)
-        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-        options.setObject(destinationQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, kUTTypeJPEG, 1, options) else {
+        guard let data = Platform.current.jpegData(image, quality: Double(destinationQuality), maximumPixelSize: destinationSize) else {
             return []
         }
-        CGImageDestinationSetProperties(destination, nil)
-        CGImageDestinationAddImage(destination, image, options)
-        guard CGImageDestinationFinalize(destination) else { return [] }
         let resource = LocalFileMediaResource(fileId: arc4random64(), isSecretRelated: isSecretRelated)
-        account.postbox.mediaBox.storeResourceData(resource.id, data: data as Data)
+        account.postbox.mediaBox.storeResourceData(resource.id, data: data)
         let dimensions = isVideo ? PixelDimensions(image.size) : image.size.pixel
         return [TelegramMediaImageRepresentation(dimensions: dimensions, resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
     }
     private static func filePreviewThumbnail(_ data: Data) -> CGImage? {
-        let options = NSMutableDictionary()
-        options.setValue(320 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-        options.setObject(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as NSString)
-        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-        guard let source = remoteImageSourceCreateWithData(data as CFData, options) else { return nil }
-        return remoteImageSourceCreateThumbnailAtIndex(source, 0, options)
+        return ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(maxPixelSize: 320))?.image
     }
 
     public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
@@ -255,12 +242,7 @@ public enum Sender {
 
             func photo(_ imageData: Data) -> TelegramMediaImage? {
                 let dimension: CGFloat = FastSettings.photoDimension
-                let options = NSMutableDictionary()
-                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-                options.setValue(dimension as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                guard let source = remoteImageSourceCreateWithData(imageData as CFData, nil),
-                      let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, options) else {
+                guard let image = ImageDecodeClient.shared.decodeSynchronously(imageData, options: ImageDecodeOptions(maxPixelSize: Int(dimension)))?.image else {
                     return nil
                 }
                 let size = image.size

@@ -36,7 +36,23 @@ final class MacInputFields: NSObject, PlatformInputFields {
         NSGraphicsContext.current = previous
     }
 
-    func draw(_ line: AnyObject, in context: AnyObject) { CTLineDraw(line as! CTLine, context as! CGContext) }
+    func drawLines(_ lines: [(line: AnyObject, position: CGPoint)], at origin: CGPoint, smoothsFonts: Bool, in context: AnyObject) {
+        let context = context as! CGContext
+        context.saveGState()
+        context.translateBy(x: origin.x, y: origin.y)
+        context.setAllowsAntialiasing(true)
+        context.setShouldAntialias(true)
+        context.setAllowsFontSubpixelPositioning(true)
+        context.setShouldSubpixelPositionFonts(true)
+        context.setAllowsFontSmoothing(smoothsFonts)
+        context.setShouldSmoothFonts(smoothsFonts)
+        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+        for (line, position) in lines {
+            context.textPosition = position
+            CTLineDraw(line as! CTLine, context)
+        }
+        context.restoreGState()
+    }
 
     func plainAdvances(of font: AnyObject) -> [CGFloat] {
         let font = font as! CTFont

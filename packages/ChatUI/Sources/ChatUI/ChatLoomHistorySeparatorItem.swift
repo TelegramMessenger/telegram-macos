@@ -49,27 +49,12 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
         let isTruncated: Bool
     }
 
-    private struct GlassLayout {
-        let width: CGFloat
-        let untruncatedWidth: CGFloat
-        let isTruncated: Bool
-        let layout: LoomHostTextLayout?
-
-        func matches(_ width: CGFloat) -> Bool {
-            self.width == width || (!isTruncated && width >= untruncatedWidth)
-        }
-    }
-
     let kind: Kind
     let entry: ChatHistoryEntry
     let presentation: TelegramPresentationTheme
     weak var interaction: ChatInteraction?
     private let title: String
     private(set) var text: Layout
-    private(set) var layoutRevision = 0
-    private var glass: GlassLayout?
-    private var glassPendingWidth: CGFloat?
-    private var glassWaiters: [() -> Void] = []
     private var measuredHeight: CGFloat
     override var height: CGFloat { measuredHeight }
     private var preparedWidth: CGFloat
@@ -122,45 +107,6 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
         return Layout(service: prepared.layout, width: width, untruncatedWidth: prepared.untruncatedWidth, isTruncated: prepared.isTruncated)
     }
 
-    private func dispatchGlass(width: CGFloat) {
-        let title = self.title
-        let presentation = self.presentation
-        Self.preparationQueue.async { [weak self] in
-            let string = ChatTextSpans(title, color: presentation.colors.text, font: .medium(presentation.fontSize))
-            let prepared = Self.prepareSingleLine(string, maxWidth: width)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.glassPendingWidth == width else { return }
-                self.glassPendingWidth = nil
-                let currentWidth = self.text.width
-                if currentWidth != width && (prepared.isTruncated || currentWidth < prepared.untruncatedWidth) {
-                    self.glassPendingWidth = currentWidth
-                    self.dispatchGlass(width: currentWidth)
-                    return
-                }
-                self.glass = GlassLayout(width: currentWidth, untruncatedWidth: prepared.untruncatedWidth, isTruncated: prepared.isTruncated, layout: prepared.layout)
-                let waiters = self.glassWaiters
-                self.glassWaiters.removeAll()
-                waiters.forEach { $0() }
-            }
-        }
-    }
-
-    func label(glass usesGlass: Bool, ready: @escaping () -> Void) -> LoomHostTextLayout? {
-        guard usesGlass else { return text.service }
-        let width = text.width
-        if let glass, glass.matches(width) {
-            glassPendingWidth = nil
-            glassWaiters.removeAll()
-            return glass.layout
-        }
-        glassWaiters.append(ready)
-        if glassPendingWidth != width {
-            glassPendingWidth = width
-            dispatchGlass(width: width)
-        }
-        return glass?.layout
-    }
-
     override var stableId: AnyHashable { entry.stableId }
     override var instantlyResize: Bool { true }
     override var backdorColor: PlatformColor { .clear }
@@ -185,7 +131,6 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
         }
         if !Thread.isMainThread {
             text = Self.prepare(title, presentation: presentation, width: textWidth)
-            layoutRevision += 1
             preparedWidth = textWidth
             return true
         }
@@ -198,7 +143,6 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
                 self.pendingWidth = nil
                 self.preparedWidth = textWidth
                 self.text = text
-                self.layoutRevision += 1
                 self.redraw()
             }
         }
@@ -219,9 +163,8 @@ final class ChatLoomHistoryDateItem: ChatLoomHistorySeparatorItem, ChatHistoryDa
     }
 
 
-    func prepareCountText(_ label: String, glass: Bool, width: CGFloat, completion: @escaping (LoomHostTextLayout?) -> Void) {
-        let color = glass ? presentation.colors.text : presentation.chatServiceItemTextColor
-        let countText = ChatTextSpans(label, color: color, font: .medium(presentation.fontSize))
+    func prepareCountText(_ label: String, width: CGFloat, completion: @escaping (LoomHostTextLayout?) -> Void) {
+        let countText = ChatTextSpans(label, color: presentation.chatServiceItemTextColor, font: .medium(presentation.fontSize))
         Self.preparationQueue.async {
             let layout = countText.layout(width: width, lines: 1, alignment: .center, mode: .singleLine)?.host
             DispatchQueue.main.async { completion(layout) }

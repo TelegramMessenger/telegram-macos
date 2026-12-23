@@ -56,7 +56,7 @@ component ForwardRow(item, separator) {
             ZStack {
                 Picture(name: forwardAvatar(item.avatar)).frame(width: 30, height: 30)
                 if item.kind == "story" {
-                    StoryRing(count: 1, unseen: 1, active: true, live: item.live).frame(width: 36, height: 36).accessibility(role: "none")
+                    StoryRing(count: 1, unseen: 1, active: true, live: item.live, size: 36).frame(width: 36, height: 36).accessibility(role: "none")
                 }
             }.frame(width: 30, height: 30).margin(trailing: 14)
             VStack(spacing: 0, alignment: .leading) {

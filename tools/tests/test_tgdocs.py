@@ -55,7 +55,7 @@ EVALS = [
     ("where", "settings.general", ["packages/SettingsUI/Sources/SettingsUI/Loom/settings.general.loom"]),
     ("where", "aiTools.setEnabled", ["TelegramLibraries.json", "LoomUIInstall.swift"]),
     ("where", "BoostHooks", ["packages/FeatureScreensUI/Sources/FeatureScreensUI/BoostUI/BoostHooks.swift"]),
-    ("where", "chathistory:", ["ChatHistoryListBindings.swift"]),
+    ("where", "chatsurface:", ["ChatSurfaceRow.swift"]),
     ("module", "ChatUI", ["packages/ChatUI/Tests/run-tests.sh"]),
     ("module", "WalletEngine", ["packages/WalletEngine"]),
     ("how", "add a screen", ["how/add-a-screen-modal-or-panel"]),

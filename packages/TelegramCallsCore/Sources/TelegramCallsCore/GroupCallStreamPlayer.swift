@@ -175,8 +175,8 @@ final class GroupCallStreamPlayer {
             } else {
                 self.firstVideoFrame = callback
             }
-        }, getOrientation: { .rotation0 }, getAspect: { [weak self] in self?.videoAspect ?? 16.0 / 9.0 }, setVideoContentMode: { [weak view] mode in
-            view?.setVideoLayerGravity(mode == .resizeAspectFill ? .resizeAspectFill : .resizeAspect)
+        }, getOrientation: { .rotation0 }, getAspect: { [weak self] in self?.videoAspect ?? 16.0 / 9.0 }, setVideoContentMode: { [weak view] in
+            view?.setVideoGravity($0)
         }, setOnOrientationUpdated: { [weak self] callback in
             self?.videoAspectUpdated = callback
         }, setOnIsMirroredUpdated: { _ in }, setIsPaused: { _ in }, renderToSize: { [weak view] _, _ in

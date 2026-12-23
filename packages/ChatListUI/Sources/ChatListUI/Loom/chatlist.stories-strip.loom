@@ -92,7 +92,7 @@ component StoryRingGraphic(story) {
     StoryStripRing(total: story.storyCount, unseen: story.unseenCount, active: active, close: story.closeFriends,
                    live: story.live, loading: story.loading, upload: story.upload, progress: progress, size: story.width) {
         StoryRing(count: story.storyCount, unseen: story.unseenCount, active: active, close: story.closeFriends,
-                  live: story.live, rounded: false, spacing: progress, loading: story.loading, upload: story.upload)
+                  live: story.live, rounded: false, spacing: progress, loading: story.loading, upload: story.upload, size: story.width)
             .frame(width: story.width, height: story.width)
     }.id("story-ring-" + story.id).accessibility(role: "none")
 }

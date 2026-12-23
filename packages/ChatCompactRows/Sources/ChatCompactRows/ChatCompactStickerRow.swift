@@ -85,11 +85,10 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public let sending: Bool
     public let isFailed: Bool
     public let stake: TelegramTextLayout?
-    public let edit: ChatCompactChrome.Edit?
-    public let paid: ChatCompactChrome.Paid?
+    public let marks: ChatCompactChrome.Stamp
     public let overlay: Bool
     public let blurStamp: Bool
-    public let mediaChrome: ChatCompactChrome.Layout?
+    public private(set) var mediaChrome: ChatCompactChrome.Layout?
     public let comments: ChatCompactChrome.Comments?
     public let listChannel: ChatCompactChrome.Channel?
     public var commentsOverlay: Bool { !hasBubble }
@@ -184,17 +183,14 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
         } else {
             self.stake = nil
         }
-        guard let edit = ChatCompactChrome.edit(data.message, interaction: interaction, look: look, lead: 0) else { return nil }
-        self.edit = edit
-        guard let paid = ChatCompactChrome.paid(data.message, presentation: presentation, isIncoming: incoming, lead: 0,
-                                                overlay: overlay, interactiveMedia: interactiveMedia, isList: !bubbled) else { return nil }
-        self.paid = paid
+        let hasEffect = entry.additionalData.messageEffect != nil
+        marks = .init([data.message], channel: mediaChrome?.channel ?? listChannel, interaction: interaction, look: look, pins: false, overlay: overlay, effect: hasEffect)
+        mediaChrome?.marks = marks
         let hidesDate = ChatCompactChrome.hidesTimestamp(data.message, mode: interaction.mode, isIncoming: incoming, isList: !bubbled)
         self.stampParts = ChatCompactStickerStamp(date: hidesDate ? nil : date.layoutSize, state: marked ? look.icon("stateIcon") : nil, read: marked && data.read ? look.icon("readIcon") : nil,
                                                   stateIsEnd: bubbled && !incoming, overlay: overlay,
-                                                  hasEffect: entry.additionalData.messageEffect != nil, rightLead: mediaChrome?.channel?.rightLead ?? listChannel?.rightLead ?? 0,
-                                                  stake: stake.flatMap { stake in look.icon("stakeIcon").map { ($0, stake.layoutSize) } }, edit: edit?.label?.layoutSize,
-                                                  paid: paid.map { ($0.icon, $0.count.layoutSize) },
+                                                  hasEffect: hasEffect, rightLead: marks.lead,
+                                                  stake: stake.flatMap { stake in look.icon("stakeIcon").map { ($0, stake.layoutSize) } },
                                                   sending: state.sending, failed: state.failed ? look.icon("failedIcon")?.backingSize : nil)
         super.init(size, stableId: entry.stableId)
     }
@@ -208,7 +204,7 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public override var height: CGFloat { geometry.height + bubbleGapDelta }
     public var fullDate: String {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
-                            signature: mediaChrome?.channel?.signatureName, editDate: edit?.date, includesForward: false).text
+                            signature: mediaChrome?.channel?.signatureName, editDate: marks.edit?.date, includesForward: false).text
     }
 
     public var contentTop: CGFloat { isBubbled ? (hasBubble ? ChatCompactRowGeometry.topOffset : 2) : 6 }
@@ -223,12 +219,10 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public var visibilityBadgeInset: CGFloat { visibilityBadge?.size.height ?? 0 }
 
     public func blockWidth(_ width: CGFloat, bubbleInset: CGFloat) -> CGFloat {
-        if isBubbled {
-            let layout = ChatCompactRowGeometry.self
-            return min(layout.minBlockWidth, width - contentLeft - bubbleInset * 2 - layout.additionInset - (20 + 10 + layout.additionInset) - 20 - (isSharable ? 35 : 0))
-        }
-        let statusWidth = showsAvatar ? date.layoutSize.width : stampParts.size.width
-        return min(800, width) - contentLeft - 44 - statusWidth
+        let left = contentLeft - ChatCompactRowGeometry.leftInset
+        return ChatCompactRowGeometry.block(width, list: !isBubbled, avatarColumn: false,
+                                            chrome: .init(avatarInset: left, sideButtons: isSharable ? 1 : 0, forwardInset: isBubbled ? 0 : left),
+                                            right: showsAvatar ? date.layoutSize.width : stampParts.size.width, padding: bubbleInset)
     }
 
     public func measureAuthor(_ width: CGFloat) {

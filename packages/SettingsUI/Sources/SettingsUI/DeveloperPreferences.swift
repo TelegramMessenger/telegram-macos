@@ -279,11 +279,14 @@ private func layerMemorySnapshot() -> Value {
     var layerCount = 0
     var totalBytes = 0
 
-    func visit(_ layer: CALayer, space: CGColorSpace?) {
+    var layers = windowContents().compactMap(\.appKitView).flatMap { view in
+        [view.layer].compactMap { $0 }.map { ($0, view.window?.colorSpace?.cgColorSpace ?? currentDisplayColorSpace()) }
+    }
+    while let (layer, space) = layers.popLast() {
         layerCount += 1
         guard LoomRuntimeLimits.isSane(layer.frame), LoomRuntimeLimits.isSane(layer.bounds) else {
             invalidFrames += 1
-            return
+            continue
         }
         if let contents = layer.contents {
             let object = contents as AnyObject
@@ -309,10 +312,7 @@ private func layerMemorySnapshot() -> Value {
                 totalBytes += bytes
             }
         }
-        layer.sublayers?.forEach { visit($0, space: space) }
-    }
-    for content in windowContents() {
-        if let view = content.appKitView, let layer = view.layer { visit(layer, space: view.window?.colorSpace?.cgColorSpace ?? currentDisplayColorSpace()) }
+        layers += (layer.sublayers ?? []).map { ($0, space) }
     }
 
     var mallocStats = malloc_statistics_t()

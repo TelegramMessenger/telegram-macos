@@ -6,12 +6,19 @@ public struct UniqueGiftGlyphMask: Equatable {
     public let alpha: [UInt8]
 
     public init?(width: Int, height: Int, alpha: [UInt8]) {
-        guard width > 0, height > 0, alpha.count == width * height else { return nil }
+        guard width > 0, height > 0 else { return nil }
+        let (pixelCount, overflow) = width.multipliedReportingOverflow(by: height)
+        guard !overflow, alpha.count == pixelCount else { return nil }
         (self.width, self.height, self.alpha) = (width, height, alpha)
     }
 
     public init?(width: Int, height: Int, premultipliedRGBA: Data) {
-        self.init(width: width, height: height, alpha: stride(from: 3, to: premultipliedRGBA.count, by: 4).map { premultipliedRGBA[premultipliedRGBA.startIndex + $0] })
+        guard width > 0, height > 0 else { return nil }
+        let (pixelCount, pixelOverflow) = width.multipliedReportingOverflow(by: height)
+        let (byteCount, byteOverflow) = pixelCount.multipliedReportingOverflow(by: 4)
+        guard !pixelOverflow, !byteOverflow, premultipliedRGBA.count == byteCount else { return nil }
+        let alpha = stride(from: 3, to: byteCount, by: 4).map { premultipliedRGBA[premultipliedRGBA.startIndex + $0] }
+        (self.width, self.height, self.alpha) = (width, height, alpha)
     }
 
     public var whitePixels: UniqueGiftPixels {

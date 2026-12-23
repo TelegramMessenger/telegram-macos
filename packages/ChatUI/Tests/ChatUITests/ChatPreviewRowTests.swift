@@ -193,11 +193,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(try avatarSurf() === surface && (XCTUnwrap(surface.element(id: "preview-avatar-ring")).renderObject as? CALayer)?.sublayers?.isEmpty == false)
 
         let missing = try previewItem(tagEntry(nil, renderType: .list, storyStats: stories, hasAuthor: false), interaction: interaction)
-        let missingAv = ChatFloatingAvatar(missing)
-        XCTAssertTrue(missing.peer == nil && ChatFloatingAvatarRuns.row(missing).author == nil && !ChatFloatingAvatar.prefersNode(missing) && missingAv.view == nil && missingAv.node == nil && missingAv.storyControl == nil)
+        XCTAssertNil(missing.peer)
 
         let storyItem = try previewItem(tagEntry(nil, renderType: .bubble, storyStats: stories), interaction: interaction)
-        let floating = ChatFloatingAvatar(storyItem), fv = try XCTUnwrap(floating.view as? LoomView)
+        let floating = ChatLoomAvatar(try XCTUnwrap(ChatLoomAvatar.document)), fv = floating.view
+        fv.setFrameSize(CGSize(width: 36, height: 36)); floating.update(storyItem, peer: try XCTUnwrap(storyItem.peer))
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 120)), window = PreviewPointerWindow.host(container); defer { window.close() }
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
         let imgLayer = try XCTUnwrap(fv.element(id: "preview-avatar-image")?.renderObject as? CALayer), ringLayer = try XCTUnwrap(fv.element(id: "preview-avatar-ring")?.renderObject as? CALayer)

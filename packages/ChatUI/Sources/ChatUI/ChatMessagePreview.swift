@@ -437,7 +437,7 @@ private final class ChatPreviewRowContent {
         default: author = nil
         }
         badge = plan?["badge"]?.isTruthy == true ? label(header?.badge) : nil
-        updateAvatar(item, shown: plan?["avatar"]?.isTruthy == true, video: plan?["avatarVideo"]?.isTruthy == true)
+        updateAvatar(item, shown: plan?["avatar"]?.isTruthy == true)
         let presentation = item.presentation
         let color = item.isBubbled ? presentation.chat.bubble(item.isIncoming, true).background : .clear
         bindBackdrop(item, shown: plan?["bubble"]?.isTruthy == true)
@@ -501,14 +501,14 @@ private final class ChatPreviewRowContent {
         }
     }
 
-    private func updateAvatar(_ item: ChatCompactTextItem, shown: Bool, video: Bool) {
+    private func updateAvatar(_ item: ChatCompactTextItem, shown: Bool) {
         guard shown, let peer = item.peer, let document = ChatPreviewRowPlan.document else {
             avatarArtwork?.view.removeFromSuperview()
             avatarArtwork = nil
             return
         }
         let artwork = avatarArtwork ?? ChatLoomAvatar(document)
-        artwork.update(item, peer: peer, videoEnabled: video)
+        artwork.update(item, peer: peer)
         if avatarArtwork == nil {
             row?.addSubview(artwork.view)
             avatarArtwork = artwork

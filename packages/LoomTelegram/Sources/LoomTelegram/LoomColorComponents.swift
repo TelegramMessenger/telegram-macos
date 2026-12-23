@@ -14,12 +14,6 @@ public enum LoomColorComponents {
         rgbaShape.make(.double(Double(rgb.alphaComponent)), .double(Double(rgb.blueComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.redComponent)))
     }
 
-    #if os(macOS)
-    public static func srgbaRecord(_ color: LoomColor) -> Value {
-        rgbaRecord(PlatformColor(color).sRGB)
-    }
-    #endif
-
     public static func rgbaList(_ rgb: PlatformColor) -> Value {
         .list([.double(Double(rgb.redComponent)), .double(Double(rgb.greenComponent)), .double(Double(rgb.blueComponent)), .double(Double(rgb.alphaComponent))])
     }

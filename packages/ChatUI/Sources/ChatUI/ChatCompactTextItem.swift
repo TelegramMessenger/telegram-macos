@@ -39,9 +39,9 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private let isPreview: Bool
     private let isLoadingStory: Bool
     private let hasNoBody: Bool
-    let chrome: ChatCompactChrome.Layout
-    let edit: ChatCompactChrome.Edit?
-    let paid: ChatCompactChrome.Paid?
+    private(set) var chrome: ChatCompactChrome.Layout
+    var edit: ChatCompactChrome.Edit? { chrome.marks?.edit }
+    var paid: ChatCompactChrome.Paid? { chrome.marks?.paid }
     let listHeader: ChatCompactChrome.Header?
     private(set) var listAuthor: ChatHostSelectableText?
     let leftInset: CGFloat
@@ -57,8 +57,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     let isFailed: Bool
     private let visibilityTitle: String?
     private var visibilityBadge: ChatCompactVisibilityBadge.Layout?
-    private let pin: (icon: CGImage, frame: CGRect)?
-    private var pinLead: CGFloat { pin?.frame.maxX ?? 0 }
 
     override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
         historyResizeAnchor(previous: previous)
@@ -199,11 +197,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         self.hidesTimestamp = ChatCompactChrome.hidesTimestamp(message, mode: interaction.mode, isIncoming: isIncoming, isList: isList)
         guard let statusLook = ChatHistoryStatus.look(.init(list: isList, incoming: isIncoming), presentation: presentation) else { return nil }
         self.statusLook = statusLook
-        if !isNewsPreview, message.tags.contains(.pinned), let icon = statusLook.icon("pinIcon") {
-            self.pin = (icon, ChatCompactRowGeometry.pinFrame(icon.backingSize))
-        } else {
-            self.pin = nil
-        }
         if isNewsPreview {
             self.chrome = .init(chat: .user, peer: nil, header: nil, avatarInset: 0)
             self.listHeader = nil
@@ -255,12 +248,10 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             }
         } else {
             self.listHeader = nil
-            guard var chrome = ChatCompactChrome.layout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, chatKind: chatKind, text: true,
-                                                         lead: entry.additionalData.messageEffect == nil ? 0 : ChatCompactRowGeometry.effectLead) else { return nil }
+            guard var chrome = ChatCompactChrome.layout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, chatKind: chatKind, text: true) else { return nil }
             chrome.reviewsShare = chrome.chat != .channel && ChatCompactChrome.reviewsShare(message, peer: chrome.peer, interaction: interaction)
             if chrome.chat != .channel {
-                guard let views = ChatCompactChrome.views(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: false,
-                                                          lead: entry.additionalData.messageEffect == nil ? 0 : ChatCompactRowGeometry.effectLead) else { return nil }
+                guard let views = ChatCompactChrome.views(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: false) else { return nil }
                 chrome.channel = views
             }
             if showsForward {
@@ -277,13 +268,10 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             chrome.markup = markupSource.source
             self.chrome = chrome
         }
-        let editLead = chrome.channel?.rightLead ?? (isList || entry.additionalData.messageEffect == nil ? 0 : ChatCompactRowGeometry.effectLead)
-        guard let edit = isNewsPreview ? .some(nil) : ChatCompactChrome.edit(message, interaction: interaction, look: statusLook,
-                                                lead: (pin?.frame.maxX ?? 0) + editLead) else { return nil }
-        self.edit = typingDraft ? nil : edit
-        guard let paid = ChatCompactChrome.paid(message, presentation: presentation, isIncoming: isIncoming, lead: edit?.lead ?? editLead, isList: isList) else { return nil }
-        self.paid = paid
-        if typingDraft, pin != nil || paid != nil || chrome.channel != nil || entry.additionalData.messageEffect != nil || isFailed || sending { return nil }
+        let marks = isNewsPreview ? nil : ChatCompactChrome.Stamp([message], channel: chrome.channel, interaction: interaction, look: statusLook,
+                                                                  effect: !isList && entry.additionalData.messageEffect != nil)
+        if !typingDraft { self.chrome.marks = marks }
+        if typingDraft, marks?.isPinned == true || marks?.paid != nil || chrome.channel != nil || entry.additionalData.messageEffect != nil || isFailed || sending { return nil }
         var read = isRead
         if let peer = coreMessageMainPeer(message) as? TelegramUser, peer.botInfo != nil || peer.id == context.peerId, !peer.flags.contains(.isSupport) {
             read = true
@@ -619,11 +607,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     }
     override var height: CGFloat { geometry.map { $0.height + bubbleGapDelta } ?? 0 }
 
-    var listCommentsFrame: CGRect? {
-        guard isList, let comments = chrome.comments, let geometry else { return nil }
-        let height = ChatCompactChrome.Comments.height
-        return CGRect(x: geometry.contentFrame.minX, y: geometry.height - 2 - height, width: max(geometry.contentSize.width, comments.width + 10), height: height)
-    }
     override var instantlyResize: Bool { isPreview }
 
     override var allowsBackgroundHit: Bool {
@@ -651,11 +634,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
 
     override var backdorColor: PlatformColor { .clear }
 
-    override func isEqual(_ object: Any?) -> Bool {
-        guard let object = object as? ChatCompactTextItem else { return false }
-        return entry == object.entry
-    }
-
     override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
         guard width.isFinite, width > 0 else { return result }
@@ -672,7 +650,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         let dateHost = hidesTimestamp ? nil : date?.host ?? stamp?.host
         let insets = chrome.insets
         let right = right(date: dateHost?.size)
-        let listFrames = isList ? ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: true, leading: paid?.lead ?? edit?.lead ?? (insets.rightLead + pinLead)) : nil
+        let listFrames = isList ? ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: true, leading: insets.rightLead) : nil
         let listDateWidth = listHeader.map { _ in
             hidesTimestamp ? listFrames?.width ?? 0 : dateHost?.size.width ?? hiddenDateWidth ?? 20
         }
@@ -859,7 +837,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         compactForward = ChatCompactForward.measure(chrome.forward, blockWidth: blockWidth, leadingInset: isList ? leftInset - ChatCompactRowGeometry.leftInset : 0)
         var reactions: ChatCompactRowGeometry.Reactions?
         if newsMayItems == nil, let layout = reactionsLayout {
-            let rightWidth = hidesTimestamp ? listFrames?.width ?? 0 : ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: isList, leading: pinLead).width
+            let rightWidth = hidesTimestamp ? listFrames?.width ?? 0 : ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: isList, leading: chrome.marks?.pinLead ?? 0).width
             layout.measure(for: isList ? max(content.size.width, blockWidth - rightWidth) : blockWidth)
             reactions = .init(size: layout.size, lastLineWidth: layout.lastLineSize.width, oneLine: layout.oneLine)
         }
@@ -869,11 +847,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             factCheckLayout?.measure(for: max(content.size.width, 220))
         }
         var rowInsets = chrome.insets(forward: compactForward)
-        if let lead = paid?.lead ?? edit?.lead {
-            rowInsets.rightLead = lead
-        } else {
-            rowInsets.rightLead += pinLead
-        }
         truncatedAuthor = isList ? nil : chrome.header?.truncatedAuthor(blockWidth: blockWidth)
         if let truncatedAuthor, let header = chrome.header {
             rowInsets.headerHeight += truncatedAuthor.layoutSize.height - header.author.layoutSize.height
@@ -1135,7 +1108,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
 
     private func expiredStoryStampDelta(right: ChatCompactRowGeometry.Right?) -> CGFloat {
         guard hasNoBody, let right, message.map(ChatHistoryReply.isExpiredStoryMessage) == true else { return 0 }
-        return ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: isList, leading: pinLead).size.height / 2
+        return ChatCompactRowGeometry.rightFrames(right, isIncoming: isIncoming, isList: isList, leading: chrome.insets.rightLead).size.height / 2
     }
 
     static func loadingStorySize(blockWidth: CGFloat) -> CGSize {
@@ -1461,7 +1434,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             guard let richLayout, let richTheme, let message else { return nil }
             let richOrigin = CGPoint(x: content.minX, y: content.minY + (richStreaming ? 2 : 0))
             var drawn = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
-                                            time: nil, edit: nil, state: nil, read: nil, fillMode: fillMode, families: .richDocument)
+                                            time: nil, state: nil, read: nil, fillMode: fillMode, families: .richDocument)
             var rich = ChatLoomDrawnRichTextContent(theme: richTheme, item: self,
                                                     photo: .init(message: message, account: context.account, copyProtected: message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)),
                                                     hostsMedia: true, clip: richBleedClip(bubble: geometry.bubbleFrame),
@@ -1605,7 +1578,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
         if let webpageLayout, let message, let rect = webpageFrame(content: content) {
             let empty = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
-                                            time: nil, edit: nil, state: nil, read: nil, fillMode: fillMode, families: [])
+                                            time: nil, state: nil, read: nil, fillMode: fillMode, families: [])
             var drawn = empty
             if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, scale: presentation.scaleFactor, to: &drawn) {
                 drawn = empty
@@ -1621,17 +1594,13 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             families.formUnion(drawn.families)
             families.insert(.webpage)
         }
-        if let factCheckLayout {
-            let rect = CGRect(origin: CGPoint(x: content.minX, y: content.maxY + ChatCompactRowGeometry.factCheckInset), size: factCheckLayout.size)
+        if let factCheckLayout, let rect = geometry.factCheckFrame {
             guard ChatLoomDrawnRowChrome.addFactCheck(factCheckLayout, frame: rect, into: &chrome) else { return nil }
             chrome.families.insert(.factCheck)
         }
         if let comments = self.chrome.comments {
-            if isList {
-                guard let frame = listCommentsFrame, chrome.addComments(comments.drawn(bubbleMode: false), frame: frame) else { return nil }
-            } else {
-                guard chrome.addComments(comments.drawn(bubbleMode: true), bubble: geometry.bubbleFrame, incoming: leading) else { return nil }
-            }
+            guard isList ? chrome.addComments(comments.drawn(bubbleMode: false), content: geometry.contentFrame, rowHeight: geometry.height)
+                : chrome.addComments(comments.drawn(bubbleMode: true), bubble: geometry.bubbleFrame, leading: leading) else { return nil }
         }
         if message?.forwardInfo?.psaType != nil, isList || compactForward?.source.psa == true {
             let icon = presentation.chat.channelInfoPromo(isIncoming, !isList, icons: theme.icons)
@@ -1656,11 +1625,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         if let compactForward, let message, isList {
             compactForward.append(message: message, authorHeight: self.chrome.header?.height ?? listAuthor?.layoutSize.height,
                                   bubble: geometry.bubbleFrame, rowHeight: geometry.height, incoming: isIncoming, suffix: "cf", to: &chrome)
-        }
-        var editText: ChatLoomTextBubble.Text?
-        if let edit {
-            guard let placed = ChatCompactChrome.addEdit(edit, stamp: stamp) else { return nil }
-            editText = placed
         }
         let header = measuredHeader
         let headerInk: ChatCompactChrome.HeaderInk?
@@ -1694,37 +1658,23 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             extras.shimmer = .init(image: mask, frame: frame)
         }
         extras.regions += chrome.regions
-        if let pin {
-            let rect = pin.frame.offsetBy(dx: stamp.minX, dy: stamp.minY)
-            guard ChatLoomTextBubble.valid(rect) else { return nil }
-            extras.marks.append(ChatLoomTextBubble.Check(image: pin.icon, frame: rect))
-            families.insert(.status)
-        }
-        if let paid {
-            guard ChatCompactChrome.addPaid(paid, stamp: stamp, families: &families, to: &extras) else { return nil }
-        }
+        self.chrome.marks?.append(to: &extras, families: &families, at: stamp)
         if !isList, let compactForward, let message {
             guard compactForward.append(message: message, authorHeight: self.chrome.header?.height, bubble: geometry.bubbleFrame, incoming: leading,
                                         families: &families, extras: &extras, chrome: &chrome) else { return nil }
         }
         if legacyPhoto { families.insert(.groups) }
-        if let channel = self.chrome.channel {
-            guard ChatCompactChrome.addChannel(channel, stamp: stamp.offsetBy(dx: pinLead, dy: 0), families: &families, to: &extras) else { return nil }
-        }
-        if let reactions = reactionsLayout {
+        if let rect = geometry.reactionsFrame {
             families.insert(.reactions)
-            var rect = CGRect(x: content.minX, y: content.maxY + ChatCompactRowGeometry.reactionsInset, width: reactions.size.width, height: reactions.size.height)
-            if let factCheckLayout { rect.origin.y += factCheckLayout.size.height + ChatCompactRowGeometry.factCheckInset }
             guard ChatLoomTextBubble.valid(rect) else { return nil }
             extras.regions.append((.reactions, rect))
         }
         if self.chrome.markup != nil {
             guard let markup else { return nil }
             if isList {
-                let origin = CGPoint(x: geometry.contentFrame.minX, y: geometry.contentFrame.maxY + ChatHistoryMetrics.defaultContentInnerInset)
-                guard ChatCompactChrome.addMarkup(markup, origin: origin, outer: .cornerRadius, families: &families, extras: &extras) else { return nil }
+                guard ChatCompactChrome.addMarkup(markup, content: geometry.contentFrame, families: &families, extras: &extras) else { return nil }
             } else {
-                guard ChatCompactChrome.addMarkup(markup, frame: geometry.bubbleFrame, isIncoming: isIncoming, families: &families, extras: &extras) else { return nil }
+                guard ChatCompactChrome.addMarkup(markup, bubble: geometry.bubbleFrame, leading: leading, families: &families, extras: &extras) else { return nil }
             }
         }
         if !foldsBody, richPage == nil, families.contains(.richText), let bodyText {
@@ -1743,7 +1693,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             ChatCompactThinkingLine.end(stableId)
         }
         return ChatLoomTextBubble(backdrop: backdrop, body: bodyText,
-                                        time: date.flatMap { date in timeFrame.map { .init(date, drawingSize: date.host.size, origin: $0.origin) } }, edit: editText, state: state, read: read,
+                                        time: date.flatMap { date in timeFrame.map { .init(date, drawingSize: date.host.size, origin: $0.origin) } }, state: state, read: read,
                                         stamp: stamp, fillMode: fillMode, extras: extras, families: families, chrome: chrome, isList: isList, hidesBody: hidesBody)
     }
 

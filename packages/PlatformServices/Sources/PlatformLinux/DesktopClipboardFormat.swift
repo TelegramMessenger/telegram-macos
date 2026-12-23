@@ -27,18 +27,25 @@ struct DesktopClipboardLinks: Equatable {
             let uri = line.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\0")))
             if let file = DesktopFileURI.fileURL(uri, isDirectory: uri.hasSuffix("/")) {
                 files.append(file)
-            } else if let url = URL(string: uri), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host?.isEmpty == false {
+            } else if let url = URL(string: uri), Self.isWebURL(url) {
                 web.append(url)
             }
         }
     }
 
     var contents: [DesktopClipboardContent] {
-        let uris = (files.isEmpty ? web : files).map(\.absoluteString)
+        let fileURIs = files.map(\.absoluteString)
+        let webURLs = files.isEmpty ? web : web.filter(Self.isWebURL)
+        let uris = fileURIs + webURLs.map(\.absoluteString)
         guard !uris.isEmpty else { return [] }
         let list = DesktopClipboardContent(format: Self.formats[0], data: Data(uris.map { $0 + "\r\n" }.joined().utf8))
-        guard !files.isEmpty else { return [list] }
-        return [list, DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + uris).joined(separator: "\n").utf8))]
+        guard !fileURIs.isEmpty else { return [list] }
+        return [list, DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8))]
+    }
+
+    private static func isWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return ["http", "https"].contains(scheme) && url.host?.isEmpty == false
     }
 }
 

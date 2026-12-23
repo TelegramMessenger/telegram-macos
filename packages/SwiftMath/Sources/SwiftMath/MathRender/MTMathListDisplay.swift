@@ -23,7 +23,7 @@ public class MTDisplay {
     /// The width of the display
     public var width:CGFloat = 0
     /// Position of the display with respect to the parent view or display.
-    var position = CGPoint.zero
+    var position = CGPoint()
     /// The range of characters supported by this item
     public var range:NSRange=NSMakeRange(0, 0)
     
@@ -57,9 +57,8 @@ class MTCTLineDisplay : MTDisplay {
         // Some glyphs (especially italic/oblique accented characters) extend beyond their advance width.
         // Using max() ensures we account for overhang while maintaining proper spacing for normal glyphs.
         let metrics = font.metrics(of: text)
-        self.ascent = max(0, metrics.bounds.maxY)
-        self.descent = max(0, 0 - metrics.bounds.minY)
-        self.width = max(metrics.advance, metrics.bounds.maxX)
+        getBboxDetails(metrics.bounds, ascent: &ascent, descent: &descent)
+        self.width = max(metrics.advance, NSMaxX(metrics.bounds))
     }
     
     override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
@@ -78,7 +77,6 @@ public class MTMathListDisplay : MTDisplay {
     init(withDisplays displays:[MTDisplay], range:NSRange) {
         super.init()
         self.subDisplays = displays
-        self.position = CGPoint.zero
         self.range = range
         self.recomputeDimensions()
     }
@@ -284,13 +282,11 @@ class MTGlyphDisplay : MTDisplayDS {
         self.font = font
         self.glyph = glyph
         super.init()
-
-        self.position = CGPoint.zero
         self.range = range
     }
 
     override func marks(at origin: CGPoint) -> [PlatformFormulaMark] {
-        [.glyphs([self.glyph], offsets: [.zero], size: self.font.fontSize, stretch: self.scaleX, at: point(from: origin, y: -self.shiftDown))]
+        [.glyphs([self.glyph], offsets: [CGPoint()], size: self.font.fontSize, stretch: self.scaleX, at: point(from: origin, y: -self.shiftDown))]
     }
 
     override var ascent:CGFloat {
@@ -497,7 +493,7 @@ class MTAccentDisplay : MTDisplay {
         super.init()
         self.accent = glyph
         self.accentee = accentee
-        self.accentee?.position = CGPoint.zero
+        self.accentee?.position = CGPoint()
         self.range = range
     }
     

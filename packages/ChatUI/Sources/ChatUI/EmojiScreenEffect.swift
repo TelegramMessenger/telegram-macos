@@ -84,10 +84,6 @@ public final class EmojiScreenEffect {
     
     
     
-    public convenience init(context: any AccountContextProtocol, takeTableItem: @escaping (MessageId) -> HostedRowItem?) {
-        self.init(context: context, takeHistoryItem: { takeTableItem($0) as? any ChatHistoryMessageRow })
-    }
-
     init(context: any AccountContextProtocol, takeHistoryItem: @escaping (MessageId) -> (any ChatHistoryMessageRow)?) {
         self.context = context
         self.takeTableItem = takeHistoryItem

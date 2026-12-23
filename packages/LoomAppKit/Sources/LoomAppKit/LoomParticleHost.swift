@@ -41,7 +41,7 @@ public final class LoomParticleHost: LoomHostedLayer {
         sprite.position = position
         sprite.backgroundColor = color
         if let content {
-            sprite.addSublayer(content.make(size))
+            LoomVectorLayerTools.addSublayer(content.make(size), to: sprite)
         } else if let mask {
             let shape = SimpleLayer(frame: sprite.bounds)
             shape.contents = mask

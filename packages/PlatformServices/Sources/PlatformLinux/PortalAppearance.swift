@@ -130,30 +130,9 @@ public final class PortalAppearance: PlatformAppearanceSource {
         let previousAccent = accentColor
         let previousAnimations = animationsEnabled
 
-        if let snapshot = snapshot {
-            switch snapshot.colorScheme {
-            case 1?: appearance = .dark
-            case nil, 0?, 2?: appearance = .light
-            default: break
-            }
-            if let accent = snapshot.accentColor {
-                let components = [accent.red, accent.green, accent.blue]
-                if components.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) {
-                    accentColor = accent
-                }
-            } else {
-                accentColor = nil
-            }
-            if let enabled = snapshot.enableAnimations {
-                animationsEnabled = enabled
-            } else {
-                animationsEnabled = true
-            }
-        } else {
-            appearance = .light
-            accentColor = nil
-            animationsEnabled = true
-        }
+        appearance = snapshot?.colorScheme == 1 ? .dark : .light
+        accentColor = snapshot?.accentColor.flatMap { [$0.red, $0.green, $0.blue].allSatisfy((0...1).contains) ? $0 : nil }
+        animationsEnabled = snapshot?.enableAnimations ?? true
 
         if appearance != previousAppearance || accentColor != previousAccent {
             appearanceIDs = appearanceObservers.keys.sorted()

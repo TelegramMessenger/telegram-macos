@@ -91,7 +91,8 @@ class LintPortableTests(unittest.TestCase):
         self.assertIn(FEATURE + ": IOKit", output)
         with open(os.path.join(self.root, lint.BASELINE), encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), {"total": 1, "packages": {"Feature": 1}, "files": {FEATURE: ["Cocoa"]},
-                                                 "drawing_total": 0, "drawing": {}, "objc_total": 0, "objc": {}})
+                                                 "drawing_total": 0, "drawing": {}, "objc_total": 0, "objc": {},
+                                                 "apple_total": 0, "apple": {}})
 
     def test_accept_new_records_a_renamed_file_but_not_growth(self):
         self.run_lint("--update-baseline")
@@ -124,6 +125,28 @@ class LintPortableTests(unittest.TestCase):
         code, output = self.run_lint("--ci")
         self.assertEqual(code, 1)
         self.assertIn(FEATURE + ": CoreText", output)
+
+    def test_apple_types_without_an_import_are_counted_but_not_comments_strings_or_longer_names(self):
+        self.write(FEATURE, "// CGImage\nlet a: CGImage? = nil, b: [CGColor] = [], c = \"NSView\", d: CGImageAlphaInfo, e: TextRun, f: Lib.CGColorSpace\n")
+        self.write("packages/LoomAppKit/Sources/LoomAppKit/A.swift", "let a: CGImage\n")
+        self.assertEqual(lint.scan_apple(self.root), {FEATURE: 3})
+
+    def test_apple_types_only_shrink_per_file(self):
+        self.write(FEATURE, "let a: CGImage, b: CGColor\n")
+        self.run_lint("--update-baseline")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.write(FEATURE, "let a: CGImage, b: CGColor, c: NSView\n")
+        self.run_lint("--update-baseline")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn(FEATURE + ": 3 Apple types, ceiling 2", output)
+        self.write(FEATURE, "let a: CGImage\n")
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        self.assertEqual(lint.load_baseline(self.root)[3], {FEATURE: 1})
+        self.write("packages/Fresh/Sources/Fresh/Fresh.swift", "let a: CGImage\n")
+        code, output = self.run_lint("--update-baseline", "--accept-new")
+        self.assertEqual(code, 1)
+        self.assertIn("Fresh 0 -> 1", output)
 
     def test_objective_c_uses_are_counted_per_package_and_only_go_down(self):
         bridge = "packages/Bridge/Sources/Bridge/Bridge.swift"

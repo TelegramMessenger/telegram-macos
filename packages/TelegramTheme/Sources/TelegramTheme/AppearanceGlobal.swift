@@ -1,5 +1,5 @@
 import Strings
-import Foundation; import LoomCore; import ThemeInk
+import Foundation; import LoomCore; import LoomUI; import ThemeInk
 import FoundationUtils
 import TelegramCore
 import Localization
@@ -42,8 +42,8 @@ public var theme: TelegramPresentationTheme {
 }
 
 
-public func generateSettingsIcon(_ icon: LoomPixelImage, background: PlatformColor = .white) -> LoomPixelImage {
-    generateShapeImage(NSMakeSize(24, 24), fill: .rect(background, inset: 3), icon: icon, placement: .fill)
+public func generateSettingsIcon(_ icon: LoomPixelImage, background: PlatformColor = .white, scale: CGFloat = System.backingScale) -> LoomPixelImage {
+    generateShapeImage(NSMakeSize(24, 24), fill: .rect(background, inset: 3), icon: icon, placement: .fill, scale: scale)
 }
 
 public func monochromeIcon(_ icon: LoomPixelImage) -> LoomPixelImage {

@@ -478,33 +478,4 @@ public final class OngoingCallContext {
             return disposable
         }
     }
-        
-
-    
-    public func makeIncomingVideoView(completion: @escaping (OngoingCallContextPresentationCallVideoView?) -> Void) {
-        self.withContext { context in
-            context.makeIncomingVideoView { view in
-                guard let view else {
-                    completion(nil)
-                    return
-                }
-                completion(OngoingCallContextPresentationCallVideoView(
-                    view: view,
-                    setOnFirstFrameReceived: { [weak view] in view?.setOnFirstFrameReceived($0) },
-                    getOrientation: { [weak view] in view.map { OngoingCallVideoOrientation($0.orientation) } ?? .rotation0 },
-                    getAspect: { [weak view] in view?.aspect ?? 0 },
-                    setOnOrientationUpdated: { [weak view] handler in
-                        view?.setOnOrientationUpdated { handler?(OngoingCallVideoOrientation($0), $1) }
-                    },
-                    setVideoContentMode: { [weak view] in view?.setVideoContentMode($0) },
-                    setOnIsMirroredUpdated: { [weak view] handler in
-                        view?.setOnIsMirroredUpdated { handler?($0) }
-                    },
-                    setIsPaused: { [weak view] in view?.setIsPaused($0) },
-                    renderToSize: { [weak view] in view?.render(to: $0, animated: $1) }
-                ))
-            }
-        }
-    }
-
 }

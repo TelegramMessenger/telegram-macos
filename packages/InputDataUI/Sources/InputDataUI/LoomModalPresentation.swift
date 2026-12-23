@@ -214,7 +214,7 @@ public struct ModalTheme {
     }
 }
 
-public protocol ModalPresentable: NSObjectProtocol, LoomDocumentModalContent, LoomPresentable {
+public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     var modal: LoomDocumentModal? { get set }
     var agentScreen: LoomScreenReport { get }
     var modalTheme: ModalTheme { get }

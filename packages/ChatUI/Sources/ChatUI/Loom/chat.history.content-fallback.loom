@@ -23,44 +23,6 @@ state output = nil
 state availableWidth = 0
 state frames = nil
 
-let focusPulseHalf = 0.5
-let focusPulseSteps = 20
-let focusPulsePeak = 0.5
-
-func focusSpring(t) {
-    let mass = 3
-    let stiffness = 1000
-    let damping = 500
-    let spread = sqrt(damping * damping - 4 * mass * stiffness)
-    let slow = (spread - damping) / (2 * mass)
-    let fast = (-spread - damping) / (2 * mass)
-    return 1 + (fast * pow(2.718281828459045, slow * t) - slow * pow(2.718281828459045, fast * t)) / (slow - fast)
-}
-
-func focusPulseStep(i) = focusPulsePeak * focusSpring(focusPulseHalf * min(i, 2 * focusPulseSteps - i) / focusPulseSteps)
-
-state focusPulseCurve = []
-state focusPulseTimes = []
-state focusPulse = 0
-state focusPulseShown = false
-
-on focus {
-    if count(focusPulseCurve) == 0 {
-        focusPulseCurve = map(range(2 * focusPulseSteps + 1), i => focusPulseStep(i))
-        focusPulseTimes = map(range(2 * focusPulseSteps + 1), i => i / (2 * focusPulseSteps))
-    }
-    focusPulse = focusPulse + 1
-    focusPulseShown = true
-    let pulse = focusPulse
-    after(2 * focusPulseHalf) {
-        if focusPulse == pulse { focusPulseShown = false }
-    }
-}
-
-on resetFocus {
-    focusPulseShown = false
-}
-
 func origin(bubble) = [bubble ? 8 : 0, 8]
 func measureWidth(row) = max(1, min(420, row.width - row.left - row.right - 2 * origin(row.bubble)[0]))
 
@@ -121,16 +83,5 @@ ZStack(alignment: .topLeading) {
         } else {
             FallbackGroup(p: p)
         }
-    }
-    if focusPulseShown {
-        ChatFocusPulseFill()
-            .opacity(0)
-            .keyframes(opacity: focusPulseCurve, times: focusPulseTimes, duration: 2 * focusPulseHalf, curve: "linear", restart: focusPulse)
-            .fillWidth()
-            .fillHeight()
-            .aboveNatives()
-            .hitThrough()
-            .accessibility(role: "none")
-            .id("focus.pulse")
     }
 }.fillWidth().fillHeight()

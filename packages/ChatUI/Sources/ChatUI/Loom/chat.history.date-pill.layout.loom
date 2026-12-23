@@ -1,6 +1,6 @@
 func dateFrame(x, y, w, h) = [x, y, w, h]
 
-func dateColumn(row, m) = m.fullWidth ? row.w : row.list ? min(row.w, m.listWidth) : m.column != nil && m.column > 0 && m.wideWidth > 0 && row.w >= m.wideWidth ? min(row.w, m.column) : row.w
+func dateColumn(row, m) = m.fullWidth ? row.w : row.list ? min(row.w, 800) : m.column != nil && m.column > 0 && m.wideWidth > 0 && row.w >= m.wideWidth ? min(row.w, m.column) : row.w
 func dateWidth(row, m) = max(0, dateColumn(row, m) - (row.vertical ? m.verticalDateInset : m.dateInset))
 func dateCounterWidth(row, m) = row.count == nil || row.floating && (!row.expanded || row.count.w <= 0) ? 0 : row.count.w + m.counterGap
 func dateTextWidth(row, m) = row.floating ? min(row.text.w, dateWidth(row, m)) : row.text.w

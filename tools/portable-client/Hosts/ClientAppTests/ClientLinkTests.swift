@@ -1,5 +1,7 @@
 @testable import ClientApp
 import Foundation
+import LoomCore
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
@@ -35,6 +37,112 @@ final class ClientLinkTests: XCTestCase {
         app.visit("tg://settings")
         try shows(run, notice: "MediaCell.Unsupported")
         XCTAssertEqual(title(run), "Kite Club")
+    }
+
+    private func draft(_ run: SampleApp) -> String? { run.app.window?.value("draft").asString }
+
+    private func isStart(_ run: SampleApp) -> Bool { run.app.window?.value("chat").fields?["start"] == true }
+
+    private func sent(_ run: SampleApp, to id: PeerId) -> [String] {
+        first(run.account.postbox.transaction { transaction in
+            var texts: [String] = []
+            transaction.withAllMessages(peerId: id, namespace: Namespaces.Message.Local) { message in
+                texts.append(message.text)
+                return true
+            }
+            return texts
+        }) ?? []
+    }
+
+    func testATextLinkAddsToTheDraftAndSendsNothing() throws {
+        let run = try SampleApp(self, opensSettings: false), mira = SamplePeers.id(2)
+        run.app.visit("https://t.me/mira?text=See%20you")
+        try run.settle("draft") { title(run) == "Mira Lindqvist" && draft(run) == "See you" }
+        run.app.visit("tg://resolve?domain=mira&text=at%20seven")
+        try run.settle("both texts") { draft(run) == "See you\nat seven" }
+        XCTAssertEqual(sent(run, to: mira), [])
+        try run.tap("send")
+        try run.settle("message") { sent(run, to: mira) == ["See you\nat seven"] }
+        XCTAssertEqual(draft(run), "")
+    }
+
+    func testATextLinkKeepsAStoredDraft() throws {
+        let run = try SampleApp(self, opensSettings: false), mira = SamplePeers.id(2), engine = TelegramEngine(account: run.account)
+        func stored() -> String? { (first(engine.peers.getOpaqueChatInterfaceState(peerId: mira, threadId: nil)) ?? nil)?.synchronizeableInputState?.text }
+        let input = ClientDraftSync.encode(ClientDraftSync.normalized(text: "Unsent", reply: nil), timestamp: 1_700_000_000)
+        let _ = engine.peers.setOpaqueChatInterfaceState(peerId: mira, threadId: nil, state: OpaqueChatInterfaceState(opaqueData: nil, historyScrollMessageIndex: nil, mediaDraftState: nil, synchronizeableInputState: input)).start()
+        try run.settle("stored draft") { stored() == "Unsent" }
+        run.app.visit("https://t.me/mira?text=See%20you")
+        try run.settle("both texts") { title(run) == "Mira Lindqvist" && draft(run) == "Unsent\nSee you" }
+        try run.settle("saved draft") { stored() == "Unsent\nSee you" }
+        XCTAssertEqual(sent(run, to: mira), [])
+    }
+
+    func testAShareLinkWaitsForAChat() throws {
+        let run = try SampleApp(self), link = "https://t.me/share/url?url=https%3A%2F%2Fexample.org&text=Read%20this"
+        run.app.visit(link)
+        try run.settle("chat list") { run.shows("forwarding") && run.shows("chats") }
+        XCTAssertEqual(run.texts("forwarding"), ["Share", "https://example.org Read this"])
+        try run.tap(PeerAndThreadId(peerId: SamplePeers.id(3), threadId: nil).row)
+        try run.settle("draft") { title(run) == "Tomas Berg" && draft(run) == "https://example.org\nRead this" }
+        XCTAssertFalse(run.shows("forwarding"))
+        run.app.visit(link)
+        try run.tap("forward-close")
+        try run.settle("cancel") { !run.shows("forwarding") }
+        try run.tap(PeerAndThreadId(peerId: SamplePeers.id(4), threadId: nil).row)
+        try run.settle("chat") { title(run) == "Ada Park" }
+        XCTAssertEqual(draft(run), "")
+    }
+
+    func testAShareLinkReachesATopic() throws {
+        let run = try SampleApp(self, opensSettings: false), forum = ClientSample.forum.id, topic = PeerAndThreadId(peerId: forum, threadId: 3)
+        run.app.visit("tg://msg_url?url=https%3A%2F%2Fexample.org")
+        try run.tap(PeerAndThreadId(peerId: forum, threadId: nil).row)
+        try run.settle("topics") { run.place == ClientSample.forum.title && run.shows("forwarding") }
+        try run.tap(topic.row)
+        try run.settle("draft") { run.history?.place == topic && draft(run) == "https://example.org" }
+        XCTAssertFalse(run.shows("forwarding"))
+    }
+
+    func testABotStartsOnlyWhenItsButtonIsPressed() throws {
+        let run = try SampleApp(self, opensSettings: false), bot = ClientSample.bot.id
+        run.app.visit("https://t.me/kite_helper_bot?start=flight-7")
+        try run.settle("start") { title(run) == "Kite Helper" && isStart(run) && run.shows("chat-start") }
+        XCTAssertFalse(run.shows("composer"))
+        XCTAssertEqual(sent(run, to: bot), [])
+        try run.tap("chat-start")
+        try run.settle("message") { sent(run, to: bot) == ["/start"] && run.shows("composer") }
+        run.app.visit("tg://resolve?domain=kite_helper_bot")
+        run.draw(20)
+        XCTAssertFalse(isStart(run))
+        run.app.visit("tg://resolve?domain=kite_helper_bot&start=flight-8")
+        try run.settle("start again") { isStart(run) }
+        run.app.visit("tg://resolve?domain=kite_helper_bot")
+        try run.settle("composer again") { !isStart(run) && run.shows("composer") }
+        run.app.visit("tg://resolve?domain=kite_helper_bot&start=flight-9")
+        try run.settle("start once more") { isStart(run) }
+        run.app.visit("tg://resolve?domain=mira&start=flight-9")
+        try run.settle("person") { title(run) == "Mira Lindqvist" }
+        XCTAssertFalse(isStart(run))
+        try run.tap(PeerAndThreadId(peerId: bot, threadId: nil).row)
+        try run.settle("bot") { title(run) == "Kite Helper" && run.shows("composer") }
+        XCTAssertEqual(sent(run, to: bot), ["/start"])
+    }
+
+    func testATextLinkKeepsAnUnfinishedEdit() {
+        var draft = ClientMain.Draft()
+        draft.input = Updated_ChatTextInputState(string: "Unsent")
+        draft.edit = (MessageId(peerId: SamplePeers.id(2), namespace: Namespaces.Message.Cloud, id: 1), "Old", Updated_ChatTextInputState(string: "New"))
+        draft.write("See you")
+        XCTAssertEqual(draft.input.string, "New")
+        draft.closeQuote()
+        XCTAssertEqual(draft.input.string, "Unsent\nSee you")
+    }
+
+    func testATextLinkToAPostKeepsTheText() throws {
+        let run = try SampleApp(self, opensSettings: false)
+        run.app.visit("tg://resolve?domain=mira&post=5&text=See%20you")
+        try run.settle("draft") { title(run) == "Mira Lindqvist" && draft(run) == "See you" }
     }
 
     func testAProxyLinkAsksBeforeItConnects() throws {

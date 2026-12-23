@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 import ChatHeaderPanels
 import TelegramContext
+import TelegramMedia
 import TelegramTheme
 import InputDataUI
 import Localization
@@ -12,9 +13,13 @@ import LoomUI
 final class ChatScreenLoomHost {
     private let embedded: LoomEmbeddedScreen?
     let view: LoomView
-    let chrome: ChatScreenChromeHost?
-    let slots: ChatScreenSlots
-    private let images: ChatScreenWallpaperImages
+    let slots = ChatScreenSlots()
+    var onEvent: ((String, [Value]) -> Void)?
+    private weak var page: LoomScreenController?
+    private let wallpapers = ChatScreenWallpaperImages()
+    let images: LoomMediaImages
+    let avatars: any LoomPeerAvatarSource
+    private var wake: PlatformObservation?
     private let environment: LoomUIEnvironment
     private var wallpaper: ChatScreenWallpaper
     private var mode: TableBackgroundMode?
@@ -26,12 +31,12 @@ final class ChatScreenLoomHost {
         let environment = (context as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.shared.loomEnvironment(chatTheme) ?? LoomUIEnvironment {
             LoomUIContext(theme: chatTheme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
         }
-        let screenRect = NSRect(origin: .zero, size: frame.size)
-        let chrome = ChatScreenChromeHost(account: context as AnyObject, environment: environment, frame: screenRect, chatTheme: chatTheme)
-        let slots = ChatScreenSlots(chrome: chrome?.view)
         let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
-        let images = ChatScreenWallpaperImages()
-        let media: LoomNativeControlFactory = { element, _ in slots.control(named: element.style.image) }
+        let avatars = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account, fallback: wallpapers), placeholderFont: { _ in .avatar(13) })
+        let images = LoomMediaImages(fallback: avatars), fallback = (context as? LoomUIContextProviding)?.loomMedia
+        let media: LoomNativeControlFactory = { [slots] element, changed in
+            slots.control(named: element.style.image) ?? fallback?(element, changed)
+        }
         if let page, let view = page.loomView {
             embedded = nil
             self.view = view
@@ -42,13 +47,14 @@ final class ChatScreenLoomHost {
             guard let embedded else { return nil }
             view = embedded.view
         }
+        self.page = page
         self.images = images
+        self.avatars = avatars
         self.environment = environment
-        self.slots = slots
         self.chatTheme = chatTheme
         self.wallpaper = wallpaper
         average = chatTheme.colors.chatBackground.loomSRGBHex
-        self.chrome = chrome
+        attachChrome()
         _ = view.handle("open", [.double(frame.width), .double(frame.height), wallpaperValue])
         view.updateNow()
         slots.ensure(in: view)
@@ -82,6 +88,55 @@ final class ChatScreenLoomHost {
         return .record(record.merging(["average": average.map(Value.string) ?? .null]))
     }
 
+    private static let identifier = "chat.screen"
+
+    static func isRecordingNavigationHit(in window: PlatformWindow, at point: NSPoint) -> Bool {
+        guard let view = window.host(at: point) as? LoomView, view.identifier?.rawValue == identifier else { return false }
+        return containsNavigationHit(in: view, at: view.convert(point, from: nil))
+    }
+
+    static func containsNavigationHit(in view: LoomView, at point: CGPoint) -> Bool {
+        view.interactiveElement(at: point)?.style.id.hasPrefix("nav.") == true
+    }
+
+    func claims(_ point: CGPoint) -> Bool {
+        view.takesClick(at: point) && !slots.covers(point)
+    }
+
+    private func attachChrome() {
+        view.identifier = .init(Self.identifier)
+        view.pointerTrackingRects = []
+        view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
+        view.nativeAppearanceSpringPivot = { [weak view] element, native in
+            guard let view, element.style.image == "lottie:improving_video:tint", let panel = view.element(id: "video") else { return nil }
+            let frame = view.rect(of: panel)
+            return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
+        }
+        let forward = view.onEmit
+        view.onEmit = { [weak self] name, args in
+            if name == "tap" || name.hasPrefix("monoforum") {
+                self?.onEvent?(name, args)
+            } else if name == "pointerRegions", args.count == 2 {
+                self?.track(hover: args[0].asList ?? [], press: args[1].asList ?? [])
+            } else {
+                forward?(name, args)
+            }
+        }
+        wake = Platform.current.workspace.observe(.didWake) { [weak self] in self?.send("wake") }
+    }
+
+    private func track(hover: [Value], press: [Value]) {
+        view.pointerTrackingRects = hover.compactMap(ChatScreenLoomLayout.rect)
+        view.hostedSubviewPressRegions = press.compactMap { value in
+            guard let fields = value.asList, let scale = fields.last?.asFiniteDouble, let rect = ChatScreenLoomLayout.rect(.list(Array(fields.dropLast()))) else { return nil }
+            return LoomHostedSubviewPressRegion(rect: rect, scale: scale)
+        }
+    }
+
+    func send(_ name: String, _ arguments: Value...) {
+        Platform.current.compositor.batch(animated: false) { _ = view.handle(name, arguments) }
+    }
+
     func flush() {
         Platform.current.compositor.batch(animated: false) { view.updateNow() }
         slots.ensure(in: view)
@@ -95,12 +150,13 @@ final class ChatScreenLoomHost {
     func updateTheme(_ chatTheme: TelegramPresentationTheme) {
         self.chatTheme = chatTheme
         refreshWallpaper()
-        chrome?.screen.presentationOverride = chatTheme
+        embedded?.presentationOverride = chatTheme
+        page?.presentationOverride = chatTheme
     }
 
     private func refreshWallpaper() {
-        let next = ChatScreenWallpaper.make(wallpaperMode, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { [images] image in
-            images.name(for: image)
+        let next = ChatScreenWallpaper.make(wallpaperMode, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { [wallpapers] image in
+            wallpapers.name(for: image)
         })
         guard next != wallpaper else { return }
         wallpaper = next
@@ -123,10 +179,13 @@ final class ChatScreenLoomHost {
         guard let security = LoomEmbeddedScreen(.bundled(id: "chat.security", bundle: .module), environment: environment, account: nil, frame: slots.viewportFrame) else { return }
         self.security = security
         security.view.isHidden = true
-        security.onEvent = { [weak security, weak view = security.view] name, args in
+        let cover = LoomViewSlot(security.view)
+        security.onEvent = { [weak self, weak security, weak cover] name, args in
             switch name {
             case "visible":
-                view?.isHidden = args.first?.isTruthy != true
+                guard let cover else { return }
+                cover.view.isHidden = args.first?.isTruthy != true
+                self?.slots.silence(cover, cover.view.isHidden)
             case "back":
                 back()
             case "dismiss":
@@ -138,11 +197,11 @@ final class ChatScreenLoomHost {
                 break
             }
         }
-        let cover = LoomViewSlot(security.view)
         cover.onUpdate = { [weak security] element in
             _ = security?.handle("layout", [.double(element.frame.width), .double(element.frame.height)])
         }
         slots.mount(cover, slot: .overlay, placement: .fill)
+        slots.silence(cover, true)
         pushSecurity(call: activeCall())
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
@@ -162,6 +221,7 @@ final class ChatScreenLoomHost {
     }
 
     deinit {
+        wake?.cancel()
         securityTimer?.cancel()
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
     }

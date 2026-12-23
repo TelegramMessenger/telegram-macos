@@ -79,14 +79,14 @@ final class AIDuckFrostTests: XCTestCase {
         XCTAssertNotNil(shown)
         XCTAssertNotNil(expected)
         if let shown, let expected {
-            XCTAssertEqual(AIDuckFrost.alpha(of: shown), AIDuckFrost.alpha(of: expected))
+            XCTAssertEqual(shown.dataProvider?.data as Data?, expected.dataProvider?.data as Data?)
         }
         view.update(style: .blue, pose: .rest, mirrored: false)
         XCTAssertNil(view.pending)
         let back = view.mask
         let original = AIDuckFrost.mask(asymmetric, size: CGSize(width: 32, height: 32), mirrored: false)
         if let back, let original {
-            XCTAssertEqual(AIDuckFrost.alpha(of: back), AIDuckFrost.alpha(of: original))
+            XCTAssertEqual(back.dataProvider?.data as Data?, original.dataProvider?.data as Data?)
         }
     }
 

@@ -1,3 +1,0 @@
-component ListSectionHeader(text, selectable = false, tight = false, table = false) {
-    Text(text).font(.caption).fontWeight(.medium).color(.listGray).markdown().onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 0 : 2, bottom: tight || table ? 4 : 6, trailing: pageInset)
-}

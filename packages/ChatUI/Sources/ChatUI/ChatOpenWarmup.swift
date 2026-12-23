@@ -30,7 +30,6 @@ public enum ChatOpenWarmup {
             .bundled(id: "chat.history.list.drawn", bundle: .module),
             .bundled(id: "chat.history.separator.layout", bundle: .module),
             .bundled(id: "chat.screen", bundle: .module),
-            .bundled(id: "chat.screen.chrome", bundle: .module),
         ]
     }
 

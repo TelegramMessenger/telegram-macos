@@ -1,0 +1,90 @@
+import text
+import "./chat.monoforum.badge.loom"
+import "./chat.monoforum.order.loom"
+
+func topicTabs(v) {
+    let create = v.hasForum && (v.forumManagedByUser ?? v.managed)
+    let firstSelected = v.selectedId == nil || (create && v.selectedId == v.newTopicId)
+    let firstRow = ["key": create ? str(v.newTopicId) : "-1", "index": 0, "thread": 0, "icon": "", "mode": create ? "new" : "all", "selected": firstSelected, "unreadCount": 0]
+    let source = v.items == nil ? v.rows : map(v.items, t => [...topicTab(t), "thread": t.id, "icon": t.media ?? "", "t": t.title ?? t.peerTitle])
+    let rows = map(source, r => [...r, "selected": r.thread == v.selectedId])
+    return ["peerId": v.peerId ?? "", "scale": v.scale ?? 1, "showToggle": !v.sidebar, "rows": [firstRow] + rows]
+}
+
+func firstPinned(m) = max(0, findIndex(m.rows, r => r.pinnedIndex != nil))
+func lastPinned(m) = firstPinned(m) + count(m.rows, r => r.pinnedIndex != nil)
+
+func canMovePinned(m, from, to) = from >= 0 && to >= 0 && from < lastPinned(m) - firstPinned(m) && to < lastPinned(m) - firstPinned(m)
+func movedPinned(m, from, to) = movedTopicIds(map(filter(m.rows, r => r.pinnedIndex != nil), r => r.thread), from, to)
+
+func topicTitle(r) = r.mode == "all" ? l10n("Chat.MonoforumUI.AllTab") : (r.mode == "new" ? l10n("ChatMonoforum.NewChat") : r.t ?? "")
+func topicTitleSize(r) = text.measure(topicTitle(r), ["style": "appText", "truncation": "middle"], 70, 2)
+func topicUnread(n) = n == 1 ? l10n("VoiceOver.Chat.UnreadMessages_one", n) : l10n("VoiceOver.Chat.UnreadMessages_other", n)
+func topicValue(r) = join(filter([
+    r.selected ? l10n("VoiceOver.Common.Selected") : "",
+    (r.unreadCount ?? 0) > 0 ? topicUnread(r.unreadCount) : "",
+    r.pinnedIndex != nil ? l10n("VoiceOver.Common.Pinned") : ""
+], x => x != ""), ", ")
+func topicEdgeFade(height) = max(0, 1 - 16 / max(1, height))
+
+func titleSize(r) {
+    let size = topicTitleSize(r)
+    return ["w": size[0], "h": size[1], "text": topicTitle(r)]
+}
+
+component TopicRow(r, m) {
+    let scale = m.scale ?? 1
+    MonoforumTab(r: r, width: m.w, title: titleSize(r), scale: scale) {
+        slot badge(iconEnd) {
+            MonoforumBadge(tab: r, id: "mfv.badge." + r.key, iconEnd: iconEnd, scale: scale)
+        }
+    }
+        .frame(width: m.w)
+        .pressOpacity(1)
+        .accessibility(topicTitle(r), role: "button", value: topicValue(r))
+        .onTap { emit("monoforumSelect", r.index) }
+        .onMenu { emit("monoforumMenu", r.index) }
+        .id("mfv." + r.key)
+}
+
+component TopicsColumn(m) {
+    MonoforumGlass(width: m.w, height: m.h) {
+        MonoforumListClip(width: m.w, height: m.h, fade: topicEdgeFade(m.h)) {
+            if m.showToggle {
+                ZStack(alignment: .topLeading) {
+                    Icon("icon.monoforumToggle", role: .primary, size: 24).margin(leading: (m.w - 24) / 2, top: 8)
+                }
+                    .frame(width: m.w, height: 40)
+                    .pressScale(1.03)
+                    .pressOpacity(1)
+                    .onTap { emit("monoforumToggle") }
+                    .accessibility(l10n("VoiceOver.Chat.SwitchTopicsView"), role: "button")
+                    .id("mfv.toggle")
+            }
+            ScrollView {
+                List(spacing: 0) {
+                    for r in slice(m.rows, 0, firstPinned(m)) key r.key {
+                        TopicRow(r: r, m: m)
+                    }
+                    for r in slice(m.rows, firstPinned(m), lastPinned(m)) key r.key {
+                        TopicRow(r: r, m: m)
+                    }.onMove(hold: true) {
+                        if canMovePinned(m, from, to) {
+                            emit("pinTopics", movedPinned(m, from, to))
+                            emit("monoforumMove", firstPinned(m) + from, firstPinned(m) + to)
+                        }
+                    }
+                    for r in slice(m.rows, lastPinned(m), count(m.rows)) key r.key {
+                        TopicRow(r: r, m: m)
+                    }
+                    Spacer().frame(width: m.w, height: 20)
+                }
+            }
+                .frame(width: m.w, height: max(0, m.h - (m.showToggle ? 40 : 0)))
+                .margin(top: m.showToggle ? 40 : 0)
+                .id("mfv.list")
+        }
+    }
+        .accessibility(role: "group")
+        .id("mfv.root")
+}

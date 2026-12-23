@@ -720,7 +720,36 @@ public struct ChatLoomTextBubble {
         case caption
     }
 
+    public struct Lead {
+        let origin: CGPoint
+        let texts: [(name: String, text: Text)]
+        let marks: [(name: String, mark: Check)]
+
+        public init(origin: CGPoint, texts: [(name: String, text: Text)], marks: [(name: String, mark: Check)]) {
+            self.origin = origin
+            self.texts = texts
+            self.marks = marks
+        }
+
+        func values(spans: ArraySlice<Value>, names: ArraySlice<String>) -> [Value] {
+            zip(marks, names).map { item, name in
+                LeadFacts(k: item.name, n: name, x: item.mark.frame.minX, y: item.mark.frame.minY, w: item.mark.frame.width, h: item.mark.frame.height).loomValue
+            } + zip(texts, spans).map { item, span in
+                LeadFacts(k: item.name, s: span, x: item.text.origin.x, y: item.text.origin.y).loomValue
+            }
+        }
+    }
+
+    private struct LeadFacts: LoomEncodableRecord {
+        let k: String
+        var n: String?
+        var s: Value?
+        let x, y: Double
+        var w, h: Double?
+    }
+
     public struct Extras {
+        public var lead: Lead?
         public var parts: [Part] = []
         public var marks: [Check] = []
         public var boxes: [Box] = []
@@ -758,7 +787,6 @@ public struct ChatLoomTextBubble {
     public var assetScale: CGFloat { backdrop.assetScale }
     public let body: Text
     public let time: Text?
-    public let edit: Text?
     public let state: Check?
     public let read: Check?
     public var fillMode: String = ChatLoomTextBubble.stretchFill
@@ -870,12 +898,12 @@ public struct ChatLoomTextBubble {
         return Text(layout, drawingSize: CGSize(width: 1, height: 1), origin: .zero)
     }
 
-    public init(backdrop: ChatLoomBubbleBackdrop, body: Text?, time: Text?, edit: Text?, state: Check?, read: Check?,
+    public init(backdrop: ChatLoomBubbleBackdrop, body: Text?, time: Text?, state: Check?, read: Check?,
                 stamp: CGRect, fillMode: String, extras: Extras, families: ChatLoomBubbleFamilies, chrome: ChatLoomDrawnRowChrome,
                 isList: Bool, hidesBody: Bool) {
         var content = extras
         content.texts = Self.drawnTexts(body: body, time: time, stamp: stamp, parts: extras.parts, richTexts: extras.texts, chrome: chrome)
-        self.init(backdrop: backdrop, body: body ?? Self.hiddenBody, time: time, edit: edit, state: state, read: read,
+        self.init(backdrop: backdrop, body: body ?? Self.hiddenBody, time: time, state: state, read: read,
                   fillMode: fillMode, extras: content, families: families, chrome: chrome.isEmpty ? nil : chrome, isList: isList)
         self.hidesBody = hidesBody || body == nil
     }
@@ -889,7 +917,7 @@ public struct ChatLoomTextBubble {
         let direct, list, out: Bool
         let boxes, marks, media, parts: [Value]
         let chrome, text, tf, time: Value
-        let edit: Value?
+        let lead: [Value]?
         let tx, ty, dx, dy, ex, ey, rx, ry, rw, rh, sx, sy, sw, sh: Double
         var previousChecks: Checks?
         var x5, x6, shimmer, au: Value?
@@ -967,8 +995,8 @@ public struct ChatLoomTextBubble {
                            observeAdmission: ((Int) -> Void)?) -> Admission {
         var parts = [("t", body)]
         if let time { parts.append(("d", time)) }
-        let editIndex = parts.count
-        if let edit { parts.append(("e", edit)) }
+        let leadIndex = parts.count
+        parts += (extras.lead?.texts ?? []).map { ($0.name, $0.text) }
         let partStart = parts.count
         parts += extras.parts.map { ($0.suffix, $0.text) }
         var links: [String: Link] = [:]
@@ -995,6 +1023,8 @@ public struct ChatLoomTextBubble {
             }
             let stateIndex = state.map { pictures.place($0.image) }
             let readIndex = read.map { pictures.place($0.image) }
+            let leadStart = pictures.count
+            pictures += (extras.lead?.marks ?? []).map(\.mark.image)
             let markStart = pictures.count
             pictures += extras.marks.map(\.image)
             let richStart = pictures.count
@@ -1034,15 +1064,15 @@ public struct ChatLoomTextBubble {
             let placedValues: [Value] = extras.media.map { placed in
                 ChatLoomDrawnRecord.media(placed.source, frame: placed.frame)
             }
-            let timeOrigin = time?.origin ?? .zero, editOrigin = edit?.origin ?? .zero
+            let timeOrigin = time?.origin ?? .zero, leadOrigin = extras.lead?.origin ?? .zero
             var facts = Facts(assetScale: assetScale, fm: fillMode, slice: slice,
                               fill: isList ? nil : names[0], mask: isList ? nil : backdrop.maskName ?? names[1],
                               state: stateIndex.map { names[$0] }, read: readIndex.map { names[$0] },
                               direct: shape == .direct, list: isList, out: backdrop.outgoing,
                               boxes: boxValues, marks: markValues, media: placedValues, parts: partValues,
                               chrome: attachedChrome.value, text: spans[0], tf: body.flags, time: time == nil ? .list([]) : spans[1],
-                              edit: edit == nil ? nil : spans[editIndex],
-                              tx: body.origin.x, ty: body.origin.y, dx: timeOrigin.x, dy: timeOrigin.y, ex: editOrigin.x, ey: editOrigin.y,
+                              lead: extras.lead?.values(spans: spans[leadIndex ..< partStart], names: names[leadStart ..< markStart]),
+                              tx: body.origin.x, ty: body.origin.y, dx: timeOrigin.x, dy: timeOrigin.y, ex: leadOrigin.x, ey: leadOrigin.y,
                               rx: readFrame.minX, ry: readFrame.minY, rw: readFrame.width, rh: readFrame.height,
                               sx: stateFrame.minX, sy: stateFrame.minY, sw: stateFrame.width, sh: stateFrame.height)
             if case let .record(old)? = previous {
@@ -1074,7 +1104,6 @@ public struct ChatLoomTextBubble {
         backdrop: ChatLoomBubbleBackdrop,
         body: Text,
         time: Text?,
-        edit: Text?,
         state: Check?,
         read: Check?,
         fillMode: String = ChatLoomTextBubble.stretchFill,
@@ -1086,7 +1115,6 @@ public struct ChatLoomTextBubble {
         self.backdrop = backdrop
         self.body = body
         self.time = time
-        self.edit = edit
         self.state = state
         self.read = read
         self.fillMode = fillMode
@@ -1130,6 +1158,7 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
         case audio(ChatLoomDrawnAudio)
         case sticker(ChatLoomDrawnSticker)
         case card(ChatLoomDrawnCard)
+        case surface(Value)
     }
 
     private enum Decision {
@@ -1173,7 +1202,6 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
     public var rowItem: ((Int) -> HostedRowItem?)?
     public lazy var visual = ChatLoomVisualStore(owner: self)
     var serviceAssets: ChatLoomDrawnServiceAssets?
-    public var floatingServices: Set<ObjectIdentifier> = []
     public lazy var cardState = ChatLoomDrawnCardState()
     public var actionsStateStorage: AnyObject?
     public let stickerPlayers = NSMapTable<NSNumber, AnyObject>.strongToWeakObjects()
@@ -1511,12 +1539,14 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
             return .hosted
         case .staleWidth:
             return .staleWidth
+        case let .surface(value):
+            return .drawn(.init(value: value, registrations: [], cost: 0, links: [:], regions: [], families: []))
         case let .unsupportedWarning(artwork):
             return artwork.drawnAdmit(images: images).map { .drawn($0) } ?? .hosted
         case let .service(row):
             guard acceptsService(row) else { return .hosted }
             return decision(for: row.admit(key: key, prefix: nextPrefix(), palette: palette, owner: self,
-                                           remainingEntries: remainingEntries, remainingCost: remainingCost))
+                                           remainingEntries: .max, remainingCost: .max))
         case let .card(row):
             guard acceptsCard(row) else { return .hosted }
             return decision(for: row.admit(key: key, prefix: nextPrefix(), palette: palette, owner: self,

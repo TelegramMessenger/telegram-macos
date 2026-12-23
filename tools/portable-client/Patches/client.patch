@@ -56,11 +56,25 @@
  void loom_displays_observe(void (*_Nonnull changed)(void));
  void loom_displays_list(void (*_Nonnull display)(const char *_Nonnull path, LoomDisplay display));
  size_t loom_clipboard_size(uint32_t kind);
-@@ -141,6 +161,10 @@
+@@ -141,6 +161,24 @@
  } LoomMonitor;
  bool loom_monitors_observe(void (*_Nonnull changed)(void));
  void loom_monitors_list(void (*_Nonnull monitor)(const char *_Nonnull name, LoomMonitor monitor));
 +void loom_settings_follow(void (*_Nonnull changed)(uint32_t scheme));
++typedef struct { const uint8_t *_Nonnull data; size_t length; } LoomSecretBytes;
++typedef struct { uint8_t *_Nonnull data; size_t length; } LoomSecretBuffer;
++void loom_secrets_argument(LoomSecretBytes bytes);
++bool loom_secrets_call(uint32_t operation);
++size_t loom_secrets_count(void);
++size_t loom_secrets_size(size_t index);
++bool loom_secrets_read(size_t index, LoomSecretBuffer bytes);
++void loom_secrets_finish(void);
++static inline void loom_secrets_give(const uint8_t *_Nonnull data, size_t length) {
++    loom_secrets_argument((LoomSecretBytes){data, length});
++}
++static inline bool loom_secrets_take(size_t index, uint8_t *_Nonnull data, size_t length) {
++    return loom_secrets_read(index, (LoomSecretBuffer){data, length});
++}
 +void loom_input_observe(void (*_Nonnull received)(void));
 +int64_t loom_idle_mutter(void);
 +int64_t loom_idle_screen_saver(void);
@@ -140,6 +154,116 @@
      init(icons folder: URL?, media: URL?) throws {
          self.folder = folder
          let index = folder?.appendingPathComponent("icons.json")
+--- a/Sources/ClientApp/Desktop/LinuxPortal+HostSecretBus.swift
++++ b/Sources/ClientApp/Desktop/LinuxPortal+HostSecretBus.swift
+@@ -0,0 +1,81 @@
++#if os(Linux)
++import Foundation
++import PlatformLinux
++import PlatformServices
++
++public final class HostSecretBus: SecretServiceBus {
++    private enum Operation: UInt32 {
++        case available, openSession, defaultCollection, isLocked, search, attributes, secret, setSecret, create, unlock, delete, complete
++    }
++
++    private init() {}
++
++    public static func connect() -> HostSecretBus? {
++        let bus = HostSecretBus()
++        return (try? bus.call(.available)) == nil ? nil : bus
++    }
++
++    public func openSession() throws -> String { try text(call(.openSession)) }
++
++    public func defaultCollection() throws -> String? {
++        let found = try call(.defaultCollection)
++        return found.isEmpty ? nil : try text(found)
++    }
++
++    public func isLocked(collection: String) throws -> Bool { try flag(call(.isLocked, [collection])) }
++
++    public func search(attributes: [String: String]) throws -> [SecretServiceItem] {
++        try pairs(call(.search, words(attributes))).map { SecretServiceItem(path: try text([$0.1]), isLocked: try flag([$0.0])) }
++    }
++
++    public func attributes(item: String) throws -> [String: String] {
++        let named = try pairs(call(.attributes, [item])).map { (try text([$0.0]), try text([$0.1])) }
++        return Dictionary(named) { value, _ in value }
++    }
++
++    public func secret(item: String, session: String) throws -> Data { try only(call(.secret, [item, session])) }
++
++    public func setSecret(_ secret: Data, item: String, session: String) throws {
++        _ = try call(.setSecret, secret: secret, [item, session])
++    }
++
++    public func create(collection: String, label: String, attributes: [String: String], secret: Data, session: String) throws -> SecretServiceStep {
++        try step(call(.create, secret: secret, [collection, session, label] + words(attributes)))
++    }
++
++    public func unlock(_ objects: [String]) throws -> SecretServiceStep { try step(call(.unlock, objects)) }
++    public func delete(item: String) throws -> SecretServiceStep { try step(call(.delete, [item])) }
++    public func complete(prompt: String) throws -> Bool { try flag(call(.complete, [prompt])) }
++
++    private func call(_ operation: Operation, secret: Data? = nil, _ words: [String] = []) throws -> [Data] {
++        let arguments = (secret.map { [$0] } ?? []) + words.map { Data($0.utf8) }
++        guard let results = HostSecretCalls.perform(operation.rawValue, arguments) else { throw PlatformSecretsError.failed }
++        return results
++    }
++
++    private func words(_ attributes: [String: String]) -> [String] { attributes.flatMap { [$0.key, $0.value] } }
++
++    private func only(_ results: [Data]) throws -> Data {
++        guard results.count == 1 else { throw PlatformSecretsError.failed }
++        return results[0]
++    }
++
++    private func text(_ results: [Data]) throws -> String {
++        guard let text = String(data: try only(results), encoding: .utf8) else { throw PlatformSecretsError.failed }
++        return text
++    }
++
++    private func flag(_ results: [Data]) throws -> Bool { try only(results) == Data([1]) }
++
++    private func pairs(_ results: [Data]) throws -> [(Data, Data)] {
++        guard results.count.isMultiple(of: 2) else { throw PlatformSecretsError.failed }
++        return stride(from: 0, to: results.count, by: 2).map { (results[$0], results[$0 + 1]) }
++    }
++
++    private func step(_ results: [Data]) throws -> SecretServiceStep {
++        guard results.count == 2 else { throw PlatformSecretsError.failed }
++        let path = try text([results[1]])
++        return try flag([results[0]]) ? .prompt(path) : .done(path)
++    }
++}
++#endif
+--- a/Sources/ClientApp/Desktop/LinuxPortal+HostSecretCalls.swift
++++ b/Sources/ClientApp/Desktop/LinuxPortal+HostSecretCalls.swift
+@@ -0,0 +1,23 @@
++#if os(Linux)
++import CLoomHost
++import Foundation
++
++enum HostSecretCalls {
++    private static let lock = NSLock()
++
++    static func perform(_ operation: UInt32, _ arguments: [Data]) -> [Data]? {
++        lock.withLock {
++            defer { loom_secrets_finish() }
++            for argument in arguments { loom_secrets_give([UInt8](argument), argument.count) }
++            guard loom_secrets_call(operation) else { return nil }
++            var results: [Data] = []
++            for index in 0..<loom_secrets_count() {
++                var bytes = [UInt8](repeating: 0, count: loom_secrets_size(index))
++                guard loom_secrets_take(index, &bytes, bytes.count) else { return nil }
++                results.append(Data(bytes))
++            }
++            return results
++        }
++    }
++}
++#endif
 --- a/Sources/ClientApp/Desktop/Look.swift
 +++ b/Sources/ClientApp/Desktop/Look.swift
 @@ -67,7 +67,7 @@
@@ -348,19 +472,17 @@
          while let mark = rest.firstIndex(of: "%") {
 --- a/Sources/ClientApp/Desktop/Screen.swift
 +++ b/Sources/ClientApp/Desktop/Screen.swift
-@@ -11,6 +11,11 @@
+@@ -11,6 +11,9 @@
      private let libraries: LoomLibraries
      private let rightToLeft: Bool
      let clock: Clock
 +    private(set) static var scale = 1.0
 +    static var theme: String?
-+    static var skinTheme: URL?
 +    private var look: (theme: String, colors: URL?) = ("Day", nil)
-+    private let defaultColors: URL?
      private let mock: Mock
      private let environment: Environment
      let type: Typesetter
-@@ -21,7 +26,7 @@
+@@ -21,7 +24,7 @@
      private let shade: String?
      private(set) var background = Ink.clear
      private var updates: [String: Value]
@@ -369,7 +491,7 @@
      private var pointer: CGPoint?
      private var hoverTarget: Element?
      private weak var pressedSpoiler: Element?
-@@ -49,8 +54,9 @@
+@@ -49,8 +52,9 @@
      struct Described: Hashable { let id: UInt64, part: UInt32 }
      var described: [Described: Access.Node] = [:]
      private let loadMore = LoomLoadMoreTracker()
@@ -380,7 +502,7 @@
      private weak var hoveredChild: Screen?
      private weak var pressedChild: Screen?
      private var placement = Affine()
-@@ -62,6 +68,10 @@
+@@ -62,6 +66,10 @@
      var submitted: ((String, String) -> Void)?
      var opened: ((String) -> Void)?
      var resized: ((CGSize) -> Void)?
@@ -391,14 +513,13 @@
      let title: String
      let initialSize: CGSize
  
-@@ -71,19 +81,13 @@
+@@ -71,19 +79,12 @@
          guard let screenURL = options.screen else { throw Failure(Options.usage) }
          let prelude = try Prelude.cached(options.prelude)
          let scenario = try Scenario(options.mock, name: options.scenario)
 -        theme = try Palette(file: options.theme, name: options.resolvedTheme(mockTheme: scenario.theme))
 -        images = try Images(icons: options.icons, media: options.media)
-+        defaultColors = options.theme
-+        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), Self.skinTheme ?? options.theme)
++        look = (Self.theme ?? options.resolvedTheme(mockTheme: scenario.theme), options.theme)
 +        theme = try Palette(file: look.colors, name: look.theme)
 +        images = try Images.cached(icons: options.icons, media: options.media)
          environment = try Environment(options.strings)
@@ -416,13 +537,11 @@
          clock = Clock()
          tooltips = Tooltips(clock)
          mock = Mock(scenario.libraries, clock: clock)
-@@ -102,7 +106,32 @@
+@@ -102,6 +103,28 @@
          dress(nil)
      }
  
 +    private static var documents: [URL: Document] = [:]
-+
-+    static func clearCompiledDocuments() { documents.removeAll() }
 +
 +    private static func compiled(_ screen: URL, _ prelude: Prelude) throws -> Document {
 +        if let known = documents[screen] { return known }
@@ -445,11 +564,9 @@
 +    }
 +
      init(document: Document, title: String, size: CGSize, state: [String: Value], rightToLeft: Bool = false) throws {
-+        defaultColors = nil
          theme = try Palette(file: nil, name: "Day")
          images = try Images(icons: nil, media: nil)
-         environment = try Environment(nil)
-@@ -122,8 +151,21 @@
+@@ -122,8 +145,19 @@
          body(runtime)
      }
  
@@ -458,11 +575,9 @@
      func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
  
 +    private func repaint() {
-+        let name = Self.theme ?? look.theme
-+        let colors = Self.skinTheme ?? defaultColors
-+        guard name != look.theme || colors != look.colors else { return }
-+        look = (name, colors)
-+        guard let palette = try? Palette(file: colors, name: name) else { return }
++        guard let name = Self.theme, name != look.theme else { return }
++        look.theme = name
++        guard let palette = try? Palette(file: look.colors, name: name) else { return }
 +        theme = palette
 +        dress(tokenState)
 +        repainted?()
@@ -471,7 +586,7 @@
      func repaint(dark: Bool) {
          guard let palette = try? Palette(file: nil, name: dark ? "Night" : "Day") else { return }
          theme = palette
-@@ -159,6 +201,7 @@
+@@ -159,6 +193,7 @@
      func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
  
      func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
@@ -479,7 +594,7 @@
          if size != self.size || !shown { resized?(size) }
          self.size = size
          shown = true
-@@ -179,6 +222,7 @@
+@@ -179,6 +214,7 @@
          type.spoilers.time = time
          type.sweep()
          session.engine.scale = CGFloat(scale)
@@ -487,7 +602,7 @@
          for (name, value) in updates { runtime.set(name, value) }
          updates = [:]
          let rowGeneration = session.rowGeneration
-@@ -189,6 +233,7 @@
+@@ -189,6 +225,7 @@
              guard appeared || measured else { break }
              root = session.layout(in: size)
          }
@@ -495,7 +610,7 @@
          if let e = drag, e.kind == .colorPicker, (e.parent == nil && e !== root) || e.style.disabled || isBusy(e) { drag = nil }
          if let pressed = painter.pressed, pressed.kind == .button, pressed.style.disabled {
              cancelLongPress()
-@@ -527,6 +572,7 @@
+@@ -527,6 +564,7 @@
 
      func exit() {
          hoveredChild?.exit()
@@ -503,7 +618,7 @@
          hoveredChild = nil
          scrollRouter.reset()
          hover(nil)
-@@ -679,6 +725,7 @@
+@@ -679,6 +717,7 @@
              if clicks == 1 { open(e, target) }
              return
          }
@@ -511,7 +626,7 @@
          guard let e = pressed, !Field.takes(e), e.kind != .slider, e.kind != .stepSlider, e.kind != .chartPreview else { return }
          if e.kind == .chart, hypot(p.x - pressStart.x, p.y - pressStart.y) >= 4 { return }
          guard !e.style.tapOnPress, let (now, local) = hit(p, { $0 === e }), now === e else { return }
-@@ -894,8 +941,9 @@
+@@ -894,8 +933,9 @@
          onFieldSync?(field, true)
          let edit = field.edit
          var enabled: Set<EditMenu.Command> = [.paste]
@@ -523,7 +638,7 @@
          if !edit.selection.isEmpty { enabled.formUnion(Field.secret(e) ? [.delete] : [.cut, .copy, .delete]) }
          if edit.selection.count < edit.length { enabled.insert(.selectAll) }
          pressStart = p
-@@ -918,6 +966,42 @@
+@@ -918,6 +958,42 @@
          }
      }
 
@@ -566,7 +681,7 @@
      func scroll(_ p: CGPoint, dx: Double, dy: Double, precise: Bool) {
          tooltips.dismiss()
          if painter.menu != nil { return }
-@@ -952,6 +1036,11 @@
+@@ -952,6 +1028,11 @@
              targets.insert(ScrollTarget(id: editor.id, axis: .vertical, offset: min(editor.field.scroll, editor.overflow), maxOffset: editor.overflow), at: 0)
          }
          let result = scrollRouter.route(chain: targets, dx: dx, dy: dy, precise: precise, time: clock.now)
@@ -578,7 +693,7 @@
          for step in result.steps {
              if let editor, step.targetID == editor.id {
                  editor.field.scroll = step.newOffset
-@@ -1085,8 +1174,30 @@
+@@ -1085,8 +1166,30 @@
          field.element?.kind == .searchField && field.edit.text.isEmpty && !text.isEmpty && Field.query(text).isEmpty
      }
  
@@ -609,7 +724,7 @@
          if field.element?.kind == .codeField {
              let digits = field.edit.text.filter { $0.isASCII && $0.isNumber }
              if digits != field.edit.text { _ = field.editor.reset(text: digits) }
-@@ -1175,6 +1286,10 @@
+@@ -1175,6 +1278,10 @@
  
      func draw(_ art: @escaping (String, Canvas, CGRect) -> Bool) { painter.art = art }
  
@@ -620,7 +735,7 @@
      private func settle(_ field: Field) {
          if field.edit.marked != nil { edited(field) { $0.unmark() } }
      }
-@@ -1286,6 +1401,7 @@
+@@ -1286,6 +1393,7 @@
      }
  
      private func publish() {
@@ -628,7 +743,7 @@
          if painter.field == nil, parent != nil || nested.values.contains(where: \.editing) { return }
          let e = painter.field?.element, edit = painter.field?.edit, secure = e.map(Field.secret) ?? false
          let marked = edit?.marked, none = UInt32.max
-@@ -1370,13 +1486,15 @@
+@@ -1370,13 +1478,15 @@
          return true
      }
  
@@ -645,7 +760,7 @@
      func show(_ values: [String: Value]) {
          updates.merge(values) { $1 }
          loom_host_redraw()
-@@ -1421,6 +1539,7 @@
+@@ -1421,6 +1531,7 @@
          if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
          if name == "tab" { return tab(back: extending) }
          guard let field = painter.field, let e = field.element else { return page(name) }
@@ -653,7 +768,7 @@
          let far = command && modifiers & 8 != 0
          if field.edit.marked != nil, name != "z" {
              edited(field) { if ["backspace", "escape"].contains(name) { $0.cancel() } else { $0.unmark() } }
-@@ -1440,10 +1559,12 @@
+@@ -1440,10 +1551,12 @@
              move(to: layout.step(extending ? edit.caret : lines < 0 ? selection.lowerBound : selection.upperBound, lines: lines))
          }
          let steps = selection.isEmpty || extending || word || far
@@ -2740,10 +2855,12 @@
  #[cfg(feature = "capture")]
  mod lifecycle;
  mod media;
-@@ -17,11 +18,14 @@
+@@ -17,11 +18,16 @@
  #[cfg(target_os = "linux")]
  mod portal;
  mod scroll;
++#[cfg(target_os = "linux")]
++mod secrets;
 +#[cfg(target_os = "linux")]
 +mod settings;
  mod stage;
@@ -2755,6 +2872,300 @@
  mod window;
  #[cfg(target_os = "windows")]
  mod workspace;
+--- a/host/gpui/src/desktop/secrets.rs
++++ b/host/gpui/src/desktop/secrets.rs
+@@ -0,0 +1,63 @@
++use safer_ffi::prelude::*;
++use std::sync::{Mutex, MutexGuard, PoisonError};
++
++mod store;
++
++const COUNT_LIMIT: usize = 4096;
++const BYTE_LIMIT: usize = 4 << 20;
++
++#[derive(Default)]
++struct Exchange {
++    arguments: Vec<Vec<u8>>,
++    results: Vec<Vec<u8>>,
++}
++
++static EXCHANGE: Mutex<Exchange> = Mutex::new(Exchange { arguments: Vec::new(), results: Vec::new() });
++
++fn exchange() -> MutexGuard<'static, Exchange> {
++    EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++fn fits(values: &[Vec<u8>]) -> bool {
++    values.len() <= COUNT_LIMIT && values.iter().map(Vec::len).sum::<usize>() <= BYTE_LIMIT
++}
++
++#[ffi_export]
++pub fn loom_secrets_argument(bytes: c_slice::Ref<'_, u8>) {
++    exchange().arguments.push(bytes.to_vec());
++}
++
++#[ffi_export]
++pub fn loom_secrets_call(operation: u32) -> bool {
++    let arguments = std::mem::take(&mut exchange().arguments);
++    let results = if fits(&arguments) { store::call(operation, arguments) } else { None };
++    let results = results.filter(|results| fits(results));
++    let answered = results.is_some();
++    exchange().results = results.unwrap_or_default();
++    answered
++}
++
++#[ffi_export]
++pub fn loom_secrets_count() -> usize {
++    exchange().results.len()
++}
++
++#[ffi_export]
++pub fn loom_secrets_size(index: usize) -> usize {
++    exchange().results.get(index).map_or(0, Vec::len)
++}
++
++#[ffi_export]
++pub fn loom_secrets_read(index: usize, mut bytes: c_slice::Mut<'_, u8>) -> bool {
++    let exchange = exchange();
++    let result = exchange.results.get(index).filter(|result| result.len() == bytes.len());
++    if let Some(result) = result {
++        bytes.copy_from_slice(result);
++    }
++    result.is_some()
++}
++
++#[ffi_export]
++pub fn loom_secrets_finish() {
++    *exchange() = Exchange::default();
++}
+--- a/host/gpui/src/desktop/secrets/store.rs
++++ b/host/gpui/src/desktop/secrets/store.rs
+@@ -0,0 +1,225 @@
++use std::{
++    collections::HashMap,
++    sync::{Mutex, PoisonError},
++    time::Duration,
++};
++use zbus::{
++    blocking::{Connection, MessageIterator, connection::Builder, fdo::DBusProxy},
++    message::{Message, Type},
++    names::BusName,
++    zvariant::{DynamicType, ObjectPath, OwnedObjectPath, OwnedValue, Value},
++};
++
++const BUS: &str = "org.freedesktop.DBus";
++const SERVICE: &str = "org.freedesktop.secrets";
++const ROOT: &str = "/org/freedesktop/secrets";
++const MANAGER: &str = "org.freedesktop.Secret.Service";
++const COLLECTION: &str = "org.freedesktop.Secret.Collection";
++const ITEM: &str = "org.freedesktop.Secret.Item";
++const PROMPT: &str = "org.freedesktop.Secret.Prompt";
++const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
++const BODY_LIMIT: usize = 4 << 20;
++const TIMEOUT: Duration = Duration::from_secs(25);
++
++type Values = Vec<Vec<u8>>;
++type Secret<'a> = (ObjectPath<'a>, Vec<u8>, Vec<u8>, String);
++
++static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
++
++fn connection() -> zbus::Result<Connection> {
++    let mut connection = CONNECTION.lock().unwrap_or_else(PoisonError::into_inner);
++    if let Some(connection) = connection.as_ref() {
++        return Ok(connection.clone());
++    }
++    let opened = Builder::session()?.method_timeout(TIMEOUT).build()?;
++    *connection = Some(opened.clone());
++    Ok(opened)
++}
++
++fn is_lost(error: &zbus::Error) -> bool {
++    matches!(error, zbus::Error::InputOutput(_))
++}
++
++fn forget_connection() {
++    CONNECTION.lock().unwrap_or_else(PoisonError::into_inner).take();
++}
++
++fn send<B: serde::Serialize + DynamicType>(connection: &Connection, path: &str, interface: &str, member: &str, body: &B) -> zbus::Result<Message> {
++    let reply = connection.call_method(Some(SERVICE), path, Some(interface), member, body)?;
++    if reply.body().data().len() > BODY_LIMIT { Err(zbus::Error::ExcessData) } else { Ok(reply) }
++}
++
++fn property(connection: &Connection, path: &str, interface: &str, name: &str) -> zbus::Result<OwnedValue> {
++    Ok(send(connection, path, PROPERTIES, "Get", &(interface, name))?.body().deserialize()?)
++}
++
++fn text(bytes: Vec<u8>) -> zbus::Result<String> {
++    String::from_utf8(bytes).map_err(|error| zbus::Error::Failure(error.to_string()))
++}
++
++fn texts(values: impl IntoIterator<Item = Vec<u8>>) -> zbus::Result<Vec<String>> {
++    values.into_iter().map(text).collect()
++}
++
++fn pairs(texts: &[String]) -> HashMap<&str, &str> {
++    texts.chunks_exact(2).map(|pair| (pair[0].as_str(), pair[1].as_str())).collect()
++}
++
++fn flag(on: bool) -> Vec<u8> {
++    vec![on.into()]
++}
++
++fn path(value: &str) -> zbus::Result<ObjectPath<'_>> {
++    Ok(ObjectPath::try_from(value)?)
++}
++
++fn step(done: &str, prompt: &OwnedObjectPath) -> Values {
++    let waits = prompt.as_str() != "/";
++    vec![flag(waits), if waits { prompt.as_str() } else { done }.into()]
++}
++
++fn is_available(connection: &Connection) -> zbus::Result<bool> {
++    let bus = DBusProxy::new(connection)?;
++    Ok(bus.name_has_owner(BusName::try_from(SERVICE)?)? || bus.list_activatable_names()?.iter().any(|name| name.as_str() == SERVICE))
++}
++
++fn completion(message: &Message, prompt: &str, owner: &str) -> Option<Option<bool>> {
++    if message.message_type() != Type::Signal {
++        return None;
++    }
++    let header = message.header();
++    let sender = header.sender().map(|name| name.as_str());
++    match header.member().map(|name| name.as_str()) {
++        Some("Completed") if sender == Some(owner) && header.path().is_some_and(|path| path.as_str() == prompt) => {
++            Some(message.body().deserialize::<(bool, Value)>().ok().map(|(dismissed, _)| !dismissed))
++        }
++        Some("NameOwnerChanged") if sender == Some(BUS) => {
++            message.body().deserialize::<(String, String, String)>().ok().filter(|(name, old, _)| name == SERVICE && old == owner).map(|_| None)
++        }
++        _ => None,
++    }
++}
++
++fn complete(connection: &Connection, prompt: &str) -> zbus::Result<bool> {
++    let messages = MessageIterator::from(connection);
++    let bus = DBusProxy::new(connection)?;
++    let owner = bus.get_name_owner(BusName::try_from(SERVICE)?)?;
++    let rules = [
++        format!("type='signal',sender='{SERVICE}',path='{}',interface='{PROMPT}',member='Completed'", path(prompt)?),
++        format!("type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',arg0='{SERVICE}'"),
++    ];
++    for rule in &rules {
++        bus.add_match_rule(rule.as_str().try_into()?)?;
++    }
++    let shown = send(connection, prompt, PROMPT, "Prompt", &"");
++    let answer = shown.and_then(|_| {
++        for message in messages {
++            if let Some(answer) = completion(&message?, prompt, owner.as_str()) {
++                return answer.ok_or_else(|| zbus::Error::Failure("The prompt has no answer".into()));
++            }
++        }
++        Err(zbus::Error::Failure("The bus is gone".into()))
++    });
++    for rule in &rules {
++        let _ = bus.remove_match_rule(rule.as_str().try_into()?);
++    }
++    answer
++}
++
++fn perform(connection: &Connection, operation: u32, mut arguments: Values) -> zbus::Result<Values> {
++    let secret = if matches!(operation, 7 | 8) && !arguments.is_empty() { arguments.remove(0) } else { Vec::new() };
++    let texts = texts(arguments)?;
++    let words: Vec<&str> = texts.iter().map(String::as_str).collect();
++    match (operation, words.as_slice()) {
++        (0, []) => if is_available(connection)? { Ok(Vec::new()) } else { Err(zbus::Error::Unsupported) },
++        (1, []) => {
++            let reply = send(connection, ROOT, MANAGER, "OpenSession", &("plain", Value::from("")))?;
++            let (_, session): (OwnedValue, OwnedObjectPath) = reply.body().deserialize()?;
++            Ok(vec![session.as_str().into()])
++        }
++        (2, []) => {
++            let collection: OwnedObjectPath = send(connection, ROOT, MANAGER, "ReadAlias", &"default")?.body().deserialize()?;
++            Ok(if collection.as_str() == "/" { Vec::new() } else { vec![collection.as_str().into()] })
++        }
++        (3, [collection]) => Ok(vec![flag(property(connection, collection, COLLECTION, "Locked")?.try_into()?)]),
++        (4, _) => {
++            let (open, locked): (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) = send(connection, ROOT, MANAGER, "SearchItems", &pairs(&texts))?.body().deserialize()?;
++            let found = open.iter().map(|item| (false, item)).chain(locked.iter().map(|item| (true, item)));
++            Ok(found.flat_map(|(is_locked, item)| [flag(is_locked), item.as_str().into()]).collect())
++        }
++        (5, [item]) => {
++            let attributes: HashMap<String, String> = property(connection, item, ITEM, "Attributes")?.try_into()?;
++            Ok(attributes.into_iter().flat_map(|(name, value)| [name.into_bytes(), value.into_bytes()]).collect())
++        }
++        (6, [item, session]) => {
++            let reply = send(connection, item, ITEM, "GetSecret", &path(session)?)?;
++            let body = reply.body();
++            let ((_, _, value, _),): (Secret,) = body.deserialize()?;
++            Ok(vec![value])
++        }
++        (7, [item, session]) => {
++            let secret: Secret = (path(session)?, Vec::new(), secret, "application/octet-stream".into());
++            send(connection, item, ITEM, "SetSecret", &(secret,))?;
++            Ok(Vec::new())
++        }
++        (8, [collection, session, label, ..]) => {
++            let properties = HashMap::from([
++                ("org.freedesktop.Secret.Item.Label", Value::from(*label)),
++                ("org.freedesktop.Secret.Item.Attributes", Value::from(pairs(&texts[3..]))),
++            ]);
++            let secret: Secret = (path(session)?, Vec::new(), secret, "application/octet-stream".into());
++            let (item, prompt): (OwnedObjectPath, OwnedObjectPath) = send(connection, collection, COLLECTION, "CreateItem", &(properties, secret, false))?.body().deserialize()?;
++            Ok(step(item.as_str(), &prompt))
++        }
++        (9, objects) => {
++            let objects = objects.iter().map(|object| path(object)).collect::<zbus::Result<Vec<_>>>()?;
++            let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) = send(connection, ROOT, MANAGER, "Unlock", &objects)?.body().deserialize()?;
++            Ok(step("/", &prompt))
++        }
++        (10, [item]) => Ok(step("/", &send(connection, item, ITEM, "Delete", &())?.body().deserialize()?)),
++        (11, [prompt]) => Ok(vec![flag(complete(connection, prompt)?)]),
++        _ => Err(zbus::Error::Unsupported),
++    }
++}
++
++pub fn call(operation: u32, arguments: Values) -> Option<Values> {
++    let result = connection().and_then(|connection| perform(&connection, operation, arguments));
++    if result.as_ref().err().is_some_and(is_lost) {
++        forget_connection();
++    }
++    result.ok()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn signal(path: &str, member: &str, sender: &str, dismissed: bool) -> Message {
++        Message::signal(path, PROMPT, member).unwrap().sender(sender).unwrap().build(&(dismissed, Value::from(""))).unwrap()
++    }
++
++    #[test]
++    fn only_the_answer_to_our_prompt_from_the_service_counts() {
++        assert_eq!(completion(&signal("/prompt/1", "Completed", ":1.5", false), "/prompt/1", ":1.5"), Some(Some(true)));
++        assert_eq!(completion(&signal("/prompt/1", "Completed", ":1.5", true), "/prompt/1", ":1.5"), Some(Some(false)));
++        assert_eq!(completion(&signal("/prompt/2", "Completed", ":1.5", false), "/prompt/1", ":1.5"), None);
++        assert_eq!(completion(&signal("/prompt/1", "Completed", ":1.6", false), "/prompt/1", ":1.5"), None);
++    }
++
++    #[test]
++    fn a_service_that_leaves_ends_the_wait() {
++        let left = |sender: &str, name: &str| {
++            Message::signal("/org/freedesktop/DBus", BUS, "NameOwnerChanged").unwrap().sender(sender).unwrap().build(&(name, ":1.5", "")).unwrap()
++        };
++        assert_eq!(completion(&left(BUS, SERVICE), "/prompt/1", ":1.5"), Some(None));
++        assert_eq!(completion(&left(BUS, "org.example"), "/prompt/1", ":1.5"), None);
++        assert_eq!(completion(&left(":1.9", SERVICE), "/prompt/1", ":1.5"), None);
++    }
++
++    #[test]
++    fn a_step_waits_only_for_a_real_prompt() {
++        let prompt = |path: &str| OwnedObjectPath::try_from(path).unwrap();
++        assert_eq!(step("/item", &prompt("/")), [vec![0], b"/item".to_vec()]);
++        assert_eq!(step("/item", &prompt("/prompt/1")), [vec![1], b"/prompt/1".to_vec()]);
++    }
++}
 --- a/host/gpui/src/desktop/settings.rs
 +++ b/host/gpui/src/desktop/settings.rs
 @@ -0,0 +1,81 @@

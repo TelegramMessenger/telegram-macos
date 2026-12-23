@@ -128,10 +128,6 @@ public final class LoomChatRows {
         }
     }
 
-    public func rowView(_ entry: ChatHistoryEntry) -> HostedRowView? {
-        drawnCache[entry.stableId].flatMap { drawnList?.rowView(for: $0.item) }
-    }
-
     public static var bundle: Bundle { .module }
 
     public var configuration: LoomScreenConfiguration {
@@ -168,12 +164,6 @@ extension LoomChatRows: ChatSelectTextSource {
 
     public func selectionRow(at documentPoint: NSPoint) -> Int {
         guard let document = view, let drawnList else { return -1 }
-        if drawnList.hasRowViews {
-            for (index, item) in drawnItems.enumerated() {
-                guard let row = drawnList.rowView(for: item)?.view, row.window != nil else { continue }
-                if row.convert(row.bounds, to: document).contains(documentPoint) { return index }
-            }
-        }
         guard let root = drawnList.loomView, let hit = drawnList.realizedRow(at: root.convert(documentPoint, from: document)),
               let item = drawnList.item(for: hit.key) else { return -1 }
         if let index = item._index, drawnItems.indices.contains(index), drawnItems[index] === item {
@@ -186,14 +176,9 @@ extension LoomChatRows: ChatSelectTextSource {
         drawnItems.indices.contains(row) ? drawnItems[row].stableId : AnyHashable(row)
     }
 
-    public func selectionRowView(at row: Int) -> HostedRowView? {
-        guard drawnItems.indices.contains(row) else { return nil }
-        return drawnList?.rowView(for: drawnItems[row])
-    }
-
     public func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
-        if let drawnList, drawnItems.indices.contains(row), let drawn = drawnList.drawnCanMultiselect(drawnItems[row], location: location) { return drawn }
-        return selectionRowView(at: row) != nil
+        guard let drawnList, drawnItems.indices.contains(row) else { return false }
+        return drawnList.drawnCanMultiselect(drawnItems[row], location: location) == true
     }
 
     public func selectionContains(windowPoint: NSPoint) -> Bool {
@@ -241,7 +226,7 @@ extension LoomChatRows: ChatSelectTextDrawnSource {
     func selectionChatRow(at row: Int) -> ChatSelectTextRow? {
         guard let drawnList, drawnItems.indices.contains(row) else { return nil }
         let item = drawnItems[row]
-        guard drawnList.interaction?.native != nil, let root = drawnList.loomView, let target = drawnList.drawnTarget(for: item) else { return nil }
+        guard drawnList.interaction.native != nil, let root = drawnList.loomView, let target = drawnList.drawnTarget(for: item) else { return nil }
         return ChatLoomDrawnSelectRow(target: target, root: root, host: drawnList)
     }
 

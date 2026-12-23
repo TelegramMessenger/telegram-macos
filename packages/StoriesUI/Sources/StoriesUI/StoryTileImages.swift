@@ -29,7 +29,7 @@ final class StorySourceLifetime {
 enum StoryTiles {
     static func transitionSlot(_ view: LoomView, _ peerId: PeerId, _ storyId: Int32) -> ObjectIdentifier? {
         let id = key(peerId, storyId)
-        if let source = view.interactionView(id: id), StoryMorphEndpoint.visibleFraction(of: source) >= 0.5 { return ObjectIdentifier(source) }
+        if let source = view.interactionView(id: id), source.visibleFraction >= 0.5 { return ObjectIdentifier(source) }
         _ = view.reveal(id: id, animated: false, flash: false)
         return view.interactionView(id: id).map(ObjectIdentifier.init)
     }

@@ -16,7 +16,8 @@ import TelegramTheme
 import FoundationUtils
 import PlatformServices
 
-public final class ChatCompactLoomWidgetItem: HostedRowItem {
+public final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
+    public static let focusedEventRoute = { (view: LoomView) in LoomWidgetHostView.router(for: view)?.route ?? view.routeCapturedPointer }
     static let askPrefix = "ask:"
 
     let entry: ChatHistoryEntry
@@ -68,7 +69,7 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
         super.init(size, stableId: entry.stableId)
     }
 
-    fileprivate var placement: Value {
+    private var placement: Value {
         .record([
             "bubble": .bool(entry.renderType == .bubble),
             "avatarColumn": .bool(!chatInteraction.assistantLayout),
@@ -192,7 +193,19 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
         }
     }
 
-    func install() {
+    public func surface(key: Int) -> Value? {
+        guard let leading = ChatCompactWidgetLayout.leading(placement) else { return nil }
+        let frame = CGRect(origin: CGPoint(x: leading, y: ChatCompactWidgetLayout.top), size: contentSize)
+        return ChatSurfaceControl.record(key: key, view: makeSession().makeView(width: contentSize.width), frame: frame, extra: [
+            "widget": true, "install": installable ? .string(L.chat.widgetInstall) : .null, "smooth": .bool(System.backingScale == 1)
+        ])
+    }
+
+    public func surfaceControl(for element: Element, key: Int, in history: LoomView) -> LoomNativeControl? {
+        ChatWidgetSurfaceControl(makeSession(), item: self, element: element, key: key, in: history)
+    }
+
+    public func install() {
         guard installable else { return }
         chatInteraction.mode.customChatContents?.installLoomWidget(message)
     }
@@ -224,167 +237,9 @@ public final class ChatCompactLoomWidgetItem: HostedRowItem {
     }
 
     public override var backdorColor: PlatformColor { .clear }
-
-    public override func isEqual(_ object: Any?) -> Bool {
-        guard let object = object as? ChatCompactLoomWidgetItem else { return false }
-        return entry == object.entry && widget == object.widget
-    }
-}
-
-public final class ChatCompactLoomWidgetMount {
-    public static let focusedEventRoute = { (view: LoomView) in LoomWidgetHostView.router(for: view)?.route ?? view.routeCapturedPointer }
-
-    private final class WidgetControl: LoomHostedControl, LoomNativePlaybackControl {
-        let container: LoomWidgetHostView
-
-        init(_ container: LoomWidgetHostView, _ game: LoomView) {
-            self.container = container
-            super.init(game)
-        }
-
-        func setPlayable(_ playable: Bool) { container.setPlayable(playable) }
-    }
-
-    private let screen: LoomEmbeddedScreen
-    private let container: LoomWidgetHostView
-    private let registry: LoomHostText
-    private var item: ChatCompactLoomWidgetItem
-    private var displayedSession: LoomWidgetSession?
-    private weak var observedModel: ChatLoomHistoryModel?
-    private var installInk: Value = .null
-    private var publishedRow: Value = .null
-    private var installTitle: (text: String, color: PlatformColor)?
-    private var palette: Int?
-    private let menuRequest = MetaDisposable()
-    private lazy var scrollListener = TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in
-        self?.updateVisibility()
-    })
-
-    public var view: LoomView { screen.view }
-
-    public init?(item: ChatCompactLoomWidgetItem, frame: CGRect) {
-        let environment = InputDataUIHooks.shared.loomEnvironment(item.presentation) ?? LoomUIEnvironment {
-            LoomUIContext(theme: item.theme, localize: { translate(key: $0, []) })
-        }
-        let container = LoomWidgetHostView()
-        let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
-        guard let screen = LoomEmbeddedScreen(ChatCompactWidgetLayout.source, environment: environment,
-                                              account: nil, frame: frame, media: { element, _ in
-            element.style.image == "chat.widget.surface" ? container.game.map { WidgetControl(container, $0) } : nil
-        }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,
-                                              hostTextRegistry: registry) else { return nil }
-        self.screen = screen
-        self.container = container
-        self.registry = registry
-        self.item = item
-        container.returnToInput = { [weak self] in self?.item.chatInteraction.focusInputField() }
-        container.captureHint = L.plugins.pressEscToExit
-        container.released = { [weak screen] in screen?.view.releaseNative(id: "widget-surface") }
-        screen.onEvent = { [weak self] name, _ in
-            if name == "installWidget" { self?.item.install() }
-            if name == "widgetMenu" { self?.showMenu() }
-        }
-        view.onWindowChange = { [weak self] change in
-            switch change {
-            case .attachment:
-                self?.updateVisibility()
-                self?.updateFontSmoothing()
-            case .backingProperties:
-                self?.updateFontSmoothing()
-            }
-        }
-        updateFontSmoothing()
-        update(item: item, size: frame.size)
-    }
-
-    deinit {
-        observedModel?.removeScroll(listener: scrollListener)
-        menuRequest.dispose()
-    }
-
-    public func update(item: ChatCompactLoomWidgetItem, size: CGSize) {
-        if self.item !== item {
-            self.item = item
-            menuRequest.set(nil)
-        }
-        screen.presentationOverride = item.presentation
-        let session = item.makeSession()
-        displayedSession = session
-        let game = session.makeView(width: item.contentSize.width)
-        if container.game !== game {
-            container.display(game)
-            view.adoptNative(WidgetControl(container, game), forElementId: "widget-surface")
-        }
-        updateInstallInk()
-        let row: Value = .record([
-            "width": .double(size.width), "height": .double(size.height),
-            "widgetWidth": .double(item.contentSize.width), "widgetHeight": .double(item.contentSize.height),
-            "placement": item.placement, "install": installInk
-        ])
-        if view.frame.size != size { view.setFrameSize(size) }
-        if publishedRow != row {
-            publishedRow = row
-            view.runtime.set("row", row)
-            view.updateNow()
-        }
-        updateVisibility()
-    }
-
-    private func updateInstallInk() {
-        guard item.installable else {
-            if installTitle != nil { registry.unregister("install") }
-            installTitle = nil
-            installInk = .null
-            return
-        }
-        let text = L.chat.widgetInstall
-        let color = item.presentation.colors.accent
-        let identity = view.theme.identity
-        guard installTitle?.text != text || installTitle?.color != color || palette != identity else { return }
-        installTitle = (text, color)
-        palette = identity
-        if let layout = LoomCoreTextBackend.Label(text, font: .medium(.short), color: color.cgColor).layout(width: .greatestFiniteMagnitude, lineLimit: 1, alignment: .center) {
-            let generation = registry.register("install", layout.withPaletteIdentity(identity))
-            installInk = .record([
-                "width": .double(layout.size.width), "height": .double(layout.size.height),
-                "title": .string(text), "spans": LoomHostText.spans(id: "install", generation: generation, text: text)
-            ])
-        } else {
-            registry.unregister("install")
-            installInk = .null
-        }
-    }
-
-    private func updateFontSmoothing() {
-        let scale = view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 1
-        view.runtime.set("smooth", .bool(scale == 1))
-    }
-
-    private func updateVisibility() {
-        let model = view.window == nil ? nil : item.owner as? ChatLoomHistoryModel
-        if observedModel !== model {
-            observedModel?.removeScroll(listener: scrollListener)
-            observedModel = model
-            model?.addScroll(listener: scrollListener)
-        }
-        if let model {
-            container.setInViewport(model.visibleHeight(of: item) > 0)
-        }
-    }
-
-    private func showMenu() {
-        guard let event = view.menuEvent else { return }
-        let item = self.item
-        let location = view.convert(event.locationInWindow, from: nil)
-        menuRequest.set((item.menuItems(in: location) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak item] items in
-            guard let self, self.item === item, self.view.window === event.window else { return }
-            self.view.showMenu(items, event: event)
-        }))
-    }
 }
 
 private enum ChatCompactWidgetLayout {
-    static let source = LoomScreenSource.bundled(id: "chat.compact.widget", bundle: .module)
     private static let presentation = ChatPresentationDocument("chat.compact.widget", bundle: .module)
     static let isAvailable = number("measureHeight", [.int(0), .bool(false)]) != nil
 
@@ -394,6 +249,12 @@ private enum ChatCompactWidgetLayout {
 
     static func height(_ contentHeight: CGFloat, installable: Bool) -> CGFloat? {
         number("measureHeight", [.double(contentHeight), .bool(installable)])
+    }
+
+    static let top = CGFloat(presentation.initial("widgetTop")?.asDouble ?? 3)
+
+    static func leading(_ placement: Value) -> CGFloat? {
+        number("measureLeading", [placement])
     }
 
     static func menuActions(installable: Bool) -> [String] {

@@ -1,0 +1,18 @@
+test "A bubble leads when it is incoming or its row is wide" {
+    expect(!bubbleSide(["historyInset": 13, "historyWideWidth": 880], 879, false, 0, 40).leading)
+    expect(bubbleSide(["historyInset": 13, "historyWideWidth": 880], 880, false, 0, 40) == ["leading": true, "left": 53])
+    expect(bubbleSide(["historyInset": 13, "historyWideWidth": 880], 400, true, 46, 40) == ["leading": true, "left": 59])
+    expect(!bubbleSide(["historyInset": 13, "historyWideWidth": 0], 2000, false, 0, 40).leading)
+}
+
+test "A bubble sits at its side or in the centre of a thread" {
+    expect(bubbleX(["historyInset": 13, "centeredThreadTailInset": 8], 400, ["leading": true, "left": 59], 200, false) == 59)
+    expect(bubbleX(["historyInset": 13, "centeredThreadTailInset": 8], 400, ["leading": false, "left": 13], 200, false) == 187)
+    expect(bubbleX(["historyInset": 13, "centeredThreadTailInset": 8], 400, ["leading": true, "left": 59], 201, true) == 96)
+}
+
+test "The tail side takes six more points from the content and the time" {
+    expect(bubbleInner(11) == 28)
+    expect(bubbleContentX(59, ["leading": true], 11) == 76 && bubbleContentX(187, ["leading": false], 11) == 198)
+    expect(bubbleStampX(59, 200, ["leading": true], 40, 11) == 208 && bubbleStampX(187, 200, ["leading": false], 40, 11) == 330)
+}

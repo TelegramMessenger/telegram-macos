@@ -75,7 +75,7 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
             var video = PeerCallVideoViewState()
             if largeVideo {
                 state.externalState.remoteVideoState = .active
-                let incoming = MetalCallVideo()
+                let incoming = CallVideoPictures(frames: .never())
                 incoming.videoMetrics = .init(resolution: CGSize(width: 720, height: 560), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
                 video.incomingView = incoming
             }

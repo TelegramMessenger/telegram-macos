@@ -3,7 +3,7 @@
   "id": "desktop-base",
   "name": "Desktop",
   "author": "Telegram",
-  "platforms": ["macos", "linux", "windows"],
+  "platform": "macos",
   "version": "1.0.0",
   "abstract": true,
   "minimumBuild": 0,

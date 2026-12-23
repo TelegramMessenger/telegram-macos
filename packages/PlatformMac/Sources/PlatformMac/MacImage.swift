@@ -1,6 +1,7 @@
 import Accelerate
 import AppKit
 import ImageIO
+import PlatformRasterMac
 import PlatformServices
 
 extension MacPlatform: PlatformBoxBlurring {
@@ -77,13 +78,8 @@ private final class MacImage: PlatformImageStorage {
     }
 
     private func pixels(width: Int, height: Int, space: CGColorSpace) -> PlatformPixels? {
-        guard let portable = PlatformColorSpace(space),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.setBlendMode(.copy)
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        return (context.makeImage()?.dataProvider?.data).map { PlatformPixels(premultipliedRGBA: $0 as Data, colorSpace: portable) }
+        guard let portable = PlatformColorSpace(space) else { return nil }
+        return image.bytes(in: space, size: (width, height), limit: .max).map { PlatformPixels(premultipliedRGBA: $0, colorSpace: portable) }
     }
 }
 
@@ -144,6 +140,8 @@ public extension MacPlatform {
         guard preservingColorProfile else { return jpegData(nativeImage, quality: quality) }
         return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
+
+    func nativeImage(_ image: PlatformImage) -> AnyObject? { image.cgImage }
 
     func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? {
         guard maximumPixelSize > 0, quality.isFinite, (0...1).contains(quality) else { return nil }

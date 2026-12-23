@@ -202,9 +202,9 @@ let package = Package(
         ], settings: api),
         module("MTProtoRustEngineMapping"),
         module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
-        module("ClientSession", ["ClientPlatform", "TelegramCore", "Postbox", "SwiftSignalKit", "MTProtoRustEngine", "EncryptionProvider"]),
+        module("ClientSession", ["ClientPlatform", "PlatformServices", "TelegramCore", "Postbox", "SwiftSignalKit", "MTProtoRustEngine", "EncryptionProvider"]),
         module("ClientTestSupport", ["TelegramCore"]),
-        .testTarget(name: "ClientSessionTests", dependencies: ["ClientSession", "ClientTestSupport", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientSessionTests", swiftSettings: portable),
+        .testTarget(name: "ClientSessionTests", dependencies: ["ClientSession", "ClientTestSupport", "PlatformServices", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientSessionTests", swiftSettings: portable),
         .executableTarget(name: "ClientProbe", dependencies: ["ClientSession", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientProbe", swiftSettings: portable),
         loom("LoomPortableSIMD"),
         loom("LoomSIMD", ["LoomPortableSIMD"]),
@@ -262,7 +262,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "CLoomHost", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
+            dependencies: ["ClientApp", "ClientTestSupport", "ClientPlatform", "CLoomHost", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "MediaPlayback", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation", linux, windows],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),

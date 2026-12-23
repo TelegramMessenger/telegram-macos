@@ -35,7 +35,6 @@ public struct ChatCompactRowGeometry: Equatable {
     }
 
     public static let reactionsInset: CGFloat = 7
-    public static let factCheckInset: CGFloat = 7
     public static let webpageInset: CGFloat = 7
     public static let webpageBlockWidth: CGFloat = 340
 
@@ -184,6 +183,8 @@ public struct ChatCompactRowGeometry: Equatable {
     public let contentFrame: CGRect
     public let stampFrame: CGRect
     public let visibilityBadgeFrame: CGRect?
+    public let factCheckFrame: CGRect?
+    public let reactionsFrame: CGRect?
     public let leading: Bool
 
     public static var leftInset: CGFloat { ChatHistoryMetrics.current.historyInset }
@@ -193,26 +194,20 @@ public struct ChatCompactRowGeometry: Equatable {
     public static let rightInset: CGFloat = 12
     public static let rightHeight: CGFloat = 16
     public static let dateGap: CGFloat = 10
-    public static var minBlockWidth: CGFloat { ChatHistoryMetrics.current.bubbleMaxWidth }
 
     public static var innerInset: CGFloat { bubbleInset * 2 + additionInset }
 
-    public static func blockWidth(rowWidth: CGFloat, sideButtons: Int) -> CGFloat {
-        let temp = rowWidth - leftInset - innerInset - (20 + 10 + additionInset) - 20 - 35 * CGFloat(sideButtons)
-        return min(temp, minBlockWidth)
+    public static func block(_ width: CGFloat, list: Bool = false, avatarColumn: Bool = true, chrome: Chrome = .none, right: CGFloat = 0, padding: CGFloat? = nil) -> CGFloat {
+        textColumn(width: width, incoming: true, list: list, avatarColumn: avatarColumn, vertical: false, webpage: false, chrome: chrome,
+                   buttons: chrome.sideButtons, right: right, date: nil, padding: padding)["block"]?.asFiniteDouble ?? 0
     }
 
-    public static let listColumnMaxWidth: CGFloat = 800
     public static let listAvatarColumn: CGFloat = 36 + 10
     public static var listLeftInset: CGFloat { leftInset + listAvatarColumn }
     public static let listTopOffset: CGFloat = 6
 
     public static func listLeftInset(avatarColumn: Bool) -> CGFloat {
         avatarColumn ? listLeftInset : leftInset
-    }
-
-    public static func listBlockWidth(rowWidth: CGFloat, rightWidth: CGFloat, dateWidth: CGFloat? = nil, leadingInset: CGFloat = 0, avatarColumn: Bool = true) -> CGFloat {
-        min(listColumnMaxWidth, rowWidth) - listLeftInset(avatarColumn: avatarColumn) - leadingInset - (dateWidth ?? rightWidth) - 44
     }
 
     public static let listAuthorInset: CGFloat = 2
@@ -227,15 +222,6 @@ public struct ChatCompactRowGeometry: Equatable {
         return ChatHistoryStatus.plan("frames", facts).flatMap(ChatHistoryStatus.frames) ?? RightFrames(width: 0)
     }
 
-    public static func pinFrame(_ icon: CGSize) -> CGRect {
-        let facts: Value = ["icon": ChatHistoryStatus.size(icon), "height": .double(Double(rightHeight)), "m": ChatHistoryMetrics.current.status]
-        return ChatHistoryStatus.plan("pin", facts).flatMap { ChatHistoryStatus.rect($0["icon"]) } ?? CGRect(origin: .zero, size: icon)
-    }
-
-    public static var effectLead: CGFloat {
-        rightFrames(Right(effect: true), isIncoming: true, rightToLeft: false).effect?.maxX ?? 0
-    }
-
     public static func lastLine(_ text: LoomHostTextLayout) -> (width: CGFloat, single: Bool)? {
         guard let line = text.lines.last, timeFollows(lineIsRTL: line.isRightToLeft) else { return nil }
         return (ceil(line.trimmedWidth), text.lines.count == 1)
@@ -246,12 +232,12 @@ public struct ChatCompactRowGeometry: Equatable {
     }
 
     public static func textColumn(width: CGFloat, incoming: Bool, list: Bool, avatarColumn: Bool, vertical: Bool, webpage: Bool,
-                                  chrome: Chrome, buttons: Int, right: CGFloat, date: CGFloat?) -> LoomRecord {
+                                  chrome: Chrome, buttons: Int, right: CGFloat, date: CGFloat?, padding: CGFloat? = nil) -> LoomRecord {
         let facts: Value = ["m": ChatHistoryMetrics.current.textLayout, "width": .double(width), "incoming": .bool(incoming),
                             "list": .bool(list), "avatarColumn": .bool(avatarColumn), "vertical": .bool(vertical),
                             "webpage": .bool(webpage), "avatar": .double(chrome.avatarInset), "wideAvatar": .double(chrome.wideAvatarInset),
                             "buttons": .int(buttons), "right": .double(right), "date": date.map { .double($0) } ?? .null,
-                            "forward": .double(chrome.forwardInset), "after": .double(chrome.forwardTrailingInset)]
+                            "forward": .double(chrome.forwardInset), "after": .double(chrome.forwardTrailingInset), "padding": padding.map { .double($0) } ?? .null]
         return ChatHistoryStatus.plan("textColumn", facts) ?? LoomRecord()
     }
 
@@ -262,7 +248,7 @@ public struct ChatCompactRowGeometry: Equatable {
         let column = Self.textColumn(width: input.rowWidth, incoming: input.isIncoming, list: input.isList, avatarColumn: input.listAvatarColumn,
                                      vertical: input.verticalMonoforum, webpage: input.webpage != nil, chrome: chrome, buttons: input.sideButtons,
                                      right: rightSize.width, date: input.listDateWidth)
-        leading = column["lead"]?.isTruthy == true
+        leading = column["leading"]?.isTruthy == true
         blockWidth = column["block"]?.asFiniteDouble ?? 0
         let reply = input.reply
         if input.isList {
@@ -296,6 +282,8 @@ public struct ChatCompactRowGeometry: Equatable {
         contentSize = contentFrame.size
         stampFrame = ChatHistoryStatus.rect(plan["stamp"]) ?? .zero
         visibilityBadgeFrame = ChatHistoryStatus.rect(plan["badge"])
+        factCheckFrame = ChatHistoryStatus.rect(plan["fact"])
+        reactionsFrame = ChatHistoryStatus.rect(plan["reactions"])
         reply?.place(content: contentFrame, incoming: leading, bubbled: !input.isList, headerHeight: plan["header"]?.asFiniteDouble ?? 0,
                      top: column["top"]?.asFiniteDouble ?? 0)
     }

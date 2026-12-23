@@ -105,15 +105,21 @@ public final class ThemeIconStore<Image> {
 
     private let lock = NSLock()
     private var cached = [Image?](repeating: nil, count: Key.allCases.count)
-    private let resolve: (Key) -> Image
+    private let scale: CGFloat
+    private let resolve: (Key, CGFloat) -> Image
 
-    public init(resolve: @escaping (Key) -> Image) {
+    public init(scale: CGFloat, resolve: @escaping (Key, CGFloat) -> Image) {
+        self.scale = scale
         self.resolve = resolve
+    }
+
+    public func atScale(_ scale: CGFloat) -> ThemeIconStore<Image> {
+        scale == self.scale ? self : ThemeIconStore(scale: scale, resolve: resolve)
     }
 
     public subscript(_ key: Key) -> Image {
         if let image = stored(key, nil) { return image }
-        let image = resolve(key)
+        let image = resolve(key, scale)
         return stored(key, image) ?? image
     }
 

@@ -1,5 +1,4 @@
-import PlatformMac
-import AppKit
+import PlatformServices
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
@@ -10,7 +9,7 @@ public struct LoomPluginModalRequest {
     public let id: String
     public let state: [String: Value]
     public let media: LoomNativeControlFactory?
-    public let source: (() -> NSView?)?
+    public let source: (() -> AnyObject?)?
 }
 
 public final class LoomPluginModalPresentation {
@@ -27,7 +26,7 @@ public final class LoomPluginModalPresentation {
 
 public final class LoomPluginInterface {
     private let runtime: LoomPluginRuntime
-    private weak var parent: NSWindow?
+    private weak var parent: PlatformWindow?
     private let compile: LoomPluginPackage.Compile
     private let importModel: LoomPluginPackage.ImportModel?
     private let theme: () -> LoomTheme
@@ -52,10 +51,10 @@ public final class LoomPluginInterface {
     public var presentModal: PresentModal?
     public var showToast: ((String) -> Void)?
     public var selectTab: ((LoomPluginContribution) -> Bool)?
-    var currentEvent: () -> NSEvent? = { Platform.current.input.nativeEvent }
+    var currentEvent: () -> PlatformInputEvent? = { Platform.current.input.currentEvent }
     private(set) var modal: LoomPluginModal?
     private(set) var pages: [LoomPluginPage] = []
-    private var managerWindow: NSPanel?
+    private var managerWindow: PlatformAuxiliaryWindow?
     private var managerView: LoomView?
     private(set) var interaction: LoomPluginModalPresentation?
     private var cancelInteraction: (() -> Void)?
@@ -85,7 +84,7 @@ public final class LoomPluginInterface {
     public var editedCopyRemoved: ((URL) -> Void)?
     public var peerTitle: ((LoomPluginPeer) -> String?)?
 
-    public init(runtime: LoomPluginRuntime, parent: NSWindow, placementFile: URL, theme: @escaping () -> LoomTheme,
+    public init(runtime: LoomPluginRuntime, parent: PlatformWindow, placementFile: URL, theme: @escaping () -> LoomTheme,
                 compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated,
                 importModel: LoomPluginPackage.ImportModel? = nil,
                 trust: LoomPluginInstallTrust? = nil, repository: LoomPluginRepository? = nil,
@@ -227,32 +226,28 @@ public final class LoomPluginInterface {
 
     public func refreshOverlays() {
         overlays.refresh()
-        if let content = parent?.contentView { overlays.attach(.window, to: content) }
+        if let content = parent?.contentHost { overlays.attach(.window, to: content) }
     }
 
     public func show() {
         guard runtime.available, let parent else { return }
         if let managerWindow {
-            managerWindow.makeKeyAndOrderFront(nil)
+            managerWindow.show(makingKey: true)
             reload()
             return
         }
-        let window = LoomPluginWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 580),
-                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = localize("Plugins.Title")
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        window.contentMinSize = NSSize(width: 530, height: 360)
+        guard let window = panels.makeWindow(.window, CGRect(x: 0, y: 0, width: 660, height: 580), localize("Plugins.Title")) else { return }
+        window.minimumContentSize = CGSize(width: 530, height: 360)
         let view = Self.view("plugin.settings", theme: theme(), state: settingsState().merging(["showHeading": .bool(true)]) { _, value in value },
                              localize: localize, images: settingsImages, media: settingsMedia)
         view.autoresizingMask = [.width, .height]
         view.onEmit = { [weak self] action, args in self?.handleSettingsAction(action, args: args) }
-        window.contentView = view
-        window.setFrameOrigin(NSPoint(x: parent.frame.midX - window.frame.width / 2, y: parent.frame.midY - window.frame.height / 2))
+        window.content = view.platformHost
+        window.setFrame(LoomPluginModal.centered(window.frame.size, in: parent.frame))
         managerWindow = window
         managerView = view
         reload()
-        window.makeKeyAndOrderFront(nil)
+        window.show(makingKey: true)
     }
 
     public func closeDockedPanel(of items: [LoomPluginContribution]) -> Bool {
@@ -360,13 +355,14 @@ public final class LoomPluginInterface {
               item.point == .modal || pushPage != nil,
               let session = try? runtime.open(item, context: context, gesture: gesture) else { return false }
         let isModal = item.point == .modal
-        let size = isModal ? LoomPluginModal.size(within: parent.frame) : (parent.contentView?.bounds.size ?? parent.frame.size)
+        let size = isModal ? LoomPluginModal.size(within: parent.frame) : (parent.contentHost?.bounds.size ?? parent.frame.size)
         let control = isModal ? LoomPluginChromeControl(id: "close", symbol: "xmark", label: localize("Plugins.Close"))
             : LoomPluginChromeControl(id: "back", symbol: "chevron.left", label: localize("Plugins.Back"))
         guard let surface = buildSurface(item, session: session, record: record, size: size,
                                          chromeInset: 0, leading: [control]) else { return false }
         if isModal {
-            let modal = LoomPluginModal(surface: surface, title: record.manifest.name, parent: parent)
+            guard let window = panels.makeWindow(.dialog, CGRect(origin: .zero, size: size), record.manifest.name) else { session.cancel(); return false }
+            let modal = LoomPluginModal(surface: surface, window: window, parent: parent)
             self.modal = modal
             session.onCancel = { [weak self, weak modal] in self?.closeModal(modal) }
             modal.show()
@@ -467,7 +463,7 @@ public final class LoomPluginInterface {
     }
 
     public func inputAccessory(for peer: LoomPluginPeer, prefix: String)
-        -> (view: NSView, updatePrefix: (String) -> Void, isActive: () -> Bool, close: () -> Void)? {
+        -> (view: LoomView, updatePrefix: (String) -> Void, isActive: () -> Bool, close: () -> Void)? {
         let context = LoomPluginContext.chatInputAccessory(peer: peer, prefix: prefix)
         guard let item = runtime.contributions(context).first,
               let session = try? runtime.open(item, context: context),
@@ -482,13 +478,13 @@ public final class LoomPluginInterface {
             .filter { $0.context.point == .chatInputAccessory }
     }
 
-    public func header(for peer: LoomPluginPeer, kind: LoomPluginChatKind?) -> NSView? {
+    public func header(for peer: LoomPluginPeer, kind: LoomPluginChatKind?) -> LoomView? {
         let buttons = Array(runtime.chatHeaderContributions(peer, kind: kind).prefix(2))
         guard !buttons.isEmpty else { return nil }
         let ids = buttons.map { $0.pluginID + ":" + $0.entryID }
         let records = zip(ids, buttons).map { Value.record(["id": .string($0.0), "title": .string($0.1.title)]) }
         let width = buttons.reduce(CGFloat(10)) { $0 + min(105, max(49, CGFloat($1.title.count * 7 + 16))) }
-        let view = Self.view("plugin.header", theme: theme(), state: ["buttons": .list(records)], size: NSSize(width: width, height: 36))
+        let view = Self.view("plugin.header", theme: theme(), state: ["buttons": .list(records)], size: CGSize(width: width, height: 36))
         view.backgroundToken = "clear"
         view.onEmit = { [weak self] _, args in
             guard let id = args.first?.asString, let index = ids.firstIndex(of: id) else { return }
@@ -499,7 +495,7 @@ public final class LoomPluginInterface {
 
     public func badge(for peer: LoomPluginPeer) -> LoomView? {
         guard let label = runtime.badgeTitle(for: peer) else { return nil }
-        return Self.view("plugin.badge", theme: theme(), state: ["title": .string(label)], size: NSSize(width: 70, height: 16))
+        return Self.view("plugin.badge", theme: theme(), state: ["title": .string(label)], size: CGSize(width: 70, height: 16))
     }
 
     public func confirmLink(_ item: LoomPluginContribution, context: LoomPluginContext) {
@@ -514,7 +510,7 @@ public final class LoomPluginInterface {
         discardPendingLoad()
         for session in accessorySessions() { session.cancel() }
         cancelInteraction?()
-        managerWindow?.orderOut(nil)
+        managerWindow?.hide()
         panels.closeAll()
         closeSurfaces()
         reload()
@@ -658,7 +654,7 @@ public final class LoomPluginInterface {
     }
 
     private func confirmSettingsAction(heading: String, detail: String, primary: String, destructive: Bool = false,
-                                       source: (() -> NSView?)?, verify: @escaping (LoomPluginInterface) -> Bool,
+                                       source: (() -> AnyObject?)?, verify: @escaping (LoomPluginInterface) -> Bool,
                                        perform: @escaping (LoomPluginInterface) -> Void) {
         confirm(heading: heading, detail: detail, primary: primary, destructive: destructive,
                 source: source, requiresDirectInput: true) { [weak self] accepted in
@@ -667,7 +663,7 @@ public final class LoomPluginInterface {
         }
     }
 
-    public func handleSettingsAction(_ action: String, args: [Value], source: (() -> NSView?)? = nil) {
+    public func handleSettingsAction(_ action: String, args: [Value], source: (() -> AnyObject?)? = nil) {
         guard runtime.available else { return }
         let id = args.first?.asString ?? "", registry = runtime.registry, record = registry.record(id)
         do {
@@ -784,7 +780,7 @@ public final class LoomPluginInterface {
             self.presentDocument("plugin.copyUpdate", state: [
                 "heading": .string(self.format("CopyUpdateTitle", record.manifest.name)),
                 "detail": .string(self.format("CopyUpdateBody", update.version.description))
-            ], size: NSSize(width: 400, height: 300), requiresDirectInput: true) { [weak self] action, _ in
+            ], size: CGSize(width: 400, height: 300), requiresDirectInput: true) { [weak self] action, _ in
                 guard let self, self.runtime.registry.record(id)?.origin?.update?.digest == update.digest else { return }
                 DispatchQueue.main.async { [weak self] in
                     switch action {
@@ -865,7 +861,7 @@ public final class LoomPluginInterface {
         showToast?(errorText(error))
     }
 
-    private func browseRepository(source: (() -> NSView?)?) {
+    private func browseRepository(source: (() -> AnyObject?)?) {
         var entries: [LoomPluginRepository.Entry]?
         var visible: [LoomPluginRepository.Entry] = []
         var request: (() -> Void)?
@@ -893,7 +889,7 @@ public final class LoomPluginInterface {
                 toast(self.errorText(error))
             }
         }
-        shown = presentDocument("plugin.url", state: [:], size: NSSize(width: 420, height: 520), source: source, update: { action, args in
+        shown = presentDocument("plugin.url", state: [:], size: CGSize(width: 420, height: 520), source: source, update: { action, args in
             switch action {
             case "search":
                 query = args.first?.asString ?? ""
@@ -937,7 +933,8 @@ public final class LoomPluginInterface {
     }
 
     private func chooseSignedFile(chosen: (() -> Void)? = nil) {
-        guard let host = managerWindow?.isVisible == true ? managerWindow : parent, host.attachedSheet == nil else { return }
+        let window: PlatformWindow? = managerWindow?.isVisible == true ? managerWindow : parent
+        guard let host = window, !host.hasSheet else { return }
         let request = PlatformOpenPanelRequest(allowedFileExtensions: ["loomplugin"], message: localize("Plugins.SignedFileHelp"))
         Platform.current.filePanels.open(request, host: .sheet(window: host)) { [weak self] result in
             guard let url = result.value?.first else { return }
@@ -1039,7 +1036,7 @@ public final class LoomPluginInterface {
             shown?.dismiss()
         }
         let request = LoomPluginModalRequest(id: "plugin.progress", state: state, media: nil, source: nil)
-        progress = launchModal(request, size: NSSize(width: 360, height: 330),
+        progress = launchModal(request, size: CGSize(width: 360, height: 330),
                                event: { action, _ in if action == "cancel" { cancel(true) } }, closed: { cancel(false) })
     }
 
@@ -1165,7 +1162,7 @@ public final class LoomPluginInterface {
         let update: (String, [Value]) -> Bool = { action, args in
             if action == "grant", let grant = args.first?.asString, consent.offered.contains(grant) {
                 consent.toggle(grant)
-                if confirmationPhrase() != nil { confirmation.field.string = "" }
+                if confirmationPhrase() != nil { confirmation?.field.text = "" }
                 assessment = review.assessment(for: consent.grants)
                 view?.publish(selectionState())
                 return true
@@ -1176,9 +1173,7 @@ public final class LoomPluginInterface {
                            attach: { sheet in
                                view = sheet
                                guard confirmationPhrase() != nil else { return }
-                               DispatchQueue.main.async { [weak field = confirmation.field] in
-                                   if let field { field.window?.makeFirstResponder(field) }
-                               }
+                               DispatchQueue.main.async { [weak field = confirmation?.field] in field?.focus() }
                            }, update: update,
                            acceptedGrants: { consent.canInstall(phrase: confirmationPhrase()) ? consent.grants : nil })
     }
@@ -1189,7 +1184,7 @@ public final class LoomPluginInterface {
         let reopened = panels.openEntries(for: plan.package.manifest.id)
         var state = presentation.state
         state["icon"] = .string(runtime.registry.showReviewIcon(plan.package))
-        let shown = presentDocument("plugin.install", state: state, size: NSSize(width: 480, height: 600), media: presentation.media,
+        let shown = presentDocument("plugin.install", state: state, size: CGSize(width: 480, height: 600), media: presentation.media,
                                     requiresDirectInput: true, update: presentation.update) { [weak self] action, _ in
             self?.runtime.registry.hideReviewIcon(plan.package)
             guard action == "accept", let grants = presentation.acceptedGrants(), let self, self.runtime.available else {
@@ -1233,7 +1228,7 @@ public final class LoomPluginInterface {
         state["fields"] = .list(fields.enumerated().map { index, field in
             .record(["id": .string("f-\(index)"), "label": .string(field.label), "value": .string(field.value)])
         })
-        presentDocument("plugin.writeConfirm", state: state, size: NSSize(width: 400, height: height),
+        presentDocument("plugin.writeConfirm", state: state, size: CGSize(width: 400, height: height),
                         requiresDirectInput: true) { action, _ in done(action == "confirm") }
     }
 
@@ -1258,7 +1253,7 @@ public final class LoomPluginInterface {
     }
 
     private func confirm(heading: String, detail: String, grant: (id: String, reason: String)? = nil, primary: String, destructive: Bool = false,
-                         source: (() -> NSView?)? = nil, requiresDirectInput: Bool = false, bot: LoomPluginManifest.Bot? = nil,
+                         source: (() -> AnyObject?)? = nil, requiresDirectInput: Bool = false, bot: LoomPluginManifest.Bot? = nil,
                          complete: @escaping (Bool) -> Void) {
         func lines(_ text: String) -> CGFloat { CGFloat(max(1, (text.count + 51) / 52)) }
         let labels = grant.map { permission($0.id, bot: bot) }
@@ -1274,7 +1269,7 @@ public final class LoomPluginInterface {
         shown = presentDocument("plugin.consent", state: [
             "heading": .string(heading), "detail": .string(detail), "primary": .string(primary),
             "destructive": .bool(destructive), "grants": grants()
-        ], size: NSSize(width: 400, height: min(640, height)), source: source,
+        ], size: CGSize(width: 400, height: min(640, height)), source: source,
            requiresDirectInput: requiresDirectInput, update: { action, args in
             guard action == "toggle", let grant, args.first?.asString == grant.id else { return false }
             allowed.toggle()
@@ -1284,8 +1279,8 @@ public final class LoomPluginInterface {
     }
 
     @discardableResult
-    private func presentDocument(_ id: String, state: [String: Value], size: NSSize, media: LoomNativeControlFactory? = nil,
-                                 source: (() -> NSView?)? = nil, requiresDirectInput: Bool = false,
+    private func presentDocument(_ id: String, state: [String: Value], size: CGSize, media: LoomNativeControlFactory? = nil,
+                                 source: (() -> AnyObject?)? = nil, requiresDirectInput: Bool = false,
                                  update: ((String, [Value]) -> Bool)? = nil,
                                  done: @escaping (String, [Value]) -> Void) -> LoomPluginModalPresentation? {
         guard runtime.available, interaction == nil else { done("unavailable", []); return nil }
@@ -1324,19 +1319,21 @@ public final class LoomPluginInterface {
         return shown
     }
 
-    private func launchModal(_ request: LoomPluginModalRequest, size: NSSize, event: @escaping (String, [Value]) -> Void,
+    private func launchModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
                              closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
         presentModal.map { $0(request, event, closed) } ?? fallbackModal(request, size: size, event: event, closed: closed)
     }
 
-    private func fallbackModal(_ request: LoomPluginModalRequest, size: NSSize, event: @escaping (String, [Value]) -> Void,
+    private func fallbackModal(_ request: LoomPluginModalRequest, size: CGSize, event: @escaping (String, [Value]) -> Void,
                                closed: @escaping () -> Void) -> LoomPluginModalPresentation? {
-        guard let host = managerWindow?.isVisible == true ? managerWindow : parent, let content = host.contentView else { return nil }
+        let host = managerWindow?.isVisible == true ? managerWindow?.contentHost : parent?.contentHost
+        guard let content = (host as? LoomHost)?.appKitView else { return nil }
         let view = Self.view(request.id, theme: theme(), state: request.state, size: size, localize: localize,
                              images: settingsImages, media: request.media ?? settingsMedia)
         view.onEmit = event
         view.handle("appear")
-        let modal = LoomModalView.present(view, size: size, in: content, morphFrom: request.source)
+        let present = { LoomModalView.present(view, size: size, in: content) }
+        let modal = request.source.map { LoomModalMorphContext.withSource($0, perform: present) } ?? present()
         modal.onDisappear = closed
         let presentation = LoomPluginModalPresentation(view: view) { [weak modal] in modal?.close() }
         presentation.retheme = { [weak view] context in view?.update(theme: context) }
@@ -1344,15 +1341,15 @@ public final class LoomPluginInterface {
         return presentation
     }
 
-    public static func morphSource(of view: LoomView?) -> (() -> NSView?)? {
+    public static func morphSource(of view: LoomView?) -> (() -> AnyObject?)? {
         guard let view, view.runtime.isHandlingDirectInput, let id = view.activeElement?.style.id, !id.isEmpty else { return nil }
         return { [weak view] in view?.interactionView(id: id) }
     }
 
     func isDirectInput(_ view: LoomView) -> Bool {
-        guard view.runtime.isHandlingDirectInput, let event = currentEvent() as? NSEvent,
-              event.type == .leftMouseUp || event.type == .keyDown else { return false }
-        return event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0
+        guard view.runtime.isHandlingDirectInput, let event = currentEvent(),
+              event.kind == .mouseUp || event.kind == .keyDown else { return false }
+        return event.isFromHardware
     }
 
     private static let directInputActions: Set<String> = ["accept", "confirm", "changes", "switch", "keep"]
@@ -1361,7 +1358,7 @@ public final class LoomPluginInterface {
         .flatMap { Bundle(url: $0.appendingPathComponent("LoomPlugins_LoomPlugins.bundle")) } ?? Bundle.module
 
     static func view(_ id: String, theme: LoomTheme, state: [String: Value],
-                     size: NSSize = NSSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
+                     size: CGSize = CGSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
                      images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> LoomView {
         let folder = documentBundle.url(forResource: "Loom", withExtension: nil)!
         let url = folder.appendingPathComponent(id + ".loomb")

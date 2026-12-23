@@ -23,7 +23,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
-                .product(name: "DocumentXPC", package: "DocumentXPC"),
+                .product(name: "DocumentXPC", package: "DocumentXPC", condition: .when(platforms: [.macOS])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/OnDeviceSpeech"),

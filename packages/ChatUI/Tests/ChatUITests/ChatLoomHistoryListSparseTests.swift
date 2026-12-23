@@ -126,7 +126,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             }
         }
         verifySync("initial")
-        XCTAssertTrue(!list.hasRowViews && list.visibleRowViews.isEmpty && list.rowView(for: items[0]) == nil && list.rowView(for: items[100]) == nil)
+        XCTAssertTrue(view.subviews.isEmpty)
 
         let arrived = StubRowItem(id: 1001, height: 64)
         items.insert(arrived, at: 0)

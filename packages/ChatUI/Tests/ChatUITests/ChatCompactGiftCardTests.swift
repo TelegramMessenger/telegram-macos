@@ -164,39 +164,14 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testCopyProtectedGiftAndSuggestedPostFallbackMountRoutes() throws {
+    func testCopyProtectedGiftAndSuggestedPostDraw() throws {
         applyMacEnglishStrings()
         installChatCompactRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
-            func mountFallback(_ item: ChatCompactServiceCardItem) throws -> (ChatLoomHistoryList, LoomView, () -> Void) {
-                let frame = CGRect(x: 0, y: 0, width: 460, height: ceil(item.height) + 24)
-                let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame))
-                let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
-                window.contentView?.addSubview(list.view)
-                list.set(newestFirst: [item], animated: false)
-                let root = try XCTUnwrap(list.loomView)
-                root.updateNow()
-                let mounted = try XCTUnwrap(root.nativeView(for: try XCTUnwrap(root.element(id: "m\(list.key(for: item))"))) as? LoomView)
-                mounted.updateNow()
-                return (list, mounted, { window.close() })
-            }
-
             let giftRow = try giftEntry(starGiftAction(), protected: true, in: context)
             let gift = try XCTUnwrap(giftRow.item)
             let giftMsg = try XCTUnwrap(gift.message)
-            XCTAssertTrue(gift.supportsLoomFallback && giftMsg.isCopyProtected(cachedData: nil))
-            let (gList, gMounted, gClose) = try mountFallback(gift)
-            defer { gClose() }
-            let gCard = try XCTUnwrap(gMounted.element(id: "service-card-fallback"))
-            XCTAssertEqual(gMounted.rect(of: gCard).size, CGSize(width: 460, height: ChatLoomHistoryList.height(gift)))
-            XCTAssertNil(gList.rowView(for: gift))
-            XCTAssertNil(gMounted.element(id: "service-ink"))
-
-            let richPage = InstantPage(blocks: [.paragraph(.plain("Sample"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-            let richCard = ChatCompactServiceCardItem(CGSize(width: 460, height: 0), entry: giftRow.entry, interaction: giftRow.interaction, presentation: theme,
-                                                      message: giftRow.message.withUpdatedAttributes([RichTextMessageAttribute(instantPage: richPage, fullInstantPage: nil)]), header: nil, channelCommentButton: nil)
-            XCTAssertFalse(richCard.supportsLoomFallback)
+            XCTAssertTrue(giftMsg.isCopyProtected(cachedData: nil) && gift.drawnCard(width: 460) != nil)
 
             let action = TelegramMediaAction(action: .customText(text: "post_suggest:0:0:XTR", entities: [], additionalAttributes: nil))
             let message = cardMessage(id: 21, chat: peer, media: [action])
@@ -213,22 +188,9 @@ extension ChatHistoryMediaModeTests {
             let ordinary = page()
             let item = makeFallback([ordinary])
             XCTAssertNil(ChatCompactServiceCardItem.make(size, entry: item.entry, interaction: interaction, presentation: theme))
-            XCTAssertTrue(item.supportsLoomFallback && makeFallback([TelegramMediaWebpage(webpageId: ordinary.webpageId, content: .Pending(0, url))]).supportsLoomFallback)
-            let reserved = makeFallback([ordinary, page(InstantPage(blocks: [.paragraph(.plain("IV"))], media: [:], isComplete: true, rtl: false, url: url, views: nil))])
-            XCTAssertFalse(reserved.supportsLoomFallback)
-            XCTAssertNil(ChatLoomHistoryServiceMount.row(reserved))
             _ = item.makeSize(460, oldWidth: 0)
             XCTAssertEqual(item.height, original.height)
             XCTAssertEqual(try XCTUnwrap(item.drawnCard(width: 460)).kind, .suggestPostHeader)
-            let (sList, sMounted, sClose) = try mountFallback(item)
-            defer { sClose() }
-            let sBlank = try XCTUnwrap(sMounted.element(id: "service-card-fallback"))
-            XCTAssertEqual(sMounted.rect(of: sBlank).size, CGSize(width: 460, height: ChatLoomHistoryList.height(item)))
-            XCTAssertEqual(sBlank.style.accessibilityRole, "staticText")
-            XCTAssertEqual(sBlank.style.accessibilityLabel, try XCTUnwrap(item.accessibilitySpokenLabel))
-            XCTAssertNil(sBlank.style.onTap)
-            XCTAssertNotNil(sMounted.element(id: "service-row")?.style.onMenu)
-            XCTAssertNil(sList.rowView(for: item))
         }
     }
 

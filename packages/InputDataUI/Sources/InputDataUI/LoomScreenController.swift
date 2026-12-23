@@ -495,7 +495,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         super.updateFrame(frame, inset: inset, transition: transition)
         navigationSession?.pageLayout(frame, previous: previous, inset: inset, transition: transition)
     }
-    private static let live = NSHashTable<LoomScreenController>.weakObjects()
+    static let live = NSHashTable<LoomScreenController>.weakObjects()
     public static var front: LoomScreenController? {
         let visible = LoomScreenController.visible
         return visible.last { $0.loomView?.window?.isKeyWindow == true } ?? visible.last { $0.loomView?.window?.isMainWindow == true } ?? visible.last
@@ -1338,9 +1338,23 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public func localize(_ key: String) -> String { environment.context.localize(key) }
     public var libraries: LoomLibraries? { didSet { loomView?.install(libraries: viewContext(environment.context).libraries) } }
     public static var storeLibraries: ((LoomScreenController) -> LoomLibraries?)?
+    public var presentationOverride: TelegramPresentationTheme? {
+        didSet {
+            guard presentationOverride !== oldValue else { return }
+            loomView?.update(theme: styled(environment.currentContext))
+            LoomEmbeddedScreen.releaseUnusedOverrideContext()
+        }
+    }
+    private func styled(_ base: LoomUIContext) -> LoomUIContext {
+        LoomSkinHost.apply(overridden(base), id: source.id, document: document, origin: origin)
+    }
+    private func overridden(_ base: LoomUIContext) -> LoomUIContext {
+        guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
+        return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
+    }
     private func viewContext(_ base: LoomUIContext) -> LoomUIContext {
         let store = document.functions.contains { $0.hasPrefix("store.") } ? LoomScreenController.storeLibraries?(self) : nil
-        return source.viewContext(base, document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
+        return source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
     }
     @discardableResult
     public func handle(_ name: String, _ arguments: [Value] = [], directInput: Bool = false) -> Bool { loomView?.handle(name, arguments, directInput: directInput) ?? false }
@@ -1357,7 +1371,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if languageChanged {
             loomView?.update(context: viewContext(environment.refresh()))
         } else {
-            loomView?.update(theme: LoomSkinHost.apply(environment.refreshTheme(), id: source.id, document: document, origin: origin))
+            loomView?.update(theme: styled(environment.refreshTheme()))
         }
         barTitle = defaultBarTitle
         doneStateTitle = nil

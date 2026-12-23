@@ -15,7 +15,6 @@ final class ClientApp {
     let events: ClientEvents
     let session: ClientSession
     let presence: ClientPresence
-    let skins: ClientSkins
     var sample: Bool { options.sample }
     var isWalking: Bool { options.walk > 0 }
     private let options: ClientOptions
@@ -32,6 +31,7 @@ final class ClientApp {
     private var levels: [[Value]] = []
     private var picked: ((Value) -> Void)?
     private var escaped = false
+    private var toasting: ClientTimer?
     private let state = MetaDisposable()
     private let adopting = MetaDisposable()
     private var theme: ClientTheme?
@@ -41,19 +41,16 @@ final class ClientApp {
         self.options = options
         self.presence = presence ?? ClientPresence(isUsed: options.rest.contains("--shot"))
         folder = try options.documents ?? Self.find()
-        let assets = folder.deletingLastPathComponent().appendingPathComponent("assets")
-        strings = try Environment(assets.appendingPathComponent("Localizable.strings"))
+        strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
         events = try ClientEvents(strings, folder: folder)
-        skins = ClientSkins(assets: assets, root: URL(fileURLWithPath: options.root), explicit: options.skin)
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample,
-                                    present: options.sample ? nil : self.presence.changes)
+                                    present: options.sample ? nil : self.presence.changes, secrets: options.sample ? nil : ClientServices.secrets)
         let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
             Screen.theme = $0
             loom_host_redraw()
         }
         Screen.theme = theme.name
         self.theme = theme
-        skins.onChange = { [weak self] in self?.reloadSkin() }
         let window = try screen("client.window", libraries: { _ in })
         window.embedded = { [weak self] in $0.hasPrefix("screen:") ? self?.screens[String($0.dropFirst(7))] : nil }
         window.emitted = { [weak self] name, arguments in self?.handle(name, arguments) ?? false }
@@ -112,49 +109,14 @@ final class ClientApp {
     }
 
     func settings(_ id: String) throws -> Options {
-        let skinned = skins.preludeURL != nil
-        return try settings(file: ClientScreens.file(id, in: folder, skinned: skinned))
-    }
-
-    func settings(file: URL) throws -> Options {
-        var made = try Options([file.path] + options.rest)
+        var made = try Options([ClientScreens.file(id, in: folder).path] + options.rest)
         made.mock = nil
-        let assets = folder.deletingLastPathComponent().appendingPathComponent("assets")
-        if made.strings == nil { made.strings = assets.appendingPathComponent("Localizable.strings") }
-        if made.media == nil { made.media = assets.appendingPathComponent("media/media.json") }
         if made.size == nil { made.size = CGSize(width: 900, height: 640) }
-        if let prelude = skins.preludeURL { made.prelude = prelude }
-        if let theme = skins.themeURL { made.theme = theme }
-        if let icons = skins.iconsURL { made.icons = icons }
         return made
     }
 
-    var skinChromeState: [String: Value] {
-        [
-            "hideTabBar": .bool(skins.hidesTabBar),
-            "hasDrawer": .bool(skins.hasDrawer),
-            "drawerWidth": .int(skins.drawerWidth),
-            "sidebarWidth": .int(skins.sidebarWidth),
-            "layerWidth": .int(skins.settingsLayerWidth ?? 392),
-        ]
-    }
-
-    func reloadSkin() {
-        window?.show(skinChromeState.merging(["drawer": false]) { $1 })
-        main?.reloadSkin()
-        loom_host_redraw()
-    }
-
     func screen(_ id: String, background: String? = nil, state: [String: Value] = [:], backend: @escaping (LoomAppDataScope) -> (any LoomAppDataBackend)? = { _ in nil }, libraries: @escaping (LoomLibraries) -> Void) throws -> Screen {
-        try screen(settings: try settings(id), background: background, state: state, backend: backend, libraries: libraries)
-    }
-
-    func screen(file: URL, background: String? = nil, state: [String: Value] = [:], backend: @escaping (LoomAppDataScope) -> (any LoomAppDataBackend)? = { _ in nil }, libraries: @escaping (LoomLibraries) -> Void) throws -> Screen {
-        try screen(settings: try settings(file: file), background: background, state: state, backend: backend, libraries: libraries)
-    }
-
-    private func screen(settings initial: Options, background: String?, state: [String: Value], backend: @escaping (LoomAppDataScope) -> (any LoomAppDataBackend)?, libraries: @escaping (LoomLibraries) -> Void) throws -> Screen {
-        var settings = initial
+        var settings = try settings(id)
         Log.verbose = settings.verbose
         settings.background = background
         let library = ClientLibraries(self, backend: backend, extend: libraries)
@@ -172,6 +134,7 @@ final class ClientApp {
 
     func run() throws -> Bool {
         guard let window else { return false }
+        defer { main?.shutdown() }
         if !options.rest.contains("--shot") { presence.follow() }
         return try Desktop.run(window, settings("client.window"))
     }
@@ -189,11 +152,10 @@ final class ClientApp {
         dialogs.removeAll()
         picked = nil
         levels.removeAll()
-        window?.show(skinChromeState.merging([
-            "stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
-            "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null, "news": false, "hasNews": false,
-            "settings": false, "settingsLayer": false, "drawer": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null,
-        ]) { $1 })
+        toasting = nil
+        window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "", "sharing": "",
+                      "attached": [], "attachedLast": "", "folders": false, "contacts": .null, "place": .null, "news": false, "hasNews": false,
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
     }
 
     private func apply(_ state: ClientSession.State) {
@@ -239,10 +201,11 @@ final class ClientApp {
         case let .web(url): if !Platform.current.workspace.open(url) { loom_host_open_url(url.absoluteString) }
         case _ where proxies == nil: waiting.append(route)
         case let .proxy(server): proxies?.offer(server)
-        case let .chat(target, message) where main != nil: main?.follow(target, message: message)
+        case let .chat(target, message, action) where main != nil: main?.follow(target, message: message, action: action)
+        case let .share(text) where main != nil: main?.share(text)
         case let .invite(hash) where main != nil: main?.join(hash)
         case let .folder(slug) where main != nil: main?.addFolder(slug)
-        case .chat, .invite, .folder: waiting.append(route)
+        case .chat, .invite, .share, .folder: waiting.append(route)
         case .unsupported: refuse()
         case .rejected: ask(ClientDialog(text: strings.localized("InAppLinks.InvalidWalletLink"), single: true)) { _ in }
         }
@@ -271,10 +234,24 @@ final class ClientApp {
             done(arguments.first?.asString ?? "")
         case "menuPick": pick(arguments.first?.asInt ?? -1)
         case "menuClosed": pick(nil)
+        case "reactionPick":
+            let done = picked
+            pick(nil)
+            done?(["react", arguments.first ?? .null])
         case "escapeUnused": escaped = false
         default: return proxies?.handle(name) == true || main?.handle(name, arguments) == true
         }
         return true
+    }
+
+    func toast(_ text: String) {
+        window?.show(["toast": .string(text)])
+        toasting = ClientTimer(3, repeats: false) { [weak self] in
+            self?.toasting = nil
+            self?.window?.show(["toast": ""])
+            loom_host_redraw()
+        }
+        loom_host_redraw()
     }
 
     func ask(_ dialog: ClientDialog, _ done: @escaping (String) -> Void) {
@@ -294,13 +271,28 @@ final class ClientApp {
         ]])
     }
 
-    func choose(_ items: [Value], _ done: @escaping (Value) -> Void) {
-        guard !items.isEmpty else { return }
+    func choose(_ items: [Value], reactions: [Value] = [], _ done: @escaping (Value) -> Void) {
+        guard !items.isEmpty || !reactions.isEmpty else { return }
         picked = done
         levels = [items]
         let point = window?.pressedAt ?? .zero
-        window?.show(["menuAt": ["x": .double(Double(point.x)), "y": .double(Double(point.y))]])
+        offer(reactions)
+        window?.show(["reactions": .list(reactions), "menuAt": ["x": .double(Double(point.x)), "y": .double(Double(point.y))]])
         unfold()
+    }
+
+    private func offer(_ reactions: [Value]) {
+        let keys = reactions.compactMap { $0.fields?["key"]?.asString }
+        let bar = keys.isEmpty ? nil : try? screen("chat.reactions.bar", background: "#00000000", state: ["items": .list(reactions), "size": [260, 60], "glass": true, "lite": true, "bubble": false, "frostColor": "vibrant", "dark": .bool(Screen.theme == "Night")], libraries: { _ in })
+        bar?.emitted = { [weak self] name, arguments in
+            if name == "add", let key = arguments.first?.asString, keys.contains(key) { self?.handle("reactionPick", [.string(key)]) }
+            return true
+        }
+        bar?.draw { [weak self, weak bar] name, canvas, rect in
+            let key = String(name.dropFirst(15)), glyph = ClientReactions.reaction(key).map(ClientReactions.glyph) ?? ""
+            return name.hasPrefix("reactions:item:") && self?.main?.media.draw("chat-reaction-emoji:" + (glyph.isEmpty ? key.replacingOccurrences(of: "custom:", with: "") : glyph), canvas, rect.insetBy(dx: 5, dy: 4), on: bar) == true
+        }
+        place(bar, "reactions")
     }
 
     private func unfold() { window?.show(["menu": levels.last.map { .list(ClientMenus.shown($0, back: levels.count > 1 ? strings.localized("Navigation.back") : nil)) } ?? .null]) }
@@ -318,6 +310,8 @@ final class ClientApp {
         }
         let done = picked
         (picked, levels) = (nil, [])
+        place(nil, "reactions")
+        window?.show(["reactions": []])
         unfold()
         if let index, let item { done?(item.fields?["id"] ?? .int(index - lead)) }
     }

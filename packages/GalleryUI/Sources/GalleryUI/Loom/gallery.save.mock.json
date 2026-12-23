@@ -4,6 +4,8 @@
   "state": {"kind": "image"},
   "scenarios": {
     "empty": {"state": {"kind": ""}},
+    "video": {"state": {"kind": "video"}},
+    "gif": {"state": {"kind": "gif"}},
     "file": {"state": {"kind": "file"}},
     "webVideo": {"state": {"kind": "webVideo"}}
   }

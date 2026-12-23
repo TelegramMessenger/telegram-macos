@@ -16,7 +16,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 use store::{Missing, Reader, Store};
-use video::{Frame, Video, halves};
+use video::{Video, halves};
 use webm::Webm;
 
 const MAX_PLAYERS: usize = 64;
@@ -107,7 +107,6 @@ impl Player {
             let audio = Audio::track(&mp4);
             return (picture.is_some() || audio.is_some()).then_some(Opened { picture, audio });
         }
-        self.store.whole(MAX_WHOLE)?;
         Some(Opened { picture: None, audio: Some(Audio::file(&self.store)?) })
     }
 }
@@ -143,29 +142,26 @@ impl Opened {
         };
         let count = (count.clamp(1, MAX_FRAMES) as usize).min(MAX_BATCH / bytes.max(1)).max(1);
         let out = match self.picture.as_mut()? {
-            Picture::Sticker(sticker) => {
-                store.missing();
-                sticker.write_frames(from, count)?
-            }
+            Picture::Sticker(sticker) => sticker.write_frames(from, count)?,
             Picture::Gif(gif) => {
                 let (frames, ended) = gif.frames(from, count);
-                store.missing();
-                pack(frames, ended, bytes)?
-            }
-            Picture::Webm(webm) => {
-                let (frames, ended) = webm.frames(from, count)?;
-                store.missing();
-                pack(&frames, ended, bytes)?
-            }
-            Picture::Video(video) => match video.frames(store, from, count) {
-                video::Step::Frames(frames, ended) => {
-                    store.missing();
-                    pack(&frames, ended, bytes)?
+                let mut batch = Batch::new(frames.len(), bytes);
+                for frame in frames {
+                    if frame.pixels.len() != bytes {
+                        return None;
+                    }
+                    batch.push(frame.start).extend_from_slice(&frame.pixels);
                 }
+                batch.finish(ended)
+            }
+            Picture::Webm(webm) => webm.write_frames(from, Batch::new(count, bytes))?,
+            Picture::Video(video) => match video.write_frames(store, from, Batch::new(count, bytes)) {
+                video::Step::Frames(out) => out,
                 video::Step::Missing => return store.missing().map(Reply::Missing),
                 video::Step::Failed => return None,
             },
         };
+        store.missing();
         Some(Reply::Done(out))
     }
 
@@ -173,26 +169,47 @@ impl Opened {
         let out = match self.audio.as_mut()?.write_chunk(store, from, count.clamp(1, MAX_PCM) as usize) {
             audio::Step::Reply(out) => out,
             audio::Step::Missing => return store.missing().map(Reply::Missing),
+            audio::Step::Failed => return None,
         };
         store.missing();
         Some(Reply::Done(out))
     }
 }
 
-fn pack(frames: &[Frame], ended: bool, bytes: usize) -> Option<Vec<u8>> {
-    let mut out = start_reply(16 + frames.len() * (bytes + 8));
-    put(&mut out, ended.into());
-    put(&mut out, frames.len() as u64);
-    for frame in frames {
-        put(&mut out, frame.start);
+struct Batch {
+    out: Vec<u8>,
+    count: usize,
+    limit: usize,
+    bytes: usize,
+}
+
+impl Batch {
+    fn new(limit: usize, bytes: usize) -> Self {
+        let mut out = start_reply(16 + limit * (bytes + 8));
+        out.resize(24 + 8 * limit, 0);
+        Self { out, count: 0, limit, bytes }
     }
-    for frame in frames {
-        if frame.pixels.len() != bytes {
-            return None;
+
+    fn clear(&mut self) {
+        self.count = 0;
+        self.out.truncate(24 + 8 * self.limit);
+    }
+
+    fn push(&mut self, start: u64) -> &mut Vec<u8> {
+        let at = 24 + self.count * 8;
+        self.out[at..at + 8].copy_from_slice(&start.to_le_bytes());
+        self.count += 1;
+        &mut self.out
+    }
+
+    fn finish(mut self, ended: bool) -> Vec<u8> {
+        self.out[8..16].copy_from_slice(&u64::from(ended).to_le_bytes());
+        self.out[16..24].copy_from_slice(&(self.count as u64).to_le_bytes());
+        if self.count < self.limit {
+            self.out.drain(24 + self.count * 8..24 + self.limit * 8);
         }
-        out.extend_from_slice(&frame.pixels);
+        self.out
     }
-    Some(out)
 }
 
 #[derive(Default)]

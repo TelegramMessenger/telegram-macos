@@ -338,7 +338,6 @@ public protocol ChatSelectTextSource: AnyObject {
     var selectionRowCount: Int { get }
     func selectionRow(at documentPoint: NSPoint) -> Int
     func selectionStableId(at row: Int) -> AnyHashable
-    func selectionRowView(at row: Int) -> HostedRowView?
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool
     func selectionContains(windowPoint: NSPoint) -> Bool
     func selectionOwns(_ hitView: PlatformHost?) -> Bool
@@ -641,7 +640,7 @@ public final class ChatSelectText {
 
         for i in span.rows {
             let drawn = (table as? ChatSelectTextDrawnSource)?.selectionDrawnText(at: i)
-            if drawn == nil, table.selectionRowView(at: i) == nil {
+            if drawn == nil {
                 let stableId = table.selectionStableId(at: i)
                 for entry in preserved[stableId] ?? [] {
                     entry.selection?.selectedRange.range = entry.container.range

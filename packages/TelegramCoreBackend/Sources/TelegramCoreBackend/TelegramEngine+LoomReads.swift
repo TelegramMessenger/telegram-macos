@@ -38,20 +38,6 @@ extension TelegramEngine.EngineData {
 
 extension TelegramEngine {
     func loomPendingLogin() -> Signal<Int64?, NoError> { newSessionReviews(postbox: account.postbox) |> map { $0.first?.id } }
-    func loomReadSyncedFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> { account.viewTracker.featuredStickerPacks() }
-    func loomReorderStickerPacks(namespace: ItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
-        account.postbox.transaction { transaction in
-            let infos = transaction.getItemCollectionsInfos(namespace: namespace)
-            let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-            let sorted = infos.enumerated().sorted { lhs, rhs in
-                let left = order[lhs.element.0.id] ?? ids.count + lhs.offset, right = order[rhs.element.0.id] ?? ids.count + rhs.offset
-                return left < right
-            }.map(\.element)
-            guard sorted.map(\.0) != infos.map(\.0) else { return }
-            addSynchronizeInstalledStickerPacksOperation(transaction: transaction, namespace: namespace, content: .sync, noDelay: false)
-            transaction.replaceItemCollectionInfos(namespace: namespace, itemCollectionInfos: sorted)
-        }
-    }
     func loomReadHistoryView(_ location: ChatLocationInput, anchor: MessageHistoryAnchorIndex, count: Int,
                              tag: HistoryViewInputTag? = nil) -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> {
         account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: max(2, count),
@@ -84,13 +70,6 @@ extension TelegramEngine {
     private func orderedItems(_ listId: Int32) -> Signal<[OrderedItemListEntry], NoError> {
         let key: PostboxViewKey = .orderedItemList(id: listId)
         return account.postbox.combinedView(keys: [key]) |> map { ($0.views[key] as? OrderedItemListView)?.items ?? [] }
-    }
-    func loomReadInstalledPacks(namespace: ItemCollectionId.Namespace) -> Signal<[StickerPackCollectionInfo], NoError> {
-        let key: PostboxViewKey = .itemCollectionInfos(namespaces: [namespace])
-        return account.postbox.combinedView(keys: [key]) |> map { views in
-            let view = views.views[key] as? ItemCollectionInfosView
-            return view?.entriesByNamespace[namespace]?.compactMap { $0.info as? StickerPackCollectionInfo } ?? []
-        }
     }
     func loomReadPinnedTopics(_ peerId: PeerId) -> Signal<[Int64], NoError> {
         let key: PostboxViewKey = .messageHistoryThreadIndex(id: peerId, summaryComponents: ChatListEntrySummaryComponents()), postbox = account.postbox

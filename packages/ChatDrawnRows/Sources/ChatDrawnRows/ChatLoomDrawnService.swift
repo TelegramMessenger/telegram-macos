@@ -68,7 +68,6 @@ public struct ChatLoomDrawnService {
     public var accessibilityLabel: String?
     public var regions: [(region: Region, frame: CGRect)] = []
     public var families: ChatLoomBubbleFamilies = [.service]
-    public var requiresEnabledFamilies = true
 
     private static let layerShape = LoomShape.of(sorted: ["ap", "c", "h", "k", "ls", "ps", "r", "s", "t", "w", "x", "y"])
     private static let rowShape = LoomShape.of(sorted: ["kind", "label", "layers", "svc"])
@@ -179,7 +178,8 @@ public struct ChatLoomDrawnService {
                 case let .text(suffix, text, point):
                     let id = "\(prefix).\(suffix)"
                     let table = ChatLoomTextBubble.links(text, prefix: id)
-                    guard let layout = Self.hostLayout(text, paletteIdentity: palette, links: table.ranges) else { return false }
+                    guard let layout = Self.hostLayout(text, paletteIdentity: palette, links: table.ranges)
+                        ?? Self.hostLayout(text, paletteIdentity: palette, links: []) else { return false }
                     links.merge(table.values) { current, _ in current }
                     batch.append((id, layout))
                     let frame = CGRect(origin: point, size: text.layoutSize).offsetBy(dx: origin.x, dy: origin.y)
@@ -264,16 +264,15 @@ public struct ChatLoomDrawnService {
         }
     }
 
-    public init(kind: Kind, families: ChatLoomBubbleFamilies = [.service], requiresEnabledFamilies: Bool = true) {
+    public init(kind: Kind, families: ChatLoomBubbleFamilies = [.service]) {
         self.kind = kind
         self.families = families
-        self.requiresEnabledFamilies = requiresEnabledFamilies
     }
 }
 
 extension ChatLoomDrawnRows {
     public func acceptsService(_ row: ChatLoomDrawnService) -> Bool {
-        (!row.requiresEnabledFamilies || families.isSuperset(of: row.families)) && (!row.families.contains(.reactions) || rowItem != nil)
+        !row.families.contains(.reactions) || rowItem != nil
     }
 }
 
@@ -294,9 +293,12 @@ extension ChatLoomDrawnService {
         ])
     }
 
+    public static func topicEmojiKey(_ source: String) -> Int? {
+        hostsTopicEmoji(source) ? source.dropFirst(topicEmojiPrefix.count).split(separator: ":").first.flatMap { Int($0) } : nil
+    }
+
     static func hostedTopicEmoji(owner: ChatLoomDrawnRows, source: String, size: CGSize) -> LoomHostedLayer? {
-        guard hostsTopicEmoji(source),
-              let key = source.dropFirst(topicEmojiPrefix.count).split(separator: ":").first.flatMap({ Int($0) }),
+        guard let key = topicEmojiKey(source),
               owner.registration(for: key)?.families.contains(.service) == true,
               let row = owner.rowItem?(key) as? any ChatDrawnTopicSeparatorRow else { return nil }
         return hostedTopicEmoji(row: row, source: source, size: size, tint: row.drawnTopicColor)

@@ -1,6 +1,35 @@
 import PlatformServices
 import AppKit
 import LoomUI
+@_exported import InAppSettings
+
+public extension Shortcuts {
+    func applyMenuEquivalents(to menu: NSMenu) {
+        let targets = menuCommands(keyedBy: NSSelectorFromString)
+        guard !targets.isEmpty else { return }
+        func visit(_ menu: NSMenu) {
+            for item in menu.items {
+                if let command = item.action.flatMap({ targets[$0] }) { item.apply(shortcut: menuShortcut(for: command)) }
+                if let submenu = item.submenu { visit(submenu) }
+            }
+        }
+        visit(menu)
+    }
+}
+
+public extension NSMenuItem {
+    func apply(shortcut: KeyboardShortcut?) {
+        if let shortcut, let character = shortcut.menuKeyEquivalent {
+            keyEquivalent = character
+            keyEquivalentModifierMask = .init(rawValue: shortcut.modifiers.rawValue)
+        } else {
+            keyEquivalent = ""
+            keyEquivalentModifierMask = []
+        }
+    }
+
+    func apply(shortcutFor command: String) { apply(shortcut: Shortcuts.shared.menuShortcut(for: command)) }
+}
 
 public final class MenuPanelWindow: Window {
     private let owner: AnyObject?

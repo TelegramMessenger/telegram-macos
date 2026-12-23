@@ -7,15 +7,6 @@ on stamp(stars, messages, privateChat) {
     output = privateChat ? nil : ["text": str(stars * messages)]
 }
 
-on stampFrames(lead, height, icon, text) {
-    let iconX = lead + 2
-    let textX = iconX + icon[0] + 2
-    output = [
-        "icon": [iconX, round((height - icon[1]) / 2) - 1, icon[0], icon[1]],
-        "text": [textX, round((height - text[1]) / 2), text[0], text[1]]
-    ]
-}
-
 on media(amount, preview, admin, symbol) {
     output = preview ? ["kind": "unlock", "text": l10nPlural("PaidMedia.UnlockFor", amount)]
         : admin ? ["kind": "price", "text": symbol + " " + str(amount)]
@@ -29,7 +20,7 @@ on mediaOverlay(content, text, unlock) {
     let y = content[1] + (unlock ? round((content[3] - height) / 2) : 5)
     let textX = x + (unlock ? 10 : round((width - text[0]) / 2))
     let textY = y + round((height - text[1]) / 2)
-    output = ["plate": [x, y, width, height], "text": [textX, textY, text[0], text[1]], "radius": height / 2]
+    output = ["plate": ["x": x, "y": y, "w": width, "h": height], "text": ["x": textX, "y": textY, "w": text[0], "h": text[1]], "radius": height / 2]
 }
 
 Spacer()

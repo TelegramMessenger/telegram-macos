@@ -8,7 +8,7 @@ import TelegramTheme
 
 extension ChatLoomHistoryList {
     func messageProgress(_ id: MessageId) -> LoomSpinnerBinding? {
-        guard drawnRows != nil, drawnMessageRow(id) != nil else { return nil }
+        guard drawnMessageRow(id) != nil else { return nil }
         return LoomSpinnerBinding { [weak self] active in
             self?.setMessageWait(id, active: active)
         }

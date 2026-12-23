@@ -1,6 +1,5 @@
 title "Chat.Context.Info"
 meta background = "clear"
-meta tokens = ["premiumViolet": "#976fff"]
 
 import ui
 import app

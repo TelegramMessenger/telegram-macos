@@ -3,6 +3,7 @@ import motion
 import time
 import "./chat.history.drawn.interaction.loom"
 import "./chat.history.drawn.service.loom"
+import "./chat.history.drawn.surface.loom"
 import "./chat.history.drawn.visual.loom"
 import "./chat.history.drawn.audio.loom"
 import "./chat.history.drawn.sticker.loom"
@@ -28,10 +29,15 @@ state flights = [:]
 state fly = [:]
 state focusKeyframes = focusKeyframeDefaults
 state auctions = []
+state widgetFocused = nil
 state now = 0 from time.now(1000, auctionRuns(auctions, now))
 
 on auctionShown(id, end) {
     auctions = filter(auctions, auction => auction.id != id) + (end == nil ? [] : [["id": id, "end": end]])
+}
+
+on widgetFocus(k, focused) {
+    widgetFocused = focused ? k : (widgetFocused == k ? nil : widgetFocused)
 }
 
 func historyRowHeight(row) = row.h ?? floor(row / 4294967296)
@@ -110,7 +116,7 @@ ScrollView(anchor: .bottom) {
             let height = historyRowHeight(row)
             let b = app.rowData(row.k ?? row % 4294967296, row.r ?? 0)
             let x = ix["\(row.k ?? row % 4294967296)"]
-            if b && b.hosted != true {
+            if b && b.kind != "surface" {
                 if b.kind == "unsupported" {
                     UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
                 } else {
@@ -158,16 +164,9 @@ ScrollView(anchor: .bottom) {
                         duration: fk ? fk.d : 1, since: fk ? fk.since : 0)
                 }
             } else if b {
-                ZStack(alignment: .topLeading) {
-                    ZStack(alignment: .topLeading) {
-                        BubbleBackdrop(b: b)
-                    }.frame(height: height).fillWidth().opacity(0)
-                    EmbeddedScreenSlot(source: "chathistory:\(row.k)", id: "", height: height)
-                }.frame(height: height).fillWidth().id("m\(row.k)")
-            } else if row.spacer {
-                Spacer().frame(height: height).fillWidth().id("m\(row.k)")
+                SurfaceRow(s: b, k: row.k, h: height, focus: widgetFocused)
             } else {
-                EmbeddedScreenSlot(source: "chathistory:\(row.k ?? row % 4294967296)", id: "m\(row.k ?? row % 4294967296)", height: height)
+                Spacer().frame(height: height).fillWidth().id("m\(row.k ?? row % 4294967296)")
             }
         }.rowHeight(historyRowHeight(row))
     }

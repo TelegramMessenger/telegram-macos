@@ -70,10 +70,10 @@ extension ChatLoomHistoryList {
         if let item = item as? ChatLoomUnreadRowItem, let width = drawnWidth {
             return ChatLoomDrawnService.unread(item, width: width.points, height: Self.height(item)).map { .service($0) } ?? .hosted
         }
-        if let item = item as? ChatLoomHistorySeparatorItem, let owner = drawnRows, let width = drawnWidth {
-            let hidden = owner.floatingServices.contains(ObjectIdentifier(item))
+        if let item = item as? ChatLoomHistorySeparatorItem, let width = drawnWidth {
+            let hidden = floatingSeparators.contains(key)
             if let date = item as? ChatLoomHistoryDateItem {
-                let counter = owner.actionsState.dates.preparedCount(for: key, item: date, width: width.points)
+                let counter = drawnRows.actionsState.dates.preparedCount(for: key, item: date, width: width.points)
                 return ChatLoomDrawnService.date(date, width: width.points, height: Self.height(date), hidden: hidden, counter: counter).map { .service($0) } ?? .hosted
             }
             if let topic = item as? ChatLoomHistoryTopicItem {
@@ -83,53 +83,56 @@ extension ChatLoomHistoryList {
         if let warning = item as? ChatCompactUnsupportedItem {
             let width = drawnWidth?.points ?? root.bounds.width
             if warning.oldWidth != width { measureCompact(warning, width: width) }
-            let scale = root.window?.backingScaleFactor ?? warning.presentation.scaleFactor
-            return scale == System.backingScale ? .unsupportedWarning(warning) : .hosted
+            return .unsupportedWarning(warning)
         }
-        if let fallback = item as? ChatHistoryContentFallbackItem, drawnRows?.families.contains(.service) == true {
+        if let fallback = item as? ChatHistoryContentFallbackItem {
             let width = drawnWidth?.points ?? root.bounds.width
             if fallback.oldWidth != width { measureCompact(fallback, width: width) }
             return .service(fallback.drawn())
         }
+        if let service = item as? ChatHistoryServiceRow {
+            let width = drawnWidth?.points ?? root.bounds.width
+            if service.oldWidth != width { measureCompact(service, width: width) }
+            return ChatLoomDrawnService.service(service, width: width).map { .service($0) } ?? .hosted
+        }
         if let item, Self.isCompactMessageRow(item) {
             return compactCandidate(for: key, item: item)
         }
+        if let row = item as? ChatSurfaceRow { return row.surface(key: key).map { .surface($0) } ?? .hosted }
         let reference = drawnReference(for: item)
         let eligible = drawnCandidateKeys?.contains(key) != false
-        if let service = ChatLoomDrawnService.candidate(item, owner: drawnRows, width: drawnWidth, theme: reference, palette: drawnPalette, eligible: eligible) { return service }
         if let card = ChatLoomDrawnCard.candidate(item, key: key, list: self, owner: drawnRows, width: drawnWidth, theme: reference, palette: drawnPalette, eligible: eligible) { return card }
         return .hosted
     }
 
     private func compactCandidate(for key: Int, item: HostedRowItem) -> ChatLoomDrawnRows.Candidate {
-        guard let owner = drawnRows else { return .hosted }
         let width = drawnWidth?.points ?? root.bounds.width
         if item.oldWidth != width { measureCompact(item, width: width) }
         switch item {
         case let text as ChatCompactTextItem:
             let layoutStarted = ChatHistoryTrace.enabled ? ProcessInfo.processInfo.systemUptime : 0
-            let prepared = text.textRowLayout(width: width, textOffset: owner.textOffset)
+            let prepared = text.textRowLayout(width: width, textOffset: drawnRows.textOffset)
             if ChatHistoryTrace.enabled {
                 ChatHistoryTrace.log("textRowLayout \(text.message.map { "\($0.id.peerId.toInt64()):\($0.id.id)" } ?? "-") chars \(text.shownText.length) \(String(format: "%.2f", (ProcessInfo.processInfo.systemUptime - layoutStarted) * 1000)) ms")
             }
             guard let layout = prepared else { return text.typingDraft || text.isThinking || text.isRevealAnimationActive ? .hosted : refused(item) }
             if layout.hidesBody, text.thinkingStatus != nil {
-                ChatCompactThinkingLine.observe(text, key: key, owner: owner, list: self)
+                ChatCompactThinkingLine.observe(text, key: key, owner: drawnRows, list: self)
             }
             return .bubble(layout)
         case let card as ChatCompactCardItem:
-            return card.drawnBubble(width: width, textOffset: owner.textOffset,
+            return card.drawnBubble(width: width, textOffset: drawnRows.textOffset,
                                     backingScale: root.window?.backingScaleFactor ?? card.presentation.scaleFactor).map { .bubble($0) } ?? refused(item)
         case let audio as ChatDrawnAudioRow:
-            return audio.audioRow(width: width, live: ChatLoomDrawnAudioLive.live(for: owner)).map { .audio($0) } ?? refused(item)
+            return audio.audioRow(width: width, live: ChatLoomDrawnAudioLive.live(for: drawnRows)).map { .audio($0) } ?? refused(item)
         case let sticker as ChatCompactStickerItem:
-            return .sticker(sticker.drawnSticker(textOffset: owner.textOffset))
+            return .sticker(sticker.drawnSticker(textOffset: drawnRows.textOffset))
         case let service as ChatCompactServiceCardItem:
             return service.drawnCard(width: width).map { .card($0) } ?? refused(item)
         case let location as ChatCompactLocationItem:
-            return ChatLoomVisualBubble.makeLocation(location, key: key, store: owner.visual).map { .visual($0) } ?? refused(item)
+            return ChatLoomVisualBubble.makeLocation(location, key: key, store: drawnRows.visual).map { .visual($0) } ?? refused(item)
         case let media as ChatCompactMediaItem:
-            return ChatLoomVisualBubble.makeCompact(media, key: key, store: owner.visual, textOffset: owner.textOffset).map { .visual($0) } ?? refused(item)
+            return ChatLoomVisualBubble.makeCompact(media, key: key, store: drawnRows.visual, textOffset: drawnRows.textOffset).map { .visual($0) } ?? refused(item)
         default:
             return .hosted
         }
@@ -152,24 +155,13 @@ extension ChatLoomHistoryList {
 
     func reload(_ item: HostedRowItem) {
         guard let key = keys[item.stableId] else { return }
-        controls.object(forKey: NSNumber(value: key))?.refresh()
-        if drawnRows != nil { republish(forced: [key]) }
+        republish(forced: [key])
     }
 
     func reload(items: [HostedRowItem]) {
-        guard drawnRows != nil else {
-            for item in items {
-                reload(item)
-            }
-            return
-        }
         var forced = Set<Int>()
-        let hasControls = controls.count != 0
         for item in items {
             guard let key = keys[item.stableId] else { continue }
-            if hasControls {
-                controls.object(forKey: NSNumber(value: key))?.refresh()
-            }
             forced.insert(key)
         }
         if !forced.isEmpty {
@@ -178,7 +170,7 @@ extension ChatLoomHistoryList {
     }
 
     func refreshRowView(for item: HostedRowItem) {
-        if rowView(for: item) == nil, !publishingDrawnRows { loomView?.updateNow() }
+        if !publishingDrawnRows { loomView?.updateNow() }
     }
 
     func flightWillLaunch(_ id: String, media: MediaId? = nil) {
@@ -235,7 +227,7 @@ extension ChatLoomHistoryList {
     }
 
     func compactTextFlightLayout(_ item: ChatCompactTextItem) -> ChatLoomTextBubble? {
-        guard let width = drawnWidth, width.isSettled, let owner = drawnRows else { return nil }
-        return item.textRowLayout(width: width.points, textOffset: owner.textOffset)
+        guard let width = drawnWidth, width.isSettled else { return nil }
+        return item.textRowLayout(width: width.points, textOffset: drawnRows.textOffset)
     }
 }

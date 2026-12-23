@@ -64,7 +64,7 @@ final class PortalAppearanceTests: XCTestCase {
         XCTAssertFalse(appearance.reduceMotion)
     }
 
-    func testMapsValuesAndIgnoresInvalidOrOutOfRangeOnes() {
+    func testMapsValues() {
         let bus = Bus()
         let appearance = make(bus)
         bus.reply(nil)
@@ -85,18 +85,6 @@ final class PortalAppearanceTests: XCTestCase {
         XCTAssertEqual(appearanceChanges, 1)
         XCTAssertEqual(displayChanges, 1)
 
-        change(bus, PortalAppearanceSnapshot(colorScheme: 7, accentColor: PortalRGB(red: -0.1, green: 0.5, blue: 0.5), enableAnimations: false))
-        XCTAssertEqual(appearance.effectiveAppearance, .dark)
-        XCTAssertEqual(appearance.accentColorValue, accent)
-        XCTAssertEqual(appearanceChanges, 1)
-
-        change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: PortalRGB(red: 1.2, green: 0.5, blue: 0.5), enableAnimations: false))
-        XCTAssertEqual(appearance.accentColorValue, accent)
-        XCTAssertEqual(appearanceChanges, 1)
-
-        change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: PortalRGB(red: .nan, green: 0.5, blue: 0.5), enableAnimations: false))
-        XCTAssertEqual(appearance.accentColorValue, accent)
-
         change(bus, PortalAppearanceSnapshot(colorScheme: 2, accentColor: accent, enableAnimations: true))
         XCTAssertEqual(appearance.effectiveAppearance, .light)
         XCTAssertFalse(appearance.reduceMotion)
@@ -109,6 +97,27 @@ final class PortalAppearanceTests: XCTestCase {
         XCTAssertEqual(appearanceChanges, 3)
         XCTAssertEqual(appearance.reduceMotion, false)
         XCTAssertEqual(displayChanges, 2)
+    }
+
+    func testUnknownSchemesAndOutOfRangeColorsMeanNoPreference() {
+        for color in [PortalRGB(red: -0.1, green: 0.5, blue: 0.5), PortalRGB(red: 1.2, green: 0.5, blue: 0.5), PortalRGB(red: .nan, green: 0.5, blue: 0.5)] {
+            let bus = Bus()
+            let appearance = make(bus)
+            bus.reply(PortalAppearanceSnapshot(colorScheme: 1, accentColor: accent))
+            var changes = 0
+            let token = appearance.observeAppearance { changes += 1 }
+            defer { token.cancel() }
+
+            change(bus, PortalAppearanceSnapshot(colorScheme: 1, accentColor: color))
+            XCTAssertEqual(appearance.effectiveAppearance, .dark)
+            XCTAssertNil(appearance.accentColorValue)
+            XCTAssertNil(appearance.platformAccentColor)
+            XCTAssertEqual(changes, 1)
+
+            change(bus, PortalAppearanceSnapshot(colorScheme: 7, accentColor: color))
+            XCTAssertEqual(appearance.effectiveAppearance, .light)
+            XCTAssertEqual(changes, 2)
+        }
     }
 
     func testCancellingAnObserverCanReleaseAnotherObservation() {

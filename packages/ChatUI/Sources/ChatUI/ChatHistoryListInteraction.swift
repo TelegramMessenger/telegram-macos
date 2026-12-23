@@ -7,6 +7,7 @@ import HostedRows
 import LoomCore
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
 
@@ -16,23 +17,23 @@ extension ChatLoomHistoryList {
     }
 
     func handleNative(_ event: PlatformInputEvent) -> Bool {
-        guard let native = interaction?.native, root.window != nil else { return false }
+        guard let native = interaction.native, root.window != nil else { return false }
         if let row = lastList.lazy.compactMap({ $0 as? ChatHistoryMessageRow }).first { native.observe(row.chatInteraction) }
         return native.handle(event)
     }
 
     private func pointerTarget(_ point: CGPoint) -> (key: Int, local: CGPoint, space: ChatLoomDrawnRowSpace, row: HostedRowItem, registered: ChatLoomTextBubble.Registered)? {
-        guard let hit = realizedRow(at: point), let row = item(for: hit.key), let registered = drawnRows?.registration(for: hit.key) else { return nil }
+        guard let hit = realizedRow(at: point), let row = item(for: hit.key), let registered = drawnRows.registration(for: hit.key) else { return nil }
         let space = drawnSpace(key: hit.key, rect: hit.rect)
         return (hit.key, space.local(point), space, row, registered)
     }
 
     func prepareInteraction(for event: PlatformInputEvent) {
-        guard event.kind == .mouseMoved, let interaction, let window = root.window, event.hostWindow === window else { return }
+        guard event.kind == .mouseMoved, let window = root.window, event.hostWindow === window else { return }
         let location = event.locationInWindow
         let exposed = window.contentView?.hitTest(location)?.isDescendant(of: root) == true
         drawnDateHover(event, exposed: exposed)
-        drawnRows?.pointerMoved()
+        drawnRows.pointerMoved()
         guard let hit = pointerTarget(root.convert(location, from: nil)),
               let row = hit.row as? any ChatHistoryMessageRow, let content = drawnContent(row, registration: hit.registered, key: hit.key) else {
             interaction.hover(key: nil, tips: [], in: root)
@@ -53,7 +54,6 @@ extension ChatLoomHistoryList {
     }
 
     func bindInteraction() {
-        guard let interaction else { return }
         interaction.tooltipText = { [weak self] key in
             let row = self?.item(for: key)
             if let compact = row as? ChatCompactTextItem { return compact.countdownText ?? compact.fullDate }
@@ -63,7 +63,7 @@ extension ChatLoomHistoryList {
             return (row as? ChatCompactStickerLocationRow)?.fullDate
         }
         interaction.linkIsCurrent = { [weak self] key, layout in
-            guard let self, let registration = self.drawnRows?.registration(for: key) else { return false }
+            guard let self, let registration = self.drawnRows.registration(for: key) else { return false }
             return registration.texts.contains(where: { $0.layout.isSameText(as: layout) })
         }
         root.pointerCursor = { [weak self] point in self?.drawnCursor(at: point)?.nativeCursor }
@@ -118,7 +118,6 @@ extension ChatLoomHistoryList {
     }
 
     func drawnContent(_ item: ChatHistoryMessageRow, registration: ChatLoomTextBubble.Registered, key: Int) -> DrawnContent? {
-        guard drawnRows != nil else { return nil }
         let selecting = item.chatInteraction.presentation.state == .selecting
         if !registration.texts.isEmpty {
             var content = DrawnContent()
@@ -189,22 +188,31 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
             }
             if name == "drawnDate" {
                 guard let self, let key = arguments.first?.asInt, let date = self.item(for: key) as? ChatLoomHistoryDateItem,
-                      self.showsDrawnStick(date) else { return }
-                self.drawnRows?.actionsState.dates.cancel()
+                      !self.floatingSeparators.contains(key) else { return }
+                self.drawnRows.actionsState.dates.cancel()
                 _ = date.accessibilityPerformPress()
                 return
             }
             if name == "drawnTopic" {
                 guard let self, let key = arguments.first?.asInt, let topic = self.item(for: key) as? ChatLoomHistoryTopicItem,
-                      self.showsDrawnStick(topic) else { return }
+                      !self.floatingSeparators.contains(key) else { return }
                 _ = topic.accessibilityPerformPress()
+                return
+            }
+            if name == "surfaceInstall" || name == "surfaceMenu" {
+                guard let self, let key = arguments.first?.asInt, let row = self.item(for: key) as? ChatCompactLoomWidgetItem else { return }
+                if name == "surfaceInstall" { return row.install() }
+                guard let event = self.root.menuEvent else { return }
+                self.surfaceMenu.set((row.menuItems(in: .zero) |> deliverOnMainQueue |> take(1)).start(next: { [weak self] in
+                    self?.root.showMenu($0, event: event)
+                }))
                 return
             }
             guard name == "drawnRow" else {
                 previous?(name, arguments)
                 return
             }
-            guard let native = self?.interaction?.native, arguments.count == 3, let key = arguments[0].asInt,
+            guard let native = self?.interaction.native, arguments.count == 3, let key = arguments[0].asInt,
                   case let .string(kind) = arguments[1] else { return }
             if kind == "menu" {
                 if let event = self?.root.menuEvent {
@@ -224,7 +232,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     func drawnOffset(_ key: Int) -> CGFloat {
-        interaction?.native?.offset(for: key) ?? 0
+        interaction.native?.offset(for: key) ?? 0
     }
 
     func drawnSpace(key: Int, rect: CGRect) -> ChatLoomDrawnRowSpace {
@@ -238,7 +246,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     var drawnRealizedKeys: Set<Int> {
-        drawnRows?.realizedKeys ?? []
+        drawnRows.realizedKeys
     }
 
     func drawnKey(for item: HostedRowItem) -> Int? {
@@ -255,19 +263,19 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     func drawnImageName(_ image: CGImage) -> String? {
-        drawnRows?.images.admit([image])?.first
+        drawnRows.images.admit([image])?.first
     }
 
     func drawnReleaseImage(_ name: String) {
-        drawnRows?.images.release(name)
+        drawnRows.images.release(name)
     }
 
     func drawnHasTextSelection(key: Int, item _: any ChatHistoryMessageRow) -> Bool {
-        drawnRows?.registration(for: key)?.texts.contains { $0.selectable && $0.layout.selectedRange.range.location != NSNotFound } == true
+        drawnRows.registration(for: key)?.texts.contains { $0.selectable && $0.layout.selectedRange.range.location != NSNotFound } == true
     }
 
     func drawnText(key: Int, layout: ChatDrawnSelectableText) -> ChatLoomDrawnRowInteraction.HoverText? {
-        guard let owner = drawnRows, let registration = owner.registration(for: key), let item = drawnRowItem(for: key),
+        guard let registration = drawnRows.registration(for: key), let item = drawnRowItem(for: key),
               let content = drawnContent(item, registration: registration, key: key) else { return nil }
         return content.texts.first(where: { $0.layout.isSameText(as: layout) })
     }
@@ -313,15 +321,15 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     func isDrawn(_ item: HostedRowItem) -> Bool? {
-        guard let key = drawnKey(for: item), let owner = drawnRows else { return false }
-        guard owner.realizedKeys.contains(key) else { return nil }
-        return owner.registration(for: key) != nil
+        guard let key = drawnKey(for: item) else { return false }
+        guard drawnRows.realizedKeys.contains(key) else { return nil }
+        return drawnRows.registration(for: key) != nil
     }
 
     private static let raised: Set<ChatLoomTextBubble.Region> = [.reply, .replyInfo, .verification, .status, .effect]
 
     func drawnTarget(key: Int, rect: CGRect) -> ChatLoomDrawnRowTarget? {
-        guard let owner = drawnRows, let registration = owner.registration(for: key), let item = drawnRowItem(for: key),
+        guard let registration = drawnRows.registration(for: key), let item = drawnRowItem(for: key),
               let width = drawnWidth?.points else { return nil }
         let bubble = item.drawnBubbleFrame(rowWidth: width)
         let content = drawnContent(item, registration: registration, key: key) ?? DrawnContent()
@@ -340,44 +348,37 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     func revealView(for item: HostedRowItem) -> ChatSwipeReveal? {
-        interaction?.native?.reveal(for: item)
+        interaction.native?.reveal(for: item)
     }
 
     func drawnCanMultiselect(_ item: HostedRowItem, location: NSPoint) -> Bool? {
-        guard interaction?.native != nil, rowView(for: item) == nil, let target = drawnTarget(for: item) else { return nil }
+        guard interaction.native != nil, let target = drawnTarget(for: item) else { return nil }
         if let widget = item as? ChatCompactWidgetMediaItem, widget.geometry.media.contains(target.local(root.convert(location, from: nil))) {
             return false
         }
         if let photo = item as? ChatCompactMediaItem, photo.isBubbled, photo.chatInteraction.mode == .history,
            photo.parent.id.namespace == Namespaces.Message.Cloud, photo.messages.count == 1,
            photo.captionMessage == nil, photo.media is TelegramMediaImage,
-           let cell = drawnRows?.visual.regions[target.key]?.first(where: { $0.kind == .media }) {
+           let cell = drawnRows.visual.regions[target.key]?.first(where: { $0.kind == .media }) {
             let point = target.local(root.convert(location, from: nil))
             return !cell.frame.contains(point)
         }
         return target.body != nil && root.deepestElement(at: root.convert(location, from: nil), where: { $0.style.onDrag != nil }) == nil
     }
 
-    var hasDrawnReveals: Bool { interaction?.native?.hasReveals == true }
+    var hasDrawnReveals: Bool { interaction.native?.hasReveals == true }
 
     func drawnRevealOffset(for item: any ChatFloatingAvatarRow) -> CGFloat? {
-        guard let native = interaction?.native, let key = drawnKey(for: item) else { return nil }
+        guard let native = interaction.native, let key = drawnKey(for: item) else { return nil }
         return native.revealOffset(for: key)
     }
 
-    func focusContentFallback(_ item: HostedRowItem) -> Bool {
-        guard item is ChatHistoryContentFallbackItem, let key = drawnKey(for: item) else { return false }
-        guard let mount = controls.object(forKey: NSNumber(value: key))?.owner as? ChatHistoryContentFallbackMount, mount.item === item else { return false }
-        return mount.focus()
-    }
-
     func focusAnimation(_ item: HostedRowItem, innerId: AnyHashable? = nil, text: String?, range: NSRange?) -> Bool {
-        if focusContentFallback(item) { return true }
         switch innerId?.base as? ChatHistoryEntryId {
         case let .message(message)?, let .mediaId(_, message)?:
-            return interaction?.native?.focus(item, text: text, range: range, messageId: message.id) ?? false
+            return interaction.native?.focus(item, text: text, range: range, messageId: message.id) ?? false
         default:
-            return interaction?.native?.focus(item, text: text, range: range) ?? false
+            return interaction.native?.focus(item, text: text, range: range) ?? false
         }
     }
 }

@@ -18,7 +18,7 @@ extension ChatLoomVisualBubble {
         result.cells = [cell]
         var chrome = item.drawnChrome()
         if item.live != nil {
-            chrome.parts.removeAll { $0.suffix == "ld" }
+            chrome.parts.removeAll { $0.suffix == "ld" || item.isBubbled && ["le", "$"].contains($0.suffix) }
             chrome.marks.removeAll()
         }
         result.chrome = chrome.isEmpty ? nil : chrome
@@ -45,12 +45,6 @@ extension ChatLoomVisualBubble {
         } else if item.isBubbled {
             if let dateFrame = item.dateFrame {
                 result.extras.parts.append(.init(suffix: "d", text: .init(item.date, drawingSize: dateFrame.size, origin: dateFrame.origin)))
-            }
-            if let label = item.edit?.label, let frame = item.editFrame {
-                result.extras.parts.append(.init(suffix: "e", text: .init(label, drawingSize: frame.size, origin: frame.origin)))
-            }
-            if let paid = item.paid, let frame = item.paidFrame {
-                result.extras.parts.append(.init(suffix: "pd", text: .init(paid.count, drawingSize: frame.size, origin: frame.origin)))
             }
             result.extras.marks = item.stampMarks
         }

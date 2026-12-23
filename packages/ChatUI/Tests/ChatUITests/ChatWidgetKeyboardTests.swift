@@ -46,17 +46,11 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         let host = LoomWidgetHostView()
         host.display(view)
         let control = ChatWidgetKeyboardHost(host, view)
-        var source = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { source.deleteLastPathComponent() }
-        source.appendPathComponent("ChatCompactRows/Sources/ChatCompactRows/Loom/chat.compact.widget.loomb")
-        let chrome = try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram))
-        let row = LoomView(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }),
-                           initialState: ["row": .record([
-                            "width": .int(360), "height": .int(122), "widgetWidth": .int(360), "widgetHeight": .int(116),
-                            "placement": .record(["bubble": .bool(true), "inset": .int(0)])
-                           ])], frame: NSRect(x: 0, y: 41, width: 360, height: 122), media: { element, _ in
-            element.style.image == "chat.widget.surface" ? control : nil
-        }, trust: .app, rendersInitially: false)
+        var focused = false
+        host.focusMoved = { focused = $0 }
+        let chrome = try LoomCompiler.compile("ZStack(alignment: .topLeading) { Media(\"surface\").frame(width: 360, height: 116).margin(top: 3) }", trust: .app)
+        let row = LoomView(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 41, width: 360, height: 122),
+                           media: { _, _ in control }, trust: .app, rendersInitially: false)
         row.acceptsFocus = false
         row.backgroundToken = "clear"
         content.addSubview(row)
@@ -79,7 +73,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         }
         try click(CGPoint(x: 40, y: 95))
         XCTAssertTrue(window.firstResponder === view)
-        XCTAssertEqual(row.runtime.value(of: "focused"), .bool(true))
+        XCTAssertTrue(focused)
         window.set(responder: { draft }, with: draft, priority: .high)
         var shortcuts = 0
         window.set(handler: { _ in shortcuts += 1; return .invoked }, with: draft, for: .A, priority: .high, modifierFlags: .command)
@@ -96,7 +90,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "last"), .string("escape"))
         XCTAssertTrue(window.firstResponder === draft)
         XCTAssertEqual(draft.string, "unfinished message")
-        XCTAssertEqual(row.runtime.value(of: "focused"), .bool(false))
+        XCTAssertFalse(focused)
         try click(CGPoint(x: 40, y: 95))
         try click(CGPoint(x: 10, y: 12))
         XCTAssertFalse(window.firstResponder === view)

@@ -234,7 +234,7 @@ enum ChatListSearchRaw {
     }
 }
 
-final class ChatListSearchLoomResults {
+final class ChatListSearchLoomResults: LoomScreenLibrary {
     struct Placement {
         let key: String
         let token: Int

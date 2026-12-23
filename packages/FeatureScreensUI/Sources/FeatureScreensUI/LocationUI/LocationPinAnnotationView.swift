@@ -11,9 +11,9 @@ import PlatformMac
 import PlatformServices
 
 public final class LocationPinAnnotationView: MKAnnotationView {
-    private let pinLayer = CALayer()
+    private let pinLayer = SimpleLayer()
     static let liveIdentifier = "live-location-peer"
-    private var avatarLayer: CALayer?
+    private var avatarLayer: SimpleLayer?
     private let avatarDisposable = MetaDisposable()
     private var activate: (() -> Void)?
     private var onActivate: (() -> Void)? { LiveLocationPin(annotation)?.recenter ?? activate }
@@ -37,9 +37,7 @@ public final class LocationPinAnnotationView: MKAnnotationView {
             pinLayer.shadowRadius = 2.5
             pinLayer.shadowOffset = .zero
             pinLayer.shadowPath = CGPath(ellipseIn: pinLayer.bounds, transform: nil)
-            let avatar = CALayer()
-            (avatar.frame, avatar.contentsScale) = (CGRect(x: 10, y: 10, width: 40, height: 40), scale)
-            avatarLayer = avatar
+            avatarLayer = SimpleLayer(frame: CGRect(x: 10, y: 10, width: 40, height: 40))
         } else {
             pinLayer.contents = TelegramThemeHooks.shared.darkAppearance().icons[.locationMapPin]
             pinLayer.frame = CGRect(x: 10, y: 30, width: 40, height: 46)
@@ -189,7 +187,7 @@ class LocationMapView: LoomNativeControl {
 
 final class LiveLocationMap: LocationMapView {
     static let prefix = "location-preview:"
-    private let mask = CAShapeLayer()
+    private let mask = SimpleLayer()
     private var radius: CGFloat = 0
     private let account: Account, initialPeer: Peer?, recenter: () -> Void
     private var resolvedAuthor: (id: PeerId, peer: Peer?)?, pin: MacMapPin?
@@ -201,6 +199,7 @@ final class LiveLocationMap: LocationMapView {
         super.init()
         events.regionWillChange = { [weak self] in self?.stopFollowingIfDragged() }
         map.wantsLayer = true
+        mask.backgroundColor = CGColor(gray: 0, alpha: 1)
         map.layer?.mask = mask
         map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.liveIdentifier)
         if #available(macOS 11.0, *) { map.showsPitchControl = true }
@@ -246,11 +245,7 @@ final class LiveLocationMap: LocationMapView {
     }
 
     private func updateMask() {
-        let bounds = map.bounds
-        withoutLayerActions {
-            mask.frame = bounds
-            mask.path = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        }
+        (mask.frame, mask.cornerRadius) = (map.bounds, radius)
     }
 
     override func layoutMap() {

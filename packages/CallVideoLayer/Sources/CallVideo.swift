@@ -6,13 +6,19 @@ open class CallVideo {
         public var rotationAngle: Float
         public var followsDeviceOrientation: Bool
         public var sourceId: Int
+        public var mirrorDirection: CallVideoFrame.MirrorDirection
 
-        public init(resolution: CGSize, rotationAngle: Float, followsDeviceOrientation: Bool, sourceId: Int) {
+        public init(resolution: CGSize, rotationAngle: Float, followsDeviceOrientation: Bool, sourceId: Int, mirrorDirection: CallVideoFrame.MirrorDirection = []) {
             self.resolution = resolution
             self.rotationAngle = rotationAngle
             self.followsDeviceOrientation = followsDeviceOrientation
             self.sourceId = sourceId
+            self.mirrorDirection = mirrorDirection
         }
+
+        public var turns: Int { (Int((rotationAngle / (.pi / 2)).rounded()) + (mirrorDirection.contains(.vertical) ? 2 : 0)) % 4 }
+
+        public var isMirrored: Bool { mirrorDirection == .horizontal || mirrorDirection == .vertical }
 
         public var displayResolution: CGSize {
             if self.rotationAngle == Float.pi * 0.5 || self.rotationAngle == Float.pi * 3.0 / 2.0 {
@@ -30,8 +36,8 @@ open class CallVideo {
         didSet { if oldValue != videoMetrics { videoMetricsDidUpdate?(videoMetrics) } }
     }
 
-    func notifyFirstFrameIfReady(requiresMetrics: Bool = true) {
-        guard !requiresMetrics || videoMetrics != nil, let handler = firstFrameRendered else { return }
+    func notifyFirstFrameIfReady() {
+        guard videoMetrics != nil, let handler = firstFrameRendered else { return }
         firstFrameRendered = nil
         handler()
     }
@@ -41,17 +47,8 @@ open class CallVideo {
 
 extension CallVideoFrame {
     var metrics: CallVideo.VideoMetrics {
-        CallVideo.VideoMetrics(resolution: resolution, rotationAngle: rotationAngle, followsDeviceOrientation: followsDeviceOrientation, sourceId: sourceId)
+        CallVideo.VideoMetrics(resolution: resolution, rotationAngle: rotationAngle, followsDeviceOrientation: followsDeviceOrientation, sourceId: sourceId, mirrorDirection: mirrorDirection)
     }
-}
-
-func callVideoMetrics(displayAspect aspect: CGFloat) -> CallVideo.VideoMetrics? {
-    guard aspect.isFinite, aspect > 0 else { return nil }
-    return CallVideo.VideoMetrics(resolution: CGSize(width: aspect * 1000, height: 1000), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
-}
-
-func nativeCallVideoDisplayAspect(reported: CGFloat, fallback: CGFloat) -> CGFloat {
-    reported.isFinite && reported > 0 ? reported : fallback
 }
 
 struct CallVideoPlayback {

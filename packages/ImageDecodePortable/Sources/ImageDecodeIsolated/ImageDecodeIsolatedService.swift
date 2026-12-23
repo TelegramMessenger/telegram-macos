@@ -39,7 +39,7 @@ public struct ImageDecodeRequest: Equatable {
     public init?(_ body: Data) {
         var header = body.prefix(Self.headerBytes)
         guard let edge: UInt32 = header.take(), let time: UInt32 = header.take() else { return nil }
-        self.init(input: Data(body.dropFirst(Self.headerBytes)), maximumEdge: Int(edge), frameMilliseconds: Int(time))
+        self.init(input: body.dropFirst(Self.headerBytes), maximumEdge: Int(edge), frameMilliseconds: Int(time))
     }
 
     public func encode() -> Data {
@@ -63,11 +63,15 @@ public enum ImageDecodeReply {
         return body
     }
 
-    public static func decode(_ body: Data, for request: ImageDecodeRequest) -> DecodedImage? {
+    static func size(_ body: Data, for request: ImageDecodeRequest) -> (width: Int, height: Int)? {
         var header = body.prefix(headerBytes)
-        guard let width: UInt32 = header.take(), let height: UInt32 = header.take(),
+        guard let width: UInt32 = header.take(), let height: UInt32 = header.take(), min(width, height) > 0,
               max(width, height) <= UInt32(request.maximumEdge), body.count == headerBytes + Int(width) * Int(height) * 4 else { return nil }
-        return DecodedImage(width: Int(width), height: Int(height), pixels: Array(body.dropFirst(headerBytes)))
+        return (Int(width), Int(height))
+    }
+
+    public static func decode(_ body: Data, for request: ImageDecodeRequest) -> DecodedImage? {
+        size(body, for: request).flatMap { DecodedImage(width: $0.width, height: $0.height, pixels: Array(body.dropFirst(headerBytes))) }
     }
 }
 
@@ -80,7 +84,7 @@ public extension IsolatedOperation {
         id: .imageDecode, maximumRequestBytes: ImageDecodeRequest.headerBytes + ImageDecodeRequest.maximumInputBytes,
         maximumReplyBytes: ImageDecodeReply.maximumBytes, timeLimit: 10,
         validateRequest: { ImageDecodeRequest($0) != nil },
-        validateReply: { reply, request in ImageDecodeRequest(request).flatMap { ImageDecodeReply.decode(reply, for: $0) } != nil })
+        validateReply: { reply, request in ImageDecodeRequest(request).flatMap { ImageDecodeReply.size(reply, for: $0) } != nil })
 }
 
 public extension IsolatedHelper {
