@@ -998,7 +998,8 @@ public final class SE_LottieAnimation : Equatable {
                 let options = LottieRenderOptions(color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] })
                 if let bridge = LottieRenderPool.shared?.makeRenderer(data: self.compressed, options: options) {
                     for color in self.colors {
-                        bridge.setColor(color.color.nsColor, forKeyPath: color.keyPath)
+                        guard let rgb = color.color.nsColor.usingColorSpace(.deviceRGB) else { continue }
+                        bridge.setColor(keyPath: color.keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
                     }
                     return SE_LottieRenderer(animation: self, bridge: bridge)
                 }

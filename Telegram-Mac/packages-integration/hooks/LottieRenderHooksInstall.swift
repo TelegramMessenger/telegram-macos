@@ -19,7 +19,10 @@ import CodeHighlightXPC
 
 extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
 extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
-    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) { setColor(color.nsColor, forKeyPath: keyPath) }
+    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
+        guard let rgb = color.nsColor.usingColorSpace(.deviceRGB) else { return }
+        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
+    }
 }
 
 private final class IsolatedServiceEarlyLog {

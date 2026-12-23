@@ -1,5 +1,5 @@
-import AppKit
 import BoundedMemory
+import Foundation
 import IOSurface
 import LottieRenderCore
 import PlatformServices
@@ -164,9 +164,8 @@ public final class LottieRemoteRenderer: NSObject {
     public func endFrame() -> Int32 { end }
     public func fps() -> Int32 { rate }
 
-    public func setColor(_ color: NSColor, forKeyPath keyPath: String) {
-        guard let rgb = color.usingColorSpace(.deviceRGB),
-              let color = LottieColorValue(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent)) else { return }
+    public func setColor(keyPath: String, red: Double, green: Double, blue: Double) {
+        guard let color = LottieColorValue(keyPath: keyPath, red: red, green: green, blue: blue) else { return }
         stateLock.withLock {
             guard colors.last != color else { return }
             let others = colors.filter { $0.keyPath != keyPath }

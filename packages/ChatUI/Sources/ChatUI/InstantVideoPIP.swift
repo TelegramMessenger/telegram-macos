@@ -1,5 +1,4 @@
 import ChatDrawnRows
-import CoreMedia
 import HostedRows
 import Foundation; import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore
@@ -37,12 +36,13 @@ final class InstantVideoPIP: NSObject, APDelegate {
     private var playback: APState?
     private var dragStart: NSPoint?
 
-    private var timebase: CMTimebase? = nil {
-        didSet {
-            if oldValue !== timebase {
-                video.reset(with: timebase)
-            }
-        }
+    private var clock: AnyObject?
+
+    private func follow(_ source: APController?) {
+        let timebase = source?.timebase
+        guard timebase !== clock else { return }
+        clock = timebase
+        video.reset(with: timebase)
     }
     
     init(_ controller:APController, context: any AccountContextProtocol) {
@@ -212,7 +212,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
 
             dataDisposable.set(data.start(next: { [weak self] data in
                 guard let self, self.isShown, self.presentationGeneration == generation else { return }
-                self.video.set(data: data, timebase: self.timebase)
+                self.video.set(data: data, timebase: self.clock == nil ? nil : self.controller.timebase)
             }))
         }
 
@@ -281,7 +281,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
         if context.window !== window {
             hide(false)
             self.currentMessage = nil
-            self.timebase = nil
+            follow(nil)
         }
         if listenerNavigation !== navigation {
             observe(navigation: navigation)
@@ -297,7 +297,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             songDidChangedState(song: song, for: controller, animated: false)
         } else {
             currentMessage = nil
-            timebase = nil
+            follow(nil)
             updateScrolled()
         }
     }
@@ -323,7 +323,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             currentMessage = msg
         } else {
             currentMessage = nil
-            self.timebase = nil
+            follow(nil)
         }
         updateScrolled()
     }
@@ -341,7 +341,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             return
         }
         if let currentMessage, song.entry.isEqual(to: currentMessage) {
-            self.timebase = controller.timebase
+            follow(controller)
         }
     }
 
@@ -350,7 +350,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             return
         }
         currentMessage = nil
-        timebase = nil
+        follow(nil)
         hide(animated)
         if InstantVideoPIP.loomPip === self {
             InstantVideoPIP.loomPip = nil
