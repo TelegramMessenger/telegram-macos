@@ -1,12 +1,11 @@
 import Foundation
-import DocumentMessages
 import DocumentRecords
 
-enum DocumentWallpaperWire {
+public enum DocumentWallpaperWire {
     private static let inputMagic = Data([68, 79, 67, 87, 65, 76, 73, 2])
     private static let resultMagic = Data([68, 79, 67, 87, 65, 76, 79, 1])
 
-    static func encode(_ input: DocumentWallpaperInput) -> Data? {
+    public static func encode(_ input: DocumentWallpaperInput) -> Data? {
         guard input.isValid else { return nil }
         let pattern: Data
         if let image = input.pattern {
@@ -24,7 +23,7 @@ enum DocumentWallpaperWire {
         return writer.data
     }
 
-    static func decodeInput(_ data: Data) -> DocumentWallpaperInput? {
+    public static func decodeInput(_ data: Data) -> DocumentWallpaperInput? {
         guard data.count <= DocumentLimits.maximumInputBytes, data.starts(with: inputMagic) else { return nil }
         var reader = DocumentWireReader(data: data)
         do {
@@ -39,7 +38,7 @@ enum DocumentWallpaperWire {
         } catch { return nil }
     }
 
-    static func encode(_ result: DocumentWallpaperResult) -> Data? {
+    public static func encode(_ result: DocumentWallpaperResult) -> Data? {
         guard result.isValid else { return nil }
         let image: Data
         if let preview = result.image {
@@ -58,7 +57,7 @@ enum DocumentWallpaperWire {
         return writer.data
     }
 
-    static func decodeResult(_ data: Data) -> DocumentWallpaperResult? {
+    public static func decodeResult(_ data: Data) -> DocumentWallpaperResult? {
         guard data.count <= DocumentLimits.maximumReplyBytes, data.starts(with: resultMagic) else { return nil }
         var reader = DocumentWireReader(data: data)
         do {

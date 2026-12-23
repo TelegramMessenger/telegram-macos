@@ -82,7 +82,8 @@ final class DocumentExternalPreviewTests: XCTestCase {
 
     func testPreparedSVGRejectsInvalidDimensionsAndTruncation() {
         for bytes in [Data(), Data(repeating: 255, count: 8), Data([1, 0, 0, 0, 1, 0, 0, 0, 255])] {
-            XCTAssertNil(DocumentParser.preparedSVG(DocumentFaviconInput(data: bytes, size: CGSize(width: 90, height: 90), scale: 2, allowSVG: true)))
+            let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 90, height: 90), scale: 2, allowSVG: true)
+            XCTAssertNil(DocumentNativeParser.parse(data: DocumentWire.encode(input) ?? Data(), kind: .preparedSVG))
         }
     }
 
