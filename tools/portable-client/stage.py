@@ -64,8 +64,9 @@ PORTABLE = {
 LOOM_COMMIT = "e9b0e457a5f9736fce1bc3b95deb4aec40e8f06c"
 RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
 LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
-DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "DemoScreens.swift", "DocumentAudio.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift", "HostMediaControls.swift", "NativeTray.swift"}
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "BenchPictures.swift", "Android.swift", "DemoScreens.swift", "DocumentAudio.swift", "LinuxPlatform.swift", "WindowsPlatform.swift", "WindowsScreens.swift", "WindowsWorkspace.swift"}
 DESKTOP_SYSTEMS = {"LinuxPortal": "Linux", "WindowsClipboard": "Windows"}
+WINDOWS_CLIPBOARD = {"Clipboard.swift", "Drop.swift", "Formats.swift", "Images.swift", "NativeOwner.swift", "WindowsPasteboard.swift"}
 
 APP = {
     "Account/LoomAppDataAuth.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAuth.swift",
@@ -335,7 +336,7 @@ def build_app(base, cache):
             copy(source, app / "Desktop" / source.name)
     for folder, system in DESKTOP_SYSTEMS.items():
         for source in sorted((desktop / "Sources" / folder).glob("*.swift")):
-            if source.name not in DESKTOP_ONLY:
+            if source.name not in DESKTOP_ONLY and (system != "Windows" or source.name in WINDOWS_CLIPBOARD):
                 write(app / "Desktop" / f"{folder}+{source.name}", f"#if os({system})\n{read(source)}#endif\n")
     for name, source in APP.items():
         (app / name).parent.mkdir(parents=True, exist_ok=True)
