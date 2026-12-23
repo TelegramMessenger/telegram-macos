@@ -10,7 +10,27 @@ public protocol PlatformSurface: AnyObject {
     var childSurfaces: [PlatformSurface] { get }
 }
 
+public protocol PlatformLayerTargets: AnyObject {
+    func makeTarget(surface: AnyObject) -> PlatformLayerTarget?
+    func makePlaceholder() -> PlatformLayerTarget?
+}
+
+public protocol PlatformLayerTarget: AnyObject {
+    func makeRenderer(root: AnyObject) -> PlatformLayerRenderer
+    func clear() -> Bool
+    func enqueueCompletion(readback: Bool, _ completion: @escaping () -> Void) -> Bool
+}
+
+public protocol PlatformLayerRenderer: AnyObject {
+    var nextFrameTime: TimeInterval { get }
+    func target(_ target: PlatformLayerTarget)
+    func place(_ root: AnyObject, in bounds: CGRect) -> Bool
+    func begin() -> Bool
+    func end(drawing bounds: CGRect?)
+}
+
 public protocol PlatformCompositor: AnyObject {
+    var layerTargets: PlatformLayerTargets? { get }
     func begin(animated: Bool?)
     func afterAnimations(_ action: @escaping () -> Void)
     func commit()
@@ -22,6 +42,7 @@ public protocol PlatformCompositor: AnyObject {
 }
 
 public extension PlatformCompositor {
+    var layerTargets: PlatformLayerTargets? { nil }
     func exclude(_ rects: [CGRect], from host: PlatformHost) -> Bool { rects.isEmpty }
     func setPaused(_ paused: Bool, for host: PlatformHost) {}
 
