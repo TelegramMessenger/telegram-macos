@@ -1,5 +1,4 @@
 import Foundation
-import CoreImage
 import Vision
 import DocumentXPC
 import DocumentNative
@@ -7,8 +6,6 @@ import BoundedMemory
 
 @available(macOS 14.0, *)
 enum DocumentSubjectLifting {
-    private static let context = CIContext(options: nil)
-
     static func lift(image: CGImage, point: CGPoint?, register: (([() -> Void]) -> Void)? = nil) -> (subject: DocumentSubject, surface: IOSurface)?? {
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
         let request = VNGenerateForegroundInstanceMaskRequest()
@@ -63,40 +60,26 @@ enum DocumentSubjectLifting {
     }
 
     private static func subject(_ buffer: CVPixelBuffer) -> (subject: DocumentSubject, surface: IOSurface)?? {
-        let ciImage = CIImage(cvPixelBuffer: buffer)
-        guard let full = context.createCGImage(ciImage, from: ciImage.extent) else {
+        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA, let source = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() as IOSurface? else {
             return nil
         }
-        let width = full.width
-        let height = full.height
-        guard width > 0, height > 0, DocumentLimits.validPixels(width: width, height: height, bytesPerRow: width * 4), let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
+        let width = source.width
+        let height = source.height
+        let rowBytes = source.bytesPerRow
+        guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: rowBytes), let data = SurfaceBytes.copy(source, offset: 0, count: rowBytes * height) else {
             return nil
         }
-        let rowBytes = width * 4
-        guard let pixels = DocumentPixelBytes.render(prefix: Data(), width: width, height: height, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue, draw: { bitmap in
-            bitmap.draw(full, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }), pixels.count == rowBytes * height else {
-            return nil
-        }
-        let source = pixels as NSData
-
+        var pixels = [UInt8](data)
         var minX = width
         var minY = height
         var maxX = -1
         var maxY = -1
-        var line = [UInt8](repeating: 0, count: rowBytes)
         for row in 0 ..< height {
-            source.getBytes(&line, range: NSRange(location: row * rowBytes, length: rowBytes))
-            var rowHasAlpha = false
-            for column in 0 ..< width where line[column * 4 + 3] > 8 {
-                rowHasAlpha = true
+            for column in 0 ..< width where pixels[row * rowBytes + column * 4 + 3] > 8 {
                 minX = min(minX, column)
                 maxX = max(maxX, column)
-            }
-            if rowHasAlpha {
                 minY = min(minY, row)
-                maxY = max(maxY, row)
+                maxY = row
             }
         }
         guard maxX >= minX, maxY >= minY else {
@@ -104,10 +87,15 @@ enum DocumentSubjectLifting {
         }
         let cropWidth = maxX - minX + 1
         let cropHeight = maxY - minY + 1
+        for row in minY ... maxY {
+            for offset in stride(from: row * rowBytes + minX * 4, to: row * rowBytes + (maxX + 1) * 4, by: 4) {
+                pixels.swapAt(offset, offset + 2)
+            }
+        }
         guard let surface = DocumentLimits.makeSurface(width: cropWidth, height: cropHeight, clear: true) else {
             return nil
         }
-        guard SurfaceBytes.writeRows(pixels, from: minY * rowBytes + minX * 4, sourceRow: rowBytes, rowBytes: cropWidth * 4, rows: cropHeight, to: surface, at: 0, targetRow: surface.bytesPerRow) else {
+        guard SurfaceBytes.writeRows(Data(pixels), from: minY * rowBytes + minX * 4, sourceRow: rowBytes, rowBytes: cropWidth * 4, rows: cropHeight, to: surface, at: 0, targetRow: surface.bytesPerRow) else {
             return nil
         }
         let rect = CGRect(x: CGFloat(minX) / CGFloat(width), y: 1 - CGFloat(maxY + 1) / CGFloat(height), width: CGFloat(cropWidth) / CGFloat(width), height: CGFloat(cropHeight) / CGFloat(height))
