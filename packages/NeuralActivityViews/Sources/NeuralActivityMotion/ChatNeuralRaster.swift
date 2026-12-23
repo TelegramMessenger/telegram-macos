@@ -206,7 +206,7 @@ public final class NeuralRaster {
         let morphing = frame.disk.w != 0 || frame.flare.w > 0
         let area = region(frame, full: full, scale: s, px: px, morphing: morphing)
         guard !area.isEmpty else {
-            return NeuralRasterOutput(pixels: nil, rect: .zero, usesSRGB: false)
+            return NeuralRasterOutput(pixels: nil, rect: CGRect(origin: CGPoint(x: 0, y: 0), size: CGSize(width: 0, height: 0)), usesSRGB: false)
         }
         let rw = area.maxX - area.minX, rh = area.maxY - area.minY
         let count = rw * rh
@@ -466,7 +466,13 @@ public final class NeuralRaster {
 
         drawSprites(frame.sprites, color: color, area: area, pixels: &pixels, bytesPerRow: bytesPerRow, scale: s, viewWidth: viewWidth, viewHeight: viewHeight)
 
-        let rect = CGRect(x: CGFloat(area.minX) / scale, y: CGFloat(area.minY) / scale, width: CGFloat(rw) / scale, height: CGFloat(rh) / scale)
+        let rectX: CGFloat = CGFloat(area.minX) / scale
+        let rectY: CGFloat = CGFloat(area.minY) / scale
+        let rectWidth: CGFloat = CGFloat(rw) / scale
+        let rectHeight: CGFloat = CGFloat(rh) / scale
+        let origin = CGPoint(x: rectX, y: rectY)
+        let extent = CGSize(width: rectWidth, height: rectHeight)
+        let rect = CGRect(origin: origin, size: extent)
         return NeuralRasterOutput(pixels: NeuralPixels(bytes: pixels, width: rw, height: rh), rect: rect, usesSRGB: spectral)
     }
 
