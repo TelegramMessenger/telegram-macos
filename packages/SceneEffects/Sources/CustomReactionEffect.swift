@@ -204,10 +204,7 @@ public final class CustomReactionEffect {
             strike.prepare(context: context, fileId: fileId, file: file)
             return strike
         case "reaction.emoji":
-            let context = self.context, fileId = self.fileId, file = self.file
-            return LoomSizedLayer { size in
-                SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
-            }
+            return SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file).hosted()
         default:
             return nil
         }

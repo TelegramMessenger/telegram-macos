@@ -3,6 +3,15 @@ import LoomUI
 import QuartzCore
 
 public final class LoomSizedLayer: LoomHostedLayer {
+    public struct Content {
+        let make: (CGSize) -> CALayer
+
+        public init(_ make: @escaping (CGSize) -> CALayer) { self.make = make }
+        public init() { self.init { _ in SimpleLayer() } }
+
+        public func hosted() -> LoomSizedLayer { LoomSizedLayer(content: make) }
+    }
+
     public let layer: CALayer
     private let resize: (CGSize) -> Void
 

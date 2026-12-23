@@ -38,8 +38,8 @@ extension LoomParticleHost {
     func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
         onLayout = { [weak self] size in
             guard let self else { return }
+            let sticker = SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file)
             playBurst(.strike, on: self, size: size) { particle in
-                let sticker = SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, particle.size)
                 self.add(size: particle.size, position: particle.position, content: sticker)
             }
         }

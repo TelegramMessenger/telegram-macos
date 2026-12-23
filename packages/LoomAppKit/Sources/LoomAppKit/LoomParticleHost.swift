@@ -36,12 +36,12 @@ public final class LoomParticleHost: LoomHostedLayer {
         return view.bounds.size
     }
 
-    public func add(size: CGSize, position: CGPoint, color: CGColor? = nil, mask: CGImage? = nil, content: CALayer? = nil) {
+    public func add(size: CGSize, position: CGPoint, color: CGColor? = nil, mask: CGImage? = nil, content: LoomSizedLayer.Content? = nil) {
         let sprite = SimpleLayer(frame: CGRect(origin: .zero, size: size))
         sprite.position = position
         sprite.backgroundColor = color
         if let content {
-            sprite.addSublayer(content)
+            sprite.addSublayer(content.make(size))
         } else if let mask {
             let shape = SimpleLayer(frame: sprite.bounds)
             shape.contents = mask

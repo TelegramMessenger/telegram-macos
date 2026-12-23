@@ -1,5 +1,5 @@
 {
-  "total": 312,
+  "total": 311,
   "packages": {
     "AIAssistantUI": 13,
     "AssistantStudio": 4,
@@ -40,7 +40,6 @@
     "PreviewSenderUI": 1,
     "QrStudioUI": 11,
     "RichTextEditorViews": 33,
-    "SceneEffects": 1,
     "SettingsUI": 9,
     "StarsUI": 6,
     "StoriesUI": 15,
@@ -300,7 +299,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Mapping/StyleSheet.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/RichTextEditorView.swift": ["AppKit"],
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/SyntaxHighlighting.swift": ["AppKit"],
-    "packages/SceneEffects/Sources/SceneEffectsHooks.swift": ["QuartzCore"],
     "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift": ["Cocoa"],
     "packages/SettingsUI/Sources/SettingsUI/HiddenSpaceUI/HiddenSpaceRevealTransition.swift": ["AppKit"],
     "packages/SettingsUI/Sources/SettingsUI/LoomDeveloperWindow.swift": ["Cocoa"],
@@ -365,7 +363,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/WidgetSurfaceAllocation.swift": ["CoreVideo"]
   },
-  "drawing_total": 689,
+  "drawing_total": 685,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAgentAvatarStickerLayer.swift": {"types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantActivityLayer.swift": {"QuartzCore": 1, "types": 1},
@@ -532,7 +530,6 @@
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCaretPresentation.swift": {"types": 2},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/Mapping/AttributedStringMapper.swift": {"CoreText": 1, "types": 4},
     "packages/RichTextEditorViews/Sources/RichTextEditorViews/RichTextEditorView.swift": {"types": 2},
-    "packages/SceneEffects/Sources/SceneEffectsHooks.swift": {"QuartzCore": 1, "types": 3},
     "packages/SettingsUI/Sources/SettingsUI/AppearanceSupport.swift": {"CoreGraphics": 1},
     "packages/SettingsUI/Sources/SettingsUI/DeveloperPreferences.swift": {"types": 1},
     "packages/SettingsUI/Sources/SettingsUI/LoomThemeThumbnails.swift": {"CoreGraphics": 1},
