@@ -27,10 +27,10 @@ INLINE_HTML_RE = re.compile(
     r"[ \t]*/?>"
 )
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}(?=[^`]*$)|~{3,})")
-LIST_RE = re.compile(r"^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
+LIST_RE = re.compile(r"^([-*+]|\d{1,9}[.)])([ \t]{1,4}(?=\S)|(?=[ \t]|$))")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
-REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
+REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[(?!\^)[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
 HTML_ID_RE = re.compile(r"""(?<!\S)(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
@@ -174,12 +174,17 @@ def leading_indent(line: str) -> int:
 def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
     fence_char = ""
     fence_len = 0
+    fence_floor = 0
     indented_code = False
-    list_open = False
+    items: list[int] = []
     previous_blank = True
     for lineno, line in enumerate(lines, start=1):
+        blank = line.strip() == ""
+        indent = leading_indent(line)
+        if fence_char and not blank and indent < fence_floor:
+            fence_char = ""
         if fence_char:
-            match = FENCE_RE.match(line)
+            match = FENCE_RE.match(line.lstrip()) if indent < fence_floor + 4 else None
             if match:
                 marker = match.group(1)
                 if marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
@@ -188,30 +193,33 @@ def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
             previous_blank = False
             continue
 
-        blank = line.strip() == ""
         if indented_code:
-            if blank or leading_indent(line) >= 4:
+            if blank or indent >= 4:
                 previous_blank = blank
                 continue
             indented_code = False
 
-        match = FENCE_RE.match(line)
+        while items and not blank and indent < items[-1]:
+            items.pop()
+        floor = items[-1] if items else 0
+        text = line.lstrip() if indent < floor + 4 else ""
+        match = FENCE_RE.match(text)
         if match:
             marker = match.group(1)
             fence_char = marker[0]
             fence_len = len(marker)
+            fence_floor = floor
             previous_blank = False
             continue
 
-        if not list_open and previous_blank and not blank and leading_indent(line) >= 4:
+        if not items and previous_blank and not blank and indent >= 4:
             indented_code = True
             previous_blank = False
             continue
 
-        if LIST_RE.match(line):
-            list_open = True
-        elif not blank and leading_indent(line) < 4:
-            list_open = False
+        item = LIST_RE.match(text)
+        if item:
+            items.append(indent + len(item.group(1)) + (leading_indent(item.group(2)) or 1))
 
         previous_blank = blank
         yield lineno, line
