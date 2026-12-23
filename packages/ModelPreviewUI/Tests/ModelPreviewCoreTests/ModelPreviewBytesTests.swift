@@ -1,5 +1,4 @@
 import XCTest
-import simd
 import PlatformServices
 @testable import ModelPreviewCore
 
