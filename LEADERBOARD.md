@@ -43,8 +43,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1732 | Legend | 25 | 9 | 1030 |
 | 7 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
-| 9 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
-| 10 | [@vedma1337](https://github.com/vedma1337) | 880 | Legend | 31 | 3 | 334 |
+| 9 | [@vedma1337](https://github.com/vedma1337) | 905 | Legend | 32 | 3 | 334 |
+| 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 756 | Legend | 53 | 1 | 233 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
@@ -107,9 +107,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 70 | [@Jevga22](https://github.com/Jevga22) | 72 | Contributor | 7 | 0 | 51 |
 | 71 | [@shttrkk](https://github.com/shttrkk) | 71 | Contributor | 7 | 0 | 21 |
 | 72 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
-| 73 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
-| 74 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 75 | [@ZHURIk29](https://github.com/ZHURIk29) | 59 | Contributor | 3 | 0 | 28 |
+| 73 | [@ZHURIk29](https://github.com/ZHURIk29) | 62 | Contributor | 4 | 0 | 28 |
+| 74 | [@fizicore](https://github.com/fizicore) | 60 | Contributor | 3 | 0 | 51 |
+| 75 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
 | 76 | [@LDY55](https://github.com/LDY55) | 58 | Contributor | 6 | 0 | 18 |
 | 77 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
 | 78 | [@tmlxrd](https://github.com/tmlxrd) | 50 | Contributor | 1 | 0 | 25 |
