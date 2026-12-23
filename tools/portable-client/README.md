@@ -101,7 +101,7 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, messages and upload states |
 | `Loom/client.window.loom` | The window's own layout: chat list, chat, composer, pages, dialogs and menus |
-| `Loom/families` | Prelude components that the desktop painter can't draw as the Mac app defines them: check marks and the chips of a peer picker |
+| `Loom/families/window.loom` | Prelude components this client draws differently from the Mac app: check marks, the chips of a peer picker, and rows and buttons that highlight under the pointer. Families load by name and the last one wins, so this name must sort after the shared families |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder, which also makes the JPEG of a photo to send: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
 | `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 and AAC), Ogg Opus and MP3, linked only into `MediaPlaybackHelper`. `playback/vp9` compiles the VP9 decoder of the libvpx that Telegram-iOS pins, without its assembly and threads |

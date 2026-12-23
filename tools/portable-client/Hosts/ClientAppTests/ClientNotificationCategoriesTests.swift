@@ -190,11 +190,11 @@ final class ClientNotificationCategoriesTests: XCTestCase {
     func testASwitchIsSavedAndShownInTheOverview() throws {
         let sample = try SampleApp(self)
         try sample.open("notifications", "Notifications")
-        try sample.settle("overview") { sample.texts("groupChats") == ["Group Chats", "1 exceptions", "On"] }
+        try sample.settle("overview") { sample.texts("groupChats") == ["Group Chats", "1 exception", "On"] }
         try sample.open("groupChats", "Group Chats")
         try sample.tap("enabled")
         try sample.back("Notifications")
-        try sample.settle("saved switch") { sample.texts("groupChats") == ["Group Chats", "1 exceptions", "Off"] }
+        try sample.settle("saved switch") { sample.texts("groupChats") == ["Group Chats", "1 exception", "Off"] }
         XCTAssertEqual(sample.texts("privateChats").last, "On")
         try sample.open("reactions", "Reactions")
         try sample.tap("from")
@@ -233,6 +233,6 @@ final class ClientNotificationCategoriesTests: XCTestCase {
         try sample.tap("dialog-ok")
         try sample.settle("empty list") { !sample.shows("Tomas Berg") }
         try sample.back("Notifications")
-        try sample.settle("other categories") { sample.texts("privateChats") == ["Private Chats", "On"] && sample.texts("channels") == ["Channels", "1 exceptions", "On"] }
+        try sample.settle("other categories") { sample.texts("privateChats") == ["Private Chats", "On"] && sample.texts("channels") == ["Channels", "1 exception", "On"] }
     }
 }

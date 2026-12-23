@@ -114,6 +114,7 @@ component DialogButton(title, primary = false, destructive = false) {
     ZStack {
         TintedLabel(text: title, font: 13, ink: primary ? "accentText" : "text", weight: "medium").lineLimit(1)
     }.frame(height: 36).fillWidth().cornerRadius(18).background(primary ? (destructive ? "red" : "accent") : "surface")
+        .hoverColor(primary ? (destructive ? "red@0.85" : "accent@0.85") : "track")
         .accessibility(title, role: "button")
 }
 
@@ -125,7 +126,7 @@ ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 if forwarding != "" {
                     QuoteLine(title: l10n("Message.Context.Forward"), text: forwarding, icon: "theme:Icon_MessageActionPanelForward:accent") {
-                        IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).accessibility(l10n("Alert.Cancel"), role: "button").id("forward-close")
+                        IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).cornerRadius(12, curve: "circular").hoverColor("track").accessibility(l10n("Alert.Cancel"), role: "button").id("forward-close")
                             .onTap { emit("forwardClosed") }
                     }.id("forwarding")
                     Divider().fillWidth()
@@ -133,13 +134,13 @@ ZStack(alignment: .topLeading) {
                 if settings {
                     ZStack(alignment: .topLeading) {
                         Media("screen:settings").fillWidth().fillHeight().id("settings")
-                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").margin(leading: 10, top: 9).accessibility(l10n("Navigation.back"), role: "button").id("settings-close")
                             .onTap { emit("settingsClosed") }
                     }.fillWidth().fillHeight()
                 } else {
                 HStack(spacing: 8, alignment: .center) {
                     if searching {
-                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("search-close")
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("search-close")
                             .onTap { leaveSearch() }
                     }
                     SearchInput(text: $search).fillWidth().disabled(covered()).id("search")
@@ -154,7 +155,7 @@ ZStack(alignment: .topLeading) {
                     if !searching {
                         ZStack {
                             Icon(name: "theme:Icon_TabSettings:grayIcon").frame(width: 32, height: 32)
-                        }.frame(width: 32, height: 32).accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
+                        }.frame(width: 32, height: 32).cornerRadius(16).hoverColor("track").accessibility(l10n("VoiceOver.Common.Settings"), role: "button").id("settings-open")
                             .onTap { emit("settings") }
                     }
                 }.padding(h: 10).frame(height: 50).fillWidth().id("top")
@@ -169,12 +170,12 @@ ZStack(alignment: .topLeading) {
             if page != nil {
                 VStack(spacing: 0) {
                     HStack(spacing: 8, alignment: .center) {
-                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).accessibility(l10n("Navigation.back"), role: "button").id("page-close")
+                        IconAction(image: "theme:Icon_NavigationBack:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.back"), role: "button").id("page-close")
                             .onTap { emit("pageClosed") }
                         Label(text: page.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
                         ZStack(alignment: .trailing) {
                             if page.action != nil {
-                                TextButton(title: page.action.title, weight: "medium", enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
+                                TextButton(title: page.action.title, weight: "medium", hover: "track", radius: 10, enabled: page.action.enabled, loading: page.action.loading).accessibility(page.action.title, role: "button").id("page-action")
                                     .onTap { emit("pageAction") }
                             }
                         }.frame(minWidth: 32, height: 32)
@@ -197,7 +198,7 @@ ZStack(alignment: .topLeading) {
                                 Label(text: chat.status, role: "caption", tone: "secondary").lineLimit(1)
                             }
                         }.justify(.center).fillWidth().fillHeight().id("chat-info").onTap { emit("chatInfo") }
-                        IconAction(image: "theme:Icon_ChatActions:accent", size: 32).accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
+                        IconAction(image: "theme:Icon_ChatActions:accent", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Chat.Context.Info"), role: "button").id("chat-menu")
                             .onTap { emit("chatMenu") }
                     }.padding(leading: 20, trailing: 12).frame(height: 50).fillWidth().id("header")
                     Divider().fillWidth()
@@ -205,7 +206,7 @@ ZStack(alignment: .topLeading) {
                     Divider().fillWidth()
                     if quote != nil {
                         QuoteLine(title: quote.title, text: quote.text, icon: quote.icon) {
-                            IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).accessibility(l10n("Alert.Cancel"), role: "button").id("quote-close")
+                            IconAction(image: "theme:Icon_ChatSearchCancel:grayIcon", size: 24).cornerRadius(12, curve: "circular").hoverColor("track").accessibility(l10n("Alert.Cancel"), role: "button").id("quote-close")
                                 .onTap { emit("quoteClosed") }
                         }.id("quote")
                     }
@@ -217,7 +218,7 @@ ZStack(alignment: .topLeading) {
                     if count(files()) > 0 { AttachedFiles().id("attached") }
                     HStack(spacing: 10, alignment: .bottom) {
                         if chat.attachable == true {
-                            IconAction(image: "icon.chatInputAttach", size: 32).accessibility(l10n("VoiceOver.AttachMedia"), role: "button").id("attach")
+                            IconAction(image: "icon.chatInputAttach", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.AttachMedia"), role: "button").id("attach")
                                 .onTap { emit("attach") }
                         }
                         VStack(spacing: 0) {
@@ -225,7 +226,7 @@ ZStack(alignment: .topLeading) {
                                 .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
                                 .onChange { emit("typing", draft) }.onTap { submit() }
                         }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
-                        IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).accessibility(l10n("Modal.Send"), role: "button").id("send")
+                        IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Modal.Send"), role: "button").id("send")
                             .onTap { submit() }
                     }.padding(h: 14, v: 10).fillWidth().id("composer")
                     }
@@ -248,7 +249,7 @@ ZStack(alignment: .topLeading) {
             Rect().fill("#00000055").fillWidth().fillHeight().id("modal-outside").onTap { emit("modalClosed") }
             VStack(spacing: 0) {
                 HStack(spacing: 8, alignment: .center) {
-                    IconAction(image: "icon.modalClose", size: 32).accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
+                    IconAction(image: "icon.modalClose", size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Navigation.Close"), role: "button").id("modal-close")
                         .onTap { emit("modalClosed") }
                     Label(text: modal.title, role: "headline").textAlign(.center).lineLimit(1).fillWidth()
                     Rect().fill(.clear).frame(width: 32, height: 32)
