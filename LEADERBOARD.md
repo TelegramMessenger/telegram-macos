@@ -83,8 +83,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 46 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 47 | [@ludislav](https://github.com/ludislav) | 155 | Regular | 10 | 0 | 15 |
 | 48 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
-| 49 | [@MrJackcall](https://github.com/MrJackcall) | 149 | Contributor | 22 | 0 | 18 |
-| 50 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
+| 49 | [@Reitar0](https://github.com/Reitar0) | 150 | Regular | 9 | 1 | – |
+| 50 | [@MrJackcall](https://github.com/MrJackcall) | 149 | Contributor | 22 | 0 | 18 |
 | 51 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 52 | [@savvax](https://github.com/savvax) | 144 | Contributor | 7 | 0 | 87 |
 | 53 | [@thmoscow-byte](https://github.com/thmoscow-byte) | 140 | Contributor | 6 | 1 | 6 |
