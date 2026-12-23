@@ -26,6 +26,7 @@ public struct LinuxMonitor: Equatable {
     public let scale: Double
     public let framesPerSecond: Int
     public let isPrimary: Bool
+    public let color: DesktopDisplayColor
 
     public init(
         name: String,
@@ -33,7 +34,8 @@ public struct LinuxMonitor: Equatable {
         workArea: LinuxRect? = nil,
         scale: Double = 1,
         refreshRate: Double = 60,
-        isPrimary: Bool = false
+        isPrimary: Bool = false,
+        color: DesktopDisplayColor = .unknown
     ) {
         self.name = name
         self.geometry = geometry
@@ -50,6 +52,7 @@ public struct LinuxMonitor: Equatable {
         self.scale = scale.isFinite && scale > 0 ? scale : 1
         self.framesPerSecond = refreshRate.isFinite && refreshRate > 1 ? Int(min(refreshRate, 1000).rounded()) : 60
         self.isPrimary = isPrimary
+        self.color = color
     }
 }
 
@@ -70,7 +73,9 @@ public struct LinuxDisplayLayout: Equatable {
                 frame: frame,
                 visibleFrame: visible,
                 backingScaleFactor: CGFloat(monitor.scale),
-                maximumFramesPerSecond: monitor.framesPerSecond
+                maximumFramesPerSecond: monitor.framesPerSecond,
+                maximumPotentialExtendedDynamicRangeColorComponentValue: monitor.color.headroom,
+                colorSpace: monitor.color.space
             )
         }
     }

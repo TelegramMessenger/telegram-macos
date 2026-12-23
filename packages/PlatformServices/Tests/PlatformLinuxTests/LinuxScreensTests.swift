@@ -161,4 +161,20 @@ final class LinuxScreensTests: XCTestCase {
         let layout = LinuxDisplayLayout([far, primary])
         XCTAssertEqual(layout.screens[1].frame.minX, 2500)
     }
+
+    func testScreensReportTheirColorAndHeadroom() {
+        let geometry = LinuxRect(x: 0, y: 0, width: 1920, height: 1080)
+        let source = DisplaySource([LinuxMonitor(name: "DP-1", geometry: geometry, isPrimary: true)])
+        let screens = LinuxScreens(source: source)
+        XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 1)
+        XCTAssertNil(screens.main?.colorSpace)
+        var updates = 0
+        let observation = screens.observeParameters { updates += 1 }
+        source.monitors = [LinuxMonitor(name: "DP-1", geometry: geometry, isPrimary: true, color: .composited(peakLuminance: 800, whiteLuminance: 200))]
+        source.emitChange()
+        XCTAssertEqual(updates, 1)
+        XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 4)
+        XCTAssertEqual(screens.main?.colorSpace, .sRGB)
+        observation.cancel()
+    }
 }

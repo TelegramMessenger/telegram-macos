@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public struct WindowsRect: Equatable {
     public let left: Int
@@ -33,8 +34,9 @@ public struct WindowsMonitor: Equatable {
     public let scale: CGFloat
     public let framesPerSecond: Int
     public let isPrimary: Bool
+    public let color: DesktopDisplayColor
 
-    public init(devicePath: String, bounds: WindowsRect, workArea: WindowsRect, dpi: Int, refreshRate: Double, isPrimary: Bool) {
+    public init(devicePath: String, bounds: WindowsRect, workArea: WindowsRect, dpi: Int, refreshRate: Double, isPrimary: Bool, color: DesktopDisplayColor = .unknown) {
         let visible = workArea.intersection(bounds)
         self.devicePath = devicePath
         self.bounds = bounds
@@ -43,5 +45,12 @@ public struct WindowsMonitor: Equatable {
         // Windows reports 0 or 1 for the default rate of the display hardware.
         self.framesPerSecond = refreshRate > 1 && refreshRate.isFinite ? Int(min(refreshRate, 1000).rounded()) : 60
         self.isPrimary = isPrimary
+        self.color = color
+    }
+}
+
+public extension DesktopDisplayColor {
+    static func composited(peakLuminance: Double, sdrWhiteLevel: UInt32) -> DesktopDisplayColor {
+        composited(peakLuminance: peakLuminance, whiteLuminance: Double(sdrWhiteLevel) * 80 / 1000)
     }
 }

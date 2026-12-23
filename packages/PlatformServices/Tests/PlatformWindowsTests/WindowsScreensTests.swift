@@ -39,7 +39,8 @@ final class WindowsScreensTests: XCTestCase {
         _ height: Int,
         dpi: Int = 96,
         taskbar: Int = 0,
-        primary: Bool = false
+        primary: Bool = false,
+        color: DesktopDisplayColor = .unknown
     ) -> WindowsMonitor {
         WindowsMonitor(
             devicePath: path,
@@ -47,7 +48,8 @@ final class WindowsScreensTests: XCTestCase {
             workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar),
             dpi: dpi,
             refreshRate: 60,
-            isPrimary: primary
+            isPrimary: primary,
+            color: color
         )
     }
 
@@ -145,5 +147,26 @@ final class WindowsScreensTests: XCTestCase {
         XCTAssertEqual(updates, 2)
         XCTAssertEqual(screens.main?.backingScaleFactor, 1.5)
         obs.cancel()
+    }
+
+    func testScreensReportTheirColorAndHeadroom() {
+        let plain = monitor("plain", 0, 0, 1920, 1080, primary: true)
+        let bright = monitor("bright", 1920, 0, 1920, 1080, color: .composited(peakLuminance: 1000, sdrWhiteLevel: 2500))
+        let screens = WindowsScreens(source: DisplaySource([plain, bright]))
+        XCTAssertEqual(screens.all.map(\.maximumPotentialExtendedDynamicRangeColorComponentValue), [1, 5])
+        XCTAssertEqual(screens.all.map(\.colorSpace), [nil, .sRGB])
+    }
+
+    func testBrightnessChangeNotifies() {
+        let source = DisplaySource([monitor("main", 0, 0, 1920, 1080, primary: true, color: .composited(peakLuminance: 800, sdrWhiteLevel: 1000))])
+        let screens = WindowsScreens(source: source)
+        XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 10)
+        var updates = 0
+        let observation = screens.observeParameters { updates += 1 }
+        source.monitors = [monitor("main", 0, 0, 1920, 1080, primary: true, color: .composited(peakLuminance: 800, sdrWhiteLevel: 5000))]
+        source.emitChange()
+        XCTAssertEqual(updates, 1)
+        XCTAssertEqual(screens.main?.maximumPotentialExtendedDynamicRangeColorComponentValue, 2)
+        observation.cancel()
     }
 }
