@@ -41,9 +41,8 @@ struct ChatPhotoBatchWriter {
                         try manager.moveItem(at: staging.appendingPathComponent("\(index)"), to: destination)
                         saved.append(destination)
                         break
-                    } catch {
-                        let error = error as NSError
-                        guard error.domain == NSCocoaErrorDomain, error.code == NSFileWriteFileExistsError else { throw error }
+                    } catch let error as CocoaError where error.code == .fileWriteFileExists ||
+                              (error.code == .fileWriteUnknown && manager.fileExists(atPath: destination.path)) {
                         suffix += 1
                     }
                 }

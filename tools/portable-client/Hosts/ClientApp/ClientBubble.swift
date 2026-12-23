@@ -54,7 +54,9 @@ struct ClientRow {
     var tiles: [(frame: CGRect, id: MessageId)] = []
 
     func tile(at point: CGPoint) -> MessageId? {
-        tiles.first { $0.frame.contains(point) }?.id ?? tiles.first { $0.frame.insetBy(dx: -20, dy: 0).contains(point) }?.id
+        if let hit = tiles.first(where: { $0.frame.contains(point) }) { return hit.id }
+        guard tiles.reduce(CGRect.null, { $0.union($1.frame) }).contains(point) else { return nil }
+        return tiles.first { $0.frame.insetBy(dx: -20, dy: 0).contains(point) }?.id
     }
 }
 

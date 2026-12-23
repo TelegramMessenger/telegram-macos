@@ -101,6 +101,7 @@ final class ClientAlbumTests: XCTestCase {
         let window = try XCTUnwrap(sample.app.window)
         func menu(_ row: Int, _ tile: Int) throws -> [String] {
             XCTAssertEqual(history.emitted?("drawnRow", [.int(row), "action", .int(tile)]), true)
+            sample.draw()
             let items = try XCTUnwrap(window.value("menu").asList)
             _ = window.emitted?("menuClosed", [])
             return items.compactMap { $0.fields?["id"]?.asString }
@@ -125,6 +126,8 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(row.tile(at: CGPoint(x: 101, y: 40)), first)
         XCTAssertEqual(row.tile(at: CGPoint(x: 103, y: 40)), second)
         XCTAssertNil(row.tile(at: CGPoint(x: 50, y: 90)))
+        XCTAssertNil(row.tile(at: CGPoint(x: -1, y: 40)))
+        XCTAssertNil(row.tile(at: CGPoint(x: 203, y: 40)))
     }
 
     func testForwardRequiresEverySourceToStillBeAvailable() throws {
@@ -148,12 +151,14 @@ final class ClientAlbumTests: XCTestCase {
         func forward(_ key: Int, tile: Int? = nil) throws -> Bool {
             let action: [Value] = tile.map { [.int(key), "action", .int($0)] } ?? [.int(key), "menu"]
             XCTAssertEqual(history.emitted?("drawnRow", action), true)
+            sample.draw()
             let items = try XCTUnwrap(window.value("menu").asList)
             guard let index = items.firstIndex(where: { $0.fields?["id"]?.asString == "forward" }) else {
                 _ = window.emitted?("menuClosed", [])
                 return false
             }
             XCTAssertEqual(window.emitted?("menuPick", [.int(index)]), true)
+            sample.draw()
             return true
         }
         let photos = try XCTUnwrap(strings.formatted("PeerInfo.MediaList.Photos", [1]))
