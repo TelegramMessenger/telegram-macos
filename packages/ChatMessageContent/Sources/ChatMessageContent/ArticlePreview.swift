@@ -147,7 +147,7 @@ public final class ArticlePreview {
         view.onHostScrollWheel = { [weak self] event in self?.scroll(event) ?? false }
         view.horizontalScrollClaim = { [weak self] point in
             guard let self else { return false }
-            let local = self.view.convert(point, from: nil)
+            let local = self.view.point(point, fromHost: nil)
             self.view.runtime.handle("wheelProbe", [.double(local.x), .double(local.y)])
             return self.isTrue("wheelTaken")
         }
@@ -292,7 +292,7 @@ private extension ArticlePreview {
     }
 
     func scroll(_ event: PlatformInputEvent) -> Bool {
-        let point = view.convert(event.locationInWindow, from: nil)
+        let point = view.point(event.locationInWindow, fromHost: nil)
         view.runtime.handle("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
         guard isTrue("wheelTaken") else { return false }
         view.updateNow()
