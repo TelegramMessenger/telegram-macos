@@ -88,7 +88,7 @@ DOCUMENTS = {
     "theme.topic-icon": "packages/TelegramTheme/Sources/ThemeInk/Loom",
     **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search", "search-tabs", "folders")},
     "chat.service.presentation": "packages/ChatMessageContent/Sources/ChatMessageContent/Loom",
-    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.privacy.payment settings.autoremove settings.archive settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions sessions.websites settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
     "calendar.picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
     **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
     "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
@@ -108,7 +108,7 @@ ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_Settings
          "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
          "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"}}
 ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
-              **{f"lottie:{name}*": name for name in ("folder_empty", "new_folder", "chiken_born")},
+              **{f"lottie:{name}*": name for name in ("folder_empty", "new_folder", "chiken_born", "global_autoremove")},
               **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
               **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))}}
 

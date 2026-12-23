@@ -27,6 +27,8 @@ final class ClientAccount: LoomAppDataBackend {
     private let passwords: any LoomPasswordRequests
     private var known: AccountPrivacySettings?
     private var listed: [RecentAccountSession] = []
+    private var sampleWebItems = ClientSample.webSessions
+    private let sampleWeb = ValuePromise(ClientSample.webSessions, ignoreRepeated: false)
     private let environment = LoomSessionEnvironment(renamed: nil, custom: nil, limit: 32, monochrome: false, language: ClientLanguage.system.identifier)
     private let watching = DisposableSet()
     private(set) lazy var peers: ClientPeers = sample ? ClientSamplePeers(account.postbox, own: account.peerId, labels: labels) : ClientEnginePeers(engine)
@@ -79,16 +81,20 @@ final class ClientAccount: LoomAppDataBackend {
         case .sessions: return sample ? .single(ClientSample.sessions) : sessions.state |> map(environment.list)
         case let .session(id):
             return sample ? .single(ClientSample.session(id)) : sessions.state |> map { [environment] state in state.sessions.first { String($0.hash) == id }.map(environment.details) ?? .null }
+        case .webSessions: return webSessionsState()
         case .archiveSettings:
             return privacy.get() |> map { settings in
                 guard let global = settings?.globalSettings else { return .null }
                 return ["keepArchivedUnmuted": .bool(global.keepArchivedUnmuted), "keepArchivedFolders": .bool(global.keepArchivedFolders), "automaticallyArchiveAndMuteNonContacts": .bool(global.automaticallyArchiveAndMuteNonContacts)]
             }
         case .defaultTimer:
+            if sample { return privacy.get() |> map { ["seconds": .int(Int($0?.messageAutoremoveTimeout ?? 0))] } }
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { ["seconds": .int(Int($0 ?? 0))] }
         case .blockedPeers: return blockedPeers()
         case .notificationPreferences: return notifications()
-        case let .config(key): return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
+        case let .config(key):
+            if sample, key == "autoarchive_setting_available" { return .single(.bool(true)) }
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()) |> map { ($0.data?[key] as? Bool).map { .bool($0) } ?? .null }
         case .info: return .single(["name": "Telegram", "version": .string(ClientApp.version), "build": "0", "channel": "PORTABLE", "liquidGlass": false, "arch": ""])
         default: return categories.read(fields)
         }
@@ -122,7 +128,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     private func privacyState() -> Signal<Value, NoError> {
         if !sample, let known { privacy.set(.single(known) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init))) }
-        let web = sample ? Signal<Int, NoError>.single(0) : .single(0) |> then(web.state |> map { $0.sessions.count } |> distinctUntilChanged)
+        let web = sample ? sampleWeb.get() |> map(\.count) : .single(0) |> then(web.state |> map { $0.sessions.count } |> distinctUntilChanged)
         let blocked: Signal<Int?, NoError> = sample ? .single(1) : .single(nil) |> then(blocked.state |> map { $0.totalCount } |> distinctUntilChanged)
         return combineLatest(combineLatest(privacy.get(), twoStep.get(), content.get()), combineLatest(web, blocked, engine.peers.recentPeers(), sessionCount)) |> map { first, second in
             let (privacy, twoStep, content) = first, (web, blocked, recent, sessions) = second
@@ -155,6 +161,42 @@ final class ClientAccount: LoomAppDataBackend {
     private func blockedPeers() -> Signal<Value, NoError> {
         guard sample else { return blocked.state |> map { Self.blocked($0.peers.compactMap(\.peer), loading: $0.isLoadingMore, more: $0.canLoadMore) } }
         return account.postbox.transaction { transaction in Self.blocked(ClientSample.blocked.compactMap(transaction.getPeer), loading: false, more: false) }
+    }
+
+    private func webSessionsState() -> Signal<Value, NoError> {
+        if sample {
+            return sampleWeb.get() |> map { [avatars] items in
+                let rows = items.map { item in
+                    Self.webSessionItem(id: item.id, peer: item.bot, avatar: avatars.name(item.bot), domain: item.domain, browser: item.browser, platform: item.platform, ip: item.ip, region: item.region, dateActive: item.dateActive)
+                }
+                return ["ready": true, "loading": false, "count": .int(items.count), "items": .list(rows)]
+            }
+        }
+        return web.state |> deliverOnMainQueue |> map { [avatars] state in
+            let rows = state.sessions.compactMap { session -> Value? in
+                guard let peer = state.peers[session.botId] else { return nil }
+                return Self.webSessionItem(id: String(session.hash), peer: peer._asPeer(), avatar: avatars.name(peer._asPeer()), domain: session.domain, browser: session.browser, platform: session.platform, ip: session.ip, region: session.region, dateActive: session.dateActive)
+            }
+            return ["ready": true, "loading": .bool(state.isLoadingMore), "count": .int(state.sessions.count), "items": .list(rows)]
+        }
+    }
+
+    static func webSessionItem(id: String, peer: Peer, avatar: String, domain: String, browser: String, platform: String, ip: String, region: String, dateActive: Int32) -> Value {
+        var fields: [String: Value] = [
+            "id": .string(id), "avatar": .string(avatar), "domain": .string(domain), "browser": .string(browser),
+            "platform": .string(platform), "ip": .string(ip), "region": .string(region), "dateActive": .int(Int(dateActive)),
+        ]
+        if let user = peer as? TelegramUser {
+            fields["user"] = [
+                "firstName": user.firstName.map(Value.string) ?? .null,
+                "lastName": user.lastName.map(Value.string) ?? .null,
+                "phone": user.phone.map(Value.string) ?? .null,
+                "anonymous": .bool(user.id.isAnonymousSavedMessages),
+            ]
+        } else {
+            fields["title"] = .string(peer.debugDisplayTitle)
+        }
+        return .record(LoomRecord(fields))
     }
 
     private static func blocked(_ peers: [Peer], loading: Bool, more: Bool) -> Value {
@@ -206,6 +248,10 @@ final class ClientAccount: LoomAppDataBackend {
         case let .setAccountTimeout(seconds):
             change { $0.accountRemovalTimeout = Int32(clamping: seconds) }
             run(engine.privacy.updateAccountRemovalTimeout(timeout: Int32(clamping: seconds)))
+        case let .setDefaultTimer(seconds):
+            let timeout = Int32(clamping: seconds)
+            change { $0.messageAutoremoveTimeout = timeout == 0 ? nil : timeout }
+            if !sample { run(engine.privacy.updateGlobalMessageRemovalTimeout(timeout: timeout == 0 ? nil : timeout)) }
         case let .setSensitiveContent(on): run(updateRemoteContentSettingsConfiguration(postbox: account.postbox, network: account.network, sensitiveContentEnabled: on))
         case let .setSuggestions(on): run(engine.peers.updateRecentPeersEnabled(enabled: on))
         case let .setArchiveField(key, on): updateGlobal { settings in
@@ -244,6 +290,43 @@ final class ClientAccount: LoomAppDataBackend {
             guard let item = listed.first(where: { String($0.hash) == id }) else { return call.fail(.string("error")) }
             finish(setting == "secret" ? sessions.updateSessionAcceptsSecretChats(item, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(item, accepts: accepts))
         case let .unblock(id): finish(blocked.remove(peerId: PeerId(Int64(id) ?? 0))) { _ in "failed" }
+        case let .removeWebSession(hash):
+            guard let hash else { return call.fail(.string("invalid")) }
+            if sample {
+                sampleWebItems.removeAll { $0.id == String(hash) }
+                sampleWeb.set(sampleWebItems)
+                call.reply(.bool(true))
+                return
+            }
+            let _ = (web.remove(hash: hash) |> deliverOnMainQueue).start(next: { ok in
+                if ok { call.reply(.bool(true)) } else { call.fail(.string("failed")) }
+            })
+        case .removeAllWebSessions:
+            if sample {
+                sampleWebItems = []
+                sampleWeb.set([])
+                call.reply(.bool(true))
+                return
+            }
+            let _ = (web.removeAll() |> deliverOnMainQueue).start(next: { ok in
+                if ok { call.reply(.bool(true)) } else { call.fail(.string("failed")) }
+            })
+        case let .applyTimer(seconds):
+            guard let pages else { return call.reply(.bool(false)) }
+            let timeout = Int32(clamping: seconds)
+            pages.pick(ClientPicker.Request(title: labels.text("GlobalTimer.Title"), kinds: ["contacts", "groups", "channels"], isMultiple: true), cancelled: { call.reply(.bool(false)) }) { [weak self] ids, _ in
+                guard let self, !ids.isEmpty else { return call.reply(.bool(false)) }
+                if !self.sample {
+                    for id in ids.compactMap(Int64.init) {
+                        let _ = self.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: PeerId(id), timeout: timeout == 0 ? nil : timeout).start()
+                    }
+                }
+                call.reply(.bool(true))
+            }
+        case let .clearPaymentInfo(includeShipping, payment):
+            if sample { return call.reply(.null) }
+            let shipping: BotPaymentInfo = includeShipping ? .shippingInfo : []
+            finish(engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
         case let .removeNotificationTone(id): categories.remove(id, call)
         case .uploadNotificationTone:
@@ -278,13 +361,7 @@ final class ClientAccount: LoomAppDataBackend {
         guard let settings = known else { return }
         switch kind {
         case "globalTimer":
-            let choices: [Int32] = [0, 86400, 604_800, 2_678_400]
-            let current = settings.messageAutoremoveTimeout ?? 0
-            pages?.choose(choices.map { ["id": .int(Int($0)), "title": .string($0 == 0 ? labels.text("PrivacySettings.GlobalTimer.Never") : labels.span($0)), "checked": .bool($0 == current)] }) { [weak self] pick in
-                let seconds = Int32(clamping: pick.asInt ?? 0)
-                self?.change { $0.messageAutoremoveTimeout = seconds == 0 ? nil : seconds }
-                let _ = self?.engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds).start()
-            }
+            pages?.open("settings.autoremove")
         case "messages":
             let current = settings.globalSettings.nonContactChatsPrivacy
             let choices: [(GlobalPrivacySettings.NonContactChatsPrivacy, String)] = [(.everybody, "PrivacySettings.Messages.All"), (.requirePremium, "PrivacySettings.Messages.MyContacts")]

@@ -6,9 +6,9 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPages {
-    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.autoremove", "settings.archive", "settings.sessions", "sessions.websites", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
                                              "settings.notificationsound"]
-    private static let sheets = ["sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
+    private static let sheets: [String: (button: String, destructive: Bool)] = ["sessions.session": ("Modal.OK", false), "settings.notificationexception": ("Modal.Done", false), "settings.privacy.payment": ("PrivacySettings.Desktop.Clear", true)]
     private static let offered: [String: Set<String>] = [
         "settings.root": ["addAccount", "headerLogout"],
         "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
@@ -33,7 +33,7 @@ final class ClientPages {
     }
 
     private var stack: [Page] = []
-    private var modal: (screen: Screen, title: String, button: String?, done: (Value) -> Void)?
+    private var modal: (screen: Screen, title: String, button: String?, destructive: Bool, done: (Value) -> Void, cancelled: () -> Void)?
     private var focus: [String] = []
 
     init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
@@ -146,9 +146,11 @@ final class ClientPages {
     func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
 
     func closeModal() {
+        let cancelled = modal?.cancelled
         modal = nil
         app.place(nil, "modal")
         app.show(["modal": .null])
+        cancelled?()
     }
 
     func handle(_ name: String) -> Bool {
@@ -277,13 +279,13 @@ final class ClientPages {
         }
     }
 
-    private func show(_ id: String, _ state: [String: Value]) {
-        guard let button = Self.sheets[id] else { return unavailable() }
-        if let made = make(id, state) { show(made, button: button) }
+    func show(_ id: String, _ state: [String: Value] = [:]) {
+        guard let sheet = Self.sheets[id] else { return unavailable() }
+        if let made = make(id, state) { show(made, button: sheet.button, destructive: sheet.destructive) }
     }
 
-    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], _ done: @escaping (Value) -> Void = { _ in }) {
-        (modal, self.focus) = ((made, title, button, done), focus)
+    func show(_ made: Screen, title: String = "", button: String? = nil, destructive: Bool = false, focus: [String] = [], cancelled: @escaping () -> Void = {}, _ done: @escaping (Value) -> Void = { _ in }) {
+        (modal, self.focus) = ((made, title, button, destructive, done, cancelled), focus)
         made.settled = { [weak self, weak made] in
             guard let self, let made, self.modal?.screen === made else { return false }
             if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
@@ -297,14 +299,16 @@ final class ClientPages {
 
     private func finish(_ value: Value) {
         guard let done = modal?.done else { return back() }
-        closeModal()
+        modal = nil
+        app.place(nil, "modal")
+        app.show(["modal": .null])
         done(value)
     }
 
     private func showModal() {
-        guard let (made, title, key, _) = modal else { return }
-        let button = made.value("primaryButton").fields, heading = made.value("heading").fields?["text"]?.asString
-        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
+        guard let (made, title, key, destructive, _, _) = modal else { return }
+        let button = made.value("primaryButton").fields ?? made.value("button").fields, heading = made.value("heading").fields?["text"]?.asString
+        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? .bool(destructive),
                             "loading": button?["loading"] ?? false]])
     }
 }

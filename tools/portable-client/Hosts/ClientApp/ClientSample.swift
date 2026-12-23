@@ -119,6 +119,25 @@ enum ClientSample {
         ("22", "MacBook Air", "Telegram for macOS", 2834, "12.4", "macOS", "15.2", "Bergen", 1900),
     ]
 
+    struct WebSession {
+        let id: String
+        let bot: TelegramUser
+        let domain: String
+        let browser: String
+        let platform: String
+        let ip: String
+        let region: String
+        let dateActive: Int32
+    }
+
+    static let webSessions: [WebSession] = {
+        let now = Int32(Date().timeIntervalSince1970)
+        return [
+            WebSession(id: "401", bot: user(401, "Telegram Translations").peer, domain: "translations.telegram.org", browser: "Firefox", platform: "Linux", ip: "192.0.2.41", region: "Oslo, Norway", dateActive: now - 1800),
+            WebSession(id: "402", bot: user(402, "Fragment Bot").peer, domain: "fragment.com", browser: "Chrome", platform: "Windows", ip: "192.0.2.42", region: "Bergen, Norway", dateActive: now - 86_400),
+        ]
+    }()
+
     static let sessions: Value = {
         let now = Int32(Date().timeIntervalSince1970)
         return LoomAppData.sessionList(loading: false, sessions: devices.map {
