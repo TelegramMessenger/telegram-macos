@@ -73,10 +73,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 36 | [@tazhate](https://github.com/tazhate) | 180 | Regular | 56 | 0 | 12 |
 | 37 | [@vitalikgpt](https://github.com/vitalikgpt) | 177 | Regular | 8 | 1 | – |
 | 38 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 39 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 40 | [@Zeosp](https://github.com/Zeosp) | 165 | Regular | 7 | 2 | 50 |
-| 41 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 42 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 162 | Regular | 6 | 0 | 12 |
+| 39 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 168 | Regular | 6 | 0 | 18 |
+| 40 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 41 | [@Zeosp](https://github.com/Zeosp) | 165 | Regular | 7 | 2 | 50 |
+| 42 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 43 | [@ballisarium](https://github.com/ballisarium) | 158 | Regular | 7 | 1 | – |
 | 44 | [@lincoln-study](https://github.com/lincoln-study) | 153 | Regular | 3 | 2 | 50 |
 | 45 | [@Reitar0](https://github.com/Reitar0) | 147 | Contributor | 8 | 1 | – |
