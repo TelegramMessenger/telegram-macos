@@ -46,7 +46,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2158 | Legend | 128 | 39 | 452 |
 | 8 | [@Stognushenko12](https://github.com/Stognushenko12) | 2047 | Legend | 63 | 23 | – |
 | 9 | [@lincoln-study](https://github.com/lincoln-study) | 1852 | Legend | 42 | 26 | 50 |
-| 10 | [@set-night](https://github.com/set-night) | 1741 | Legend | 56 | 10 | 334 |
+| 10 | [@set-night](https://github.com/set-night) | 1779 | Legend | 57 | 10 | 334 |
 | 11 | [@Zhelobov](https://github.com/Zhelobov) | 1730 | Legend | 68 | 42 | 9 |
 | 12 | [@null-nick](https://github.com/null-nick) | 1449 | Legend | 90 | 12 | 6 |
 | 13 | [@Alkury](https://github.com/Alkury) | 1302 | Legend | 46 | 6 | 108 |
