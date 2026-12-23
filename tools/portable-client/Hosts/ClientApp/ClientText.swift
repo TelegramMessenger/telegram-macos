@@ -34,6 +34,13 @@ struct ClientRun {
         if !image.isEmpty { fields["image"] = .string(image) }
         return .record(LoomRecord(fields))
     }
+
+    func rise(_ screen: Screen) -> CGFloat {
+        var line = self
+        line.size = 13
+        let baselines = [line, self].compactMap { screen.text([$0.span(screen)], width: .infinity).baselines.first }
+        return baselines.count == 2 ? CGFloat(baselines[0] - baselines[1]) : 0
+    }
 }
 
 struct ClientParagraph {

@@ -15,8 +15,8 @@ enum RelativeUnit: CaseIterable {
     case seconds, minutes, hours, days, weeks, months
 }
 
-func key(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
-func escaped(_ text: some StringProtocol) -> String { NSRegularExpression.escapedPattern(for: String(text)).replacingOccurrences(of: " ", with: #"\h{1,3}"#) }
+func key(_ text: String) -> String { text.lowercased().filter { $0.isLetter && $0 != "ʼ" } }
+func escaped(_ text: some StringProtocol) -> String { NSRegularExpression.escapedPattern(for: String(text)).replacingOccurrences(of: " ", with: #"\h{1,3}"#).replacingOccurrences(of: "['’ʼ]", with: "['’ʼ]", options: .regularExpression) }
 func alternatives(_ forms: some Sequence<String>, _ pattern: (String) -> String = { escaped($0) }) -> String {
     let forms = Set(forms.filter { !$0.isEmpty }).sorted { ($0.count, $0) > ($1.count, $1) }
     return forms.isEmpty ? "(?!)" : "(?:" + forms.map(pattern).joined(separator: "|") + ")"

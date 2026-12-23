@@ -48,6 +48,8 @@ final class ClientLabels {
         arguments.isEmpty ? strings.localized(key) : strings.formatted(key, arguments.map { .string($0) }) ?? strings.localized(key)
     }
 
+    func text(_ key: String, _ number: Int) -> String { strings.formatted(key, [.int(number)]) ?? strings.localized(key) }
+
     func album(photos: Int, videos: Int) -> String {
         var parts: [String] = []
         if photos > 0 { parts.append(strings.formatted("PeerInfo.MediaList.Photos", [.int(photos)]) ?? text("Chat.List.Photo")) }

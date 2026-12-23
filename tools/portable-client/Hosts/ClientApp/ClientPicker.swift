@@ -5,18 +5,26 @@ import SwiftSignalKit
 import TelegramCore
 
 final class ClientPicker {
+    struct Choice {
+        let id: String
+        let title: String
+        let avatar: String
+    }
+
     struct Request {
         var title: String
         var kinds: Set<String>
         var excluded: Set<PeerId> = []
         var isMultiple = false
-        var category: String?
-        var isChosen = false
+        var offersOwn = false
+        var choices: [Choice] = []
+        var chosen: Set<String> = []
         var selected: [Peer] = []
+        var limit = 0
+        var limitText = ""
     }
 
-    private static let recent = 100, category = "-1"
-    private static let titles = ["premiumUsers": "ChatList.Filter.PremiumUsers", "miniApps": "ChatList.Filter.MiniApps"]
+    private static let recent = 100
     private(set) var peers: [PeerId: Peer] = [:]
     private let request: Request
     private let account: Account
@@ -32,7 +40,7 @@ final class ClientPicker {
     deinit { finding.dispose() }
 
     static func offered(_ peers: [Peer], _ request: Request, own: PeerId) -> [Peer] {
-        var seen: Set<PeerId> = [own]
+        var seen: Set<PeerId> = request.offersOwn ? [] : [own]
         return peers.filter { peer in
             guard !request.excluded.contains(peer.id), !peer.isDeleted, seen.insert(peer.id).inserted else { return false }
             if let user = peer as? TelegramUser { return request.kinds.contains(user.botInfo == nil ? "contacts" : "bots") }
@@ -43,19 +51,19 @@ final class ClientPicker {
     }
 
     var state: [String: Value] {
-        let chosen = request.isChosen ? request.category.map { [choice($0)] } ?? [] : []
+        let chosen = request.choices.enumerated().filter { request.chosen.contains($0.element.id) }.map { choice($0.element, $0.offset) }
         return ["initialPeerIds": .list(request.selected.map { .string(String($0.id.toInt64())) }),
-                "initData": ["ready": true, "selected": .list(chosen), "limit": request.isMultiple ? 0 : 1, "okTitle": .string(labels.text("Modal.OK")), "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]]
+                "initData": ["ready": true, "selected": .list(chosen), "limit": .int(request.isMultiple ? request.limit : 1), "okTitle": .string(labels.text("Modal.OK")), "preventsConcurrent": false, "isNewGroup": false, "maxGroupMembers": 0, "maxSupergroupMembers": 0]]
     }
 
-    func picked(_ result: Value) -> [String] { result.asList?.compactMap(\.asString).map { $0 == Self.category ? request.category ?? $0 : $0 } ?? [] }
+    func picked(_ result: Value) -> [String] { result.asList?.compactMap(\.asString) ?? [] }
 
-    func install(_ libraries: LoomLibraries) {
+    func install(_ libraries: LoomLibraries, limited: @escaping (String) -> Void) {
         libraries.implementSource("peers.list") { [self] _, _, emit in
             emit(.list(request.selected.map { peer in
                 let user = peer as? TelegramUser
-                return ["id": .string(String(peer.id.toInt64())), "kind": user == nil ? "group" : "user", "title": .string(labels.person(peer)), "firstName": .string(user?.firstName ?? ""), "lastName": .string(user?.lastName ?? ""),
-                        "avatar": .string(avatars.name(peer))]
+                return ["id": .string(String(peer.id.toInt64())), "kind": user == nil ? "group" : "user", "title": .string(labels.title(peer)), "firstName": .string(isOwn(peer) ? labels.title(peer) : user?.firstName ?? ""), "lastName": .string(user?.lastName ?? ""),
+                        "avatar": .string(avatar(peer))]
             }))
             return {}
         }
@@ -64,6 +72,7 @@ final class ClientPicker {
             let command = arguments.first?.asList ?? []
             switch command.first?.asString {
             case "search": query.set(command.last?.asString ?? "")
+            case "limitReached": limited(request.limitText)
             case "confirm" where command.count == 3: call.send(command[1].asString ?? "", [true, command[2]])
             default: break
             }
@@ -89,8 +98,9 @@ final class ClientPicker {
     private func show(_ found: [Peer], on screen: Screen?) {
         let offered = Self.offered(found, request, own: account.peerId)
         for peer in offered { peers[peer.id] = peer }
-        let types = request.category.map { [separator("SelectPeers.UserTypes", 0), choice($0), separator("SelectPeers.Chats", 2)] } ?? []
-        let rows = types + (offered.isEmpty ? [["id": "empty", "kind": "searchEmpty", "index": 3, "icon": "icon.emptySearch", "iconWidth": 84, "iconHeight": 82]] : offered.enumerated().map { row($0.element, $0.offset + 3) })
+        let count = request.choices.count
+        let types = count == 0 ? [] : [separator("SelectPeers.UserTypes", 0)] + request.choices.enumerated().map { choice($0.element, $0.offset) } + [separator("SelectPeers.Chats", count + 1)]
+        let rows = types + (offered.isEmpty ? [["id": "empty", "kind": "searchEmpty", "index": .int(count + 2), "icon": "icon.emptySearch", "iconWidth": 84, "iconHeight": 82]] : offered.enumerated().map { row($0.element, $0.offset + count + 2) })
         screen?.change(0) { runtime in
             runtime.set("list", ["ready": true, "revision": 0, "items": .list(rows)])
             runtime.handle("change", ["list"])
@@ -99,14 +109,17 @@ final class ClientPicker {
 
     private func separator(_ title: String, _ index: Int) -> Value { ["id": .string("separator:\(index)"), "kind": "separator", "index": .int(index), "title": .string(labels.text(title))] }
 
-    private func choice(_ category: String) -> Value {
-        let title = Value.string(labels.text(Self.titles[category] ?? ""))
-        return ["id": "category", "kind": "peer", "index": 1, "peerId": .string(Self.category), "title": title, "shortTitle": title, "avatar": .string("client." + category), "enabled": true, "ignoreStatus": true, "actions": []]
+    private func isOwn(_ peer: Peer) -> Bool { peer.id == account.peerId }
+
+    private func avatar(_ peer: Peer) -> String { isOwn(peer) ? ClientAvatars.saved : avatars.name(peer) }
+
+    private func choice(_ choice: Choice, _ index: Int) -> Value {
+        ["id": .string("choice:" + choice.id), "kind": "peer", "index": .int(index + 1), "peerId": .string(choice.id), "title": .string(choice.title), "shortTitle": .string(choice.title), "avatar": .string(choice.avatar), "enabled": true, "ignoreStatus": true, "actions": []]
     }
 
     private func row(_ peer: Peer, _ index: Int) -> Value {
         let id = String(peer.id.toInt64()), user = peer as? TelegramUser
-        return ["id": .string("peer:" + id), "kind": "peer", "index": .int(index), "peerId": .string(id), "title": .string(labels.person(peer)), "shortTitle": .string(user?.firstName ?? labels.person(peer)), "avatar": .string(avatars.name(peer)),
+        return ["id": .string("peer:" + id), "kind": "peer", "index": .int(index), "peerId": .string(id), "title": .string(labels.title(peer)), "shortTitle": .string(isOwn(peer) ? labels.title(peer) : user?.firstName ?? labels.person(peer)), "avatar": .string(avatar(peer)),
                 "enabled": true, "ignoreStatus": true, "actions": [], "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake)]
     }
 }
@@ -114,7 +127,7 @@ final class ClientPicker {
 extension ClientPages {
     func pick(_ request: ClientPicker.Request, _ done: @escaping ([String], [PeerId: Peer]) -> Void) {
         let picker = ClientPicker(request, account: account.account, labels: labels, avatars: avatars)
-        guard let screen = make("app.peer_picker", picker.state, extend: { picker.install($0) }) else { return }
+        guard let screen = make("app.peer_picker", picker.state, extend: { [weak self] in picker.install($0) { self?.ask(ClientDialog(text: $0, single: true)) } }) else { return }
         picker.start(screen)
         show(screen, title: request.title, button: request.isMultiple ? "Modal.OK" : nil, focus: ["search"]) { done(picker.picked($0), picker.peers) }
     }

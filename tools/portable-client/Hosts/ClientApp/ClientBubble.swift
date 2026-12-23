@@ -245,7 +245,7 @@ struct ClientBubble {
             texts += stamps.map { key, run, x in
                 var run = run
                 if over { run.color = "#ffffff" }
-                return ["k": .string(key), "s": [run.value(run.text)], "x": number(x), "y": number(metaY)]
+                return ["k": .string(key), "s": [run.value(run.text)], "x": number(x), "y": number(metaY - run.rise(screen))]
             }
             data = ["boxes": .list(boxes), "marks": .list(sent.map { mark, frame in placed(frame, ["n": .string(mark)]) })]
             if isPicture {
@@ -279,8 +279,8 @@ struct ClientBubble {
                 data.merge(["bubble": .record(LoomRecord(base)), "audio": audio(item, card, place, row: Int(message.stableId), incoming: incoming), "texts": .list(texts), "media": []]) { $1 }
             }
         } else {
-            data.merge(["blocks": .list(texts), "dx": number(end - meta + editWidth), "dy": number(metaY), "time": [stamp.value(stamp.text)]]) { $1 }
-            if edited { data.merge(["edit": [edit.value(edit.text)], "ex": number(end - meta), "ey": number(metaY)]) { $1 } }
+            data.merge(["blocks": .list(texts), "dx": number(end - meta + editWidth), "dy": number(metaY - stamp.rise(screen)), "time": [stamp.value(stamp.text)]]) { $1 }
+            if edited { data.merge(["edit": [edit.value(edit.text)], "ex": number(end - meta), "ey": number(metaY - edit.rise(screen))]) { $1 } }
             for (index, (name, frame)) in sent.enumerated() {
                 let key = index == 0 ? "state" : "read", short = index == 0 ? "s" : "r"
                 data[key] = .string(name)
@@ -427,11 +427,11 @@ struct ClientBubble {
             data = ["audio": ["kind": "round", "id": .string(item.row), "g": .string(item.row), "cx": number(place.minX), "cy": number(place.minY), "cw": number(place.width), "ch": number(place.height), "player": .string(item.name), "ring": "#00000000",
                               "rc": "#ffffff", "tbg": "#00000080", "tfg": "#ffffff", "mute": "client.muted", "muteW": 15, "muteH": 11, "muteSide": 26, "mx": number((place.width - 26) / 2), "my": number(place.height - 34), "px": number(incoming ? 6 : place.width - badge - 6),
                               "pph": 18, "pty": 0, "pbl": true, "l": live(item)],
-                    "pill": placed(pill, ["r": 9, "blur": true]), "texts": [["k": "time", "s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2)]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]
+                    "pill": placed(pill, ["r": 9, "blur": true]), "texts": [["k": "time", "s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2 - stamp.rise(screen))]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]
         } else {
             data = ["sticker": true, "media": [placed(place, ["s": .string(item.name)])], "sx": 0, "ax": 0.5,
                     "pill": ["x": number(pill.minX), "y": number(pill.minY), "w": number(pill.width), "h": 18, "r": 9, "blur": true, "ww": number(width), "wh": number(place.maxY), "ox": 0, "oy": 0, "id": .string("stamp\(message.stableId)"),
-                             "parts": [["s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2)]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]]
+                             "parts": [["s": [stamp.value(stamp.text)], "x": number(pill.minX + 6), "y": number(pill.minY + 2 - stamp.rise(screen))]], "marks": .list(sent.map { placed($1, ["n": .string($0)]) })]]
         }
         if let reply {
             let span = min(max(replyWidth, place.width), max(16, width - left - 22))

@@ -269,7 +269,7 @@ final class FolderEditorSession {
     }
     private func syncBeforeLink(_ snapshot: Draft, applyOnSync: @escaping (inout Draft) -> Void = { _ in }, onError: @escaping () -> Void, completed: @escaping () -> Void) {
         let filter = snapshot.filter
-        let signal: Signal<Never, RequestUpdateChatListFilterError> = snapshot.initialFilter == filter ? .complete() : (engine.peers.requestUpdateChatListFilter(id: filter.folderId, filter: filter) |> deliverOnMainQueue)
+        let signal: Signal<Never, RequestUpdateChatListFilterError> = snapshot.initialFilter == filter ? .complete() : (hooks.storeFolder(engine, filter) |> deliverOnMainQueue)
         actionsDisposable.add(signal.start(error: { _ in onError() }, completed: { [weak self] in
             guard let self else { return }
             self.updateDraft { draft in applyOnSync(&draft); draft.initialFilter = filter }
@@ -350,7 +350,7 @@ final class FolderEditorSession {
         let snapshot = stateValue.with { $0 }, filter = snapshot.filter
         guard snapshot.initialFilter != filter else { saveLocal(filter, replacing: snapshot.savedFilter, savedOnServer: false); return call.reply() }
         call.waiveTimeout()
-        call.onCancel((engine.peers.requestUpdateChatListFilter(id: filter.folderId, filter: filter) |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { [weak self] in
+        call.onCancel((hooks.storeFolder(engine, filter) |> deliverOnMainQueue).start(error: { _ in call.fail("failed") }, completed: { [weak self] in
             if let self { self.saveLocal(self.stateValue.with { $0.filter }, savedOnServer: true) }
             call.reply()
         }).dispose)

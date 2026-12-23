@@ -38,13 +38,16 @@ public final class FileSaver {
     }
 
     public func saveAs(_ source: DownloadSource) {
-        let folder = folder.url, request = PlatformSavePanelRequest(nameFieldStringValue: DownloadName(source.name).text(in: folder), canCreateDirectories: true, directoryURL: folder)
+        let folder = folder.url, workspace = workspace(), request = PlatformSavePanelRequest(nameFieldStringValue: DownloadName(source.name).text(in: folder), canCreateDirectories: true, directoryURL: folder)
         panels().save(request, host: .floating) { [weak self] result in
             DispatchQueue.main.async {
                 switch result {
                 case let .chosen(target):
                     let replacing = FileManager.default.fileExists(atPath: target.path)
-                    self?.store(source, { try DownloadFolder.write($0, to: target, replacing: replacing) }) {}
+                    self?.store(source, {
+                        try DownloadFolder.write($0, to: target, replacing: replacing)
+                        workspace.markDownloaded(target)
+                    }) {}
                 case .cancelled: break
                 case .failed: self?.keep(source) { self?.notify(.stored($0)) }
                 }
@@ -80,9 +83,10 @@ public final class FileSaver {
             }
             return
         }
+        let workspace = workspace()
         queue.async { [weak self] in
             let result = Result {
-                try ChatPhotoBatchWriter.copy(files, to: directory) { DispatchQueue.main.sync { !stillAvailable() } }
+                try ChatPhotoBatchWriter.copy(files, to: directory) { DispatchQueue.main.sync { !stillAvailable() } }.forEach(workspace.markDownloaded)
             }
             DispatchQueue.main.async {
                 guard let self, stillAvailable() else { return }
@@ -100,8 +104,8 @@ public final class FileSaver {
     }
 
     private func keep(_ source: DownloadSource, _ done: @escaping (URL) -> Void) {
-        let folder = folder, name = DownloadName(source.name)
-        store(source, { try folder.keep($0, as: name) }, done)
+        let folder = folder, name = DownloadName(source.name), workspace = workspace()
+        store(source, { try folder.keep($0, as: name, saved: workspace.markDownloaded) }, done)
     }
 
     private func store<Stored>(_ source: DownloadSource, _ write: @escaping (String) throws -> Stored, _ done: @escaping (Stored) -> Void) {

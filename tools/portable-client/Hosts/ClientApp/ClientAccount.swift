@@ -9,7 +9,7 @@ import TelegramCore
 final class ClientAccount: LoomAppDataBackend {
     let hub = LoomAppDataHub()
     let engine: TelegramEngine
-    weak var pages: ClientPages?
+    weak var pages: ClientPages? { didSet { folders.pages = pages } }
     let account: Account
     private let accounts: Signal<[ClientSession.AccountInfo], NoError>
     private let labels: ClientLabels
@@ -24,6 +24,7 @@ final class ClientAccount: LoomAppDataBackend {
     private let twoStep = Promise<Bool?>(nil)
     private let content = Promise<ContentSettingsConfiguration?>(nil)
     private let rules: ClientPrivacyRules
+    let folders: ClientFolderSettings
     private let passwords: any LoomPasswordRequests
     private lazy var contacts = ClientContacts(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
     private var known: AccountPrivacySettings?
@@ -42,6 +43,7 @@ final class ClientAccount: LoomAppDataBackend {
         blocked = BlockedPeersContext(account: account, subject: .blocked)
         categories = ClientNotificationCategories(account, engine: engine, labels: labels, avatars: avatars, sample: sample)
         rules = ClientPrivacyRules(account, labels: labels, avatars: avatars)
+        folders = ClientFolderSettings(account, engine: engine, labels: labels, avatars: avatars, store: { sample ? .complete() : $0.peers.requestUpdateChatListFilter(id: $1.id, filter: $1) })
         passwords = sample ? ClientSamplePasswords() : engine.auth
         privacy.set(sample ? .single(ClientSample.privacy) : .single(nil) |> then(engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
         content.set(.single(nil) |> then(contentSettingsConfiguration(network: account.network) |> map(Optional.init)))
@@ -54,7 +56,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     func setting(_ key: String) -> LoomAppSetting? { nil }
 
-    func present(_ native: Any, for call: LoomCall) {}
+    func present(_ native: Any, for call: LoomCall) { for peer in native as? [Peer] ?? [] { _ = avatars.name(peer) } }
 
     private func refreshTwoStep() {
         twoStep.set(passwords.twoStepVerificationConfiguration() |> map { configuration in
@@ -69,8 +71,19 @@ final class ClientAccount: LoomAppDataBackend {
         return { disposable.dispose() }
     }
 
+    func startScoped(_ request: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+        if case .foldersList = request.fields { return folders.startList(call, emit) }
+        return start(request) { emit($0.value) }
+    }
+
+    func startScoped(_ request: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+        if case .folderEditorState = request.fields { return folders.startEditor(call, emit) }
+        return start(request, emit)
+    }
+
     private func read(_ fields: LoomReadRequest.Fields) -> Signal<Value, NoError>? {
         switch fields {
+        case .limits: return folders.limits
         case .settingsSidebar: return sidebar()
         case let .peer(id): return Int64(id).map { people([PeerId($0)]) |> map { $0.asList?.first ?? .null } }
         case .me, .profile, .chat, .usernames, .checkUsername, .checkPublicName, .visibility: return editing.read(fields)
@@ -114,8 +127,8 @@ final class ClientAccount: LoomAppDataBackend {
             return [
                 "ready": true, "g": 1, "premiumBlocked": true, "starsBlocked": true, "isPremium": .bool(user.isPremium), "accounts": .list(rows),
                 "accountPicker": ["currentId": .string(String(id.int64)), "normalLimit": .int(ClientSession.normalAccountLimit), "premiumBlocked": .bool(!premium)],
-                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": false, "language": "", "proxy": proxy,
-                "skin": ["order": ["notifications", "privacy", "sessions"]],
+                "decimalSeparator": .string(Locale.current.decimalSeparator ?? "."), "sessions": .int(count), "filters": true, "language": "", "proxy": proxy,
+                "skin": ["order": ["notifications", "privacy", "sessions", "filters"]],
                 "header": ["user": ["firstName": text(user.firstName), "lastName": text(user.lastName), "phone": text(user.phone)], "username": text(user.addressName), "avatar": .string(avatars.name(user)), "video": "", "markWidth": 0,
                            "verified": .bool(user.isVerified), "premium": .bool(user.isPremium)],
             ]
@@ -221,7 +234,7 @@ final class ClientAccount: LoomAppDataBackend {
         case .resetNotifications:
             categories.reset()
             run(resetPeerNotificationSettings(network: account.network))
-        default: if !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
+        default: if !folders.perform(request, call), !categories.perform(request.fields) { Log.note("no action: \(request.operation.rawValue)") }
         }
     }
 
@@ -247,6 +260,7 @@ final class ClientAccount: LoomAppDataBackend {
             guard let item = listed.first(where: { String($0.hash) == id }) else { return call.fail(.string("error")) }
             finish(setting == "secret" ? sessions.updateSessionAcceptsSecretChats(item, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(item, accepts: accepts))
         case let .unblock(id): finish(blocked.remove(peerId: PeerId(Int64(id) ?? 0))) { _ in "failed" }
+        case .folderEditorSave: folders.save(call)
         case .clearDrafts: finish(engine.messages.clearCloudDraftsInteractively())
         case let .removeNotificationTone(id): categories.remove(id, call)
         case .uploadNotificationTone:

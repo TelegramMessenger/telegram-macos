@@ -18,6 +18,7 @@ final class ClientPickerTests: XCTestCase {
         func offered(_ kinds: Set<String>, _ excluded: Set<PeerId> = []) -> [PeerId] { ClientPicker.offered(peers, ClientPicker.Request(title: "", kinds: kinds, excluded: excluded), own: own.id).map(\.id) }
         XCTAssertEqual(offered(["contacts", "remote", "bots"]), [person.id, bot.id])
         XCTAssertEqual(offered(["contacts", "remote"], [person.id]), [])
+        XCTAssertEqual(ClientPicker.offered(peers, ClientPicker.Request(title: "", kinds: ["contacts"], offersOwn: true), own: own.id).map(\.id), [person.id, own.id])
         XCTAssertEqual(offered(["groups", "remote"]), [group.id, supergroup.id])
         XCTAssertEqual(offered(["channels", "remote"]), [news.id])
         XCTAssertEqual(offered(["contacts", "bots", "groups", "channels"], [group.id, news.id]), [person.id, bot.id, supergroup.id])

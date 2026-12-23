@@ -54,5 +54,8 @@ final class ClientReplyTests: XCTestCase {
             try sample.tap(stickerPanel)
         }
         try sample.settle("original message") { loaded(keys[0]) }
+        func highlighted() -> [String] { sample.app.screens["history"]?.value("ix").fields?.filter { $0.value.fields?["mh"] != nil }.map(\.key) ?? [] }
+        try sample.settle("a highlight") { highlighted() == ["\(keys[0])"] }
+        try sample.settle("no highlight") { highlighted().isEmpty }
     }
 }
