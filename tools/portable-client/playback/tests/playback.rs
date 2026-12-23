@@ -205,10 +205,21 @@ fn plays_a_flagged_sticker_without_alpha_as_opaque() {
     assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 255));
 }
 
+fn first_picture() -> &'static [u8] {
+    let data = include_bytes!("media/sticker.webm");
+    &data[places(data, &[0x49, 0x83, 0x42])[0] - 1..places(data, &[0x75, 0xa1])[0]]
+}
+
+#[test]
+fn decodes_one_frame_of_a_packet_without_an_index() {
+    let packed = webm(101, &[(0, 0, &[first_picture(), &[0x86, 0, 0, 2]].concat())]);
+    assert!(open(&packed, 97, 101).is_some());
+    assert_eq!(frames(&packed, 97, 0, 4).unwrap().1, [0]);
+}
+
 #[test]
 fn fails_at_a_damaged_frame_and_without_a_picture() {
-    let data = include_bytes!("media/sticker.webm");
-    let picture = &data[places(data, &[0x49, 0x83, 0x42])[0] - 1..places(data, &[0x75, 0xa1])[0]];
+    let picture = first_picture();
     let damaged = webm(101, &[(0, 0, picture), (33, 0, &[0x86, 0, 0, 2])]);
     assert_eq!(open(&damaged, 93, 101), Some([101, 64, 66_000, 0]));
     assert_eq!(frames(&damaged, 93, 0, 1).unwrap().1, [0]);
