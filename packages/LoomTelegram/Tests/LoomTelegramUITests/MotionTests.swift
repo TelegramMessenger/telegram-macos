@@ -122,11 +122,16 @@ final class MotionTests: XCTestCase {
 
         let drag = try makeView("state x = 0\nZStack(alignment: .topLeading) { Rect().frame(width: 50, height: 50).offset(x: x).animation(.spring).onDrag { if ended { x = 0 } else { x = dx } }.id(\"knob\") }")
         let knob = try XCTUnwrap(layer(drag, "knob"))
-        drag.gestureMouseDown(CGPoint(x: 25, y: 25))
-        XCTAssertFalse(drag.gestureMouseDragged(CGPoint(x: 26, y: 25)))
-        XCTAssertTrue(drag.gestureMouseDragged(CGPoint(x: 65, y: 25)))
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: drag.convert(CGPoint(x: x, y: 25), to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: drag.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        drag.mouseDown(with: try mouse(.leftMouseDown, 25))
+        drag.mouseDragged(with: try mouse(.leftMouseDragged, 26))
+        XCTAssertEqual(knob.transform.m41, 0)
+        drag.mouseDragged(with: try mouse(.leftMouseDragged, 65))
         XCTAssertTrue(knob.animation(forKey: "transform") == nil && knob.transform.m41 == 40)
-        XCTAssertTrue(drag.gestureMouseUp(CGPoint(x: 70, y: 25)))
+        drag.mouseUp(with: try mouse(.leftMouseUp, 70))
         drag.updateNow()
         XCTAssertTrue(drag.runtime.value(of: "x")?.asDouble == 0 && knob.animation(forKey: "transform") is CASpringAnimation)
     }

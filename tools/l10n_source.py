@@ -630,6 +630,46 @@ def _loop_binds_l(tokens: list[Token], index: int, balanced: dict[int, int]) -> 
     )
 
 
+def _switch_labels(tokens: list[Token], index: int, balanced: dict[int, int]) -> Iterator[int]:
+    opening = index + 1
+    while opening < len(tokens) and not _words(tokens, opening, "{"):
+        opening = balanced.get(opening, opening) + 1
+    end = balanced.get(opening, opening)
+    position = opening + 1
+    while position < end:
+        if _words(tokens, position, "default", ":") and not _words(tokens, position - 1, "."):
+            yield position
+        elif _words(tokens, position, "case"):
+            previous = tokens[position - 1]
+            if previous.kind not in ("word", "symbol") or previous.text not in (
+                "if", "guard", "while", "for", "await", ",", "."
+            ):
+                yield position
+        position = balanced.get(position, position) + 1
+
+
+def _case_pattern_shadow(tokens: list[Token], index: int) -> int | None:
+    grouped = _words(tokens, index + 1, "let") or _words(tokens, index + 1, "var")
+    depth = 0
+    binds_l = False
+    for position in range(index + 1, len(tokens)):
+        token = tokens[position]
+        if token.kind not in ("word", "symbol"):
+            continue
+        if token.text in ("(", ")"):
+            depth += 1 if token.text == "(" else -1
+        elif depth == 0 and token.text in (":", "where", "}"):
+            return position if binds_l else None
+        elif token.text == "L":
+            previous = tokens[position - 1].text
+            if previous in ("let", "var"):
+                binds_l = True
+            elif grouped and depth and previous in ("(", ",", ":"):
+                if not _words(tokens, position + 1, ":") and not _words(tokens, position + 1, "."):
+                    binds_l = True
+    return None
+
+
 def _parameter_shadows(tokens: list[Token], balanced: dict[int, int]) -> set[int]:
     bodies = set()
     signature_stops = {"{", "}", "=", "func", "init", "subscript"}
@@ -679,6 +719,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         scopes = [inherited_aliases.copy()]
         conditional_shadows = []
         conditional_starts = {}
+        switch_labels = set()
+        case_shadow = None
         brace_depth = 0
         parameter_shadows = set()
         if not loom and POTENTIAL_PARAMETER_SHADOW.search(source):
@@ -701,6 +743,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
         tokens_len = len(tokens)
         for index, token in enumerate(tokens):
             kind = token.kind
+            if index == case_shadow:
+                scopes[-1]["L"] = shadowed_l
             if kind == "symbol":
                 text = token.text
                 if index in conditional_starts:
@@ -763,6 +807,11 @@ def scan_source(path: Path, source: str) -> list[Reference]:
                         if value.kind == "string" and METADATA_KEY.fullmatch(value.text):
                             record(value.text, "key", value, required=not value.text.startswith("Telegram."))
                 continue
+            if text == "switch":
+                switch_labels.update(_switch_labels(tokens, index, balanced))
+            if index in switch_labels:
+                scopes[-1] = scopes[-2].copy()
+                case_shadow = _case_pattern_shadow(tokens, index)
             scope = scopes[-1]
             if text == "for" and _loop_binds_l(tokens, index, balanced):
                 conditional_shadows.append((brace_depth, scope.get("L"), "for"))
@@ -773,6 +822,8 @@ def scan_source(path: Path, source: str) -> list[Reference]:
             if (text == "let" or text == "var") and index + 1 < tokens_len:
                 alias = tokens[index + 1].text
                 if alias == "L":
+                    if case_shadow is not None and index < case_shadow:
+                        continue
                     condition = _conditional_binding(tokens, index)
                     if condition:
                         conditional_starts[_conditional_binding_end(tokens, index + 2, balanced)] = condition

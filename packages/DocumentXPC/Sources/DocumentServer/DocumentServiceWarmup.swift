@@ -39,7 +39,7 @@ final class DocumentServiceWarmup {
         context.fill(box)
         context.endPDFPage()
         context.closePDF()
-        pdfReady = DocumentParser.renderReceivedPDFPreviewParts(data: data as Data) != nil
+        pdfReady = DocumentParser.renderReceivedPDFSurface(data: data as Data) != nil
         return pdfReady
     }
 

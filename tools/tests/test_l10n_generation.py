@@ -147,6 +147,27 @@ class LocalizationGeneratorTests(unittest.TestCase):
         self.assertEqual(parameter_types("%2$@", compatibility_key="Premium.Boarding.FileSize.Info"), (("String",), []))
         self.assertTrue(parameter_types("%2$d", compatibility_key="Premium.Boarding.FileSize.Info")[1])
 
+    def test_renaming_switch_binding_preserves_accessors_in_later_cases(self):
+        self.catalog('"Common.Cancel" = "Cancel";\n')
+        target = self.target("Demo")
+        source = """func label(_ value: String?) -> String {
+    switch value {
+    case .some(let item): return item
+    case .none: return L.common.cancel
+    }
+}
+"""
+        path = target / "Demo.swift"
+        path.write_text(source)
+        self.run_tool("gen")
+        generated = target / "Strings+Demo.swift"
+        original = generated.read_text()
+        self.assertIn('key: "Common.Cancel"', original)
+        path.write_text(source.replace("item", "L"))
+        self.run_tool("gen", "--check")
+        self.run_tool("gen")
+        self.assertEqual(generated.read_text(), original)
+
     def test_selective_generation_and_orphan_detection(self):
         self.catalog('"Alpha.Count_other" = "%d items";\n"Beta.Title" = "Beta";\n')
         alpha = self.target("Alpha")

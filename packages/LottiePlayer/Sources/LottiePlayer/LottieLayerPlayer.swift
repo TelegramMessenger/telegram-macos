@@ -1,6 +1,6 @@
 import Foundation
 import SwiftSignalKit
-import LoomUI; import FoundationUtils
+import LoomCore; import LoomUI; import FoundationUtils
 
 public protocol LottieFramePlayback: AnyObject {
     var state: Signal<LottiePlayerState, NoError> { get }
@@ -103,5 +103,41 @@ public final class LottieLayerPlayer: LottieFramePlayback {
     private func updateState(_ state: LottiePlayerState) {
         currentState = state
         stateValue.set(state)
+    }
+}
+
+public final class LottieLoomLayer: LoomLayerProvider {
+    public let playsMedia = true
+    private let player = LottieLayerPlayer(frame: .zero)
+    private let name: String
+    private let data: Data
+    private let loops: Bool
+    private let colors: () -> [LottieColor]
+    private var shown: (size: CGSize, scale: CGFloat, colors: [LottieColor]) = (.zero, 0, [])
+    private var playable = false
+
+    public var nativeContent: LoomHostLayer { player.layer }
+
+    public init(name: String, data: Data, loops: Bool, colors: @escaping () -> [LottieColor]) {
+        (self.name, self.data, self.loops, self.colors) = (name, data, loops, colors)
+    }
+
+    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        let next = (size: size, scale: scale, colors: colors())
+        guard next != shown else { return }
+        shown = next
+        play()
+    }
+
+    public func setPlayable(_ playable: Bool) {
+        guard self.playable != playable else { return }
+        self.playable = playable
+        play()
+    }
+
+    private func play() {
+        guard playable, shown.size.width > 0, shown.size.height > 0, shown.scale > 0 else { return player.set(nil) }
+        player.layer.bounds.size = shown.size
+        player.set(LottieAnimation(compressed: data, key: .init(key: .bundle(name), size: shown.size, backingScale: Int(shown.scale), fitzModifier: nil), playPolicy: loops ? .loop : .onceEnd, colors: shown.colors), reset: true, saveContext: true)
     }
 }

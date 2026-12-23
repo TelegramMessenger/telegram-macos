@@ -7,63 +7,32 @@ import WidgetSandbox
 import WidgetSandboxProtocol
 
 public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, SurfaceHostingRenderer, ParsedMessageRenderer, MainTimedRenderer {
-    public static var serviceName: String? = WidgetRenderXPCInterface.embeddedServiceName()
-    public static var endpoint: NSXPCListenerEndpoint?
+    public static var channels: IsolatedChannels? = {
+        let service = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices/\(WidgetServiceHelper.name).xpc", isDirectory: true)
+        return Bundle(url: service)?.bundleIdentifier.map { _ in WidgetServiceHelper.channels }
+    }()
 
     public static var isAvailable: Bool {
-        return endpoint != nil || serviceName != nil
+        return channels != nil
     }
 
-    private static var warmConnection: NSXPCConnection?
-    static var hasWarmConnection: Bool { warmConnection != nil }
-    static var testWarmConnection: NSXPCConnection? { warmConnection }
+    private static var warmChannel: IsolatedChannel?
+    static var hasWarmConnection: Bool { warmChannel?.isOpen == true }
 
     public static func dropWarmConnection() {
         precondition(Thread.isMainThread)
-        let connection = warmConnection
-        warmConnection = nil
-        connection?.invalidate()
+        warmChannel?.close()
+        warmChannel = nil
     }
 
     public static func prewarm(width: CGFloat) {
         precondition(Thread.isMainThread)
-        guard warmConnection == nil else {
+        guard !hasWarmConnection, let channels else {
             return
         }
-        let connection: NSXPCConnection
-        if let endpoint = endpoint {
-            connection = NSXPCConnection(listenerEndpoint: endpoint)
-        } else if let serviceName = serviceName {
-            connection = NSXPCConnection(serviceName: serviceName)
-        } else {
-            return
-        }
-        connection.remoteObjectInterface = WidgetRenderXPCInterface.service()
-        connection.exportedInterface = WidgetRenderXPCInterface.client()
-        let receiver = Receiver()
-        receiver.connection = connection
-        connection.exportedObject = receiver
-        connection.interruptionHandler = { [weak connection] in
-            DispatchQueue.main.async {
-                guard let connection else { return }
-                if warmConnection === connection {
-                    warmConnection = nil
-                }
-                connection.invalidate()
-            }
-        }
-        connection.invalidationHandler = { [weak connection] in
-            DispatchQueue.main.async {
-                guard let connection else { return }
-                if warmConnection === connection {
-                    warmConnection = nil
-                }
-            }
-        }
-        connection.resume()
-        warmConnection = connection
-        let proxy = connection.remoteObjectProxyWithErrorHandler { _ in } as? WidgetRenderServiceXPC
-        proxy?.prewarm(width: Double(width), scale: Double(Platform.current.screens.main?.backingScaleFactor ?? 2))
+        let channel = channels.open(.renderer)
+        warmChannel = channel
+        WidgetRenderServiceChannel(channel).prewarm(width: Double(width), scale: Double(Platform.current.screens.main?.backingScaleFactor ?? 2))
     }
 
     public var onMessage: ((String) -> Void)?
@@ -74,9 +43,9 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     public var onDied: ((String) -> Void)?
 
     private let remoteView: RemoteWidgetView
-    private let connection: NSXPCConnection
+    private var channel: IsolatedChannel!
     let receiver: Receiver
-    private var proxy: WidgetRenderServiceXPC?
+    private var proxy: WidgetRenderServiceChannel!
     private var settings: WidgetRenderSettings
     private var hostVisible = true
     private var sentVisible: Bool?
@@ -123,43 +92,27 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     public convenience init?(theme: String, width: CGFloat, selectsTextByDefault: Bool = false) {
-        if let endpoint = RemoteWidgetRenderer.endpoint {
-            self.init(connection: NSXPCConnection(listenerEndpoint: endpoint), theme: theme, width: width, selectsTextByDefault: selectsTextByDefault)
-        } else if let serviceName = RemoteWidgetRenderer.serviceName {
-            self.init(connection: NSXPCConnection(serviceName: serviceName), theme: theme, width: width, selectsTextByDefault: selectsTextByDefault)
-        } else {
-            return nil
-        }
+        guard let channels = RemoteWidgetRenderer.channels else { return nil }
+        self.init(channels: channels, theme: theme, width: width, selectsTextByDefault: selectsTextByDefault)
     }
 
-    init(connection: NSXPCConnection, theme: String, width: CGFloat, selectsTextByDefault: Bool) {
+    init(channels: IsolatedChannels, theme: String, width: CGFloat, selectsTextByDefault: Bool) {
         precondition(Thread.isMainThread)
-        self.connection = connection
         self.settings = WidgetRenderSettings(selectsTextByDefault: selectsTextByDefault)
         self.remoteView = RemoteWidgetView(frame: NSRect(x: 0, y: 0, width: width, height: 300))
-        self.receiver = Receiver()
+        let receiver = Receiver()
+        self.receiver = receiver
         let meter = MainTimeMeter(label: "render")
         self.mainMeter = meter
         super.init()
         receiver.owner = self
+        channel = channels.open(.renderer, onMessage: receiver.receive, onEnd: { receiver.died("the widget render service stopped") })
+        proxy = WidgetRenderServiceChannel(channel)
+        receiver.channel = channel
         meter.onTrip = { [weak self] in
             self?.overloaded("the widget render service took too much of the main thread")
         }
         remoteView.owner = self
-        connection.remoteObjectInterface = WidgetRenderXPCInterface.service()
-        connection.exportedInterface = WidgetRenderXPCInterface.client()
-        connection.exportedObject = receiver
-        let receiver = self.receiver
-        connection.interruptionHandler = {
-            receiver.died("the widget render service stopped")
-        }
-        connection.invalidationHandler = {
-            receiver.died("the widget render service connection closed")
-        }
-        connection.resume()
-        proxy = connection.remoteObjectProxyWithErrorHandler { error in
-            receiver.died(error.localizedDescription)
-        } as? WidgetRenderServiceXPC
         let scale = Double(Platform.current.screens.main?.backingScaleFactor ?? 2)
         let opened = OpenOnce()
         let openTimeoutWork = DispatchWorkItem {
@@ -168,7 +121,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             }
         }
         self.openTimeoutWork = openTimeoutWork
-        proxy?.open(theme: theme, width: Double(width), scale: scale, settings: WidgetRenderXPCInterface.encode(settings)) { error in
+        proxy.open(theme: theme, width: Double(width), scale: scale, settings: WidgetRenderXPCInterface.encode(settings)) { error in
             openTimeoutWork.cancel()
             guard opened.claim() else {
                 return
@@ -185,19 +138,20 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
 
     deinit {
         openTimeoutWork?.cancel()
-        connection.invalidate()
+        channel.close()
     }
 
     public func load() {
-        proxy?.load()
+        proxy.load()
     }
 
     private let outbound = DispatchQueue(label: "widget.render.outbound", qos: .userInitiated)
 
     public func send(_ json: String) {
-        guard !destroyed, let proxy = proxy else {
+        guard !destroyed else {
             return
         }
+        let proxy = self.proxy!
         outbound.async(execute: SandboxEngine.preservingRemoteCallback {
             proxy.send(json)
         })
@@ -218,7 +172,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     public func setTheme(_ theme: String) {
-        proxy?.setTheme(theme)
+        proxy.setTheme(theme)
     }
 
     public func evaluate(_ script: String, completion: @escaping (String?) -> Void) {
@@ -262,7 +216,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         destroyed = true
         openTimeoutWork?.cancel()
         openTimeoutWork = nil
-        proxy?.destroy()
+        proxy.destroy()
         onMessage = nil
         onParsedMessage = nil
         onDiag = nil
@@ -285,7 +239,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         receiver.stop()
         contentTimer?.cancel()
         contentTimer = nil
-        connection.invalidate()
+        channel.close()
     }
 
     public var preparesOffscreen: Bool {
@@ -315,7 +269,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return
         }
         settings = next
-        proxy?.update(settings: WidgetRenderXPCInterface.encode(next))
+        proxy.update(settings: WidgetRenderXPCInterface.encode(next))
     }
 
     public func setVisible(_ visible: Bool) {
@@ -332,7 +286,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return
         }
         sentVisible = visible
-        proxy?.setVisible(visible)
+        proxy.setVisible(visible)
     }
 
     func geometryChanged() {
@@ -351,7 +305,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return
         }
         sentGeometry = geometry
-        proxy?.setSize(width: geometry.width, height: geometry.height, scale: geometry.scale)
+        proxy.setSize(width: geometry.width, height: geometry.height, scale: geometry.scale)
         viewportChanged()
     }
 
@@ -364,7 +318,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return
         }
         sentViewport = viewport
-        proxy?.setViewport(top: viewport.top, height: viewport.height)
+        proxy.setViewport(top: viewport.top, height: viewport.height)
     }
 
     static func frameRate(of screen: PlatformScreen?) -> Int {
@@ -380,7 +334,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
         trust.receive(input.kind, now: ProcessInfo.processInfo.systemUptime)
         if let encoded = WidgetRenderWire.encodeInput(input) {
-            proxy?.input(encoded)
+            proxy.input(encoded)
         }
     }
 
@@ -415,7 +369,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     }
 
     public func ask(_ request: WidgetRemoteAsk, timeout: TimeInterval = 5, completion: @escaping (WidgetRemoteAnswer) -> Void) {
-        guard !destroyed, let proxy = proxy else {
+        guard !destroyed else {
             return completion(WidgetRemoteAnswer(ok: false))
         }
         switch request.call {
@@ -596,7 +550,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
         releaseSizes(upTo: sizes)
         viewportChanged()
-        proxy?.shown(frame: number)
+        proxy.shown(frame: number)
         onFrame?(number)
     }
 
@@ -680,7 +634,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
 
     func overloaded(_ reason: String) {
         received(death: reason)
-        connection.invalidate()
+        channel.close()
     }
 
     fileprivate func received(death reason: String) {
@@ -688,6 +642,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             return
         }
         deathReason = reason
+        channel.close()
         onDiag?("render-service", reason)
         onDied?(reason)
     }
@@ -775,15 +730,26 @@ struct RendererInbound {
     }
 }
 
-final class Receiver: NSObject, WidgetRenderClientXPC {
+public protocol WidgetRenderClientXPC: AnyObject {
+    func preparedMessage(_ payload: Data, sourceBytes: Int)
+    func diag(_ kind: String, detail: String)
+    func reset()
+    func surface(_ slot: Int, surface: IOSurface)
+    func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int)
+    func state(_ data: Data)
+    func surfaces(_ data: Data)
+    func menu(_ data: Data, reply: @escaping (Int) -> Void)
+}
+
+final class Receiver: WidgetRenderClientXPC {
     weak var owner: RemoteWidgetRenderer?
-    weak var connection: NSXPCConnection?
+    weak var channel: IsolatedChannel?
 
     private var orphaned: Bool {
         guard owner == nil else {
             return false
         }
-        connection?.invalidate()
+        channel?.close()
         return true
     }
     let budget = WidgetMainBudget()
@@ -906,6 +872,11 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         return allowed
     }
 
+    func receive(_ message: IsolatedChannel.Message) {
+        guard !WidgetRenderChannel.receive(message, for: self) else { return }
+        died("the widget render service sent an unreadable message")
+    }
+
     func preparedMessage(_ payload: Data, sourceBytes: Int) {
         let limits = LoomAssetValuePayload.Limits.widgetRenderMessage
         guard !orphaned, !budget.isTripped, (1...limits.inputBytes).contains(sourceBytes),
@@ -977,15 +948,6 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         }
     }
 
-    private static func boundedDiagnostic(_ text: String, bytes: Int) -> String {
-        guard text.utf8.count > bytes else { return text }
-        var end = text.utf8.index(text.utf8.startIndex, offsetBy: bytes)
-        while end.samePosition(in: text.unicodeScalars) == nil {
-            text.utf8.formIndex(before: &end)
-        }
-        return String(text[..<end])
-    }
-
     func diag(_ kind: String, detail: String) {
         guard !orphaned else {
             return
@@ -998,8 +960,8 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         }
         pendingDiags += 1
         lock.unlock()
-        let kind = Receiver.boundedDiagnostic(kind, bytes: 128)
-        let detail = Receiver.boundedDiagnostic(detail, bytes: 4096)
+        let kind = WidgetRenderLimits.boundedText(kind, bytes: 128)
+        let detail = WidgetRenderLimits.boundedText(detail, bytes: 4096)
         onMain(Receiver.smallBlock + kind.utf8.count + detail.utf8.count) { [weak self] owner in
             self?.lock.lock()
             self?.pendingDiags -= 1

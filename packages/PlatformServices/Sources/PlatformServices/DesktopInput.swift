@@ -78,13 +78,9 @@ public final class DesktopInputEvent: PlatformInputEvent {
         location
     }
 
-    public func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent? {
-        var kept = keyModifiers
-        if modifiers.contains(.shift) { kept.remove(.shift) }
-        if modifiers.contains(.control) { kept.remove(.control) }
-        if modifiers.contains(.option) { kept.remove(.alt) }
-        if modifiers.contains(.command) { kept.remove(.meta) }
-        return copy(modifiers: kept)
+    public func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? {
+        let keys = [DesktopKeyModifiers.shift, .control, .alt, .meta].filter { !$0.platformFlags.isDisjoint(with: removed) }
+        return copy(modifiers: keyModifiers.subtracting(DesktopKeyModifiers(keys)))
     }
 
     public static func mask(for kind: PlatformEventKind) -> UInt64 {

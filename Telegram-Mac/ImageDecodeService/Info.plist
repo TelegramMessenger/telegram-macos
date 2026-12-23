@@ -15,6 +15,7 @@
 	<key>XPCService</key><dict>
 		<key>ProcessType</key><string>Interactive</string>
 		<key>ServiceType</key><string>Application</string>
+		<key>_ThrottleInterval</key><integer>0</integer>
 	</dict>
 </dict>
 </plist>

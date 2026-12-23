@@ -1,6 +1,5 @@
 import FoundationUtils
 import SwiftSignalKit
-import NaturalLanguage
 import Foundation
 
 public struct Translate {

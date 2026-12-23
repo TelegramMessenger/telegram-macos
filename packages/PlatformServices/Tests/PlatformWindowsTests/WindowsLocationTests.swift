@@ -154,6 +154,49 @@ final class WindowsLocationTests: XCTestCase {
         XCTAssertEqual(timers.count, 1)
     }
 
+    func testCancellingWhileWaitingForAccessReleasesTheHost() {
+        weak var waiting: FakeHost?
+        do {
+            let host = FakeHost()
+            waiting = host
+            let provider = WindowsLocation(host: host, onMain: { $0() })
+            let token = provider.requestFix(accuracy: .street) { _ in XCTFail("Cancelled") }
+            XCTAssertEqual(host.accessReplies.count, 1)
+            token.cancel()
+        }
+        XCTAssertNil(waiting)
+    }
+
+    func testLaterAccessAnswersCannotStopTheLocator() throws {
+        begin()
+        let reply = host.accessReplies.removeFirst()
+        reply(WindowsLocationAccess.allowed.rawValue)
+        reply(WindowsLocationAccess.denied.rawValue)
+        reply(WindowsLocationAccess.unspecified.rawValue)
+        try XCTUnwrap(host.replies[0])(.reading(place))
+        XCTAssertEqual(results.count, 1)
+        guard case .success? = results.first else { return XCTFail("Missing location") }
+        XCTAssertTrue(timers.isEmpty)
+        XCTAssertEqual(host.stopped, [0])
+    }
+
+    func testCancellingCanReleaseACaptureThatAnswersAccess() {
+        let cancelled = expectation(description: "Cancellation returned")
+        let host = FakeHost()
+        let provider = WindowsLocation(host: host, onMain: { $0() })
+        let token = provider.requestFix(accuracy: .street) { [pending = PlatformBlockObservation {
+            host.accessReplies.removeFirst()(WindowsLocationAccess.unspecified.rawValue)
+        }] _ in
+            pending.cancel()
+            XCTFail("Cancelled")
+        }
+        DispatchQueue.global().async {
+            token.cancel()
+            cancelled.fulfill()
+        }
+        wait(for: [cancelled], timeout: 2)
+    }
+
     func testCancellingStopsAtEveryStage() {
         begin()
         request?.cancel()

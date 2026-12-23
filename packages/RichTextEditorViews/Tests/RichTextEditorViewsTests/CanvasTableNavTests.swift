@@ -74,12 +74,9 @@ final class CanvasTableNavTests: XCTestCase {
               case .paragraph(let last) = model.rows[1].cells[1].blocks[0] else { return XCTFail() }
         XCTAssertEqual(last.text, "DeltaX")
 
-        let vm = DocumentCanvasSession()
-        vm.setModelBlocks([
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
-            .core(table()),
-        ], width: 340)
-        vm.frame = CGRect(x: 0, y: 0, width: 340, height: 500); vm.layoutSubtreeIfNeeded()
+        let vm = makeCanvas([
+            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])), .core(table())
+        ], width: 340, height: 500)
         let img = try XCTUnwrap(vm.boxes.first { $0 is MediaBlockBox })
         let apM = try XCTUnwrap(region(vm, .paragraph(BlockID("ap"))))
         vm.setCaret(global: apM.globalStart); vm.performDeleteBackward()
@@ -102,9 +99,7 @@ final class CanvasTableNavTests: XCTestCase {
         XCTAssertEqual(vAfter.head, region(vAfter, .paragraph(BlockID("after")))!.globalStart)
         XCTAssertEqual((vAfter.boxes[0] as! TableBlockBox).rowCount, 1)
 
-        let vImg = DocumentCanvasSession()
-        vImg.setModelBlocks([.core(table()), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 340)
-        vImg.frame = CGRect(x: 0, y: 0, width: 340, height: 500); vImg.layoutSubtreeIfNeeded()
+        let vImg = makeCanvas([.core(table()), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 340, height: 500)
         vImg.setCaret(global: region(vImg, .paragraph(BlockID("bp")))!.globalStart + 1)
         vImg.moveToCell(forward: true)
         XCTAssertEqual(vImg.head, try XCTUnwrap(vImg.boxes.first { $0 is MediaBlockBox }).nodeStart)

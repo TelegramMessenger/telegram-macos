@@ -532,7 +532,7 @@ public final class ChatLoomDrawnRowNative {
 
     private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: LoomView) -> PlatformHost? {
         guard let window = root.window, eventWindow === window else { return nil }
-        if ChatDrawnRowsHooks.shared.modalBlocksContent(window) { return nil }
+        if LoomModals.blocksContent(in: window) { return nil }
         return window.host(at: location)
     }
 
@@ -588,7 +588,7 @@ public final class ChatLoomDrawnRowNative {
     private func scalePress(_ element: Element, root: LoomView) {
         if root.pressScale(element, on: true) {
             scaledPresses.append(element)
-            if element.style.id.hasPrefix("mk"), let layer = element.renderObject as? CALayer {
+            if element.style.id.hasPrefix("mk"), let layer = (element.renderObject as? LoomHostLayer)?.appKitLayer {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
                 highlight.backgroundColor = PlatformColor.white.withAlphaComponent(0.08).cgColor
@@ -1053,7 +1053,7 @@ public final class ChatLoomDrawnRowNative {
         menuDisposable.set(combineLatest(queue: .mainQueue(), items |> take(1), Self.optionalMenuWindow(window)).start(next: { [weak self, weak root] items, topWindow in
             guard let self, let root, let event = self.finishMenuRequest(key: key, version: version, root: root, event: event) else { return }
             let menu = LoomMenuHost.menu(items)
-            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, nil)
+            menu.options.topWindow = topWindow
             LoomMenuHost.present(menu, event: event, for: root)
         }, completed: { [weak self] in
             self?.clearCompletedMenuRequest(version: version)
@@ -1088,7 +1088,7 @@ public final class ChatLoomDrawnRowNative {
             guard let self, let root, let event = self.finishMenuRequest(key: key, version: version, root: root, event: event),
                   let item, !selecting || !items.isEmpty else { return }
             let menu = LoomMenuHost.menu((copyLink.map { [$0] } ?? []) + items, presentation: actions.menuPresentation)
-            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, sideWindow)
+            (menu.options.topWindow, menu.options.sideWindow) = (topWindow, sideWindow)
             menu.options.onClose = { [weak self, weak menu, weak item] in
                 guard let self, let menu, self.activeMenu === menu else { return }
                 self.activeMenu = nil

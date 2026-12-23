@@ -16,62 +16,39 @@ final class DocumentRasterFrameTests: XCTestCase {
         return data
     }
 
-    func testRasterReplyKeepsItsBytesAndRoundTrips() throws {
+    func testRasterHeaderKeepsItsBytesAndRoundTrips() throws {
         let expected = Data([68, 79, 67, 82, 65, 83, 84, 1, 72, 0, 0, 0, 8, 0, 0, 0, 32, 0, 0, 0, 2, 32, 0, 0, 5, 0, 0, 0])
         XCTAssertEqual(try header(color: 5), expected + (try XCTUnwrap(DocumentPDFWire.encode(metadata))))
         for (half, color, row) in [(false, 0, 16), (true, 6, 32), (true, DocumentRasterFrame.displayColor, 32)] {
             let header = try header(half: half, color: color)
-            let frame = try XCTUnwrap(DocumentRasterFrame.reply((Data([1, 2]) + header + Data(count: row * 3)).dropFirst(2), colorSpaces: colors))
-            XCTAssertEqual([frame.width, frame.height, frame.row, frame.pixelCount, frame.pixelOffset, frame.color], [4, 3, row, row * 3, header.count, color])
+            let frame = try XCTUnwrap(DocumentRasterFrame.header((Data([1, 2]) + header).dropFirst(2), colorSpaces: colors))
+            XCTAssertEqual([frame.width, frame.height, frame.row, frame.color], [4, 3, row, color])
             XCTAssertEqual(frame.profile, Data(repeating: 9, count: color == DocumentRasterFrame.displayColor ? 32 : 0))
             XCTAssertEqual(frame.metadata.text, metadata.text)
         }
     }
 
-    func testRasterReplyRejectsTruncatedMismatchedAndOversizedFrames() throws {
+    func testRasterHeaderRejectsTruncatedMismatchedAndOversizedFrames() throws {
         for color in [0, DocumentRasterFrame.displayColor] {
-            let header = try header(color: color), reply = header + Data(count: 48)
-            XCTAssertNotNil(DocumentRasterFrame.header(header, colorSpaces: colors))
-            for count in 0 ..< reply.count {
-                XCTAssertNil(DocumentRasterFrame.reply(reply.prefix(count), colorSpaces: colors))
-                XCTAssertEqual(DocumentRasterFrame.header(reply.prefix(count), colorSpaces: colors) == nil, count != header.count)
+            let header = try header(color: color)
+            for count in 0 ..< header.count {
+                XCTAssertNil(DocumentRasterFrame.header(header.prefix(count), colorSpaces: colors))
             }
-            XCTAssertNil(DocumentRasterFrame.reply(reply + Data([0]), colorSpaces: colors))
+            XCTAssertNil(DocumentRasterFrame.header(header + Data([0]), colorSpaces: colors))
             for version in [0, 2, 3, 4, 255] as [UInt8] {
-                var changed = reply
+                var changed = header
                 changed[7] = version
-                XCTAssertNil(DocumentRasterFrame.reply(changed, colorSpaces: colors))
+                XCTAssertNil(DocumentRasterFrame.header(changed, colorSpaces: colors))
             }
             for (offset, value) in [(8, 0), (8, 71), (8, .max), (12, 16), (16, 64), (16, 128), (20, 0), (20, 0x1101), (20, .max), (24, 7), (24, .max - 1)] as [(Int, UInt32)] {
-                XCTAssertNil(DocumentRasterFrame.reply(replacing(reply, at: offset, with: value), colorSpaces: colors), "offset \(offset)")
+                XCTAssertNil(DocumentRasterFrame.header(replacing(header, at: offset, with: value), colorSpaces: colors), "offset \(offset)")
             }
         }
-        XCTAssertNil(DocumentRasterFrame.header(try header() + Data(count: DocumentRasterFrame.maximumReplyBytes), colorSpaces: colors))
         let largest = CGSize(width: 8192, height: 8192)
         XCTAssertNotNil(DocumentRasterFrame.header(try header(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: largest)), colorSpaces: colors))
         for (size, half) in [(largest, true), (CGSize(width: 8193, height: 1), false), (CGSize(width: 1.5, height: 1), false), (CGSize(width: CGFloat.nan, height: 1), false)] {
             XCTAssertNil(DocumentRasterFrame.encode(metadata: DocumentPDFMetadata(text: "", pageCount: 1, pageSize: size), bits: half ? 16 : 8, pixelBits: half ? 64 : 32, info: half ? 0x1101 : 0x2002, color: 0, profile: Data()))
         }
-    }
-
-    func testMappedAndBufferedFramesCheckThePixelStorage() throws {
-        let page = 4096, header = try header()
-        XCTAssertEqual(DocumentRasterFrame.split(header, colorSpaces: colors, pixels: 48, page: page)?.offset, 0)
-        let mapped = DocumentRasterFrame.encodeMapped(header, offset: 100)
-        XCTAssertEqual(mapped, Data([68, 79, 67, 82, 65, 83, 84, 2, 100, 0, 0, 0]) + header)
-        XCTAssertEqual(DocumentRasterFrame.split(mapped, colorSpaces: colors, pixels: page, page: page)?.offset, 100)
-        for (data, pixels) in [(header, 47), (header, 49), (mapped, 0), (mapped, 148), (mapped, page * 2), (mapped + Data([0]), page), (replacing(mapped, at: 8, with: 4096), page * 2), (replacing(mapped, at: 8, with: .max), page)] {
-            XCTAssertNil(DocumentRasterFrame.split(data, colorSpaces: colors, pixels: pixels, page: page))
-        }
-        for count in 0 ..< mapped.count {
-            XCTAssertNil(DocumentRasterFrame.split(mapped.prefix(count), colorSpaces: colors, pixels: page, page: page))
-        }
-        let buffered = DocumentRasterFrame.encodeBuffered(header)
-        XCTAssertEqual(buffered, Data([68, 79, 67, 82, 65, 83, 84, 3]) + header)
-        XCTAssertEqual(DocumentRasterFrame.buffered(buffered, colorSpaces: colors, capacity: 48)?.row, 16)
-        XCTAssertNil(DocumentRasterFrame.buffered(buffered, colorSpaces: colors, capacity: 47))
-        XCTAssertNil(DocumentRasterFrame.buffered(buffered.dropLast(), colorSpaces: colors, capacity: 48))
-        XCTAssertNil(DocumentRasterFrame.buffered(header, colorSpaces: colors, capacity: 48))
     }
 
     func testNaturalReplyRejectsShortPixelsAndForgedLengths() throws {
@@ -86,17 +63,6 @@ final class DocumentRasterFrameTests: XCTestCase {
             XCTAssertNil(DocumentNaturalFrame.decode(data))
         }
         XCTAssertNil(DocumentNaturalFrame.encode(DocumentPDFMetadata(text: "", pageCount: 1, pageSize: CGSize(width: 1.5, height: 1))))
-    }
-
-    func testRecognitionPixelsMustFillTheirMapping() {
-        func valid(_ length: Int, offset: Int = 0, width: Int = 32, height: Int = 32, row: Int = 128) -> Bool {
-            DocumentPixelMapping.isValid(length: length, offset: offset, width: width, height: height, bytesPerRow: row, page: 4096)
-        }
-        XCTAssertTrue(valid(4096))
-        XCTAssertTrue(valid(8192, offset: 1))
-        for rejected in [valid(4095), valid(8192), valid(4096, offset: 1), valid(4096, offset: -1), valid(8192, offset: 4096), valid(4096, width: 0), valid(4096, height: -1), valid(4096, row: 132), valid(4096, width: 31), valid(4096, width: .max, height: .max, row: .max)] {
-            XCTAssertFalse(rejected)
-        }
     }
 
     func testRecognitionReplyRejectsExcessAndNonfiniteObservations() throws {

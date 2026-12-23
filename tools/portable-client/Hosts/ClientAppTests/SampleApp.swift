@@ -7,7 +7,7 @@ import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("history", "history")]
+    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("search", "found"), ("history", "history")]
     private static let logs: URL = {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("client-tests-logs")
         try? FileManager.default.removeItem(at: folder)
@@ -82,6 +82,8 @@ final class SampleApp {
 
     func shows(_ name: String) -> Bool { find(name) != nil }
 
+    func draw(_ frames: Int) { (0 ..< frames).forEach { _ in draw() } }
+
     func texts(_ name: String) -> [String] {
         var texts: [String] = []
         find(name)?.element.forEachDescendant { if $0.kind == .text, !$0.style.text.isEmpty { texts.append($0.style.text) } }
@@ -96,9 +98,17 @@ final class SampleApp {
 
     func tap(_ name: String, button: UInt32 = 0) throws {
         try settle(name) { shows(name) }
-        guard let center = find(name)?.center else { return }
-        app.window?.down(center, button: button, clicks: 1, modifiers: 0)
-        app.window?.up(center, button: button, clicks: 1, modifiers: 0)
+        if let center = find(name)?.center { press(center, button) }
+    }
+
+    func pick(_ item: String) throws {
+        try settle(item) { Self.find(item, app.window) != nil }
+        if let center = Self.find(item, app.window)?.center { press(center) }
+    }
+
+    private func press(_ point: CGPoint, _ button: UInt32 = 0) {
+        app.window?.down(point, button: button, clicks: 1, modifiers: 0)
+        app.window?.up(point, button: button, clicks: 1, modifiers: 0)
         draw()
     }
 

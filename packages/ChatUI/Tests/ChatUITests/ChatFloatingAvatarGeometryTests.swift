@@ -5,29 +5,14 @@ import TelegramCore
 
 final class ChatFloatingAvatarGeometryTests: XCTestCase {
     private typealias Geometry = ChatFloatingAvatarGeometry
-    private typealias Span = ChatFloatingAvatarGeometry.Span
     private typealias Runs = ChatFloatingAvatarRuns
 
-    func testKeyframesPinningPathInterpolationAndResidualScroll() {
+    func testGlideKeyframesTurnWhereAPhotoStartsAndStopsSticking() {
         let size = Geometry.size
         let kf = Geometry.glideKeyframes(top: 100, bottom: 400, line: 50, offset: 0, times: [0, 1], offsets: [0, 500])
         let travel = 400 - (100 + size)
         XCTAssertEqual(kf.times, [0, Double(100 + size - 50) / 500, Double(400 - 50) / 500, 1])
         XCTAssertEqual(kf.values, [0, 0, travel, travel])
-
-        let spanCases: [(Span, CGFloat, Bool)] = [
-            (Span(top: 100, bottom: 300, line: 500), 300, false),
-            (Span(top: 100, bottom: 900, line: 500), 500, true),
-            (Span(top: 600, bottom: 900, line: 500), 600 + size, false),
-            (Span(top: 480, bottom: 500, line: 490), 500, false)
-        ]
-        for (span, bottom, pinned) in spanCases {
-            XCTAssertEqual(Geometry.bottom(span), bottom)
-            XCTAssertEqual(Geometry.isPinned(span), pinned)
-        }
-        for offset in stride(from: CGFloat(-600), through: 600, by: 1) {
-            XCTAssertFalse(Geometry.isPinned(Span(top: 100 - offset, bottom: 100 + size - offset, line: 500)))
-        }
     }
 
     func testRunsJoiningEmptyRowsAndWindowedScanParity() {

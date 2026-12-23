@@ -134,9 +134,9 @@ extension ChatHistoryMediaModeTests {
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
         let container = View(frame: bounds), window = Window(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
         context.playbackWindow = window; window.contentView = container
-        let viewport = NSRect(x: 32, y: 29, width: bounds.width, height: bounds.height), slots = ChatScreenSlots(chrome: nil)
-        let root = try chatScreenSlotRoot(NSRect(x: -viewport.minX, y: -viewport.minY, width: bounds.width + 80, height: bounds.height + 60), slots: slots, base: "Spacer()")
-        container.addSubview(root); slots.ensure(in: root, rect: viewport)
+        let viewport = bounds, slots = ChatScreenSlots(chrome: nil)
+        let root = try chatScreenSlotRoot(bounds, slots: slots)
+        container.addSubview(root); slots.ensure(in: root)
         let peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(19))
         let group = makeChatTestGroup(id: peerId, title: "Group", participantCount: 2)
         let author = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(20)), name: "Sender")
@@ -150,9 +150,8 @@ extension ChatHistoryMediaModeTests {
         let header = ChatHeaderController(interaction)
         let bar = ChatHeaderBubblesView(frame: NSRect(x: 0, y: 0, width: bounds.width, height: ChatHeaderBubblesView.totalHeight), chatInteraction: interaction)
         header.glassStack = bar
-        bar.popupPlacement = ChatHeaderPopupPlacement(viewport: { slots.viewportFrame }, mount: { slots.mountHeader($0, frame: $0.view.frame) })
-        let projectedBar = slots.frameInRoot(bar.frame)
-        slots.mountHeader(.init(bar.view), frame: projectedBar); bar.updateLayout(frame: projectedBar, transition: .immediate)
+        bar.popupPlacement = ChatHeaderPopupPlacement(viewport: { slots.viewportFrame }, mount: { slots.mount($0, slot: .header) })
+        slots.mount(LoomSplitSlot(bar.view), slot: .header); bar.updateLayout(frame: bar.frame, transition: .immediate)
         let document = try XCTUnwrap(bar.headerDocument)
         let panel = NSRect(x: viewport.minX + 12, y: bar.frame.maxY, width: viewport.width - 24, height: 40)
 
@@ -186,9 +185,10 @@ extension ChatHistoryMediaModeTests {
         }
         defer { header.updateState(.init(main: .none), animated: false, width: bounds.width - 24) }
         let results = try waitForPopup(in: try openSearch())
-        XCTAssertTrue(results.superview === root && results.nextResponder === root && results.frame.minX == viewport.minX + 12 && results.frame.width == viewport.width - 24)
+        let list = try XCTUnwrap(results as? LoomView), surface = try XCTUnwrap(list.element(id: "suggestions-surface"))
+        XCTAssertTrue(results.superview === root && results.nextResponder === root && results.frame == viewport.insetBy(dx: 12, dy: 0))
         let anchor = try XCTUnwrap(document.anchor(for: "glass.panels", slot: "search"))
-        XCTAssertEqual(results.frame.minY, anchor.convert(anchor.bounds, to: root).maxY + 10)
+        XCTAssertEqual(list.convert(list.rect(of: surface), to: root).minY, anchor.convert(anchor.bounds, to: root).maxY + 10)
         XCTAssertTrue(slots.accessibleControls.map(\.view).contains { $0 === results })
         setSearch(header, .init(main: .none), height: 0, animated: true)
         XCTAssertTrue(header.searchController == nil && document.screen.view.element(id: "glass.panels") == nil && searchResult.messages.isEmpty && results.superview == nil)

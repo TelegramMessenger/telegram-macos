@@ -10,11 +10,13 @@ public enum IsolatedConnectionEvent {
 public protocol IsolatedConnection: AnyObject {
     func send(_ frame: Data)
     func send(_ frame: Data, attachments: IsolatedAttachments)
+    func holdPriority(_ held: Bool)
     func terminate()
 }
 
 public extension IsolatedConnection {
     func send(_ frame: Data, attachments: IsolatedAttachments) { attachments.isEmpty ? send(frame) : terminate() }
+    func holdPriority(_ held: Bool) {}
 }
 
 public protocol IsolatedBackend: AnyObject {
@@ -29,6 +31,11 @@ public extension IsolatedBackend {
 public final class IsolatedTransport: IsolatedService {
     public typealias Completion = (Result<IsolatedMessage, IsolatedServiceError>) -> Void
 
+    private enum Step {
+        case perform([IsolatedSession.Effect]), holdPriority(Bool)
+    }
+
+    private static let wakeQueue = DispatchQueue(label: "org.telegram.IsolatedTransport.wake", qos: .userInitiated)
     private let helper: IsolatedHelper
     private let backend: IsolatedBackend
     private let callbackQueue: DispatchQueue
@@ -36,8 +43,12 @@ public final class IsolatedTransport: IsolatedService {
     private let lock = NSLock()
     private var session: IsolatedSession
     private var completions: [UInt64: Completion] = [:]
+    private var progresses: [UInt64: IsolatedProgress] = [:]
     private var losses: [UInt64: () -> Void] = [:]
+    private var onMessage: ((IsolatedMessage) -> Bool)?
     private var wake: (time: TimeInterval, item: DispatchWorkItem)?
+    private var steps: [Step] = []
+    private var isStepping = false
     private var connection: (generation: UInt64, link: IsolatedConnection)?
 
     public init(helper: IsolatedHelper, backend: IsolatedBackend, limits: IsolatedLimits? = nil,
@@ -46,13 +57,13 @@ public final class IsolatedTransport: IsolatedService {
         self.backend = backend
         self.callbackQueue = callbackQueue ?? (helper.completesInOrder
             ? DispatchQueue(label: "org.telegram.IsolatedTransport.completions", qos: .userInitiated) : .global(qos: .userInitiated))
-        session = IsolatedSession(limits: limits ?? helper.limits, concurrency: helper.maximumConcurrentRequests)
+        session = IsolatedSession(limits: limits ?? helper.limits, concurrency: helper.maximumConcurrentRequests, waiting: helper.maximumWaitingRequests, messages: helper.messages)
     }
 
     deinit {
         wake?.item.cancel()
         session.invalidate()
-        deliver(session.takeEffects())
+        _ = deliver(session.takeEffects())
         connection?.link.terminate()
     }
 
@@ -60,7 +71,7 @@ public final class IsolatedTransport: IsolatedService {
 
     @discardableResult
     public func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
-                       completion: @escaping Completion) -> IsolatedRequestHandle {
+                       progress: ((Double) -> Void)?, completion: @escaping Completion) -> IsolatedRequestHandle {
         var message = message
         if message.data.startIndex != 0 { message.data = message.data.subdata(in: message.data.startIndex..<message.data.endIndex) }
         let known = helper.operations[operation]
@@ -76,6 +87,7 @@ public final class IsolatedTransport: IsolatedService {
                 id = session.refuse(known == nil ? .unsupportedOperation : .invalidRequest)
             }
             completions[id] = completion
+            progresses[id] = progress.map { IsolatedProgress(queue: callbackQueue, receive: $0) }
             return id
         }
         return IsolatedRequestHandle(id: id) { [weak self] onlyWaiting in
@@ -97,34 +109,91 @@ public final class IsolatedTransport: IsolatedService {
         }
     }
 
-    private func update<T>(_ change: (inout IsolatedSession, TimeInterval) -> T) -> T {
-        lock.withLock {
-            let result = change(&session, ProcessInfo.processInfo.systemUptime)
-            let effects = session.takeEffects()
-            deliver(effects)
-            if !effects.isEmpty { connectionQueue.async { self.perform(effects) } }
-            scheduleWake()
-            return result
+    public func endIfIdle() { update { $0.endIfIdle(now: $1) } }
+
+    public func post(_ message: IsolatedMessage) {
+        let isOwner = lock.withLock { () -> Bool in
+            let mayStep = !isStepping && session.isReady
+            if mayStep { isStepping = true }
+            change { $0.post(message, now: $1) }
+            return mayStep
+        }
+        if isOwner { step(isInline: true) }
+    }
+
+    public func receive(_ handler: @escaping (IsolatedMessage) -> Bool) { lock.withLock { onMessage = handler } }
+    public func holdPriority(_ held: Bool) { lock.withLock { enqueue(.holdPriority(held)) } }
+
+    private func update<T>(_ body: (inout IsolatedSession, TimeInterval) -> T) -> T { lock.withLock { change(body) } }
+
+    @discardableResult
+    private func change<T>(_ body: (inout IsolatedSession, TimeInterval) -> T) -> T {
+        let now = ProcessInfo.processInfo.systemUptime
+        let result = body(&session, now)
+        var effects = session.takeEffects()
+        if !deliver(effects) {
+            session.refuseMessage(now: now)
+            let ending = session.takeEffects()
+            _ = deliver(ending)
+            effects += ending
+        }
+        if effects.contains(where: \.isForConnection) { enqueue(.perform(effects)) }
+        scheduleWake()
+        return result
+    }
+
+    private func enqueue(_ step: Step) {
+        steps.append(step)
+        guard !isStepping else { return }
+        isStepping = true
+        connectionQueue.async { self.step(isInline: false) }
+    }
+
+    private func step(isInline: Bool) {
+        var isFirst = true
+        while true {
+            let next = lock.withLock { () -> [Step] in
+                isStepping = !steps.isEmpty
+                guard !isStepping || !isInline || (isFirst && session.isReady) else {
+                    connectionQueue.async { self.step(isInline: false) }
+                    return []
+                }
+                defer { steps = [] }
+                return steps
+            }
+            guard !next.isEmpty else { return }
+            isFirst = false
+            for step in next {
+                switch step {
+                case let .perform(effects): perform(effects)
+                case let .holdPriority(held): connection?.link.holdPriority(held)
+                }
+            }
         }
     }
 
-    private func deliver(_ effects: [IsolatedSession.Effect]) {
+    private func deliver(_ effects: [IsolatedSession.Effect]) -> Bool {
+        var isAccepted = true
         for effect in effects {
             switch effect {
+            case let .message(message): isAccepted = isAccepted && onMessage?(message) == true
+            case let .progress(id, fraction): progresses[id]?.report(fraction)
             case let .complete(id, result):
+                progresses.removeValue(forKey: id)?.end()
                 if let completion = completions.removeValue(forKey: id) { callbackQueue.async { completion(result) } }
             case let .lost(lease):
                 if let onLoss = losses.removeValue(forKey: lease) { callbackQueue.async(execute: onLoss) }
             case .launch, .send, .terminate: continue
             }
         }
+        return isAccepted
     }
 
     private func scheduleWake() {
         guard let time = session.nextWake, time < wake?.time ?? .infinity else { return }
         wake?.item.cancel()
         let item = DispatchWorkItem { [weak self] in self?.wakeUp() }
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + max(0, time - ProcessInfo.processInfo.systemUptime), execute: item)
+        Self.wakeQueue.asyncAfter(deadline: .now() + max(0, time - ProcessInfo.processInfo.systemUptime), execute: item)
         wake = (time, item)
     }
 
@@ -145,7 +214,7 @@ public final class IsolatedTransport: IsolatedService {
                 guard let connection, connection.generation == generation else { continue }
                 self.connection = nil
                 connection.link.terminate()
-            case .complete, .lost: continue
+            case .progress, .message, .complete, .lost: continue
             }
         }
     }
@@ -174,6 +243,36 @@ public final class IsolatedTransport: IsolatedService {
         while let candidate = update({ $0.nextCandidate(generation: generation, now: $1) }) {
             let isValid = candidate.operation.accepts(reply: candidate.reply, to: candidate.request)
             update { $0.settle(candidate, isValid: isValid, now: $1) }
+        }
+    }
+}
+
+private final class IsolatedProgress {
+    private let lock = NSLock()
+    private let queue: DispatchQueue
+    private let receive: (Double) -> Void
+    private var latest: Double?
+    private var hasEnded = false
+
+    init(queue: DispatchQueue, receive: @escaping (Double) -> Void) {
+        self.queue = queue
+        self.receive = receive
+    }
+
+    func end() { lock.withLock { hasEnded = true } }
+
+    func report(_ fraction: Double) {
+        let isScheduled = lock.withLock { () -> Bool in
+            defer { latest = fraction }
+            return latest != nil
+        }
+        guard !isScheduled else { return }
+        queue.async { [self] in
+            let fraction = lock.withLock { () -> Double? in
+                defer { latest = nil }
+                return hasEnded ? nil : latest
+            }
+            fraction.map(receive)
         }
     }
 }

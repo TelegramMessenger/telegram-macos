@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import LoomCore
 import LoomAppKit; import Colors; import FoundationUtils
@@ -8,10 +8,6 @@ import TelegramCore
 @testable import ChatUI
 
 final class ChatLoomDrawnRichTests: XCTestCase {
-    private func image() throws -> CGImage {
-        try makeChatTestImage(CGSize(width: 4, height: 4))
-    }
-
     private func fields(_ value: Value) throws -> [String: Value] {
         guard case let .record(record) = value else {
             XCTFail("not a record")
@@ -50,22 +46,26 @@ final class ChatLoomDrawnRichTests: XCTestCase {
         XCTAssertFalse(ChatLoomDrawnElement(kind: .media, id: "m", frame: .zero).valid)
         XCTAssertFalse(ChatLoomDrawnElement(kind: .image, id: "i", frame: .zero).valid)
 
-        let picture = try image()
+        let size = CGSize(width: 4, height: 4)
+        let picture = try makeChatTestImage(size)
+        let other = try makeChatTestImage(size, gray: 0.5)
         let elements: [ChatLoomDrawnElement] = [
-            ChatLoomDrawnElement(kind: .image, id: "a", frame: CGRect(x: 0, y: 0, width: 4, height: 4), image: picture),
+            ChatLoomDrawnElement(kind: .image, id: "a", frame: CGRect(origin: .zero, size: size), image: picture),
             .source("avatar", "chatrichavatar:x", CGRect(x: 0, y: 0, width: 40, height: 40)),
             .media("video", kind: "wp", argument: "v1", CGRect(x: 0, y: 0, width: 100, height: 60)),
-            ChatLoomDrawnElement(kind: .image, id: "b", frame: CGRect(x: 0, y: 0, width: 4, height: 4), image: picture)
+            ChatLoomDrawnElement(kind: .image, id: "b", frame: CGRect(origin: .zero, size: size), image: other),
+            ChatLoomDrawnElement(kind: .image, id: "c", frame: CGRect(origin: .zero, size: size), image: picture)
         ]
-        XCTAssertEqual(elements.flatMap(\.images).count, 2)
-        guard case let .list(values) = ChatLoomDrawnElement.values(elements, names: ["n0", "n1", "img-a", "img-b"][2...], key: 42) else {
+        XCTAssertTrue(elements.flatMap(\.images).elementsEqual([picture, other, picture], by: { $0 === $1 }))
+        guard case let .list(values) = ChatLoomDrawnElement.values(elements, names: ["n0", "n1", "img-a", "img-b", "img-c"][2...], key: 42) else {
             return XCTFail("not a list")
         }
-        XCTAssertEqual(try values.map { try fields($0)["n"] }, [.string("img-a"), .string("chatrichavatar:x"), .string("chatrich:42:wp:v1"), .string("img-b")])
+        XCTAssertEqual(try values.map { try fields($0)["n"] }, [.string("img-a"), .string("chatrichavatar:x"), .string("chatrich:42:wp:v1"), .string("img-b"), .string("img-c")])
 
         let name = ChatLoomDrawnGeneratedImages.name(picture)
+        XCTAssertNotEqual(name, ChatLoomDrawnGeneratedImages.name(other))
         XCTAssertTrue(ChatLoomDrawnGeneratedImages.handles(name) && ChatLoomDrawnGeneratedImages.name(picture) == name && ChatLoomDrawnGeneratedImages.image(name) === picture)
-        for _ in 0 ... ChatLoomDrawnGeneratedImages.limit { _ = ChatLoomDrawnGeneratedImages.name(try image()) }
+        for _ in 0 ... ChatLoomDrawnGeneratedImages.limit { _ = ChatLoomDrawnGeneratedImages.name(try makeChatTestImage(size)) }
         XCTAssertNil(ChatLoomDrawnGeneratedImages.image(name))
         let generated = ChatLoomDrawnGeneratedImages.element("g", picture, CGRect(x: 0, y: 0, width: 4, height: 4))
         XCTAssertTrue(generated.images.isEmpty && generated.name != nil)

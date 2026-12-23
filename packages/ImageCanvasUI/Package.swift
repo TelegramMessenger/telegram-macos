@@ -35,7 +35,7 @@ let package = Package(
         .testTarget(
             name: "ImageCanvasUITests",
             dependencies: [
-                "CanvasMetrics", "ImageCanvasUI", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
+                "ImageCanvasUI", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
                 .product(name: "ImageDecodeServer", package: "ImageDecodeXPC"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),

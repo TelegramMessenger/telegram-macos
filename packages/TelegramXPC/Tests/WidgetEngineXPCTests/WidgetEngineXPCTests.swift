@@ -1,4 +1,7 @@
 import XCTest
+import PlatformServices
+import WidgetEngineContract
+import WidgetRenderContract
 import WidgetSandbox
 import WidgetSandboxProtocol
 import WidgetSandboxNova
@@ -7,7 +10,7 @@ import WidgetSandboxNova
 
 final class WidgetEngineXPCTests: XCTestCase {
     private static let features: Set<String> = ["binaryOps", "canvasWords", "webAnimations", "morphUpdates"]
-    private var listener: NSXPCListener!
+    private var rig: WidgetEngineRig!
     private var service: WidgetEngineService!
     private var recovery: WidgetEngineRecovery!
 
@@ -16,15 +19,27 @@ final class WidgetEngineXPCTests: XCTestCase {
     override func setUp() {
         service = WidgetEngineService(resources: .shared)
         service.requiresSandbox = false
-        listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        let endpoint = listener.endpoint, recovery = WidgetEngineRecovery()
-        self.recovery = recovery
-        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1, recovery: recovery) }
+        rig = WidgetEngineRig(service)
+        recovery = WidgetEngineRecovery()
+        connect(rig)
     }
 
-    override func tearDown() { SandboxEngine.remoteChannelFactory = nil; listener.invalidate() }
+    override func tearDown() { SandboxEngine.remoteChannelFactory = nil }
+
+    private func connect(_ rig: WidgetEngineRig, openTimeout: TimeInterval = WidgetEngineXPCChannel.openTimeout) {
+        let channels = rig.channels, recovery = self.recovery!
+        SandboxEngine.remoteChannelFactory = {
+            let channel = WidgetEngineXPCChannel(channels: channels, features: $0, backend: $1, recovery: recovery)
+            channel.openTimeout = openTimeout
+            return channel
+        }
+    }
+
+    private func connect(answering answer: @escaping (IsolatedChannel, IsolatedChannel.Message) -> Void) {
+        connect(WidgetEngineRig { _, channel in
+            IsolatedChannel.Handlers(onMessage: { [weak channel] message in channel.map { answer($0, message) } }, onEnd: {})
+        }, openTimeout: 0.5)
+    }
 
     private func bootedHost(_ html: String, pools: Bool = false, options mutate: ((inout WidgetHost.Options) -> Void)? = nil) throws -> (WidgetHost, TestRendererProbe) {
         let probe = TestRendererProbe()
@@ -97,9 +112,9 @@ final class WidgetEngineXPCTests: XCTestCase {
 
     func testCrashedContentIsQuarantinedBeforeAnotherStart() {
         let recovery = WidgetEngineRecovery()
-        for pid: Int32 in [101, 102] {
+        for generation: UInt64 in [101, 102] {
             let session = WidgetEngineRecoverySession(scope: "culprit", recovery: recovery)
-            session.opened(processIdentifier: pid)
+            session.opened(generation: generation)
             XCTAssertTrue(session.start("crashing content"))
             session.taskStarted()
             session.failed()
@@ -120,27 +135,21 @@ final class WidgetEngineXPCTests: XCTestCase {
             let culprit = try WidgetHost(html: "<p>culprit \(UUID().uuidString)</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
             defer { culprit.destroy() }
             pumpMain { culprit.diagnostics.loaded }
-            service.invalidateAll()
+            rig.crash()
             pumpMain { hosts.allSatisfy { $0.diagnostics.dead != nil } }
         }
 
         let killed = try WidgetHost(html: "<p id='p'>x</p><script>setInterval(function(){document.getElementById('p').textContent=Date.now();},20);</script>", rendererFactory: { _, _, _ in TestRendererProbe() })
         defer { killed.destroy() }
         pumpMain { killed.diagnostics.loaded }
-        listener.invalidate(); service.invalidateAll()
+        rig.crash()
         pumpMain { killed.diagnostics.dead != nil }
         XCTAssertEqual(killed.diagnostics.dead, "the widget engine process ended")
 
-        final class Silent: NSObject, NSXPCListenerDelegate {
-            func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool { true }
-        }
-        let silent = Silent(), mute = NSXPCListener.anonymous()
-        mute.delegate = silent; mute.resume(); defer { mute.invalidate() }
-        let endpoint = mute.endpoint, rec = self.recovery!
-        SandboxEngine.remoteChannelFactory = { WidgetEngineXPCChannel(endpoint: endpoint, features: $0, backend: $1, recovery: rec) }
+        connect(answering: { _, _ in })
         let hung = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
         defer { hung.destroy() }
-        pumpMain(WidgetEngineXPCInterface.openTimeout + 5) { hung.diagnostics.dead != nil }
+        pumpMain { hung.diagnostics.dead != nil }
         XCTAssertEqual(hung.diagnostics.dead, "the widget engine process ended")
     }
 
@@ -210,38 +219,26 @@ final class WidgetEngineXPCTests: XCTestCase {
         hiddenP.visible(true); hiddenP.closed(); hiddenP.visible(false); hiddenP.visible(true)
         XCTAssertEqual(sent, [.hold])
 
-        let conn = NSXPCConnection(listenerEndpoint: listener.endpoint); defer { conn.invalidate() }
-        let session = WidgetEngineSession(connection: conn, sandboxed: true, resources: .shared, requiredBackend: nil)
-        var answered: [Int] = []
-        session.holdPriority { answered.append(1) }; XCTAssertTrue(session.holdsPriority)
-        session.holdPriority { answered.append(2) }; XCTAssertEqual(answered, [1])
-        session.releasePriority(); XCTAssertEqual(answered, [1, 2]); XCTAssertFalse(session.holdsPriority)
-        session.releasePriority(); session.holdPriority { answered.append(3) }; session.close()
-        XCTAssertEqual(answered, [1, 2, 3]); XCTAssertFalse(session.holdsPriority)
-
         let engine = SandboxEngine.make()
         engine.start(html: "<p>x</p>", config: SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light"))
-        pumpMain { self.service.sessionsHoldingPriority == 1 }; XCTAssertEqual(service.sessionsHoldingPriority, 1)
-        engine.setVisible(false); pumpMain { self.service.sessionsHoldingPriority == 0 }; XCTAssertEqual(service.sessionsHoldingPriority, 0)
-        engine.setVisible(true); pumpMain { self.service.sessionsHoldingPriority == 1 }; XCTAssertEqual(service.sessionsHoldingPriority, 1)
-        engine.terminate(); pumpMain { self.service.sessionsHoldingPriority == 0 }; XCTAssertEqual(service.sessionsHoldingPriority, 0)
+        pumpMain { self.rig.holdsPriority }; XCTAssertTrue(rig.holdsPriority)
+        engine.setVisible(false); pumpMain { !self.rig.holdsPriority }; XCTAssertFalse(rig.holdsPriority)
+        engine.setVisible(true); pumpMain { self.rig.holdsPriority }; XCTAssertTrue(rig.holdsPriority)
+        engine.terminate(); pumpMain { !self.rig.holdsPriority }; XCTAssertFalse(rig.holdsPriority)
 
         var opts = WidgetHost.Options(); opts.visible = false
         let hidden = try WidgetHost(html: "<p>x</p>", options: opts, rendererFactory: { _, _, _ in TestRendererProbe() })
         defer { hidden.destroy() }
         pumpMain { hidden.diagnostics.loaded }
-        XCTAssertTrue(hidden.diagnostics.loaded); XCTAssertEqual(service.sessionsHoldingPriority, 0)
+        XCTAssertTrue(hidden.diagnostics.loaded); XCTAssertFalse(rig.holdsPriority)
     }
 
     func testSilentOperationsHaveAWholeRequestDeadline() {
-        let server = StubWidgetEngineService()
+        let server = StubWidgetEngine()
         server.answersPings = true
         server.answersOperations = false
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = server
-        listener.resume()
-        defer { listener.invalidate() }
-        let channel = WidgetEngineXPCChannel(endpoint: listener.endpoint, features: [])
+        let channel = WidgetEngineXPCChannel(channels: server.rig.channels, features: [])
+        channel.requestTimeout = 0.5
         var morphed: Bool?, evaluated = false
         channel.morph(html: "<p>x</p>") { morphed = $0 }
         channel.evaluateTrusted("return 1") { _ in evaluated = true }
@@ -251,26 +248,34 @@ final class WidgetEngineXPCTests: XCTestCase {
         channel.close()
     }
 
-    func testStartConfigWireThemeParamsAndRemoteValidator() {
-        var config = SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light")
-        config.innerWidth = -1
-        let archived = try? NSKeyedArchiver.archivedData(withRootObject: SandboxConfigWire(config), requiringSecureCoding: true)
-        XCTAssertNil(archived.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: SandboxConfigWire.self, from: $0) })
-
-        XCTAssertEqual(WidgetEngineXPCInterface.strings(["a": "b"] as NSDictionary), ["a": "b"])
-        XCTAssertNil(WidgetEngineXPCInterface.strings(["a": 1] as NSDictionary))
-
-        final class Delegate: NSObject, NSXPCListenerDelegate {
-            func listener(_ listener: NSXPCListener, shouldAcceptNewConnection c: NSXPCConnection) -> Bool {
-                c.exportedInterface = WidgetValidatorXPCInterface.service()
-                c.exportedObject = WidgetValidatorSession(sandboxed: true, resources: .shared, requiredBackend: nil)
-                c.resume(); return true
-            }
+    func testStartConfigWireAndRemoteValidator() {
+        func start(_ config: SandboxConfig) -> SandboxConfig? {
+            guard case let .message(.start(_, read))? = WidgetEngineWire.input(WidgetEngineWire.encode(.start(html: "", config: WidgetEngineConfiguration(config)))) else { return nil }
+            return SandboxConfig(read)
         }
-        let delegate = Delegate(), vListener = NSXPCListener.anonymous()
-        vListener.delegate = delegate; vListener.resume(); defer { vListener.invalidate() }
+        func text(_ config: SandboxConfig?) -> String {
+            var text = ""
+            dump(config, to: &text)
+            return text.split(separator: "\n").sorted().joined(separator: "\n")
+        }
+        let plain = SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light")
+        var full = SandboxConfig(innerWidth: 301, innerHeight: 101, devicePixelRatio: 3, theme: "dark")
+        (full.memoryLimitBytes, full.maxTimers, full.visible, full.policy) = (1 << 20, 7, false, .compat)
+        (full.cpuLimitMs, full.cpuQuotaMs, full.cpuQuotaWindowMs, full.cpuKillAfterMs, full.mainThreadQuotaMs) = (11, 12, 13, 14, 15)
+        (full.features, full.themeParams, full.locale) = (["canvasWords"], ["key": "value"], "ru")
+        full.contentSafeArea = WidgetContentSafeArea(top: 1, right: 2, bottom: 3, left: 4, cornerLeft: 5, cornerRight: 6)
+        (full.storage, full.data) = (WidgetStorage(local: ["l": "1"], session: ["s": "2"]), WidgetData(chatData: "chat", publicData: "public"))
+        full.context = WidgetContext(isCopy: true, canQuery: true, backgroundQuery: true, chatType: .supergroup,
+                                     viewer: WidgetViewer(id: 9, firstName: "A", lastName: "B", username: "c", isPremium: true), preview: true, wallet: true, surface: .profile)
+        for config in [plain, full] { XCTAssertEqual(text(start(config)), text(config)) }
+        for damage in [{ $0.innerWidth = -1 }, { $0.devicePixelRatio = .nan }, { $0.maxTimers = -1 }] as [(inout SandboxConfig) -> Void] {
+            var config = plain
+            damage(&config)
+            XCTAssertNil(start(config))
+        }
+
         var diagnostics: [(String, String)] = []
-        let validator = RemoteWidgetValidator(endpoint: vListener.endpoint, theme: "light", shared: false) { diagnostics.append(($0, $1)) }
+        let validator = RemoteWidgetValidator(channels: rig.channels, theme: "light", shared: false) { diagnostics.append(($0, $1)) }
         let done = expectation(description: "markLoaded")
         validator.perform {
             let before = validator.roundTrips
@@ -280,18 +285,67 @@ final class WidgetEngineXPCTests: XCTestCase {
         }
         wait(for: [done], timeout: 5)
         XCTAssertTrue(diagnostics.isEmpty)
-        withExtendedLifetime(delegate) {}
+    }
 
-        let answer = RemoteWidgetValidator.Answer(), payload = Data([1, 2, 3])
-        XCTAssertTrue(answer.resolve(data: payload))
-        XCTAssertFalse(answer.fail(error: NSError(domain: NSCocoaErrorDomain, code: NSXPCConnectionInterrupted)))
-        XCTAssertFalse(answer.resolve(data: Data([4])))
-        let ok = answer.result()
-        XCTAssertEqual(ok.data, payload); XCTAssertNil(ok.failure); XCTAssertFalse(ok.lost)
-        let failed = RemoteWidgetValidator.Answer()
-        XCTAssertTrue(failed.fail(error: NSError(domain: NSCocoaErrorDomain, code: NSXPCConnectionInterrupted)))
-        XCTAssertFalse(failed.resolve(data: payload))
-        let bad = failed.result()
-        XCTAssertNil(bad.data); XCTAssertNotNil(bad.failure); XCTAssertTrue(bad.lost)
+    func testHostileEngineMessagesEndTheWidget() throws {
+        let hostile: [(String, (IsolatedChannel) -> Void)] = [
+            ("unknown kind", { $0.send(999) }),
+            ("truncated event", { $0.send(WidgetEngineEvent.log("log", text: "x").encoded.kind, Data([1])) }),
+            ("trailing bytes", { $0.send(WidgetEngineEvent.loaded.encoded.kind, Data([0])) }),
+            ("unexpected surface", { $0.send(WidgetEngineEvent.loaded.encoded.kind, attachments: IsolatedAttachments(surfaces: [NSObject()])) }),
+            ("query without a reply", { $0.send(WidgetEngineEvent.query, WidgetEngineWire.encode(text: "{}")) }),
+            ("event as a call", { $0.call(WidgetEngineEvent.loaded.encoded.kind) { _ in } }),
+            ("query without text", { $0.call(WidgetEngineEvent.query, WidgetEngineWire.encode(text: nil)) { _ in } }),
+            ("oversized stats", { $0.send(WidgetEngineEvent.stats(Data(count: 520)).encoded.kind, WidgetEngineEvent.stats(Data(count: 520)).encoded.body) }),
+        ]
+        for (name, attack) in hostile {
+            connect { channel, message in
+                guard let reply = message.reply else { return }
+                reply(WidgetEngineWire.encode(text: nil))
+                attack(channel)
+            }
+            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
+            defer { host.destroy() }
+            pumpMain { host.diagnostics.dead != nil }
+            XCTAssertNotNil(host.diagnostics.dead, name)
+            XCTAssertFalse(host.diagnostics.loaded, name)
+        }
+
+        for answer in [Data(), Data([2]), WidgetEngineWire.encode(flag: true) + Data([0]), WidgetEngineWire.encode(text: String(repeating: "x", count: 5000))] {
+            connect { $1.reply?(answer) }
+            let host = try WidgetHost(html: "<p>x</p>", rendererFactory: { _, _, _ in TestRendererProbe() })
+            defer { host.destroy() }
+            pumpMain { host.diagnostics.dead != nil }
+            XCTAssertLessThanOrEqual(try XCTUnwrap(host.diagnostics.dead).utf8.count, 4096)
+        }
+    }
+
+    func testTheServiceClosesASessionThatSendsUnreadableMessages() {
+        let hostile: [(WidgetServiceRole, String, (IsolatedChannel) -> Void)] = [
+            (.engine, "unknown kind", { $0.send(999) }),
+            (.engine, "truncated start", { $0.send(WidgetEngineWire.input, Data([9, 0])) }),
+            (.engine, "forged configuration", {
+                var configuration = WidgetEngineConfiguration(width: 320, height: 200, scale: 2, theme: "light")
+                configuration.memoryLimitBytes = 0
+                $0.send(WidgetEngineWire.input, WidgetEngineWire.encode(.start(html: "<p>", config: configuration)))
+            }),
+            (.engine, "call without a reply", { $0.send(WidgetEngineWire.input, WidgetEngineWire.encode(.evaluate("1"))) }),
+            (.engine, "start as a call", { $0.call(WidgetEngineWire.input, WidgetEngineWire.encode(.prewarm)) { _ in } }),
+            (.engine, "ping with a payload", { $0.call(WidgetEngineWire.ping, Data([1])) { _ in } }),
+            (.engine, "message as a call", { $0.call(999) { _ in } }),
+            (.validator, "unknown kind", { $0.send(999) }),
+            (.validator, "call without a reply", { $0.send(WidgetValidatorCall.call.rawValue) }),
+            (.validator, "truncated open", { $0.call(WidgetValidatorCall.open.rawValue, Data([1])) { _ in } }),
+        ]
+        let bystander = rig.channels.open(.validator)
+        for (role, name, attack) in hostile {
+            var hasEnded = false
+            let channel = rig.channels.open(role, onEnd: { DispatchQueue.main.async { hasEnded = true } })
+            attack(channel)
+            pumpMain { hasEnded }
+            XCTAssertTrue(hasEnded, name)
+        }
+        XCTAssertNotNil(bystander.callAndWait(WidgetValidatorCall.open.rawValue, WidgetValidatorCall.encodeOpen(theme: "light", shared: false, icons: false), timeout: 5))
+        XCTAssertEqual(rig.launches, 1)
     }
 }

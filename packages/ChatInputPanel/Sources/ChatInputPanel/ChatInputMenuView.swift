@@ -105,7 +105,7 @@ final class ChatInputBotMenuModel {
 
     func attach(to document: ChatInputDocumentHost) { screen.attach(to: document, role: "botmenu") }
 
-    func setGlassPress(_ press: @escaping (CATransform3D?, LoomGlassPressMotion) -> Void) {
+    func setGlassPress(_ press: @escaping ChatInputGlassPress) {
         glassDrag.press = press
         glassDrag.size = { [weak self] in self?.glassFrame.size ?? NSMakeSize(40, 40) }
     }

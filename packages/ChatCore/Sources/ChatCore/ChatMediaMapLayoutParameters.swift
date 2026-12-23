@@ -2,7 +2,7 @@ import Postbox
 import TelegramCore
 import InAppSettings
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia

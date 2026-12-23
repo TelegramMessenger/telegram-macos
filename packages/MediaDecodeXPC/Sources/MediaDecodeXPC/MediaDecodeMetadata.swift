@@ -1,38 +1,20 @@
 import Foundation
-import MediaDecodeTransport
 
 public struct MediaDecodeMetadata {
-    public let duration, audioDuration: Double
-    public let hasVideo, hasAudio: Bool
-    public let videoSize: CGSize
-    public let title, performer: String?
-    public let artwork: CGImage?
+    public let duration: Double
+    public let audioDuration: Double
+    public let hasVideo: Bool
 
-    init?(wire: Data, title: String?, performer: String?, artwork: IOSurface? = nil) {
-        guard let values = MediaDecodeWire.decode(wire, count: 9),
-              title.map({ $0.utf8.count <= 4096 }) ?? true,
-              performer.map({ $0.utf8.count <= 4096 }) ?? true else { return nil }
-        let numbers = values.prefix(7).map { Double(bitPattern: UInt64(bitPattern: $0)) }
+    init?(values: [Int64]) {
+        guard values.count == 9 else { return nil }
+        let numbers = values.prefix(7).map(MediaDecodeWire.double)
         guard numbers.allSatisfy({ $0.isFinite && abs($0) <= Double(MediaDecodeLimits.maximumTimeSeconds) }),
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
-        duration = numbers[0]
-        audioDuration = numbers[1]
-        videoSize = CGSize(width: numbers[3], height: numbers[4])
-        hasVideo = values[7] == 1
-        hasAudio = values[8] == 1
-        self.title = title
-        self.performer = performer
-        if let artwork {
-            guard artwork.width <= 320, artwork.height <= 320, artwork.pixelFormat == kCVPixelFormatType_32BGRA,
-                  let buffer = MediaDecodeLimits.pixelBuffer(artwork), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-            CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
-            guard let image = MediaDecodeImages.thumbnailImage(buffer) else { return nil }
-            self.artwork = image
-        } else {
-            self.artwork = nil
-        }
+        self.duration = numbers[0]
+        self.audioDuration = numbers[1]
+        self.hasVideo = values[7] == 1
     }
 }
 

@@ -10,12 +10,6 @@ final class SelectionControlsTests: WindowTestCase {
         try makeButtonTestView(source, windows: &windows, size: NSSize(width: 300, height: 200))
     }
 
-    private func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
-        var found: Element?
-        view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
-        return found
-    }
-
     func testSwitchMatchesSwitchViewGeometry() throws {
         let view = try makeView("state on = false\nVStack { Switch(on: on).id(\"s\") }")
         let toggle = try XCTUnwrap(element(view) { $0.kind == .toggle })

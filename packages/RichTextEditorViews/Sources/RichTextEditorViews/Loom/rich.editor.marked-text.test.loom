@@ -1,31 +1,13 @@
-test "Marked text draws a single-point underline for each visible shaped segment" {
-    set(segments: [
-        ["key": 0, "x": 5.25, "top": 6.5, "bottom": 13.75, "width": 24.5],
-        ["key": 1, "x": 8, "top": 16, "bottom": 28, "width": 31],
-        ["key": 2, "x": 8, "top": 6, "bottom": 13, "width": 0]
-    ])
-    expect(!element("marked-text-0").exists)
-    set(dirty: ["left": 5, "top": 13, "right": 15, "bottom": 14])
-    expect(element("marked-text-0").frame.height == 1)
-    expect(element("marked-text-0").frame.width == 24.5)
-    expect(!element("marked-text-1").exists)
-    expect(!element("marked-text-2").exists)
-    set(dirty: ["left": 10, "top": 5, "right": 20, "bottom": 28])
-    expect(element("marked-text-0").exists)
-    expect(element("marked-text-1").exists)
-    set(segments: [])
-    expect(!element("marked-text-0").exists)
-    expect(!element("marked-text-1").exists)
-}
-
-test "Dirty-rectangle edge or width rejects offscreen underline segments" {
-    set(segments: [
-        ["key": 0, "x": 40, "top": 5, "bottom": 13, "width": 16.5],
-        ["key": 1, "x": 5, "top": 20, "bottom": 30, "width": 20]
-    ], dirty: ["left": 1, "top": 1, "right": 39, "bottom": 17])
-    expect(!element("marked-text-0").exists)
-    expect(!element("marked-text-1").exists)
-    set(dirty: ["left": 40, "top": 13, "right": 80, "bottom": 17])
-    expect(element("marked-text-0").exists)
-    expect(!element("marked-text-1").exists)
+test "marked text underlines each shaped segment that touches the viewport" {
+    set(facts: ["segments": [
+        ["x": 5.25, "y": 6.5, "width": 24.5, "height": 7.25],
+        ["x": 8, "y": 16, "width": 31, "height": 12],
+        ["x": 8, "y": 6, "width": 0, "height": 7]
+    ], "viewport": ["x": 5, "y": 13, "width": 10, "height": 1]])
+    expect(element("marked-text-0").frame.height == 1 && element("marked-text-0").frame.width == 24.5)
+    expect(!element("marked-text-1").exists && !element("marked-text-2").exists)
+    set(facts: [...facts, "viewport": ["x": 10, "y": 5, "width": 10, "height": 23]])
+    expect(element("marked-text-0").exists && element("marked-text-1").exists && !element("marked-text-2").exists)
+    set(facts: [...facts, "viewport": ["x": 40, "y": 5, "width": 10, "height": 23]])
+    expect(!element("marked-text-0").exists && !element("marked-text-1").exists)
 }

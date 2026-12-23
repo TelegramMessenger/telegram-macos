@@ -1,5 +1,4 @@
 import Foundation
-import AVFoundation
 import SwiftSignalKit
 
 final class RecordingVideoExportResult {
@@ -51,20 +50,20 @@ private final class RecordingVideoExportOperation {
     private let cancelled = Atomic(value: false)
     private let storage = RecordingVideoExportStorage()
     private let subscriber: Subscriber<RecordingVideoExportResult?, NoError>
-    private var session: AVAssetExportSession?
+    private var exporter: (any VideoRecorderExporter)?
     private var finished = false
 
     init(subscriber: Subscriber<RecordingVideoExportResult?, NoError>) {
         self.subscriber = subscriber
     }
 
-    func start(asset: AVAsset, trimRange: Range<Double>?) {
+    func start(asset: any VideoRecorderAsset, trimRange: Range<Double>?) {
         guard !finished else { return }
-        guard !cancelled.with({ $0 }), let duration = recordingVideoDuration(asset) else {
+        guard !cancelled.with({ $0 }), let duration = recordingVideoDuration(asset),
+            let exporter = MediaRecorderHooks.shared.makeVideoExporter?(asset) else {
             finish(succeeded: false)
             return
         }
-        var timeRange: CMTimeRange?
         if let trimRange {
             guard trimRange.lowerBound.isFinite, trimRange.upperBound.isFinite,
                 trimRange.lowerBound >= 0, trimRange.lowerBound < trimRange.upperBound,
@@ -72,34 +71,16 @@ private final class RecordingVideoExportOperation {
                 finish(succeeded: false)
                 return
             }
-            let scale = max(60000, asset.duration.timescale)
-            let start = CMTime(seconds: trimRange.lowerBound, preferredTimescale: scale)
-            let end = min(CMTime(seconds: trimRange.upperBound, preferredTimescale: scale), asset.duration)
-            guard start.isNumeric, end.isNumeric, end > start else {
-                finish(succeeded: false)
-                return
-            }
-            timeRange = CMTimeRange(start: start, end: end)
         }
-        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough), session.supportedFileTypes.contains(.mp4) else {
-            finish(succeeded: false)
-            return
-        }
-        self.session = session
-        session.outputURL = URL(fileURLWithPath: storage.path)
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        if let timeRange {
-            session.timeRange = timeRange
-        }
+        self.exporter = exporter
         let storage = self.storage
-        session.exportAsynchronously { [weak self, storage] in
+        exporter.start(outputPath: storage.path, trimRange: trimRange) { [weak self, storage] succeeded in
             Self.queue.justDispatch {
                 guard let self else {
                     storage.removeUnclaimed()
                     return
                 }
-                self.finish(succeeded: self.session?.status == .completed && self.session?.error == nil)
+                self.finish(succeeded: succeeded)
             }
         }
     }
@@ -110,15 +91,15 @@ private final class RecordingVideoExportOperation {
             return
         }
         finished = true
-        let duration = succeeded && !cancelled.with({ $0 }) ? recordingVideoDuration(AVURLAsset(url: URL(fileURLWithPath: storage.path))) : nil
+        let duration = succeeded && !cancelled.with({ $0 }) ? recordingVideoDuration(MediaRecorderHooks.shared.makeVideoAsset?(URL(fileURLWithPath: storage.path))) : nil
         if let duration, !cancelled.with({ $0 }) {
             let result = storage.transfer(duration: duration)
-            session = nil
+            exporter = nil
             subscriber.putNext(result)
             subscriber.putCompletion()
         } else {
-            session?.cancelExport()
-            session = nil
+            exporter?.cancel()
+            exporter = nil
             storage.removeUnclaimed()
             if !cancelled.with({ $0 }) {
                 subscriber.putNext(nil)
@@ -135,12 +116,12 @@ private final class RecordingVideoExportOperation {
     }
 
     deinit {
-        session?.cancelExport()
+        exporter?.cancel()
         storage.removeUnclaimed()
     }
 }
 
-func passthroughExport(asset: AVAsset) -> Signal<RecordingVideoExportResult?, NoError> {
+func passthroughExport(asset: any VideoRecorderAsset) -> Signal<RecordingVideoExportResult?, NoError> {
     return Signal { subscriber in
         let operation = RecordingVideoExportOperation(subscriber: subscriber)
         RecordingVideoExportOperation.queue.justDispatch {
@@ -156,7 +137,12 @@ func exportTrimmedVideo(path: String, range: Range<Double>) -> Signal<RecordingV
     return Signal { subscriber in
         let operation = RecordingVideoExportOperation(subscriber: subscriber)
         RecordingVideoExportOperation.queue.justDispatch {
-            operation.start(asset: AVURLAsset(url: URL(fileURLWithPath: path)), trimRange: range)
+            guard let asset = MediaRecorderHooks.shared.makeVideoAsset?(URL(fileURLWithPath: path)) else {
+                subscriber.putNext(nil)
+                subscriber.putCompletion()
+                return
+            }
+            operation.start(asset: asset, trimRange: range)
         }
         return ActionDisposable {
             operation.cancel()

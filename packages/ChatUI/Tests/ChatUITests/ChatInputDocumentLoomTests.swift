@@ -220,7 +220,7 @@ final class ChatInputDocumentLoomTests: XCTestCase {
         let bFrame = ChatInputRootPlanner.shared.resolve("dictationBubble", [.null, "start", 100, 0], document: nil)
         guard case let .record(art)? = bFrame["art"], let d = art["d"]?.asString else { return XCTFail() }
         XCTAssertTrue(d.hasPrefix("M0 0 L0 0") && d.hasSuffix("M56 48"))
-        XCTAssertEqual(try XCTUnwrap(ChatScreenLoomLayout()).accessory(field: NSMakeRect(60, 100, 300, 40), height: 34, chips: true), NSMakeRect(60, 60, 300, 34))
+        XCTAssertEqual(try XCTUnwrap(ChatScreenLoomLayout()).chips(field: NSMakeRect(60, 100, 300, 40), height: 34), NSMakeRect(60, 60, 300, 34))
 
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52)); container.wantsLayer = true
         let host = try makeHost(frame: container.bounds, in: container), f = NSRect(x: 62, y: 0, width: 476, height: 40), motion = ChatInputDocumentMotion(duration: 0.2, curve: "easeOut")

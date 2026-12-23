@@ -581,8 +581,8 @@ extension ChatInteraction: @retroactive LocationChatInteraction {
     public var locationPeerId: PeerId {
         return self.peerId
     }
-    public func sendPickedLocation(_ coordinate: CLLocationCoordinate2D, _ venue: MapVenue?) {
-        self.sendLocation(coordinate, venue)
+    public func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?) {
+        self.sendLocation(CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude), venue)
     }
 }
 

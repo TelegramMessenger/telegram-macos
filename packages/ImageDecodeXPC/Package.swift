@@ -26,6 +26,8 @@ let package = Package(
             "ImageDecodeValidation",
             "ImageDecodeTransportNative",
             .product(name: "BoundedMemory", package: "BoundedInflate"),
+            .product(name: "IsolatedBulk", package: "PlatformMac"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .target(name: "ImageDecodeXPC", dependencies: [
             .product(name: "PlatformServices", package: "PlatformServices"),
@@ -51,7 +53,8 @@ let package = Package(
             .product(name: "BoundedMemory", package: "BoundedInflate"),
             "ImageDecodeTransportNative",
             "ImageDecodeNative",
-            .product(name: "ServiceSandbox", package: "PlatformMac"),
+            .product(name: "IsolatedXPC", package: "PlatformMac"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "Svg", package: "Svg"),
         ], linkerSettings: [
             .linkedFramework("CoreGraphics"),
@@ -62,8 +65,10 @@ let package = Package(
         .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
+            .product(name: "IsolatedBulk", package: "PlatformMac"),
             .product(name: "PlatformMac", package: "PlatformMac"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            "ImageDecodeTransport",
             "ImageDecodeXPC",
             "ImageDecodeServer",
             "ImageDecodeCore",

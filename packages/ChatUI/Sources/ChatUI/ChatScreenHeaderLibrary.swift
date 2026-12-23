@@ -34,7 +34,6 @@ struct ChatHeaderFacts: LoomEncodableRecord {
 struct ChatTopicFacts: LoomEncodableRecord {
     var inherited, available, sidebar, saved, wasSaved, animated: Bool
     var layout: String?
-    var width, y: CGFloat
 }
 
 enum ChatScreenHeaderLibrary {
@@ -209,7 +208,7 @@ extension ChatControllerView {
         header.updateState(state, animated: animated, width: panel.width)
         bubblesView.hasInlinePinnedMessage = state.canDisplayPinnedInline
         if view.superview != nil {
-            updateFrame(frame, transition: animated ? .animated(duration: panelDuration, curve: .easeOut) : .immediate)
+            updateLayout(transition: panelTransition(animated: animated))
         } else if let screen = screenPlan() {
             updateHeaderInsets(screen, animated: animated)
         }
@@ -228,11 +227,9 @@ extension ChatControllerView {
 
     @discardableResult
     func updateMonoforumState(state: MonoforumUIState?, items: [EngineChatList.Item], threadId: Int64?, sidebarMode: Bool, saved: Bool = false, wasSaved: Bool = false, inherited: Bool = false, available: Bool = false, animated: Bool) -> Bool {
-        let origin = screenHost.slots.viewportOrigin
-        let previous = monoforumColumn.map { $0.view.frame.offsetBy(dx: -origin.x, dy: -origin.y) } ?? .zero
         let facts = ChatTopicFacts(inherited: inherited, available: available, sidebar: sidebarMode, saved: saved, wasSaved: wasSaved, animated: animated,
-                                   layout: state.map { "\($0)" }, width: previous.width, y: previous.minY)
-        guard let plan = screenLayout?.request("topics", [facts.loomValue]), let duration = plan["duration"]?.asFiniteDouble else { return false }
+                                   layout: state.map { "\($0)" })
+        guard let plan = screenLayout?.request("topics", [facts.loomValue]) else { return false }
         let animated = plan["animate"]?.isTruthy == true
         forumSidebarMode = plan["sidebar"]?.isTruthy == true
         bubblesView.showsForumSidebarButton = forumSidebarMode
@@ -248,24 +245,16 @@ extension ChatControllerView {
         }
         monoforumHorizontalData = plan["strip"]?.isTruthy == true ? .init(items: items, selected: threadId) : nil
         if plan["column"]?.isTruthy == true {
-            if monoforumColumn == nil {
-                guard let columnFrame = screenPlan(vertical: true)?.rect("monoforum") else { return false }
-                if let column = ChatScreenMonoforumHost(frame: columnFrame, chatInteraction: chatInteraction) {
-                    monoforumColumn = column
-                    screenHost.slots.mount(.init(column.view), slot: .monoforum)
-                    if animated, let offset = ChatScreenLoomLayout.point(plan["enter"]), let alpha = plan["alpha"]?.asFiniteDouble {
-                        column.animateEntry(from: NSPoint(x: origin.x + offset.x, y: origin.y + offset.y),
-                                            to: origin, alpha: CGFloat(alpha), duration: duration)
-                    }
-                }
-            }
+            monoforumColumn = monoforumColumn ?? ChatScreenMonoforumHost(chatInteraction: chatInteraction)
             monoforumColumn?.set(items: items, selected: threadId, chatInteraction: chatInteraction, animated: animated)
         } else if let column = monoforumColumn {
-            let position = plan["slideOut"]?.isTruthy == true ? ChatScreenLoomLayout.point(plan["exit"]) : nil
-            column.remove(to: position.map { NSPoint(x: $0.x + origin.x, y: $0.y + origin.y) }, animated: animated)
             monoforumColumn = nil
+            screenHost.slots.unmount(column.slot, animated: animated && plan["slideOut"]?.isTruthy == true)
         }
-        updateFrame(frame, transition: animated ? .animated(duration: duration, curve: .easeOut) : .immediate)
+        updateLayout(transition: panelTransition(animated: animated))
+        if let column = monoforumColumn {
+            screenHost.slots.mount(column.slot, slot: .monoforum, placement: .topics, enters: animated)
+        }
         let restore = plan["restore"]?.isTruthy == true
         if restore {
             setForumSidebarOpen(true)
@@ -278,24 +267,12 @@ extension ChatControllerView {
     }
 
     func mountHeader(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
-        let origin = screenHost.slots.viewportOrigin
-        let project: (NSRect) -> NSRect = { $0.offsetBy(dx: origin.x, dy: origin.y) }
-        guard let bar = screen.rect("bar"), let headerRect = screen.rect("header") else { return }
-        bubblesView.updateLayout(frame: project(bar), transition: transition)
+        guard let bar = screen.rect("bar"), let headerFrame = screen.rect("header") else { return }
+        bubblesView.updateLayout(frame: bar, transition: transition)
 
         if header.hasDocumentContent {
-            let headerFrame = project(headerRect)
             header.measure(headerFrame.width)
-
-            let headerTransition: ContainedViewLayoutTransition = header.hasLayout ? transition : .immediate
-            header.updateLayout(size: headerFrame.size, containerFrame: headerFrame, inlinePinnedFrame: screen.rect("pinned").map(project), transition: headerTransition)
-        }
-    }
-
-    func mountTopics(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
-        if let rect = screen.rect("monoforum") {
-            let origin = screenHost.slots.viewportOrigin
-            monoforumColumn?.updateLayout(frame: rect.offsetBy(dx: origin.x, dy: origin.y), transition: transition)
+            header.updateLayout(size: headerFrame.size, containerFrame: headerFrame, inlinePinnedFrame: screen.rect("pinned"), transition: header.hasLayout ? transition : .immediate)
         }
     }
 }

@@ -44,7 +44,9 @@ on cancel() { ui.done() }
 
 Surface(role: "card") {
     HStack(spacing: 0) {
-        CalendarMonthWheel(items: months(), selected: month, id: "months")
-        CalendarMonthWheel(items: years(), selected: year, id: "years")
+        let monthItems = months()
+        let yearItems = years()
+        CalendarMonthWheel(items: monthItems, selected: month, id: "months")
+        CalendarMonthWheel(items: yearItems, selected: year, id: "years")
     }.frame(height: 220).fillWidth()
 }

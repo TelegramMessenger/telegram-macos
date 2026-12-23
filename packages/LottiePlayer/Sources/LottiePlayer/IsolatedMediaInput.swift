@@ -30,7 +30,7 @@ private func cloneMediaFileSnapshot(_ descriptor: Int32, _ path: String) -> Bool
     #endif
 }
 
-public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
+public final class IsolatedMediaFileInput: MediaDecodeInputSource {
     public static let maximumRead = 512 * 1024
     private let queue = DispatchQueue(label: "org.telegram.media.file-input", qos: .userInitiated)
     private let reader: MediaBoxFileReader
@@ -110,7 +110,7 @@ final class IsolatedMediaIdentityCache {
     }
 }
 
-final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
+final class IsolatedMediaThumbnailInput: MediaDecodeInputSource {
     private let queue = DispatchQueue(label: "org.telegram.media.thumbnail-input", qos: .userInitiated)
     private let reader: MediaBoxFileReader
     private let cancelled: () -> Bool
@@ -173,7 +173,7 @@ final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
     }
 }
 
-public final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, MediaDecodeInputLifecycle {
+public final class IsolatedMediaResourceInput: MediaDecodeInputSource, MediaDecodeInputLifecycle {
     private final class Read {
         let range: Range<Int64>
         let reply: (Data?) -> Void
@@ -211,7 +211,6 @@ public final class IsolatedMediaResourceInput: NSObject, MediaDecodeInputXPC, Me
         self.contentType = contentType
         self.fetchAutomatically = fetchAutomatically
         self.identity = "resource:\(reference.resource.id.stringRepresentation):\(size)"
-        super.init()
         keep.set(postbox.mediaBox.keepResource(id: reference.resource.id).start())
     }
 

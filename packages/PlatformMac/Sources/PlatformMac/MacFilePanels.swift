@@ -15,6 +15,15 @@ final class MacPanel: PlatformPanel {
 }
 
 final class MacFilePanels: PlatformFilePanels {
+    func mimeType(forExtension ext: String) -> String? {
+        if #available(macOS 11.0, *) { return UTType(filenameExtension: ext)?.preferredMIMEType }
+        return nil
+    }
+    func filenameExtension(forMIMEType type: String) -> String? {
+        if #available(macOS 11.0, *) { return UTType(mimeType: type)?.preferredFilenameExtension }
+        return nil
+    }
+
     private static func apply(extensions: [String]?, contentTypes: [String]?, to panel: NSSavePanel) {
         if let extensions = extensions {
             panel.allowedFileTypes = extensions
@@ -80,6 +89,14 @@ final class MacFilePanels: PlatformFilePanels {
             completion(MacFilePanels.result(response, { panel.urls }))
         }
         return handle
+    }
+
+    func choosePhotos(limit: Int, in window: AnyObject, completion: @escaping ([PlatformPhoto]) -> Void) -> PlatformPanel? {
+        guard #available(macOS 13.0, *), let window = window as? NSWindow else {
+            completion([])
+            return nil
+        }
+        return MacPhotoPanel(limit: limit, in: window, completion: completion)
     }
 
     func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,

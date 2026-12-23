@@ -22,18 +22,6 @@ on layout(w, h) {
     m = [...m, "w": w, "h": h]
 }
 
-let columnMoveDuration = 0.2
-
-state motion = ["x": [], "y": [], "o": [], "d": 0, "c": "easeOut", "n": 0]
-
-on enter(from, to, alpha, duration) {
-    motion = ["x": [from[0], to[0]], "y": [from[1], to[1]], "o": [alpha, 1], "d": duration, "c": "easeOut", "n": motion.n + 1]
-}
-
-on leave(from, to) {
-    motion = ["x": [from[0], to[0]], "y": [from[1], to[1]], "o": [], "d": columnMoveDuration, "c": "easeInOut", "n": motion.n + 1]
-}
-
 func lo() = max(0, findIndex(m.rows, r => r.pinnedIndex != nil))
 func hi() = lo() + count(m.rows, r => r.pinnedIndex != nil)
 
@@ -106,11 +94,6 @@ MonoforumGlass(width: m.w, height: m.h) {
             .margin(top: m.showToggle ? 40 : 0)
             .id("mfv.list")
     }
-    Spacer()
-        .frame(width: 0, height: 0)
-        .keyframes(x: motion.x, y: motion.y, opacity: motion.o, duration: motion.d, curve: motion.c, restart: motion.n)
-        .accessibility(role: "none")
-        .id("mfv.motion")
 }
     .accessibility(role: "group")
     .id("mfv.root")

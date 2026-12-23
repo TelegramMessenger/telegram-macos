@@ -23,9 +23,13 @@ state pendingTop = false
 state pendingCenter = ""
 state width = 0
 state cell = -1
-state popupHeight = 0
-state popupY = 0
-state popupResizeDuration = 0
+state region = nil
+state field = [0, 0, 0, 0]
+state placing = ["height": nil, "inset": nil, "above": true]
+state motion = ["d": 0, "c": "spring"]
+state stage = [0, 0, 0, 0]
+state dismissed = false
+state leaving = nil
 state paginationHeights = []
 state inlineAudioRows = []
 state suggestionGeometry = nil
@@ -37,18 +41,36 @@ state inlineAudioPlayer = [:] from media.audio(count(visibleAudio) > 0)
 let popupGap = 10
 let popupRadius = 20
 
-on fitPopup(containerHeight, bottom, top, anchorBottom, anchorHeight, explicitHeight, fullWidth, above, contentHeight, currentHeight) {
-    var available = explicitHeight ?? floor(containerHeight / 2)
-    if explicitHeight == nil && !fullWidth {
-        available = min(available, max(0, containerHeight - 50 - anchorHeight))
+let popupDuration = 0.4
+
+func popupStage() = placing.inset == nil ? [field[0], region[1], field[2], region[3]]
+    : [region[0] + placing.inset, region[1], max(0, region[2] - 2 * placing.inset), region[3]]
+func fieldTop() = field[1] - region[1]
+func fieldBottom() = fieldTop() + field[3]
+func besideField() = max(0, (placing.above ? fieldTop() : region[3] - fieldBottom()) - popupGap)
+func roomForPopup() = placing.inset != nil ? min(placing.height ?? floor(region[3] / 2), besideField())
+    : placing.height ?? min(floor(region[3] / 2), max(0, region[3] - 50 - field[3]))
+func popupHeight() = region == nil ? nil : min(sum(rows, row => row.height), kind == "emoji" ? min(roomForPopup(), 120) : roomForPopup())
+func popupTop() = region == nil ? 0 : placing.above ? fieldTop() - popupHeight() - popupGap : fieldBottom() + popupGap
+func shown() = count(rows) > 0 && !dismissed
+func popupTravel() = region == nil ? "" : (placing.above ? "slideBottomFade@" + str(popupHeight() + popupGap) : "slideTopFade@" + str(field[3] + popupGap)) + "/" + str(popupDuration) + "/spring"
+
+on place(viewport, anchor, height, inset, above, d, c) {
+    region = viewport
+    field = anchor
+    placing = ["height": height, "inset": inset, "above": above]
+    motion = ["d": d, "c": c]
+    stage = popupStage()
+    if shown() { emit("resized", stage[2], popupHeight()) }
+}
+
+on leave() {
+    dismissed = true
+    leaving.cancel()
+    leaving = after(motion.d) {
+        leaving = nil
+        emit("left")
     }
-    if fullWidth {
-        available = min(available, max(0, (above ? top : bottom - anchorBottom) - popupGap))
-    }
-    if kind == "emoji" { available = min(available, 120) }
-    popupHeight = min(contentHeight, available)
-    popupY = above ? top - popupHeight - popupGap : anchorBottom + popupGap
-    popupResizeDuration = above && popupHeight < currentHeight ? 0.5 : 0
 }
 
 func nextIndex(id, step) = (findIndex(rows, row => row.id == id) + step + count(rows)) % count(rows)
@@ -182,6 +204,10 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText) {
         && count(displayed) > count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
     rows = displayed
     kind = newKind
+    leaving.cancel()
+    leaving = nil
+    dismissed = false
+    if shown() { emit("resized", stage[2], popupHeight()) }
     updateAudioRows()
     let size = count(displayed)
     if size > 0 {
@@ -226,11 +252,15 @@ on widgetHeight(id, height) {
     let i = rowIndex(id)
     if i >= 0 && rows[i].kind == "widget" && rows[i].widgetRequestedHeight <= 0 {
         rows[i] = widgetLayout([...rows[i], "widgetReportedHeight": height], width, false)
+        emit("resized", stage[2], popupHeight())
         updateAudioRows()
     }
 }
 
 on clear() {
+    leaving.cancel()
+    leaving = nil
+    dismissed = false
     rows = []
     paginationHeights = []
     inlineAudioRows = []
@@ -665,9 +695,17 @@ component SuggestionRows() {
         }
     }
 }
-SuggestionsGlass(radius: popupRadius) {
-    SuggestionsScroll(radius: popupRadius) {
-        SuggestionRows()
-    }.geometry($suggestionGeometry).onChange { updateVisibleAudio() }
-        .id("suggestions-scroll").clip()
-}.id("suggestions-surface")
+ZStack(alignment: .topLeading) {
+    if shown() {
+        SuggestionsGlass(radius: popupRadius) {
+            SuggestionsScroll(radius: popupRadius) {
+                SuggestionRows()
+            }.geometry($suggestionGeometry).onChange { updateVisibleAudio() }
+                .id("suggestions-scroll").clip()
+        }.frame(width: region == nil ? nil : width, height: popupHeight(), maxWidth: region == nil ? "infinity" : nil, maxHeight: region == nil ? "infinity" : nil)
+            .margin(top: popupTop())
+            .transition(popupTravel() + "|" + popupTravel())
+            .animation(duration: motion.d, curve: motion.c)
+            .id("suggestions-surface")
+    }
+}.fillWidth().fillHeight()

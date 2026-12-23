@@ -1,25 +1,24 @@
 import XCTest
 import ImageDecodeNative
-import IOSurface
+import ImageDecodeCore
+import PlatformServices
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 
 final class WebPSessionAvailabilityTests: XCTestCase {
     private func fixture(onRequest: (() -> Void)? = nil, _ body: (ImageDecodeClient, FakeImageDecodeService, @escaping (Int) -> Void) -> Void) {
-        let service = FakeImageDecodeService()
+        let service = FakeImageDecodeService(workers: 16)
         let replies = Locked<[FakeImageDecodeService.Reply]>([])
-        service.onDecode = { _, _, _, _, reply in
+        service.onDecode = { _, _, reply in
             replies.withLock { $0.append(reply) }
             onRequest?()
         }
         let release: (Int) -> Void = { admitted in
             let current = replies.withLock { let r = $0; $0.removeAll(); return r }
             for (index, reply) in current.enumerated() {
-                if index < admitted {
-                    reply(nil, nil, ["width": 32, "height": 32, "count": 2, "orientation": 1, "properties": [:]])
-                } else {
-                    reply(nil, nil, ["status": "busy"])
-                }
+                var probe = ImageDecodeReply(width: 32, height: 32)
+                probe.count = 2
+                reply(index < admitted ? .message(probe.message) : .failure(.resourceLimit))
             }
         }
         withFakeClient(service) { client, service in body(client, service, release) }
@@ -28,12 +27,14 @@ final class WebPSessionAvailabilityTests: XCTestCase {
     private func sessionOptions() throws -> DecodeOptions {
         var options = ImageDecodeOptions(maxPixelSize: 32, probeOnly: true, format: .webP)
         options.webPSession = true
-        return try XCTUnwrap(DecodeOptions(options.dictionary))
+        return try XCTUnwrap(DecodeOptions(options))
     }
 
     func testTwentyFourWebPPreparationsYieldThreeInitializationWorkersAndReturnBusy() {
-        let requests = expectation(description: "all WebP probes sent"); requests.expectedFulfillmentCount = 24
-        fixture(onRequest: { requests.fulfill() }) { client, _, release in
+        let requests = expectation(description: "the first WebP probes sent"), rest = expectation(description: "the other WebP probes sent")
+        requests.expectedFulfillmentCount = 16; rest.expectedFulfillmentCount = 8
+        let sent = Locked(0)
+        fixture(onRequest: { sent.withLock { $0 += 1; return $0 } > 16 ? rest.fulfill() : requests.fulfill() }) { client, _, release in
             let completed = expectation(description: "all WebP probes return"); completed.expectedFulfillmentCount = 24
             let unrelated = expectation(description: "unrelated workers free"); unrelated.expectedFulfillmentCount = 2
             let workers = OperationQueue(); workers.maxConcurrentOperationCount = 3
@@ -56,6 +57,8 @@ final class WebPSessionAvailabilityTests: XCTestCase {
             for _ in 0 ..< 2 { workers.addOperation { unrelated.fulfill() } }
             wait(for: [unrelated, requests], timeout: 1)
             release(16)
+            wait(for: [rest], timeout: 1)
+            release(0)
             wait(for: [completed], timeout: 1)
             let final = state.current
             XCTAssertEqual(final.ready, 16)
@@ -92,32 +95,23 @@ final class WebPSessionAvailabilityTests: XCTestCase {
             withExtendedLifetime(task) {}
         }
 
-        let timedSent = expectation(description: "probe sent")
-        fixture(onRequest: { timedSent.fulfill() }) { client, service, _ in
-            withPoisonBoard(for: client) { markCulprit in
-                let timedOut = expectation(description: "probe deadline")
-                let task = RemoteWebPImageDecoder.prepare(data: Data([31]), client: client, timeout: 0.05) {
-                    if case .busy = $0 {} else { XCTFail("Expected retryable deadline") }
-                    timedOut.fulfill()
-                }
-                wait(for: [timedSent, timedOut], timeout: 1)
-                let attributed = expectation(description: "watchdog marker observed after caller timeout")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    markCulprit(service.usedSlots.first)
-                    service.close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        XCTAssertTrue(client.isPayloadPoisoned(Data([31])))
-                        XCTAssertFalse(client.isPayloadPoisoned(Data([32])))
-                        attributed.fulfill()
-                    }
-                }
-                wait(for: [attributed], timeout: 1)
-                withExtendedLifetime(task) {}
+        let timedSent = expectation(description: "probe sent"), stuck = FakeImageDecodeService()
+        stuck.onDecode = { [weak stuck] _, request, reply in stuck?.hold(reply, FakeImageDecodeService.onePixelReply(request)); timedSent.fulfill() }
+        withFakeClient(stuck) { client, service in
+            let timedOut = expectation(description: "probe deadline")
+            let task = RemoteWebPImageDecoder.prepare(data: Data([31]), client: client, timeout: 0.05) {
+                if case .busy = $0 {} else { XCTFail("Expected retryable deadline") }
+                timedOut.fulfill()
             }
+            wait(for: [timedSent, timedOut], timeout: 1)
+            service.releaseHeld(with: .blamedCrash)
+            waitUntil { client.isPayloadPoisoned(Data([31])) }
+            XCTAssertTrue(client.isPayloadPoisoned(Data([31]))); XCTAssertFalse(client.isPayloadPoisoned(Data([32])))
+            withExtendedLifetime(task) {}
         }
 
         let dedicatedSent = expectation(description: "dedicated probe sent")
-        fixture(onRequest: { dedicatedSent.fulfill() }) { client, service, release in
+        fixture(onRequest: { dedicatedSent.fulfill() }) { client, _, release in
             var dedicated: ImageDecodeClient? = client.uncached()
             weak var retained = dedicated
             let completed = expectation(description: "caller cancelled")
@@ -129,12 +123,8 @@ final class WebPSessionAvailabilityTests: XCTestCase {
             task.cancel()
             wait(for: [completed], timeout: 1)
             dedicated = nil
-            XCTAssertNotNil(retained)
-            XCTAssertEqual(retained?.admittedRequestCount, 0)
-            let disconnected = expectation(description: "client released after late reply")
-            service.onDisconnect = { disconnected.fulfill() }
             release(1)
-            wait(for: [disconnected], timeout: 1)
+            waitUntil { retained == nil }
             XCTAssertNil(retained)
             XCTAssertFalse(client.isPayloadPoisoned(Data([33])))
             withExtendedLifetime(task) {}
@@ -154,25 +144,25 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         let options = try sessionOptions()
         var now: TimeInterval = 0
         let staticSessions = (0 ..< 16).map { _ in ImageDecodeEngine.SourceSession(clock: { now }) }
-        for session in staticSessions { XCTAssertEqual(ImageDecodeEngine.decode(staticData, options: options, session: session)?.2["count"] as? Int, 1); now += 0.01 }
-        XCTAssertNotNil(ImageDecodeEngine.decode(staticData, options: options, session: staticSessions[0]))
-        XCTAssertEqual(ImageDecodeEngine.decode(staticData, options: options, session: ImageDecodeEngine.SourceSession(clock: { now }))?.2["count"] as? Int, 1)
-        XCTAssertNotNil(ImageDecodeEngine.decode(staticData, options: options, session: staticSessions[0]))
+        for session in staticSessions { XCTAssertEqual(ImageDecodeEngine.reply(staticData, options: options, session: session)?.count, 1); now += 0.01 }
+        XCTAssertNotNil(ImageDecodeEngine.reply(staticData, options: options, session: staticSessions[0]))
+        XCTAssertEqual(ImageDecodeEngine.reply(staticData, options: options, session: ImageDecodeEngine.SourceSession(clock: { now }))?.count, 1)
+        XCTAssertNotNil(ImageDecodeEngine.reply(staticData, options: options, session: staticSessions[0]))
         XCTAssertEqual(staticSessions[0].creationCount, 1)
-        XCTAssertNotNil(ImageDecodeEngine.decode(staticData, options: options, session: staticSessions[1]))
+        XCTAssertNotNil(ImageDecodeEngine.reply(staticData, options: options, session: staticSessions[1]))
         XCTAssertEqual(staticSessions[1].creationCount, 2)
         withExtendedLifetime(staticSessions) {}
 
         let animatedData = try makeAnimatedWebP(animated: true)
         now = 0
         let animatedSessions = (0 ..< 16).map { _ in ImageDecodeEngine.SourceSession(clock: { now }) }
-        for session in animatedSessions { XCTAssertNotNil(ImageDecodeEngine.decode(animatedData, options: options, session: session)) }
+        for session in animatedSessions { XCTAssertNotNil(ImageDecodeEngine.reply(animatedData, options: options, session: session)) }
         let next = ImageDecodeEngine.SourceSession(clock: { now })
-        XCTAssertEqual(ImageDecodeEngine.decode(animatedData, options: options, session: next)?.2["status"] as? String, "busy")
+        XCTAssertTrue(ImageDecodeEngine.isBusy(animatedData, options: options, session: next))
         now = 1.1
-        XCTAssertNotNil(ImageDecodeEngine.decode(animatedData, options: options, session: animatedSessions[0]))
-        XCTAssertEqual(ImageDecodeEngine.decode(animatedData, options: options, session: next)?.2["count"] as? Int, 2)
-        XCTAssertNotNil(ImageDecodeEngine.decode(animatedData, options: options, session: animatedSessions[0]))
+        XCTAssertNotNil(ImageDecodeEngine.reply(animatedData, options: options, session: animatedSessions[0]))
+        XCTAssertEqual(ImageDecodeEngine.reply(animatedData, options: options, session: next)?.count, 2)
+        XCTAssertNotNil(ImageDecodeEngine.reply(animatedData, options: options, session: animatedSessions[0]))
         XCTAssertEqual(animatedSessions[0].creationCount, 1)
         withExtendedLifetime(animatedSessions) {}
     }

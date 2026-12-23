@@ -1,4 +1,5 @@
 import Foundation
+import InputView
 import LoomCore
 import Postbox
 import SwiftSignalKit
@@ -26,7 +27,7 @@ final class StoryDraftFile {
 }
 
 public struct StoryCreationSubmission {
-    let captions: [String?]
+    let captions: [Updated_ChatTextInputState]
     let render: () -> Signal<[StoryCreationMedia]?, NoError>
 }
 
@@ -41,7 +42,6 @@ struct StoryCreationMedia {
     let content: Content
     var stickers: [TelegramMediaFile] = []
     var mediaAreas: [MediaArea] = []
-    var caption: String?
 
     func prepareUpload(account: Account) -> Signal<EngineStoryInputMedia?, NoError> {
         return Signal { subscriber in

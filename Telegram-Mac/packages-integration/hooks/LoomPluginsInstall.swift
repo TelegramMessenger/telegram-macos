@@ -1279,22 +1279,31 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         observingCalls = observing
         guard observing, let context else { callsDisposable.set(nil); return }
         var ringing = Set<UUID>()
-        callsDisposable.set((context.account.callSessionManager.ringingStates() |> deliverOnMainQueue).start(next: { [weak self] states in
+        var missed = Set<Int64>()
+        let subscriptions = DisposableSet()
+        subscriptions.add((context.account.callSessionManager.ringingStates() |> deliverOnMainQueue).start(next: { [weak self] states in
             guard let self else { return }
             let current = Set(states.map(\.id))
             let timestamp = Int(Date().timeIntervalSince1970)
             for call in states.prefix(16) where !ringing.contains(call.id) {
-                let peer = telegramReadPeerKey(call.peerId)
-                let isGroup = call.conferenceSource != nil
-                self.runtime.dispatchEvent(TelegramEvent(
-                    kind: .call, timestamp: timestamp, peerId: TelegramReadPeerID(peer),
-                    payload: TelegramEventRecords.call(timestamp: timestamp, peerId: peer, callId: call.id.uuidString,
-                        state: "ringing", isIncoming: true, isVideo: call.isVideo, isGroup: isGroup),
-                    metadata: TelegramEventMetadata(callScope: isGroup ? "group" : "incoming")
-                ))
+                self.runtime.dispatchEvent(.incomingCall(timestamp: timestamp, peerId: telegramReadPeerKey(call.peerId),
+                    callId: call.id.uuidString, state: "ringing", isVideo: call.isVideo, isGroup: call.conferenceSource != nil))
             }
             ringing = current
         }))
+        subscriptions.add((context.account.stateManager.notificationMessages |> deliverOnMainQueue).start(next: { [weak self] batches in
+            guard let self else { return }
+            for (messages, _, _, _) in batches.prefix(16) {
+                for message in messages.prefix(32) where message.flags.contains(.Incoming) && self.canDispatch(message) {
+                    guard let action = message.media.first as? TelegramMediaAction,
+                          case let .phoneCall(callId, .missed?, _, isVideo) = action.action,
+                          missed.insert(callId).inserted else { continue }
+                    self.runtime.dispatchEvent(.incomingCall(timestamp: Int(message.timestamp),
+                        peerId: telegramReadPeerKey(message.id.peerId), callId: String(callId), state: "missed", isVideo: isVideo))
+                }
+            }
+        }))
+        callsDisposable.set(subscriptions)
     }
 
     private func canDispatch(_ message: Message) -> Bool {

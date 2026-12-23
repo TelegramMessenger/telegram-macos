@@ -8,54 +8,45 @@ final class WindowsScreensTests: XCTestCase {
         var monitors: [WindowsMonitor]
         private var handlers: [() -> Void] = []
         var monitorsAtSubscription: [WindowsMonitor]?
+        var afterSnapshot: (() -> Void)?
         var cancelledObservations = 0
 
-        init(_ monitors: [WindowsMonitor]) {
-            self.monitors = monitors
-        }
+        init(_ monitors: [WindowsMonitor]) { self.monitors = monitors }
 
         func currentMonitors() -> [WindowsMonitor] {
-            monitors
+            let snapshot = monitors
+            let change = afterSnapshot
+            afterSnapshot = nil
+            change?()
+            return snapshot
         }
 
         func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation {
             if let monitorsAtSubscription { monitors = monitorsAtSubscription }
             handlers.append(handler)
-            return PlatformBlockObservation { [weak self] in
-                self?.cancelledObservations += 1
-            }
+            return PlatformBlockObservation { [weak self] in self?.cancelledObservations += 1 }
         }
 
-        func emitChange() {
+        func emitChange(_ updated: [WindowsMonitor]? = nil) {
+            if let updated { monitors = updated }
             handlers.forEach { $0() }
         }
     }
 
-    private func monitor(
-        _ path: String,
-        _ x: Int,
-        _ y: Int,
-        _ width: Int,
-        _ height: Int,
-        dpi: Int = 96,
-        taskbar: Int = 0,
-        primary: Bool = false
-    ) -> WindowsMonitor {
-        WindowsMonitor(
-            devicePath: path,
-            bounds: WindowsRect(left: x, top: y, right: x + width, bottom: y + height),
-            workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar),
-            dpi: dpi,
-            refreshRate: 60,
-            isPrimary: primary
-        )
+    private func monitor(_ path: String, _ x: Int, _ y: Int, _ width: Int, _ height: Int,
+                         dpi: Int = 96, taskbar: Int = 0, primary: Bool = false) -> WindowsMonitor {
+        WindowsMonitor(devicePath: path,
+                       bounds: WindowsRect(left: x, top: y, right: x + width, bottom: y + height),
+                       workArea: WindowsRect(left: x, top: y, right: x + width, bottom: y + height - taskbar),
+                       dpi: dpi, refreshRate: 60, isPrimary: primary)
     }
+
+    private var primary: WindowsMonitor { monitor("main", 0, 0, 1920, 1080, primary: true) }
 
     func testExposesPrimaryAndAllScreensAndDelegatesWindowGeometry() {
         let primary = monitor("main", 0, 0, 1920, 1080, dpi: 96, taskbar: 48, primary: true)
         let side = monitor("side", 1920, 0, 3840, 2160, dpi: 192)
-        let source = DisplaySource([side, primary])
-        let screens = WindowsScreens(source: source)
+        let screens = WindowsScreens(source: DisplaySource([side, primary]))
 
         XCTAssertEqual(screens.all.count, 2)
         XCTAssertEqual(screens.main, screens.all[0])
@@ -68,7 +59,6 @@ final class WindowsScreensTests: XCTestCase {
     }
 
     func testInitialLayoutIncludesChangesBeforeObservationStarts() {
-        let primary = monitor("main", 0, 0, 1920, 1080, primary: true)
         let source = DisplaySource([])
         source.monitorsAtSubscription = [primary]
         let screens = WindowsScreens(source: source)
@@ -76,48 +66,104 @@ final class WindowsScreensTests: XCTestCase {
         XCTAssertEqual(screens.main?.frame.size, CGSize(width: 1920, height: 1080))
     }
 
-    func testNotifiesOnlyWhenLayoutChangesAndRespectsCancellation() {
+    func testDisplayChangeDuringEnumerationKeepsTheLatestLayout() {
         let primary = monitor("main", 0, 0, 1920, 1080, primary: true)
+        let side = monitor("side", 1920, 0, 1920, 1080)
+        let source = DisplaySource([])
+        let screens = WindowsScreens(source: source)
+        var layouts: [WindowsDisplayLayout] = []
+        let observation = screens.observeParameters { layouts.append(screens.currentLayout()) }
+        defer { observation.cancel() }
+
+        source.monitors = [primary]
+        source.afterSnapshot = {
+            source.monitors = [primary, side]
+            source.emitChange()
+        }
+        source.emitChange()
+        let latest = WindowsDisplayLayout([primary, side])
+        XCTAssertEqual(screens.currentLayout(), latest)
+        source.emitChange()
+        XCTAssertEqual(layouts, [latest])
+    }
+
+    func testCancellationCanReleaseAnotherScreenObservation() {
+        let screens = WindowsScreens(source: DisplaySource([]))
+        let observation = screens.observeParameters { [other = screens.observeParameters({})] in
+            other.cancel()
+        }
+        let cancelled = expectation(description: "nested screen observation cancelled")
+        DispatchQueue.global().async {
+            observation.cancel()
+            cancelled.fulfill()
+        }
+        withExtendedLifetime(screens) {
+            wait(for: [cancelled], timeout: 2)
+        }
+    }
+
+    func testNotifiesOnlyWhenLayoutChangesAndRespectsCancellation() {
         let side = monitor("side", 1920, 0, 1920, 1080)
         let source = DisplaySource([primary])
         let screens = WindowsScreens(source: source)
+        var calls = [0, 0]
+        let firstObs = screens.observeParameters { calls[0] += 1 }
+        let secondObs = screens.observeParameters { calls[1] += 1 }
 
-        var firstCalls = 0
-        var secondCalls = 0
-        let firstObs = screens.observeParameters { firstCalls += 1 }
-        let secondObs = screens.observeParameters { secondCalls += 1 }
-
-        source.emitChange()
-        XCTAssertEqual(firstCalls, 0)
-        XCTAssertEqual(secondCalls, 0)
-
-        source.monitors = [primary, side]
-        source.emitChange()
-        XCTAssertEqual(firstCalls, 1)
-        XCTAssertEqual(secondCalls, 1)
+        func check(_ monitors: [WindowsMonitor]?, _ expected: [Int], line: UInt = #line) {
+            source.emitChange(monitors)
+            XCTAssertEqual(calls, expected, line: line)
+        }
+        check(nil, [0, 0])
+        check([primary, side], [1, 1])
         XCTAssertEqual(screens.all.count, 2)
-
-        source.emitChange()
-        XCTAssertEqual(firstCalls, 1)
-        XCTAssertEqual(secondCalls, 1)
-
+        check(nil, [1, 1])
         firstObs.cancel()
-        source.monitors = [primary]
-        source.emitChange()
-        XCTAssertEqual(firstCalls, 1)
-        XCTAssertEqual(secondCalls, 2)
+        check([primary], [1, 2])
         XCTAssertEqual(screens.all.count, 1)
-
         secondObs.cancel()
-        source.monitors = []
-        source.emitChange()
+        check([], [1, 2])
         XCTAssertNil(screens.main)
         XCTAssertEqual(screens.all, [])
-        XCTAssertEqual(secondCalls, 2)
+    }
+
+    func testNestedWorkAreaChangesSupersedePendingDeliveryEvenWhenRestored() {
+        let inset = monitor("main", 0, 0, 1920, 1080, taskbar: 48, primary: true)
+        let smaller = monitor("main", 0, 0, 1920, 1080, taskbar: 32, primary: true)
+        let source = DisplaySource([primary])
+        let screens = WindowsScreens(source: source)
+        var heights: [CGFloat?] = []
+        let observations = (0..<2).map { _ in
+            screens.observeParameters {
+                heights.append(screens.main?.visibleFrame.minY)
+                if heights.count == 1 { source.emitChange([smaller]) }
+                else if heights.count == 2 { source.emitChange([inset]) }
+            }
+        }
+        source.emitChange([inset])
+        observations.forEach { $0.cancel() }
+        XCTAssertEqual(heights, [48, 32, 48, 48])
+    }
+
+    func testCancellationDuringWorkAreaChangeSkipsPendingObserver() {
+        let source = DisplaySource([primary])
+        let screens = WindowsScreens(source: source)
+        var observations: [PlatformObservation] = []
+        var frames: [CGRect?] = []
+        func cancelBoth() {
+            frames.append(screens.main?.visibleFrame)
+            observations.forEach { $0.cancel() }
+        }
+        observations = [screens.observeParameters(cancelBoth), screens.observeParameters(cancelBoth)]
+        source.emitChange([monitor("main", 0, 0, 1920, 1080, taskbar: 48, primary: true)])
+        source.emitChange()
+        observations.forEach { $0.cancel() }
+        source.emitChange([primary])
+        XCTAssertEqual(frames, [CGRect(x: 0, y: 48, width: 1920, height: 1032)])
     }
 
     func testCancelsSourceObservationOnDeinit() {
-        let source = DisplaySource([monitor("main", 0, 0, 1920, 1080, primary: true)])
+        let source = DisplaySource([primary])
         do {
             let screens = WindowsScreens(source: source)
             XCTAssertEqual(screens.all.count, 1)
@@ -134,14 +180,12 @@ final class WindowsScreensTests: XCTestCase {
 
         var updates = 0
         let obs = screens.observeParameters { updates += 1 }
-        source.monitors = [monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)]
-        source.emitChange()
+        source.emitChange([monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)])
         XCTAssertEqual(updates, 1)
         XCTAssertEqual(screens.main?.backingScaleFactor, 2)
         XCTAssertEqual(screens.main?.frame, CGRect(x: 0, y: 0, width: 1920, height: 1080))
 
-        source.monitors = [monitor("main", 0, 0, 3840, 2160, dpi: 144, primary: true)]
-        source.emitChange()
+        source.emitChange([monitor("main", 0, 0, 3840, 2160, dpi: 144, primary: true)])
         XCTAssertEqual(updates, 2)
         XCTAssertEqual(screens.main?.backingScaleFactor, 1.5)
         obs.cancel()

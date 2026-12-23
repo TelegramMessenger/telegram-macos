@@ -2,7 +2,7 @@ import Foundation
 
 public final class UniqueGiftImageCache<Key: Hashable, Image> {
     struct Entry {
-        let image: Image
+        var image: Image?
         let cost: Int
         var lastUse: UInt64
         var lastUseTime: TimeInterval
@@ -11,7 +11,7 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
     private let costLimit: Int
     private let idleTimeout: TimeInterval
     private let unusedIdleTimeout: TimeInterval
-    private let isSolelyOwned: (([Key: Entry], Key) -> Bool)?
+    private let weakly: ((Image) -> () -> Image?)?
     private let sweepInterval: TimeInterval
     private let sweepQueue: DispatchQueue
     private let clock: () -> TimeInterval
@@ -22,17 +22,23 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
     private var sweepTimer: DispatchSourceTimer?
 
     public convenience init(costLimit: Int, idleTimeout: TimeInterval = .infinity, sweepInterval: TimeInterval = 60.0, queue: DispatchQueue = .main, clock: @escaping () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }) {
-        self.init(costLimit: costLimit, idleTimeout: idleTimeout, unusedIdleTimeout: .infinity, sweepInterval: sweepInterval, queue: queue, clock: clock, isSolelyOwned: nil)
+        self.init(costLimit: costLimit, idleTimeout: idleTimeout, unusedIdleTimeout: .infinity, sweepInterval: sweepInterval, queue: queue, clock: clock, weakly: nil)
     }
 
-    init(costLimit: Int, idleTimeout: TimeInterval, unusedIdleTimeout: TimeInterval, sweepInterval: TimeInterval, queue: DispatchQueue, clock: @escaping () -> TimeInterval, isSolelyOwned: (([Key: Entry], Key) -> Bool)?) {
+    public convenience init(costLimit: Int, idleTimeout: TimeInterval, unusedIdleTimeout: TimeInterval, sweepInterval: TimeInterval = 60.0, queue: DispatchQueue = .main, clock: @escaping () -> TimeInterval = { Date.timeIntervalSinceReferenceDate }) where Image: AnyObject {
+        self.init(costLimit: costLimit, idleTimeout: idleTimeout, unusedIdleTimeout: unusedIdleTimeout, sweepInterval: sweepInterval, queue: queue, clock: clock, weakly: { image in
+            { [weak image] in image }
+        })
+    }
+
+    private init(costLimit: Int, idleTimeout: TimeInterval, unusedIdleTimeout: TimeInterval, sweepInterval: TimeInterval, queue: DispatchQueue, clock: @escaping () -> TimeInterval, weakly: ((Image) -> () -> Image?)?) {
         self.costLimit = costLimit
         self.idleTimeout = idleTimeout
         self.unusedIdleTimeout = min(unusedIdleTimeout, idleTimeout)
         self.sweepInterval = sweepInterval
         self.sweepQueue = queue
         self.clock = clock
-        self.isSolelyOwned = isSolelyOwned
+        self.weakly = weakly
     }
 
     deinit {
@@ -68,7 +74,7 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
     public func store(_ image: Image, for key: Key, cost: Int, replacing placeholder: Key? = nil) {
         precondition(cost >= 0)
         let now = self.clock()
-        var released: [Image] = []
+        var released: [Image?] = []
         self.lock.lock()
         if let previous = self.entries.removeValue(forKey: key) {
             self.cost -= previous.cost
@@ -104,14 +110,14 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
 
     func sweepIdleEntries(now: TimeInterval? = nil) {
         let now = now ?? self.clock()
-        var released: [Image] = []
+        var released: [Image?] = []
         self.lock.lock()
         for key in Array(self.entries.keys) {
             guard let lastUseTime = self.entries[key]?.lastUseTime else {
                 continue
             }
             let idle = now - lastUseTime
-            guard idle >= self.idleTimeout || (idle >= self.unusedIdleTimeout && self.isSolelyOwned?(self.entries, key) == true) else {
+            guard idle >= self.idleTimeout || (idle >= self.unusedIdleTimeout && !self.isHeldElsewhere(key)) else {
                 continue
             }
             if let entry = self.entries.removeValue(forKey: key) {
@@ -124,6 +130,13 @@ public final class UniqueGiftImageCache<Key: Hashable, Image> {
         }
         self.lock.unlock()
         withExtendedLifetime(released) {}
+    }
+
+    private func isHeldElsewhere(_ key: Key) -> Bool {
+        guard let weakly = self.weakly, let reference = self.entries[key]?.image.map(weakly) else { return true }
+        self.entries[key]?.image = nil
+        self.entries[key]?.image = reference()
+        return self.entries[key]?.image != nil
     }
 
     private func startSweepTimerIfNeeded() {

@@ -67,6 +67,7 @@ let package = Package(
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomAppKit", package: "LoomAppKit"),

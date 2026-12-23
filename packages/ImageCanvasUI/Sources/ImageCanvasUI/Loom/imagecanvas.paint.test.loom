@@ -1,0 +1,26 @@
+test "a stroke bends through the middle of its points" {
+    expect(smooth([[0, 0], [10, 0], [10, 10]]) == "M0 0Q10 0 10 5L10 10")
+    expect(smooth([[3, 4]]) == "M3 4L3 4")
+}
+
+test "a glass pen and an eraser remove what they cover" {
+    expect(!erases(["action": "draw", "alpha": 1]))
+    expect(erases(["action": "clear", "alpha": 1]))
+    expect(!erases(["action": "blur", "alpha": 1]))
+}
+
+test "the blur of a deep photo is painted apart from the ink" {
+    set(part: "ink")
+    expect(erases(["action": "blur", "alpha": 1]))
+    set(part: "blur")
+    expect(!erases(["action": "blur", "alpha": 1]))
+    expect(!erases(["action": "draw", "alpha": 1]))
+    expect(erases(["action": "draw", "alpha": 0.5]))
+}
+
+test "black neon glows violet around a black core" {
+    expect(neon(["ink": "#000000", "lightness": 0]).glow == "#440881")
+    expect(neon(["ink": "#000000", "lightness": 0]).core == "#000000")
+    expect(neon(["ink": "#ff3b30", "lightness": 0.4]).core == "#ffffff")
+    expect(neon(["ink": "#ff3b30", "lightness": 0.4]).glow == "#ff3b30")
+}

@@ -11,7 +11,8 @@ import LoomUI
 import TelegramContext
 import TelegramTheme
 import ThemeSettings
-import PlatformMac
+import PlatformServices
+import Strings
 
 final class SkinProject {
     let id: String, name: String, files: [String: String]
@@ -88,6 +89,7 @@ public final class TelegramSkins {
     }
 
     private var resolver: LoomScreenResolver?
+    private var makeImage: ((Int, Int, Data) -> LoomPixelImage?)?
     private var dialogSubscriptions = [LoomOverrideWatcher.Subscription]()
     private var resetMonitor: PlatformObservation?
     var selected: LoomSkinPackage? { current?.package }
@@ -97,7 +99,7 @@ public final class TelegramSkins {
                 "entry": LoomSkinHost.slots.contains("settings") ? .string(selected.manifest.name) : .null]
     }
 
-    private var images = [String: CGImage]()
+    private var images = [String: LoomPixelImage]()
     weak var project: SkinProject?
     private var available = [LoomSkinManifest]()
     private var previews = [String: Value]()
@@ -126,17 +128,19 @@ public final class TelegramSkins {
     var folder: URL? { resolver?.directory?.appendingPathComponent("Skins", isDirectory: true) }
     private var selectedID: String { defaults.string(forKey: domain + ".selected") ?? "builtin" }
 
-    public func install(_ resolver: LoomScreenResolver) {
+    public func install(_ resolver: LoomScreenResolver, makeImage: @escaping (Int, Int, Data) -> LoomPixelImage?) {
         guard Self.isAvailable else { return }
         self.resolver = resolver
+        self.makeImage = makeImage
         if let directory = resolver.directory {
             LoomSkinHost.observeChrome(directory)
             let watcher = LoomOverrideWatcher.shared(directory)
             dialogSubscriptions = ["alerts.modal", "input.text"].map { watcher.subscribe(id: $0) {} }
         }
         if resetMonitor == nil {
-            resetMonitor = Platform.current.input.monitorLocal(matching: .keyDown) { [weak self] event in
-                guard event.keyCode == 15, event.modifierFlags.intersection([.command, .option, .shift, .control]) == [.command, .option, .shift] else { return event }
+            let keyDownMask: UInt64 = 1 << 10
+            resetMonitor = Platform.current.input.monitorLocal(mask: keyDownMask) { [weak self] event in
+                guard event.keyPress == KeyboardKey.R.rawValue, event.modifiers.intersection([.command, .option, .shift, .control]) == [.command, .option, .shift] else { return event }
                 if !event.isARepeat { self?.load("builtin") }
                 return nil
             }
@@ -158,13 +162,13 @@ public final class TelegramSkins {
     }
 
     static let launchCompileBudget: TimeInterval = 1
-    private var launchCompile: (id: String, started: CFTimeInterval, done: DispatchSemaphore)?
+    private var launchCompile: (id: String, deadline: DispatchTime, done: DispatchSemaphore)?
     private var launchCompiled: (package: LoomSkinPackage, layers: [LaunchLayer])?
 
     private func beginLaunchCompile(_ id: String) {
         guard launchCompile == nil, let folder else { return }
         let done = DispatchSemaphore(value: 0)
-        launchCompile = (id, ProcessInfo.processInfo.systemUptime, done)
+        launchCompile = (id, .now() + Self.launchCompileBudget, done)
         queue.async { [self] in
             let compiled = try? readLayers(id, folder: folder, remembering: true)
             lock.lock()
@@ -181,8 +185,7 @@ public final class TelegramSkins {
     private func awaitLaunchCompile(_ id: String) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
         if launchCompile == nil { beginLaunchCompile(id) }
         guard let pending = launchCompile, pending.id == id else { return nil }
-        let left = max(0, Self.launchCompileBudget - (ProcessInfo.processInfo.systemUptime - pending.started))
-        guard pending.done.wait(timeout: .now() + left) == .success else { return nil }
+        guard pending.done.wait(timeout: pending.deadline) == .success else { return nil }
         pending.done.signal()
         lock.lock()
         defer { lock.unlock() }
@@ -197,7 +200,7 @@ public final class TelegramSkins {
         let id = selectedID
         guard let restored = launchPackage(id) else { load(id); return false }
         record(restored.package)
-        activate(restored.package, images: Self.prepare(restored.package.assets))
+        activate(restored.package, images: prepare(restored.package.assets))
         guard let folder else { return true }
         if let digest = restored.digest {
             let delay = restored.stale ? Self.staleRevalidationDelay : Self.revalidationDelay
@@ -335,7 +338,7 @@ public final class TelegramSkins {
                 let problems = SkinReview(package: package, resolver: resolver).failures()
                 guard problems.isEmpty else { throw LoomOverrideError("Invalid checkout skin: \(problems.keys.sorted())") }
                 #endif
-                let images = Self.prepare(package.assets)
+                let images = prepare(package.assets)
                 DispatchQueue.main.async { [self] in
                     guard generation == sequence, revision == checkoutRevision, !busy, selected?.manifest.id == id else { return }
                     sequence += 1
@@ -399,7 +402,7 @@ public final class TelegramSkins {
         if let prepareAppearance { prepareAppearance(runtime, ready) } else { ready(runtime?.variants.isEmpty == false, { true }, {}) }
     }
 
-    private func activate(_ compiled: LoomSkinPackage?, images: [String: CGImage] = [:], preview: URL? = nil, runtime prepared: RuntimeSkin? = nil, show: (() -> Void)? = nil) {
+    private func activate(_ compiled: LoomSkinPackage?, images: [String: LoomPixelImage] = [:], preview: URL? = nil, runtime prepared: RuntimeSkin? = nil, show: (() -> Void)? = nil) {
         guard let resolver, let folder else { return }
         self.images = images
         #if DEBUG
@@ -470,7 +473,7 @@ public final class TelegramSkins {
             return LoomScrollIndicator.Style(width: CGFloat(width), radius: CGFloat(bar.radius ?? width / 2), inset: CGFloat(bar.inset ?? 2),
                                              day: colors ? bar.day.flatMap(LoomSkinMenuStyle.color) : nil, night: colors ? bar.night.flatMap(LoomSkinMenuStyle.color) : nil,
                                              top: bar.top.map { CGFloat($0) }, bottom: bar.bottom.map { CGFloat($0) }, hoverWidth: bar.hoverWidth.map { CGFloat($0) },
-                                             hold: bar.hold.map { CFTimeInterval($0) / 1000 }, fade: bar.fade.map { CFTimeInterval($0) / 1000 })
+                                             hold: bar.hold.map { TimeInterval($0) / 1000 }, fade: bar.fade.map { TimeInterval($0) / 1000 })
         }
         LoomSkinHost.wallpaper = (colors ? style?.wallpaper : nil).map { wallpapers in
             func make(_ wallpaper: LoomSkinStyle.Wallpaper?) -> LoomSkinWallpaper? {
@@ -484,15 +487,10 @@ public final class TelegramSkins {
         PaletteFile.patched(base, hexColors: colors.filter { LoomSkinPackage.paletteKeys.contains($0.key) && LoomSkinPackage.isPaletteColor($0.value) })
     }
 
-    private static func prepare(_ assets: [String: LoomSkinAsset]) -> [String: CGImage] {
-        var images = [String: CGImage]()
+    private func prepare(_ assets: [String: LoomSkinAsset]) -> [String: LoomPixelImage] {
+        var images = [String: LoomPixelImage]()
         for (id, asset) in assets {
-            guard let provider = CGDataProvider(data: asset.rgba as CFData),
-                  let image = CGImage(width: asset.width, height: asset.height, bitsPerComponent: 8, bitsPerPixel: 32,
-                                      bytesPerRow: asset.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-                                      provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { continue }
-            images["asset." + id] = image
+            images["asset." + id] = makeImage?(asset.width, asset.height, asset.rgba)
         }
         return images
     }
@@ -514,7 +512,7 @@ public final class TelegramSkins {
         return (style(colors ? package.style?.day : nil), style(colors ? package.style?.night : nil))
     }
 
-    public static func styled(_ base: LoomUIContext, package: LoomSkinPackage, images: [String: CGImage], restricted: Bool = false, themes: (day: LoomThemeStyle, night: LoomThemeStyle)? = nil) -> LoomUIContext {
+    public static func styled(_ base: LoomUIContext, package: LoomSkinPackage, images: [String: LoomPixelImage], restricted: Bool = false, themes: (day: LoomThemeStyle, night: LoomThemeStyle)? = nil) -> LoomUIContext {
         var context = base
         let lookup = base.theme.images
         if !images.isEmpty || restricted {
@@ -719,7 +717,7 @@ public final class TelegramSkins {
         return Dictionary(uniqueKeysWithValues: Set(Self.officialIDs + imported).map { id in
             (id, { [self] in
                 let value = try readLayers(id, folder: folder).package
-                let art = Self.prepare(value.assets)
+                let art = prepare(value.assets)
                 return LoomPreviewSkin(prelude: value.prelude ?? LoomPrelude.telegram) { Self.styled($0, package: value, images: art, restricted: true) }
             })
         })
@@ -775,7 +773,7 @@ public final class TelegramSkins {
             notify()
             if !catalogLoaded, !observers.isEmpty { load(nil) }
         }
-        func switchTo(_ runtime: RuntimeSkin?, images: [String: CGImage] = [:], cache: @escaping () -> Void = {}) {
+        func switchTo(_ runtime: RuntimeSkin?, images: [String: LoomPixelImage] = [:], cache: @escaping () -> Void = {}) {
             prepareSwitch(runtime, ticket: ticket) { [self] colors, show in
                 guard generation == sequence else { return }
                 guard let show else { return finish(LoomOverrideError("Skin screen preparation failed")) }
@@ -853,7 +851,7 @@ public final class TelegramSkins {
                     (package, layers) = try readLayers(id, folder: folder, remembering: true)
                 } else { throw LoomOverrideError("Missing skin") }
                 guard !ticket.isCancelled else { return }
-                let images = Self.prepare(package.assets)
+                let images = prepare(package.assets)
                 let runtime = Self.runtime(package, source: folder.appendingPathComponent(package.manifest.id + ".tgskin"))
                 for name in runtime.icons?.names ?? [] where !ticket.isCancelled { _ = runtime.icons?.image(named: name) }
                 DispatchQueue.main.async { [self, staged] in
@@ -1130,7 +1128,7 @@ extension TelegramSkins {
                                      "valid": problems.isEmpty, "failures": problems]
         report["problems"] = Self.problems(problems, files: problems.isEmpty ? [:] : (try? client.skinFolder(data)) ?? [:])
         if let parent = package.manifest.extends { report["extends"] = parent }
-        let images = Self.prepare(package.assets)
+        let images = prepare(package.assets)
         if editing {
             report["live"] = false
             report["transaction"] = ["passed": false]
@@ -1139,7 +1137,7 @@ extension TelegramSkins {
             let probe = try contract.map { try LoomComponentContracts.probe($0).0 } ?? "Text(\"Preview\")"
             let samples = try [previous, package].compactMap { value -> (Document, (LoomTheme) -> LoomUIContext)? in
                 guard let value else { return nil }
-                let art = Self.prepare(value.assets)
+                let art = prepare(value.assets)
                 let doc = try fields["screen"].flatMap { value.document($0) }
                     ?? client.compile(probe, prelude: value.prelude ?? LoomPrelude.telegram, trust: .app).document
                 return (doc, { theme in Self.styled(LoomUIContext(theme: theme, localize: { $0 }), package: value, images: art, restricted: true) })

@@ -2,6 +2,7 @@ import AppKit
 import LoomAssetWire
 import XCTest
 import BoundedMemory
+import PlatformServices
 import WidgetSandbox
 import WidgetSandboxNova
 @testable import WidgetRenderXPC
@@ -32,7 +33,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertEqual(listNodes, 7)
     }
 
-    private var listener: NSXPCListener!
+    private var rig: WidgetHelperRig!
     private var service: WidgetRenderService!
     private var window: NSWindow!
 
@@ -80,18 +81,16 @@ final class WidgetRenderXPCTests: XCTestCase {
     override func setUpWithError() throws {
         service = WidgetRenderService()
         service.requiresSandbox = false
-        listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        RemoteWidgetRenderer.endpoint = listener.endpoint
+        rig = WidgetHelperRig(service)
+        RemoteWidgetRenderer.channels = rig.channels
         window = makeTestWindow()
     }
 
     override func tearDownWithError() throws {
         window.orderOut(nil)
         window.close()
-        listener.invalidate()
-        RemoteWidgetRenderer.endpoint = nil
+        RemoteWidgetRenderer.channels = nil
+        rig = nil
     }
 
     private func spin(until condition: () -> Bool, timeout: TimeInterval = 20) -> Bool {
@@ -295,7 +294,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         host.destroy()
     }
 
-    private let selectable = """
+    private let selectableText = """
     <!DOCTYPE html><html><head><meta charset="utf-8"><style>
     body { margin: 0; font: 20px system-ui, sans-serif; user-select: text; }
     </style></head><body>
@@ -304,7 +303,7 @@ final class WidgetRenderXPCTests: XCTestCase {
     """
 
     func testCopyTakesTheLatestSelection() throws {
-        let (host, renderer) = try makeHost(selectable)
+        let (host, renderer) = try makeHost(selectableText)
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "line") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "line"))
         let view = renderer.view
@@ -655,7 +654,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 }))
         var died: String?
         renderer.onDied = { died = $0 }
-        service.invalidateAll()
+        rig.crash()
         XCTAssertTrue(spin(until: { died != nil }, timeout: 5), "the renderer never reported the lost service")
         XCTAssertNotNil(renderer.snapshot(), "the last frame stays while the widget is rebuilt")
         let destroyed = try XCTUnwrap(RemoteWidgetRenderer(theme: "light", width: 320))
@@ -947,17 +946,6 @@ final class WidgetRenderXPCTests: XCTestCase {
         host.destroy()
     }
 
-    func testSurfacePlacementsFromTheServiceAreBounded() {
-        let size = CGSize(width: 320, height: 300)
-        var list = (0 ..< 20).map { WidgetRemoteSurface(token: String($0 + 1), rect: CGRect(x: 0, y: 0, width: 10, height: 10), active: true) }
-        list.insert(WidgetRemoteSurface(token: "../x", rect: CGRect(x: 0, y: 0, width: 10, height: 10), active: true), at: 0)
-        list.insert(WidgetRemoteSurface(token: "99", rect: CGRect(x: 0, y: 0, width: 100_000, height: 10), active: true), at: 0)
-        list.insert(WidgetRemoteSurface(token: "98", rect: CGRect(x: 5000, y: 0, width: 10, height: 10), active: true), at: 0)
-        list.insert(WidgetRemoteSurface(token: "97", rect: CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10), active: true), at: 0)
-        let bounded = WidgetRemoteSurface.bounded(list, within: size)
-        XCTAssertEqual(bounded.map { $0.token }, (1 ... WidgetRenderXPCInterface.maxSurfaces).map(String.init))
-    }
-
     func testOnlyAnswersToTheHostsOwnQueriesWaitForHeldSizes() {
         XCTAssertEqual(RendererInbound(json: "{\"type\":\"result\",\"qid\":-1,\"result\":{\"innerWidth\":300}}")?.isHostQueryAnswer, true)
         XCTAssertEqual(RendererInbound(json: "{\"type\":\"result\",\"qid\":3,\"result\":null}")?.isHostQueryAnswer, false)
@@ -965,11 +953,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertNil(RendererInbound(json: "{\"type\":\"result\",\"qid\":-1"))
     }
 
-    func testMessagesFromTheServiceAreBounded() {
-        var state = WidgetRenderState(selectedText: String(repeating: "a", count: WidgetRenderXPCInterface.maxSelectedText + 10), horizontalScrollRegions: Array(repeating: CGRect(x: 0, y: 0, width: 1, height: 1), count: 1000))
-        state = state.bounded
-        XCTAssertEqual(state.selectedText?.utf8.count, WidgetRenderXPCInterface.maxSelectedText)
-        XCTAssertEqual(state.horizontalScrollRegions.count, WidgetRenderXPCInterface.maxRegions)
+    func testInputMessagesFromTheServiceAreBounded() {
         XCTAssertNil(WidgetRenderXPCInterface.decode(WidgetRemoteInput.self, from: Data(repeating: 32, count: WidgetRenderXPCInterface.maxMessageBytes + 1)))
         let input = WidgetRemoteInput(kind: .down, x: 10, y: 20, clickCount: 2, modifiers: 1 << 20)
         XCTAssertEqual(WidgetRenderXPCInterface.decode(WidgetRemoteInput.self, from: WidgetRenderXPCInterface.encode(input)), input)
@@ -998,73 +982,83 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertLessThanOrEqual(calls, evaluations, "expected at most one CARenderer beginFrame per evaluated tick, got \(calls) for \(evaluations) evaluations (\(frames) frames)")
     }
 
-    func testWidgetPayloadDecoderCancelsTimeoutAfterCompletion() {
-        let service = StubPayloadService()
-        defer { service.listener.invalidate() }
-        let decoder = WidgetPayloadDecoder { NSXPCConnection(listenerEndpoint: service.listener.endpoint) }
-        decoder.timeoutInterval = 0.08
+    private func decoded(_ rig: WidgetHelperRig, _ payload: Data = Data([1, 2, 3])) -> String? {
         let done = expectation(description: "decoded")
-        decoder.decode(Data([1, 2, 3])) { html in
-            XCTAssertEqual(html, "<div>ok</div>")
+        var html: String?
+        WidgetPayloadDecoder { rig.service }.decode(payload) {
+            html = $0
             done.fulfill()
         }
         wait(for: [done], timeout: 2)
-        let settled = expectation(description: "past timeout")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.16) { settled.fulfill() }
-        wait(for: [settled], timeout: 2)
-        XCTAssertEqual(decoder.syncState { decoder.timeoutWakeups }, 0)
+        return html
     }
 
-    func testWidgetPayloadDecoderReusesConnectionAcrossDecodes() {
-        let service = StubPayloadService()
-        defer { service.listener.invalidate() }
-        var connectionsCreated = 0
-        let decoder = WidgetPayloadDecoder {
-            connectionsCreated += 1
-            return NSXPCConnection(listenerEndpoint: service.listener.endpoint)
+    func testPayloadsShareOneHelperAndRecoverAfterACrash() throws {
+        let rig = WidgetHelperRig()
+        let page = try XCTUnwrap(WidgetRenderReply.payload("<div>ok</div>").encode())
+        rig.helpers.handle(WidgetServiceHelper.name) { request, answer in
+            XCTAssertEqual(WidgetRenderRequest(.decodePayload, body: request.payload), .decodePayload(payload: Data([1, 2, 3]), gzipOnly: false))
+            answer(.reply(page))
         }
-        for _ in 0 ..< 5 {
-            let done = expectation(description: "decoded")
-            decoder.decode(Data([1, 2, 3])) { html in
-                XCTAssertEqual(html, "<div>ok</div>")
-                done.fulfill()
+        for _ in 0 ..< 5 { XCTAssertEqual(decoded(rig), "<div>ok</div>") }
+        XCTAssertEqual(rig.launches, 1)
+        rig.helpers.handle(WidgetServiceHelper.name) { $1(.crash) }
+        rig.crash()
+        XCTAssertNil(decoded(rig))
+        rig.helpers.handle(WidgetServiceHelper.name) { $1(.reply(page)) }
+        XCTAssertEqual(decoded(rig), "<div>ok</div>")
+        XCTAssertNil(decoded(rig, Data()))
+        XCTAssertNil(decoded(rig, Data(count: WidgetPayloadDecoder.maximumBytes + 1)))
+    }
+
+    func testHostilePayloadRepliesAreRefused() {
+        var oversized = IsolatedWriter()
+        oversized.put(Data(count: WidgetPayloadDecoder.maximumBytes + 1))
+        var invalidText = IsolatedWriter()
+        invalidText.put(Data([0xff, 0xfe]))
+        for reply in [Data(), Data([0, 0, 0, 0]), Data([0, 0, 0, 9, 65]), oversized.data, invalidText.data] {
+            let rig = WidgetHelperRig()
+            rig.helpers.handle(WidgetServiceHelper.name) { $1(.unchecked(reply)) }
+            XCTAssertNil(decoded(rig))
+        }
+    }
+
+    func testHostileRenderMessagesEndTheWidget() throws {
+        func body(_ write: (inout IsolatedWriter) -> Void) -> Data {
+            var writer = IsolatedWriter()
+            write(&writer)
+            return writer.data
+        }
+        let surface = IsolatedAttachments(surfaces: [makeTestSurface(32, 32)]), slot = body { $0.put(Int32(0)) }
+        let hostile: [(kind: UInt16, body: Data, attachments: IsolatedAttachments)] = [
+            (0, Data(), IsolatedAttachments()), (99, Data(), IsolatedAttachments()),
+            (1, Data([1]), IsolatedAttachments()), (2, body { $0.put(Data([0xff])); $0.put("x") }, IsolatedAttachments()),
+            (3, Data([0]), IsolatedAttachments()), (3, Data(), surface),
+            (4, slot, IsolatedAttachments()), (4, slot + [0], surface), (4, slot, IsolatedAttachments(surfaces: [NSObject()])),
+            (5, body { $0.put(Int64(1)); $0.put(Int32(0)) }, IsolatedAttachments()), (6, Data([0, 0, 1, 0]), IsolatedAttachments()),
+            (8, Data(), IsolatedAttachments()),
+        ]
+        for (index, message) in hostile.enumerated() {
+            let rig = WidgetHelperRig { channel in
+                channel.send(message.kind, message.body, attachments: message.attachments)
+                return IsolatedChannel.Handlers(onMessage: { _ in }, onEnd: {})
             }
-            wait(for: [done], timeout: 2)
+            let renderer = RemoteWidgetRenderer(channels: rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
+            defer { renderer.destroy() }
+            XCTAssertTrue(spin(until: { renderer.deathReason != nil }, timeout: 5), "\(index)")
+            XCTAssertEqual(renderer.deathReason, "the widget render service sent an unreadable message", "\(index)")
+            XCTAssertEqual(renderer.heldSurfaces, 0, "\(index)")
+            XCTAssertEqual(rig.channels.openCount, 0, "\(index)")
         }
-        XCTAssertEqual(connectionsCreated, 1)
-    }
-
-    func testWidgetPayloadDecoderRecoversAfterConnectionInvalidation() {
-        let service = StubPayloadService(replyText: "<div>recovered</div>", dropFirst: true)
-        defer { service.listener.invalidate() }
-        var connectionsCreated = 0
-        let decoder = WidgetPayloadDecoder {
-            connectionsCreated += 1
-            return NSXPCConnection(listenerEndpoint: service.listener.endpoint)
-        }
-        let first = expectation(description: "first fails")
-        decoder.decode(Data([1, 2, 3])) { html in
-            XCTAssertNil(html)
-            first.fulfill()
-        }
-        wait(for: [first], timeout: 2)
-        let second = expectation(description: "second recovers")
-        decoder.decode(Data([1, 2, 3])) { html in
-            XCTAssertEqual(html, "<div>recovered</div>")
-            second.fulfill()
-        }
-        wait(for: [second], timeout: 2)
-        XCTAssertEqual(connectionsCreated, 2)
     }
 
     func testPrewarmInvalidationOfDroppedConnectionDoesNotClearReplacement() {
         let service = StubRenderService()
-        let previousEndpoint = RemoteWidgetRenderer.endpoint
-        RemoteWidgetRenderer.endpoint = service.listener.endpoint
+        let previous = RemoteWidgetRenderer.channels
+        RemoteWidgetRenderer.channels = service.rig.channels
         defer {
             RemoteWidgetRenderer.dropWarmConnection()
-            RemoteWidgetRenderer.endpoint = previousEndpoint
-            service.listener.invalidate()
+            RemoteWidgetRenderer.channels = previous
         }
         RemoteWidgetRenderer.prewarm(width: 320)
         RemoteWidgetRenderer.dropWarmConnection()
@@ -1073,28 +1067,23 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertTrue(RemoteWidgetRenderer.hasWarmConnection)
     }
 
-    func testPrewarmInterruptionInvalidatesAndReleasesConnection() {
+    func testPrewarmForgetsALostHelper() {
         let service = StubRenderService()
-        let previousEndpoint = RemoteWidgetRenderer.endpoint
-        RemoteWidgetRenderer.endpoint = service.listener.endpoint
+        let previous = RemoteWidgetRenderer.channels
+        RemoteWidgetRenderer.channels = service.rig.channels
         defer {
             RemoteWidgetRenderer.dropWarmConnection()
-            RemoteWidgetRenderer.endpoint = previousEndpoint
-            service.listener.invalidate()
+            RemoteWidgetRenderer.channels = previous
         }
         let seen = expectation(description: "prewarm received")
         service.onPrewarm = { seen.fulfill() }
-        weak var weakConnection: NSXPCConnection?
-        autoreleasepool {
-            RemoteWidgetRenderer.prewarm(width: 320)
-            weakConnection = RemoteWidgetRenderer.testWarmConnection
-            XCTAssertNotNil(weakConnection)
-        }
+        RemoteWidgetRenderer.prewarm(width: 320)
+        XCTAssertTrue(RemoteWidgetRenderer.hasWarmConnection)
         wait(for: [seen], timeout: 2)
-        service.serverConnection?.invalidate()
-        _ = spinMain(until: { !RemoteWidgetRenderer.hasWarmConnection && weakConnection == nil }, timeout: 2)
+        service.rig.crash()
+        _ = spinMain(until: { !RemoteWidgetRenderer.hasWarmConnection }, timeout: 2)
         XCTAssertFalse(RemoteWidgetRenderer.hasWarmConnection)
-        XCTAssertNil(weakConnection)
+        XCTAssertEqual(service.rig.channels.openCount, 0)
     }
 
     private static func fillJSON(_ bytes: Int, prefix: String, unit: String, suffix: String) -> String {

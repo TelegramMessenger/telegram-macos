@@ -58,7 +58,8 @@ final class GiftCardTests: XCTestCase {
     }
 
     func testTilesFloorTheirWidthAndKeepTheLegacySpacing() throws {
-        let (_, e) = try layout([gift("a"), gift("b"), gift("c")], width: 501)
+        let (rt, e) = try layout([gift("a"), gift("b"), gift("c")], width: 501)
+        defer { withExtendedLifetime(rt) {} }
         let a = absolute(try XCTUnwrap(e["gift.a"])), b = absolute(try XCTUnwrap(e["gift.b"])), c = absolute(try XCTUnwrap(e["gift.c"]))
         XCTAssertEqual(a.width, 147)
         XCTAssertEqual(a.height, 135)
@@ -80,7 +81,8 @@ final class GiftCardTests: XCTestCase {
         let price = Value.record(base.merging(fields) { _, fitted in fitted })
         let card = Value.record(gift.merging(["price": price]) { _, fitted in fitted })
         for (width, expected) in [(501.0, CGSize(width: 135, height: 26)), (440.0, CGSize(width: 115, height: 25)), (390.0, CGSize(width: 102, height: 24))] {
-            let (_, e) = try layout([card], width: width)
+            let (rt, e) = try layout([card], width: width)
+            defer { withExtendedLifetime(rt) {} }
             let frame = absolute(try XCTUnwrap(e["gift.price"]))
             let pill = absolute(try XCTUnwrap(e["price_pill"]))
             XCTAssertEqual(pill.size, expected)
@@ -90,7 +92,8 @@ final class GiftCardTests: XCTestCase {
     }
 
     func testStickerSitsAtFiveAboveAPriceAndCentredWithout() throws {
-        let (_, e) = try layout([gift("a"), gift("b", price: false)], width: 501)
+        let (rt, e) = try layout([gift("a"), gift("b", price: false)], width: 501)
+        defer { withExtendedLifetime(rt) {} }
         let card = absolute(try XCTUnwrap(e["gift.a"]))
         let sticker = absolute(try XCTUnwrap(e["giftSticker:a"]))
         XCTAssertEqual(sticker.size, CGSize(width: 80, height: 80))
@@ -103,7 +106,8 @@ final class GiftCardTests: XCTestCase {
     }
 
     func testRibbonOverhangsTheTopTrailingCorner() throws {
-        let (_, e) = try layout([gift("a", ribbon: true)], width: 500)
+        let (rt, e) = try layout([gift("a", ribbon: true)], width: 500)
+        defer { withExtendedLifetime(rt) {} }
         let card = try XCTUnwrap(e["gift.a"])
         let ribbon = try XCTUnwrap(e["gift.ribbon.a"])
         var gradient: LoomRecord?

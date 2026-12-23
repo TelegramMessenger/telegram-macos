@@ -1,5 +1,29 @@
 import AVFoundation
-import CoreImage
+import LoomAppKit
+
+struct StoryVideoComposition {
+    let asset: AVComposition
+    let video: AVVideoComposition
+    let originalAudio: [AVCompositionTrack]
+    var audioLevels: [CMPersistentTrackID: Float] = [:]
+    var soundtrackLevels: [CMPersistentTrackID: Float] = [:]
+
+    func audioMix(muted: Bool) -> AVAudioMix? {
+        guard muted || !audioLevels.isEmpty || !soundtrackLevels.isEmpty else { return nil }
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = originalAudio.map { track in
+            let parameters = AVMutableAudioMixInputParameters(track: track)
+            parameters.setVolume(muted ? 0 : (audioLevels[track.trackID] ?? 1), at: .zero)
+            return parameters
+        } + asset.tracks(withMediaType: .audio).compactMap { track in
+            guard let volume = soundtrackLevels[track.trackID] else { return nil }
+            let parameters = AVMutableAudioMixInputParameters(track: track)
+            parameters.setVolume(volume, at: .zero)
+            return parameters
+        }
+        return mix
+    }
+}
 
 struct StoryCollageTile {
     private final class PosterCache {
@@ -63,16 +87,12 @@ private struct StoryCollageVideoCell {
     let frame: CGRect
     let trackId: CMPersistentTrackID?
     let transform: CGAffineTransform
-    let poster: CIImage
+    let poster: PlatformPicture
     let framing: StoryCollageFraming
 
     var frozen: Self {
         return .init(frame: frame, trackId: nil, transform: .identity, poster: poster, framing: framing)
     }
-}
-
-private final class StoryCollageVideoCompositor: StoryVideoCompositor {
-    override var errorDomain: String { "StoryVideoCollage" }
 }
 
 struct StoryVideoCollage {
@@ -99,7 +119,7 @@ struct StoryVideoCollage {
         for (tile, frame) in zip(tiles, grid.frames(in: CGRect(origin: .zero, size: size))) {
             let rect = CGRect(x: frame.minX, y: size.height - frame.maxY, width: frame.width, height: frame.height)
             guard let tileRange = tile.range else {
-                inputs.append((StoryCollageVideoCell(frame: rect, trackId: nil, transform: .identity, poster: CIImage(cgImage: tile.poster), framing: tile.framing), .zero))
+                inputs.append((StoryCollageVideoCell(frame: rect, trackId: nil, transform: .identity, poster: storyPicture(tile.poster), framing: tile.framing), .zero))
                 continue
             }
             let source = AVURLAsset(url: tile.file.url)
@@ -107,7 +127,7 @@ struct StoryVideoCollage {
             let tileStart = track.timeRange.start + CMTime(seconds: tileRange.lowerBound, preferredTimescale: 600)
             let tileEnd = min(track.timeRange.end, track.timeRange.start + CMTime(seconds: tileRange.upperBound, preferredTimescale: 600))
             let lastFrameTime = max(tileStart.seconds, tileEnd.seconds - 1.0 / 30.0)
-            let poster = CIImage(cgImage: tile.finalPoster(for: source, at: lastFrameTime))
+            let poster = storyPicture(tile.finalPoster(for: source, at: lastFrameTime))
             let start = tileStart + CMTime(seconds: range.lowerBound, preferredTimescale: 600)
             let end = min(tileEnd, tileStart + CMTime(seconds: range.upperBound, preferredTimescale: 600))
             guard end > start else {
@@ -128,22 +148,19 @@ struct StoryVideoCollage {
                 poster: poster, framing: tile.framing), clip.duration))
         }
         var noteSegment: (trackId: CMPersistentTrackID, transform: CGAffineTransform, placement: StoryCreationVideoNote.Placement, start: CMTime, end: CMTime)?
-        if let note, note.timing.isValid {
-            let start = max(range.lowerBound, note.timing.start)
-            let end = min(range.upperBound, note.timing.end)
-            if end > start {
-                let source = AVURLAsset(url: note.file.url)
-                guard let track = source.tracks(withMediaType: .video).first,
-                      let output = asset.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
-                let clipStart = track.timeRange.start + CMTime(seconds: start - note.timing.start + note.timing.trimStart, preferredTimescale: 600)
-                let clipEnd = min(track.timeRange.end, clipStart + CMTime(seconds: end - start, preferredTimescale: 600))
-                let clip = CMTimeRange(start: clipStart, end: clipEnd)
-                let position = CMTime(seconds: start - range.lowerBound, preferredTimescale: 600)
-                if clipEnd > clipStart {
-                    guard (try? output.insertTimeRange(clip, of: track, at: position)) != nil else { return nil }
-                    _ = StoryCreationVideoNote.insertAudio(from: source, range: clip, in: asset, at: position)
-                    noteSegment = (output.trackID, track.preferredTransform, note.timing.placement ?? .init(), position, position + clip.duration)
-                }
+        if let note, let overlap = note.timing.overlap(from: range.lowerBound, to: range.upperBound),
+           let noteTime = note.timing.noteTime(at: overlap.start) {
+            let source = AVURLAsset(url: note.file.url)
+            guard let track = source.tracks(withMediaType: .video).first,
+                  let output = asset.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+            let clipStart = track.timeRange.start + CMTime(seconds: noteTime, preferredTimescale: 600)
+            let clipEnd = min(track.timeRange.end, clipStart + CMTime(seconds: overlap.end - overlap.start, preferredTimescale: 600))
+            let clip = CMTimeRange(start: clipStart, end: clipEnd)
+            let position = CMTime(seconds: overlap.start - range.lowerBound, preferredTimescale: 600)
+            if clipEnd > clipStart {
+                guard (try? output.insertTimeRange(clip, of: track, at: position)) != nil else { return nil }
+                _ = StoryCreationVideoNote.insertAudio(from: source, range: clip, in: asset, at: position)
+                noteSegment = (output.trackID, track.preferredTransform, note.timing.placement ?? .init(), position, position + clip.duration)
             }
         }
         var boundaries = Set(inputs.map(\.duration) + [.zero])
@@ -156,7 +173,7 @@ struct StoryVideoCollage {
         let video = AVMutableVideoComposition()
         video.renderSize = processor.size
         video.frameDuration = CMTime(value: 1, timescale: 30)
-        video.customVideoCompositorClass = StoryCollageVideoCompositor.self
+        video.customVideoCompositorClass = MacVideoCompositor.self
         video.instructions = zip(sorted, sorted.dropFirst()).map { start, end in
             let cells = inputs.map { cell, duration in
                 if start >= duration {
@@ -168,11 +185,10 @@ struct StoryVideoCollage {
                 start >= segment.start && start < segment.end ? (trackId: segment.trackId, transform: segment.transform, placement: segment.placement) : nil
             }
             let trackIDs = cells.compactMap(\.trackId) + (note.map { [$0.trackId] } ?? [])
-            return StoryVideoInstruction(timeRange: CMTimeRange(start: start, end: end), trackIDs: trackIDs) { request, _ in
-                var result = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: StoryVideoCollage.size))
+            return MacVideoInstruction(timeRange: CMTimeRange(start: start, end: end), trackIDs: trackIDs) { time, frames in
+                var result = storyPictures.color(PlatformColor(red: 0, green: 0, blue: 0)).cropped(to: CGRect(origin: .zero, size: StoryVideoCollage.size))
                 for cell in cells {
-                    let image = cell.trackId.flatMap { request.sourceFrame(byTrackID: $0) }
-                        .map { CIImage(cvPixelBuffer: $0).transformed(by: cell.transform) } ?? cell.poster
+                    let image = cell.trackId.flatMap(frames)?.transformed(by: cell.transform) ?? cell.poster
                     let extent = image.extent
                     guard extent.width > 0, extent.height > 0 else { continue }
                     let display = cell.framing.imageFrame(size: extent.size, in: cell.frame, topDown: false)
@@ -183,15 +199,136 @@ struct StoryVideoCollage {
                     result = positioned.cropped(to: cell.frame).composited(over: result)
                 }
                 let note = note.flatMap { note in
-                    request.sourceFrame(byTrackID: note.trackId).map {
-                        StoryCreationVideoNote.Frame(image: CIImage(cvPixelBuffer: $0).transformed(by: note.transform), placement: note.placement)
+                    frames(note.trackId).map {
+                        StoryCreationVideoNote.Frame(image: $0.transformed(by: note.transform), placement: note.placement)
                     }
                 }
-                return processor.render(result, request.compositionTime.seconds + range.lowerBound, note)
+                return processor.render(result, time.seconds + range.lowerBound, note)
             }
         }
         return StoryVideoComposition(asset: asset, video: video, originalAudio: originalAudio, audioLevels: audioLevels,
             soundtrackLevels: soundtrack?.insert(in: asset, storyRange: range) ?? [:])
     }
+}
 
+extension StoryCreationVideoNote {
+    struct Frame {
+        let image: PlatformPicture
+        var placement: Placement
+
+        func composited(over base: PlatformPicture) -> PlatformPicture {
+            let rect = placement.drawnFrame(in: base.extent)
+            let size = rect.width
+            let foreground = StoryDualCameraVideo.fill(image, in: rect, rotation: placement.rotation ?? 0)
+            let white = PlatformColor(red: 1, green: 1, blue: 1), black = PlatformColor(red: 0, green: 0, blue: 0)
+            let mask = storyPictures.radialGradient((white, black), center: CGPoint(x: rect.midX, y: rect.midY), radii: (size / 2 - 1, size / 2)).cropped(to: rect)
+            return foreground.applying(.masked(mask, over: base))
+        }
+    }
+
+    final class FrameCache {
+        let lock = NSLock()
+        var frame: (time: Double, image: PlatformPicture?)?
+    }
+
+    func frame(at position: Double) -> Frame? {
+        guard let time = timing.noteTime(at: position) else { return nil }
+        cache.lock.lock()
+        defer { cache.lock.unlock() }
+        if cache.frame?.time != time {
+            let asset = AVURLAsset(url: file.url)
+            let image = asset.tracks(withMediaType: .video).first.flatMap { track in
+                StoryCreationRendering.videoPreview(asset, at: track.timeRange.start.seconds + time)
+            }
+            cache.frame = (time, image.map { storyPicture($0) })
+        }
+        return cache.frame?.image.map { Frame(image: $0, placement: timing.placement ?? .init()) }
+    }
+
+    func compose(base: AVAsset, range: ClosedRange<Double>, adjustments: StoryCreationDrafts.Adjustments = .init(),
+                 canvas: (any StoryCanvasEdits)? = nil, soundtrack: StoryCreationAudioTrack? = nil) -> StoryVideoComposition? {
+        guard timing.isValid,
+              let baseTrack = base.tracks(withMediaType: .video).first else { return nil }
+        let dualVideo = timing.dualVideo
+        let orientedSize = CGRect(origin: .zero, size: baseTrack.naturalSize).applying(baseTrack.preferredTransform).standardized.size
+        let dualProcessor = dualVideo.flatMap {
+            StoryCreationRendering.dualVideoFrameProcessor(video: $0, sourceSize: orientedSize, adjustments: adjustments, canvas: canvas)
+        }
+        let asset = AVMutableComposition()
+        guard let baseLayer = asset.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              let processor = dualProcessor?.processor ?? StoryCreationRendering.videoFrameProcessor(size: orientedSize, adjustments: adjustments, canvas: canvas) else { return nil }
+        let start = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
+        let end = CMTime(seconds: range.upperBound, preferredTimescale: 600)
+        let sourceRange = CMTimeRangeGetIntersection(baseTrack.timeRange, otherRange: CMTimeRange(start: start, end: end))
+        guard sourceRange.duration > .zero,
+              (try? baseLayer.insertTimeRange(sourceRange, of: baseTrack, at: .zero)) != nil else { return nil }
+
+        var originalAudio = Self.insertAudio(from: base, range: sourceRange, in: asset, at: .zero)
+        let noteAsset = AVURLAsset(url: file.url)
+        var noteID: CMPersistentTrackID?
+        var noteTransform = CGAffineTransform.identity
+        var noteOffset = CMTime.zero
+        var noteDuration = CMTime.zero
+        if let overlap = timing.overlap(from: sourceRange.start.seconds, to: sourceRange.end.seconds), dualVideo?.showsInset != false {
+            guard let track = noteAsset.tracks(withMediaType: .video).first,
+                  let layer = asset.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+            let startInNote = track.timeRange.start + CMTime(seconds: timing.trimStart + overlap.start - timing.start, preferredTimescale: 600)
+            let requested = CMTimeRange(start: startInNote, duration: CMTime(seconds: overlap.end - overlap.start, preferredTimescale: 600))
+            let clip = CMTimeRangeGetIntersection(track.timeRange, otherRange: requested)
+            noteOffset = CMTime(seconds: overlap.start, preferredTimescale: 600) - sourceRange.start
+            if clip.duration > .zero {
+                guard (try? layer.insertTimeRange(clip, of: track, at: noteOffset)) != nil else { return nil }
+                let insetAudio = Self.insertAudio(from: noteAsset, range: clip, in: asset, at: noteOffset)
+                if dualVideo != nil { originalAudio += insetAudio }
+                noteID = layer.trackID
+                noteTransform = track.preferredTransform
+                noteDuration = clip.duration
+            }
+        }
+
+        let output = AVMutableVideoComposition()
+        output.customVideoCompositorClass = MacVideoCompositor.self
+        output.frameDuration = CMTime(value: 1, timescale: 30)
+        output.renderSize = processor.size
+        let startTime = sourceRange.start.seconds
+        let baseStart = baseTrack.timeRange.start.seconds
+        let insetTimeOffset = startTime - timing.start + timing.trimStart
+        output.instructions = StoryNoteSegment.around(note: noteOffset, noteOffset + noteDuration, from: .zero, to: sourceRange.duration).map { segment in
+            let base = baseLayer.trackID
+            let baseTransform = baseTrack.preferredTransform
+            let inset = segment.showsNote ? noteID : nil
+            let insetTransform = noteTransform
+            let placement = timing.placement ?? .init()
+            return MacVideoInstruction(timeRange: CMTimeRange(start: segment.start, end: segment.end), trackIDs: [base] + (inset.map { [$0] } ?? [])) { moment, frames in
+                guard let source = frames(base) else { return nil }
+                let main = Self.upright(source, transform: baseTransform)
+                let note = inset.flatMap(frames).map {
+                    Frame(image: Self.upright($0, transform: insetTransform), placement: placement)
+                }
+                let time = moment.seconds
+                if let dualProcessor {
+                    return dualProcessor.render(main: main, inset: note?.image, at: time + startTime - baseStart,
+                                                sourceTime: time + startTime, insetTime: time + insetTimeOffset, placement: placement)
+                }
+                return processor.render(main, time + startTime, note)
+            }
+        }
+        return StoryVideoComposition(asset: asset, video: output, originalAudio: originalAudio,
+            soundtrackLevels: soundtrack?.insert(in: asset, storyRange: sourceRange.start.seconds...sourceRange.end.seconds) ?? [:])
+    }
+
+    private static func upright(_ frame: PlatformPicture, transform: CGAffineTransform) -> PlatformPicture {
+        let image = frame.transformed(by: transform)
+        return image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+    }
+
+    static func insertAudio(from asset: AVAsset, range: CMTimeRange, in composition: AVMutableComposition, at time: CMTime) -> [AVCompositionTrack] {
+        return asset.tracks(withMediaType: .audio).compactMap { track in
+            let clip = CMTimeRangeGetIntersection(track.timeRange, otherRange: range)
+            guard clip.duration > .zero,
+                  let layer = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid),
+                  (try? layer.insertTimeRange(clip, of: track, at: time + clip.start - range.start)) != nil else { return nil }
+            return layer
+        }
+    }
 }

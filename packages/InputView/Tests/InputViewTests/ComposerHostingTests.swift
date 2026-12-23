@@ -7,8 +7,8 @@ final class ComposerHostingTests: XCTestCase {
     func testTheLoomEditorOwnsFocusAndReleasesWithItsOwner() throws {
         _ = NSApplication.shared
         weak var releasedOwner: ChatInputTextView?
-        weak var releasedEditor: ComposerLoomEditor?
-        var retainedEditor: ComposerLoomEditor?
+        weak var releasedEditor: MacTextEditor?
+        var retainedEditor: MacTextEditor?
 
         try autoreleasepool {
             let frame = NSRect(x: 0, y: 0, width: 300, height: 80)
@@ -83,7 +83,7 @@ final class ComposerHostingTests: XCTestCase {
         input.attributedText = NSAttributedString(string: "MMMM", attributes: [.font: LoomFont.systemFont(ofSize: 16), .foregroundColor: PlatformColor(0xff0000).nsColor])
         input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width), transition: .immediate)
         XCTAssertTrue(window.makeFirstResponder(input.editorResponder))
-        input.textView.caretColor = .blue
+        input.textView.caretColor = PlatformColor(0x0000ff)
         let image = NSBitmapImageRep(cgImage: try XCTUnwrap(input.caretlessSnapshot()))
         var ink = 0
         var caret = 0
@@ -96,6 +96,6 @@ final class ComposerHostingTests: XCTestCase {
         }
         XCTAssertGreaterThan(ink, 10)
         XCTAssertEqual(caret, 0)
-        XCTAssertEqual(input.textView.caretColor, .blue)
+        XCTAssertEqual(input.textView.caretColor, PlatformColor(0x0000ff))
     }
 }

@@ -5,7 +5,7 @@ import LoomUI; import Colors
 import LocalAnimations
 import TelegramUtils
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import ChatModeTypes
 
 enum ChatPaidMediaItem {

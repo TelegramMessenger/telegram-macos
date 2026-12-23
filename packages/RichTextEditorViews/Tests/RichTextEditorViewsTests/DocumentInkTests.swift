@@ -1,4 +1,6 @@
 import AppKit
+import Colors
+import LoomAppKit
 import XCTest
 import LoomUI
 import RichTextEditorCore
@@ -17,34 +19,43 @@ final class DocumentInkTests: XCTestCase {
         return { x, y in Array(bytes[(y * w + x) * 4 ..< (y * w + x) * 4 + 4]) }
     }
 
-    func test_pullQuoteInkNarrowWideAndMarks() throws {
-        let size = CGSize(width: 440, height: 110)
-        func alpha(_ width: CGFloat) throws -> (Int, Int) -> UInt8 {
-            let paint = try XCTUnwrap(DocumentPullQuoteInk().paint([.init(frame: CGRect(x: 20, y: 10, width: 400, height: 80), quoteHeight: 60, contentWidth: width)], size: size, dark: false))
-            let px = try renderRGBA(size: size) { _ = paint.draw(in: $0, dirtyRect: CGRect(origin: .zero, size: size), flipped: true) }
-            return { px($0, $1)[3] }
+    func test_blockDecorationsDayAndNight() throws {
+        let long = (1 ... 5).map { para("q\($0)", "Line \($0)") }
+        let blocks: [Block] = [.blockQuote(BlockQuote(id: BlockID("q"), children: long)), codeBlock("c", "let a = 1"),
+                               .pullQuote(PullQuote(id: BlockID("p"), runs: [TextRun(text: "Hi")], author: [])),
+                               para("done", "Done", list: ListMembership(marker: .checklist, checked: true))]
+        for dark in [false, true] {
+            let canvas = makeCanvas(blocks, width: 400)
+            canvas.editorAppearance = EditorAppearance {
+                ($0.linkColor, $0.isDark) = (PlatformColor(red: 1, green: 0, blue: 0), dark)
+            }
+            canvas.layoutSubtreeIfNeeded()
+            let size = canvas.bounds.size
+            let px = try renderRGBA(size: size, dark: dark) {
+                for ink in [canvas.decorations.quotes, canvas.decorations.code, canvas.decorations.marks] { _ = ink.paint.draw(in: $0, dirtyRect: CGRect(origin: .zero, size: size), flipped: true) }
+            }
+            let frames = canvas.boxes.map(\.frame)
+            func alpha(_ index: Int, _ x: CGFloat) -> UInt8 { px(Int(frames[index].minX + x), Int(frames[index].midY))[3] }
+            XCTAssertEqual([alpha(0, 1), alpha(0, 100), alpha(1, 100), alpha(2, 1), alpha(2, 184)], [255, 26, 64, 0, 26])
+            XCTAssertEqual(px(Int(frames[1].minX) + 1, Int(frames[1].midY)), [255, 0, 0, 255])
+            XCTAssertEqual(px(Int(frames[1].minX) + 100, Int(frames[1].midY))[0], dark ? 0 : 64)
+            let toggle = try XCTUnwrap(canvas.decorationFrame("hit", of: canvas.boxes[0]))
+            XCTAssertTrue(canvas.quoteToggle(at: CGPoint(x: toggle.midX, y: toggle.midY)) === canvas.boxes[0])
+            XCTAssertGreaterThan(px(Int(toggle.midX), Int(toggle.minY) + 11)[3], 200)
+            let check = try XCTUnwrap(canvas.decorationFrame("hit", of: canvas.boxes[3]))
+            XCTAssertEqual(px(Int(check.minX) + 6, Int(check.midY) - 4), [255, 0, 0, 255])
         }
-        let narrow = try alpha(100)
-        XCTAssertTrue((narrow(139, 50), narrow(141, 50), narrow(298, 50), narrow(301, 50)) == (0, 26, 26, 0))
-        func inked(_ r: CGRect) -> Int {
-            (Int(r.minY)..<Int(r.maxY)).reduce(0) { acc, y in acc + (Int(r.minX)..<Int(r.maxX)).filter { narrow($0, y) > 200 }.count }
-        }
-        XCTAssertGreaterThan(inked(CGRect(x: 146, y: 17, width: 7, height: 6)), 5)
-        XCTAssertGreaterThan(inked(CGRect(x: 287, y: 58, width: 7, height: 6)), 5)
-        XCTAssertTrue((inked(CGRect(x: 141, y: 13, width: 5, height: 3)), inked(CGRect(x: 146, y: 58, width: 7, height: 6))) == (0, 0))
-        let wide = try alpha(395)
-        XCTAssertTrue((wide(19, 50), wide(21, 50), wide(418, 50)) == (0, 26, 26))
     }
 
     func test_tableFrameAndHandleInk() throws {
         func tablePx(border: CGFloat, dark: Bool = false) throws -> (Int, Int) -> [UInt8] {
-            let g = DocumentTableFrameInk.Geometry(
-                width: 3 * border + 200, height: 3 * border + 60, border: border, headerHeight: 2 * border + 30,
-                cells: [.init(rect: CGRect(x: 100 + 2 * border, y: 30 + 2 * border, width: 100, height: 30), color: RGBAColor(red: 0, green: 0, blue: 1))],
-                verticals: border > 0 ? [100 + border] : [], horizontals: border > 0 ? [30 + border] : [], dark: dark)
-            let p = DocumentTableFrameInk().paint(g)
-            return try renderRGBA(size: CGSize(width: 220, height: 80), dark: dark) {
-                _ = LoomContextPaint.group([p.under, p.over]).draw(in: $0, dirtyRect: CGRect(x: 0, y: 0, width: 220, height: 80), flipped: true)
+            var facts = DocumentTableFrame(border: border, columns: [100, 100], rows: [30, 30], cells: [.init(row: 1, column: 1, color: "#0000FFFF")])
+            let size = CGSize(width: 220, height: 80), theme = dark ? LoomTheme.dark : LoomTheme.light
+            let under = DocumentInk<DocumentTableFrame>().prepare(facts, size: size, theme: theme)
+            facts.over = true
+            let over = DocumentInk<DocumentTableFrame>().prepare(facts, size: size, theme: theme)
+            return try renderRGBA(size: size, dark: dark) {
+                _ = LoomContextPaint.group([under, over]).draw(in: $0, dirtyRect: CGRect(origin: .zero, size: size), flipped: true)
             }
         }
         let light = try tablePx(border: 1)
@@ -57,17 +68,21 @@ final class DocumentInkTests: XCTestCase {
         XCTAssertEqual(borderless(150, 50), [0, 0, 255, 255])
         XCTAssertEqual(borderless(99, 50), [0, 0, 0, 0])
 
-        let accent = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1), dot = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), activeDot = CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)
-        func handlePx(_ handles: [DocumentTableHandleInk.Handle]) throws -> (Int, Int) -> [UInt8] {
-            let ink = DocumentTableHandleInk()
-            ink.prepare(handles, size: CGSize(width: 40, height: 40), accent: accent, dot: dot, activeDot: activeDot)
-            return try renderRGBA(size: CGSize(width: 40, height: 40)) { _ = ink.paint.draw(in: $0, dirtyRect: CGRect(x: 0, y: 0, width: 40, height: 40), flipped: true) }
+        var theme = LoomTheme.light
+        theme.colors["editorTableSelection"] = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        theme.colors["editorTableHandleDot"] = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        theme.colors["editorTableHandleDotActive"] = CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)
+        func handlePx(_ selection: String) throws -> (Int, Int) -> [UInt8] {
+            let size = CGSize(width: 80, height: 80)
+            let facts = DocumentTableControls(table: .init(x: 30, y: 10, border: 0, radius: 8, columns: [40], rows: [40]), rows: .init(0...0),
+                                              columns: .init(0...0), selection: selection, controls: true)
+            let paint = DocumentInk<DocumentTableControls>().prepare(facts, size: size, theme: theme)
+            return try renderRGBA(size: size) { _ = paint.draw(in: $0, dirtyRect: CGRect(origin: .zero, size: size), flipped: true) }
         }
-        let rowH = try handlePx([.init(rect: CGRect(x: 0, y: 0, width: 17, height: 40), active: true, column: false)])
-        XCTAssertTrue((rowH(15, 1), rowH(0, 0), rowH(8, 20)) == ([0, 0, 255, 255], [0, 0, 0, 0], [0, 255, 0, 255]))
-        let colH = try handlePx([.init(rect: CGRect(x: 0, y: 0, width: 40, height: 17), active: true, column: true)])
-        XCTAssertTrue((colH(1, 1), colH(0, 16), colH(13, 8)) == ([0, 0, 255, 255], [0, 0, 0, 0], [0, 255, 0, 255]))
-        let idleH = try handlePx([.init(rect: CGRect(x: 0, y: 0, width: 17, height: 40), active: false, column: false)])
-        XCTAssertTrue((idleH(15, 1), idleH(8, 20)) == ([0, 0, 0, 0], [255, 0, 0, 255]))
+        let rows = try handlePx("rows"), columns = try handlePx("columns"), idle = try handlePx("none")
+        XCTAssertTrue((rows(16, 11), rows(1, 10), rows(9, 30)) == ([0, 0, 255, 255], [0, 0, 0, 0], [0, 255, 0, 255]))
+        XCTAssertTrue((columns(31, 51), columns(30, 66), columns(43, 58)) == ([0, 0, 255, 255], [0, 0, 0, 0], [0, 255, 0, 255]))
+        XCTAssertTrue((idle(16, 11), idle(9, 30), idle(50, 10)) == ([0, 0, 0, 0], [255, 0, 0, 255], [0, 0, 0, 0]))
+        XCTAssertEqual(rows(50, 9), [0, 0, 255, 255])
     }
 }

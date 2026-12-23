@@ -415,7 +415,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             if window?.hasEditableTextResponder == true { return .invokeNext }
             self?.togglePlay()
             return .invoked
-        }, with: windowAttachment.keyOwner, for: .Space, priority: .modal)
+        }, with: windowAttachment, for: .Space, priority: .modal)
         updateThumbnailsIfNeeded()
         if isGif {
             play()

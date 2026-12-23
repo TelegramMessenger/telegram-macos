@@ -19,11 +19,11 @@ final class ChatTextSendFlight {
     }
 
     var isActive: Bool {
-        LoomFlights.isActive(ChatSendFlightIds.text, in: view?.window)
+        LoomFlights.isActive(ChatSendFlightIds.text, in: view?.view.window)
     }
 
     func finishAll() {
-        LoomFlights.cancel(ChatSendFlightIds.text, in: view?.window, animated: false)
+        LoomFlights.cancel(ChatSendFlightIds.text, in: view?.view.window, animated: false)
     }
 
     private func allowsLaunch(from view: ChatControllerView) -> Bool {
@@ -62,7 +62,7 @@ final class ChatTextSendFlight {
     }
 
     private func launch(from view: ChatControllerView, snapshot: CGImage, field: NSRect, text: NSRect, baseline: NSPoint) {
-        guard let window = view.window else { return }
+        guard let window = view.view.window else { return }
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.text)
         LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.text, frame: field, snapshot: snapshot, snapshotFrame: text,
                                             anchors: ["baseline": baseline], timeout: ChatSendFlightIds.handOverTimeout), in: window)

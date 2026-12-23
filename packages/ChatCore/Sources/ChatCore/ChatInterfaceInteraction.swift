@@ -58,7 +58,7 @@ public struct ChatPresentationUpdate: Equatable {
     }
 }
 
-public final class ChatInteraction: NSObject {
+public final class ChatInteraction {
 
     public var hidesCustomHeaderActions = false
     public var assistantLayout = false
@@ -408,7 +408,6 @@ public final class ChatInteraction: NSObject {
         }
         self._presentation = Atomic(value: initial)
         self.publisher = ChatPresentationPublisher(initial: initial)
-        super.init()
         
         if let composer {
             composerUpdates.set(composer.composerInputUpdates.start(next: { [weak self] input in

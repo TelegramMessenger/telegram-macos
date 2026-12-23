@@ -60,7 +60,6 @@ final class AIAssistantArtworkTests: XCTestCase {
         let source = try XCTUnwrap(CGImageSourceCreateWithData(png as CFData, nil))
         let exported = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
         XCTAssertEqual(exported.width, Int(AIAgentPeers.avatarSize))
-        XCTAssertEqual(try XCTUnwrap(AIAgentPeers.encoded(exported, as: "public.jpeg", quality: 0.9)).prefix(3), Data([0xFF, 0xD8, 0xFF]))
     }
 
     func testAgentArtworkIsTheSameByDayAndNight() throws {

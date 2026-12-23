@@ -3,143 +3,22 @@ import Cocoa
 import Colors; import FoundationUtils
 import LoomCore
 import LoomUI
+import PlatformServices
+import SwiftSignalKit
 import TelegramTheme
-import Accelerate
-
-private let markerBrushImage: CGImage? = {
-    return editCanvasImage("Icon_EditImageMarkerBrush")?.cgImage
-}()
-
-func editImageCanvasBlurredImage(_ image: CGImage) -> CGImage? {
-    editImageCanvasBlurredImage(image, size: image.size, colorSpace: image.colorSpace)
-}
 
 extension EditImageCanvasEntity.TextAlignment {
     private static let nativeAlignments: [NSTextAlignment] = [.left, .center, .right]
     var nsAlignment: NSTextAlignment { Self.nativeAlignments[rawValue] }
 }
 
-func editImageCanvasBlurredImage(_ image: CGImage?, size: CGSize, colorSpace sourceSpace: CGColorSpace?) -> CGImage? {
-    let fitted = size.fitted(NSMakeSize(256, 256))
-    let width = max(1, Int(fitted.width))
-    let height = max(1, Int(fitted.height))
-    let colorSpace = sourceSpace?.model == .rgb ? sourceSpace! : CGColorSpace(name: CGColorSpace.displayP3)!
-    let floatingPoint = image?.bitmapInfo.contains(.floatComponents) ?? false
-    let bitsPerComponent = (image?.bitsPerComponent ?? 8) > 8 ? 16 : 8
-    let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | (bitsPerComponent == 16 ? CGBitmapInfo.byteOrder16Little.rawValue : 0) | (floatingPoint ? CGBitmapInfo.floatComponents.rawValue : 0)
-    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: bitsPerComponent, bytesPerRow: 0, space: colorSpace, bitmapInfo: bitmapInfo) else {
-        return nil
-    }
-    context.interpolationQuality = .medium
-    context.setFillColor(PlatformColor.black.cgColor)
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    if let image {
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    }
-    guard let small = context.makeImage() else {
-        return nil
-    }
-    let rowBytes = width * 16
-    let floatInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-    guard let linear = CGColorSpace(name: CGColorSpace.extendedLinearSRGB), let canvas = CGContext(data: nil, width: width, height: height, bitsPerComponent: 32, bytesPerRow: rowBytes, space: linear, bitmapInfo: floatInfo) else {
-        return nil
-    }
-    let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-    canvas.setBlendMode(.copy)
-    canvas.draw(small, in: bounds)
-    guard let unblurred = canvas.makeImage(), let blurred = editImageCanvasGaussianBlur(unblurred, sigma: 8) else {
-        return nil
-    }
-    context.setBlendMode(.copy)
-    context.draw(blurred, in: bounds)
-    return context.makeImage()
-}
-
-func editImageCanvasGaussianBlur(_ image: CGImage, sigma: Double) -> CGImage? {
-    guard image.bitsPerComponent == 32, image.bitsPerPixel == 128, image.bitmapInfo.contains(.floatComponents), let colorSpace = image.colorSpace, let blur = GaussianBlur(sigma: sigma) else {
-        return nil
-    }
-    if #available(macOS 10.15, *) {
-        return editImageCanvasAccelerateBlur(image, colorSpace: colorSpace, kernel: blur.kernel)
-    }
-    return editImageCanvasPortableBlur(image, colorSpace: colorSpace, blur: blur)
-}
-
-@available(macOS 10.15, *)
-private func editImageCanvasAccelerateBlur(_ image: CGImage, colorSpace: CGColorSpace, kernel: [Float]) -> CGImage? {
-    guard let format = vImage_CGImageFormat(bitsPerComponent: 32, bitsPerPixel: 128, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo), var source = try? vImage_Buffer(cgImage: image, format: format) else {
-        return nil
-    }
-    defer {
-        source.free()
-    }
-    guard var target = try? vImage_Buffer(width: Int(source.width), height: Int(source.height), bitsPerPixel: format.bitsPerPixel) else {
-        return nil
-    }
-    defer {
-        target.free()
-    }
-    let flags = vImage_Flags(kvImageEdgeExtend)
-    let background: [Float] = [0, 0, 0, 0]
-    guard vImageConvolve_ARGBFFFF(&source, &target, nil, 0, 0, kernel, 1, UInt32(kernel.count), background, flags) == kvImageNoError,
-          vImageConvolve_ARGBFFFF(&target, &source, nil, 0, 0, kernel, UInt32(kernel.count), 1, background, flags) == kvImageNoError else {
-        return nil
-    }
-    return try? source.createCGImage(format: format)
-}
-
-func editImageCanvasFloatPixels(_ image: CGImage) -> [Float]? {
-    let width = image.width
-    let height = image.height
-    let rowBytes = image.bytesPerRow
-    guard width > 0, height > 0, rowBytes >= width * 16, let data = image.dataProvider?.data as Data?, data.count >= rowBytes * (height - 1) + width * 16 else {
-        return nil
-    }
-    let bytes = [UInt8](data)
-    var pixels = [Float](repeating: 0, count: width * height * 4)
-    for y in 0 ..< height {
-        for x in 0 ..< width * 4 {
-            let offset = y * rowBytes + x * 4
-            pixels[y * width * 4 + x] = Float(bitPattern: UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(bytes[offset + 2]) << 16 | UInt32(bytes[offset + 3]) << 24)
-        }
-    }
-    return pixels
-}
-
-func editImageCanvasPortableBlur(_ image: CGImage, colorSpace: CGColorSpace, blur: GaussianBlur) -> CGImage? {
-    guard let pixels = editImageCanvasFloatPixels(image), let blurred = blur.apply(to: pixels, width: image.width, height: image.height) else {
-        return nil
-    }
-    var output = [UInt8](repeating: 0, count: blurred.count * 4)
-    for (index, value) in blurred.enumerated() {
-        let bits = value.bitPattern
-        output[index * 4] = UInt8(truncatingIfNeeded: bits)
-        output[index * 4 + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-        output[index * 4 + 2] = UInt8(truncatingIfNeeded: bits >> 16)
-        output[index * 4 + 3] = UInt8(truncatingIfNeeded: bits >> 24)
-    }
-    guard let provider = CGDataProvider(data: Data(output) as CFData) else {
-        return nil
-    }
-    return CGImage(width: image.width, height: image.height, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: image.width * 16, space: colorSpace, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-}
-
-func editImageCanvasDrawUpright(_ image: CGImage, in rect: CGRect, context: CGContext) {
-    context.saveGState()
-    context.translateBy(x: 0, y: rect.minY + rect.maxY)
-    context.scaleBy(x: 1, y: -1)
-    context.draw(image, in: rect)
-    context.restoreGState()
-}
-
-private func baseOffset(_ offset: CGSize, context: CGContext) -> CGSize {
-    let t = context.ctm
-    return CGSize(width: t.a * offset.width + t.c * offset.height, height: t.b * offset.width + t.d * offset.height)
-}
-
-private func baseScale(_ context: CGContext) -> CGFloat {
-    let t = context.ctm
-    return sqrt(t.a * t.a + t.b * t.b)
+func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
+    let pictures = Platform.current.pictures, source = PlatformImage(image), fitted = image.size.fitted(CGSize(width: 256, height: 256))
+    let bounds = CGRect(x: 0, y: 0, width: max(1, floor(fitted.width)), height: max(1, floor(fitted.height)))
+    let small = image.bitmapInfo.contains(.floatComponents) ? source : source.resized(width: Int(bounds.width), height: Int(bounds.height)) ?? source
+    let backdrop = pictures.color(PlatformColor(red: 0, green: 0, blue: 0)).cropped(to: bounds)
+    let picture = pictures.picture(small).resized(to: bounds.size).composited(over: backdrop).applying(.blur(sigma: 8))
+    return pictures.renderer(matching: source, blendsInLinearLight: true).image(picture, in: bounds)?.cgImage
 }
 
 func editImageCanvasDensePoints(_ points: [CGPoint]) -> [CGPoint] {
@@ -165,22 +44,7 @@ func editImageCanvasDensePoints(_ points: [CGPoint]) -> [CGPoint] {
     return result
 }
 
-private func strokeShape(_ points: [CGPoint], lineWidth: CGFloat) -> CGPath {
-    guard let first = points.first, let last = points.last else { return CGMutablePath() }
-    if points.count == 1 {
-        return CGPath(ellipseIn: CGRect(x: first.x - lineWidth / 2.0, y: first.y - lineWidth / 2.0, width: lineWidth, height: lineWidth), transform: nil)
-    }
-    let path = CGMutablePath()
-    path.move(to: first)
-    for i in 1 ..< points.count - 1 {
-        let mid = CGPoint(x: (points[i].x + points[i + 1].x) / 2.0, y: (points[i].y + points[i + 1].y) / 2.0)
-        path.addQuadCurve(to: mid, control: points[i])
-    }
-    path.addLine(to: last)
-    return path.copy(strokingWithWidth: lineWidth, lineCap: .round, lineJoin: .round, miterLimit: 0)
-}
-
-func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize: CGSize) -> CGPath? {
+func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize: CGSize) -> [CGPoint]? {
     let dense = editImageCanvasDensePoints(points)
     guard dense.count > 4, let last = dense.last else {
         return nil
@@ -198,222 +62,98 @@ func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize:
         return nil
     }
     let angle = atan2(last.y - origin.y, last.x - origin.x) + .pi
-    let path = CGMutablePath()
-    path.move(to: CGPoint(x: last.x + arrowLength * cos(angle - 0.45), y: last.y + arrowLength * sin(angle - 0.45)))
-    path.addLine(to: last)
-    path.addLine(to: CGPoint(x: last.x + arrowLength * cos(angle + 0.45), y: last.y + arrowLength * sin(angle + 0.45)))
-    return path
+    return [CGPoint(x: last.x + arrowLength * cos(angle - 0.45), y: last.y + arrowLength * sin(angle - 0.45)), last,
+            CGPoint(x: last.x + arrowLength * cos(angle + 0.45), y: last.y + arrowLength * sin(angle + 0.45))]
 }
 
-private func tintedBrush(_ brush: CGImage, color: EditImageCanvasColor) -> CGImage? {
-    let width = brush.width
-    let height = brush.height
-    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return nil
-    }
-    let rect = CGRect(x: 0, y: 0, width: width, height: height)
-    context.clip(to: rect, mask: brush)
-    context.setFillColor(color.withAlpha(1.0).cgColor)
-    context.fill(rect)
-    return context.makeImage()
-}
+enum EditImageCanvasPaint {
+    enum Part: String { case all, ink, blur, glow }
+    private static let brush = editCanvasImage("Icon_EditImageMarkerBrush")?.cgImage
+    private static let document = LoomArtwork.document("imagecanvas.paint", bundle: .module)
+    private static let idle = Atomic<[LoomContextInk]>(value: [])
 
-private func stampMarker(_ points: [CGPoint], lineWidth: CGFloat, color: EditImageCanvasColor, context: CGContext) {
-    guard let brush = markerBrushImage, let tinted = tintedBrush(brush, color: color) else {
-        context.addPath(strokeShape(points, lineWidth: lineWidth))
-        context.setFillColor(color.withAlpha(color.alpha * 0.7).cgColor)
-        context.fillPath()
-        return
-    }
-    let step = max(1.0, lineWidth / 16.0)
-    let alpha = min(1.0, color.alpha / max(1.0, lineWidth / step) * 5.5)
-    let rect = CGRect(x: -lineWidth / 2.0, y: -lineWidth / 2.0, width: lineWidth, height: lineWidth)
-    context.setAlpha(alpha)
-    var last: CGPoint?
-    for sample in editImageCanvasDensePoints(points) {
-        if let last, hypot(sample.x - last.x, sample.y - last.y) < step {
-            continue
+    static func image(_ touches: [EditImageDrawTouch], size: CGSize, scale: CGFloat, blur: LoomPixelImage?, part: Part = .all,
+                      space: LoomColorSpace = deviceColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        var images = blur.map { ["blur": $0] } ?? [:]
+        let marks = touches.flatMap { marks(of: $0, size: size, images: &images) }
+        var result = previous
+        for start in stride(from: 0, to: max(1, marks.count), by: 32) {
+            result = render(Array(marks[start ..< min(marks.count, start + 32)]), size: size, scale: min(scale, 4095 / sqrt(size.width * size.height)), part: part, images: images, space: space, over: result)
+            if result == nil { return nil }
         }
-        last = sample
-        context.saveGState()
-        context.translateBy(x: sample.x, y: sample.y)
-        context.rotate(by: -0.55)
-        context.draw(tinted, in: rect)
-        context.restoreGState()
+        return result
+    }
+
+    private static func render(_ marks: [Value], size: CGSize, scale: CGFloat, part: Part, images: [String: LoomPixelImage], space: LoomColorSpace, over previous: LoomPixelImage? = nil) -> LoomPixelImage? {
+        var known: LoomContextInk?
+        _ = idle.modify { known = $0.last; return Array($0.dropLast()) }
+        guard let ink = known ?? document.map({ LoomContextInk(document: $0, trust: .app) }) else { return nil }
+        ink.prepare(state: ["width": .double(size.width), "height": .double(size.height), "part": .string(part.rawValue), "touches": .list(marks)], size: size, theme: .light, images: images)
+        defer {
+            if !images.isEmpty { ink.prepare(state: ["touches": .list([])], size: size, theme: .light) }
+            _ = idle.modify { Array($0.prefix(1)) + [ink] }
+        }
+        return ink.renderedImage(scale: scale, colorSpace: space, over: previous)
+    }
+
+    private static func marks(of touch: EditImageDrawTouch, size: CGSize, images: inout [String: LoomPixelImage]) -> [Value] {
+        let fills = [.fill, .eraseAll, .blurAll].contains(touch.action), blurs = touch.action == .blur || touch.action == .blurAll
+        guard fills || !touch.lines.isEmpty, !blurs || images["blur"] != nil else { return [] }
+        let x = size.width / max(1, touch.canvasSize.width), y = size.height / max(1, touch.canvasSize.height)
+        let weight = touch.width * (x + y) / 2, points = touch.lines.map { CGPoint(x: $0.x * x, y: $0.y * y) }, color = EditImageCanvasColor(touch.color)
+        func list(_ points: [CGPoint]) -> Value { .list(points.map { [.double($0.x), .double($0.y)] }) }
+        var mark: LoomRecord = ["action": .string(touch.action.rawValue), "ink": .string("#" + color.hexString), "alpha": .double(color.alpha),
+            "lightness": .double(color.lightness), "weight": .double(weight), "points": list(points)]
+        if touch.action == .drawArrow { mark["tip"] = editImageCanvasArrowHead(points: points, lineWidth: weight, canvasSize: size).map(list) }
+        let name = "brush.\(images.count)"
+        if touch.action == .neon {
+            images[name] = render([.record(mark)], size: size, scale: min(1, 220 / min(size.width, size.height)), part: .glow, images: [:], space: LoomRasterSpace.sRGB)
+            mark["brush"] = .string(name)
+        }
+        guard touch.action == .marker, let brush else { return [.record(mark)] }
+        let step = max(1, weight / 16)
+        images[name] = LoomImageTransform.tinted(brush, color: color.withAlpha(min(1, color.alpha / max(1, weight / step) * 5.5)).cgColor, space: LoomRasterSpace.sRGB)
+        mark["brush"] = .string(name)
+        var stamps: [CGPoint] = []
+        for sample in editImageCanvasDensePoints(points) where stamps.last.map({ hypot(sample.x - $0.x, sample.y - $0.y) >= step }) ?? true { stamps.append(sample) }
+        return stride(from: 0, to: stamps.count, by: 1024).map { start in
+            mark["stamps"] = list(Array(stamps[start ..< min(stamps.count, start + 1024)]))
+            return .record(mark)
+        }
     }
 }
 
-private func drawNeon(_ points: [CGPoint], lineWidth: CGFloat, color: EditImageCanvasColor, imageSize: CGSize, context: CGContext) {
-    let minDimension = min(imageSize.width, imageSize.height)
-    let strokeWidth = minDimension * 0.008
-    let shadowRadius = minDimension * 0.02
-    let corePath = strokeShape(points, lineWidth: lineWidth)
-    let glowPath = strokeShape(points, lineWidth: lineWidth * 2.0)
-    var glowColor = color.withAlpha(1.0)
-    var fillColor = EditImageCanvasColor.white
-    if glowColor.lightness < 0.01 {
-        fillColor = glowColor
-        glowColor = EditImageCanvasColor(rgb: 0x440881)
-    }
-    let shift = max(imageSize.width, imageSize.height) * 2.0 + 1000.0
-    context.saveGState()
-    context.translateBy(x: -shift, y: -shift)
-    context.addPath(glowPath)
-    context.setFillColor(fillColor.cgColor)
-    context.setStrokeColor(fillColor.cgColor)
-    context.setLineWidth(strokeWidth * 0.5)
-    context.setShadow(offset: baseOffset(CGSize(width: shift, height: shift), context: context), blur: shadowRadius * 1.9 * baseScale(context), color: glowColor.withAlpha(0.87).cgColor)
-    context.drawPath(using: .fillStroke)
-    context.restoreGState()
-
-    context.addPath(corePath)
-    context.setLineWidth(strokeWidth)
-    context.setStrokeColor(fillColor.mixed(with: glowColor, fraction: 0.25).cgColor)
-    context.strokePath()
-
-    context.addPath(corePath)
-    context.setFillColor(fillColor.cgColor)
-    context.fillPath()
+private func editImageCanvasDistance(_ point: CGPoint, _ line: [CGPoint]) -> CGFloat {
+    zip(line, line.dropFirst()).map { a, b in
+        let dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy
+        let t = length == 0 ? 0 : max(0, min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length))
+        return hypot(point.x - a.x - dx * t, point.y - a.y - dy * t)
+    }.min() ?? .infinity
 }
 
-func applyPaints(_ touches: [EditImageDrawTouch], for context: CGContext, imageSize: NSSize, blurImage: CGImage?) {
-    for touch in touches {
-        applyPaint(touch, for: context, imageSize: imageSize, blurImage: blurImage)
-    }
-    context.setBlendMode(.normal)
-}
-
-func clipCanvasEraser(_ touch: EditImageDrawTouch, size: CGSize, context: CGContext) {
-    let dx = size.width / max(1, touch.canvasSize.width), dy = size.height / max(1, touch.canvasSize.height)
-    guard !touch.lines.isEmpty else { return }
-    context.addRect(size.bounds)
-    context.addPath(strokeShape(touch.lines.map { CGPoint(x: $0.x * dx, y: $0.y * dy) }, lineWidth: touch.width * (dx + dy) / 2))
-    context.clip(using: .evenOdd)
-}
-
-func applyPaint(_ touch: EditImageDrawTouch, for context: CGContext, imageSize: NSSize, blurImage: CGImage?) {
-    let multiplier = NSMakePoint(imageSize.width / max(1, touch.canvasSize.width), imageSize.height / max(1, touch.canvasSize.height))
-    let lineWidth = touch.width * ((multiplier.x + multiplier.y) / 2.0)
-    let points = touch.lines.map { NSMakePoint($0.x * multiplier.x, $0.y * multiplier.y) }
-    let rect = NSMakeRect(0, 0, imageSize.width, imageSize.height)
-    let color = EditImageCanvasColor(touch.color)
-
-    context.saveGState()
-    defer {
-        context.restoreGState()
-    }
-    context.setLineCap(.round)
-    context.setLineJoin(.round)
-
-    switch touch.action {
-    case .draw, .drawArrow, .clear:
-        guard !points.isEmpty else { return }
-        let erasing = touch.action == .clear
-        context.setBlendMode(erasing ? .clear : (color.alpha < 1.0 ? .copy : .normal))
-        let stroke = strokeShape(points, lineWidth: lineWidth)
-        if touch.action == .drawArrow {
-            let path = CGMutablePath()
-            path.addPath(stroke)
-            if let head = editImageCanvasArrowHead(points: points, lineWidth: lineWidth, canvasSize: imageSize) {
-                path.addPath(head.copy(strokingWithWidth: lineWidth, lineCap: .round, lineJoin: .round, miterLimit: 0))
+extension EditImageCanvasEntity.Vector {
+    func contains(_ point: CGPoint, tolerance: CGFloat, referenceSize: CGSize) -> Bool {
+        let weight = EditImageCanvasMetrics.entityLineWidth(lineWidth, referenceSize: referenceSize)
+        let mid = editImageCanvasVectorMidPoint(start: start, end: end, mid: mid), dx = (end.x - start.x) / 6, dy = (end.y - start.y) / 6
+        func arc(_ from: CGPoint, _ side: CGFloat) -> [CGPoint] {
+            let near = CGPoint(x: mid.x + dx * side, y: mid.y + dy * side), far = CGPoint(x: (from.x + near.x) / 2, y: (from.y + near.y) / 2)
+            return (0 ... 24).map {
+                let t = CGFloat($0) / 24, u = 1 - t, weights = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+                return zip(weights, [from, far, near, mid]).reduce(.zero) { CGPoint(x: $0.x + $1.0 * $1.1.x, y: $0.y + $1.0 * $1.1.y) }
             }
-            context.addPath(path)
-        } else {
-            context.addPath(stroke)
         }
-        context.setFillColor(erasing ? PlatformColor.black.cgColor : color.cgColor)
-        context.fillPath()
-    case .marker:
-        guard !points.isEmpty else {
-            return
+        func head(_ tip: CGPoint, _ control: CGPoint) -> Bool {
+            let length = max(0.00001, hypot(control.x - tip.x, control.y - tip.y)), x = (control.x - tip.x) / length, y = (control.y - tip.y) / length
+            let along = (point.x - tip.x) * x + (point.y - tip.y) * y, across = abs((point.y - tip.y) * x - (point.x - tip.x) * y)
+            let base = CGPoint(x: tip.x + 3 * weight * x, y: tip.y + 3 * weight * y), half = 1.5 * weight
+            let corners = [tip, CGPoint(x: base.x - half * y, y: base.y + half * x), CGPoint(x: base.x + half * y, y: base.y - half * x), tip]
+            return (0 ... 3 * weight).contains(along) && across <= along / 2 || editImageCanvasDistance(point, corners) <= tolerance
         }
-        context.setBlendMode(.normal)
-        stampMarker(points, lineWidth: lineWidth, color: color, context: context)
-    case .neon:
-        guard !points.isEmpty else {
-            return
-        }
-        context.setBlendMode(.normal)
-        drawNeon(points, lineWidth: lineWidth, color: color, imageSize: imageSize, context: context)
-    case .blur:
-        guard !points.isEmpty, let blurImage = blurImage else {
-            return
-        }
-        context.setBlendMode(.normal)
-        context.addPath(strokeShape(points, lineWidth: lineWidth))
-        context.clip()
-        editImageCanvasDrawUpright(blurImage, in: rect, context: context)
-    case .fill:
-        context.setBlendMode(.normal)
-        context.setFillColor(color.cgColor)
-        context.fill(rect)
-    case .eraseAll:
-        context.clear(rect)
-    case .blurAll:
-        guard let blurImage = blurImage else {
-            return
-        }
-        context.setBlendMode(.normal)
-        editImageCanvasDrawUpright(blurImage, in: rect, context: context)
+        return editImageCanvasDistance(point, arc(start, -1)) <= weight / 2 + tolerance || editImageCanvasDistance(point, arc(end, 1)) <= weight / 2 + tolerance
+            || (type != .line && head(end, CGPoint(x: mid.x + dx, y: mid.y + dy)))
+            || (type == .twoSidedArrow && head(start, CGPoint(x: (start.x + mid.x - dx) / 2, y: (start.y + mid.y - dy) / 2)))
     }
-}
-
-private func pointAt(_ point: CGPoint, distance: CGFloat, angle: CGFloat) -> CGPoint {
-    return CGPoint(x: distance * cos(angle) + point.x, y: distance * sin(angle) + point.y)
-}
-
-private func angleBetween(_ from: CGPoint, _ to: CGPoint) -> CGFloat {
-    return atan2(to.y - from.y, to.x - from.x)
-}
-
-private func arrowPath(from point: CGPoint, controlPoint: CGPoint, width: CGFloat, height: CGFloat) -> CGPath {
-    let angle = atan2(point.y - controlPoint.y, point.x - controlPoint.x)
-    let angleAdjustment = atan2(width, -height)
-    let distance = hypot(width, height)
-    let path = CGMutablePath()
-    path.move(to: point)
-    path.addLine(to: pointAt(point, distance: distance, angle: angle - angleAdjustment))
-    path.addLine(to: pointAt(point, distance: distance, angle: angle + angleAdjustment))
-    path.closeSubpath()
-    return path
-}
-
-func editImageCanvasVectorPath(_ vector: EditImageCanvasEntity.Vector, referenceSize: CGSize) -> CGPath {
-    let lineWidth = EditImageCanvasMetrics.entityLineWidth(vector.lineWidth, referenceSize: referenceSize)
-    let arrowSize: CGSize? = vector.type == .line ? nil : CGSize(width: lineWidth * 1.5, height: lineWidth * 3.0)
-    let twoSided = vector.type == .twoSidedArrow
-    let start = vector.start
-    let end = vector.end
-    let mid = editImageCanvasVectorMidPoint(start: start, end: end, mid: vector.mid)
-
-    let halfStartPlusMid = CGPoint(x: (start.x + 2 * mid.x) / 2, y: (start.y + 2 * mid.y) / 2)
-    let outgoing = CGPoint(x: (8 * mid.x + end.x - 2 * halfStartPlusMid.x) / 6, y: (8 * mid.y + end.y - 2 * halfStartPlusMid.y) / 6)
-    let incoming = CGPoint(x: 2 * mid.x - outgoing.x, y: 2 * mid.y - outgoing.y)
-    let startControl = CGPoint(x: halfStartPlusMid.x - 0.5 * outgoing.x, y: halfStartPlusMid.y - 0.5 * outgoing.y)
-    let endControl = CGPoint(x: 0.5 * (end.x + outgoing.x), y: 0.5 * (end.y + outgoing.y))
-
-    let linePath = CGMutablePath()
-    var lineStart = start
-    if let arrowSize = arrowSize, twoSided {
-        lineStart = pointAt(start, distance: -arrowSize.height * 0.5, angle: angleBetween(startControl, start))
-    }
-    linePath.move(to: lineStart)
-    linePath.addCurve(to: mid, control1: startControl, control2: incoming)
-    var lineEnd = end
-    if let arrowSize = arrowSize {
-        lineEnd = pointAt(end, distance: -arrowSize.height * 0.5, angle: angleBetween(outgoing, end))
-    }
-    linePath.addCurve(to: lineEnd, control1: outgoing, control2: endControl)
-
-    let path = CGMutablePath()
-    path.addPath(linePath.copy(strokingWithWidth: lineWidth, lineCap: .square, lineJoin: .round, miterLimit: 0))
-    if let arrowSize = arrowSize {
-        path.addPath(arrowPath(from: end, controlPoint: outgoing, width: arrowSize.width, height: arrowSize.height))
-        if twoSided {
-            path.addPath(arrowPath(from: start, controlPoint: startControl, width: arrowSize.width, height: arrowSize.height))
-        }
-    }
-    return path
 }
 
 final class EditImageCanvasTextLayout {
@@ -470,22 +210,21 @@ final class EditImageCanvasTextLayout {
         return lines
     }
 
-    static func caption(_ text: EditImageCanvasEntity.Text, fragments: [Value], size: CGSize, unit: CGFloat, scale: CGFloat, spans: Value = .null, registry: LoomHostText? = nil) -> LoomLayerHost? {
+    static func caption(_ text: EditImageCanvasEntity.Text, fragments: [Value], size: CGSize, unit: CGFloat, scale: CGFloat, pad: CGFloat = 0, spans: Value = .null, registry: LoomHostText? = nil) -> LoomLayerHost? {
         let id = "imagecanvas.caption"
         guard let document = LoomArtwork.document(id, bundle: .module) else { return nil }
         return LoomArtwork.host(id, document: document, state: [
-            "width": .double(size.width), "height": .double(size.height), "unit": .double(unit),
+            "width": .double(size.width), "height": .double(size.height), "unit": .double(unit), "pad": .double(pad),
             "style": .int(text.style.rawValue), "right": .bool(text.alignment == .right), "empty": .bool(text.string.isEmpty),
             "ink": .string("#" + text.color.hexString), "alpha": .double(text.color.alpha),
             "lightness": .double(text.color.lightness), "lines": .list(fragments), "spans": spans
-        ], size: size, scale: scale, hostTextRegistry: registry)
+        ], size: CGSize(width: size.width + 2 * pad, height: size.height + 2 * pad), scale: scale, hostTextRegistry: registry)
     }
 
-    func draw(in context: CGContext, origin: CGPoint) {
+    func image(scale: CGFloat) -> LoomPixelImage? {
         let unit = EditImageCanvasMetrics.unit(referenceSize)
-        if let caption = Self.caption(text, fragments: fragments, size: boxSize, unit: unit, scale: baseScale(context), spans: spans, registry: registry) {
-            LoomLayerSnapshot.render(caption, in: context, at: origin)
-        }
+        return Self.caption(text, fragments: fragments, size: boxSize, unit: unit, scale: scale, pad: 20 * unit, spans: spans, registry: registry)
+            .flatMap { LoomLayerSnapshot.image(of: $0, space: deviceColorSpace) }
     }
 }
 
@@ -515,47 +254,23 @@ final class EditImageCanvasTextLayoutCache {
     }
 }
 
-func applyEntities(_ entities: [EditImageCanvasEntity], for context: CGContext, size: NSSize) {
-    guard !entities.isEmpty else { return }
-    let media = EditImageCanvasMedia()
-    guard let surface = media.overlay(entities, size: size) else { return }
-    LoomLayerSnapshot.render(surface, in: context)
-}
-
-func editImageCanvasPaintBuffer(_ touches: [EditImageDrawTouch], size: CGSize, scale: CGFloat, blur: CGImage?, previous: CGImage? = nil) -> CGImage? {
-    editImageCanvasGenerateImage(CGSize(width: size.width * scale, height: size.height * scale), colorSpace: deviceColorSpace, flipped: true) { _, context in
-        context.scaleBy(x: scale, y: scale)
-        if let previous { editImageCanvasDrawUpright(previous, in: CGRect(origin: .zero, size: size), context: context) }
-        applyPaints(touches, for: context, imageSize: size, blurImage: blur)
-    }
-}
-
-func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanvasTextLayoutCache, frame: CGImage?, size: CGSize, scale: CGFloat, zoom: CGFloat) -> CGImage? {
-    if case let .sticker(sticker) = entity.content { return frame ?? sticker.image }
+func editImageCanvasAsset(_ entity: EditImageCanvasEntity, cache: EditImageCanvasTextLayoutCache, frame: LoomPixelImage?, scale: CGFloat) -> LoomPixelImage? {
     if let reaction = entity.storyReaction { return reaction.icon.image }
-    let pixels = CGSize(width: size.width * scale, height: size.height * scale), reference = entity.referenceSize
-    func badge(_ plan: EditImageCanvasBadgePlan, _ appearance: EditImageCanvasBadgeAppearance, icon: CGImage?) -> CGImage? {
-        plan.image(appearance, icon: icon, size: pixels, scale: scale * zoom, colorSpace: deviceColorSpace)
+    let reference = entity.referenceSize
+    func badge(_ plan: EditImageCanvasBadgePlan, _ appearance: EditImageCanvasBadgeAppearance, icon: LoomPixelImage?) -> LoomPixelImage? {
+        plan.image(appearance, icon: icon, scale: scale, colorSpace: deviceColorSpace)
     }
     switch entity.content {
-    case let .link(link):
-        return badge(link.layout(referenceSize: reference), link, icon: link.icon)
+    case let .sticker(sticker): return frame ?? sticker.image
+    case let .link(link): return badge(link.layout(referenceSize: reference), link, icon: link.icon)
     case let .location(location):
         return badge(location.layout(referenceSize: reference), location, icon: location.flag == nil ? editCanvasImage("Icon_EditImageLocation")?.cgImage : nil)
-    case let .weather(weather):
-        return badge(weather.layout(referenceSize: reference), weather, icon: frame ?? weather.artwork?.image)
-    case .text, .sticker, .reaction, .shape, .bubble, .vector:
-        break
-    }
-    return editImageCanvasGenerateImage(pixels, colorSpace: deviceColorSpace, flipped: true) { pixels, context in
-        guard case let .text(text) = entity.content else { return }
-        context.translateBy(x: pixels.width / 2, y: pixels.height / 2)
-        context.scaleBy(x: scale * zoom, y: scale * zoom)
-        let layout = cache.layout(for: entity.id, text: text, referenceSize: reference)
-        layout.draw(in: context, origin: CGPoint(x: -layout.boxSize.width / 2, y: -layout.boxSize.height / 2))
+    case let .weather(weather): return badge(weather.layout(referenceSize: reference), weather, icon: frame ?? weather.artwork?.image)
+    case let .text(text): return cache.layout(for: entity.id, text: text, referenceSize: reference).image(scale: scale)
+    case .reaction, .shape, .bubble, .vector: return nil
     }
 }
 
-public func editImageCanvasEmojiImage(_ emoji: String) -> CGImage? {
+public func editImageCanvasEmojiImage(_ emoji: String) -> LoomPixelImage? {
     LoomArtwork.image("imagecanvas.emoji", bundle: .module, state: ["emoji": .string(emoji)], scale: 1, space: deviceColorSpace)
 }

@@ -8,6 +8,13 @@ func find(_ runtime: LoomRuntime, _ id: String) -> Element? {
     return found
 }
 
+extension Value {
+    func field(_ name: String) -> Value? {
+        if case let .record(fields) = self { return fields[name] }
+        return nil
+    }
+}
+
 func texts(_ runtime: LoomRuntime) -> [String] {
     var out: [String] = []
     func visit(_ e: Element) { if !e.style.text.isEmpty { out.append(e.style.text) }; e.children.forEach(visit) }

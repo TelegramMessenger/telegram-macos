@@ -93,6 +93,17 @@ public struct TelegramEvent: Equatable {
         self.payload = payload
         self.metadata = metadata
     }
+
+    public static func incomingCall(
+        timestamp: Int, peerId: String, callId: String, state: String, isVideo: Bool, isGroup: Bool = false
+    ) -> TelegramEvent {
+        TelegramEvent(
+            kind: .call, timestamp: timestamp, peerId: TelegramReadPeerID(peerId),
+            payload: TelegramEventRecords.call(timestamp: timestamp, peerId: peerId, callId: callId,
+                state: state, isIncoming: true, isVideo: isVideo, isGroup: isGroup),
+            metadata: TelegramEventMetadata(callScope: state == "missed" ? "missed" : isGroup ? "group" : "incoming")
+        )
+    }
 }
 
 public struct TelegramEventFilter: Equatable {

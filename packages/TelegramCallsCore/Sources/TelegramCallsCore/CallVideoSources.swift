@@ -1,4 +1,5 @@
-import AVFoundation
+import Foundation
+import PlatformServices
 import Strings
 import TgVoipWebrtc
 
@@ -11,8 +12,8 @@ public final class CameraCaptureDevice : VideoSourceMac, ValueEquatable {
         }
     }
     
-    public let device: AVCaptureDevice
-    public init(_ device: AVCaptureDevice) {
+    public let device: PlatformCaptureInput
+    public init(_ device: PlatformCaptureInput) {
         self.device = device
     }
     public func deviceIdKey() -> String {
@@ -25,6 +26,6 @@ public final class CameraCaptureDevice : VideoSourceMac, ValueEquatable {
         return self.device.uniqueID
     }
     public func isValueEqual(to rhs: CameraCaptureDevice) -> Bool {
-        return self.device == rhs.device
+        return self.device.uniqueID == rhs.device.uniqueID
     }
 }

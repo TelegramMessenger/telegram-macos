@@ -1,4 +1,5 @@
 import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices
 import XCTest
 import AppKit
 @testable import InputView
@@ -20,8 +21,8 @@ final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputTextCanTransform() -> Bool { false }
     func inputTextSimpleTransform() -> Bool { false }
     func inputApplyTransform(_ reason: InputViewTransformReason) {}
-    func inputViewIsEnabled(_ event: NSEvent) -> Bool { true }
-    func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool { false }
+    func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool { true }
+    func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool { false }
     func inputViewMaybeClosed() -> Bool { false }
     func inputViewProcessPastepoard(_ pboard: PlatformPasteboard) -> Bool { false }
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
@@ -37,7 +38,7 @@ class InputReentrantEditTests: XCTestCase {
         let window = NSWindow(contentRect: NSMakeRect(0, 0, 300, 80), styleMask: [.titled], backing: .buffered, defer: false)
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80))
         window.contentView?.addSubview(input.scrollView)
-        input.textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: input.textView.typingAttributes))
+        input.textView.textStorage.setAttributedString(NSAttributedString(string: text, attributes: input.textView.typingAttributes))
         input.textView.setSelectedRange(NSMakeRange((text as NSString).length, 0))
         input.updateTextContainerInset()
         host?.input = input
@@ -50,7 +51,7 @@ class InputReentrantEditTests: XCTestCase {
         let textView = input.textView
         let restoredLength = (restored as NSString).length
         var nestedInsertions = 0
-        let observer = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: textView, queue: nil) { _ in
+        let observer = NotificationCenter.default.addObserver(forName: Platform.textSelectionDidChange, object: textView, queue: nil) { _ in
             guard nestedInsertions == 0 else { return }
             nestedInsertions += 1
             textView.insertText("world", replacementRange: NSMakeRange(0, restoredLength))

@@ -486,7 +486,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             case "stars":
                 guard let message else { return }
                 if canSendReactions(), let controller = LoomScreens.modal("stars.reaction", context: context, native: ["message": message]) {
-                    ChatCompactRowsHooks.shared.presentModal(controller, getWindow())
+                    LoomScreens.present(controller, for: getWindow())
                 }
                 LoomMenuPresenter.closeAll()
             case "prepareReveal":

@@ -83,7 +83,7 @@ final class DesktopCaptureSession {
         }
         disposables.add((devices.signal |> deliverOnMainQueue).start(next: { [weak self] devices in
             guard let self else { return }
-            cameras = devices.camera.filter { !$0.isSuspended && $0.isConnected && $0.hasMediaType(self.mode == .screencast ? .muxed : .video) }.map(CameraCaptureDevice.init)
+            cameras = devices.camera.filter { !$0.isSuspended && $0.isConnected && (self.mode == .screencast ? $0.capturesMuxedMedia : $0.capturesVideo) }.map(CameraCaptureDevice.init)
             camerasLoaded = true
             push()
         }))

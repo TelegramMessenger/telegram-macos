@@ -18,9 +18,10 @@ public struct IsolatedFrame: Equatable {
     static let magic: UInt32 = 0x5447_4953
     static let lengthBytes = 4
     static let headerBytes = 32
+    static let progressScale: UInt32 = 1_000_000
 
     enum Kind: UInt8 {
-        case start = 1, ready, request, reply, failure, cancel
+        case start = 1, ready, request, reply, failure, cancel, progress, message
     }
 
     struct Header: Equatable {
@@ -40,6 +41,8 @@ public struct IsolatedFrame: Equatable {
             case .reply: return isAddressed && detail == 0
             case .failure: return isAddressed && IsolatedFailureCode(rawValue: detail) != nil && payloadBytes == 0
             case .cancel: return isAddressed && detail == 0 && payloadBytes == 0
+            case .progress: return isAddressed && detail <= IsolatedFrame.progressScale && payloadBytes == 0
+            case .message: return requestID == 0 && operation.rawValue == 0 && detail == 0 && payloadBytes > 0
             }
         }
     }
@@ -58,17 +61,19 @@ public struct IsolatedFrame: Equatable {
     }
 
     var encoded: Data {
-        var bytes = Data()
-        bytes.reserveCapacity(Self.lengthBytes + Self.headerBytes + payload.count)
-        bytes.append(bigEndian: UInt32(Self.headerBytes + payload.count))
-        bytes.append(bigEndian: Self.magic)
-        bytes.append(bigEndian: Self.version)
-        bytes.append(header.kind.rawValue)
-        bytes.append(0)
-        bytes.append(bigEndian: header.generation)
-        bytes.append(bigEndian: header.requestID)
-        bytes.append(bigEndian: header.operation.rawValue)
-        bytes.append(bigEndian: header.detail)
+        var head: [UInt8] = []
+        head.reserveCapacity(Self.lengthBytes + Self.headerBytes)
+        head.append(bigEndian: UInt32(Self.headerBytes + payload.count))
+        head.append(bigEndian: Self.magic)
+        head.append(bigEndian: Self.version)
+        head.append(header.kind.rawValue)
+        head.append(0)
+        head.append(bigEndian: header.generation)
+        head.append(bigEndian: header.requestID)
+        head.append(bigEndian: header.operation.rawValue)
+        head.append(bigEndian: header.detail)
+        var bytes = Data(capacity: head.count + payload.count)
+        bytes.append(contentsOf: head)
         bytes.append(payload)
         return bytes
     }
@@ -105,7 +110,7 @@ struct IsolatedFrameDecoder {
         if isMixed { throw IsolatedFrameError.unexpectedFrame }
         guard !attachments.isEmpty else { return try nextFrame(admit: admit) }
         guard var frame = try nextFrame(admit: admit) else { throw IsolatedFrameError.truncated }
-        guard available == 0, frame.header.kind == .request || frame.header.kind == .reply else { throw IsolatedFrameError.unexpectedFrame }
+        guard available == 0, [.request, .reply, .message].contains(frame.header.kind) else { throw IsolatedFrameError.unexpectedFrame }
         frame.attachments = attachments
         attachments = IsolatedAttachments()
         return frame
@@ -157,7 +162,7 @@ struct IsolatedFrameDecoder {
     }
 }
 
-private extension Data {
+private extension [UInt8] {
     mutating func append<T: FixedWidthInteger & UnsignedInteger>(bigEndian value: T) {
         for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) { append(UInt8(truncatingIfNeeded: value >> shift)) }
     }

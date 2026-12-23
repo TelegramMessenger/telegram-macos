@@ -329,10 +329,6 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
         placeInk()
     }
 
-    public func update(size: CGSize, scale: CGFloat, color: some PlatformColorProviding, space: LoomColorSpace?) {
-        update(size: size, scale: scale, tint: color.cgColor, space: space ?? LoomRasterSpace.sRGB)
-    }
-
     public func update(size: CGSize, scale: CGFloat, tint: LoomColor, space: LoomColorSpace) {
         let oldSize = self.size
         let changedColor = color != tint || self.space != space

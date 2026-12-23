@@ -1,5 +1,5 @@
 import Foundation
-import PlatformServices; import PlatformLoom; import FoundationUtils; import Colors; import InAppSettings
+import PlatformServices; import FoundationUtils; import Colors; import InAppSettings
 import Postbox; import TelegramCore
 import InputView
 import TelegramContext
@@ -440,7 +440,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput, LoomHostProv
         let appearanceChanged = self.darkAppearance != darkAppearance
         if appearanceChanged {
             self.darkAppearance = darkAppearance
-            textView.inputView.appearance = darkAppearance ? TelegramThemeHooks.shared.darkAppearance().colors.appearance.nsAppearance : nil
+            textView.inputView.appearance = darkAppearance ? TelegramThemeHooks.shared.darkAppearance().colors.appearance : nil
         }
         if plainGrowing {
             textView.allowsContentMutation = { [weak element] in element?.style.disabled == false }

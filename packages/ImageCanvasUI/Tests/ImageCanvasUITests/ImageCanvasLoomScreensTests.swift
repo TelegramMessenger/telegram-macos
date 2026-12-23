@@ -54,9 +54,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         ctx.setFillColor(PlatformColor(0xff0000).cgColor)
         ctx.fill(CGRect(x: 20, y: 0, width: 20, height: 20))
         let edit = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), orientation: .right)
-        let page = try XCTUnwrap(edit.canvasPage(XCTUnwrap(ctx.makeImage()), crop: CGRect(x: 4, y: 5, width: 12, height: 30), overlays: true, paint: true))
-        let output = try XCTUnwrap(ImageDecodeEngine.decode(page))
-        let image = try XCTUnwrap(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2)?.image)
+        let image = try XCTUnwrap(edit.composed(XCTUnwrap(ctx.makeImage()), crop: CGRect(x: 4, y: 5, width: 12, height: 30)))
         XCTAssertEqual([image.width, image.height], [12, 30])
         let pixels = try XCTUnwrap(image.dataProvider?.data) as Data
         XCTAssertEqual(pixels[3], 255)
@@ -147,18 +145,9 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     private func decoded<T>(_ work: @escaping () throws -> T) throws -> T {
-        let service = ImageDecodeService()
-        service.requiresSandbox = false
-        let listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        let (previous, endpoint) = (ImageDecodeClient.shared, listener.endpoint)
-        ImageDecodeClient.install(ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) })
-        defer {
-            ImageDecodeClient.install(previous)
-            service.invalidateAll()
-            listener.invalidate()
-        }
+        let service = ImageDecodeService.headless(), previous = ImageDecodeClient.shared
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        defer { ImageDecodeClient.install(previous) }
         let decoded = expectation(description: "decoded")
         var result: T?
         DispatchQueue.global().async {
@@ -435,7 +424,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             }
         }
         for (red, green, blue) in [(0.1, 0.7, 0.2), (0.8, 0.7, 0.1)] as [(CGFloat, CGFloat, CGFloat)] {
-            let image = try XCTUnwrap(editImageCanvasAsset(badge(.weather(weather)), cache: EditImageCanvasTextLayoutCache(), frame: fill(red, green, blue), size: size, scale: 1, zoom: 1))
+            let image = try XCTUnwrap(editImageCanvasAsset(badge(.weather(weather)), cache: EditImageCanvasTextLayoutCache(), frame: fill(red, green, blue), scale: 1))
             let color = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: Int(size.height * 0.558), y: image.height / 2)?.usingColorSpace(.sRGB))
             XCTAssertEqual(color.greenComponent, green, accuracy: 0.1)
             XCTAssertEqual(color.redComponent, red, accuracy: 0.1)

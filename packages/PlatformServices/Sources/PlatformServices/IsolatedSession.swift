@@ -5,8 +5,17 @@ struct IsolatedSession {
         case launch(UInt64)
         case send(IsolatedMessage, UInt64)
         case terminate(UInt64)
+        case progress(UInt64, Double)
+        case message(IsolatedMessage)
         case complete(UInt64, Result<IsolatedMessage, IsolatedServiceError>)
         case lost(UInt64)
+
+        var isForConnection: Bool {
+            switch self {
+            case .launch, .send, .terminate: return true
+            case .progress, .message, .complete, .lost: return false
+            }
+        }
     }
 
     struct Candidate {
@@ -29,20 +38,26 @@ struct IsolatedSession {
         let message: IsolatedMessage
         let deadline: TimeInterval
         let priority: IsolatedRequestPriority
+        var wasReturned = false
     }
 
     private struct Running {
         let frameID: UInt64
         let request: Pending
-        let executionDeadline: TimeInterval
+        var executionDeadline: TimeInterval
         var graceDeadline: TimeInterval?
 
         var isDraining: Bool { graceDeadline != nil }
+        var isWaiting: Bool { executionDeadline == .infinity }
+        var earliestDeadline: TimeInterval { min(executionDeadline, graceDeadline ?? request.deadline) }
     }
 
     private static let userShare = 4
     private let limits: IsolatedLimits
     private let concurrency: Int
+    private let waiting: Int
+    private let messages: IsolatedMessageLimits?
+    private var posts: [IsolatedMessage] = []
     private var phase = Phase.stopped
     private var running: [UInt64: Running] = [:]
     private var userStreak = 0
@@ -58,27 +73,38 @@ struct IsolatedSession {
     private var leases: Set<UInt64> = []
     private(set) var generation: UInt64 = 0
 
-    init(limits: IsolatedLimits, concurrency: Int = 1) {
+    init(limits: IsolatedLimits, concurrency: Int = 1, waiting: Int = 0, messages: IsolatedMessageLimits? = nil) {
+        self.messages = messages
         self.limits = limits
         self.concurrency = concurrency
+        self.waiting = waiting
     }
 
     private var active: [Running] { running.values.filter { !$0.isDraining }.sorted { $0.request.id < $1.request.id } }
-    private var draining: [Running] { running.values.filter(\.isDraining) }
+    private var isServing: Bool { running.values.contains { !$0.isDraining } }
+
+    var isReady: Bool {
+        if case .ready = phase { return true }
+        return false
+    }
 
     var usage: (requests: Int, bytes: Int) {
-        let held = queue + active.map(\.request)
-        return (held.count, held.reduce(0) { $0 + $1.message.data.count })
+        var used = (requests: queue.count, bytes: queue.reduce(0) { $0 + $1.message.data.count })
+        for work in running.values where !work.isDraining {
+            used.requests += 1
+            used.bytes += work.request.message.data.count
+        }
+        return used
     }
 
     var nextWake: TimeInterval? {
         var times = queue.map(\.deadline)
         switch phase {
-        case .stopped: if !queue.isEmpty { times.append(nextLaunch) }
+        case .stopped: if hasWork { times.append(nextLaunch) }
         case let .starting(deadline): times.append(deadline)
         case .ready: if idleDeadline.isFinite { times.append(idleDeadline) }
         }
-        let isShared = !active.isEmpty
+        let isShared = isServing
         for work in running.values {
             times.append(work.executionDeadline)
             if let grace = work.graceDeadline {
@@ -117,6 +143,23 @@ struct IsolatedSession {
         return lastID
     }
 
+    private var hasWork: Bool { !queue.isEmpty || !posts.isEmpty }
+
+    mutating func post(_ message: IsolatedMessage, now: TimeInterval) {
+        expire(now)
+        defer { pump(now) }
+        guard messages?.accepts(message, fromHelper: false) == true else { return }
+        guard message.data.count <= limits.maximumBytes - posts.reduce(0, { $0 + $1.data.count }) else {
+            return lose(.overloaded, blaming: [], generation: generation, now: now)
+        }
+        posts.append(message)
+    }
+
+    mutating func refuseMessage(now: TimeInterval) {
+        lose(.invalidReply, blaming: [], generation: generation, now: now)
+        pump(now)
+    }
+
     mutating func cancel(_ id: UInt64, onlyWaiting: Bool = false, now: TimeInterval) {
         expire(now)
         if let index = queue.firstIndex(where: { $0.id == id }) {
@@ -142,6 +185,12 @@ struct IsolatedSession {
         pump(now)
     }
 
+    mutating func endIfIdle(now: TimeInterval) {
+        expire(now)
+        if queue.isEmpty, running.isEmpty, leases.isEmpty { stop() }
+        pump(now)
+    }
+
     mutating func tick(now: TimeInterval) {
         expire(now)
         pump(now)
@@ -162,13 +211,26 @@ struct IsolatedSession {
                 let next = try decoder.next { header in
                     guard header.generation == generation else { throw IsolatedFrameError.unexpectedFrame }
                     if header.kind == .ready, isStarting { return }
-                    guard header.kind == .reply || header.kind == .failure, let expected = running[header.requestID]?.request,
-                          header.operation == expected.operation.id else { throw IsolatedFrameError.unexpectedFrame }
-                    guard header.payloadBytes <= expected.operation.maximumReplyBytes else { throw IsolatedFrameError.excessLength }
+                    if header.kind == .message, !isStarting, let messages {
+                        guard header.payloadBytes <= messages.maximumBytes else { throw IsolatedFrameError.excessLength }
+                        return
+                    }
+                    guard !isStarting, let work = running[header.requestID], header.operation == work.request.operation.id,
+                          header.kind == .reply || header.kind == .failure || (header.kind == .progress && work.request.operation.reportsProgress) else {
+                        throw IsolatedFrameError.unexpectedFrame
+                    }
+                    guard header.payloadBytes <= work.request.operation.maximumReplyBytes else { throw IsolatedFrameError.excessLength }
                 }
                 guard let frame = next else { return nil }
                 if isStarting {
                     phase = .ready
+                } else if frame.header.kind == .message {
+                    guard messages?.accepts(frame.message, fromHelper: true) == true else { throw IsolatedFrameError.unexpectedFrame }
+                    failures = 0
+                    effects.append(.message(frame.message))
+                } else if frame.header.kind == .progress {
+                    guard let work = running[frame.header.requestID], !work.isDraining else { continue }
+                    effects.append(.progress(work.request.id, Double(frame.header.detail) / Double(IsolatedFrame.progressScale)))
                 } else if let work = running[frame.header.requestID], !work.isDraining {
                     guard let code = IsolatedFailureCode(rawValue: frame.header.detail) else {
                         return Candidate(generation: generation, requestID: work.frameID, operation: work.request.operation,
@@ -209,6 +271,7 @@ struct IsolatedSession {
     mutating func invalidate() {
         for work in active { complete(work.request.id, .failure(.unavailable)) }
         failQueue()
+        posts = []
         stop()
     }
 
@@ -240,10 +303,18 @@ struct IsolatedSession {
 
     private mutating func lose(_ error: IsolatedServiceError, blaming culprits: Set<UInt64>? = nil, generation: UInt64, now: TimeInterval) {
         guard isLive(generation) else { return }
+        var returned: [Pending] = []
         for work in active {
-            complete(work.request.id, .failure(culprits?.contains(work.frameID) ?? true ? error : .connectionLost))
+            if work.isWaiting, !work.request.wasReturned, culprits?.contains(work.frameID) != true {
+                returned.append(work.request)
+                returned[returned.count - 1].wasReturned = true
+            } else {
+                complete(work.request.id, .failure(culprits?.contains(work.frameID) ?? true ? error : .connectionLost))
+            }
         }
         if case .starting = phase { failQueue() }
+        queue = returned + queue
+        posts = []
         delayLaunch(now)
         stop()
     }
@@ -273,16 +344,18 @@ struct IsolatedSession {
         queue.removeAll { $0.deadline <= now }
         if case let .starting(deadline) = phase, deadline <= now { lose(.unavailable, generation: generation, now: now) }
         if idleDeadline <= now { stop() }
+        guard running.values.contains(where: { $0.earliestDeadline <= now }) else { return }
         for work in active where work.request.deadline <= now && work.executionDeadline > now { abandon(work, .deadlineExceeded, now) }
         let overdue = Set(running.values.filter { $0.executionDeadline <= now }.map(\.frameID))
-        if !overdue.isEmpty, !active.isEmpty {
+        if !overdue.isEmpty, isServing {
             lose(.timeLimitExceeded, blaming: overdue, generation: generation, now: now)
         }
-        if active.isEmpty, draining.contains(where: { min($0.executionDeadline, $0.graceDeadline ?? .infinity) <= now }) { stop() }
+        if !isServing, running.values.contains(where: { $0.isDraining && $0.earliestDeadline <= now }) { stop() }
     }
 
     private mutating func pump(_ now: TimeInterval) {
-        guard !queue.isEmpty else {
+        guard hasWork else {
+            startClocks(now)
             if case .ready = phase, running.isEmpty, leases.isEmpty, idleDeadline == .infinity { idleDeadline = now + limits.idleTime }
             return
         }
@@ -290,15 +363,19 @@ struct IsolatedSession {
         switch phase {
         case .starting: return
         case .stopped:
-            guard nextLaunch <= now else { return }
+            guard nextLaunch <= now else { return refusePaused(now) }
             generation += 1
             phase = .starting(deadline: now + limits.startupTime)
             effects.append(.launch(generation))
             send(IsolatedFrame.Header(kind: .start, generation: generation))
         case .ready:
+            for message in posts { send(IsolatedFrame.Header(kind: .message, generation: generation), message: message) }
+            posts = []
+            startClocks(now)
             while let request = takeNext(now) {
                 lastFrameID += 1
-                running[lastFrameID] = Running(frameID: lastFrameID, request: request, executionDeadline: now + request.operation.timeLimit)
+                running[lastFrameID] = Running(frameID: lastFrameID, request: request, executionDeadline: .infinity)
+                startClocks(now)
                 let allowed = min(request.operation.timeLimit, request.deadline - now)
                 send(IsolatedFrame.Header(kind: .request, generation: generation, requestID: lastFrameID, operation: request.operation.id,
                                           detail: IsolatedFrame.milliseconds(allowed)), message: request.message)
@@ -306,11 +383,32 @@ struct IsolatedSession {
         }
     }
 
+    private mutating func refusePaused(_ now: TimeInterval) {
+        guard limits.refusesPausedRequests else { return }
+        let latest = nextLaunch - now > limits.startupTime ? .infinity : nextLaunch
+        for request in queue where request.deadline <= latest { complete(request.id, .failure(.unavailable)) }
+        queue.removeAll { $0.deadline <= latest }
+    }
+
+    private mutating func startClocks(_ now: TimeInterval) {
+        guard running.values.contains(where: \.isWaiting) else { return }
+        let started = running.values.sorted { $0.frameID < $1.frameID }.prefix(concurrency)
+        for work in started where work.isWaiting {
+            running[work.frameID]?.executionDeadline = now + work.request.operation.timeLimit
+        }
+    }
+
     private mutating func takeNext(_ now: TimeInterval) -> Pending? {
-        guard running.count < concurrency, !draining.contains(where: { $0.graceDeadline ?? .infinity <= now }) else { return nil }
+        guard !running.values.contains(where: { $0.graceDeadline ?? .infinity <= now }) else { return nil }
+        let lanes = Set(running.values.compactMap(\.request.operation.lane))
+        func isFree(_ request: Pending) -> Bool { request.operation.lane.map(lanes.contains) != true }
+        guard running.count < concurrency else {
+            let mayWait = running.count < concurrency + waiting && queue.allSatisfy { $0.priority == .user }
+            return mayWait ? queue.firstIndex(where: isFree).map { queue.remove(at: $0) } : nil
+        }
         let backgroundSlots = max(1, concurrency - 1) - running.values.filter { $0.request.priority == .background }.count
-        let user = queue.firstIndex { $0.priority == .user }
-        let background = backgroundSlots > 0 ? queue.firstIndex { $0.priority == .background } : nil
+        let user = queue.firstIndex { $0.priority == .user && isFree($0) }
+        let background = backgroundSlots > 0 ? queue.firstIndex { $0.priority == .background && isFree($0) } : nil
         let isBackgroundTurn = user == nil || (background != nil && userStreak >= limits.userRequestsAheadOfBackground)
         guard let index = isBackgroundTurn ? background : user else { return nil }
         userStreak = isBackgroundTurn || background == nil ? 0 : userStreak + 1

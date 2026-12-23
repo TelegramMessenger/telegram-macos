@@ -10,18 +10,12 @@ import Colors
 import LoomUI
 
 final class ChatScreenLoomHost {
-    struct Geometry: Equatable {
-        var screen: NSRect
-        var wallpaper: NSRect
-    }
-
     private let embedded: LoomEmbeddedScreen?
     let view: LoomView
     let chrome: ChatScreenChromeHost?
     let slots: ChatScreenSlots
     private let images: ChatScreenWallpaperImages
     private let environment: LoomUIEnvironment
-    private var geometry: Geometry
     private var wallpaper: ChatScreenWallpaper
     private var mode: TableBackgroundMode?
     private var average: String?
@@ -35,9 +29,7 @@ final class ChatScreenLoomHost {
         let screenRect = NSRect(origin: .zero, size: frame.size)
         let chrome = ChatScreenChromeHost(account: context as AnyObject, environment: environment, frame: screenRect, chatTheme: chatTheme)
         let slots = ChatScreenSlots(chrome: chrome?.view)
-        let geometry = Geometry(screen: screenRect, wallpaper: screenRect)
         let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
-        let layout = Self.layoutValue(geometry), wallpaperValue = Self.wallpaperValue(wallpaper, geometry, average: chatTheme.colors.chatBackground.loomSRGBHex)
         let images = ChatScreenWallpaperImages()
         let media: LoomNativeControlFactory = { element, _ in slots.control(named: element.style.image) }
         if let page, let view = page.loomView {
@@ -45,22 +37,21 @@ final class ChatScreenLoomHost {
             self.view = view
             page.images = images
             page.media = media
-            _ = view.handle("update", [layout, wallpaperValue])
-            view.updateNow()
         } else {
-            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: nil, frame: frame, state: ["s": layout, "bg": wallpaperValue], images: images, media: media)
+            embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: nil, frame: frame, images: images, media: media)
             guard let embedded else { return nil }
             view = embedded.view
         }
         self.images = images
         self.environment = environment
         self.slots = slots
-        self.geometry = geometry
         self.chatTheme = chatTheme
         self.wallpaper = wallpaper
         average = chatTheme.colors.chatBackground.loomSRGBHex
         self.chrome = chrome
-        ensureSlots()
+        _ = view.handle("open", [.double(frame.width), .double(frame.height), wallpaperValue])
+        view.updateNow()
+        slots.ensure(in: view)
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.refreshWallpaper()
         }
@@ -82,29 +73,18 @@ final class ChatScreenLoomHost {
             self?.slots.viewportFrame ?? .zero
         }, mount: { [weak self] popup in
             guard let self else { return }
-            self.slots.mountHeader(popup, frame: popup.view.frame)
+            self.slots.mount(popup, slot: .header)
         })
     }
 
-    static func layoutValue(_ geometry: Geometry) -> Value {
-        ["w": .double(geometry.screen.width), "h": .double(geometry.screen.height)]
-    }
-
-    private static func wallpaperValue(_ wallpaper: ChatScreenWallpaper, _ geometry: Geometry, average: String?) -> Value {
-        guard case let .record(record) = wallpaper.value(geometry.wallpaper.offsetBy(dx: -geometry.screen.minX, dy: -geometry.screen.minY)) else { return .null }
+    private var wallpaperValue: Value {
+        guard case let .record(record) = wallpaper.value() else { return .null }
         return .record(record.merging(["average": average.map(Value.string) ?? .null]))
     }
 
-    func update(screen screenRect: NSRect, wallpaper wallpaperRect: NSRect, transition: ContainedViewLayoutTransition = .immediate) {
-        let next = Geometry(screen: screenRect, wallpaper: wallpaperRect)
-        guard next != geometry else { return }
-        geometry = next
-        apply(transition)
-    }
-
-    private static func motion(_ transition: ContainedViewLayoutTransition) -> [Value] {
-        guard case let .animated(duration, curve) = transition else { return [.double(0), .string("easeOut")] }
-        return [.double(duration), .string(curve.loomMotionCurve)]
+    func flush() {
+        Platform.current.compositor.batch(animated: false) { view.updateNow() }
+        slots.ensure(in: view)
     }
 
     func updateWallpaper(_ mode: TableBackgroundMode) {
@@ -129,19 +109,8 @@ final class ChatScreenLoomHost {
         case let .background(image, _, colors, _) where colors?.isEmpty != false: average = averageColor(of: image).loomSRGBHex
         default: average = nil
         }
-        apply()
-    }
-
-    private func apply(_ transition: ContainedViewLayoutTransition = .immediate) {
-        Platform.current.compositor.batch(animated: false) {
-            _ = view.handle("update", [Self.layoutValue(geometry), Self.wallpaperValue(wallpaper, geometry, average: average)] + Self.motion(transition))
-        }
-        ensureSlots()
-    }
-
-    private func ensureSlots() {
-        slots.ensure(in: view, rect: NSRect(origin: .zero, size: geometry.screen.size))
-        layoutSecurity()
+        _ = view.runtime.handle("wallpaper", [wallpaperValue])
+        flush()
     }
 
     private(set) var security: LoomEmbeddedScreen?
@@ -151,8 +120,7 @@ final class ChatScreenLoomHost {
     func watchSecurity(serviceChat: Bool, activeCall: @escaping () -> Bool, back: @escaping () -> Void,
                        confirm: @escaping (_ title: String, _ text: String, _ button: String, _ confirmed: @escaping () -> Void) -> Void) {
         guard serviceChat, security == nil else { return }
-        let frame = NSRect(origin: .zero, size: slots.viewportSize)
-        guard let security = LoomEmbeddedScreen(.bundled(id: "chat.security", bundle: .module), environment: environment, account: nil, frame: frame) else { return }
+        guard let security = LoomEmbeddedScreen(.bundled(id: "chat.security", bundle: .module), environment: environment, account: nil, frame: slots.viewportFrame) else { return }
         self.security = security
         security.view.isHidden = true
         security.onEvent = { [weak security, weak view = security.view] name, args in
@@ -170,8 +138,11 @@ final class ChatScreenLoomHost {
                 break
             }
         }
-        slots.mount(.init(security.view), slot: .overlay)
-        layoutSecurity(force: true)
+        let cover = LoomViewSlot(security.view)
+        cover.onUpdate = { [weak security] element in
+            _ = security?.handle("layout", [.double(element.frame.width), .double(element.frame.height)])
+        }
+        slots.mount(cover, slot: .overlay, placement: .fill)
         pushSecurity(call: activeCall())
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
@@ -180,16 +151,6 @@ final class ChatScreenLoomHost {
         }
         securityTimer = timer
         timer.resume()
-    }
-
-    private func layoutSecurity(force: Bool = false) {
-        guard let security else { return }
-        let size = slots.viewportSize
-        let frame = slots.viewportFrame
-        if force || security.view.frame != frame {
-            security.view.frame = frame
-            _ = security.handle("layout", [.double(Double(size.width)), .double(Double(size.height))])
-        }
     }
 
     private func pushSecurity(call: Bool) {

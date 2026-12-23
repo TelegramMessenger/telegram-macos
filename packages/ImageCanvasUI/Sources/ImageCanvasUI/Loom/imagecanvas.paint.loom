@@ -1,0 +1,53 @@
+meta pixelSnap = false
+
+state width = 320
+state height = 240
+state part = "all"
+state touches = []
+
+func at(p) = str(p[0]) + " " + str(p[1])
+func halfway(a, b) = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+
+func smooth(points) {
+    let curves = map(range(max(0, count(points) - 2)), i => "Q" + at(points[i + 1]) + " " + at(halfway(points[i + 1], points[i + 2])))
+    return "M" + at(first(points)) + join(curves, "") + "L" + at(last(points))
+}
+func arrow(t) = t.tip == nil ? "" : "M" + at(t.tip[0]) + "L" + at(t.tip[1]) + "L" + at(t.tip[2])
+func plain(t) = t.action == "draw" || t.action == "drawArrow"
+func erases(t) {
+    let covered = part == "ink" && (t.action == "blur" || t.action == "blurAll")
+    return t.action == "clear" || t.action == "eraseAll" || covered || (part == "blur" && (plain(t) ? t.alpha < 1 : t.action == "fill"))
+}
+func fills(t) = t.action == "fill" || t.action == "eraseAll" || t.action == "blurAll"
+func neon(t) {
+    let dark = t.lightness < 0.01
+    let side = min(width, height)
+    return ["core": dark ? t.ink : "#ffffff", "glow": dark ? "#440881" : t.ink, "rim": side * 0.008, "radius": side * 0.019, "away": max(width, height) * 2 + 1000, "image": t.brush]
+}
+
+ZStack(alignment: .topLeading) {
+    for t, i in slice(touches, 0, 32) key i {
+        let path = fills(t) ? "" : smooth(t.points) + arrow(t)
+        if erases(t) {
+            CanvasEraser(width: width, height: height, path: path, stroke: t.weight)
+        } else if t.action == "blurAll" && part == "blur" || t.action == "fill" {
+            CanvasFill(ink: t.action == "fill" ? t.ink + "@" + str(t.alpha) : "#ffffff", width: width, height: height)
+        } else if t.action == "blur" && part == "blur" {
+            CanvasInk(path: path, ink: "#ffffff", width: width, height: height, stroke: t.weight)
+        } else if t.action == "blur" || t.action == "blurAll" {
+            CanvasReveal(image: "blur", width: width, height: height, path: path, stroke: t.weight)
+        } else if part != "blur" {
+            if part == "glow" {
+                CanvasGlow(path: path, look: neon(t), stroke: t.weight, width: width, height: height)
+            } else if t.action == "neon" {
+                CanvasNeon(path: path, look: neon(t), stroke: t.weight, width: width, height: height)
+            } else if t.action == "marker" {
+                for p, i in slice(t.stamps, 0, 1024) key i {
+                    CanvasBrush(image: t.brush, side: t.weight, x: p[0], y: p[1])
+                }
+            } else {
+                CanvasEraser(width: width, height: height, path: path, stroke: t.weight, ink: t.ink + "@" + str(t.alpha))
+            }
+        }
+    }
+}.frame(width: width, height: height)

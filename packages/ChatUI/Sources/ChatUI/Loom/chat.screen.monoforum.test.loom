@@ -81,14 +81,6 @@ test "Tab titles come from the document and are measured in two middle-truncated
     expect(rowTitleSize(["t": "A very long topic title that needs more than two lines to fit in the column"])[0] <= 70)
 }
 
-test "the column enters and leaves through the motion carrier the host mirrors" {
-    handle("enter", args: [[-80, 0], [0, 0], 0.5, 0.2])
-    expect(state("motion") == ["x": [-80, 0], "y": [0, 0], "o": [0.5, 1], "d": 0.2, "c": "easeOut", "n": 1])
-    expect(element("mfv.motion").frame.width == 0)
-    handle("leave", args: [[0, 0], [-80, 12]])
-    expect(state("motion") == ["x": [0, -80], "y": [0, 12], "o": [], "d": 0.2, "c": "easeInOut", "n": 2])
-}
-
 test "Moving a pinned topic yields the new pinned order of thread ids" {
     set(m: ["w": 80, "h": 320, "peerId": "42", "scale": 1, "showToggle": true, "rows": [["key": "all", "index": 0, "mode": "all", "thread": 0], ["key": "a", "index": 1, "t": "A", "thread": 11, "pinnedIndex": 0], ["key": "b", "index": 2, "t": "B", "thread": 12, "pinnedIndex": 1], ["key": "c", "index": 3, "t": "C", "thread": 13]]])
     expect(canMovePinned(0, 1) && !canMovePinned(0, 2) && !canMovePinned(-1, 0))

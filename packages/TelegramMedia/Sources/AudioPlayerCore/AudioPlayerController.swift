@@ -35,7 +35,7 @@ public class APController: Equatable {
     private let playlist = MetaDisposable(), observation = MetaDisposable(), consumption = MetaDisposable()
     private let players = Promise<MediaPlayer?>(nil)
     private let ranges = Promise<(RangeSet<Int64>, Int64)?>()
-    private var listeners: [Weak<NSObject>] = []
+    private var listeners: [Weak<AnyObject>] = []
     private var items: [APSongItem] = []
     private var song: APSongItem?
     private var adapter: APPlayerAdapter?
@@ -240,11 +240,11 @@ public class APController: Equatable {
         return true
     }
     public func notifyGlobalStateChanged(animated: Bool) { notify(animated ? .state : .refresh) }
-    public func add(listener: NSObject) {
+    public func add(listener: AnyObject) {
         listeners.removeAll { $0.value == nil }
         if !listeners.contains(where: { $0.value === listener }) { listeners.append(Weak(listener)) }
     }
-    public func remove(listener: NSObject) { listeners.removeAll { $0.value == nil || $0.value === listener } }
+    public func remove(listener: AnyObject) { listeners.removeAll { $0.value == nil || $0.value === listener } }
     public func setOrder(_ mode: State.OrderState) { send(.order(mode)) }
     public func nextRepeatState(oneFirst: Bool = false) { send(.cycleRepeat(oneFirst: oneFirst)) }
     public func play() -> Bool { send(.play) }

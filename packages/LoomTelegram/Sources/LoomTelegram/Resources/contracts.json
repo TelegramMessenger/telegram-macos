@@ -9000,6 +9000,48 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "path: \"M10 10L50 40\", ink: \"#2481cc\", width: 60, height: 50, stroke: 3"
     },
+    "CanvasEraser": {
+      "family": "editor", "version": 1, "protected": false,
+      "summary": "Removes painted ink along a stroke, or from the whole canvas when no path is given. With an ink, a stroke replaces what it covers.",
+      "parameters": ["width", "height", "path = \"\"", "stroke = 0", "ink = \"\""],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 60, height: 50, path: \"M10 10L50 40\", stroke: 3"
+    },
+    "CanvasFill": {
+      "family": "editor", "version": 1, "protected": false,
+      "summary": "One flat color over the whole editing canvas.",
+      "parameters": ["ink", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "ink: \"#2481cc\", width: 60, height: 50"
+    },
+    "CanvasNeon": {
+      "family": "editor", "version": 1, "protected": false,
+      "summary": "The bright core of a neon stroke over its prepared glow, in editor coordinates.",
+      "parameters": ["path", "look", "stroke", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M10 10L50 40\", look: [\"core\": \"#ffffff\", \"glow\": \"#2481cc\", \"rim\": 0.4, \"radius\": 1, \"image\": \"\"], stroke: 3, width: 60, height: 50"
+    },
+    "CanvasGlow": {
+      "family": "editor", "version": 1, "protected": false,
+      "summary": "The soft glow around a neon stroke, drawn alone so it can be prepared at a low scale.",
+      "parameters": ["path", "look", "stroke", "width", "height"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "path: \"M10 10L50 40\", look: [\"core\": \"#ffffff\", \"glow\": \"#2481cc\", \"rim\": 0.4, \"radius\": 1, \"away\": 1120], stroke: 3, width: 60, height: 50"
+    },
+    "CanvasBrush": {
+      "family": "editor", "version": 1, "protected": false,
+      "summary": "One stamp of the marker brush centered on a stroke point.",
+      "parameters": ["image", "side", "x", "y"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"\", side: 12, x: 30, y: 25"
+    },
+    "CanvasReveal": {
+      "family": "editor", "version": 1, "protected": false,
+      "summary": "A prepared picture shown along a stroke, or over the whole canvas when no path is given.",
+      "parameters": ["image", "width", "height", "path = \"\"", "stroke = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "image: \"\", width: 60, height: 50, path: \"M10 10L50 40\", stroke: 3"
+    },
     "EditorChecklistFill": {
       "family": "editor", "version": 1, "protected": false,
       "summary": "The accent fill of a checked checklist box in the rich editor, in the box outline the caller passes.",

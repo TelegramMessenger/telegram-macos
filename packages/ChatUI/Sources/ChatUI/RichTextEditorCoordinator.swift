@@ -15,7 +15,7 @@ import ChatModeTypes
 import ChatCore
 import FeatureNavigation
 import InputDataUI
-import InputTextView
+import Foundation; import InputTextView
 import InstantPageRendering
 import InputView
 import LoomCore
@@ -208,7 +208,7 @@ final class RichTextEditorCoordinator {
     }
 
     static func installMediaTiles(on editor: RichTextEditorView, context: any AccountContextProtocol, allowsBlank: Bool,
-                                  media: @escaping (String) -> Media?, teardownOtherMedia: ((PlatformHost) -> Void)? = nil) {
+                                  media: @escaping (String) -> Media?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
         var mountedMedia: [ObjectIdentifier: ChatLoomAttachmentPreview] = [:]
 
         func mount(_ media: Media, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
@@ -362,7 +362,7 @@ final class RichTextEditorCoordinator {
             "insertBelow": { editor.insertTableRowBelow() },
             "insertLeft": { editor.insertTableColumnLeft() },
             "insertRight": { editor.insertTableColumnRight() },
-            "highlight": { editor.setTableCellHighlight(hl.nsColor) },
+            "highlight": { editor.setTableCellHighlight(hl) },
             "removeHighlight": { editor.removeTableCellHighlight() },
             "alignLeft": { editor.setTableColumnAlignment(.left) },
             "alignCenter": { editor.setTableColumnAlignment(.center) },

@@ -4,6 +4,7 @@ meta width = 380
 meta height = 530
 meta fixedHeight = 523
 meta single = true
+meta closable = "closable"
 meta analytics = "premium.promo"
 meta ready = "data"
 meta scrollState = "offset"
@@ -31,6 +32,7 @@ state endOffset = nil
 state endRevision = -1
 state focus = ""
 state accepting = false
+state closable = true
 state openInitialFeature = false
 state awaitingOffers = false
 state viewedPerks = []
@@ -251,7 +253,7 @@ on featureBack() {
     }
 }
 
-on closed() { ui.done() }
+on closed() { if closable { ui.done() } }
 
 on buy() {
     if ready() && !accepting && (data.canPay || activateForFree()) {
@@ -260,13 +262,16 @@ on buy() {
                 ui.toast(l10n("PremiumBoarding.ActivateForFree.Already"))
             } else {
                 accepting = true
+                closable = false
                 try {
                     await boosts.applyGiftCode(giftSlug(data.gift))
                     ui.confetti()
                     ui.toast(l10n("GiftLink.UseSuccess"))
+                    closable = true
                     emit("closed")
                 } catch err {
                     accepting = false
+                    closable = true
                     ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))
                 }
             }

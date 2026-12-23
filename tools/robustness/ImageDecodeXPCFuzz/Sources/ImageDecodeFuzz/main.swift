@@ -2,6 +2,8 @@ import AppKit
 import ImageIO
 import FuzzDriver
 import ImageDecodeNative
+import IsolatedBulk
+import PlatformServices
 @testable import ImageDecodeXPC
 @testable import ImageDecodeServer
 @testable import ImageDecodeTransport
@@ -11,9 +13,10 @@ func uint16(_ bytes: Data, _ offset: Int) -> Int {
     return Int(bytes[bytes.startIndex + offset]) | Int(bytes[bytes.startIndex + offset + 1]) << 8
 }
 
-func properties(_ payload: Data) -> [String: Any]? {
-    guard let object = try? PropertyListSerialization.propertyList(from: payload, options: [], format: nil) else { return nil }
-    return object as? [String: Any]
+func message(_ payload: Data) -> IsolatedMessage? {
+    let length = uint16(payload, 0)
+    guard length + 2 <= payload.count else { return nil }
+    return IsolatedMessage(head: payload.subdata(in: payload.startIndex + 2 ..< payload.startIndex + 2 + length), bulk: Data(payload.dropFirst(2 + length)))
 }
 
 let formats: [ImageDecodeFormat] = [.automatic, .webP, .svg, .svgNano, .svgPrepared, .svgSlots]
@@ -49,38 +52,43 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
                 }
             }
         case 4:
-            let length = uint16(payload, 0)
-            guard length + 2 <= payload.count, let dictionary = properties(payload.subdata(in: payload.startIndex + 2 ..< payload.startIndex + 2 + length)) else { return }
-            let image = payload.dropFirst(2 + length)
-            if let options = DecodeOptions(dictionary as NSDictionary) { _ = ImageDecodeEngine.decode(Data(image), options: options) }
+            if let message = message(payload), let request = ImageDecodeRequest(message), let options = DecodeOptions(request) {
+                _ = ImageDecodeEngine.decode(request.source, options: options)
+            }
         case 5:
-            guard let dictionary = properties(payload) else { return }
-            _ = ImageDecodeLimits.filteredProperties(dictionary)
-            _ = ImageDecodeLimits.filteredProperties(dictionary, skippingInvalidProperties: true)
-            _ = ImageDecodeResult(surface: nil, metadata: dictionary as NSDictionary, expectsPixels: false)
+            guard let reply = message(payload).flatMap({ ImageDecodeReply($0) }) else { return }
+            _ = ImageDecodeLimits.filteredProperties(reply.properties)
+            _ = ImageDecodeLimits.filteredProperties(reply.properties, skippingInvalidProperties: true)
+            _ = ImageDecodeResult(reply, expectsPixels: false)
         case 6:
-            let length = uint16(payload, 0)
-            guard length + 2 <= payload.count, let dictionary = properties(payload.subdata(in: payload.startIndex + 2 ..< payload.startIndex + 2 + length)) else { return }
-            let pixels = Data(payload.dropFirst(2 + length))
-            let named = flags & 1 != 0, display = flags & 2 != 0
-            _ = ImageDecodeResult(surface: nil, pixels: pixels, metadata: dictionary as NSDictionary, maximumPixelSize: side, expectsPixels: true, displayColorSpace: display ? ImageDecodeColorSpace(CGColorSpace(name: CGColorSpace.sRGB)!) : nil, preserveSourceColorSpace: named, preserveSourceBitDepth: flags & 4 != 0)
+            guard let reply = message(payload).flatMap({ ImageDecodeReply($0) }) else { return }
+            _ = ImageDecodeResult(reply, options: resultOptions(side, flags), expectsPixels: true)
         default:
-            let length = uint16(payload, 0)
-            guard length + 2 <= payload.count, let dictionary = properties(payload.subdata(in: payload.startIndex + 2 ..< payload.startIndex + 2 + length)) else { return }
+            guard var reply = message(payload).flatMap({ ImageDecodeReply($0) }) else { return }
             let width = max(1, Int(payload.last ?? 4) % 128), height = max(1, flags % 128)
-            let surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: ImageDecodeLimits.bytesPerRow(width: width), .pixelFormat: 0x42475241])
-            _ = ImageDecodeResult(surface: surface, metadata: dictionary as NSDictionary, maximumPixelSize: side, expectsPixels: true, preserveSourceColorSpace: flags & 1 != 0)
+            reply.surface = IOSurface(properties: [.width: width, .height: height, .bytesPerElement: 4, .bytesPerRow: ImageDecodeLimits.bytesPerRow(width: width), .pixelFormat: 0x42475241])
+            guard let answer = ImageDecodeReply(reply.message) else { return }
+            _ = ImageDecodeResult(answer, options: resultOptions(side, flags & 1), expectsPixels: true)
         }
     }
     return 0
+}
+
+func resultOptions(_ side: Int, _ flags: Int) -> ImageDecodeOptions {
+    var options = ImageDecodeOptions(maxPixelSize: side)
+    options.preserveSourceColorSpace = flags & 1 != 0
+    options.displayColorSpace = flags & 2 != 0 ? ImageDecodeColorSpace(CGColorSpace(name: CGColorSpace.sRGB)!) : nil
+    options.preserveSourceBitDepth = flags & 4 != 0
+    return options
 }
 
 func emit(_ selector: UInt8, _ format: UInt8, _ side: UInt8, _ flags: UInt8, _ payload: Data, directory: String, name: String) {
     FileManager.default.createFile(atPath: directory + "/" + name, contents: Data([selector, format, side, flags]) + payload)
 }
 
-func plist(_ value: [String: Any]) -> Data {
-    (try? PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)) ?? Data()
+func prefixed(_ message: IsolatedMessage, _ bulk: Data) -> Data {
+    let head = IsolatedBulkMessage(message)?.head ?? Data()
+    return Data([UInt8(head.count & 255), UInt8(head.count >> 8)]) + head + bulk
 }
 
 func makeSeeds(_ directory: String, assets: String) {
@@ -92,15 +100,16 @@ func makeSeeds(_ directory: String, assets: String) {
         emit(isWebP ? 1 : 0, UInt8(isSVG ? 2 : 0), 16, 4 | 8, data, directory: directory, name: "engine-" + name)
         if isWebP { emit(3, 0, 0, 0, data, directory: directory, name: "webp-" + name) }
         if isSVG { emit(2, 3, 4, 0, data, directory: directory, name: "svgnano-" + name) }
-        let dictionary = ImageDecodeOptions(maxPixelSize: 64, format: isSVG ? .svg : (isWebP ? .webP : .automatic)).dictionary as? [String: Any] ?? [:]
-        let encoded = plist(dictionary)
-        emit(4, 0, 0, 0, Data([UInt8(encoded.count & 255), UInt8(encoded.count >> 8)]) + encoded + data, directory: directory, name: "options-" + name)
+        let options = ImageDecodeOptions(maxPixelSize: 64, format: isSVG ? .svg : (isWebP ? .webP : .automatic))
+        emit(4, 0, 0, 0, prefixed(ImageDecodeRequest(Data(), options: options).message, data), directory: directory, name: "options-" + name)
     }
-    let metadata: [String: Any] = ["width": 4, "height": 4, "count": 1, "orientation": 1, "properties": ["PixelWidth": 4, "PixelHeight": 4, "{GIF}": ["DelayTime": 0.1, "Loop": [1, 2]]], "type": "public.png", "pixelWidth": 4, "pixelHeight": 4, "rowBytes": 16]
-    let encoded = plist(metadata)
-    emit(5, 0, 0, 0, encoded, directory: directory, name: "properties")
-    emit(6, 0, 4, 0, Data([UInt8(encoded.count & 255), UInt8(encoded.count >> 8)]) + encoded + Data(repeating: 1, count: 64), directory: directory, name: "result-pixels")
-    emit(7, 0, 4, 4, Data([UInt8(encoded.count & 255), UInt8(encoded.count >> 8)]) + encoded + Data([4]), directory: directory, name: "result-surface")
+    var reply = ImageDecodeReply(width: 4, height: 4)
+    reply.properties = ["PixelWidth": 4, "PixelHeight": 4, "{GIF}": ["DelayTime": 0.1, "Loop": [1, 2]]]
+    reply.type = "public.png"
+    emit(5, 0, 0, 0, prefixed(reply.message, Data()), directory: directory, name: "properties")
+    emit(7, 0, 4, 4, prefixed(reply.message, Data([4])), directory: directory, name: "result-surface")
+    (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (4, 4, 16)
+    emit(6, 0, 4, 0, prefixed(reply.message, Data(repeating: 1, count: 64)), directory: directory, name: "result-pixels")
 }
 
 let arguments = CommandLine.arguments

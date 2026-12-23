@@ -8,7 +8,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import InlineStickerLayer
-import InputTextView
+import Foundation; import InputTextView
 import TelegramCore
 import TelegramTheme
 import TelegramUtils

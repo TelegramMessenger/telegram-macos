@@ -47,6 +47,15 @@ final class PlatformColorTests: XCTestCase {
         }
     }
 
+    func testHexStringClampsChannelsBeforeFormatting() {
+        XCTAssertEqual(PlatformColor(red: 1.1, green: 0.5, blue: 0).hexString, "#FF8000")
+        let color = PlatformColor(red: -0.1, green: 0.5, blue: 1.1, alpha: 0.5)
+        XCTAssertEqual(color.hexString, "#0080FF:0.50")
+        XCTAssertEqual(PlatformColor(hexString: color.hexString), PlatformColor(0x0080ff, 0.5))
+        XCTAssertEqual(color.withAlphaComponent(-0.1).hexString, "#0080FF:0.00")
+        XCTAssertEqual(color.loomSRGBHex, "#0080FF80")
+    }
+
     func testBlendsMixInCalibratedSpaceLikeAppKit() {
         let blend = PlatformColor(0x282828).blended(withFraction: 0.06, of: .white)
         XCTAssertEqual(blend.sRGB.redComponent * 255, 57.37, accuracy: 0.05)

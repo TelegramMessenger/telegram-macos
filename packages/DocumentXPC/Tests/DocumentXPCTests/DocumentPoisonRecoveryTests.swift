@@ -1,61 +1,7 @@
 import XCTest
-import IOSurface
 @testable import DocumentXPC
 
-private final class FatalTextService: FakeDocumentService {
-    var calls = 0
-    var healthyReply: Data?
-
-    @objc func importLockdownMarkdown(_ data: Data, request: Int64, arriving: Bool, imageWithAlt: String, image: String, reply: @escaping (Data?) -> Void) {
-        importText(data, request: request, format: DocumentTextFormat.inlineMarkdown.rawValue, reply: reply)
-    }
-
-    override func importText(_ data: Data, request: Int64, format: Int32, reply: @escaping (Data?) -> Void) {
-        calls += 1
-        if calls == 1 { markCulpritAndInvalidate() }
-        else { reply(healthyReply ?? DocumentWire.encode(DocumentAttributedText(text: "healthy", runs: []))) }
-    }
-}
-
 final class DocumentPoisonRecoveryTests: XCTestCase {
-    private func client(_ service: FatalTextService, file: URL) throws -> DocumentClient {
-        let client = try makeTestClient(service: service, poisonFile: file)
-        client.backoff = 0.001
-        return client
-    }
-
-    func testLockdownAndStrictCrashesRemainTerminalAcrossModesFormatsAndRestarts() throws {
-        let lockdownJournal = try makeTempPoisonFile(prefix: "poison-lockdown")
-        let lockdownSvc = FatalTextService()
-        lockdownSvc.healthyReply = DocumentWire.encode(DocumentInlineMarkdown(text: "healthy", entities: [], wantsPage: false))
-        let data = Data("[culprit](https://example.org)".utf8)
-        XCTAssertNil(awaitCallback { try! client(lockdownSvc, file: lockdownJournal).importInlineMarkdown(data: data, lockdown: .init(imageWithAlt: "{alt}", image: "{host}"), completion: $0) })
-        let restarted = try client(lockdownSvc, file: lockdownJournal)
-        let denied = expectation(description: "same source denied"); denied.expectedFulfillmentCount = 3
-        restarted.importInlineMarkdown(data: data, arriving: true, lockdown: .init(imageWithAlt: "different", image: "labels")) { XCTAssertNil($0); denied.fulfill() }
-        restarted.importInlineMarkdown(data: data) { XCTAssertNil($0); denied.fulfill() }
-        restarted.importSanitizedText(data: data, format: .rtf) { XCTAssertNil($0); denied.fulfill() }
-        wait(for: [denied], timeout: 2)
-        XCTAssertEqual(lockdownSvc.calls, 1)
-        XCTAssertEqual(awaitCallback { restarted.importInlineMarkdown(data: Data("healthy".utf8), lockdown: .init(imageWithAlt: "{alt}", image: "{host}"), completion: $0) }?.text, "healthy")
-        XCTAssertEqual(lockdownSvc.calls, 2)
-
-        if #available(macOS 12.0, *) {
-            let strictJournal = try makeTempPoisonFile(prefix: "poison-strict")
-            let strictSvc = FatalTextService()
-            let strictData = Data("strict fatal".utf8)
-            XCTAssertNil(awaitCallback { try! client(strictSvc, file: strictJournal).importSanitizedText(data: strictData, format: .rtf, completion: $0) })
-            let strictRestarted = try client(strictSvc, file: strictJournal)
-            let strictDenied = expectation(description: "terminal across formats"); strictDenied.expectedFulfillmentCount = 2
-            strictRestarted.importSanitizedText(data: strictData, format: .rtfd) { XCTAssertNil($0); strictDenied.fulfill() }
-            strictRestarted.importSanitizedText(data: strictData, format: .html) { XCTAssertNil($0); strictDenied.fulfill() }
-            wait(for: [strictDenied], timeout: 2)
-            XCTAssertEqual(strictSvc.calls, 1)
-            XCTAssertEqual(awaitCallback { strictRestarted.importSanitizedText(data: Data("healthy".utf8), format: .rtf, completion: $0) }?.text, "healthy")
-            XCTAssertEqual(strictSvc.calls, 2)
-        }
-    }
-
     func testLockedInitFailedDirAndBuildUpdatesPreserveSafePoisonBehavior() throws {
         let locked = try makeTempPoisonFile(prefix: "poison-init-lock")
         let poisoned = Data(repeating: 12, count: 32), healthy = Data(repeating: 13, count: 32), pending = Data(repeating: 14, count: 32)

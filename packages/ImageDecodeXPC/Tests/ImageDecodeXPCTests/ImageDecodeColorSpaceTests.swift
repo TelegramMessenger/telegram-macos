@@ -59,8 +59,11 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
         })
     }
 
-    private var baseMetadata: [String: Any] {
-        ["width": 16, "height": 16, "count": 1, "orientation": 1, "pixelWidth": 16, "pixelHeight": 16, "rowBytes": ImageDecodeLimits.bytesPerRow(width: 16), "properties": [:]]
+    private func reply(rowBytes: Int = ImageDecodeLimits.bytesPerRow(width: 16)) -> ImageDecodeReply {
+        var reply = ImageDecodeReply(width: 16, height: 16)
+        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (16, 16, rowBytes)
+        reply.pixels = Data(repeating: 255, count: rowBytes * 16)
+        return reply
     }
 
     func testSourceBitDepthWideGamutWallpaperAndHighPrecision() throws {
@@ -101,7 +104,7 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
             let decoded = try XCTUnwrap(ImageDecodeColorSpace(iccData: original.profile))
             XCTAssertEqual(decoded.profile, original.profile); XCTAssertEqual(decoded.colorSpace.model, .rgb); XCTAssertTrue(CFEqual(decoded.colorSpace, original.colorSpace))
             let options = try displayOptions(name)
-            XCTAssertEqual(options.dictionary["colorSpace"] as? Data, original.profile)
+            XCTAssertEqual(ImageDecodeRequest(data, options: options).profile, original.profile)
             let actual = try remoteImage(data, options: options)
             XCTAssertEqual(actual.width, 65); XCTAssertEqual(actual.height, 37); XCTAssertEqual(actual.bitsPerComponent, 8); XCTAssertEqual(actual.bitsPerPixel, 32)
             XCTAssertEqual(actual.alphaInfo, .premultipliedFirst); XCTAssertEqual(actual.bitmapInfo, CGBitmapInfo(rawValue: ImageDecodeLimits.bitmapInfo))
@@ -220,74 +223,68 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
         let gray = try XCTUnwrap(CGColorSpace(name: CGColorSpace.genericGrayGamma2_2))
         XCTAssertNil(ImageDecodeColorSpace(gray))
         let grayProfile = try XCTUnwrap(gray.copyICCData()) as Data
-        for profile in [Data(), Data([1, 2, 3]), grayProfile, Data(count: ImageDecodeLimits.maximumColorSpaceBytes + 1), "sRGB"] as [Any] {
-            let dict = ImageDecodeOptions().dictionary.mutableCopy() as! NSMutableDictionary; dict["colorSpace"] = profile
-            XCTAssertNil(DecodeOptions(dict))
-            if let data = profile as? Data { XCTAssertNil(ImageDecodeColorSpace(iccData: data)) }
+        for profile in [Data(), Data([1, 2, 3]), grayProfile, Data(count: ImageDecodeLimits.maximumColorSpaceBytes + 1)] {
+            var request = ImageDecodeRequest(Data([1]), options: ImageDecodeOptions())
+            request.profile = profile
+            XCTAssertNil(DecodeOptions(request)); XCTAssertNil(ImageDecodeColorSpace(iccData: profile))
         }
 
         let displayOpt = try displayOptions(CGColorSpace.displayP3), p3Profile = try XCTUnwrap(displayOpt.displayColorSpace)
-        let displayOut = try XCTUnwrap(ImageDecodeEngine.decode(try fixture(), options: displayOpt))
-        XCTAssertNotNil(ImageDecodeResult(surface: displayOut.0, pixels: displayOut.1, metadata: displayOut.2, displayColorSpace: p3Profile))
-        XCTAssertNil(ImageDecodeResult(surface: displayOut.0, pixels: displayOut.1, metadata: displayOut.2))
+        let displayOut = try XCTUnwrap(ImageDecodeEngine.reply(try fixture(), options: displayOpt))
+        XCTAssertNotNil(ImageDecodeResult(displayOut, displayColorSpace: p3Profile))
+        XCTAssertNil(ImageDecodeResult(displayOut))
         let srgbProfile = try XCTUnwrap(try displayOptions(CGColorSpace.sRGB).displayColorSpace).profile
-        for badColor: Any? in [nil, srgbProfile, "invalid"] {
-            let meta = displayOut.2.mutableCopy() as! NSMutableDictionary
-            if let badColor { meta["colorSpace"] = badColor } else { meta.removeObject(forKey: "colorSpace") }
-            XCTAssertNil(ImageDecodeResult(surface: displayOut.0, pixels: displayOut.1, metadata: meta, displayColorSpace: p3Profile))
+        for badColor in [nil, srgbProfile, Data("invalid".utf8)] {
+            var reply = displayOut
+            reply.colorSpace = badColor
+            XCTAssertNil(ImageDecodeResult(reply, displayColorSpace: p3Profile))
         }
 
-        let bitOut = try XCTUnwrap(ImageDecodeEngine.decode(try fixture(), options: preserveOptions(bitDepth: true)))
-        XCTAssertNil(ImageDecodeResult(surface: bitOut.0, pixels: bitOut.1, metadata: bitOut.2, preserveSourceColorSpace: true))
-        let bitMeta = bitOut.2.mutableCopy() as! NSMutableDictionary
+        let bitOut = try XCTUnwrap(ImageDecodeEngine.reply(try fixture(), options: preserveOptions(bitDepth: true)))
+        XCTAssertNil(ImageDecodeResult(bitOut, preserveSourceColorSpace: true))
+        var bits = bitOut
         for opaque in [false, true] {
-            bitMeta["opaque"] = opaque
-            let img = try XCTUnwrap(ImageDecodeResult(surface: bitOut.0, pixels: bitOut.1, metadata: bitMeta, preserveSourceColorSpace: true, preserveSourceBitDepth: true)?.image)
+            bits.opaque = opaque
+            let img = try XCTUnwrap(ImageDecodeResult(bits, preserveSourceColorSpace: true, preserveSourceBitDepth: true)?.image)
             XCTAssertEqual(img.alphaInfo, opaque ? .noneSkipFirst : .premultipliedFirst); XCTAssertEqual(img.bitsPerComponent, 8); XCTAssertEqual(img.colorSpace?.name, CGColorSpace.displayP3)
         }
-        for invalid in [-1, 0, 16, 32, 8.5, true, "8"] as [Any] {
-            bitMeta["sourceBitsPerComponent"] = invalid
-            XCTAssertNil(ImageDecodeResult(surface: bitOut.0, pixels: bitOut.1, metadata: bitMeta, preserveSourceColorSpace: true, preserveSourceBitDepth: true))
+        for invalid in [-1, 0, 16, 32] {
+            bits.sourceBitsPerComponent = invalid
+            XCTAssertNil(ImageDecodeResult(bits, preserveSourceColorSpace: true, preserveSourceBitDepth: true))
         }
-        bitMeta["sourceBitsPerComponent"] = 8; bitMeta["namedColorSpace"] = ImageDecodeNamedColorSpace.extendedLinearSRGB.rawValue
-        XCTAssertNil(ImageDecodeResult(surface: bitOut.0, pixels: bitOut.1, metadata: bitMeta, preserveSourceColorSpace: true, preserveSourceBitDepth: true))
-
-        let pixels = Data(count: ImageDecodeLimits.bytesPerRow(width: 16) * 16)
-        XCTAssertEqual(ImageDecodeResult(surface: nil, pixels: pixels, metadata: baseMetadata as NSDictionary)?.image?.alphaInfo, .premultipliedFirst)
-        for badOpaque in ["true", 1, 0, -1, 1.5, NSNull(), Data([1])] as [Any] {
-            var meta = baseMetadata; meta["opaque"] = badOpaque
-            XCTAssertNil(ImageDecodeResult(surface: nil, pixels: pixels, metadata: meta as NSDictionary))
-        }
+        bits.sourceBitsPerComponent = 8; bits.namedColorSpace = ImageDecodeNamedColorSpace.extendedLinearSRGB.rawValue
+        XCTAssertNil(ImageDecodeResult(bits, preserveSourceColorSpace: true, preserveSourceBitDepth: true))
+        XCTAssertEqual(ImageDecodeResult(reply())?.image?.alphaInfo, .premultipliedFirst)
 
         for depth in [8, 16] {
-            let wideOut = try XCTUnwrap(ImageDecodeEngine.decode(try fixture(CGColorSpace.itur_2020, depth: depth), options: preserveOptions()))
-            XCTAssertNil(wideOut.0)
-            let image = try XCTUnwrap(ImageDecodeResult(surface: nil, pixels: wideOut.1, metadata: wideOut.2, preserveSourceColorSpace: true)?.image)
+            let wideOut = try XCTUnwrap(ImageDecodeEngine.reply(try fixture(CGColorSpace.itur_2020, depth: depth), options: preserveOptions()))
+            XCTAssertNil(wideOut.surface)
+            let image = try XCTUnwrap(ImageDecodeResult(wideOut, preserveSourceColorSpace: true)?.image)
             XCTAssertEqual(image.bitsPerComponent, 16); XCTAssertEqual(image.bitsPerPixel, 64); XCTAssertEqual(image.bytesPerRow % 64, 0); XCTAssertEqual(image.alphaInfo, .premultipliedLast)
             for badRow in [image.width * 4, image.bytesPerRow + 4] {
-                let meta = wideOut.2.mutableCopy() as! NSMutableDictionary; meta["rowBytes"] = badRow
-                XCTAssertNil(ImageDecodeResult(surface: nil, pixels: wideOut.1, metadata: meta, preserveSourceColorSpace: true))
+                var reply = wideOut
+                reply.rowBytes = badRow
+                XCTAssertNil(ImageDecodeResult(reply, preserveSourceColorSpace: true))
             }
         }
     }
 
     func testSourceSpaceReplyRejectsMissingUnknownAndICCValues() throws {
         var sourceOpt = preserveOptions()
-        let adobeOut = try XCTUnwrap(ImageDecodeEngine.decode(try fixture(CGColorSpace.adobeRGB1998), options: sourceOpt))
-        XCTAssertEqual(ImageDecodeResult(surface: adobeOut.0, pixels: adobeOut.1, metadata: adobeOut.2, preserveSourceColorSpace: true)?.image?.colorSpace?.name, CGColorSpace.adobeRGB1998)
-        XCTAssertNil(ImageDecodeResult(surface: adobeOut.0, pixels: adobeOut.1, metadata: adobeOut.2))
-        XCTAssertNil(adobeOut.2["colorSpace"]); XCTAssertNotNil(adobeOut.2["namedColorSpace"] as? Int)
-        for invalid: Any? in [nil, 0, -1, 6, 1.5, Data([1, 2, 3]), "invalid"] {
-            let meta = adobeOut.2.mutableCopy() as! NSMutableDictionary
-            if let invalid { meta["namedColorSpace"] = invalid } else { meta.removeObject(forKey: "namedColorSpace") }
-            XCTAssertNil(ImageDecodeResult(surface: adobeOut.0, pixels: adobeOut.1, metadata: meta, preserveSourceColorSpace: true))
+        let adobe = try fixture(CGColorSpace.adobeRGB1998), adobeOut = try XCTUnwrap(ImageDecodeEngine.reply(adobe, options: sourceOpt))
+        XCTAssertEqual(ImageDecodeResult(adobeOut, preserveSourceColorSpace: true)?.image?.colorSpace?.name, try reference(adobe, options: sourceOpt).colorSpace?.name)
+        XCTAssertNil(ImageDecodeResult(adobeOut))
+        XCTAssertNil(adobeOut.colorSpace); XCTAssertNotNil(adobeOut.namedColorSpace)
+        var source = adobeOut
+        for invalid in [nil, 0, -1, 6] {
+            source.namedColorSpace = invalid
+            XCTAssertNil(ImageDecodeResult(source, preserveSourceColorSpace: true))
         }
-        let iccMeta = adobeOut.2.mutableCopy() as! NSMutableDictionary
-        iccMeta.removeObject(forKey: "namedColorSpace"); iccMeta["colorSpace"] = try XCTUnwrap(CGColorSpace(name: CGColorSpace.itur_2020)?.copyICCData()) as Data
-        XCTAssertNil(ImageDecodeResult(surface: adobeOut.0, pixels: adobeOut.1, metadata: iccMeta, preserveSourceColorSpace: true))
+        source.namedColorSpace = nil; source.colorSpace = try XCTUnwrap(CGColorSpace(name: CGColorSpace.itur_2020)?.copyICCData()) as Data
+        XCTAssertNil(ImageDecodeResult(source, preserveSourceColorSpace: true))
         sourceOpt.displayColorSpace = .displayP3
-        XCTAssertNil(DecodeOptions(sourceOpt.dictionary))
-        XCTAssertNil(ImageDecodeResult(surface: adobeOut.0, pixels: adobeOut.1, metadata: adobeOut.2, displayColorSpace: .displayP3, preserveSourceColorSpace: true))
+        XCTAssertNil(DecodeOptions(sourceOpt))
+        XCTAssertNil(ImageDecodeResult(adobeOut, displayColorSpace: .displayP3, preserveSourceColorSpace: true))
     }
 
     func testOpacityPreservationSVGWorkingSetSurfacesAndThumbnailLimits() throws {
@@ -295,21 +292,21 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
         var display = ImageDecodeOptions(maxPixelSize: 24); display.displayColorSpace = try XCTUnwrap(ImageDecodeColorSpace(CGColorSpace(name: CGColorSpace.displayP3)!))
         var source = ImageDecodeOptions(maxPixelSize: 24); source.preserveSourceColorSpace = true
         for options in [ImageDecodeOptions(maxPixelSize: 24), display, source] {
-            let output = try XCTUnwrap(ImageDecodeEngine.decode(jpeg, options: options))
-            let image = try XCTUnwrap(ImageDecodeResult(surface: output.0, pixels: output.1, metadata: output.2, displayColorSpace: options.displayColorSpace, preserveSourceColorSpace: options.preserveSourceColorSpace)?.image)
-            XCTAssertEqual(image.alphaInfo, .noneSkipFirst); XCTAssertEqual(output.2["opaque"] as? Bool, true); XCTAssertEqual(image.width, 24); XCTAssertEqual(image.height, 16)
+            let output = try XCTUnwrap(ImageDecodeEngine.reply(jpeg, options: options))
+            let image = try XCTUnwrap(ImageDecodeResult(output, displayColorSpace: options.displayColorSpace, preserveSourceColorSpace: options.preserveSourceColorSpace)?.image)
+            XCTAssertEqual(image.alphaInfo, .noneSkipFirst); XCTAssertEqual(output.opaque, true); XCTAssertEqual(image.width, 24); XCTAssertEqual(image.height, 16)
         }
         let png = try makeEncodedImage("public.png", width: 48, height: 32, red: 0.2, green: 0.5, blue: 0.8, alpha: 0.5)
-        let trans = try XCTUnwrap(ImageDecodeEngine.decode(png))
-        let transImg = try XCTUnwrap(ImageDecodeResult(surface: trans.0, pixels: trans.1, metadata: trans.2)?.image)
-        XCTAssertEqual(transImg.alphaInfo, .premultipliedFirst); XCTAssertEqual(trans.2["opaque"] as? Bool, false)
+        let trans = try XCTUnwrap(ImageDecodeEngine.reply(png))
+        let transImg = try XCTUnwrap(ImageDecodeResult(trans)?.image)
+        XCTAssertEqual(transImg.alphaInfo, .premultipliedFirst); XCTAssertEqual(trans.opaque, false)
         XCTAssertEqual(try XCTUnwrap(transImg.dataProvider?.data as Data?)[3], 128)
 
         for named in ImageDecodeNamedColorSpace.allCases {
             for opaque in [false, true] {
-                var meta = baseMetadata; let rowBytes = ImageDecodeLimits.bytesPerRow(width: 16, bytesPerPixel: named.bytesPerPixel)
-                meta["rowBytes"] = rowBytes; meta["namedColorSpace"] = named.rawValue; meta["opaque"] = opaque
-                let image = try XCTUnwrap(ImageDecodeResult(surface: nil, pixels: Data(repeating: 255, count: rowBytes * 16), metadata: meta as NSDictionary, preserveSourceColorSpace: true)?.image)
+                var reply = reply(rowBytes: ImageDecodeLimits.bytesPerRow(width: 16, bytesPerPixel: named.bytesPerPixel))
+                (reply.namedColorSpace, reply.opaque) = (named.rawValue, opaque)
+                let image = try XCTUnwrap(ImageDecodeResult(reply, preserveSourceColorSpace: true)?.image)
                 XCTAssertEqual(image.alphaInfo, opaque ? (named == .sRGB ? .noneSkipFirst : .noneSkipLast) : (named == .sRGB ? .premultipliedFirst : .premultipliedLast))
                 XCTAssertEqual(image.bitsPerComponent, named.bitsPerComponent); XCTAssertEqual(image.bitmapInfo.contains(.floatComponents), named == .extendedLinearSRGB)
             }
@@ -319,8 +316,9 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
             XCTAssertTrue(SurfaceBytes.write(Data(repeating: 255, count: surface.allocationSize), to: surface, at: 0))
             surface.unlock(options: [], seed: nil)
             for opaque in [false, true] {
-                var meta = baseMetadata; meta["opaque"] = opaque
-                XCTAssertEqual(try XCTUnwrap(ImageDecodeResult(surface: surface, metadata: meta as NSDictionary)?.image).alphaInfo, opaque ? .noneSkipFirst : .premultipliedFirst)
+                var reply = reply()
+                (reply.surface, reply.pixels, reply.opaque) = (surface, nil, opaque)
+                XCTAssertEqual(try XCTUnwrap(ImageDecodeResult(reply)?.image).alphaInfo, opaque ? .noneSkipFirst : .premultipliedFirst)
             }
         }
 
@@ -328,10 +326,10 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
         var svgOpt = ImageDecodeOptions(maxPixelSize: 64, format: .svg); svgOpt.size = CGSize(width: 64, height: 64); svgOpt.preserveSourceColorSpace = true
         let required = svg.count + ImageDecodeWorkingSet.svgParserBytes(inputBytes: svg.count) * 2 + 64 * 64 * 24
         let competing = ImageDecodeWorkingSet(); try competing.reserve(ImageDecodeWorkingSet.maximumBytes - required + 1)
-        XCTAssertEqual(try XCTUnwrap(ImageDecodeEngine.decode(svg, options: svgOpt)).2["status"] as? String, "busy")
+        XCTAssertTrue(ImageDecodeEngine.isBusy(svg, options: svgOpt))
         svgOpt.preserveSourceColorSpace = false
-        let ordinary = try XCTUnwrap(ImageDecodeEngine.decode(svg, options: svgOpt))
-        XCTAssertNotNil(ImageDecodeResult(surface: ordinary.0, pixels: ordinary.1, metadata: ordinary.2)?.image)
+        let ordinary = try XCTUnwrap(ImageDecodeEngine.reply(svg, options: svgOpt))
+        XCTAssertNotNil(ImageDecodeResult(ordinary)?.image)
         withExtendedLifetime(competing) {}
 
         for bpp in [4, 8] {
@@ -348,10 +346,10 @@ final class ImageDecodeColorSpaceTests: ImageDecodeLiveTestCase {
         XCTAssertEqual(ImageDecodeLimits.thumbnailMaximum(width: 65, height: 37, requested: 32), 32)
 
         let p3Opt = try displayOptions(CGColorSpace.displayP3), data = try fixture()
-        let output = try XCTUnwrap(ImageDecodeEngine.decode(data, options: p3Opt))
-        guard let surface = output.0 else { throw XCTSkip("IOSurface allocation is unavailable in this execution sandbox") }
-        XCTAssertNil(output.1)
-        let image = try XCTUnwrap(ImageDecodeResult(surface: surface, metadata: output.2, displayColorSpace: p3Opt.displayColorSpace)?.image)
+        let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: p3Opt))
+        guard let surface = output.surface else { throw XCTSkip("IOSurface allocation is unavailable in this execution sandbox") }
+        XCTAssertNil(output.pixels)
+        let image = try XCTUnwrap(ImageDecodeResult(output, displayColorSpace: p3Opt.displayColorSpace)?.image)
         XCTAssertEqual(image.bytesPerRow, surface.bytesPerRow)
         XCTAssertTrue(CFEqual(try XCTUnwrap(image.colorSpace), try XCTUnwrap(p3Opt.displayColorSpace).colorSpace))
         XCTAssertEqual(try pixelRows(image), try pixelRows(reference(data, options: p3Opt)))

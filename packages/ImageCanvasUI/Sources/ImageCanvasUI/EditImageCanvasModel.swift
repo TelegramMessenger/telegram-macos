@@ -537,12 +537,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     func contains(_ point: CGPoint, tolerance: CGFloat, textSize: (Text, CGSize) -> CGSize) -> Bool {
         switch content {
         case let .vector(vector):
-            let path = editImageCanvasVectorPath(vector, referenceSize: referenceSize)
-            if path.contains(point) {
-                return true
-            }
-            let hitPath = path.copy(strokingWithWidth: tolerance * 2.0, lineCap: .round, lineJoin: .round, miterLimit: 0)
-            return hitPath.contains(point)
+            return vector.contains(point, tolerance: tolerance, referenceSize: referenceSize)
         default:
             let local = point.applying(localTransform.inverted())
             let localTolerance = tolerance / max(0.01, scale)
@@ -552,7 +547,7 @@ public struct EditImageCanvasEntity: Equatable, Codable {
             }
             let target = rect.insetBy(dx: -localTolerance, dy: -localTolerance)
             if case let .sticker(sticker) = content, sticker.isCameraInset {
-                return CGPath(ellipseIn: target, transform: nil).contains(local)
+                return hypot((local.x - target.midX) / target.width, (local.y - target.midY) / target.height) <= 0.5
             }
             return target.contains(local)
         }

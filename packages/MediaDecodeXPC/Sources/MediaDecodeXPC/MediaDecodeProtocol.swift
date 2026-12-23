@@ -4,103 +4,11 @@ import MediaDecodeTransport
 import BoundedMemory
 @_exported import MediaDecodeValidation
 
-@objc public protocol MediaDecodeInputXPC {
+public protocol MediaDecodeInputSource: AnyObject {
     func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void)
 }
 
-@objc public protocol MediaDecodeServiceXPC {
-    func openAsset(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, options: Data, fileExtension: String, ring: IOSurface?, reply: @escaping (Int64) -> Void)
-    func openInput(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
-    func ping(reply: @escaping (Bool) -> Void)
-    func open(_ file: FileHandle, board: IOSurface, slot: Int32, audio: Bool, hardware: Bool, ignoreEditList: Bool, ring: IOSurface?, reply: @escaping (Int64, IOSurface?, Data?) -> Void)
-    func read(_ id: Int64, reply: @escaping (Int32, IOSurface?) -> Void)
-    func read(_ id: Int64, releasingFrame: Int64, reply: @escaping (Int32, IOSurface?) -> Void)
-    func releaseFrame(_ id: Int64, frame: Int64)
-    func seek(_ id: Int64, value: Int64, timescale: Int32, reply: @escaping (Bool) -> Void)
-    func close(_ id: Int64, reply: @escaping () -> Void)
-    func timing(_ file: FileHandle, board: IOSurface, slot: Int32, fragment: Bool, reply: @escaping (Bool) -> Void)
-    func metadata(_ file: FileHandle, board: IOSurface, slot: Int32, fileExtension: String, reply: @escaping (Bool, String?, String?, IOSurface?) -> Void)
-    func firstFrame(_ input: MediaDecodeInputXPC, size: Int64, board: IOSurface, slot: Int32, width: Int32, height: Int32, reply: @escaping (Int32, IOSurface?) -> Void)
-    func thumbnail(_ file: FileHandle, board: IOSurface, slot: Int32, maximumSide: Int32, reply: @escaping (IOSurface?) -> Void)
-}
-
 extension MediaDecodeLimits {
-    public static func interface() -> NSXPCInterface {
-        let interface = NSXPCInterface(with: MediaDecodeServiceXPC.self)
-        interface.setInterface(NSXPCInterface(with: MediaDecodeInputXPC.self), for: #selector(MediaDecodeServiceXPC.openInput(_:size:board:slot:audio:hardware:ignoreEditList:ring:reply:)), argumentIndex: 0, ofReply: false)
-        interface.setInterface(NSXPCInterface(with: MediaDecodeInputXPC.self), for: #selector(MediaDecodeServiceXPC.firstFrame(_:size:board:slot:width:height:reply:)), argumentIndex: 0, ofReply: false)
-        return interface
-    }
-
-    public static func makeBytes(_ count: Int) -> IOSurface? {
-        guard count > 0, count <= maximumSurfaceBytes else { return nil }
-        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, 1024)
-        let height = (count + row - 1) / row
-        guard let surface = IOSurface(properties: [.width: row / 4, .height: height, .bytesPerElement: 4, .bytesPerRow: row, .pixelFormat: kCVPixelFormatType_32BGRA]), surface.allocationSize >= count else { return nil }
-        return surface
-    }
-
-    public struct Marker: Equatable {
-        fileprivate let board: IOSurface
-        let offset: Int
-        private let stateWord: BoardWord
-        private let cancelledWord: BoardWord
-
-        fileprivate init?(board: IOSurface, offset: Int) {
-            guard let stateWord = BoardWord(board, offset: offset), let cancelledWord = BoardWord(board, offset: offset + 4) else { return nil }
-            self.board = board
-            self.offset = offset
-            self.stateWord = stateWord
-            self.cancelledWord = cancelledWord
-        }
-
-        public var state: UInt32 {
-            get { stateWord.value }
-            nonmutating set { stateWord.value = newValue }
-        }
-
-        public var cancelled: Bool {
-            get { cancelledWord.value != 0 }
-            nonmutating set { cancelledWord.value = newValue ? 1 : 0 }
-        }
-
-        public func withCrashAttribution<T>(_ body: () -> T) -> T {
-            let previous = MDCrashEnter(board, offset)
-            defer {
-                MDCrashLeave(previous)
-                withExtendedLifetime(board) {}
-            }
-            return body()
-        }
-    }
-
-    public static func marker(_ board: IOSurface, slot: Int32) -> Marker? {
-        guard slot >= 0, slot < maximumStreams, board.planeCount == 0, board.allocationSize == maximumStreams * boardStride else { return nil }
-        return Marker(board: board, offset: Int(slot) * boardStride)
-    }
-
-    static func readAudio(_ ring: IOSurface, count: Int) -> Data? {
-        guard count > 0, count <= audioCapacity, ring.planeCount == 0, ring.allocationSize >= MDRingSize(audioCapacity) else { return nil }
-        return MDRingRead(ring, audioCapacity, count) as Data?
-    }
-
-    public static func makeBoard() -> IOSurface? {
-        guard let board = makeBytes(maximumStreams * boardStride), board.allocationSize == maximumStreams * boardStride, SurfaceBytes.zero(board) else { return nil }
-        return board
-    }
-
-    public static func writeMetadata(_ values: [Int64], board: IOSurface, slot: Int32) -> Bool {
-        guard !values.isEmpty, values.count <= metadataCapacity / 8, let marker = marker(board, slot: slot) else { return false }
-        let bytes = MediaDecodeWire.encode(values)
-        let target = marker.offset + metadataOffset
-        return SurfaceBytes.write(bytes, to: board, at: target) && SurfaceBytes.zero(board, offset: target + bytes.count, count: metadataCapacity - bytes.count)
-    }
-
-    public static func readMetadata(board: IOSurface, slot: Int32, count: Int) -> Data? {
-        guard count > 0, count <= metadataCapacity / 8, let marker = marker(board, slot: slot) else { return nil }
-        return SurfaceBytes.copy(board, offset: marker.offset + metadataOffset, count: count * 8)
-    }
-
     public static func pixelBuffer(_ surface: IOSurface) -> CVPixelBuffer? {
         guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return nil }
         switch surface.pixelFormat {
@@ -153,26 +61,6 @@ public struct MediaDecodeVideoFrame {
     }
 }
 
-public enum MediaDecodePCMFormat: Int32 {
-    case int16 = 0
-    case float32 = 1
-    case planarInt16 = 2
-    case planarFloat32 = 3
-
-    public var bytesPerSample: Int { self == .int16 || self == .planarInt16 ? 2 : 4 }
-
-    public init?(description: AudioStreamBasicDescription) {
-        guard description.mFormatID == kAudioFormatLinearPCM,
-              description.mFormatFlags & kAudioFormatFlagIsBigEndian == 0,
-              description.mFormatFlags & kAudioFormatFlagIsPacked != 0 else { return nil }
-        let floating = description.mFormatFlags & kAudioFormatFlagIsFloat != 0
-        let planar = description.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
-        guard description.mBitsPerChannel == (floating ? 32 : 16),
-              floating || description.mFormatFlags & kAudioFormatFlagIsSignedInteger != 0 else { return nil }
-        self = floating ? (planar ? .planarFloat32 : .float32) : (planar ? .planarInt16 : .int16)
-    }
-}
-
 public struct MediaDecodeAudioFrame {
     public let data: Data
     public let sampleCount: Int
@@ -180,11 +68,10 @@ public struct MediaDecodeAudioFrame {
     public let channels: Int
     public let pts: CMTime
     public let duration: CMTime
-    public let format: MediaDecodePCMFormat
 
-    public init(data: Data, sampleCount: Int, sampleRate: Int, channels: Int, pts: CMTime, duration: CMTime, format: MediaDecodePCMFormat = .int16) {
+    public init(data: Data, sampleCount: Int, sampleRate: Int, channels: Int, pts: CMTime, duration: CMTime) {
         self.data = data; self.sampleCount = sampleCount; self.sampleRate = sampleRate; self.channels = channels
-        self.pts = pts; self.duration = duration; self.format = format
+        self.pts = pts; self.duration = duration
     }
 }
 

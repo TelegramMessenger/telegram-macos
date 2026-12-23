@@ -78,7 +78,7 @@ class MGalleryPhotoItem: MGalleryItem {
         if let video = livePhotoVideo {
             self.livePhotoPlayer = makeLivePhotoPlayer(video)
             livePhotoViewDisposable = view.get().start(next: { [weak self] view in
-                if let playerView = view.subviews.compactMap({ $0 as? MediaPlayerView }).first {
+                if let playerView = view.childHosts.compactMap({ $0 as? MediaPlayerView }).first {
                     self?.livePhotoPlayerView = playerView
                     self?.livePhotoPlayer?.attachPlayerView(playerView)
                 }

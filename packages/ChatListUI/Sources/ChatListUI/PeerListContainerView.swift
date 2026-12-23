@@ -347,7 +347,7 @@ public final class PeerListPane: NSObject, LoomScreenLibrary {
     }
 
     private static func searchTheme(_ theme: TelegramPresentationTheme) -> SearchTheme {
-        SearchTheme(theme.colors.background, theme.search.searchImage, theme.search.clearImage, {
+        SearchTheme(theme.colors.background, theme.search.iconColor, {
             L.chatList.searchPlaceholder
         }, theme.search.textColor, theme.search.placeholderColor)
     }

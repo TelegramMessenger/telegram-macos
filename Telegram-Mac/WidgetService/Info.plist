@@ -24,6 +24,8 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>XPCService</key>
 	<dict>
+		<key>_ThrottleInterval</key>
+		<integer>0</integer>
 		<key>ProcessType</key>
 		<string>Interactive</string>
 		<key>ServiceType</key>

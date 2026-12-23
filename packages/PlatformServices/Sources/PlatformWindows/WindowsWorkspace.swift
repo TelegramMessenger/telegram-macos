@@ -16,6 +16,7 @@ public protocol WindowsShellBus: AnyObject {
 }
 
 public final class WindowsWorkspace: PlatformWorkspace {
+    public var linkHandler: WindowsLinkHandler?
     private let shell: WindowsShellBus
     private let icons: WindowsFileIcons?
     private let events: WindowsSessionEvents?
@@ -152,6 +153,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
         return WindowsRunningApplication(processIdentifier: window.processIdentifier, shell: processShell, foreground: window)
     }
     public func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { base.setIcon(image, forFile: path) }
+    public func markDownloaded(_ file: URL) { base.markDownloaded(file) }
     public func urlForApplication(withBundleIdentifier id: String) -> URL? { base.urlForApplication(withBundleIdentifier: id) }
     public func urlForApplication(toOpen url: URL) -> URL? {
         if let bus = shell as? WindowsBrowserShell, Self.validExternalURI(from: url) != nil,
@@ -173,6 +175,11 @@ public final class WindowsWorkspace: PlatformWorkspace {
 
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
         base.launchApplication(at: url, activates: activates, addsToRecentItems: addsToRecentItems)
+    }
+
+    public func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {
+        guard let linkHandler else { return base.becomeDefaultApplication(toOpenURLsWithScheme: scheme) }
+        linkHandler.register(scheme: scheme)
     }
 
     private static func validExternalURI(from url: URL) -> String? {

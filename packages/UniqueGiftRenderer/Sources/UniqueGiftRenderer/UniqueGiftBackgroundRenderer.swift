@@ -1,200 +1,238 @@
 import Foundation
-import CoreGraphics
 
-private func imageByteCost(_ image: CGImage) -> Int { image.bytesPerRow * image.height }
-
-public final class UniqueGiftGlyph {
-    public let mask: CGImage
-    private let lock = NSLock()
-    private var builtTemplate: CGImage?
-
-    public init?(image: CGImage) {
-        let width = image.width
-        let height = image.height
-        guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
-            return nil
-        }
-        let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
-        context.setFillColor(gray: 1.0, alpha: 1.0)
-        if !image.isMask {
-            context.fill(rect)
-            context.setBlendMode(.destinationIn)
-        }
-        context.draw(image, in: rect)
-        guard let mask = context.makeImage() else {
-            return nil
-        }
-        self.mask = mask
-    }
-
-    public var template: CGImage {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        if let template = self.builtTemplate {
-            return template
-        }
-        let template = UniqueGiftBackgroundRenderer.makeGlyphTemplate(fromMask: self.mask) ?? self.mask
-        self.builtTemplate = template
-        return template
-    }
-
-    var hasTemplate: Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.builtTemplate != nil
-    }
-
-    var byteCost: Int {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return imageByteCost(mask) + (builtTemplate.map(imageByteCost) ?? 0)
-    }
+public struct UniqueGiftPixels: Equatable {
+    public let width: Int
+    public let height: Int
+    public let bytesPerRow: Int
+    public let bgra: [UInt8]
 }
 
 public enum UniqueGiftBackgroundRenderer {
-    public static let colorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    public typealias ColorConversion = (SIMD3<Double>) -> SIMD3<Double>
+
     public static let glyphPixelSize: Int = 96
 
-    public static func color(_ rgb: UInt32, alpha: CGFloat = 1.0) -> CGColor {
-        let components: [CGFloat] = [
-            CGFloat((rgb >> 16) & 0xff) / 255.0,
-            CGFloat((rgb >> 8) & 0xff) / 255.0,
-            CGFloat(rgb & 0xff) / 255.0,
-            alpha
-        ]
-        return CGColor(colorSpace: colorSpace, components: components) ?? CGColor(gray: 0.0, alpha: alpha)
+    static func alignedRow(_ width: Int) -> Int { (width * 4 + 63) & ~63 }
+
+    static func components(_ rgb: UInt32) -> SIMD3<Double> {
+        SIMD3(Double((rgb >> 16) & 0xff), Double((rgb >> 8) & 0xff), Double(rgb & 0xff)) / 255
     }
 
-    public static func makeGlyphTemplate(fromMask mask: CGImage) -> CGImage? {
-        let width = mask.width
-        let height = mask.height
-        guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
-            return nil
-        }
-        let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(width), height: CGFloat(height))
-        context.clip(to: rect, mask: mask)
-        context.setFillColor(color(0xffffff))
-        context.fill(rect)
-        return context.makeImage()
-    }
-
-    public static func renderColorSpace(_ target: CGColorSpace?) -> CGColorSpace {
-        guard let target = target, target.model == .rgb, target.supportsOutput else {
-            return colorSpace
-        }
-        return target
-    }
-
-    public static func makeImage(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyph: CGImage?, scale: CGFloat, colorSpace targetColorSpace: CGColorSpace? = nil, placeholder: Bool = false) -> CGImage? {
-        let pixelWidth = Int(ceil(geometry.size.width * scale))
-        let pixelHeight = Int(ceil(geometry.size.height * scale))
-        guard pixelWidth > 0, pixelHeight > 0, let context = CGContext(data: nil, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bytesPerRow: 0, space: renderColorSpace(targetColorSpace), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
-            return nil
-        }
-        context.translateBy(x: 0.0, y: placeholder ? 0.0 : CGFloat(pixelHeight))
-        context.scaleBy(x: scale, y: placeholder ? scale : -scale)
+    public static func render(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyph: UniqueGiftGlyphMask?, scale: CGFloat, placeholder: Bool = false, convert: ColorConversion = { $0 }) -> UniqueGiftPixels? {
+        let width = Int((geometry.size.width * scale).rounded(.up)), height = Int((geometry.size.height * scale).rounded(.up))
+        guard width > 0, height > 0 else { return nil }
         let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: glyph != nil, placeholder: placeholder)
-        if layers.cornerRadius > 0.0 {
-            context.addPath(CGPath(roundedRect: layers.bounds, cornerWidth: layers.cornerRadius, cornerHeight: layers.cornerRadius, transform: nil))
-            if !placeholder { context.clip() }
+        let canvas = RasterCanvas(width: width, height: height, scale: scale)
+        let fill = layers.fill.map { RasterPaint(fill: $0, bounds: layers.bounds, canvas: canvas, convert: convert) }
+        let paints = (fill.map { [$0] } ?? []) + layers.gradients.map { RasterPaint($0, glyph: glyph, canvas: canvas, convert: convert) }
+        let bytesPerRow = alignedRow(width)
+        var bgra = [UInt8](repeating: 0, count: bytesPerRow * height)
+        var line = [UInt32](repeating: 0, count: width)
+        var mask = [Float](repeating: 0, count: width)
+        for row in 0 ..< height {
+            let shape = RoundedRow(row, size: canvas.scaled(layers.bounds).size, radius: layers.cornerRadius * scale)
+            for x in line.indices { line[x] = 0 }
+            for paint in paints where paint.rows.contains(row) {
+                paint.blend(into: &line, row: row, shape: shape, mask: &mask)
+            }
+            var position = row * bytesPerRow
+            for pixel in line {
+                bgra[position] = UInt8(truncatingIfNeeded: pixel)
+                bgra[position + 1] = UInt8(truncatingIfNeeded: pixel >> 8)
+                bgra[position + 2] = UInt8(truncatingIfNeeded: pixel >> 16)
+                bgra[position + 3] = UInt8(truncatingIfNeeded: pixel >> 24)
+                position += 4
+            }
         }
-        if let fill = layers.fill {
-            context.setFillColor(color(fill))
-            if placeholder && layers.cornerRadius > 0 { context.fillPath() } else { context.fill(layers.bounds) }
+        return UniqueGiftPixels(width: width, height: height, bytesPerRow: bytesPerRow, bgra: bgra)
+    }
+}
+
+private struct RasterCanvas {
+    let width: Int
+    let height: Int
+    let scale: CGFloat
+
+    func scaled(_ rect: CGRect) -> CGRect {
+        CGRect(origin: CGPoint(x: rect.left * scale, y: rect.top * scale), size: CGSize(width: rect.size.width * scale, height: rect.size.height * scale))
+    }
+}
+
+private struct RoundedRow {
+    private static let samples: SIMD8<Float> = [0.0625, 0.1875, 0.3125, 0.4375, 0.5625, 0.6875, 0.8125, 0.9375]
+    private var left = SIMD8<Float>()
+    private var right = SIMD8<Float>()
+    let solid: Range<Int>
+
+    init(_ row: Int, size: CGSize, radius: CGFloat) {
+        let y = Float(row) + Self.samples, width = Float(size.width), height = Float(size.height), radius = Float(radius)
+        for sample in 0 ..< 8 where y[sample] < height {
+            let depth = max(0, radius - min(y[sample], height - y[sample]))
+            left[sample] = radius - (radius * radius - depth * depth).squareRoot()
+            right[sample] = width - left[sample]
         }
-        for layer in layers.gradients {
-            draw(layer, glyph: glyph, scale: scale, in: context)
-        }
-        return context.makeImage()
+        let start = Int(left.max().rounded(.up)), end = Int(right.min().rounded(.down))
+        solid = start ..< max(start, end)
     }
 
-    private static func draw(_ layer: UniqueGiftGradientLayer, glyph: CGImage?, scale: CGFloat, in context: CGContext) {
-        guard let gradient = CGGradient(colorsSpace: colorSpace, colors: layer.stops.map { color($0.rgb, alpha: $0.alpha) } as CFArray, locations: layer.stops.map { $0.location }) else {
+    func coverage(_ x: Int) -> Float {
+        if solid.contains(x) { return 1 }
+        let start = Float(x)
+        let overlap = pointwiseMin(right, SIMD8(repeating: start + 1)) - pointwiseMax(left, SIMD8(repeating: start))
+        return pointwiseMax(overlap, SIMD8()).sum() / 8
+    }
+}
+
+private struct RasterPaint {
+    private static let steps = 1024
+    private static let conversions = 16
+
+    let rows: Range<Int>
+    private let columns: Range<Int>
+    private let clip: CGRect
+    private let ramp: [SIMD4<Float>]
+    private let packed: [UInt32]
+    private let center: SIMD2<Float>
+    private let slope: SIMD2<Float>
+    private let glyphs: [PlacedGlyph]?
+
+    private init(ramp: [SIMD4<Float>], clip: CGRect, center: SIMD2<Float>, slope: SIMD2<Float>, glyphs: [PlacedGlyph]?, canvas: RasterCanvas) {
+        (self.ramp, self.clip, self.center, self.slope, self.glyphs) = (ramp, clip, center, slope, glyphs)
+        packed = ramp.map(Self.pack)
+        columns = PixelSpan.covering(clip.left, clip.right, limit: canvas.width)
+        rows = PixelSpan.covering(clip.top, clip.bottom, limit: canvas.height)
+    }
+
+    init(fill: UInt32, bounds: CGRect, canvas: RasterCanvas, convert: UniqueGiftBackgroundRenderer.ColorConversion) {
+        let color = SIMD4<Float>(SIMD4(convert(UniqueGiftBackgroundRenderer.components(fill)), 1) * 255)
+        self.init(ramp: [SIMD4](repeating: color, count: Self.steps + 1), clip: canvas.scaled(bounds), center: SIMD2(), slope: SIMD2(), glyphs: nil, canvas: canvas)
+    }
+
+    init(_ layer: UniqueGiftGradientLayer, glyph: UniqueGiftGlyphMask?, canvas: RasterCanvas, convert: UniqueGiftBackgroundRenderer.ColorConversion) {
+        let ellipse = canvas.scaled(CGRect(origin: layer.ellipse.center, size: layer.ellipse.radii))
+        let glyphs = layer.glyphMask.map { items in glyph.map { glyph in items.map { PlacedGlyph(glyph, frame: canvas.scaled($0.frame), alpha: $0.alpha, canvas: canvas) } } ?? [] }
+        self.init(ramp: Self.ramp(layer.stops, convert: convert), clip: canvas.scaled(layer.clip), center: SIMD2(Float(ellipse.left), Float(ellipse.top)),
+                  slope: SIMD2(1 / Float(ellipse.size.width), 1 / Float(ellipse.size.height)), glyphs: glyphs, canvas: canvas)
+    }
+
+    private static func ramp(_ stops: [UniqueGiftGradientStop], convert: UniqueGiftBackgroundRenderer.ColorConversion) -> [SIMD4<Float>] {
+        guard let first = stops.first, let last = stops.last else { return [SIMD4](repeating: SIMD4(), count: steps + 1) }
+        let from = UniqueGiftBackgroundRenderer.components(first.rgb), to = UniqueGiftBackgroundRenderer.components(last.rgb)
+        let converted = (0 ... conversions).map { convert(from + (to - from) * (Double($0) / Double(conversions))) }
+        return (0 ... steps).map { step in
+            let position = Double(step * conversions) / Double(steps), index = min(conversions - 1, Int(position))
+            let color = converted[index] + (converted[index + 1] - converted[index]) * (position - Double(index))
+            let alpha = Double(first.alpha) + Double(last.alpha - first.alpha) * Double(step) / Double(steps)
+            return SIMD4<Float>(SIMD4(color * alpha, alpha) * 255)
+        }
+    }
+
+    private static func pack(_ color: SIMD4<Float>) -> UInt32 {
+        UInt32(color.w + 0.5) << 24 | UInt32(color.x + 0.5) << 16 | UInt32(color.y + 0.5) << 8 | UInt32(color.z + 0.5)
+    }
+
+    private static func unpack(_ pixel: UInt32) -> SIMD4<Float> {
+        SIMD4(Float((pixel >> 16) & 0xff), Float((pixel >> 8) & 0xff), Float(pixel & 0xff), Float(pixel >> 24))
+    }
+
+    func blend(into line: inout [UInt32], row: Int, shape: RoundedRow, mask: inout [Float]) {
+        let vertical = PixelSpan.coverage(row, clip.top, clip.bottom)
+        let dy = (Float(row) + 0.5 - center.y) * slope.y, square = dy * dy
+        func step(_ x: Int) -> Int {
+            let dx = (Float(x) + 0.5 - center.x) * slope.x
+            return Int(min(1, (dx * dx + square).squareRoot()) * Float(Self.steps) + 0.5)
+        }
+        func blend(_ x: Int, _ coverage: Float) {
+            let color = ramp[step(x)] * coverage
+            line[x] = Self.pack(color + Self.unpack(line[x]) * (1 - color.w / 255))
+        }
+        if let glyphs = glyphs {
+            for x in columns { mask[x] = 0 }
+            for glyph in glyphs { glyph.screen(onto: &mask, row: row) }
+            for x in columns where mask[x] > 0 { blend(x, mask[x] * vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
             return
         }
-        context.saveGState()
-        defer { context.restoreGState() }
-        if let items = layer.glyphMask {
-            let transform = context.ctm
-            let frame = layer.clip.applying(transform).integral.intersection(CGRect(x: 0, y: 0, width: context.width, height: context.height))
-            guard let glyph = glyph, let mask = makePatternMask(items: items, glyph: glyph, frame: frame, transform: transform) else {
-                return
+        let inner = vertical < 1 ? columns.lowerBound ..< columns.lowerBound : shape.solid.clamped(to: PixelSpan.inside(clip.left, clip.right, columns))
+        for x in columns.lowerBound ..< inner.lowerBound { blend(x, vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
+        if slope == SIMD2() {
+            for x in inner { line[x] = packed[0] }
+        } else {
+            for x in inner { line[x] = packed[step(x)] }
+        }
+        for x in inner.upperBound ..< columns.upperBound { blend(x, vertical * shape.coverage(x) * PixelSpan.coverage(x, clip.left, clip.right)) }
+    }
+}
+
+enum PixelSpan {
+    static func covering(_ start: CGFloat, _ end: CGFloat, limit: Int) -> Range<Int> {
+        let first = min(limit, max(0, Int(start.rounded(.down))))
+        return first ..< max(first, min(limit, Int(end.rounded(.up))))
+    }
+
+    static func inside(_ start: CGFloat, _ end: CGFloat, _ columns: Range<Int>) -> Range<Int> {
+        let first = min(columns.upperBound, max(columns.lowerBound, Int(start.rounded(.up))))
+        return first ..< max(first, min(columns.upperBound, Int(end.rounded(.down))))
+    }
+
+    static func coverage(_ pixel: Int, _ start: CGFloat, _ end: CGFloat) -> Float {
+        Float(max(0, min(end, CGFloat(pixel + 1)) - max(start, CGFloat(pixel))))
+    }
+}
+
+private struct PlacedGlyph {
+    private let alpha: Float
+    private let columns: Range<Int>
+    private let rows: GlyphResampling
+    private let samples: [Float]
+
+    init(_ glyph: UniqueGiftGlyphMask, frame: CGRect, alpha: CGFloat, canvas: RasterCanvas) {
+        let horizontal = GlyphResampling(from: frame.left, length: frame.size.width, count: glyph.width, limit: canvas.width)
+        rows = GlyphResampling(from: frame.top, length: frame.size.height, count: glyph.height, limit: canvas.height)
+        columns = horizontal.pixels
+        self.alpha = Float(alpha)
+        samples = (0 ..< glyph.height).flatMap { y in
+            horizontal.taps.map { tap in
+                var position = y * glyph.width + tap.start
+                var sum: Float = 0
+                for weight in tap.weights {
+                    sum += Float(glyph.alpha[position]) * weight
+                    position += 1
+                }
+                return sum / 255
             }
-            context.concatenate(transform.inverted())
-            context.clip(to: frame, mask: mask)
-            context.concatenate(transform)
         }
-        context.clip(to: layer.clip)
-        context.translateBy(x: layer.ellipse.center.x, y: layer.ellipse.center.y)
-        context.scaleBy(x: layer.ellipse.radii.width, y: layer.ellipse.radii.height)
-        context.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0.0, endCenter: .zero, endRadius: 1.0, options: [.drawsAfterEndLocation])
     }
 
-    private static func makePatternMask(items: [UniqueGiftPatternItem], glyph: CGImage, frame: CGRect, transform: CGAffineTransform) -> CGImage? {
-        guard !frame.isEmpty, let context = CGContext(data: nil, width: Int(frame.width), height: Int(frame.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
-            return nil
+    func screen(onto mask: inout [Float], row: Int) {
+        guard rows.pixels.contains(row) else { return }
+        let tap = rows.taps[row - rows.pixels.lowerBound]
+        for column in 0 ..< columns.count {
+            var position = tap.start * columns.count + column
+            var sum: Float = 0
+            for weight in tap.weights {
+                sum += samples[position] * weight
+                position += columns.count
+            }
+            let x = columns.lowerBound + column
+            mask[x] += sum * alpha * (1 - mask[x])
         }
-        context.interpolationQuality = .high
-        context.setBlendMode(.screen)
-        context.translateBy(x: -frame.minX, y: -frame.minY)
-        for item in items {
-            context.setAlpha(item.alpha)
-            context.draw(glyph, in: item.frame.applying(transform))
-        }
-        return context.makeImage()
     }
 }
 
-public typealias UniqueGiftGlyphCache = UniqueGiftGlyphStore<UniqueGiftGlyph>
-public typealias UniqueGiftBackgroundKey = UniqueGiftBackgroundRequest<CGColorSpace>
-public typealias UniqueGiftBackgroundCache = UniqueGiftImageCache<UniqueGiftBackgroundKey, CGImage>
+private struct GlyphResampling {
+    let pixels: Range<Int>
+    let taps: [(start: Int, weights: [Float])]
 
-extension UniqueGiftBackgroundRequest where Space == CGColorSpace {
-    public init(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyphId: Int64?, scale: CGFloat, colorSpace: CGColorSpace = UniqueGiftBackgroundRenderer.colorSpace) {
-        self.init(geometry: geometry, colors: colors, glyphId: glyphId, scale: scale, renderSpace: UniqueGiftBackgroundRenderer.renderColorSpace(colorSpace))
-    }
-
-    fileprivate func render(glyph: CGImage?) -> CGImage? {
-        UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: glyph, scale: scale, colorSpace: colorSpace)
-    }
-}
-
-extension UniqueGiftImageCache where Key == UniqueGiftBackgroundKey, Image == CGImage {
-    public static let shared = UniqueGiftBackgroundCache(byteLimit: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedIdleTimeout: 60.0, sweepInterval: 30.0)
-
-    public convenience init(byteLimit: Int, idleTimeout: TimeInterval = .infinity, unusedIdleTimeout: TimeInterval = .infinity, sweepInterval: TimeInterval = 60.0) {
-        let queue = DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility)
-        self.init(costLimit: byteLimit, idleTimeout: idleTimeout, unusedIdleTimeout: unusedIdleTimeout, sweepInterval: sweepInterval, queue: queue, clock: { Date.timeIntervalSinceReferenceDate }) { entries, key in
-            Self.retainCount(entries, key) <= Self.soleOwnerRetainCount
+    init(from start: CGFloat, length: CGFloat, count: Int, limit: Int) {
+        let ratio = CGFloat(count) / length, reach = max(1, ratio)
+        pixels = PixelSpan.covering(start, start + length, limit: limit)
+        taps = pixels.map { pixel in
+            let center = (CGFloat(pixel) + 0.5 - start) * ratio - 0.5
+            let sources = Int((center - reach).rounded(.up)) ... Int((center + reach).rounded(.down))
+            let weights = sources.map { reach - abs(CGFloat($0) - center) }
+            let total = weights.reduce(0, +)
+            let inside = sources.clamped(to: 0 ... count - 1)
+            return (inside.lowerBound, inside.map { sources.contains($0) ? Float(weights[$0 - sources.lowerBound] / total) : 0 })
         }
-    }
-
-    var byteCount: Int { totalCost }
-
-    public func image(for key: UniqueGiftBackgroundKey, glyph: CGImage?) -> CGImage? {
-        background(for: key, byteCost: imageByteCost) { key.render(glyph: glyph) }
-    }
-
-    public func store(_ image: CGImage, for key: UniqueGiftBackgroundKey) {
-        storeBackground(image, for: key, cost: imageByteCost(image))
-    }
-
-    @inline(never)
-    private static func retainCount(_ entries: [UniqueGiftBackgroundKey: Entry], _ key: UniqueGiftBackgroundKey) -> Int {
-        guard let image = entries[key]?.image else { return Int.max }
-        return CFGetRetainCount(image)
-    }
-
-    private static let probeKey = UniqueGiftBackgroundKey(geometry: .item(size: CGSize(width: 1.0, height: 1.0), giftCenterY: 0.0, cornerRadius: 0.0, patternOnly: true), colors: UniqueGiftColors(centerRGB: 0, edgeRGB: 0, patternRGB: 0), glyphId: nil, scale: 1.0)
-
-    static let soleOwnerRetainCount: Int = {
-        let entries = probeEntries()
-        return entries.isEmpty ? 0 : retainCount(entries, probeKey)
-    }()
-
-    @inline(never)
-    private static func probeEntries() -> [UniqueGiftBackgroundKey: Entry] {
-        guard let image = probeKey.render(glyph: nil) else { return [:] }
-        return [probeKey: Entry(image: image, cost: 0, lastUse: 0, lastUseTime: 0)]
     }
 }

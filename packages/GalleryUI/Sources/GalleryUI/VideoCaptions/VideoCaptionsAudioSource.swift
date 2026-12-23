@@ -230,7 +230,7 @@ final class VideoCaptionsAudioSource {
     }
 }
 
-private final class CaptionRangeInput: NSObject, MediaDecodeInputXPC {
+private final class CaptionRangeInput: MediaDecodeInputSource {
     let size: Int64
     let bytes: (Range<Int64>) -> Data?
     private let queue = DispatchQueue(label: "org.telegram.gallery.captionInput")
@@ -287,7 +287,7 @@ private extension VideoCaptionsAudioSource {
             guard wait(pending) else { return nil }
             guard let frame = box.value else { break }
             let pts = frame.presentationTimeSeconds
-            guard pts.isFinite, frame.format == .int16 else { return nil }
+            guard pts.isFinite else { return nil }
             if pts >= window.range.upperBound { break }
             if mixer.mix(frame.data, channels: frame.channels, sampleCount: frame.sampleCount, sampleRate: frame.sampleRate, pts: pts,
                          start: window.origin, into: &samples) {

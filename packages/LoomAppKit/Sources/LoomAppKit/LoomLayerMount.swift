@@ -88,9 +88,9 @@ public final class LoomLayerMount {
 }
 
 public extension CALayer {
-    func frameOnScreen(in view: NSView) -> CGRect? {
-        guard let window = view.window, let root = view.layer else { return nil }
-        return window.convertToScreen(view.convert(LoomLayerSnapshot.frame(of: self, relativeTo: root), to: nil))
+    func frameOnScreen(in host: PlatformHost, root: CALayer?) -> CGRect? {
+        guard let window = host.hostWindow, let root else { return nil }
+        return window.convertToScreen(host.rect(LoomLayerSnapshot.frame(of: self, relativeTo: root), toHost: nil))
     }
 
     func mountFilling(_ slot: CALayer) -> CALayer {

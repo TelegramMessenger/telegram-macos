@@ -1,6 +1,26 @@
+import Accelerate
 import AppKit
 import ImageIO
 import PlatformServices
+
+extension MacPlatform: PlatformBoxBlurring {
+    public func boxBlurredImage<Image: AnyObject>(_ nativeImage: Image, boxSize: UInt32, iterations: Int) -> Image? {
+        guard #available(macOS 10.15, *), boxSize % 2 == 1, iterations > 0,
+              CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let image = nativeImage as! CGImage
+        guard image.bitsPerComponent == 8, image.bitsPerPixel == 32, let colorSpace = image.colorSpace,
+              let format = vImage_CGImageFormat(bitsPerComponent: image.bitsPerComponent, bitsPerPixel: 32, colorSpace: colorSpace, bitmapInfo: image.bitmapInfo, renderingIntent: image.renderingIntent),
+              var source = try? vImage_Buffer(cgImage: image, format: format) else { return nil }
+        defer { source.free() }
+        guard var target = try? vImage_Buffer(width: Int(source.width), height: Int(source.height), bitsPerPixel: format.bitsPerPixel) else { return nil }
+        defer { target.free() }
+        for _ in 0 ..< iterations {
+            guard vImageBoxConvolve_ARGB8888(&source, &target, nil, 0, 0, boxSize, boxSize, nil, vImage_Flags(kvImageEdgeExtend)) == kvImageNoError else { return nil }
+            swap(&source, &target)
+        }
+        return (try? source.createCGImage(format: format)) as? Image
+    }
+}
 
 private final class MacImage: PlatformImageStorage {
     let image: CGImage
@@ -136,10 +156,20 @@ public extension PlatformImage {
 
     var cgImage: CGImage? {
         if let native = storage as? MacImage { return native.image }
-        guard let pixels, pixels.premultipliedRGBA.count == width * height * 4, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb,
-              let provider = CGDataProvider(data: pixels.premultipliedRGBA as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
-                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
+        guard let pixels, let space = pixels.colorSpace.cgColorSpace, space.model == .rgb else { return nil }
+        return Self.makeImage(width, height, pixels.premultipliedRGBA, space, .premultipliedLast)
+    }
+
+    static func straightRGBA(width: Int, height: Int, bytes: Data) -> CGImage? {
+        makeImage(width, height, bytes, CGColorSpaceCreateDeviceRGB(), .last)
+    }
+
+    private static func makeImage(_ width: Int, _ height: Int, _ bytes: Data, _ space: CGColorSpace, _ alpha: CGImageAlphaInfo) -> CGImage? {
+        let row = width.multipliedReportingOverflow(by: 4), count = row.partialValue.multipliedReportingOverflow(by: height)
+        guard width > 0, height > 0, !row.overflow, !count.overflow, count.partialValue == bytes.count,
+              let provider = CGDataProvider(data: bytes as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row.partialValue, space: space,
+                       bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider,
                        decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

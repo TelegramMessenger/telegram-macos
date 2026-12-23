@@ -1,7 +1,7 @@
 import OnDeviceSpeech
 import AppAnalytics
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import FoundationUtils
 import InputView
 import ColorPalette
 import SwiftSignalKit
@@ -12,7 +12,7 @@ import InAppSettings
 import TelegramUtils
 import TelegramContext
 import InlineStickerLayer
-import TelegramTheme
+import TelegramTheme; import PlatformServices
 import InputDataUI; import FeatureNavigation
 import LoomCore
 import LoomUI
@@ -37,7 +37,7 @@ public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
         updatePlayPolicy(playPolicy)
     }
 
-    public func hosted(in view: PlatformHost?) {
+    public func hosted(in view: LoomView?) {
         hostView = view
         if view != nil { media?.isPlayable = !TelegramUtilsHooks.shared.isLite(.emoji) }
     }
@@ -103,7 +103,7 @@ public final class TextView_Interactions {
     }
     
     public var inputDidUpdate:((Updated_ChatTextInputState)->Void) = { _ in }
-    public var processEnter:(NSEvent)->Bool = { event in return FastSettings.checkSendingAbility(for: event) }
+    public var processEnter:(PlatformInputEvent)->Bool = { event in return FastSettings.checkSendingAbility(for: event) }
     public var processPaste:(PlatformPasteboard)->Bool = { _ in return false }
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }
@@ -143,9 +143,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         return surface
     }
 
-    private var inputWindow: Window? {
-        scrollView.window as? Window
-    }
+    private var inputWindow: HandlerWindow? { scrollView.window as? HandlerWindow }
 
     public var allowsContentMutation: (() -> Bool)? {
         get { interactions.allowsContentMutation }
@@ -155,11 +153,11 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         }
     }
 
-    public func inputViewIsEnabled(_ event: NSEvent) -> Bool {
+    public func inputViewIsEnabled(_ event: PlatformInputEvent) -> Bool {
         return interactions.canMutateContent && interactions.filterEvent(event) && interactions.inputIsEnabled
     }
     
-    public func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool {
+    public func inputViewProcessEnter(_ theEvent: PlatformInputEvent) -> Bool {
         return interactions.processEnter(theEvent)
     }
     
@@ -442,7 +440,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         return self.view.highlight(for: range, whole: whole)
     }
     
-    public var inputView: any ComposerEditor {
+    public var inputView: PlatformTextEditor {
         return self.view.inputView
     }
     
@@ -583,7 +581,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         let onlySelection = updateSelection && selection != view.selectedRange && sameText && current.attributes == liveAttributes
         if !onlySelection {
             let attributedText = current.storageText(fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers, reusing: live)
-            let textViewAttributed = textAttributedStringForStateText(live, fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, writingDirection: nil, spoilersRevealed: revealSpoilers, availableEmojis: Set())
+            let textViewAttributed = textAttributedStringForStateText(live, fontSize: inputTheme.fontSize, textColor: inputTheme.textColor, accentTextColor: inputTheme.accentColor, spoilersRevealed: revealSpoilers, availableEmojis: Set())
             if !sameText || current.attributes != liveAttributes {
                 let range = NSRange(current.selectionRange.clamped(to: 0 ..< attributedText.length))
                 view.addUndoItem(InputViewUndoItem(was: textViewAttributed, be: attributedText, wasRange: view.selectedRange, beRange: range))
@@ -637,13 +635,16 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         focus()
     }
 
-    public var responder: NSResponder { view.editorResponder }
+    public var responder: LoomFocusTarget { view.editorResponder }
 
-    public var editorWindow: NSWindow? { inputView.window }
+    public var layout: PlatformTextLayout { inputView.layout }
+
+    public var editorWindow: LoomHostWindow? { view.editorMount.view.window }
 
     @discardableResult
     public func focus() -> Bool {
-        inputView.window?.makeFirstResponder(view.editorResponder) ?? false
+        let editor = view.editorMount.view
+        return editor.window?.makeFirstResponder(editor) ?? false
     }
 
     public var isEditable: Bool {
@@ -652,8 +653,8 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public var isSelectable: Bool {
-        get { inputView.allowsSelection }
-        set { inputView.allowsSelection = newValue }
+        get { inputView.isSelectable }
+        set { inputView.isSelectable = newValue }
     }
 
     public var hasMarkedText: Bool { inputView.hasMarkedText() }
@@ -669,7 +670,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     public var editorString: String { inputView.string }
 
 
-    public var textStorage: NSTextStorage? { inputView.textStorage }
+    public var textStorage: NSMutableAttributedString { layout.text }
 
     public func select(_ range: NSRange) {
         inputView.setSelectedRange(range)
@@ -683,31 +684,11 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         inputView.insertText(text, replacementRange: inputView.selectedRange())
     }
 
-    public var editorAppearance: NSAppearance? {
-        get { inputView.appearance }
-        set { inputView.appearance = newValue }
-    }
-
-    public var maximumNumberOfLines: Int {
-        get { inputView.textContainer?.maximumNumberOfLines ?? 0 }
-        set { inputView.textContainer?.maximumNumberOfLines = newValue }
-    }
-
-    public var lineBreakMode: NSLineBreakMode {
-        get { inputView.textContainer?.lineBreakMode ?? .byWordWrapping }
-        set { inputView.textContainer?.lineBreakMode = newValue }
-    }
-
-    public var showsFocusRing: Bool {
-        get { inputView.focusRingType != .none }
-        set { inputView.focusRingType = newValue ? .default : .none }
-    }
-
     public func setEditorAccessibilityLabel(_ label: String?) {
         inputView.setAccessibilityLabel(label)
     }
 
-    public var visibleEditorRect: NSRect { inputView.visibleRect }
+    public var visibleEditorRect: NSRect { view.editorMount.view.visibleRect }
 
     public func windowPoint(fromEditor point: NSPoint) -> NSPoint {
         view.editorMount.view.convert(point, to: nil)

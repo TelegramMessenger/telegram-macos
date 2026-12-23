@@ -776,8 +776,9 @@ public struct TelegramThemeHooks {
     }
 
     private static var _shared: TelegramThemeHooks?
-    public static var platformImage: (LoomImage) -> PlatformImage = { _ in .empty }
-
+    public static var platformImage: (LoomImage) -> PlatformImage = { image in
+        image.pixels.flatMap { PlatformImage(width: $0.width, height: $0.height, scale: $0.scale, pixels: PlatformPixels(premultipliedRGBA: $0.premultipliedRGBA)) } ?? .empty
+    }
 
     public static var shared: TelegramThemeHooks {
         guard let value = _shared else {
@@ -854,7 +855,7 @@ enum TelegramThemeContentImages {
         guard width > 0, height > 0, let source = image.cgImage(scale: scale, size: bounds.size) else { return nil }
         return LoomRaster.image(in: bounds, scale: 1, flipped: false, space: LoomRasterSpace.sRGB) { context in
             context.draw(source, in: bounds)
-            if let data = context.data { filter.applyBGRA(bytes: data, width: width, height: height, bytesPerRow: context.bytesPerRow) }
+            filter.apply(toNative: context)
         }.map { LoomImage($0, size: size) }
     }
 }

@@ -43,7 +43,7 @@ final class ButtonRowTests: AppKitTestCase {
     func test_packingAlignmentRTLWrappingTruncationBadgesAndArtwork() throws {
         for title in ["Open", "Test 👻", "", "Long clipped label with several letters"] {
             let a = mapper.buttonAttachment(button: button(title), isBlockPill: true, maxWidth: 120)
-            let img = try XCTUnwrap(a.image)
+            let img = try XCTUnwrap(a.attachmentImage as? NSImage)
             XCTAssertGreaterThan(img.size.width, 0)
             XCTAssertGreaterThan(img.size.height, 0)
         }
@@ -94,7 +94,7 @@ final class ButtonRowTests: AppKitTestCase {
         }
     }
 
-    func test_boxGeometryRoundTripFragmentsAndInlineMapperStyles() {
+    func test_boxGeometryRoundTripFragmentsAndInlineMapperStyles() throws {
         let empty = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate()), mapper: mapper, width: 300)
         XCTAssertEqual(empty.nodeSize, 3); XCTAssertEqual(empty.height, metrics.blockRowHeight)
         let two = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")]), mapper: mapper, width: 300)
@@ -123,14 +123,14 @@ final class ButtonRowTests: AppKitTestCase {
 
         var ca = CharacterAttributes(); ca.button = ButtonRef(label: [TextRun(text: "Tap")], action: .copyText("secret"))
         let attrs = mapper.attributes(for: ca, style: .body)
-        let inline = attrs[.attachment] as! ButtonTextAttachment
+        let inline = try XCTUnwrap(ButtonTextAttachment.attribute(attrs[.attachment]))
         XCTAssertEqual(mapper.characterAttributes(from: attrs).button, ca.button)
         XCTAssertEqual(inline.label.firstFont, NSFont.systemFont(ofSize: metrics.inlineFontSize, weight: .medium))
         XCTAssertEqual(mapper.buttonAttachment(button: ca.button!, isBlockPill: true, maxWidth: nil).label.firstFont,
                        NSFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold))
 
         var linkCa = CharacterAttributes(); linkCa.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"), isLink: true)
-        let linkAtt = mapper.attributes(for: linkCa, style: .body)[.attachment] as! ButtonTextAttachment
+        let linkAtt = try XCTUnwrap(ButtonTextAttachment.attribute(mapper.attributes(for: linkCa, style: .body)[.attachment]))
         XCTAssertEqual(linkAtt.horizontalPadding, 0); XCTAssertEqual(linkAtt.colors.fill, .clear)
         XCTAssertEqual(linkAtt.colors.label, mapper.appearance.linkColor)
         XCTAssertEqual(linkAtt.label.firstFont?.pointSize, mapper.styleSheet.font(for: .body, attributes: CharacterAttributes()).pointSize)

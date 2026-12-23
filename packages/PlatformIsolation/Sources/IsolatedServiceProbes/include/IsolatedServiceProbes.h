@@ -12,5 +12,8 @@ int32_t isolated_probe_memory(uint64_t bytes);
 int32_t isolated_probe_identity(void);
 int32_t isolated_probe_signal(int32_t process);
 int32_t isolated_probe_windows(const char *name);
+#ifdef __linux__
+int32_t isolated_probe_filter(void);
+#endif
 void isolated_probe_spin(void);
 void isolated_probe_crash(void);

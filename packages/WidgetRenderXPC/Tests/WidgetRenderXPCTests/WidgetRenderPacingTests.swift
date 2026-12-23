@@ -6,7 +6,7 @@ import WidgetSandboxNova
 @testable import WidgetRenderServer
 
 final class WidgetRenderPacingTests: XCTestCase {
-    private var listener: NSXPCListener!
+    private var rig: WidgetHelperRig!
     private var service: WidgetRenderService!
     private var window: NSWindow!
 
@@ -36,18 +36,16 @@ final class WidgetRenderPacingTests: XCTestCase {
     override func setUpWithError() throws {
         service = WidgetRenderService()
         service.requiresSandbox = false
-        listener = NSXPCListener.anonymous()
-        listener.delegate = service
-        listener.resume()
-        RemoteWidgetRenderer.endpoint = listener.endpoint
+        rig = WidgetHelperRig(service)
+        RemoteWidgetRenderer.channels = rig.channels
         window = makeTestWindow()
     }
 
     override func tearDownWithError() throws {
         window.orderOut(nil)
         window.close()
-        listener.invalidate()
-        RemoteWidgetRenderer.endpoint = nil
+        RemoteWidgetRenderer.channels = nil
+        rig = nil
     }
 
     private func makeHost(_ html: String, height: CGFloat = 300) throws -> (WidgetHost, RemoteWidgetRenderer) {
