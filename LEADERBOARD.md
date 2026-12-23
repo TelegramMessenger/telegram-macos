@@ -139,11 +139,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 102 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
 | 103 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
 | 104 | [@le-sanzhar](https://github.com/le-sanzhar) | 28 | Newcomer | 1 | 0 | 3 |
-| 105 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 106 | [@vexi1es](https://github.com/vexi1es) | 25 | Newcomer | 1 | 0 | – |
-| 107 | [@egoritak](https://github.com/egoritak) | 25 | Newcomer | 1 | 0 | – |
-| 108 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 109 | [@0443n](https://github.com/0443n) | 23 | Newcomer | 3 | 0 | – |
+| 105 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
+| 106 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 107 | [@vexi1es](https://github.com/vexi1es) | 25 | Newcomer | 1 | 0 | – |
+| 108 | [@egoritak](https://github.com/egoritak) | 25 | Newcomer | 1 | 0 | – |
+| 109 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 110 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
 | 111 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 112 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
