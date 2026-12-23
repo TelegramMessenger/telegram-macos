@@ -18,7 +18,7 @@ let hiddenSpace: [Target] = [
         path: "Sources/HiddenSpace"),
     .testTarget(
         name: "HiddenSpaceTests",
-        dependencies: ["HiddenSpace"],
+        dependencies: ["HiddenSpace", .product(name: "ContentDigest", package: "BoundedInflate")],
         path: "Tests/HiddenSpaceTests"),
 ]
 

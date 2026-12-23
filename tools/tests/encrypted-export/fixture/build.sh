@@ -6,7 +6,8 @@ OUT="${1:?usage: build.sh <work dir>}"
 SRC="$ROOT/packages/ChatExportUI/Sources"
 rm -rf "$OUT/src"
 mkdir -p "$OUT/src"
-cp "$SRC"/ExportArchive/*.swift "$OUT/src/"
+cp "$SRC"/ExportArchive/*.swift "$ROOT"/packages/BoundedInflate/Sources/ContentDigest/*.swift "$OUT/src/"
+sed -i '' '/^import ContentDigest$/d' "$OUT"/src/*.swift
 cp "$SRC/ChatExportUI/ChatExportHtmlAssets.swift" "$SRC/ChatExportUI/ExportOverviewWriter.swift" "$SRC/ChatExportUI/ExportJsonWriter.swift" "$OUT/src/"
 python3 -I - "$SRC/ChatExportUI/ChatExportHtmlWriter.swift" "$OUT/src/ChatExportHtmlWriter.swift" <<'PY'
 import sys

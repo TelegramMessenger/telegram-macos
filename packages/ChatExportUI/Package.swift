@@ -43,17 +43,18 @@ let package = Package(
         .library(name: "ChatExportUI", targets: ["ChatExportUI"]),
     ],
     dependencies: [
-        .package(name: "Loom", path: "../Loom"),
+        .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "ExportArchive",
+            dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")],
             path: "Sources/ExportArchive"),
         chatExportUI,
         .testTarget(
             name: "ExportArchiveTests",
-            dependencies: ["ExportArchive"],
+            dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")],
             path: "Tests/ExportArchiveTests"),
         chatExportUITests,
     ]
