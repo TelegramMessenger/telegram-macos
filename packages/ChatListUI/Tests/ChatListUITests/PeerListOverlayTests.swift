@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputDataUI
 import XCTest
 import LoomCore
@@ -51,7 +51,7 @@ final class PeerListOverlayTests: XCTestCase {
         UITestBootstrap.install()
         let host = PeerListPane()
         let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
-        page.loadViewIfNeeded(NSMakeRect(0, 0, 320, 400))
+        page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 320, height: 400))
         let root = try XCTUnwrap(page.loomView)
         let list = try overlay("chatlist.header")
         host.listOverlay = LoomHostedControl(list, opacity: true)
