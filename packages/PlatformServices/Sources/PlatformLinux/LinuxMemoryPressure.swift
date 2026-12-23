@@ -11,7 +11,13 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
     private let clock: () -> TimeInterval
     private let schedule: (@escaping () -> Void) -> PlatformObservation
 
-    public init(bus: PortalMemoryBus?, readFile: @escaping (String) -> Data? = { try? Data(contentsOf: URL(fileURLWithPath: $0)) },
+    public init(bus: PortalMemoryBus?, readFile: @escaping (String) -> Data? = {
+                    #if os(Linux)
+                    try? FileHandle(forReadingAtPath: $0)?.readToEnd()
+                    #else
+                    try? Data(contentsOf: URL(fileURLWithPath: $0))
+                    #endif
+                },
                 clock: @escaping () -> TimeInterval = { PlatformClock.now },
                 schedule: @escaping (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 10, $0) }) {
         (self.bus, self.readFile, self.clock, self.schedule) = (bus, readFile, clock, schedule)
@@ -53,16 +59,19 @@ private struct LinuxMemoryFiles {
 
     mutating func poll(_ shortages: PlatformMemoryShortages) {
         let (group, legacy) = groups
-        let system = [stall("/proc/pressure/memory"), group == "/" ? stall("/sys/fs/cgroup/memory.pressure") : nil].compactMap { $0 }
-        let unified = group.flatMap { $0 == "/" ? nil : "/sys/fs/cgroup\($0)" }
-        let app = unified.flatMap { stall($0 + "/memory.pressure") }
-        let directory = legacy.map { "/sys/fs/cgroup/memory\($0)" } ?? unified
+        let mounts = lines("/proc/self/mountinfo").filter { $0.contains(" - cgroup") }
+        let unified = group.flatMap { mountDirectory(for: $0, legacy: false, mounts: mounts) }
+        let pressure = unified.flatMap { stall($0 + "/memory.pressure") }
+        let system = [stall("/proc/pressure/memory"), group == "/" ? pressure : nil].compactMap { $0 }
+        let app = group == "/" ? nil : pressure
+        let legacyDirectory = legacy.flatMap { mountDirectory(for: $0, legacy: true, mounts: mounts) }
+        let directory = legacyDirectory ?? unified
         var events: [Substring: UInt64] = [:]
         if let directory {
-            if legacy != nil, let count = lines(directory + "/memory.failcnt").first {
+            if legacyDirectory != nil, let count = lines(directory + "/memory.failcnt").first {
                 events["failcnt"] = UInt64(count)
             }
-            for line in lines(directory + (legacy == nil ? "/memory.events.local" : "/memory.oom_control")) {
+            for line in lines(directory + (legacyDirectory == nil ? "/memory.events.local" : "/memory.oom_control")) {
                 let pair = line.split(whereSeparator: \.isWhitespace)
                 if pair.count == 2 { events[pair[0]] = UInt64(pair[1]) }
             }
@@ -90,6 +99,26 @@ private struct LinuxMemoryFiles {
             if fields[1].split(separator: ",").contains("memory"), fields[2] != "/" { memory = String(fields[2]) }
         }
         return (unified, memory)
+    }
+
+    private func mountDirectory(for group: String, legacy: Bool, mounts: [Substring]) -> String? {
+        func path(_ field: Substring) -> String {
+            field.replacingOccurrences(of: "\\040", with: " ").replacingOccurrences(of: "\\011", with: "\t")
+                .replacingOccurrences(of: "\\012", with: "\n").replacingOccurrences(of: "\\134", with: "\\")
+        }
+        let suffix = group == "/" ? "" : group
+        if mounts.isEmpty { return (legacy ? "/sys/fs/cgroup/memory" : "/sys/fs/cgroup") + suffix }
+        for mount in mounts {
+            let fields = mount.split(separator: " ")
+            guard fields.count >= 10, fields[fields.count - 4] == "-",
+                  fields[fields.count - 3] == (legacy ? "cgroup" : "cgroup2"),
+                  !legacy || fields.last?.split(separator: ",").contains("memory") == true else { continue }
+            let root = path(fields[3]), point = path(fields[4])
+            if root == "/" { return point + suffix }
+            if group.utf8.elementsEqual(root.utf8) { return point }
+            if group.utf8.starts(with: (root + "/").utf8) { return point + group.dropFirst(root.count) }
+        }
+        return nil
     }
 
     private var isMostlyAvailable: Bool {
