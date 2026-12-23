@@ -157,7 +157,7 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit", "QuartzCore"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit", "QuartzCore"]
   },
-  "drawing_total": 563,
+  "drawing_total": 562,
   "drawing": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": {"CoreGraphics": 1, "types": 1},
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckRemote.swift": {"CoreGraphics": 1},
@@ -249,7 +249,6 @@
     "packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralRaster.swift": {"types": 2},
     "packages/OnDeviceSpeech/Sources/OnDeviceSpeech/TextRecognizing/SubjectLifting.swift": {"CoreImage": 1, "types": 5},
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoLoomPage.swift": {"types": 6},
-    "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoLoomRowsImages.swift": {"CoreGraphics": 1},
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerMediaLoomProfileScroll.swift": {"types": 1},
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftGlass.swift": {"types": 6},
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftOrbitDriver.swift": {"types": 6},
