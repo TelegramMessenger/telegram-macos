@@ -319,24 +319,14 @@ private func chatTextInputValueKey(_ attribute: ChatTextInputAttribute) -> Int? 
     }
 }
 
-private func chatTextInputSameValue(_ lhs: ChatTextInputAttribute, _ rhs: ChatTextInputAttribute) -> Bool {
-    switch (lhs, rhs) {
-    case let (.url(_, a), .url(_, b)): return a == b
-    case let (.uid(_, a), .uid(_, b)): return a == b
-    case let (.date(_, a), .date(_, b)): return a == b
-    case let (.pre(_, a), .pre(_, b)): return a == b
-    default: return false
-    }
-}
-
 private func chatTextInputResolvedOverlaps(_ attributes: [ChatTextInputAttribute]) -> [ChatTextInputAttribute] {
     var resolved: [ChatTextInputAttribute] = []
     resolved.reserveCapacity(attributes.count)
     for attribute in attributes {
-        if let key = chatTextInputValueKey(attribute), resolved.contains(where: { chatTextInputValueKey($0) == key && $0.range.overlaps(attribute.range) && !chatTextInputSameValue($0, attribute) }) {
+        if let key = chatTextInputValueKey(attribute), resolved.contains(where: { chatTextInputValueKey($0) == key && $0.range.overlaps(attribute.range) && !$0.isSameAttribute(attribute) }) {
             let range = attribute.range
             resolved = resolved.flatMap { earlier -> [ChatTextInputAttribute] in
-                guard chatTextInputValueKey(earlier) == key, earlier.range.overlaps(range), !chatTextInputSameValue(earlier, attribute) else { return [earlier] }
+                guard chatTextInputValueKey(earlier) == key, earlier.range.overlaps(range), !earlier.isSameAttribute(attribute) else { return [earlier] }
                 var pieces: [ChatTextInputAttribute] = []
                 if earlier.range.lowerBound < range.lowerBound { pieces.append(earlier.updateRange(earlier.range.lowerBound ..< range.lowerBound)) }
                 if earlier.range.upperBound > range.upperBound { pieces.append(earlier.updateRange(range.upperBound ..< earlier.range.upperBound)) }
