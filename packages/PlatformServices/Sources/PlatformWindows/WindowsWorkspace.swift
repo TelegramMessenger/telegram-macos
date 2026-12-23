@@ -215,9 +215,10 @@ public final class WindowsWorkspace: PlatformWorkspace {
 
     private static func isRecyclable(_ path: String) -> Bool {
         if path.hasPrefix("\\\\") {
-            return path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false).count >= 3
+            let parts = path.unicodeScalars.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
+            return parts.count == 3 && !parts[2].isEmpty
         }
-        return path.count > 3
+        return path.utf8.count > 3
     }
 
     private static func parentFolder(of path: String) -> String? {
