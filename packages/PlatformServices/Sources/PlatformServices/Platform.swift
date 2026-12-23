@@ -8,6 +8,7 @@ public protocol PlatformServicing: AnyObject {
     var cursor: PlatformCursor { get }
     var haptics: PlatformHaptics { get }
     var sounds: PlatformSounds { get }
+    var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
@@ -22,6 +23,7 @@ public protocol PlatformServicing: AnyObject {
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
     func distanceString(meters: Double) -> String
@@ -30,9 +32,11 @@ public protocol PlatformServicing: AnyObject {
     var passkeys: PlatformPasskeys { get }
     var network: PlatformNetwork { get }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
+    var languageRecognition: PlatformLanguageRecognition { get }
 }
 
 public extension PlatformServicing {
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
     var biometricsAvailable: Bool { false }
@@ -84,8 +88,9 @@ public enum Platform {
     }
 
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
-                                isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers()) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers)
+                                isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
+                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
     }
 
     public static func install(_ services: PlatformServicing) {

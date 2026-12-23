@@ -32,9 +32,14 @@ public protocol PlatformWorkspace: AnyObject {
     func urlForApplication(toOpen url: URL) -> URL?
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage?
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void)
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
+}
+
+public extension PlatformWorkspace {
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { completion(nil) }
 }
 
 public protocol PlatformAccessibility: AnyObject {

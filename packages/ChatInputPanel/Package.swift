@@ -56,16 +56,22 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0) },
-            path: "Sources/ChatInputPanel",
-            linkerSettings: [
-                .linkedFramework("Speech"),
-            ]
+            path: "Sources/ChatInputPanel"
         ),
         .testTarget(
             name: "ChatInputPanelTests",
             dependencies: [
                 "ChatInputPanel",
+                .product(name: "SharedCore", package: "SharedCore"),
             ]
         ),
     ]
 )
+
+#if !os(macOS)
+package.products = []
+package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+for target in package.targets { target.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")] }
+package.targets[0].sources = ["ChatDictationPCM.swift", "ChatInputDictationEngine.swift", "ChatInputDictationText.swift"]
+package.targets[1].dependencies.append("ChatInputPanel")
+#endif

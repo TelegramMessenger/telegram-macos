@@ -2,7 +2,7 @@ import ChatCore; import PlatformServices; import AppAnalytics
 import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings
 import AppTooltips; import InputDataUI; import MediaRecorder
-import LoomCore; import LoomTelegram; import LoomUI; import AVFoundation
+import LoomCore; import LoomTelegram; import LoomUI; import Foundation
 
 enum ChatRecordingOverlayState: String { case voice, video, fixed }
 
@@ -319,8 +319,7 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
             thumbnails = Array(repeating: RecordingTrimGeometry.croppedThumbnail(placeholder.blurred, cell: cell), count: request.count)
             pushPanel(transition: .immediate)
         }
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        disposable.set((generateVideoScrubberThumbs(for: asset, composition: nil, size: request.size, count: request.count, gradually: true, blur: true) |> deliverOnMainQueue).start(next: { [weak self] value in
+        disposable.set((videoFileScrubberThumbs(path: path, size: request.size, count: request.count) |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, self.attachedWindow != nil, self.isVideoRecorder, self.thumbnailsGeneration == generation, !value.0.isEmpty else { return }
             let cell = NSMakeSize(size.width / CGFloat(value.0.count), size.height)
             self.thumbnails = value.0.map { RecordingTrimGeometry.croppedThumbnail($0, cell: cell) }

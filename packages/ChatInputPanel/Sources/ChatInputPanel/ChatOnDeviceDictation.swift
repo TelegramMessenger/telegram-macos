@@ -45,9 +45,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
     }
 
     func start() {
-        source.start { [weak self] buffer in
-            guard let channel = buffer.floatChannelData?[0] else { return }
-            let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+        source.start { [weak self] samples in
             self?.queue.async { [weak self] in
                 guard let self, !self.finished, !self.cancelled.with({ $0 }) else { return }
                 self.pcm.append(contentsOf: samples)
