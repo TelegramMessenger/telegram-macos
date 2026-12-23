@@ -8,6 +8,10 @@ on:
     paths:
       - 'packages/*XPC/**'
       - 'packages/BoundedInflate/**'
+      - 'packages/HLSPlayback/**'
+      - 'packages/MediaRecorder/**'
+      - 'packages/Svg/**'
+      - 'packages/SwiftMath/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
       - 'packages/LoomStore/**'
