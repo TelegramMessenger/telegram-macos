@@ -47,6 +47,22 @@ public extension PlatformApplicationIcon {
     }
 }
 
+final class MacContentWindow: NSWindow, NSWindowDelegate, PlatformContentWindow {
+    private let onClose: () -> Void
+
+    init(title: String, size: CGSize, onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        super.init(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        self.title = title
+        isReleasedWhenClosed = false
+        delegate = self
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClose()
+    }
+}
+
 final class MacStatusItem: PlatformStatusItem {
     private(set) var item: NSStatusItem?
 
@@ -273,6 +289,15 @@ final class MacApplication: PlatformApplication, PlatformInput {
         guard let window = window as? NSWindow else { return PlatformWindowState() }
         return PlatformWindowState(isKey: window.isKeyWindow, isVisible: window.occlusionState.contains(.visible),
                                    isMinimized: window.isMiniaturized, isOrderedIn: window.isVisible)
+    }
+
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? {
+        guard let content = content as? PlatformHost else { return nil }
+        let window = MacContentWindow(title: title, size: size, onClose: onClose)
+        window.contentView = nativeHost(content)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        return window
     }
 
     func windowHit(at screenPoint: CGPoint) -> PlatformWindowHit? {

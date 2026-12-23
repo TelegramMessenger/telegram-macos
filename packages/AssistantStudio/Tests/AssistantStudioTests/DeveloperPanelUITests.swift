@@ -3,6 +3,7 @@ import LoomCore
 import LoomPlugins
 import LoomTools
 @_spi(LoomTools) import LoomUI
+import PlatformServices
 import XCTest
 @_spi(StudioLab) @testable import AssistantStudio
 
@@ -30,8 +31,8 @@ final class DeveloperPanelUITests: DeveloperTestCase {
     }
 
     func testFloatingBubbleDrawsItsShadowInLoomAndLetsClicksThroughItsMargin() {
-        let margin = StudioFloatingBubble.margin
-        let card = StudioFloatingBubble.cardSize
+        let margin = StudioBubbleLayout.margin
+        let card = StudioBubbleLayout.cardSize
         XCTAssertEqual(bubble.view.frame.size, NSSize(width: card.width + 2 * margin, height: card.height + 2 * margin))
         XCTAssertTrue(bubble.view.passesThroughUnpainted)
         bubble.view.updateNow()
@@ -75,10 +76,12 @@ final class DeveloperPanelUITests: DeveloperTestCase {
         XCTAssertThrowsError(try registry.prepare(try LoomPluginPackage(archive: Data(contentsOf: exported))))
         tap("run:panel", in: pluginPanel.view)
         let stage = try XCTUnwrap(pluginPanel.stage)
-        XCTAssertTrue(stage.window.isVisible)
+        let window = try XCTUnwrap(stage.window)
+        XCTAssertTrue(Platform.current.application.windowState(window).isOrderedIn)
         XCTAssertNotNil(stage.stage.pluginView)
         stage.close()
         XCTAssertNil(stage.stage.pluginView)
+        XCTAssertFalse(Platform.current.application.windowState(window).isOrderedIn)
     }
 
     func testDeveloperWindowKeepsExportAvailableWhenDraftInstallationIsDisabled() throws {
@@ -111,6 +114,7 @@ final class DeveloperStageTests: StudioTestCase {
     }
 
     func testStageOpensAllKindsAndKeepsPluginInsideChromeBounds() throws {
+        XCTAssertTrue(StudioStageSurface.allCases.allSatisfy { LoomPluginPoint(rawValue: $0.rawValue) != nil })
         let panel = try StudioStage(package: try package("panel"))
         try panel.open(entry: "panel", dark: false)
         XCTAssertEqual(panel.size, CGSize(width: 360, height: 480))

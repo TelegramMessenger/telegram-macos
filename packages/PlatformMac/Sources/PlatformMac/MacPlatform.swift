@@ -70,7 +70,7 @@ extension NotificationCenter {
     }
 }
 
-private func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
+func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
 extension NSWindow: @retroactive PlatformWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
@@ -95,6 +95,8 @@ extension NSView: @retroactive PlatformHost {
         case .leftMouseUp: mouseUp(with: event)
         case .scrollWheel: scrollWheel(with: event)
         case .pressure: pressureChange(with: event)
+        case .magnify: magnify(with: event)
+        case .smartMagnify: smartMagnify(with: event)
         default: break
         }
     }

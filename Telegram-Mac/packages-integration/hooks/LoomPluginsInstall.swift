@@ -640,15 +640,13 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         let postbox = context.account.postbox
         let publisherKey = (Bundle.main.object(forInfoDictionaryKey: "LoomPluginPublisherKey") as? String)
             .flatMap { Data(base64Encoded: $0) }
-        let trust: LoomPluginInstallTrust?
-        if #available(macOS 10.15, *) { trust = LoomPluginInstallTrust(publisherKey: publisherKey) }
-        else { trust = nil }
+        let trust = LoomPluginInstallTrust(publisherKey: publisherKey)
         let repository = (Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String)
             .flatMap { URL(string: $0) }
-            .flatMap { url in trust.flatMap { LoomPluginRepository(baseURL: url, trust: $0) } }
+            .flatMap { LoomPluginRepository(baseURL: $0, trust: trust) }
         let registry = try LoomPluginRegistry(root: root, store: { [weak context] in
             context?.loomStore ?? LoomStorePostbox.makeStore(postbox: postbox)
-        }, verifier: trust?.verifier, requireTrustedInstall: true, prepared: preparedRegistry,
+        }, verifier: trust.verifier, requireTrustedInstall: true, prepared: preparedRegistry,
            previousRunCrashed: AppDelegate.previousRunCrashed)
         let themeProvider = { [weak context] in context?.loomUI.refreshTheme().theme ?? .light }
         self.themeProvider = themeProvider

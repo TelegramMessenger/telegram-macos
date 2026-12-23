@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 import ChatCore
 import PlatformServices; import FoundationUtils
@@ -11,10 +11,10 @@ import SceneEffects
 public struct ChatWalletTransferFlightSource {
     public let diamond: InteractiveDiamondView
     public let window: PlatformWindow
-    public let center: NSPoint
+    public let center: CGPoint
     public let width: CGFloat
 
-    public init(diamond: InteractiveDiamondView, window: PlatformWindow, center: NSPoint, width: CGFloat) {
+    public init(diamond: InteractiveDiamondView, window: PlatformWindow, center: CGPoint, width: CGFloat) {
         self.diamond = diamond
         self.window = window
         self.center = center
@@ -85,7 +85,7 @@ public final class ChatWalletTransferAnimation {
             contentView.attachSlot(overlay, below: nil)
             overlay.addSubview(source.diamond.slot.view)
             let center = overlay.convert(source.center, from: nil)
-            source.diamond.slot.view.setFrameOrigin(NSMakePoint(center.x - source.diamond.slot.view.frame.width / 2, center.y - source.diamond.slot.view.frame.height / 2))
+            source.diamond.slot.view.setFrameOrigin(CGPoint(x: center.x - source.diamond.slot.view.frame.width / 2, y: center.y - source.diamond.slot.view.frame.height / 2))
             source.diamond.isRenderingEnabled = true
             self.overlay = overlay
         }
@@ -396,7 +396,7 @@ public final class ChatWalletTransferAnimation {
                 let t = ChatWalletTransferFlightMotion.progress(now: now, start: flight.startedAt ?? now)
                 let center = ChatWalletTransferFlightMotion.center(origin: overlay.convert(source.center, from: nil), target: slot.center, t: t)
                 let diamond = source.diamond
-                diamond.slot.view.setFrameOrigin(NSMakePoint(center.x - diamond.slot.view.frame.width / 2, center.y - diamond.slot.view.frame.height / 2))
+                diamond.slot.view.setFrameOrigin(CGPoint(x: center.x - diamond.slot.view.frame.width / 2, y: center.y - diamond.slot.view.frame.height / 2))
                 let width = ChatWalletTransferFlightMotion.width(sourceWidth: source.width, targetWidth: slot.width, t: t)
                 diamond.updateWalletTransfer(width: width, rotationSpeed: ChatWalletTransferFlightMotion.rotationSpeed(t: t), completion: false, isDark: theme.colors.isDark, appearance: ChatWalletTransferFlightMotion.usesCardAppearance(t: t) ? .cool : .blue)
                 if t >= 1.0 {

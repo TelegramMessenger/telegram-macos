@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -6,8 +6,6 @@ import TelegramContext
 
 private final class EntertainmentSidebarPicker: LoomScreenLibrary {
     private let entertainment: LoomScreenHost
-    private weak var host: LoomView?
-    private var floatingMask: CALayer?
 
     lazy var slot = LoomViewSlot(entertainment.view)
 
@@ -33,28 +31,22 @@ private final class EntertainmentSidebarPicker: LoomScreenLibrary {
         case "willAppear": entertainment.viewWillAppear(animated)
         case "didAppear": entertainment.viewDidAppear(animated)
         case "willDisappear": entertainment.viewWillDisappear(animated)
-        case "didDisappear": didDisappear(animated)
+        case "didDisappear": didDisappear(animated, from: host)
         default: break
         }
     }
 
     private func prepare(for host: LoomView) {
         entertainment.popover?.close(animated: false)
-        if self.host !== host {
-            self.host = host
-            floatingMask = entertainment.view.layer?.mask
-        }
         EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: { [weak host] in
             host?.handle("pickerWillFloat")
         })
     }
 
-    func didDisappear(_ animated: Bool) {
+    private func didDisappear(_ animated: Bool, from host: LoomView) {
         EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: nil)
-        entertainment.view.layer?.mask = floatingMask
-        floatingMask = nil
-        host = nil
         entertainment.viewDidDisappear(animated)
+        host.releaseNative(id: "picker")?.removeFromSuperview()
     }
 }
 
@@ -73,7 +65,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
     public var splitPaneIsLoaded: Bool { screen.isLoaded() }
     public var splitPaneInsets: NSEdgeInsets { Self.geometry?.sidebarInsets ?? NSEdgeInsets() }
 
-    public func splitPanePrepare(frame: NSRect) {
+    public func splitPanePrepare(frame: CGRect) {
         screen._frameRect = frame
     }
 

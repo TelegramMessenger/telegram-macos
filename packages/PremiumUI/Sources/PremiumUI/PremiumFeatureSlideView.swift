@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import MediaPlayerCore
@@ -25,7 +25,7 @@ final class PremiumFeatureSlideView {
     private lazy var videoView = MediaPlayerView()
 
     func video(timestamp: ((Value) -> Void)? = nil) -> PremiumFeatureNativeControl {
-        PremiumFeatureNativeControl(videoView, timestamp: timestamp)
+        PremiumFeatureNativeControl(videoView, videoView: videoView, timestamp: timestamp)
     }
 
     static func decoration(_ name: String) -> PremiumFeatureNativeControl? {
@@ -41,18 +41,21 @@ final class PremiumFeatureSlideView {
 }
 
 final class PremiumFeatureNativeControl: LoomNativeControl {
-    let view: NSView
+    private let hosted: LoomHostedControl
+    lazy var view = hosted.view
     fileprivate let configuration = MetaDisposable()
     private let playback = MetaDisposable()
     private var player: MediaPlayer?
+    private let videoView: MediaPlayerView?
     private let decoration: PremiumDecorationProtocol?
     private var appeared = false
     private let timestamp: ((Value) -> Void)?
     var hitPolicy: LoomNativeHitPolicy { .none }
     var drawsOutsideFrame: Bool { true }
 
-    init(_ view: NSView, decoration: PremiumDecorationProtocol? = nil, timestamp: ((Value) -> Void)? = nil) {
-        self.view = view
+    init(_ view: LoomHost, videoView: MediaPlayerView? = nil, decoration: PremiumDecorationProtocol? = nil, timestamp: ((Value) -> Void)? = nil) {
+        self.hosted = LoomHostedControl(view)
+        self.videoView = videoView
         self.decoration = decoration
         self.timestamp = timestamp
     }
@@ -64,7 +67,7 @@ final class PremiumFeatureNativeControl: LoomNativeControl {
     }
 
     func play(context: any AccountContextProtocol, file: TelegramMediaFile?) {
-        guard let video = file, let videoView = view as? MediaPlayerView else { return }
+        guard let video = file, let videoView else { return }
         let mediaPlayer = MediaPlayer(postbox: context.account.postbox, userLocation: .other, userContentType: .video, reference: .standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true, appliesContentFilter: false)
         mediaPlayer.attachPlayerView(videoView)
         mediaPlayer.play()

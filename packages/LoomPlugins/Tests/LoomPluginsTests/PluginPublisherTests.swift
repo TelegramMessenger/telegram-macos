@@ -28,7 +28,7 @@ final class PluginPublisherTests: XCTestCase {
 
     private func repository(_ root: URL, key: Curve25519.Signing.PublicKey) -> LoomPluginRepository {
         LoomPluginRepository(base: URL(string: "https://raw.githubusercontent.com/TelegramMessenger/Loom-plugins/main/")!,
-                             verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key])) { url, limit, done in
+                             verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.rawRepresentation])) { url, limit, done in
             done(Result {
                 let data = try Data(contentsOf: root.appendingPathComponent(String(url.path.dropFirst("/TelegramMessenger/Loom-plugins/main/".count))))
                 XCTAssertLessThanOrEqual(data.count, limit)

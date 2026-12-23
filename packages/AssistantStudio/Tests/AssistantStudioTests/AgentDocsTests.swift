@@ -178,6 +178,10 @@ final class AgentDocsTests: XCTestCase {
         XCTAssertEqual(rendered.errors, [])
         XCTAssertEqual(rendered.renders.count, 4)
         XCTAssertTrue(rendered.renders.allSatisfy { $0.png.starts(with: [0x89, 0x50, 0x4E, 0x47]) && !LoomDesignReview.isBlank($0.png) })
+        let empty = LoomDesignReview.render(source: "Screen { }", prelude: LoomPrelude.telegram, context: context, themes: themes, height: 300)
+        XCTAssertEqual(empty.renders.count, 4)
+        XCTAssertTrue(empty.renders.allSatisfy { LoomDesignReview.isBlank($0.png) })
+        XCTAssertFalse(LoomDesignReview.isBlank(Data("not an image".utf8)))
         XCTAssertFalse(LoomDesignReview.render(source: "Screen { Nope( }", prelude: LoomPrelude.telegram, context: context, themes: themes).errors.isEmpty)
 
         func first(_ json: Any) -> Value? { LoomDesignReview.firstValue(Value(json: json)) }

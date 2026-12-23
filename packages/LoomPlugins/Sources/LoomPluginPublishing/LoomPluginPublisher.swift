@@ -48,7 +48,7 @@ public struct LoomPluginPublisher {
         self.compile = compile ?? LoomPluginPackage.largeStackCompiler(fallback: LoomPluginPublishFailure("The compiler did not finish"))
         let local = self.root
         repository = LoomPluginRepository(base: URL(string: "https://repository.example.com")!,
-                                          verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey])) { url, limit, complete in
+                                          verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey.rawRepresentation])) { url, limit, complete in
             complete(Result { try Self.read(local.appendingPathComponent(String(url.path.dropFirst())), limit: limit) })
             return {}
         }
@@ -130,7 +130,7 @@ public struct LoomPluginPublisher {
             }
             let export = try LoomPluginArchive.export(files: files, sign: { digest in
                 LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: try key.signature(for: digest))
-            }, verifier: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey]), compile: compile,
+            }, verifier: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey.rawRepresentation]), compile: compile,
                importModel: importModel, decodeAudio: decodeAudio)
             let entry = LoomPluginRepository.Entry(id: id, name: manifest.name, author: manifest.author, version: manifest.version, digest: export.digest)
             try LoomPluginEngine.check(repository.package(export.archive, entry: entry, compile: compile, importModel: importModel, decodeAudio: decodeAudio))
@@ -182,7 +182,7 @@ public struct LoomPluginPublisher {
     }
 
     private func scanPublished() throws -> [String: [LoomPluginVersion: LoomPluginRepository.Entry]] {
-        let verify = LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey])
+        let verify = LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.publicKey.rawRepresentation])
         var result: [String: [LoomPluginVersion: LoomPluginRepository.Entry]] = [:]
         for id in try children(of: "packages") {
             let folder = "packages/\(id)"
