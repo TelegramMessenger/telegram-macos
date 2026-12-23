@@ -9,6 +9,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import CallVideoLayer
+import LoomAppKit
 import AppAnalytics
 import OnDeviceSpeech
 import InputDataUI
@@ -70,14 +71,14 @@ enum CallAsk {
     }
 }
 
-func callScreen(_ result: PCallResult, source: CallWindowSource? = nil) {
+func callScreen(_ result: PCallResult, source: LoomWindowSource? = nil) {
     switch result {
     case let .samePeer(session), let .success(session): presentCallScreen(session, source: source)
     case .fail: break
     }
 }
 
-private func presentCallScreen(_ session: PCallSession, source: CallWindowSource?) {
+private func presentCallScreen(_ session: PCallSession, source: LoomWindowSource?) {
     CallAsk.register()
     let account = session.account
     guard let sharedContext = session.sharedContext as? any PhoneCallScreenHost else { return }
@@ -203,7 +204,7 @@ public func showCallWindow(_ session: PCallSession) { callScreen(.success(sessio
 
 public func applyUIPCallResult(_ _: any AccountContextProtocol, _ result: PCallResult) {
     assert(Thread.isMainThread)
-    callScreen(result, source: CallWindowSource.underCursor())
+    callScreen(result, source: LoomWindowSource.underCursor())
 }
 
 public extension PCallSession {

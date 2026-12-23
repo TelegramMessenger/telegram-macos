@@ -28,8 +28,8 @@ public final class PeerCallScreen {
     private let isConference: Bool
     private var occlusionObserver: NSObjectProtocol?
 
-    private var transitionSource: CallWindowSource?
-    private var presentTransition: CallWindowTransition?
+    private var transitionSource: LoomWindowSource?
+    private var presentTransition: LoomWindowTransition?
     private var isHostedInTransition: Bool = false
     private var animatesWindow: Bool = false
 
@@ -265,7 +265,7 @@ public final class PeerCallScreen {
                 self.screen.orderOut(nil)
             } else if !isFullScreen, let content = self.presenter.loomSurface?.view {
                 self.isHostedInTransition = true
-                CallWindowTransition.dismiss(window: self.screen, content: content, source: self.transitionSource, cornerRadius: CallWindowTransition.windowCornerRadius, completion: { [weak self] in
+                LoomWindowTransitionHost.dismiss(window: self.screen, content: content, document: CallWindowTransition.document, source: self.transitionSource, cornerRadius: CallWindowTransition.windowCornerRadius, completion: { [weak self] in
                     self?.isHostedInTransition = false
                     self?.updateWindowVisibility()
                 })
@@ -280,7 +280,7 @@ public final class PeerCallScreen {
         }
     }
 
-    public func show(source: CallWindowSource? = nil, animated: Bool = false) {
+    public func show(source: LoomWindowSource? = nil, animated: Bool = false) {
 
         displayAwake.hold(true)
 
@@ -328,7 +328,7 @@ public final class PeerCallScreen {
         self.isHostedInTransition = true
         self.updateWindowVisibility()
 
-        self.presentTransition = CallWindowTransition.present(window: screen, content: content, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: { [weak self] in
+        self.presentTransition = LoomWindowTransitionHost.present(window: screen, content: content, document: CallWindowTransition.document, source: source, cornerRadius: CallWindowTransition.windowCornerRadius, attach: { [weak self] in
             guard let self else {
                 return
             }

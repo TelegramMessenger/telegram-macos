@@ -1,3 +1,4 @@
+import Foundation
 import PlatformServices
 
 public final class CallVideoWindow: CallVideo {
@@ -127,7 +128,55 @@ extension PlatformWindowState {
     var showsCallVideo: Bool { isVisible && !isMinimized }
 }
 
+public struct CallWindowTransitionState: Equatable {
+    public let opening: Bool
+    public let source: CGRect?
+    public let target: CGRect
+    public let radius: CGFloat
+    public let background: String
+    public let hasSnapshot: Bool
+
+    public init(opening: Bool, source: CGRect?, target: CGRect, radius: CGFloat, background: String, hasSnapshot: Bool) {
+        self.opening = opening
+        self.source = source
+        self.target = target
+        self.radius = radius
+        self.background = background
+        self.hasSnapshot = hasSnapshot
+    }
+}
+
 public final class CallWindowTransition {
+    public static var windowCornerRadius: CGFloat {
+        if #available(macOS 26.0, *) {
+            return 16
+        } else {
+            return 10
+        }
+    }
+
+    public static func hex(_ color: PlatformColor) -> String {
+        let components = color.components
+        let rgba = components.count >= 4 ? Array(components.prefix(4)) : [components.first ?? 0, components.first ?? 0, components.first ?? 0, color.alpha]
+        let bytes = rgba.map { Int((max(0, min(1, $0)) * 255).rounded()) }
+        return "#" + bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func makeState(opening: Bool, source: CGRect?, target: CGRect, screenFrame: CGRect, radius: CGFloat, background: PlatformColor, hasSnapshot: Bool) -> CallWindowTransitionState {
+        func local(_ rect: CGRect) -> CGRect {
+            let values = CallWindowGeometry.local(rect, in: screenFrame)
+            return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        }
+        return CallWindowTransitionState(
+            opening: opening,
+            source: source.map(local),
+            target: local(target),
+            radius: radius,
+            background: hex(background),
+            hasSnapshot: hasSnapshot
+        )
+    }
+
     private var cancellation: (() -> Void)?
 
     private init(cancel: @escaping () -> Void) {

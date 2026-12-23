@@ -1,4 +1,3 @@
-import QuartzCore
 import PlatformMac
 import LoomCore
 import FoundationUtils
@@ -6,18 +5,19 @@ import LoomUI
 import MetalEngine
 import SwiftSignalKit
 
-public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
+public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerProvider {
     private let root = SimpleLayer()
     private let videoLayer = PrivateCallVideoLayer()
     private var layout: CallVideoRenderLayout?
     private let subscription = CallVideoSubscription()
     private var playback = CallVideoPlayback()
+    private var gravity: CallVideoViewport.Gravity = .aspectFit
     private var isShown = false
     var isCovered = false {
         didSet { if oldValue != isCovered { visibilityChanged() } }
     }
 
-    public var layer: CALayer { root }
+    public var nativeContent: LoomHostLayer { root }
 
     public var video: VideoSource? {
         didSet {
@@ -66,9 +66,10 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
         isCovered = element.style.value > 0
     }
 
-    public func setGravity(_ gravity: CALayerContentsGravity) {
-        videoLayer.contentsGravity = gravity
-        root.contentsGravity = gravity
+    public func setGravity(_ gravity: CallVideoViewport.Gravity) {
+        self.gravity = gravity
+        videoLayer.contentsGravity = gravity == .aspectFill ? .resizeAspectFill : .resizeAspect
+        root.contentsGravity = videoLayer.contentsGravity
         updateBlurVisibility()
     }
 
@@ -155,7 +156,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer {
             videoLayer.blurredLayer.isHidden = true
             return
         }
-        var isCovered = CallVideoTuning.isOptimized && videoLayer.contentsGravity == .resizeAspectFill
+        var isCovered = CallVideoTuning.isOptimized && gravity == .aspectFill
         let size = root.bounds.size
         if CallVideoTuning.isOptimized, !isCovered, let output = video?.currentOutput, size.width > 0, size.height > 0 {
             let resolution = output.frame.metrics.displayResolution

@@ -1,8 +1,10 @@
 import AppKit
 import XCTest
-@testable import CallVideoLayer
+import CallVideoLayer
 import InputDataUI
+import LoomAppKit
 import LoomUI
+import PlatformServices
 @testable import PrivateCallScreen
 
 final class CallWindowSourceTests: XCTestCase {
@@ -43,14 +45,14 @@ final class CallWindowSourceTests: XCTestCase {
     func testALoomButtonIsTheSourceOfTheCallWindow() throws {
         let (window, view) = try stage()
         let button = view.rect(of: try XCTUnwrap(view.element(withId: "action_end")))
-        let source = try XCTUnwrap(CallWindowSource.at(view.convert(NSPoint(x: button.midX, y: button.midY), to: nil), in: window))
+        let source = try XCTUnwrap(LoomWindowSource.at(view.convert(NSPoint(x: button.midX, y: button.midY), to: nil), in: window))
         XCTAssertEqual(source.rect, button)
         XCTAssertNotNil(source.snapshot(maximumPointSize: 72))
     }
 
     func testAPointWithoutAButtonStaysAPoint() throws {
         let (window, view) = try stage()
-        let source = try XCTUnwrap(CallWindowSource.at(view.convert(NSPoint(x: 40, y: 400), to: nil), in: window))
+        let source = try XCTUnwrap(LoomWindowSource.at(view.convert(NSPoint(x: 40, y: 400), to: nil), in: window))
         XCTAssertEqual(source.rect?.size, .zero)
         XCTAssertNil(source.snapshot(maximumPointSize: 72))
     }
@@ -65,5 +67,39 @@ final class CallWindowSourceTests: XCTestCase {
         XCTAssertEqual(surface.view.frame, NSRect(origin: NSPoint(x: 100, y: 366), size: size))
         surface.resize(to: NSSize(width: 800, height: 600))
         XCTAssertEqual(surface.view.frame, NSRect(x: 100, y: 366, width: 800, height: 600))
+    }
+
+    func testCallWindowTransitionGeometryAndState() {
+        XCTAssertTrue(CallWindowGeometry.fits(CGSize(width: 200, height: 120)))
+        XCTAssertFalse(CallWindowGeometry.fits(CGSize(width: 201, height: 120)))
+        XCTAssertFalse(CallWindowGeometry.fits(CGSize(width: 200, height: 121)))
+        XCTAssertTrue(LoomWindowSource.defaultFits(CGSize(width: 200, height: 120)))
+        XCTAssertFalse(LoomWindowSource.defaultFits(CGSize(width: 201, height: 120)))
+        XCTAssertFalse(LoomWindowSource.defaultFits(CGSize(width: 200, height: 121)))
+
+        let local = CallWindowGeometry.local(
+            CGRect(x: 120, y: 80, width: 320, height: 240),
+            in: CGRect(x: 100, y: 50, width: 1000, height: 800)
+        )
+        XCTAssertEqual(local, [20, 530, 320, 240])
+
+        XCTAssertEqual(CallWindowTransition.hex(PlatformColor(red: 1, green: 1, blue: 1, alpha: 1)), "#ffffffff")
+        XCTAssertEqual(CallWindowTransition.hex(PlatformColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1)), "#14171cff")
+
+        let state = CallWindowTransition.makeState(
+            opening: true,
+            source: CGRect(x: 100, y: 200, width: 40, height: 30),
+            target: CGRect(x: 200, y: 100, width: 640, height: 480),
+            screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            radius: CallWindowTransition.windowCornerRadius,
+            background: PlatformColor(red: 0.1, green: 0.1, blue: 0.12, alpha: 1),
+            hasSnapshot: true
+        )
+        XCTAssertEqual(state.opening, true)
+        XCTAssertEqual(state.source, CGRect(x: 100, y: 670, width: 40, height: 30))
+        XCTAssertEqual(state.target, CGRect(x: 200, y: 320, width: 640, height: 480))
+        XCTAssertEqual(state.hasSnapshot, true)
+        XCTAssertEqual(state.background, "#1a1a1fff")
+        XCTAssertEqual(state.radius, CallWindowTransition.windowCornerRadius)
     }
 }

@@ -12,7 +12,7 @@ let package = Package(
     dependencies: [.package(path: "../PlatformServices")],
     targets: [
         .target(name: "CallVideoLayer", dependencies: [platform], path: "Sources", exclude: [
-            "Loom", "CallScreenShaders.metal", "CallWindowTransition.swift",
+            "Loom", "CallScreenShaders.metal",
             "MetalCallVideoView.swift", "MetalVideoRenderView.swift", "NativeCallVideoView.swift",
             "PrivateCallVideoLayer.swift"
         ]),

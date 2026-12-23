@@ -35,10 +35,10 @@ struct CallVideoRenderLayout {
     }
 }
 
-enum CallWindowGeometry {
-    static func fits(_ size: CGSize) -> Bool { size.width <= 200 && size.height <= 120 }
+public enum CallWindowGeometry {
+    public static func fits(_ size: CGSize) -> Bool { size.width <= 200 && size.height <= 120 }
 
-    static func local(_ rect: CGRect, in screen: CGRect) -> [Double] {
+    public static func local(_ rect: CGRect, in screen: CGRect) -> [Double] {
         [Double(rect.minX - screen.minX), Double(screen.maxY - rect.maxY), Double(rect.width), Double(rect.height)]
     }
 }

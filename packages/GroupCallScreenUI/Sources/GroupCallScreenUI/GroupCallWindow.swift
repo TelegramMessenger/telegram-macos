@@ -51,8 +51,8 @@ public final class GroupCallContext {
     public let call: PresentationGroupCall
     private let presentDisposable = MetaDisposable()
     private let removeDisposable = MetaDisposable()
-    private var source: CallWindowSource?
-    private var presentTransition: CallWindowTransition?
+    private var source: LoomWindowSource?
+    private var presentTransition: LoomWindowTransition?
     private let analyticsJoinTime: TimeInterval = Analytics.shared.now
     private var analyticsLeft = false
 
@@ -100,7 +100,7 @@ public final class GroupCallContext {
         }
     }
 
-    public func present(source: CallWindowSource? = nil) {
+    public func present(source: LoomWindowSource? = nil) {
         guard let controller else { return }
         presentDisposable.set((controller.ready.get() |> take(1)).start(completed: { [weak self] in
             self?.readyPresent(source: source)
@@ -144,7 +144,7 @@ public final class GroupCallContext {
             retained = nil
         }
         if window.window.isVisible, let navigation {
-            CallWindowTransition.dismiss(window: window.window, content: navigation.view, source: last ? source : nil, cornerRadius: 20, completion: clearIfLast)
+            LoomWindowTransitionHost.dismiss(window: window.window, content: navigation.view, document: CallWindowTransition.document, source: last ? source : nil, cornerRadius: 20, completion: clearIfLast)
         } else {
             clearIfLast()
         }
@@ -158,14 +158,14 @@ public final class GroupCallContext {
         return call.sharedContext.endGroupCall(terminate: false)
     }
 
-    private func readyPresent(source: CallWindowSource?) {
+    private func readyPresent(source: LoomWindowSource?) {
         GroupCallScreenUIHooks.shared.updateCurrentGroupCallValue(call.sharedContext, self)
         guard presentTransition == nil, let navigation else { return }
         let window = self.window.window
         let content = navigation.view
         if content.window !== window { self.source = source }
         window.alphaValue = 1
-        presentTransition = CallWindowTransition.present(window: window, content: content, source: source, cornerRadius: 20, attach: { [weak self] in
+        presentTransition = LoomWindowTransitionHost.present(window: window, content: content, document: CallWindowTransition.document, source: source, cornerRadius: 20, attach: { [weak self] in
             self?.attachContent(navigation)
         }, completion: { [weak self] in
             self?.presentTransition = nil
@@ -176,5 +176,5 @@ public final class GroupCallContext {
 public func applyGroupCallResult(_: any SharedAccountContextProtocol, _ result: GroupCallContext) {
     assert(Thread.isMainThread)
     GroupCallScreenUIHooks.shared.showGroupCall(result.call.sharedContext, result)
-    result.present(source: CallWindowSource.underCursor())
+    result.present(source: LoomWindowSource.underCursor())
 }

@@ -295,3 +295,9 @@ public func MetalVideoMakeVideo(videoSource: VideoSource) -> MetalCallVideo {
     video.video = videoSource
     return video
 }
+
+private let callWindowTransitionDocument: Document? = try? LoomScreenSource.bundled(id: "call.window.transition", bundle: .module).bundledDocument()
+
+public extension CallWindowTransition {
+    static var document: Document? { callWindowTransitionDocument }
+}
