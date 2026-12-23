@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import CoreGraphics
 import IOSurface
 import ImageIO
 import MediaDecodeXPC
