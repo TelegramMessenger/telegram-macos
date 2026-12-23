@@ -44,7 +44,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 7 | [@null-nick](https://github.com/null-nick) | 1543 | Legend | 90 | 12 | 6 |
 | 8 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 9 | [@vedma1337](https://github.com/vedma1337) | 1286 | Legend | 34 | 5 | 615 |
-| 10 | [@set-night](https://github.com/set-night) | 895 | Legend | 27 | 3 | 331 |
+| 10 | [@set-night](https://github.com/set-night) | 945 | Legend | 28 | 4 | 331 |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 829 | Legend | 57 | 1 | 243 |
 | 12 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 13 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 746 | Legend | 36 | 3 | 446 |
