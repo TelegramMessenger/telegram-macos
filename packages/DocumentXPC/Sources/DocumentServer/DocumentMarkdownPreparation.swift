@@ -496,19 +496,9 @@ private func markdownReplacingInlineFormulas(
                 continue
             }
 
-            var searchIndex = bodyStart
-            var matchedRange: Range<String.Index>?
-            while let closeRange = markdownFirstUnescapedRange(of: "$", in: content, from: searchIndex) {
-                let closerIndex = closeRange.lowerBound
-                let previousIndex = content.index(before: closerIndex)
-                if !content[previousIndex].isWhitespace {
-                    matchedRange = closeRange
-                    break
-                }
-                searchIndex = closeRange.upperBound
-            }
-
-            if let matchedRange {
+            if let matchedRange = markdownFirstUnescapedRange(of: "$", in: content, from: bodyStart),
+               !content[content.index(before: matchedRange.lowerBound)].isWhitespace,
+               content[matchedRange.upperBound...].first.map(("0" ... "9").contains) != true {
                 let latex = String(content[bodyStart ..< matchedRange.lowerBound])
                 if let descriptor = markdownAcceptedFormulaDescriptor(
                     latex: latex,

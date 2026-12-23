@@ -18,6 +18,11 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
         XCTAssertEqual(try prepared("Hello world\r\n"), ["Hello world"])
     }
 
+    func testPricesStayTextBesideFormulas() throws {
+        for source in ["Basic ($5) or Pro ($10)", "$5-$10", "$20,000 and $30,000"] { XCTAssertEqual(try prepared(source), [source]) }
+        XCTAssertEqual(try prepared("$5 and $x$-axis, ($y$)"), ["$5 and TGMDMATH0TGMD-axis, (TGMDMATH1TGMD)", "x", "y"])
+    }
+
     private func parse(_ source: String) -> DocumentMarkdownText? {
         guard let value = DocumentParser.importMarkdown(data: Data(source.utf8)) else { XCTFail(); return nil }
         XCTAssertTrue(value.isValid)
