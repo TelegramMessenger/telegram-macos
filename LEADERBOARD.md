@@ -135,10 +135,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 98 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
 | 99 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 20 | Newcomer | 2 | 0 | – |
 | 100 | [@jabrailkhalil](https://github.com/jabrailkhalil) | 19 | Newcomer | 4 | 0 | – |
-| 101 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
-| 102 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
-| 103 | [@roxyash](https://github.com/roxyash) | 15 | Newcomer | 3 | 0 | 6 |
-| 104 | [@escloseeysss](https://github.com/escloseeysss) | 15 | Newcomer | 4 | 0 | 3 |
+| 101 | [@escloseeysss](https://github.com/escloseeysss) | 18 | Newcomer | 4 | 0 | 6 |
+| 102 | [@Scvairy](https://github.com/Scvairy) | 16 | Newcomer | 3 | 0 | – |
+| 103 | [@niikmynick](https://github.com/niikmynick) | 15 | Newcomer | 5 | 0 | – |
+| 104 | [@roxyash](https://github.com/roxyash) | 15 | Newcomer | 3 | 0 | 6 |
 | 105 | [@Raimbek-pro](https://github.com/Raimbek-pro) | 13 | Newcomer | 3 | 0 | – |
 | 106 | [@Zero-Fetique](https://github.com/Zero-Fetique) | 13 | Newcomer | 2 | 0 | – |
 | 107 | [@NoCodeBugsFree](https://github.com/NoCodeBugsFree) | 13 | Newcomer | 2 | 0 | – |
@@ -169,3 +169,4 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 132 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
 | 133 | [@AlDtoll](https://github.com/AlDtoll) | 3 | Newcomer | 1 | 0 | – |
 | 134 | [@maximlafe](https://github.com/maximlafe) | 3 | Newcomer | 1 | 0 | – |
+| 135 | [@kellodori1](https://github.com/kellodori1) | 3 | Newcomer | 1 | 0 | – |
