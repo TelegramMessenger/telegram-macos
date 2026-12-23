@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import CoreGraphics
 import XCTest
 @testable import CallsUI
 

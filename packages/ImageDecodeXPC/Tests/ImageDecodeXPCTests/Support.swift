@@ -1,7 +1,6 @@
 import XCTest
 import CoreGraphics
 import ImageIO
-import IOSurface
 import libwebp
 import ImageDecodeCore
 import PlatformServices
