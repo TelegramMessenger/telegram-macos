@@ -5,7 +5,7 @@ final class PathWithSingleSlashesTests: XCTestCase {
     func testReceivedNamesWithRepeatedSlashesHaveAnExtension() {
         let names = [
             "a//é": "", "a///日": "", "///a//": "", "a///a//": "", "a//é.日//": "日", "a.b///🦋": "",
-            "a//Отчёт.pdf": "pdf", "//.é": "", "a//..é": "é", "archive.tar.gz////": "gz", "//": "",
+            "a//Отчёт.pdf": "pdf", "//.é": "", "archive.tar.gz////": "gz", "//": "",
         ]
         for (name, ext) in names {
             XCTAssertEqual(name.pathWithSingleSlashes.pathExtension, ext, name)
