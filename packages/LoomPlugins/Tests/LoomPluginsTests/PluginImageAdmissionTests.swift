@@ -1,8 +1,9 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 @testable import LoomPlugins
 import LoomUI
+import PlatformMac
+import PlatformServices
 import XCTest
 
 final class PluginImageAdmissionTests: XCTestCase {
@@ -12,9 +13,7 @@ final class PluginImageAdmissionTests: XCTestCase {
         defer { LoomPluginImageDecoding.isolatedDecode = previous }
         let side = LoomPluginLimits.assetImagePixelDimension
         XCTAssertEqual(side * side, LoomPluginLimits.imagePixelsPerView)
-        let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let image = try XCTUnwrap(context.makeImage())
+        let image = try XCTUnwrap(PlatformImage(width: side, height: side, pixels: PlatformPixels(premultipliedRGBA: Data(count: side * side * 4)))?.cgImage)
         let pngHeader = Data([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
         var requests = 0
         var reply: ((CGImage?) -> Void)?

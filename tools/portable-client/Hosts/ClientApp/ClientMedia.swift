@@ -59,6 +59,7 @@ final class ClientMedia {
     static let prefix = "client-media:"
     static let emoji = "client-emoji:"
     static let button = "client-button:"
+    private static let reaction = "chat-reaction-emoji:"
     private static let loopLimit: Int64 = 20 << 20
 
     let pictures: ClientPictures
@@ -254,6 +255,11 @@ final class ClientMedia {
             }
             return true
         }
+        if name.hasPrefix(Self.reaction) {
+            let key = String(name.dropFirst(Self.reaction.count))
+            if let id = Int64(key) { customs[id].map { _ = draw($0, canvas, rect) } } else if let screen { draw(key, canvas, rect, on: screen) }
+            return true
+        }
         if name.hasPrefix(Self.button) {
             let key = String(name.dropFirst(Self.button.count))
             screen?.symbol(player?.key == key && player?.state == .playing ? "client.pause" : "client.play", canvas, rect)
@@ -265,6 +271,13 @@ final class ClientMedia {
             canvas.fill(rect, Ink(0.5, 0.5, 0.5, 0.25))
         }
         return true
+    }
+
+    private func draw(_ glyph: String, _ canvas: Canvas, _ rect: CGRect, on screen: Screen) {
+        let trial = screen.text([ClientRun(text: glyph, size: Double(rect.height), color: "text").span(screen)]).size
+        guard trial.width > 0 else { return }
+        let block = screen.text([ClientRun(text: glyph, size: Double(rect.height * min(1, rect.width / trial.width)), color: "text").span(screen)])
+        canvas.text(block, x: Double(rect.minX), y: Double(rect.midY - block.size.height / 2), width: Double(rect.width), align: .center)
     }
 
     @discardableResult

@@ -28,6 +28,11 @@ protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
     func historyRemoved(_ history: ClientHistory)
+    func history(_ history: ClientHistory, react reaction: MessageReaction.Reaction, to message: Message)
+    func history(_ history: ClientHistory, vote answers: [Data], in message: Message, _ failed: @escaping () -> Void)
+    func history(_ history: ClientHistory, wait poll: TelegramMediaPoll)
+    func history(_ history: ClientHistory, press button: ReplyMarkupButton, in message: Message)
+    func history(_ history: ClientHistory, keyboard message: Message?)
 }
 
 final class ClientHistory {
@@ -67,6 +72,8 @@ final class ClientHistory {
     var count: Int { rows.count }
     private var goal: Goal? = .unread
     private var typing: ClientTimer?
+    private var votes: [MessageId: ClientVote] = [:]
+    private(set) var reactions: PeerReactionSettings?
 
     var peerId: PeerId { place.peerId }
 
@@ -103,6 +110,10 @@ final class ClientHistory {
                 if let item = self?.message(key).flatMap(media.item) { self?.control(item, name == "chatAudio" ? nil : arguments) }
                 return true
             }
+            if name == "drawnReaction" {
+                if let self, arguments.dropFirst(2).first?.asString != "hold", let message = self.message(key), let reaction = arguments[1].asString.flatMap(ClientReactions.reaction) { self.delegate?.history(self, react: reaction, to: message) }
+                return true
+            }
             guard name == "drawnRow", let self else { return false }
             let tile: MessageId?
             switch arguments[1].asString {
@@ -110,6 +121,10 @@ final class ClientHistory {
                 guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }) else { return true }
                 if row.todo != nil {
                     self.toggle(row, index)
+                    return true
+                }
+                if row.actions.indices.contains(index) {
+                    self.act(row.actions[index].action, in: row)
                     return true
                 }
                 guard row.tiles.indices.contains(index) else { return true }
@@ -140,6 +155,7 @@ final class ClientHistory {
                 return self.delegate?.historyRemoved(self) ?? ()
             }
             self?.present()
+            self?.reactions = Self.reactions(view.cachedData)
             self?.protect(view)
         }))
         let postbox = account.postbox
@@ -171,6 +187,11 @@ final class ClientHistory {
         let group = asGroup ? album(id) : []
         let ids = group.isEmpty ? [id] : group
         return Self.canForward(ids, from: peerId, protected: media.protected.contains(peerId), lookup: message) ? ids : []
+    }
+
+    private static func reactions(_ data: CachedPeerData?) -> PeerReactionSettings? {
+        guard case let .known(settings)? = (data as? CachedChannelData)?.reactionSettings ?? (data as? CachedGroupData)?.reactionSettings else { return nil }
+        return settings
     }
 
     private static func copyProtected(_ user: CachedUserData?) -> Bool {
@@ -234,8 +255,10 @@ final class ClientHistory {
             opened = true
             if let start = view.maxReadIndex, entries.contains(where: { $0.index > start && $0.message.effectivelyIncoming(account.peerId) }) { unread = start }
         }
+        for id in votes.keys where message(id).map({ ClientPoll.voted($0) }) ?? true { votes[id] = nil }
         layout()
         advance()
+        if !view.isLoading { delegate?.history(self, keyboard: view.topTaggedMessages.first { $0.visibleButtonKeyboardMarkup != nil }) }
         if isFirst { present() }
     }
 
@@ -292,7 +315,7 @@ final class ClientHistory {
         }
     }
 
-    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks) }
+    private var bubble: ClientBubble { ClientBubble(screen: screen, labels: labels, account: account.peerId, width: width, media: media, avatars: avatars, hidesIncomingLinks: hidesIncomingLinks, votes: votes) }
 
     private func control(_ item: ClientItem, _ scrub: [Value]?) {
         guard item.kind != .file else { return delegate?.history(self, press: item) ?? () }
@@ -356,6 +379,9 @@ final class ClientHistory {
                 let row = bubbles.row(entry, previous: index > 0 ? entries[index - 1].message : nil,
                                       next: end < entries.count ? entries[end].message : nil, album: album)
                 if let todo = row.todo { interactions[String(key)] = todo.accessibility(labels) }
+                if !row.actions.isEmpty, album == nil {
+                    interactions[String(key)] = ["al": .string(labels.preview(message)), "av": .string(message.text), "aa": .list(row.actions.map { .string($0.title) }), "ah": "", "dx": 0, "dd": 0]
+                }
                 made.append(row)
             }
         }
@@ -464,12 +490,42 @@ final class ClientHistory {
 
     private func tap(_ point: CGPoint) {
         guard let (row, local) = row(at: point), let region = row.regions.first(where: { $0.frame.contains(local) }) else { return }
-        switch region.action {
+        act(region.action, in: row)
+    }
+
+    private func act(_ action: ClientRegion.Action, in row: ClientRow) {
+        switch action {
         case let .message(id): id.peerId == peerId ? reveal(id) : delegate?.history(self, open: id.peerId)
         case let .peer(id): delegate?.history(self, open: id)
         case let .play(item): media.toggle(item)
         case let .press(item): delegate?.history(self, press: item)
         case let .todo(index): toggle(row, index)
+        case let .button(id, button): if let message = message(id) { delegate?.history(self, press: button, in: message) }
+        case let .vote(id, answer):
+            guard let message = message(id), let poll = poll(message) else { return }
+            switch poll.tap(answer) {
+            case .none: break
+            case .wait: delegate?.history(self, wait: poll.source)
+            case let .pick(picked):
+                votes[id] = ClientVote(picked: picked)
+                layout()
+            case let .send(picked): vote(picked, in: message)
+            }
+        case let .submit(id): if let message = message(id), let poll = poll(message), poll.canSend { vote(poll.vote.picked, in: message) }
+        }
+    }
+
+    private func poll(_ message: Message) -> ClientPoll? {
+        guard message.id.namespace == Namespaces.Message.Cloud else { return nil }
+        return message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0, vote: votes[message.id] ?? ClientVote()) }
+    }
+
+    private func vote(_ answers: [Data], in message: Message) {
+        votes[message.id] = ClientVote(picked: answers, isSending: true)
+        layout()
+        delegate?.history(self, vote: answers, in: message) { [weak self] in
+            self?.votes[message.id] = nil
+            self?.layout()
         }
     }
 

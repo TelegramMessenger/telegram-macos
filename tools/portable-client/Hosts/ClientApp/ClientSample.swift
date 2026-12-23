@@ -191,6 +191,7 @@ enum ClientSample {
         }
         ClientSampleChannels.fill(transaction, now: now)
         sort(transaction, now, own: own.peer.id)
+        fillInteractive(transaction, own: own.peer, people: people.map(\.peer), now: now)
     }
 
     static func keep(_ stored: [StoreMessage], in peer: PeerId, last id: Int32, unread: Int32 = 0, _ transaction: Transaction) {

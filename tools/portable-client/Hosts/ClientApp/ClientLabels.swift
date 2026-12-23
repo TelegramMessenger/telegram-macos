@@ -59,6 +59,14 @@ final class ClientLabels {
         (strings.formatted(key, [.int(count)]) ?? "").replacingOccurrences(of: String(count), with: grouped.string(from: NSNumber(value: count)) ?? String(count))
     }
 
+    func brief(_ count: Int) -> String {
+        guard count >= 1000 else { return String(count) }
+        let (size, unit): (Int, String) = count >= 1_000_000 ? (1_000_000, "M") : (1000, "K"), tenths = count * 10 / size
+        return tenths % 10 == 0 || tenths >= 1000 ? "\(tenths / 10)\(unit)" : "\(tenths / 10).\(tenths % 10)\(unit)"
+    }
+
+    func votes(_ poll: ClientPoll) -> String { poll.total > 0 ? counted(poll.totalKey, poll.total) : text(poll.totalKey) }
+
     func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
 
     func brief(_ timestamp: Int32) -> String {
@@ -278,6 +286,7 @@ final class ClientLabels {
                 case .videoMessage: return text("ServiceMessage.ExpiredVideoMessage")
                 }
             case is TelegramMediaMap: return text("Chat.List.Map")
+            case let poll as TelegramMediaPoll: return "📊 " + poll.text
             case is TelegramMediaContact: return text("Chat.List.Contact")
             case let poll as TelegramMediaPoll: return "📊 " + poll.text
             case let todo as TelegramMediaTodo: return "☑️ " + todo.text

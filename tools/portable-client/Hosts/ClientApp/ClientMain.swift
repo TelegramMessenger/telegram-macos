@@ -32,10 +32,10 @@ final class ClientMain {
     let engine: TelegramEngine
     let labels: ClientLabels
     let menus: ClientMenus
-    private unowned let app: ClientApp
+    unowned let app: ClientApp
     private let avatars: ClientAvatars
     private let media: ClientMedia
-    private let pages: ClientPages
+    let pages: ClientPages
     private(set) var chats: ClientChats?
     private var search: ClientSearch?
     private(set) var history: ClientHistory?
@@ -43,6 +43,7 @@ final class ClientMain {
     private var drafts: [PeerAndThreadId: Draft] = [:]
     private var forwarding: [MessageId] = []
     private var pendingTasks: ClientTodo.Pending = .init()
+    private var sharing: String?
     private var limits = EngineConfiguration.UserLimits.defaultValue
     private let attachments: Attachments
     private var staged: [Int64] = []
@@ -53,6 +54,11 @@ final class ClientMain {
     private let limiting = MetaDisposable()
     private let countries = MetaDisposable()
     private(set) lazy var composer = ClientComposer(write: { [weak self] in self?.app.window?.write($0, to: ClientComposer.field) }, changed: { [weak self] in self?.keepDraft() })
+    let answering = MetaDisposable()
+    private let offering = MetaDisposable()
+    private var available: AvailableReactions?
+    private var isPremium = false
+    var keyboard: ClientReplyKeyboard?
     private lazy var saver = FileSaver(media.downloads) { [weak self] in self?.saved($0) }
 
     init(_ app: ClientApp, account: Account) throws {
@@ -78,12 +84,14 @@ final class ClientMain {
             |> mapToSignal { data.subscribe(TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: $0?.isPremium == true)) }
             |> deliverOnMainQueue).start(next: { [weak self] limits in
                 self?.limits = limits
+                self?.isPremium = limits.maxReactionsPerMessage > EngineConfiguration.UserLimits.defaultValue.maxReactionsPerMessage
                 self?.attachments.maximumBytes = Int64(limits.maxUploadFileParts) << 19
             }))
         countries.set((engine.localization.getCountriesList(accountManager: app.session.manager, langCode: ClientLanguage.system.code)
             |> deliverOnMainQueue).start(next: { if !$0.isEmpty { ClientPhone.countries = $0 } }))
         app.art = { [weak self] in self?.thumbnail($0, $1, $2) ?? false }
         app.window?.editors[ClientComposer.field] = composer
+        offering.set((engine.stickers.availableReactions() |> deliverOnMainQueue).start(next: { [weak self] in self?.available = $0 }))
         app.place(chats.screen, "chats")
         app.show(["stage": "main"])
         if app.sample { ClientSample.arrange(engine) }
@@ -98,6 +106,8 @@ final class ClientMain {
         facts.dispose()
         limiting.dispose()
         countries.dispose()
+        answering.dispose()
+        offering.dispose()
     }
 
     private var place: PeerAndThreadId? { history?.place }
@@ -144,7 +154,7 @@ final class ClientMain {
 
     private static let refusals: [JoinLinkError: String] = [.requestSent: "RequestJoin.Sent", .tooMuchJoined: "Join.ChannelsTooMuch", .flood: "JoinLink.FloodError"]
 
-    private func draft(_ change: (inout Draft) -> Void) {
+    func draft(_ change: (inout Draft) -> Void) {
         guard let place else { return }
         change(&drafts[place, default: Draft()])
         showDraft()
@@ -179,12 +189,20 @@ final class ClientMain {
             forwarding = []
             app.show(["forwarding": ""])
         }
+        if let text = sharing {
+            drafts[place, default: Draft()].edit = nil
+            drafts[place]?.input = Updated_ChatTextInputState(string: text, selectionRange: text.utf16.count ..< text.utf16.count)
+            sharing = nil
+            app.show(["forwarding": ""])
+        }
         pages.clear()
         if self.place != place {
             history?.type(false)
             media.stop()
             do {
                 header = ClientChatHeader()
+                keyboard = nil
+                app.show(["keyboard": .null])
                 let made = try ClientHistory(app, account: account, place: place, media: media, avatars: avatars, delegate: self)
                 history = made
                 app.place(made.screen, "history")
@@ -289,7 +307,9 @@ final class ClientMain {
             draft { $0.closeQuote() }
         case "forwardClosed":
             forwarding = []
+            sharing = nil
             app.show(["forwarding": ""])
+        case "keyboardToggle": keyboard?.toggle()
         case "chatInfo": if let peerId { pages.profile(peerId) }
         case "chatMenu": chatMenu()
         case "chatMute": if let place { let _ = engine.peers.togglePeerMuted(peerId: place.peerId, threadId: place.threadId).start() }
@@ -360,9 +380,9 @@ final class ClientMain {
         }
     }
 
-    private func notice(_ key: String, _ arguments: String...) { app.ask(ClientDialog(text: arguments.isEmpty ? labels.text(key) : app.strings.formatted(key, arguments.map { .string($0) }) ?? labels.text(key), single: true)) { _ in } }
+    func notice(_ key: String, _ arguments: String...) { app.ask(ClientDialog(text: arguments.isEmpty ? labels.text(key) : app.strings.formatted(key, arguments.map { .string($0) }) ?? labels.text(key), single: true)) { _ in } }
 
-    private func failed() { notice("UnknownError") }
+    func failed() { notice("UnknownError") }
 }
 
 extension ClientMain: ClientHistoryDelegate {
@@ -437,13 +457,20 @@ extension ClientMain: ClientHistoryDelegate {
         let photos = history.albumPhotos(containing: message.id)
         let forward = history.forwardTargets(message.id, asGroup: asGroup)
         let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos"]
-        app.choose(menus.items("chat.message.menu", facts, supported: supported)) { [weak self, weak history] in
+        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos", "unvote", "stopPoll"]
+        app.choose(menus.items("chat.message.menu", facts, supported: supported), reactions: offered(message).map { reaction in
+            ["id": .string(ClientReactions.id(reaction)), "text": .string(ClientReactions.glyph(reaction)), "selected": .bool(message.effectiveReactions(isTags: message.areReactionsTags(accountPeerId: account.peerId))?.contains { $0.value == reaction && $0.isSelected } == true)]
+        }) { [weak self, weak history] in
             guard let self else { return }
+            if ClientMenus.name($0) == "react" {
+                if let history, let reaction = $0.asList?.last?.asString.flatMap(ClientReactions.reaction) { self.history(history, react: reaction, to: message) }
+                return
+            }
             let action = ClientMenus.name($0)
             if action == "forward" {
                 guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
                 self.forwarding = forward
+                self.sharing = nil
                 let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
                 self.app.show(["forwarding": .string(preview.replacingOccurrences(of: "\n", with: " "))])
                 return
@@ -460,14 +487,29 @@ extension ClientMain: ClientHistoryDelegate {
         }
     }
 
+    private func offered(_ message: Message) -> [ClientReactions.Reaction] {
+        guard message.id.namespace == Namespaces.Message.Cloud, labels.service(message) == nil, message.id.peerId.namespace != Namespaces.Peer.SecretChat,
+              !message.areReactionsTags(accountPeerId: account.peerId) else { return [] }
+        return ClientReactions.offered(available, settings: history?.reactions, present: message.effectiveReactions(isTags: false) ?? [], isPremium: isPremium)
+    }
+
+    var reactionLimit: Int { Int(limits.maxReactionsPerMessage) }
+
+    func share(_ text: String) {
+        sharing = text
+        app.show(["forwarding": .string(text)])
+    }
+
     private func messageFacts(_ message: Message, _ peer: Peer?, groupPhotos: Int, canForward: Bool) -> [String: Value] {
         let own = message.author?.id == account.peerId, cloud = message.id.namespace == Namespaces.Message.Cloud
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
         let guarded = media.isProtected(message), item = media.item(message)
-        let editable = cloud && !service && message.forwardInfo == nil && !message.text.isEmpty
+        let poll = message.media.lazy.compactMap { $0 as? TelegramMediaPoll }.first.map { ClientPoll($0) }
+        let editable = cloud && !service && poll == nil && message.forwardInfo == nil && !message.text.isEmpty
             && (own || (post && channel?.hasPermission(.editAllMessages) == true)) && (post || peer?.id == account.peerId || Int32(Date().timeIntervalSince1970) - message.timestamp < 172_800)
         let pins = channel.map { $0.hasPermission(.pinMessages) } ?? (peer as? TelegramGroup).map { $0.role != .member || $0.defaultBannedRights?.flags.contains(.banPinMessages) != true } ?? true
         return [
+            "isPoll": .bool(poll != nil), "poll": poll.map { ["closed": .bool($0.source.isClosed), "quiz": .bool($0.isQuiz), "voted": .bool($0.isVoted), "revotingDisabled": .bool($0.source.revotingDisabled), "canStop": .bool(own && message.forwardInfo == nil), "canViewStats": false, "canDeleteOption": false] } ?? .null,
             "canReply": .bool(cloud && !service && !header.isClosed && peer.map { canSendMessagesToPeer(EnginePeer($0)) } == true), "action": .bool(service), "incoming": .bool(!own),
             "linkKind": cloud && channel != nil ? "channel" : .null, "protected": .bool(guarded), "textLayout": .bool(!message.text.isEmpty), "textCopyAllowed": true, "knownPlainPeer": true,
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
@@ -515,6 +557,14 @@ extension ClientMain: ClientHistoryDelegate {
             let update: PinnedMessageUpdate = message.tags.contains(.pinned) ? .clear(id: id) : .pin(id: id, silent: true, forThisPeerOnlyIfPossible: false)
             let _ = (engine.messages.requestUpdatePinnedMessage(peerId: id.peerId, update: update) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
         case "saveFile", "saveImage": if let source = media.item(message).flatMap(media.source) { saver.saveAs(source) }
+        case "unvote":
+            vote([], message) { [weak self] _ in self?.failed() }
+        case "stopPoll":
+            let kind = message.media.contains { ($0 as? TelegramMediaPoll).map { ClientPoll($0).isQuiz } == true } ? "Quiz" : "Poll"
+            app.ask(ClientDialog(title: labels.text("Chat.\(kind).Stop.Confirm.Header"), text: labels.text("Chat.\(kind).Stop.Confirm.Text"), ok: labels.text("Chat.\(kind).Stop"), destructive: true)) { [weak self] in
+                guard let self, $0 == "ok" else { return }
+                let _ = (self.app.sample ? ClientSample.close(self.account.postbox, id) : self.engine.messages.requestClosePoll(messageId: id)).start()
+            }
         case "delete":
             let peer = message.peers[id.peerId], shared = revocable(message, peer), channel = peer is TelegramChannel
             let dialog = ClientDialog(text: app.strings.formatted("Chat.Confirm.DeleteMessages1", [1]) ?? "", ok: labels.text("Message.Context.Delete"), cancel: labels.text("Alert.Cancel"),
@@ -630,7 +680,8 @@ extension ClientMain {
     private func close() {
         history?.type(false)
         history = nil
+        keyboard = nil
         chats?.select(nil)
-        app.show(["chat": .null])
+        app.show(["chat": .null, "keyboard": .null])
     }
 }

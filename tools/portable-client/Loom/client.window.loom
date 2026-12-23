@@ -22,11 +22,16 @@ state finding = false
 state settings = false
 state page = nil
 state modal = nil
+state reactions = []
+state keyboard = nil
+state toast = ""
 state viewport = ["width": 900, "height": 640]
 
 func menuLeft() = max(8, min(menuAt.x, viewport.width - 248))
-func menuHeight() = min(reduce(menu, 12, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
+func reactionsHeight() = count(reactions) > 0 ? 45 : 0
+func menuHeight() = min(reactionsHeight() + reduce(menu ?? [], count(menu ?? []) > 0 ? 12 : 0, (sum, item) => sum + (item.separator == true ? 5 : 28)), viewport.height - 16)
 func menuTop() = max(8, min(menuAt.y, viewport.height - menuHeight() - 8))
+func keyboardHeight() = min(keyboard.height, 197)
 func covered() = menu != nil || dialog != nil || modal != nil
 func forwards() = quote != nil && quote.forward == true
 func files() = quote != nil && quote.edit == true ? [] : attached
@@ -133,6 +138,17 @@ component AttachedFiles() {
             }
         }.padding(h: 14).padding(top: 10)
     }.frame(height: 76).fillWidth()
+}
+
+component ReactionPick(reaction) {
+    ZStack {
+        if reaction.text != "" {
+            Label(text: reaction.text, role: "title")
+        } else {
+            Media("client-emoji:" + replace(reaction.id, "custom:", "")).frame(width: 22, height: 22)
+        }
+    }.frame(width: 32, height: 32).cornerRadius(16).background(reaction.selected ? "accent@0.2" : "clear").hoverColor("track")
+        .accessibility(reaction.text, role: "button").id("react." + reaction.id).onTap { emit("reactionPick", reaction.id) }
 }
 
 component DialogButton(title, primary = false, destructive = false) {
@@ -261,9 +277,20 @@ ZStack(alignment: .topLeading) {
                                 .accessibility(l10n("Messages.Placeholder.SentMessage")).id("draft")
                                 .onChange { emit("typing", draft) }.onTap { submit() }
                         }.padding(h: 6, v: 2).fillWidth().background("surface").cornerRadius(16)
+                        if keyboard != nil && keyboard.toggle {
+                            IconAction(image: "theme:Icon_ReplyMarkupButton:" + (keyboard.shown ? "accent" : "grayIcon"), size: 32).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("VoiceOver.BotKeyboard"), role: "button").id("keyboard-toggle")
+                                .onTap { emit("keyboardToggle") }
+                        }
                         IconAction(image: "icon.chatSendMessage", size: 32, enabled: canSend()).cornerRadius(16, curve: "circular").hoverColor("track").accessibility(l10n("Modal.Send"), role: "button").id("send")
                             .onTap { submit() }
                     }.padding(h: 14, v: 10).fillWidth().id("composer")
+                    if keyboard != nil && keyboard.shown {
+                        VStack(spacing: 0) {
+                            ScrollView {
+                                Media("screen:keyboard").fillWidth().frame(height: keyboard.height)
+                            }.frame(height: keyboardHeight()).fillWidth()
+                        }.padding(leading: 14, trailing: 14, bottom: 10).fillWidth().id("keyboard")
+                    }
                     }
                 }.fillWidth().fillHeight().dropKinds("files").onDrop { emit("dropped", files) }
             }
@@ -278,6 +305,11 @@ ZStack(alignment: .topLeading) {
                 }
             }
         }.fillWidth().fillHeight()
+    }
+    if toast != "" {
+        VStack(alignment: .center) {
+            Toast(title: "", text: toast).id("toast")
+        }.padding(leading: 301, bottom: 72 + (chat != nil && keyboard != nil && keyboard.shown ? keyboardHeight() + 10 : 0)).justify(.end).fillWidth().fillHeight().disabled(true)
     }
     if modal != nil {
         ZStack {
@@ -300,8 +332,20 @@ ZStack(alignment: .topLeading) {
     if menu != nil {
         ZStack(alignment: .topLeading) {
             Rect().fill(.clear).fillWidth().fillHeight().id("menu-outside").onTap { emit("menuClosed") }
-            ScrollView {
-                Menu(items: menu).padding(top: 6, bottom: 6)
+            VStack(spacing: 0) {
+                if count(reactions) > 0 {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 0, alignment: .center) {
+                            for reaction in reactions key reaction.id {
+                                ReactionPick(reaction: reaction)
+                            }
+                        }.padding(h: 8).frame(height: 44)
+                    }.frame(height: 44).fillWidth().id("reactions")
+                    Divider().fillWidth()
+                }
+                ScrollView {
+                    Menu(items: menu).padding(top: 6, bottom: 6)
+                }.fillWidth().fillHeight()
             }.frame(width: 240, height: menuHeight()).background(.elevatedBackground).cornerRadius(12).clip().border(.separator, 1)
                 .margin(leading: menuLeft(), top: menuTop()).id("menu")
         }.fillWidth().fillHeight()

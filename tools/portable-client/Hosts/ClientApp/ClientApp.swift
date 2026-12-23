@@ -30,6 +30,7 @@ final class ClientApp {
     private var levels: [[Value]] = []
     private var picked: ((Value) -> Void)?
     private var escaped = false
+    private var toasting: ClientTimer?
     private let state = MetaDisposable()
     private let adopting = MetaDisposable()
     private var theme: ClientTheme?
@@ -146,9 +147,10 @@ final class ClientApp {
         dialogs.removeAll()
         picked = nil
         levels.removeAll()
+        toasting = nil
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
                       "attached": [], "attachedLast": "", "folders": false, "place": .null,
-                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null])
+                      "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null, "reactions": [], "keyboard": .null, "toast": ""])
     }
 
     private func apply(_ state: ClientSession.State) {
@@ -225,10 +227,24 @@ final class ClientApp {
             done(arguments.first?.asString ?? "")
         case "menuPick": pick(arguments.first?.asInt ?? -1)
         case "menuClosed": pick(nil)
+        case "reactionPick":
+            let done = picked
+            pick(nil)
+            done?(["react", arguments.first ?? .null])
         case "escapeUnused": escaped = false
         default: return proxies?.handle(name) == true || main?.handle(name, arguments) == true
         }
         return true
+    }
+
+    func toast(_ text: String) {
+        window?.show(["toast": .string(text)])
+        toasting = ClientTimer(3, repeats: false) { [weak self] in
+            self?.toasting = nil
+            self?.window?.show(["toast": ""])
+            loom_host_redraw()
+        }
+        loom_host_redraw()
     }
 
     func ask(_ dialog: ClientDialog, _ done: @escaping (String) -> Void) {
@@ -248,12 +264,12 @@ final class ClientApp {
         ]])
     }
 
-    func choose(_ items: [Value], _ done: @escaping (Value) -> Void) {
-        guard !items.isEmpty else { return }
+    func choose(_ items: [Value], reactions: [Value] = [], _ done: @escaping (Value) -> Void) {
+        guard !items.isEmpty || !reactions.isEmpty else { return }
         picked = done
         levels = [items]
         let point = window?.pressedAt ?? .zero
-        window?.show(["menuAt": ["x": .double(Double(point.x)), "y": .double(Double(point.y))]])
+        window?.show(["reactions": .list(reactions), "menuAt": ["x": .double(Double(point.x)), "y": .double(Double(point.y))]])
         unfold()
     }
 
@@ -272,6 +288,7 @@ final class ClientApp {
         }
         let done = picked
         (picked, levels) = (nil, [])
+        window?.show(["reactions": []])
         unfold()
         if let index, let item { done?(item.fields?["id"] ?? .int(index - lead)) }
     }
