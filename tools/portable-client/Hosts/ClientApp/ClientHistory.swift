@@ -67,6 +67,9 @@ final class ClientHistory {
     var count: Int { rows.count }
     private var goal: Goal? = .unread
     private var typing: ClientTimer?
+    private var details: [String: Value] = [:]
+    private var glow: (key: Int, step: Int, timer: ClientTimer)?
+    private static let glowSteps = 25
 
     var peerId: PeerId { place.peerId }
 
@@ -376,7 +379,18 @@ final class ClientHistory {
         media.downloads.trim(made.compactMap { $0.file?.original?.resource })
         let shown = made.map { cache.row($0.key, $0.data, height: $0.height) }
         cache.trim(Set(made.map(\.key)))
-        screen.show(["rows": .list(shown), "ix": .record(LoomRecord(interactions))])
+        details = interactions
+        screen.show(["rows": .list(shown), "ix": lit()])
+    }
+
+    private func lit() -> Value {
+        guard let glow, glow.step > 0 else { return .record(LoomRecord(details)) }
+        let ink = screen.ink("palette.focusAnimationColor"), share = 0.32 * sin(Double.pi * Double(glow.step) / Double(Self.glowSteps))
+        let color = "#" + [ink.r, ink.g, ink.b, share].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
+        let fill: [String: Value] = ["dx": 0, "dd": 0, "mh": .string(color)]
+        var lit = details
+        lit[String(glow.key)] = .record(LoomRecord(details[String(glow.key)]?.fields?.merging(fill) { $1 } ?? fill))
+        return .record(LoomRecord(lit))
     }
 
     private static let unreadKey = 4_999_999_999
@@ -428,8 +442,18 @@ final class ClientHistory {
                 return false
             }
             self.goal = nil
-            return place(key, 0.5)
+            guard place(key, 0.5) else { return false }
+            highlight(key)
+            return true
         }
+    }
+
+    private func highlight(_ key: Int) {
+        glow = (key, 0, ClientTimer(1 / Double(Self.glowSteps), repeats: true) { [weak self] in
+            guard let self, let step = glow?.step else { return }
+            if step + 1 < Self.glowSteps { glow?.step += 1 } else { glow = nil }
+            screen.show(["ix": lit()])
+        })
     }
 
     private func look(_ list: Element) {
