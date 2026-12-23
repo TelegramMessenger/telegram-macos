@@ -30,6 +30,9 @@ public protocol PlatformServicing: AnyObject {
     var videoMessageMovies: PlatformVideoMessageMovies? { get }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
     func makeStoryCamera() -> PlatformStoryCamera?
+    var mediaEditing: PlatformMediaEditing? { get }
+    func makeMediaPlayer() -> PlatformMediaPlayer?
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer?
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock?
     var fonts: PlatformFonts { get }
     var formulaFonts: PlatformFormulaFonts { get }
@@ -130,6 +133,9 @@ public extension PlatformServicing {
     var videoMessageMovies: PlatformVideoMessageMovies? { nil }
     func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
     func makeStoryCamera() -> PlatformStoryCamera? { nil }
+    var mediaEditing: PlatformMediaEditing? { nil }
+    func makeMediaPlayer() -> PlatformMediaPlayer? { nil }
+    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { nil }
     var modelPreview: PlatformModelPreview? { nil }
     func displayClock(display: UInt32?, frame: @escaping (Double) -> Void) -> PlatformDisplayClock? { nil }
 }

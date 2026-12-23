@@ -104,4 +104,48 @@ public extension CALayer {
         transform = CATransform3DMakeScale(end.width / bounds.width, end.height / bounds.height, 1)
         return container
     }
+
+    func addOpaqueSublayer(_ child: AnyObject?) {
+        if let sublayer = child as? CALayer { addSublayer(sublayer) }
+    }
+
+    func insertOpaqueSublayer(_ child: AnyObject?, above sibling: AnyObject?) {
+        if let sublayer = child as? CALayer, let other = sibling as? CALayer { insertSublayer(sublayer, above: other) }
+    }
+
+    func insertOpaqueSublayer(_ child: AnyObject?, below sibling: AnyObject?) {
+        if let sublayer = child as? CALayer, let other = sibling as? CALayer { insertSublayer(sublayer, below: other) }
+    }
+
+    func setImage(_ image: PlatformImage?) {
+        contents = image.flatMap { Platform.current.nativeImage($0) }
+    }
+
+    func setBorderColor(_ color: PlatformColor?) {
+        borderColor = color?.cgColor
+    }
+
+    func setBackgroundColor(_ color: PlatformColor?) {
+        backgroundColor = color?.cgColor
+    }
+}
+
+public enum LoomOpaqueLayer {
+    public static func setFrame(_ layer: AnyObject?, _ frame: CGRect) { (layer as? CALayer)?.frame = frame }
+    public static func setBounds(_ layer: AnyObject?, _ bounds: CGRect) { (layer as? CALayer)?.bounds = bounds }
+    public static func setPosition(_ layer: AnyObject?, _ position: CGPoint) { (layer as? CALayer)?.position = position }
+    public static func setOpacity(_ layer: AnyObject?, _ opacity: Float) { (layer as? CALayer)?.opacity = opacity }
+    public static func setHidden(_ layer: AnyObject?, _ hidden: Bool) { (layer as? CALayer)?.isHidden = hidden }
+    public static func isHidden(_ layer: AnyObject?) -> Bool { (layer as? CALayer)?.isHidden ?? true }
+    public static func setAffineTransform(_ layer: AnyObject?, _ transform: CGAffineTransform) { (layer as? CALayer)?.setAffineTransform(transform) }
+    public static func removeFromSuperlayer(_ layer: AnyObject?) { (layer as? CALayer)?.removeFromSuperlayer() }
+    public static func removeAllAnimations(_ layer: AnyObject?) { (layer as? CALayer)?.removeAllAnimations() }
+    public static func removeAnimations(_ layer: AnyObject?, prefix: String) {
+        guard let target = layer as? CALayer else { return }
+        for key in target.animationKeys() ?? [] where key.hasPrefix(prefix) { target.removeAnimation(forKey: key) }
+    }
+    public static func isChild(_ child: AnyObject?, of parent: CALayer) -> Bool { (child as? CALayer)?.superlayer === parent }
+    public static func runKeyframes(_ motion: Value, on layer: AnyObject?, key: String) {
+        if let target = layer as? CALayer { _ = LoomHostedKeyframes.run(motion, on: target, key: key) }
+    }
 }

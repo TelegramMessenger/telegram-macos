@@ -12,9 +12,8 @@
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": ["AppKit"],
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetView.swift": ["AppKit"]
   },
-  "drawing_total": 5,
+  "drawing_total": 4,
   "drawing": {
-    "packages/PlatformServices/Sources/PlatformServices/CoreGraphicsValues.swift": {"CoreGraphics": 1},
     "packages/WidgetRenderXPC/Sources/WidgetRenderServer/WidgetRenderSession.swift": {"types": 2},
     "packages/WidgetRenderXPC/Sources/WidgetRenderXPC/RemoteWidgetRenderer.swift": {"types": 2}
   },
@@ -22,7 +21,7 @@
   "objc": {
     "TelegramCallsCore": 1
   },
-  "apple_total": 1496,
+  "apple_total": 1439,
   "apple": {
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift": 3,
     "packages/AIAssistantUI/Sources/AIAssistantUI/AIDuckFrost.swift": 10,
@@ -237,7 +236,6 @@
     "packages/PeerInfoUI/Sources/PeerInfoUI/PeerInfoUIHooks.swift": 10,
     "packages/PeerInfoUI/Sources/PeerInfoUI/ProfileGiftGlass.swift": 1,
     "packages/PeerMediaUI/Sources/PeerMediaUI/PeerMediaListPresentation.swift": 3,
-    "packages/PlatformServices/Sources/PlatformServices/CoreGraphicsValues.swift": 11,
     "packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderLoomScreens.swift": 4,
     "packages/PreviewSenderUI/Sources/PreviewSenderUI/PreviewSenderSession.swift": 5,
     "packages/QrStudioUI/Sources/QrStudioUI/QrStudioAppearanceReveal.swift": 1,
@@ -271,14 +269,11 @@
     "packages/StarsUI/Sources/StarsUI/StarsHooks.swift": 2,
     "packages/StoriesUI/Sources/StoriesUI/StoriesHooks.swift": 8,
     "packages/StoriesUI/Sources/StoriesUI/StoryChromeCaption.swift": 1,
-    "packages/StoriesUI/Sources/StoriesUI/StoryCreationRendering.swift": 17,
-    "packages/StoriesUI/Sources/StoriesUI/StoryCreationSession.swift": 23,
     "packages/StoriesUI/Sources/StoriesUI/StoryListView.swift": 1,
     "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": 1,
     "packages/StoriesUI/Sources/StoriesUI/StoryStreamMessagesImages.swift": 5,
     "packages/StoriesUI/Sources/StoriesUI/StoryStreamMessagesView.swift": 4,
     "packages/StoriesUI/Sources/StoriesUI/StoryTileImages.swift": 2,
-    "packages/StoriesUI/Sources/StoriesUI/StoryVideoCollage.swift": 5,
     "packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift": 6,
     "packages/TelegramCallsCore/Sources/TelegramCallsCore/PresentationGroupCallManager.swift": 2,
     "packages/TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPeerAvatarsBackend.swift": 18,
@@ -300,7 +295,7 @@
     "packages/TelegramMediaImages/Sources/TelegramMediaImages/ImageDrawing.swift": 5,
     "packages/TelegramMediaImages/Sources/TelegramMediaImages/MediaImageDecoding.swift": 5,
     "packages/TelegramMediaImages/Sources/TelegramMediaImages/PhotoImages.swift": 16,
-    "packages/TelegramMediaImages/Sources/TelegramMediaImages/VideoEditorThumbs.swift": 10,
+    "packages/TelegramMediaImages/Sources/TelegramMediaImages/VideoEditorThumbs.swift": 9,
     "packages/TelegramTheme/Sources/TelegramTheme/GradientDrawing.swift": 18,
     "packages/TelegramTheme/Sources/TelegramTheme/TelegramPresentationTheme.swift": 8,
     "packages/TelegramUtils/Sources/TelegramUtils/StickerImage.swift": 9,
