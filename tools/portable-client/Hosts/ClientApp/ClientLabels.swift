@@ -83,7 +83,7 @@ final class ClientLabels {
         return String(format: value == value.rounded() ? "%.0f " : "%.1f ", value) + (units.first ?? "")
     }
 
-    func length(_ seconds: Int32) -> String { "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + String(seconds % 60) }
+    func length(_ seconds: Int32) -> String { seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + String(seconds % 60) }
 
     func length(_ seconds: Double) -> String { length(Int32(min(max(0, seconds.rounded()), 359_999))) }
 
