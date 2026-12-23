@@ -125,18 +125,17 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                         }
                     }
                 }
-                
-                
-            } else if fileMedia.isMusic  {
-                messageText = "🎵 " + [fileMedia.musicText.0, fileMedia.musicText.1].filter { !$0.isEmpty }.joined(separator: " - ")
-            } else {
-                if !message.text.isEmpty {
-                    if mediaViewType == .emoji {
-                        messageText = ("📎 " + messageText)
-                    }
-                } else {
-                    messageText = fileMedia.fileName ?? "File"
+            } else if fileMedia.isMusic {
+                var tags: [String] = []
+                for case let .Audio(_, _, title, performer, _) in fileMedia.attributes {
+                    tags = [title, performer].compactMap { $0 }.filter { !$0.allSatisfy(\.isWhitespace) }
+                    break
                 }
+                messageText = "🎵 " + (tags.isEmpty ? fileMedia.fileName ?? "" : tags.joined(separator: " - "))
+            } else if message.text.isEmpty {
+                messageText = fileMedia.fileName ?? "File"
+            } else if mediaViewType == .emoji {
+                messageText = "📎 " + messageText
             }
         case _ as TelegramMediaMap:
             messageText = L.chat.listMap
