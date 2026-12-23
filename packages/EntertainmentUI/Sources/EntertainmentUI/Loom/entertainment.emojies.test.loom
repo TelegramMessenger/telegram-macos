@@ -692,6 +692,14 @@ test "a long pack strip builds only the tabs near the view and reveals the selec
     expect(element("pack_131").frame.width == 36)
 }
 
+test "moving a pack tab sends the packs in their new order" {
+    set(width: 350, activeTab: "pack_100", data: ["ready": true, "mode": "emoji", "packs": [
+        ["id": "100", "kind": "installed", "items": [["id": "1_1"]]], ["id": "101", "kind": "installed", "items": [["id": "1_1"]]], ["id": "102", "kind": "installed", "items": [["id": "1_1"]]], ["id": "103", "kind": "installed", "items": [["id": "1_1"]]]
+    ]])
+    move("pack_100", to: 2)
+    expectCall("stickers.reorder", args: ["emoji", ["101", "102", "100", "103"]])
+}
+
 test "custom emoji status writes the chosen item and reports the result" {
     set(menuTarget: ["kind": "animated", "itemId": "0_42"])
     handle("animatedMenuAction", args: ["setStatus"])
