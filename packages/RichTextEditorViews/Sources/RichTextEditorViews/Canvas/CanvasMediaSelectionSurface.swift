@@ -1,4 +1,5 @@
 import AppKit
+import PlatformServices
 import LoomCore
 import LoomUI
 
@@ -191,8 +192,7 @@ final class CanvasMediaSelectionSurface {
                 painted[String(element.style.id.dropFirst(4))] = layer
             }
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        Platform.current.compositor.begin(animated: false)
         for (key, old) in projected where painted[key] !== old { old.removeFromSuperlayer() }
         var predecessor = projectionFloor
         for entry in entries {
@@ -220,6 +220,6 @@ final class CanvasMediaSelectionSurface {
                 self.projectHighlights(reorder: true)
             }
         }
-        CATransaction.commit()
+        Platform.current.compositor.commit()
     }
 }

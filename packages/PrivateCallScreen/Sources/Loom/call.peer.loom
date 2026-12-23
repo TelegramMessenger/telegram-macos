@@ -6,6 +6,10 @@ meta drawsVideoShadow = true
 import text
 import time
 import ui
+import peerCall
+import motion
+
+state reduced = false from motion.reduced()
 
 state data = [
     "width": 720,
@@ -15,6 +19,7 @@ state data = [
     "callStatus": nil,
     "remoteBatteryLow": false,
     "participants": [],
+    "videos": [],
     "callStateKnown": false,
     "videoAvailable": false,
     "videoActive": false,
@@ -31,12 +36,6 @@ state data = [
     "metal": false,
     "avatar": "",
     "animated": false
-]
-state video = [
-    "width": 720,
-    "height": 560,
-    "animated": false,
-    "videos": []
 ]
 state chromeMove = 0
 state videoMove = 0
@@ -56,11 +55,14 @@ state clock = 0 from time.now(250, callTimerStart(data.callStatus) != nil)
 state elapsed = 0
 state ringingSince = nil
 
-func placedVideos() = sortBy(map(video.videos, v => mergeRecord(v, ["small": v.incoming == videosSwapped])), v => v.small ? 1 : 0)
+func callEnded(call) = call.canBeRemoved || call.phase == "terminating" || call.phase == "terminated"
+func visibleVideos(d) = callEnded(d.callStatus) ? [] : filter(d.videos ?? [], v =>
+    v.incoming ? d.remoteVideo == "active" : d.videoActive && !d.outgoingVideoPaused)
+func placedVideos() = sortBy(map(visibleVideos(data), v => mergeRecord(v, ["small": v.incoming == videosSwapped])), v => v.small ? 1 : 0)
 func corner() = previewCorner == "" ? "bottomRight" : previewCorner
 func mirrored(v) = v.fromLibrary == true && !v.incoming && !data.isScreenCapture
-func largeVideo() = any(video.videos, v => v.incoming != videosSwapped)
-func chromeHidden() = largeVideo() && !data.mouseInside && callIsActive(data.callStatus)
+func largeVideo() = any(visibleVideos(data), v => v.incoming != videosSwapped)
+func chromeHidden() = !keyRevealed() && largeVideo() && !data.mouseInside && callIsActive(data.callStatus)
 func chromeOpacity() = chromeHidden() ? 0 : 1
 func peerLetters(name) = startsWith(name, "peer:") ? name + ":letters:17" : name
 func peerAvatar() = largeVideo() ? "" : peerLetters(data.avatar)
@@ -85,7 +87,7 @@ func microTooltipSize(t) = participantTextSize(microTooltipText(t.id))
 func microTooltips(d) = callIsActive(d.callStatus)
     ? (d.isMuted ? [["id": 0]] : []) + (d.remoteMuted ? [["id": 1]] : [])
     : []
-func callRings(d) = d.callStateKnown && d.callStatus.phase == "ringing"
+func callRings(d) = d.callStateKnown && !d.callStatus.canBeRemoved && d.callStatus.phase == "ringing"
 func callRedial(call) = call.phase == "terminated"
     && (call.termination == "busy" || (call.termination == "error" && call.error == "disconnected"))
 func callAction(id, active, attract) = ["id": id, "active": active, "attract": attract]
@@ -107,30 +109,23 @@ func callActionAllowed(id, call) =
     id == "video" || id == "screencast" ? callConnectedPhase(call) && !call.canBeRemoved :
     id == "mute" ? !call.canBeRemoved && !contains(["terminating", "terminated"], call.phase) :
     id == "end" ? !call.canBeRemoved : true
-func actionEnabled(id) = data.callStateKnown && callActionAllowed(id, data.callStatus)
+func actionEnabled(id) = data.callStateKnown && !data.callStatus.canBeRemoved && callActionAllowed(id, data.callStatus)
 func cameraTurnsOn(d) = d.outgoingVideoPaused || d.isScreenCapture || d.videoOff
 func actionHasActiveImage(id) = contains(["mute", "screencast", "video"], id)
 func actionTitleWidth(title) = text.measure(title, ["size": 12, "design": "rounded"], 100, 1)[0]
-func callTitleHeight() = text.measure(peerTitle(data.peer), ["size": 26, "weight": "medium"], 300)[1]
+func callTitleHeight() = text.measure(peerTitle(data.peer), ["size": 26, "weight": "medium"], 300, 1)[1]
 func keyClusterIsEmoji(cluster) = contains(cluster.font ?? "", "Emoji")
 func spacedKeyClusters(clusters) = join(map(range(count(clusters)), i =>
     (i > 0 && keyClusterIsEmoji(clusters[i]) && keyClusterIsEmoji(clusters[i - 1]) ? " " : "") + clusters[i].text), "")
 func spacedSecretKey(key) = key == "" ? "" : spacedKeyClusters(sortBy(text.clusters(key, 50), c => c.index))
 func secretKeyText() = spacedSecretKey(data.secretKey)
 func secretKeyTextSize() = data.secretKey == "" ? ["width": 240, "height": 60] : measuredSize(text.measure(secretKeyText(), 50, nil, 1))
-func callColorSets() = [
-    ["#568FD6", "#626ED5", "#A667D5", "#7664DA"],
-    ["#ACBD65", "#459F8D", "#53A4D1", "#3E917A"],
-    ["#C0508D", "#F09536", "#CE5081", "#FC7C4C"],
-    ["#18222C", "#1D2935", "#22303E", "#263646"]
-]
-func callBackgroundColors(stateIndex) = callColorSets()[max(0, min(count(callColorSets()) - 1, stateIndex ?? 0))]
 func callStateIndex(call, conference) = conference ? 3
     : call.phase == "connecting" ? 1
     : call.phase == "active" ? (call.reception != nil && call.reception < 2 && observedCallElapsed(call) > 2 ? 2 : 1)
     : call.phase == "reconnecting" ? 2 : 0
-func callColors() = callBackgroundColors(callStateIndex(data.callStatus, data.isConference))
-func callColorFade() = chromeMove > 0 ? 0.3 : 0
+func sceneIndex() = callStateIndex(data.callStatus, data.isConference)
+func callColorFade() = !reduced && chromeMove > 0 ? 0.3 : 0
 func callClock() = ["speed": 0.5, "boost": chromeMove > 0 ? 0.5 : 0, "boostDuration": 2, "boostCurve": "easeInOut",
     "key": callStateIndex(data.callStatus, data.isConference), "name": "call"]
 func blobSize() = 170
@@ -139,16 +134,18 @@ func avatarSize() = 120
 func settingsSize() = 30
 func microphoneSize() = 24
 func inviteSize() = 24
-func avatarTop() = floor(data.height / 3 * data.backingScale) / data.backingScale - 78
+func avatarTop() = max(46, floor(data.height / 3 * data.backingScale) / data.backingScale - 78)
 func avatarVisible() = !largeVideo()
-func statusTop() = avatarVisible() ? avatarTop() + avatarSize() + 32 : 10
-func actionsWidth() = count(callActionList(data)) * 50 + max(0, count(callActionList(data)) - 1) * 36
+func stackedHeader() = largeVideo() && data.width < 640
+func statusTop() = avatarVisible() ? avatarTop() + avatarSize() + 32 : stackedHeader() ? 44 : 10
+func actionStep() = min(86, max(50, (data.width - 80) / max(1, count(callActionList(data)) - 1)))
+func actionsWidth() = 50 + max(0, count(callActionList(data)) - 1) * actionStep()
 func actionsX() = floor((data.width - actionsWidth()) / 2 * data.backingScale) / data.backingScale
-func actionsY() = data.height - 70 - 40
-func stateMove(animated) = animated == true ? 0.2 : 0
-func chromeDuration() = settled ? chromeMove : 0
-func chromeSpring() = settled ? ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": chromeDuration()] : ["duration": 0]
-func chromeTransition() = chromeDuration() > 0 ? "softGrow@0.01/0.2|shrink@0.01" : "|shrink@0.01"
+func actionsY() = data.height - (data.height < 500 ? 86 : 110)
+func stateMove(animated) = !reduced && animated == true ? 0.2 : 0
+func chromeDuration() = settled && !reduced ? chromeMove : 0
+func chromeSpring() = settled && !reduced ? ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": chromeDuration()] : ["duration": 0]
+func chromeTransition() = reduced ? "none" : chromeDuration() > 0 ? "softGrow@0.01/0.2|shrink@0.01" : "|shrink@0.01"
 func heartbeatDuration() = 1.3
 func tooltipRevealHold() = 1 - pow(2.718281828459045, -sqrt(1000 / 3.0) * 0.5) * (1 + sqrt(1000 / 3.0) * 0.5)
 func heartbeatTimes() = map(range(64), i => pow(i / 63.0, 2))
@@ -164,7 +161,7 @@ func observedCallElapsed(call) = call.startedAt == nil ? 0 : max(0, floor(call.o
 func callerAccountName(account) {
     let firstName = account.firstName ?? ""
     let lastName = account.lastName ?? ""
-    let name = account.isUser ? (firstName != "" ? firstName : (lastName != "" ? lastName : (account.hasPhone ? "" : "Deleted Account"))) :
+    let name = account.isUser ? (firstName != "" ? firstName : (lastName != "" ? lastName : (account.hasPhone ? "" : l10n("Peer.DeletedUser")))) :
         (account.title ?? "")
     return account.address ?? name
 }
@@ -212,74 +209,107 @@ func keyInfoSpans(message) {
 }
 func keyWidth() = keyRevealed() ? 200 : 100
 func keyHeight() = keyRevealed() ? 50 : 25
-func keyX() = largeVideo() && !keyRevealed()
-    ? data.width - keyWidth() - 10 - settingsSize() - (inviteVisible() ? inviteSize() + 5 : 0)
+func keyX() = largeVideo() && !stackedHeader() && !keyRevealed()
+    ? data.width - keyWidth() - 10 - settingsSize() - (inviteVisible() ? inviteSize() + 6 : 0)
     : round((data.width - keyWidth()) / 2)
 func keyY() = keyRevealed() ? round((data.height - 50) / 2) - 30 : 10
 
-func cornerX(corner, width) = corner == "topLeft" || corner == "bottomLeft" ? 10 : video.width - width - 10
-func cornerY(corner, height) = corner == "topLeft" || corner == "topRight" ? 10 : video.height - height - 10
-func snapCorner(x, y) = x < video.width / 2
-    ? (y > video.height / 2 ? "bottomLeft" : "topLeft")
-    : (y > video.height / 2 ? "bottomRight" : "topRight")
+func cornerX(corner, width) = corner == "topLeft" || corner == "bottomLeft" ? 10 : data.width - width - 10
+func previewBottom() = actionsY() - 10 - sum(microTooltips(data), t => microTooltipSize(t).height + 20)
+func cornerY(corner, size) {
+    let top = corner == "topLeft" || corner == "topRight"
+    let besideActions = size.width + 20 <= actionsX()
+    return top ? (stackedHeader() ? statusTop() + 66 : 44)
+        : (besideActions ? data.height - 10 : previewBottom()) - size.height
+}
+func snapCorner(x, y) = x < data.width / 2
+    ? (y > data.height / 2 ? "bottomLeft" : "topLeft")
+    : (y > data.height / 2 ? "bottomRight" : "topRight")
 func dragging(v) = drag != null && drag.id == v.id
 func smallVideoSize(resolution) {
     let width = resolution.width ?? 0
     let height = resolution.height ?? 0
-    let scale = min(190 / max(1, width), 190 / max(1, height))
+    let limit = !largeVideo() && data.width < 540 ? max(64, (data.width - 160) / 2) : 190
+    let scale = min(limit / max(1, width), limit / max(1, height))
     return width > 0 && height > 0
         ? ["width": floor(width * scale), "height": floor(height * scale)]
-        : ["width": 190, "height": 100]
+        : ["width": limit, "height": floor(limit * 100 / 190)]
 }
-func videoX(v, width) = !v.small ? 0 : dragging(v) ? drag.x + drag.dx : cornerX(corner(), width)
-func videoY(v, height) = !v.small ? 0 : dragging(v) ? drag.y + drag.dy : cornerY(corner(), height)
-func videoTransition() = videoMove > 0 ? "fade|fade/0.2" : "|fade/0.2"
+func videoX(v, width) = !v.small ? 0 : dragging(v) ? max(0, min(data.width - width, drag.x + drag.dx)) : cornerX(corner(), width)
+func videoY(v, size) = !v.small ? 0 : dragging(v) ? max(0, min(data.height - size.height, drag.y + drag.dy)) : cornerY(corner(), size)
+func videoTransition() = !reduced && videoMove > 0 ? "fade/0.2|" : "none"
 func smallPreview() {
     let small = first(placedVideos(), v => v.small)
     let size = smallVideoSize(small.resolution)
     return small == nil ? nil : [
         "x": cornerX(corner(), size.width),
-        "y": cornerY(corner(), size.height),
+        "y": cornerY(corner(), size),
         "width": size.width,
         "height": size.height
     ]
 }
-func actionTransition(slot) = chromeDuration() > 0
+func actionTransition(slot) = reduced ? "none" : chromeDuration() > 0
     ? "softGrow@0.01/0.2/spring+x\(round((data.width - 50) / 2) - slot)|shrink@0.01/0.2/easeOut"
     : "|shrink@0.01/0.2/easeOut"
 func avatarTransition() = chromeDuration() > 0 ? "softGrow@0.01/0.2/spring+y28|shrink@0.01" : "none"
 
 func toggleKey() {
     keyShown = data.secretKey != "" && !keyShown
-    chromeMove = 0.2
+    chromeMove = stateMove(true)
 }
 func swapVideos() {
     videosSwapped = !videosSwapped
-    videoMove = 0.2
-    chromeMove = 0.2
+    videoMove = stateMove(true)
+    chromeMove = stateMove(true)
 }
 
 func runAction(id) {
-    if id != "video" {
-        ui.publish(["action": id])
-    } else if data.videoAvailable {
-        if data.cameraPermitted { ui.publish(["setCamera": cameraTurnsOn(data)]) } else { emit("cameraDenied") }
+    if id == "end" { peerCall.end() }
+    if id == "accept" { peerCall.accept() }
+    if id == "redial" { peerCall.redial() }
+    if id == "screencast" { peerCall.screencast() }
+    if id == "mute" { peerCall.mute() }
+    if id == "video" && data.videoAvailable {
+        if data.cameraPermitted { peerCall.camera(cameraTurnsOn(data)) } else { emit("cameraDenied") }
     }
 }
 
 on cameraDenied() {
     let answer = await ui.ask(["title": nil, "text": l10n("Call.Camera.Error"), "ok": l10n("Modal.OK"),
         "third": l10n("RequestAcces.Error.Conirm.Settings"), "palette": "call"])
-    if answer.button == "third" { ui.publish(["openCameraSettings": true]) }
-}
-
-on videoChanged(value) {
-    video = value
-    emit("change", "video")
+    if answer.button == "third" { peerCall.cameraSettings() }
 }
 
 on callChanged(value) {
-    data = value
+    let previous = data
+    let call = value.callStatus
+    let status = mergeRecord(call, [
+        "termination": call.failure != nil ? "error" : call.ended,
+        "error": call.failure.disconnected != nil ? "disconnected" : nil
+    ])
+    data = mergeRecord(value, [
+        "callStatus": status,
+        "secretKey": call.emoji ?? "",
+        "videoAvailable": value.camera != "unavailable",
+        "videoActive": value.camera == "active" && !value.outgoingVideoPaused && (value.cameraPermitted || value.isScreenCapture),
+        "videoOff": value.camera == "inactive" || value.camera == "paused"
+    ])
+    let replacement = previous.peer.id != nil && previous.peer.id != value.peer.id
+    videoMove = stateMove(value.animated && !replacement)
+    if replacement || callEnded(call) || !any(visibleVideos(data), v => !v.incoming) {
+        drag = nil
+        videosSwapped = false
+    }
+    if drag != nil && !any(visibleVideos(data), v => v.id == drag.id) { drag = nil }
+    if replacement || callEnded(call) {
+        captions = []
+        previewCorner = ""
+        keyShown = false
+        ringingSince = nil
+        revealedTooltips = []
+        revealingTooltips = []
+    }
+    if previous.secretKey != data.secretKey { keyShown = false }
     emit("change", "data")
 }
 
@@ -292,7 +322,6 @@ on change(slot) {
         if data.secretKey == "" { keyShown = false }
         if previewCorner == "" && data.callStateKnown { previewCorner = data.isConference ? "topRight" : "bottomRight" }
     }
-    if slot == "video" { videoMove = stateMove(video.animated) }
 }
 
 on windowKey(name) {
@@ -303,7 +332,7 @@ component CaptionPanel() {
     let participantsBottom = count(data.participants) > 0 ? statusTop() + 98 : 0
     let tooltipBottom = statusTooltip() == "" ? 0 : statusTop() + 80 + statusTooltipSize().height
     let top = max(statusTop() + 58, max(participantsBottom, tooltipBottom)) + 8
-    let bottom = actionsY() - sum(microTooltips(data), t => microTooltipSize(t).height + 20) - 10
+    let bottom = previewBottom()
     let bandTop = max(top, bottom - 72)
     let preview = smallPreview()
     let previewLeft = preview.x - 10
@@ -320,7 +349,7 @@ component CaptionPanel() {
     if bandHeight >= 34 && bubbleMaxWidth >= 80 {
         ZStack(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 6) {
-                for line in visible key line.id {
+                for line in slice(visible, 0, 2) key line.id {
                     CaptionRow(line: line, maxWidth: bubbleMaxWidth, lines: line.id == last(visible).id && !compact ? 2 : 1, compact: compact)
                 }
             }.animation(chromeSpring())
@@ -334,86 +363,27 @@ func captionTail(text) {
     return length > 90 ? "…" + substring(text, length - 88) : text
 }
 
-func captionSpeakerName(line) = line.own ? l10n("You") : line.name
+func captionSpeakerName(line) = line.speaker == 0 ? l10n("You") : line.name
 
 component CaptionRow(line, maxWidth, lines, compact) {
     let tail = captionTail(line.text)
     let speaker = captionSpeakerName(line)
-    HStack(alignment: .bottom, spacing: 8) {
-        ZStack {
-            if !line.own && peerAvatar() != "" {
-                Image(peerAvatar()).frame(width: 26, height: 26).clip().cornerRadius(13, curve: "continuous")
-            } else {
-                Rect().frame(width: 26, height: 26).color(line.own ? "#3e88f7" : "#6d7580").cornerRadius(13, curve: "continuous")
-                Text(upper(substring(speaker, 0, 1))).font(size: 12, weight: .semibold).color("#ffffff")
-            }
-        }.frame(width: 26, height: 26).accessibility(role: "none").id("captionAvatar_\(line.id)")
-        VStack(alignment: .leading, spacing: 1) {
-            if !compact {
-                Text(speaker).font(size: 12, weight: .medium).color(line.own ? "#8ec5ff" : "#ffd88a").lineLimit(1)
-            }
-            Text(tail).font(size: 15, weight: .regular).color("#ffffff").lineLimit(lines).smoothFonts()
-                .accessibility(role: "staticTextValue", value: line.text).id("callCaptionText_\(line.id)")
-        }.padding(leading: 12, top: 7, trailing: 12, bottom: 8).frame(maxWidth: maxWidth)
-            .background("#25272eb8").cornerRadius(16, curve: "continuous").border("#ffffff@0.12", 1)
-            .animation(chromeSpring())
-    }.transition("fade|fade/0.2").animation(chromeSpring()).id("callCaption_\(line.id)")
-}
-
-component SignalBars(reception) {
-    HStack(spacing: 2, alignment: .bottom) {
-        for bar in [0, 1, 2, 3] key bar {
-            Rect().frame(width: 3, height: 4 + 2 * bar).cornerRadius(1, curve: "drawn")
-                .color("#ffffff").opacity(bar < reception ? 1 : 0.4).id("signalBar_\(bar)")
-        }
-    }.frame(width: 24, height: 10).justify(.start).id("signalBars")
+    CallCaptionBubble(id: line.id, speaker: speaker, initial: upper(substring(speaker, 0, 1)), own: line.speaker == 0,
+                      image: peerAvatar(), text: line.text, tail: tail, maxWidth: maxWidth, lines: lines, compact: compact, curve: chromeSpring())
+        .transition(reduced ? "none" : "fade|fade/0.2").animation(chromeSpring()).id("callCaption_\(line.id)")
 }
 
 component CallAction(a, index) {
     let active = a.active && actionHasActiveImage(a.id)
-    let imageKey = "\(a.id):1"
-    let slot = actionsX() + 86 * index
+    let slot = actionsX() + actionStep() * index
     let title = actionTitle(a.id)
-    let imageState = active ? "active" : "normal"
-    let artwork = "peerCall:action:\(imageKey):\(imageState)"
-    Button {
-        ZStack(alignment: .topLeading) {
-            if a.attract {
-                Rect().frame(width: 44, height: 44).cornerRadius(22).color("#63da6e@0.45")
-                    .margin(leading: 3, top: 3)
-                    .keyframes(scale: map(heartbeatTimes(), t => heartbeatScale(t * heartbeatDuration() * sqrt(1000.0 / 3))),
-                        times: heartbeatTimes(), duration: heartbeatDuration(), repeat: true, autoreverse: true, curve: "linear", since: ringingSince)
-                    .transition("|fade").animation(duration: 0.2, curve: "easeOut")
-                    .id("attract_\(a.id)")
-            }
-            ZStack {
-                Image(artwork).frame(width: 50, height: 50).contentMode(active ? "fill" : "fit")
-                    .cornerRadius(25, curve: "continuous").crossfade(0.2, hosted: true)
-                    .id("image_\(a.id)")
-            }
-            .frame(width: 50, height: 50)
-            .backdrop(material: "light").cornerRadius(25, curve: active ? "circular" : "continuous").clip()
-            .mask {
-                if active {
-                    Image("peerCall:actionMask:\(imageKey)").frame(width: 50, height: 50).contentMode("fill")
-                        .cornerRadius(25, curve: "continuous").id("actionMask_\(a.id)")
-                } else {
-                    Rect().frame(width: 50, height: 50).color("white")
-                }
-            }.id("actionBackdrop_\(a.id)")
-            if title != "" {
-                let titleWidth = actionTitleWidth(title)
-                Text(title).font(size: 12, weight: .regular, design: .rounded).color("#ffffff").lineLimit(1)
-                    .frame(width: titleWidth).margin(leading: round((50 - titleWidth) / 2), top: 55)
-                    .accessibility(role: "none").id("actionTitle_\(a.id)")
-            }
-        }.frame(width: 50, height: 70)
-    }
-    .frame(width: 50, height: 70)
+    let pulse = a.attract && !reduced
+    CallCommandButton(kind: a.id, active: active, title: title, titleWidth: min(actionStep() - 4, actionTitleWidth(title)),
+                      pulse: pulse, since: ringingSince, scales: pulse ? map(heartbeatTimes(), t => heartbeatScale(t * heartbeatDuration() * sqrt(1000.0 / 3))) : [],
+                      times: pulse ? heartbeatTimes() : [], duration: heartbeatDuration(), fade: reduced ? 0 : 0.2)
     .margin(leading: slot)
     .animation(chromeSpring())
     .transition(actionTransition(slot))
-    .pressScale(1.03).pressOpacity(1)
     .disabled(!actionEnabled(a.id) || chromeHidden())
     .accessibility(actionLabel(a), role: "button", value: actionValue(a))
     .onTap { if actionEnabled(a.id) && !chromeHidden() { runAction(a.id) } }
@@ -422,16 +392,7 @@ component CallAction(a, index) {
 
 component StatusTooltip() {
     let size = statusTooltipSize()
-    ZStack {
-        Rect().frame(width: size.width + 20, height: size.height + 10)
-            .cornerRadius(4).gradient(type: "shimmer", colors: ["#748391@0.2", "#ffffff@0.3", "clear"],
-                band: 320, duration: 0.7, static: true).id("statusTooltipShimmer")
-        Text(statusTooltipText(statusTooltip(), compactTitle())).font(size: 13, weight: .medium).color("#ffffff").textAlign(.center)
-            .frame(width: size.width, height: size.height)
-            .id("statusTooltipText")
-    }
-    .frame(width: size.width + 20, height: size.height + 10).pixelCenter("round")
-    .backdrop(material: "light").cornerRadius((size.height + 10) / 2, curve: "continuous").clip()
+    CallStatusHint(title: statusTooltipText(statusTooltip(), compactTitle()), size: size)
     .opacity(chromeOpacity())
     .animation(duration: chromeDuration(), curve: cubicBezier(0.5, 1 + 0.4 / 3, 1, 1))
     .transition(chromeTransition())
@@ -445,76 +406,33 @@ component ParticipantsPill(participants, total) {
     let width = 3 + avatarsWidth + 5 + size.width + 8
     let x = round((data.width - width) / 2)
     let y = statusTop() + 58 + 10
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            for peer, index in participants key peer {
-                StackedAvatar(image: "peer:\(peer):letters:\(24 / 3 + 3)", size: 24, cut: 15, clipped: index > 0).margin(leading: index * 4)
-                    .zIndex(10 - index).id("participantAvatar_\(peer)")
-            }
-        }.frame(width: avatarsWidth, height: 24).margin(leading: 3, top: 3)
-        Text(title).font(size: 13, weight: .medium).color("#ffffff")
-            .frame(width: size.width, height: size.height)
-            .margin(leading: 3 + avatarsWidth + 5, top: round((30 - size.height) / 2))
-            .accessibility(role: "text").id("participantsText")
-    }
-    .frame(width: width, height: 30).background("white", opacity: 0.15).cornerRadius(15, curve: "continuous").clip()
+    CallMemberBadge(participants: participants, title: title, size: size, avatarsWidth: avatarsWidth, width: width)
     .margin(leading: x, top: y)
-    .transition(chromeDuration() > 0 ? "+x\(-x)+y\(-y)|fade/0.2/easeOut" : "|fade/0.2/easeOut")
+    .transition(reduced ? "none" : chromeDuration() > 0 ? "+x\(-x)+y\(-y)|fade/0.2/easeOut" : "|fade/0.2/easeOut")
     .animation(chromeSpring())
     .id("participantsPill")
-}
-
-component MicroTooltipContent(t) {
-    let size = microTooltipSize(t)
-    HStack(spacing: 5, alignment: .center) {
-        Image("peerCall:micro").tint("white", grey: true).frame(width: microphoneSize(), height: microphoneSize()).id("tooltipIcon_\(t.id)")
-        Text(microTooltipText(t.id)).font(size: 13, weight: .medium).color("#ffffff").textAlign(.center)
-            .frame(width: size.width, height: size.height).id("tooltipText_\(t.id)")
-    }
-    .pixelCenter("round").padding(leading: 5, trailing: 10)
-    .frame(width: size.width + microphoneSize() + 20, height: size.height + 10)
-}
-
-func microphoneMaskPath(width, fullWidth, height) {
-    let radius = min(width, height) / 2
-    let handle = radius * 0.5522847498307936
-    let right = width - radius
-    let bottom = height - radius
-    return "M \(width) \(radius) L \(width) \(bottom) C \(width) \(bottom + handle) \(right + handle) \(height) \(right) \(height)"
-        + " L \(radius) \(height) C \(radius - handle) \(height) 0 \(bottom + handle) 0 \(bottom)"
-        + " L 0 \(radius) C 0 \(radius - handle) \(radius - handle) 0 \(radius) 0"
-        + " L \(right) 0 C \(right + handle) 0 \(width) \(radius - handle) \(width) \(radius) Z"
-        + " M \(fullWidth) \(height) L \(fullWidth) \(height)"
 }
 
 component MicroTooltip(t) {
     let size = microTooltipSize(t)
     let width = size.width + microphoneSize() + 20
     let height = size.height + 10
-    let collapsed = settled && !contains(revealedTooltips, t.id)
-    let revealDuration = contains(revealingTooltips, t.id) ? 0.5 : 0
+    let collapsed = !reduced && settled && !contains(revealedTooltips, t.id)
+    let revealDuration = !reduced && contains(revealingTooltips, t.id) ? 0.5 : 0
     let scale = max(1, data.backingScale)
     let maskWidth = collapsed ? microphoneSize() + 10 : width
     let revealedWidth = microphoneSize() + 10 + tooltipRevealHold() * (width - microphoneSize() - 10)
     ZStack {
-        MicroTooltipContent(t: t)
-            .mask {
-                Path(microphoneMaskPath(maskWidth, width, height)).frame(width: width, height: height).anchor(.leading).scale(x: collapsed ? 1 : revealedWidth / width)
-                    .color("white").id("tooltipMask_\(t.id)")
-                    .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: revealDuration)
-            }
-            .backdrop(material: "light").cornerRadius(height / 2, curve: "continuous").clip()
-            .offset(x: collapsed ? (width - (microphoneSize() + 10)) / 2 : 0)
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: revealDuration)
-            .id("tooltipMotion_\(t.id)")
+        CallMuteHint(id: t.id, title: microTooltipText(t.id), size: size, width: width, height: height, collapsed: collapsed,
+                     maskWidth: maskWidth, revealedWidth: revealedWidth, duration: revealDuration)
     }.frame(width: width, height: height)
         .opacity(chromeOpacity())
         .anchor(x: floor(width * scale / 2) / (width * scale), y: floor(height * scale / 2) / (height * scale))
         .animation(duration: chromeDuration(), curve: cubicBezier(0.5, 1 + 0.4 / 3, 1, 1))
-        .transition("|shrink@0.01/0.2/easeOut+below")
+        .transition(reduced ? "none" : "|shrink@0.01/0.2/easeOut+below")
         .onAppear {
             revealedTooltips = filter(revealedTooltips, i => i != t.id) + [t.id]
-            if settled {
+            if settled && !reduced {
                 revealingTooltips = filter(revealingTooltips, i => i != t.id) + [t.id]
                 after(0.6) { revealingTooltips = filter(revealingTooltips, i => i != t.id) }
             }
@@ -523,77 +441,20 @@ component MicroTooltip(t) {
         .id("tooltip_\(t.id)")
 }
 
+on dismissKey() {
+    if keyRevealed() { toggleKey() }
+}
+
 component RevealedSecretKey() {
-    ZStack {
-        Rect().frame(width: 0, height: 0).fillWidth().fillHeight().color("clear")
-            .backdrop(material: "ultraDark").cornerRadius(10).id("secretKeyMaterial")
-        Rect().frame(width: 0, height: 0).fillWidth().fillHeight().color("clear").pressOpacity(1)
-            .accessibility(role: "none").onTap {}.id("secretKeyPanelSurface")
-        VStack(spacing: 0) {
-            Text(l10n("PeerCall.Screen.E2E")).font(size: 14, weight: .medium).color("#ffffff")
-                .textAlign(.center).frame(maxWidth: 260).cornerRadius(10, curve: "continuous").clip().id("secretKeyHeader")
-            Text(spans: keyInfoSpans(l10n("PeerCall.Screen.E2E.Info", compactTitle(), "100%"))).font(size: 13).color("#ffffff@0.8")
-                .textAlign(.center).frame(maxWidth: 260).cornerRadius(10, curve: "continuous").clip().margin(top: 80).id("secretKeyInfo")
-            ZStack {
-                HStack {
-                    Text(l10n("Modal.OK")).font(size: 14, weight: .medium).color("#ffffff")
-                        .textAlign(.center).lineLimit(1).id("secretKeyOKTitle")
-                }.frame(width: 260).pixelCenter("round")
-            }
-            .frame(width: 260, height: 40)
-            .background("#8699a3", opacity: 0.35).cornerRadius(10, curve: "continuous")
-            .pressScale(1.03).pressOpacity(1).margin(top: 20)
-            .accessibility(l10n("Modal.OK"), role: "button")
-            .onTap { toggleKey() }.id("secretKeyOK")
-        }.pixelCenter("round").padding(top: 20, bottom: 20)
-    }
-    .frame(width: 300)
-    .cornerRadius(10, curve: "continuous")
-    .shadow(color: "#000000", radius: 10, x: 0, y: 0, opacity: 0.35, path: false)
+    CallVerificationPanel(title: l10n("PeerCall.Screen.E2E"), info: keyInfoSpans(l10n("PeerCall.Screen.E2E.Info", compactTitle(), "100%")), ok: l10n("Modal.OK"))
     .transition(chromeDuration() > 0 ? "softGrow@0.8/0.2|fade" : "|fade")
-    .animation(duration: 0.2, curve: "easeOut")
+    .animation(duration: reduced ? 0 : 0.2, curve: "easeOut")
     .id("secretKeyPanel")
 }
 
-component CallBackground() {
-    let colors = callColors()
-    Rect().frame(width: data.width, height: data.height)
-        .gradient(colors: colors, type: "wallpaper", phase: 0)
-        .accessibility(role: "none").id("callBackground")
-    if data.metal {
-        MetalView("meshGradient", colors[0], colors[1], colors[2], colors[3], 0, [1, 1, 0], [-0.1, -0.1, 1.2, 1.2],
-                  animated: animating, animatesArgs: true, clock: callClock())
-            .frame(width: data.width, height: data.height)
-            .animation(duration: callColorFade(), curve: "easeInOut")
-            .accessibility(role: "none").id("callMeshGradient")
-    }
-}
-
 component CallAvatar() {
-    ZStack(alignment: .topLeading) {
-        if data.metal {
-            let colors = callColors()
-            MetalView("meshGradient", colors[0], colors[1], colors[2], colors[3], 0, [0.9, 1.1, 0.2], blobCanvas(),
-                      animated: animating, animatesArgs: true, clock: callClock())
-                .frame(width: blobSize(), height: blobSize())
-                .animation(duration: callColorFade(), curve: "easeInOut")
-                .mask {
-                    MetalView("blob", "#FFFFFF", [7], animated: animating).frame(width: blobSize(), height: blobSize())
-                        .scale(1 + max(0, min(1, level)) * 0.1).animation(duration: 0.2, curve: "easeOut")
-                }
-                .margin(leading: (200 - blobSize()) / 2, top: (200 - blobSize()) / 2)
-                .accessibility(role: "none").id("callAvatarBlob")
-        } else {
-            VoiceBlob(level: level, max: 1.0, animated: animating, blobs: [[0, 0], [0.7, 0.8], [0.8, 0.9]])
-                .color(callColors()[0]).frame(width: 200, height: 200)
-                .accessibility(role: "none").id("callAvatarBlob")
-        }
-        if data.avatar != "" {
-            Image(peerLetters(data.avatar)).frame(width: avatarSize(), height: avatarSize()).margin(leading: 40, top: 40)
-                .accessibility(role: "none").id("callAvatar")
-        }
-    }
-    .frame(width: 200, height: 200)
+    CallPortrait(image: peerAvatar(), index: sceneIndex(), metal: data.metal, animating: animating && !reduced,
+                 level: reduced ? 0 : level, canvas: blobCanvas(), clock: callClock(), fade: callColorFade())
     .margin(leading: round((data.width - 200) / 2), top: avatarTop() - 40)
     .transition(avatarTransition())
     .animation(chromeSpring())
@@ -602,41 +463,34 @@ component CallAvatar() {
 
 component CallVideos() {
     if largeVideo() {
-        Rect().frame(width: video.width, height: video.height).color("#000000@0.7")
-            .transition("|fade").animation(duration: 0.2, curve: "easeOut")
-            .accessibility(role: "none").id("videoDim")
-        Rect().frame(width: video.width, height: video.height).color("clear")
-            .backdrop(material: "dark")
-            .transition("|fade").animation(duration: 0.2, curve: "easeOut")
-            .accessibility(role: "none").id("videoBackdrop")
+        CallVideoUnderlay(width: data.width, height: data.height, duration: reduced ? 0 : 0.2)
     }
-    for v in placedVideos() key v.id {
-        let size = v.small ? smallVideoSize(v.resolution) : video
-        Media("peerCall:video:\(v.id)").frame(width: size.width, height: size.height)
-            .margin(leading: videoX(v, size.width), top: videoY(v, size.height))
-            .cornerRadius(v.small ? 10 : 0, curve: "continuous").clip().scaleX(mirrored(v) ? -1 : 1)
+    for v in slice(placedVideos(), 0, 2) key v.id {
+        let size = v.small ? smallVideoSize(v.resolution) : data
+        CallVideoSlot(source: "peerCall:video:\(v.id)", preview: v.small, mirrored: mirrored(v)).frame(width: size.width, height: size.height)
+            .margin(leading: videoX(v, size.width), top: videoY(v, size))
             .transition(videoTransition())
-            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: videoMove)
+            .animation(mass: 3, stiffness: 1000, damping: 500, springDuration: 0.5, duration: reduced || drag != nil ? 0 : videoMove)
             .accessibility(role: "none").id("video_\(v.id)")
     }
-    for v in placedVideos() key v.id {
+    for v in slice(placedVideos(), 0, 2) key v.id {
         if v.small {
             let size = smallVideoSize(v.resolution)
-            Rect().frame(width: size.width, height: size.height).color("clear")
-                .margin(leading: videoX(v, size.width), top: videoY(v, size.height))
+            HitArea(width: size.width, height: size.height)
+                .margin(leading: videoX(v, size.width), top: videoY(v, size))
                 .pressOpacity(1)
-                .accessibility(role: "button")
+                .accessibility(l10n("VoiceOver.Common.Expand"), role: "button", value: l10n("VoiceOver.Common.Video"))
                 .onTap { swapVideos() }
                 .onDrag {
                     let active = drag != null && drag.id == v.id
                     let ox = active ? drag.x : cornerX(corner(), size.width)
-                    let oy = active ? drag.y : cornerY(corner(), size.height)
+                    let oy = active ? drag.y : cornerY(corner(), size)
                     if ended && dx == 0 && dy == 0 {
                         drag = null
                         swapVideos()
                     } else if ended {
                         previewCorner = snapCorner(ox + x + dx, oy + y + dy)
-                        videoMove = 0.35
+                        videoMove = reduced ? 0 : 0.35
                         drag = null
                     } else {
                         drag = ["id": v.id, "x": ox, "y": oy, "dx": dx, "dy": dy]
@@ -647,39 +501,34 @@ component CallVideos() {
     }
 }
 
-ZStack(alignment: .topLeading) {
-    CallBackground()
+CallWallpaper(index: sceneIndex(), width: data.width, height: data.height, metal: data.metal,
+              animating: animating && !reduced, clock: callClock(), fade: callColorFade()) {
     if avatarVisible() {
         CallAvatar()
     }
     CallVideos()
     ZStack(alignment: .topLeading) {
         if largeVideo() {
-            Rect().frame(width: data.width, height: 160).offset(y: -50)
-                .gradient(colors: ["#000000@0.6", "#000000",
-                    color("#000000", opacity: 0.943869180621), color("#000000", opacity: 0.768225183697),
-                    "#000000@0.5", color("#000000", opacity: 0.231774816303),
-                    color("#000000", opacity: 0.0561308193795), "#000000@0"],
-                    start: [0.5, 0], end: [0.5, 1], stops: [0, 0, 1 / 6.0, 2 / 6.0, 3 / 6.0, 4 / 6.0, 5 / 6.0, 1])
+            CallVideoShadow(width: data.width)
                 .opacity(chromeOpacity()).animation(chromeSpring())
-                .transition("|fade/0.2/easeOut").accessibility(role: "none").id("videoShadow")
+                .transition(reduced ? "none" : "|fade/0.2/easeOut").accessibility(role: "none").id("videoShadow")
         }
         VStack(spacing: 0) {
             let timer = callShowsTimer(data.callStatus)
             let statusText = callStatusText(data.callStatus, data.isConference)
-            let statusSize = roundedTextSize(timer ? durationText(observedCallElapsed(data.callStatus)) : statusText, timer ? 13 : 15)
-            Text(peerTitle(data.peer)).font(size: 26, weight: .medium).color("#ffffff").textAlign(.center)
+            let statusSize = roundedTextSize(timer ? durationText(elapsed) : statusText, timer ? 13 : 15)
+            CallIdentityLabel(text: peerTitle(data.peer), role: .name)
                 .frame(width: 300, height: callTitleHeight()).id("callTitle")
             if timer {
                 HStack(spacing: 4, alignment: .center) {
-                    SignalBars(reception: data.callStatus.reception ?? 4)
-                    Text(durationText(elapsed)).font(size: 13, weight: .regular, design: .rounded).color("#ffffff")
+                    CallSignalBars(reception: data.callStatus.reception ?? 4)
+                    CallIdentityLabel(text: durationText(elapsed), role: .timer)
                         .frame(height: statusSize.height).id("callDuration")
                 }.frame(height: 20).pixelCenter("round").alignSelf(.leading)
                     .margin(leading: round((300 - 24 - 4 - statusSize.width) / 2), top: 5).transition(chromeTransition()).id("callTimer")
             } else {
                 for status in statusText == "" ? [] : [statusText] key status {
-                    Text(status).font(size: 15, weight: .regular, design: .rounded).color("#ffffff")
+                    CallIdentityLabel(text: status, role: .status)
                         .frame(height: statusSize.height).margin(top: 5).transition(chromeTransition()).id("callStatus")
                 }
             }
@@ -712,7 +561,7 @@ ZStack(alignment: .topLeading) {
         }
 
         VStack(spacing: 10) {
-            for t in reverse(microTooltips(data)) key t.id {
+            for t in slice(reverse(microTooltips(data)), 0, 2) key t.id {
                 MicroTooltip(t: t)
             }
         }
@@ -720,7 +569,7 @@ ZStack(alignment: .topLeading) {
         .justify(.end).pixelCenter("round")
 
         ZStack(alignment: .topLeading) {
-            for a, index in callActionList(data) key a.id {
+            for a, index in slice(callActionList(data), 0, 4) key a.id {
                 CallAction(a: a, index: index)
             }
         }
@@ -729,22 +578,18 @@ ZStack(alignment: .topLeading) {
         .opacity(chromeOpacity()).animation(chromeSpring())
         .id("actions")
 
-        HStack(spacing: 5, alignment: .top) {
+        HStack(spacing: 6, alignment: .top) {
             Spacer()
             if inviteVisible() {
-                Button {
-                    Image("peerCall:invite").tint("white", grey: true).frame(width: inviteSize(), height: inviteSize())
-                }.pressScale(1.03).pressOpacity(1).disabled(!topButtonsEnabled())
+                CallToolButton(kind: .invite).disabled(!topButtonsEnabled())
                     .margin(top: 3)
                     .accessibility(l10n("VoiceOver.Common.Invite"), role: "button")
-                    .onTap { if topButtonsEnabled() { ui.publish(["invite": l10n("VoiceChat.Invite.Channels.Title")]) } }.id("invite")
+                    .onTap { if topButtonsEnabled() { peerCall.invite(l10n("VoiceChat.Invite.Channels.Title")) } }.id("invite")
             }
             if !data.isConference {
-                Button {
-                    Image("peerCall:settings").tint("white", grey: true).frame(width: settingsSize(), height: settingsSize())
-                }.pressScale(1.03).pressOpacity(1).disabled(!topButtonsEnabled())
+                CallToolButton(kind: .settings).disabled(!topButtonsEnabled())
                     .accessibility(l10n("VoiceOver.Common.Settings"), role: "button")
-                    .onTap { if topButtonsEnabled() { ui.publish(["settings": true]) } }.id("settings")
+                    .onTap { if topButtonsEnabled() { peerCall.settings() } }.id("settings")
             }
         }
         .frame(width: data.width - 5)
@@ -752,38 +597,25 @@ ZStack(alignment: .topLeading) {
         .opacity(chromeOpacity()).animation(chromeSpring())
         .id("topButtons")
 
-        if count(captions) > 0 && !keyRevealed() {
+        if count(captions) > 0 && callConnected(data.callStatus) && !keyRevealed() {
             CaptionPanel()
         }
 
         if data.secretKey != "" {
             if keyRevealed() {
-                Rect().frame(width: data.width, height: data.height).color("clear").pressOpacity(1)
+                HitArea(width: data.width, height: data.height).pressOpacity(1)
                     .accessibility(l10n("VoiceOver.Common.Hide"), role: "button")
                     .onTap { toggleKey() }.id("secretKeyOverlay")
                 ZStack {
                     RevealedSecretKey()
                 }.frame(width: data.width, height: data.height).pixelCenter("round")
             }
-            Button {
-                ZStack(alignment: .topLeading) {
-                    let keySize = secretKeyTextSize()
-                    let textWidth = max(1, keySize.width)
-                    let textHeight = max(1, keySize.height)
-                    let keyScale = min(keyWidth() / textWidth, keyHeight() / textHeight)
-                    Text(secretKeyText()).font(size: 50).color("white").textAlign(.center).lineLimit(1)
-                        .frame(width: textWidth, height: textHeight)
-                        .anchor(.topLeading).scale(keyScale)
-                        .margin(leading: (keyWidth() - textWidth * keyScale) / 2, top: (keyHeight() - textHeight * keyScale) / 2)
-                        .animation(chromeSpring()).accessibility(role: "none").id("secretKeyArtwork")
-                }.frame(width: keyWidth(), height: keyHeight()).animation(chromeSpring())
-            }
-                .frame(width: keyWidth(), height: keyHeight())
+            CallVerificationKey(emoji: secretKeyText(), keySize: secretKeyTextSize(), width: keyWidth(), height: keyHeight(), curve: chromeSpring())
                 .margin(leading: keyX(), top: keyY())
                 .opacity(chromeOpacity())
                 .animation(chromeSpring())
-                .transition(chromeDuration() > 0 ? "softGrow@0.01/0.2|shrink@0.01/0.2" : "|shrink@0.01/0.2")
-                .pressScale(1.03).pressOpacity(1).disabled(chromeHidden())
+                .transition(reduced ? "none" : chromeDuration() > 0 ? "softGrow@0.01/0.2|shrink@0.01/0.2" : "|shrink@0.01/0.2")
+                .disabled(chromeHidden())
                 .accessibility(secretKeyText(), role: "button")
                 .onTap { if !chromeHidden() { toggleKey() } }.id("secretKey")
         }

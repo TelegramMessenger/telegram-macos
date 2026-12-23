@@ -10,23 +10,101 @@ import sys
 import tarfile
 import time
 import xml.etree.ElementTree as ElementTree
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
-SMOKE_TESTS = {"linux": "#761", "windows": "#762"}
 
 SUITES = [
+    {"package": "BoundedInflate", "suite": "ContentDigestTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "BoundedInflateTests", "submodules": [], "platform": "linux"},
+    {"package": "HiddenChats", "suite": "HiddenSpaceTests", "submodules": [], "platform": "linux"},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma", "submodules/regex"]},
+    {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "submodules": []},
+    {"package": "DocumentXPC", "suite": "DocumentTextCoreTests", "submodules": []},
+    {"package": "DocumentXPC", "suite": "DocumentImportCoreTests", "submodules": []},
     {"package": "WidgetRenderXPC", "suite": "WidgetRenderCoreTests", "submodules": []},
     {"package": "LiveCaptions", "suite": "LiveCaptionsStreamsTests", "submodules": []},
+    {"package": "LiveCaptions", "suite": "CallCaptionsEngineTests", "submodules": []},
     {"package": "ImageDecodeXPC", "suite": "ImageDecodeCoreTests", "submodules": [], "webp": True},
+    {"package": "ImageDecodeXPC", "suite": "ImageDecodeValidationTests", "submodules": []},
+    {"package": "MediaDecodeXPC", "suite": "MediaCrashJournalTests", "submodules": []},
     {"package": "LoomCompilerXPC", "suite": "LoomCompilerCoreTests", "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "submodules": ["packages/Loom"]},
+    {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "submodules": []},
+    {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "submodules": [], "platform": "linux"},
+    {"package": "LoomStore", "suite": "LoomStoreTests", "submodules": ["packages/Loom"], "platform": "linux", "optimized": False},
+    {"package": "LoomStore", "suite": "LoomUpdatesTests", "submodules": ["packages/Loom"], "optimized": False},
+    {"package": "HotKey", "suite": "HotKeyTests", "submodules": []},
+    {"package": "ChatInputPanel", "suite": "ChatInputPanelTests", "submodules": []},
+    {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
+    {"package": "PlatformServices", "suite": "PlatformServicesTests", "submodules": []},
+    {"package": "PlatformServices", "suite": "PlatformLinuxTests", "submodules": [], "platform": "linux"},
+    {"package": "PlatformServices", "suite": "PlatformWindowsTests", "submodules": []},
+    {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "submodules": []},
+    {"package": "ChatHistoryPosition", "suite": "ChatHistoryChangesTests", "submodules": []},
+    {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": [], "platform": "linux"},
+    {"package": "MediaRecorder", "suite": "MediaRecorderTests", "submodules": [], "platform": "linux"},
+    {"package": "Svg", "suite": "SvgPlaybackTests", "submodules": [], "platform": "linux"},
+    {"package": "SwiftMath", "suite": "SwiftMathTests", "submodules": [], "platform": "linux"},
+    {"package": "ImageDecodePortable", "suite": "ImageDecodeIsolatedTests", "submodules": [], "platform": "linux"},
+    {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "submodules": [], "platform": "linux"},
+    {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
+    {"package": "ColorPalette", "suite": "ColorPaletteTests", "submodules": []},
+    {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
+    {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "submodules": []},
+    {"package": "NumberPluralization", "suite": "NumberPluralizationTests", "submodules": []},
+    {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
+    {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
+    {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "submodules": []},
+    {"package": "ModelPreviewUI", "suite": "ModelPreviewPolicyTests", "submodules": [], "optimized": False},
+    {"package": "Strings", "suite": "ColorLiteralsTests", "submodules": []},
+    {"package": "ImageCanvasUI", "suite": "CanvasMetricsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "CaptureRegionsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "HeaderStackFactsTests", "submodules": []},
+    {"package": "ChatHeaderPanels", "suite": "PinnedPreviewReuseTests", "submodules": []},
+    {"package": "ChatListUI", "suite": "StoryStripInputTests", "submodules": []},
+    {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "submodules": []},
+    {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": [], "optimized": False},
+    {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": [], "optimized": False},
+    {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
+    {"package": "FeatureScreensUI", "suite": "FeatureScreensUITests", "submodules": [], "platform": "linux"},
+    {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "submodules": [], "platform": "linux"},
+    {"package": "UniqueGiftRenderer", "suite": "UniqueGiftRendererTests", "submodules": []},
+    {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
+    {"package": "ChatCore", "suite": "HistoryPointerTests", "submodules": []},
+    {"package": "ChatCore", "suite": "AlbumGeometryTests", "submodules": []},
+    {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
+    {"package": "ChatDrawnRows", "suite": "LinkProgressHitTests", "submodules": []},
+    {"package": "PeerInfoUI", "suite": "PeerInfoLayoutTests", "submodules": []},
+    {"package": "GalleryUI", "suite": "GalleryUITests", "submodules": []},
+    {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
+    {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "submodules": []},
+    {"package": "Strings", "suite": "StringsTests", "submodules": []},
+    {"package": "StatisticsUI", "suite": "StatisticsUITests", "submodules": ["packages/Loom"]},
+    {"package": "ChatExportUI", "suite": "ChatExportUITests", "submodules": []},
+    {"package": "ChatExportUI", "suite": "ExportArchiveTests", "submodules": [], "platform": "linux"},
+    {"package": "InstantPageRendering", "suite": "InstantPageRenderingTests", "submodules": []},
+    {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "AssistantStudio", "suite": "AssistantStudioTests", "submodules": [], "platform": "linux"},
+    {"package": "AvatarEditorUI", "suite": "AvatarEditorUITests", "submodules": []},
+    {"package": "DataUsageUI", "suite": "DataUsageUITests", "submodules": [], "platform": "linux"},
+    {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "submodules": [], "platform": "linux"},
+    {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "submodules": []},
+    {"package": "Loom", "suite": "LoomAudioPayloadTests", "submodules": ["packages/Loom"]},
+    {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
+    {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "Loom", "suite": "Loom3DPhysicsTests", "submodules": ["packages/Loom"], "platform": "linux"},
+    {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
+    {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "submodules": [], "platform": "linux"},
+    {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -113,22 +191,36 @@ def closure(manifest, suite, platform):
             else:
                 products.add(value[0])
                 packages.add(value[0])
+        for usage in targets[name].get("pluginUsages", []):
+            plugin, package = usage["plugin"]
+            if plugin in targets:
+                pending.append(plugin)
+            else:
+                products.add(plugin)
+                if package:
+                    packages.add(package)
     return sorted(found), sorted(products), sorted(packages)
 
 
 def portable_manifest(source, targets, products, packages):
     source = re.sub(r"\A// ?swift-tools-version: ?5\.[0-5]\b", "// swift-tools-version:5.6", source)
-    return source + FILTER % tuple(json.dumps(names) for names in (targets, products, packages))
+    return source + FILTER % tuple(json.dumps(names, ensure_ascii=False) for names in (targets, products, packages))
+
+
+def reports(report):
+    return report, report.with_name(report.stem + "-swift-testing.xml")
 
 
 def executed(report):
-    if not report.exists():
-        return 0
-    return sum(case.find("skipped") is None for case in ElementTree.parse(report).iter("testcase"))
+    return sum(case.find("skipped") is None for path in reports(report) if path.exists()
+               for case in ElementTree.parse(path).iter("testcase"))
 
 
-def sibling_keeping_relative_paths(package):
-    return package.with_name(f"{package.name}.{PLATFORM}")
+def sibling_keeping_relative_paths(package, cleanup):
+    copy = package.with_name(f"{package.name}.{PLATFORM}")
+    copy.mkdir()
+    cleanup.callback(shutil.rmtree, copy, ignore_errors=True)
+    return copy
 
 
 def build_webp(scratch, prefix):
@@ -142,10 +234,9 @@ def build_webp(scratch, prefix):
     return ["-Xcc", f"-I{source / 'src' / 'webp'}", "-Xswiftc", f"-L{build / 'release'}"]
 
 
-def generate_app_data():
-    copy = sibling_keeping_relative_paths(APP_DATA)
-    shutil.rmtree(copy, ignore_errors=True)
-    shutil.copytree(APP_DATA, copy, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
+def generate_app_data(cleanup):
+    copy = sibling_keeping_relative_paths(APP_DATA, cleanup)
+    shutil.copytree(APP_DATA, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build", "Plugins", "Tests"))
     manifest = (APP_DATA / "Package.swift").read_text(encoding="utf-8")
     (copy / "Package.swift").write_text(manifest + WITHOUT_PLUGINS, encoding="utf-8")
     catalog = ROOT / "packages" / "LoomTelegram" / "Sources" / "LoomTelegram" / "Resources" / "TelegramLibraries.json"
@@ -155,24 +246,21 @@ def generate_app_data():
 
 def run(entry, scratch, prefix):
     package = ROOT / "packages" / entry["package"]
-    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, text=True)
+    dump = subprocess.run([*prefix, "swift", "package", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE)
     targets, products, packages = closure(json.loads(dump.stdout), entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
-    copy = sibling_keeping_relative_paths(package)
     report = scratch / (entry["suite"] + ".xml")
-    report.unlink(missing_ok=True)
-    shutil.rmtree(copy, ignore_errors=True)
-    try:
-        shutil.copytree(package, copy, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
+    for path in reports(report):
+        path.unlink(missing_ok=True)
+    with ExitStack() as cleanup:
+        copy = sibling_keeping_relative_paths(package, cleanup)
+        shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
-            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data().name}"')
+            manifest = manifest.replace(f'"../{APP_DATA.name}"', f'"../{generate_app_data(cleanup).name}"')
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
-        code = subprocess.run([*prefix, "swift", "test", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
-    finally:
-        shutil.rmtree(copy, ignore_errors=True)
-        shutil.rmtree(sibling_keeping_relative_paths(APP_DATA), ignore_errors=True)
+        code = subprocess.run([*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
     count = executed(report)
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result
@@ -196,16 +284,23 @@ def toolchain_clang():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build and test the portable parser targets on Linux or Windows.")
+    parser = argparse.ArgumentParser(description="Build and test the portable parser targets and their sandboxed helper on Linux or Windows.")
     parser.add_argument("suites", nargs="*", help="only these suites")
     parser.add_argument("--prefix", type=shlex.split, default=[], help="command that runs the toolchain, for example in a container")
     parser.add_argument("--submodules", action="store_true", help="print the submodules the suites need")
+    parser.add_argument("--shard", type=int, default=1)
+    parser.add_argument("--shards", type=int, default=1)
     options = parser.parse_args()
-    entries = [entry for entry in SUITES if not options.suites or entry["suite"] in options.suites]
+    if not 1 <= options.shard <= options.shards:
+        parser.error("--shard must be between 1 and --shards")
+    entries = [entry for entry in SUITES if entry.get("platform", PLATFORM) == PLATFORM and (not options.suites or entry["suite"] in options.suites)]
     if unknown := set(options.suites) - {entry["suite"] for entry in entries}:
         parser.error(f"unknown suite: {', '.join(sorted(unknown))}")
+    entries = entries[options.shard - 1::options.shards]
     if options.submodules:
-        print("\n".join(sorted({path for entry in entries for path in entry["submodules"]})))
+        paths = sorted({path for entry in entries for path in entry["submodules"]})
+        if paths:
+            print("\n".join(paths))
         return 0
     versions = [subprocess.run([*options.prefix, tool, "--version"], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()[0] for tool in ("swift", toolchain_clang())]
     lines = [f"## Isolated parsers on {PLATFORM.capitalize()}", "", *(f"- {version}" for version in versions), "", "| Suite | Targets | Tests | Seconds | Result |", "| --- | --- | --- | --- | --- |"]
@@ -217,7 +312,6 @@ def main():
         targets, count, result = run(entry, scratch, options.prefix)
         failed |= result != "passed"
         lines.append(f"| {entry['suite']} | {', '.join(name for name in targets if name != entry['suite'])} | {count} | {time.time() - started:.0f} | {result} |")
-    lines += ["", f"The sandboxed helper smoke test does not run yet ({SMOKE_TESTS[PLATFORM]})."]
     if PLATFORM == "linux":
         lines += ["", "Prerequisites in this job:", ""]
         lines += [f"- {name}: {'available' if present else 'missing'}" for name, present in sandbox().items()]

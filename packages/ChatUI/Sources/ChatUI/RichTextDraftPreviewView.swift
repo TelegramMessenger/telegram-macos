@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import ChatInputPanel
 import TelegramCore
 import Postbox
@@ -16,20 +17,10 @@ enum ChatRichDraftPreviewDefaults {
 }
 
 final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
-    private final class NativeLeaf: LoomNativeControl {
-        let view: NSView
-
-        init(_ view: NSView) {
-            self.view = view
-        }
-
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-    }
-
     private static let source = LoomScreenSource.bundled(id: "chat.input.rich-draft.readonly", bundle: .module)
     let screen: LoomEmbeddedScreen
     private let document: LoomEmbeddedScreen
-    private let scrollView: NSScrollView
+    private let scrollView: ScrollView
     private let pageView: ArticlePreview
     private var page: InstantPage?
     private var presentationTheme = theme
@@ -41,7 +32,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
-    var editorResponder: NSResponder? { nil }
+    var editorResponder: AnyObject? { nil }
     var isInlineEditing: Bool { false }
 
     init?() {
@@ -50,13 +41,13 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
         }
         guard let pageView = ArticlePreview() else { return nil }
         pageView.view.allowsHitTest = { _ in false }
-        let passivePage = NativeLeaf(pageView.view)
+        let passivePage = LoomHostedControl(pageView.view)
         guard let document = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero,
                                                 state: ["isPageDocument": .bool(true)], media: { element, _ in
             element.style.image == "chat.rich-draft.readonly.page" ? passivePage : nil
         }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
 
-        let scrollView = NSScrollView(frame: .zero)
+        let scrollView = ScrollView(frame: .zero)
         scrollView.drawsBackground = false
         scrollView.contentView.drawsBackground = false
         scrollView.hasVerticalScroller = true
@@ -73,7 +64,7 @@ final class ChatReadOnlyRichDraftMount: ChatInputRichDraftPreview {
             return true
         }
 
-        let viewport = NativeLeaf(scrollView)
+        let viewport = LoomHostedControl(scrollView)
         guard let screen = LoomEmbeddedScreen(Self.source, environment: environment, account: nil, frame: .zero, media: { element, _ in
             element.style.image == "chat.rich-draft.readonly.scroll" ? viewport : nil
         }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }

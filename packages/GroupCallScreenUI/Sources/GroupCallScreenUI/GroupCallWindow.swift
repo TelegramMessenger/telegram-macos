@@ -1,6 +1,6 @@
 import AppAnalytics
 import CallVideoLayer
-import Cocoa
+import Foundation
 import ColorPalette
 import SwiftSignalKit
 import LoomAppKit; import Colors
@@ -10,24 +10,21 @@ import InputDataUI
 
 func makeGroupWindow(isStream: Bool) -> Window {
     let size = isStream ? GroupCallTheme.minFullScreenSize : GroupCallTheme.minSize
-    var rect = NSRect(origin: NSPoint(x: 100, y: 100), size: size)
+    var rect = CGRect(origin: CGPoint(x: 100, y: 100), size: size)
     if let screen = Platform.current.screens.main {
-        rect.origin = NSPoint(
-            x: floorToScreenPixels(System.backingScale, (screen.frame.width - size.width) / 2),
-            y: floorToScreenPixels(System.backingScale, (screen.frame.height - size.height) / 2)
+        let origin = GroupCallWindowFramePolicy.centeredOrigin(
+            screenMinX: Double(screen.frame.minX),
+            screenMinY: Double(screen.frame.minY),
+            screenWidth: Double(screen.frame.width),
+            screenHeight: Double(screen.frame.height),
+            windowWidth: Double(size.width),
+            windowHeight: Double(size.height),
+            backingScale: Double(System.backingScale)
         )
+        rect.origin = CGPoint(x: origin.x, y: origin.y)
     }
-    let window = Window(contentRect: rect, styleMask: [.fullSizeContentView, .borderless, .miniaturizable, .closable, .titled, .resizable], backing: .buffered, defer: true)
-    window.minSize = size
-    window.name = "GroupCallWindow5"
-    window.acceptFirstMouse = false
-    window.titlebarAppearsTransparent = true
-    window.titleVisibility = .hidden
-    window.animationBehavior = .alertPanel
-    window.isReleasedWhenClosed = false
-    window.isMovableByWindowBackground = true
-    window.level = .normal
-    window.appearance = darkPalette.appearance
+    let window = Window.makeGroupCallWindow(rect: rect, minSize: size, name: "GroupCallWindow5")
+    window.appearance = darkPalette.appearance.nsAppearance
     window.initSaver()
     if window.frame.width < rect.width || window.frame.height < rect.height {
         window.setFrame(rect, display: true)
@@ -63,18 +60,18 @@ public final class GroupCallContext {
         Analytics.shared.send(AnalyticsEvents.groupCallJoin(kind: call.isConference ? .conference : call.isStream ? .liveStream : .voiceChat))
         self.call = call
         self.window = .init(window: window)
-        let made = GroupCallController(.init(call: call, peerMemberContextsManager: peerMemberContextsManager), size: window.frame.size, window: window)
-        self.controller = made?.controller
-        self.session = made?.session
-        if let controller = made?.controller {
+        let data = GroupCallUIController.UIData(call: call, peerMemberContextsManager: peerMemberContextsManager)
+        let session = GroupCallLoomSession(data: data, window: window), page = session.makeScreen()
+        self.controller = page
+        self.session = page == nil ? nil : session
+        if let controller = page {
             let navigation = LoomNavigationHost(LoomScreenHost.self, controller, window)
-            navigation._frameRect = NSMakeRect(0, 0, window.frame.width, window.frame.height)
+            navigation._frameRect = CGRect(x: 0, y: 0, width: window.frame.width, height: window.frame.height)
             navigation.alwaysAnimate = true
             navigation.viewWillAppear(false)
             self.navigation = navigation
             window.animationBehavior = .none
-            let content = navigation.view
-            if window.isVisible { attachContent(content) }
+            if window.isVisible { attachContent(navigation) }
             self.window.navigation = navigation
             navigation.viewDidAppear(false)
         } else {
@@ -110,7 +107,8 @@ public final class GroupCallContext {
         }))
     }
 
-    private func attachContent(_ newView: NSView) {
+    private func attachContent(_ screen: LoomScreenHost) {
+        let newView = screen.view
         let window = self.window.window
         newView.layer?.cornerRadius = 20
         if #available(macOS 10.15, *) { newView.layer?.cornerCurve = .continuous }
@@ -168,7 +166,7 @@ public final class GroupCallContext {
         if content.window !== window { self.source = source }
         window.alphaValue = 1
         presentTransition = CallWindowTransition.present(window: window, content: content, source: source, cornerRadius: 20, attach: { [weak self] in
-            self?.attachContent(content)
+            self?.attachContent(navigation)
         }, completion: { [weak self] in
             self?.presentTransition = nil
         })

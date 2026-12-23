@@ -24,6 +24,22 @@ func galleryPlaybackResumeTimestamp(timestamp: Double, duration: Double) -> Doub
 
 let galleryPlaybackEndTolerance: Double = 0.5
 
+enum GalleryPlaybackStoredPosition: Equatable {
+    case keep
+    case clear
+    case save(Double)
+}
+
+func galleryPlaybackStoredPosition(timestamp: Double, duration: Double, isPlaying: Bool) -> GalleryPlaybackStoredPosition {
+    guard duration >= 10 else {
+        return .keep
+    }
+    if timestamp >= duration - 5 {
+        return .clear
+    }
+    return isPlaying ? .save(timestamp) : .keep
+}
+
 final class GalleryPlaybackRetention {
     private(set) var resumeTimestamp: Double?
     private(set) var isAppeared: Bool = false

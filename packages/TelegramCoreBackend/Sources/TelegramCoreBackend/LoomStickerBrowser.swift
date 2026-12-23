@@ -1,6 +1,7 @@
 import LoomCore
 import LoomTelegramAPI
 import Postbox
+import Strings
 import SwiftSignalKit
 import TelegramCore
 
@@ -27,8 +28,7 @@ public final class LoomStickerBrowser {
         avatar: (PeerId) -> String, featured: (Signal<[FeaturedStickerPackItem], NoError>, @escaping (Int, Bool, Bool) -> Void) -> () -> Void,
         categories: EmojiSearchCategories.Kind?, icons: (Signal<EmojiSearchCategories?, NoError>) -> Signal<[(EmojiSearchCategories.Group, String?)], NoError>,
         restriction: (@escaping (Int32?, Bool, Int64?) -> Void) -> () -> Void)
-    public typealias Query = (category: EmojiSearchCategories.Group?, premium: Bool, packs: Bool, query: String?, delay: Double, remoteDelay: Double, keywords: (@escaping (String, Bool) -> Signal<[String], NoError>) -> Signal<([String], String), NoError>)
-    public typealias Media = (query: (String, String) -> Query, previews: ([(Int, Int)], Int) -> [Int],
+    public typealias Media = (category: (String) -> EmojiSearchCategories.Group?, language: () -> String,
         resolve: (String, @escaping (TelegramMediaFile) -> Void) -> Void)
     private final class Page {
         static let capacity = 64
@@ -256,17 +256,9 @@ public final class LoomStickerBrowser {
     }
 
     private static func page(_ local: FoundStickerSets?, _ remote: FoundStickerSets?, _ related: ([FoundStickerItem], Bool),
-                             _ premium: [TelegramMediaFile], _ category: Bool, _ limit: Int, _ media: Media) -> (Value, PageResult) {
-        var result = PageResult(), groups: [ItemCollectionId: Int] = [:]
-        let entries = limit > 0 ? (local?.entries ?? []) + (remote?.entries ?? []) : []
-        let candidates = entries.enumerated().compactMap { index, entry -> (Int, Int)? in
-            guard entry.item is StickerPackItem else { return nil }
-            let key = entry.index.collectionId
-            if groups[key] == nil { groups[key] = groups.count }
-            return (groups[key] ?? 0, index)
-        }
-        let indices = media.previews(candidates, limit)
-        func encode(_ sets: FoundStickerSets?, base: Int) -> Value {
+                             _ premium: [TelegramMediaFile], _ category: Bool, _ limit: Int) -> (Value, PageResult) {
+        var result = PageResult(), counts: [ItemCollectionId: Int] = [:]
+        func encode(_ sets: FoundStickerSets?) -> Value {
             guard let sets else { return .null }
             let count = Value.int(sets.entries.count)
             guard limit > 0 else { return ["entryCount": count] }
@@ -276,44 +268,47 @@ public final class LoomStickerBrowser {
                 if result.references[id] == nil { result.references[id] = .id(id: info.id.id, accessHash: info.accessHash) }
                 return ["packId": .string(id), "title": .string(info.title), "shortName": .string(info.shortName), "count": .int(Int(info.count)), "installed": .bool(installed)]
             }
-            let previews = indices.compactMap { index -> Value? in
-                guard sets.entries.indices.contains(index - base) else { return nil }
-                let entry = sets.entries[index - base]
-                guard let sticker = entry.item as? StickerPackItem else { return nil }
-                return ["packId": .string(key(entry.index.collectionId)), "file": result.add(sticker.file._parse())]
+            let previews = sets.entries.compactMap { entry -> Value? in
+                let pack = entry.index.collectionId
+                guard let sticker = entry.item as? StickerPackItem, counts[pack, default: 0] < limit else { return nil }
+                counts[pack, default: 0] += 1
+                return ["packId": .string(key(pack)), "file": result.add(sticker.file._parse())]
             }
             return ["infos": .list(infos), "entries": .list(previews), "entryCount": count]
         }
-        let value: Value = ["local": encode(local, base: 0), "remote": encode(remote, base: local?.entries.count ?? 0),
+        let value: Value = ["local": encode(local), "remote": encode(remote),
             "categorySearch": .bool(category), "relatedFinal": .bool(related.1), "relatedCount": .int(related.0.count),
             "related": .list(related.0.map { result.add($0.file, animated: true) }), "premium": .list(premium.map { result.add($0) })]
         return (value, result)
     }
 
     private func search(_ engine: TelegramEngine, _ requestAction: LoomActionRequest, _ call: LoomCall) {
-        guard case .searchStickers(let inputEvent, let inputGeneration, let inputQuery, let inputCategory, let inputPreviewLimit) = requestAction.fields else { return }
-        let text = inputQuery, plan = media.query(text, inputCategory), queue = grid.queue, media = media
-        let premium: Signal<[TelegramMediaFile], NoError> = plan.premium
+        guard case .searchStickers(let inputEvent, let inputGeneration, let inputQuery, let inputCategory, let inputPreviewLimit, let inputOptions) = requestAction.fields else { return }
+        let text = inputQuery, queue = grid.queue, language = media.language(), sticker = inputOptions["stickerQuery"]?.asString
+        let category = inputCategory.isEmpty ? nil : media.category(inputCategory)
+        let premium: Signal<[TelegramMediaFile], NoError> = inputOptions["premium"] == .bool(true)
             ? engine.loomReadOrderedMedia(listId: Namespaces.OrderedItemList.CloudPremiumStickers, limit: .max) |> map { $0.map { $0.media._parse() } } : .single([])
         let local: Signal<FoundStickerSets?, NoError>, remote: Signal<FoundStickerSets?, NoError>, related: Signal<([FoundStickerItem], Bool), NoError>
-        if let category = plan.category {
+        if let category {
             local = .single(nil)
             remote = .single(nil)
             related = engine.stickers.searchStickers(category: category) |> map { ($0.items, $0.isFinalResult) }
-        } else if plan.packs {
+        } else if inputOptions["packs"] == .bool(true) {
             local = engine.stickers.searchStickerSets(query: text) |> map(Optional.some)
-            remote = .single(nil) |> then(engine.stickers.searchStickerSetsRemotely(query: text) |> delay(plan.remoteDelay, queue: queue) |> map(Optional.some))
-            related = plan.keywords(keywords) |> mapToSignal { emojis, language in
-                engine.stickers.searchStickers(query: plan.query, emoticon: emojis, inputLanguageCode: language) |> map { ($0.items, $0.isFinalResult) }
+            remote = .single(nil) |> then(engine.stickers.searchStickerSetsRemotely(query: text) |> delay(0.2, queue: queue) |> map(Optional.some))
+            related = keywords(text, inputOptions["completeMatch"] == .bool(true)) |> mapToSignal { emojis in
+                var seen = Set<String>()
+                let emoticons = emojis.map(\.basicEmoji.0).filter { seen.insert($0).inserted }
+                return engine.stickers.searchStickers(query: sticker, emoticon: emoticons, inputLanguageCode: language) |> map { ($0.items, $0.isFinalResult) }
             }
         } else {
             local = .single(nil)
             remote = .single(FoundStickerSets())
             related = .single(([], true))
         }
-        let initial = Signal<([FoundStickerItem], Bool), NoError>.single(([], false)) |> then(related |> delay(plan.delay, queue: queue))
+        let initial = Signal<([FoundStickerItem], Bool), NoError>.single(([], false)) |> then(related |> delay(0.15, queue: queue))
         let pages = combineLatest(queue: queue, local, remote, initial, premium)
-            |> map { Self.page($0, $1, $2, $3, plan.category != nil, inputPreviewLimit, media) }
+            |> map { Self.page($0, $1, $2, $3, category != nil, inputPreviewLimit) }
         request.set((pages |> deliverOnMainQueue).start(next: { [weak self] value, page in
             guard let self else { return }
             self.revision += 1

@@ -1,6 +1,6 @@
 import Foundation
 import InstantPageRendering
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import ChatHistoryModel
 import Postbox
@@ -31,11 +31,7 @@ extension ChatController {
                 return
             }
             var cached = false
-            _ = self.uiState.modify { current in
-                var current = current
-                cached = current.codeSyntaxes.touch(key)
-                return current
-            }
+            self.mutateState { cached = $0.codeSyntaxes.touch(key) }
             guard !cached, self.codeSyntaxHighlightDisposables[key] == nil else {
                 return
             }
@@ -101,7 +97,7 @@ extension ChatController {
             guard let event = Platform.current.input.nativeEvent, let window = event.window, let view = window.contentView?.hitTest(window.mouseLocationOutsideOfEventStream) else {
                 return
             }
-            self?.tonAddressMenuDisposable.set((ChatHistoryUIHooks.shared.walletHooks.resolveTonAddress(context, walletContext, address)
+            self?.run(.walletAddress, (ChatHistoryUIHooks.shared.walletHooks.resolveTonAddress(context, walletContext, address)
             |> take(1)
             |> deliverOnMainQueue).start(next: { [weak self, weak view] resolved in
                 guard let view, let resolved else {

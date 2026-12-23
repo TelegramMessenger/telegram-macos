@@ -1,4 +1,4 @@
-import TelegramCore
+import TelegramCore; import InputDataUI
 import Postbox
 import SwiftSignalKit
 import LoomAppKit; import FoundationUtils
@@ -41,7 +41,7 @@ final class SupportAccountContext {
         let splitView: LoomSplit
         weak var forumSidebarOwner: LoomScreenHost?
         let subscriptions = DisposableSet()
-        lazy var entertainment = EntertainmentPanel.make(size: NSMakeSize(350, 350), context: context)
+        lazy var entertainment = EntertainmentPanel.screen(context: context)
 
         init(context: AccountContext, navigation: LoomNavigationHost, splitView: LoomSplit) {
             self.context = context
@@ -129,13 +129,13 @@ final class SupportAccountContext {
         let peerId = key.peerId
         let frame = Platform.current.screens.main?.frame ?? NSMakeRect(0, 0, 1920, 1080)
         
-        let window = Window(contentRect: frame.focus(NSMakeSize(500, 600)), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
+        let window = Window(contentRect: NSMakeSize(500, 600).centered(in: frame), styleMask: [.closable, .miniaturizable, .resizable, .titled], backing: .buffered, defer: true)
         window.minSize = NSMakeSize(400, 550)
         window.isReleasedWhenClosed = false
         installAccountWindowContent(on: window)
 
         let context = AccountContext(sharedContext: parent.sharedContext, window: window, account: parent.account, isSupport: false, isExternal: true, initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: .init(value: parent.appConfiguration)))
-        let chatController = ChatController.makePage(context: context, chatLocation: .peer(peerId))
+        let chatController = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as! LoomScreenController
         let navigation = LoomNavigationHost(LoomScreenHost.self, chatController, window)
         navigation.alwaysAnimate = true
         navigation._frameRect = window.contentView?.bounds ?? window.bounds
@@ -157,10 +157,10 @@ final class SupportAccountContext {
         context.bindings = AccountContextBindings(rootNavigation: { [weak navigation] in
             navigation ?? closedChatNavigation
         }, mainController: {
-            parent.bindings.mainViewController.root
+            appDelegate?.accountContext(for: key.accountId)?.bindings.mainController() ?? LoomScreenHost()
         }, globalSearch: { _, _, _ in }, entertainment: { [weak external, weak context] in
             guard let context else { fatalError("Account context no longer exists") }
-            return external?.entertainment ?? EntertainmentPanel.make(size: .zero, context: context)
+            return external?.entertainment ?? EntertainmentPanel.screen(context: context, size: .zero)
         }, switchSplitLayout: { _ in }, needFullsize: {})
 
         telegramUpdateTheme(theme, window: window, animated: false)

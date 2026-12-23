@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices; import Foundation
 import LoomAppKit; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import ColorPalette
@@ -19,9 +19,8 @@ public final class ChatListSearchField: NSObject {
 
     public var searchInteractions: SearchInteractions?
 
-    public var externalScroll: ((NSEvent) -> Void)? {
-        get { loom.onScroll }
-        set { loom.onScroll = newValue }
+    public var externalScroll: ((PlatformInputEvent) -> Void)? {
+        didSet { loom.onScroll = externalScroll.map { scroll in { scroll($0) } } }
     }
 
     init(frame frameRect: NSRect, searchTheme: SearchTheme?, imageScale: CGFloat) {
@@ -58,7 +57,7 @@ public final class ChatListSearchField: NSObject {
         removeHandlers()
     }
 
-    public var searchView: NSView { chrome }
+    public var searchView: LoomView { chrome }
 
     func place(_ placement: Double) {
         _ = chrome.handle("searchPlacement", [.double(placement)])
@@ -67,8 +66,8 @@ public final class ChatListSearchField: NSObject {
     func attach(_ environment: LoomUIEnvironment) {
         let (document, origin) = environment.resolver.resolve(id: Self.documentID, bundled: Self.bundled)
         let context = LoomSkinHost.style?(Self.documentID, environment.refreshTheme(), origin) ?? environment.context
-        chrome.update(context: context, document: resolved == document ? nil : document)
-        resolved = document
+        if resolved == document { chrome.update(theme: context) }
+        else { chrome.update(context: context, document: document); resolved = document }
         if case .userPreludeFallback = origin { awaitsSkin = true } else { awaitsSkin = false }
     }
 
@@ -80,7 +79,7 @@ public final class ChatListSearchField: NSObject {
 
     public var isEmpty: Bool { loom.isEmpty }
 
-    public var input: NSTextView { loom.textInput }
+    public var input: PlatformResponder { loom.textInput }
 
     public var searchValue: Signal<SearchState, NoError> {
         return _searchValue.get()
@@ -101,7 +100,7 @@ public final class ChatListSearchField: NSObject {
 
     private func refreshSearchStyle() {
         var style = ChatListSearchField.style(searchTheme ?? presentation.search, imageScale: searchImageScale)
-        if embeddedInPill { style.background = NSColor.clear.cgColor }
+        if embeddedInPill { style.background = PlatformColor.clear.cgColor }
         loom.style = style
     }
 
@@ -145,12 +144,12 @@ public final class ChatListSearchField: NSObject {
             self.setString("")
             return self.changeResponder() ? .invoked : .rejected
         }, with: self, priority: .modal)
-        let arrowHandler: (NSEvent) -> KeyHandlerResult = { [weak self] _ in
+        let arrowHandler: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
             self?.state == .Focus ? .invokeNext : .rejected
         }
         window.set(handler: arrowHandler, with: self, for: .RightArrow, priority: .modal)
         window.set(handler: arrowHandler, with: self, for: .LeftArrow, priority: .modal)
-        window.set(responder: { [weak loom] () -> NSResponder? in
+        window.set(responder: { [weak loom] () -> PlatformResponder? in
             return loom?.textInput
         }, with: self, priority: .modal)
     }
@@ -163,6 +162,6 @@ public final class ChatListSearchField: NSObject {
     }
 
     static func style(_ theme: SearchTheme, imageScale: CGFloat = System.backingScale) -> LoomSearchField.Style {
-        return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
+        return LoomSearchField.Style(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage, placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor, font: .normal(LoomSkinHost.chat?.fontSize.map { CGFloat($0) } ?? .text), cornerRadius: 15, imageScale: imageScale)
     }
 }

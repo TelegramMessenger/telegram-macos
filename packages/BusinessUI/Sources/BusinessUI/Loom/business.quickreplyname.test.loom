@@ -1,6 +1,13 @@
 test "typed and pasted names lose what surrounds them in any script" {
     expect(cleanName("/hi!") == "hi" && cleanName(" @Имя! ") == "Имя" && cleanName("(اسم)") == "اسم" && cleanName("٣-") == "٣")
-    expect(cleanName("_a b_") == "a b" && cleanName("a\n-b\n") == "a\n-b" && cleanName("///") == "" && cleanName("") == "" && cleanName("x") == "x")
+    expect(cleanName("_a b_") == "_a b_" && cleanName("a\n-b\n") == "a\n-b" && cleanName("///") == "" && cleanName("") == "" && cleanName("x") == "x")
+}
+
+test "an underscore typed between words stays in the name" {
+    type("name", "work")
+    type("name", "_")
+    type("name", "hours")
+    expect(name == "work_hours")
 }
 
 test "the title says add for a new reply and edit for a renamed one" {

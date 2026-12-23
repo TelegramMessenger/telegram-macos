@@ -5,15 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-final class PreciseSliderTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class PreciseSliderTests: WindowTestCase {
     private func makeView(_ source: String, width: CGFloat = 401, height: CGFloat = 300) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: width, height: height))

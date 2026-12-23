@@ -3,14 +3,17 @@ import argparse
 import json
 import re
 import sys
+from bisect import bisect_left
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+from l10n_source import Token, _tokenize
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 HEAD = re.compile(r"(?P<receiver>\b[A-Za-z_]\w*)\.implement(?P<kind>Action|Source|Async)?\(\"(?P<name>[A-Za-z_]\w*\.[A-Za-z_]\w*)\"\)\s*\{(?P<capture>\s*\[[^\]\n]*\])?\s*(?P<params>[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s+in\b")
 KIND = {"Action": "action", "Source": "source", "Async": "async", None: "pure"}
+LOCAL_START = r"(?<![\w.])"
 SPELLINGS = [
     (r"Int64\(args\[(\d)\]\.text\)", "int64?", ""),
     (r"Int32\(args\[(\d)\]\.text\)", "int32?", ""),
@@ -27,61 +30,13 @@ SPELLINGS = [
 GUARDS = [
     re.compile(r"^[ \t]*guard args\.count\s*(?:==|>=)\s*\d+ else \{ return(?: call\.reply\(\))?(?: \{\})? \}\n", re.M),
     re.compile(r"guard args\.count\s*(?:==|>=)\s*\d+\s*,\s*"),
-    re.compile(r"args\.count\s*(?:==|>=)\s*\d+\s*,\s*"),
+    re.compile(LOCAL_START + r"args\.count\s*(?:==|>=)\s*\d+\s*,\s*"),
 ]
-
-
-def skip_string(text, i):
-    if text.startswith('"""', i):
-        end = text.find('"""', i + 3)
-        return len(text) if end < 0 else end + 3
-    i += 1
-    depth = 0
-    while i < len(text):
-        c = text[i]
-        if c == "\\":
-            if i + 1 < len(text) and text[i + 1] == "(":
-                depth += 1
-                i += 2
-                continue
-            i += 2
-            continue
-        if depth and c == "(":
-            depth += 1
-        elif depth and c == ")":
-            depth -= 1
-        elif c == '"' and not depth:
-            return i + 1
-        i += 1
-    return i
-
-
-def closing_brace(text, open_index):
-    depth = 0
-    i = open_index
-    while i < len(text):
-        c = text[i]
-        if c == '"':
-            i = skip_string(text, i)
-            continue
-        if text.startswith("//", i):
-            i = text.find("\n", i)
-            if i < 0:
-                return -1
-            continue
-        if c == "{":
-            depth += 1
-        elif c == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return -1
 
 
 def load_catalog():
     functions = {}
-    for library in json.loads(CATALOG.read_text()):
+    for library in json.loads(CATALOG.read_text(encoding="utf-8")):
         for function in library["functions"]:
             name = function["name"] if function["name"].startswith(library["name"] + ".") else library["name"] + "." + function["name"]
             functions[(name, function.get("kind", "pure"))] = (library["name"], function)
@@ -89,22 +44,85 @@ def load_catalog():
 
 
 def normalize(body):
-    body = re.sub(r"args\.first\?\.(text|isTruthy)\s*\?\?\s*(\"\"|false)", r"args[0].\1", body)
+    body = re.sub(LOCAL_START + r"args\.first\?\.(text|isTruthy)\s*\?\?\s*(\"\"|false)", r"args[0].\1", body)
     body = re.sub(r"\(args\.first\?\.text\s*\?\?\s*\"\"\)", "args[0].text", body)
-    body = re.sub(r"args\.first\?\.(asInt|asDouble|asString|asList|asFiniteDouble)\b", r"args[0].\1", body)
-    body = re.sub(r"args\.count\s*>\s*(\d)\s*&&\s*args\[\1\]\.isTruthy", r"args[\1].isTruthy", body)
-    body = re.sub(r"args\.count\s*>\s*(\d)\s*\?\s*args\[\1\]\.(asInt|asDouble|asString)\s*:\s*nil", r"args[\1].\2", body)
+    body = re.sub(LOCAL_START + r"args\.first\?\.(asInt|asDouble|asString|asList|asFiniteDouble)\b", r"args[0].\1", body)
+    body = re.sub(LOCAL_START + r"args\.count\s*>\s*(\d)\s*&&\s*args\[\1\]\.isTruthy", r"args[\1].isTruthy", body)
+    body = re.sub(LOCAL_START + r"args\.count\s*>\s*(\d)\s*\?\s*args\[\1\]\.(asInt|asDouble|asString)\s*:\s*nil", r"args[\1].\2", body)
     body = GUARDS[0].sub("", body)
     body = GUARDS[1].sub("guard ", body)
     body = GUARDS[2].sub("", body)
     return body
 
 
+def binding_code_tokens(text):
+    def walk(tokens):
+        for token in tokens:
+            if token.kind in ("word", "symbol"):
+                yield token
+            elif token.kind == "interpolated" and text.startswith("/", token.start):
+                yield Token("/", token.start, token.start + 1, "symbol")
+            for expression in token.interpolation:
+                yield from walk(expression)
+
+    return walk(_tokenize(text)[0])
+
+
+def implementation_ranges(text):
+    starts = set()
+    ends = {}
+    braces = []
+    possible_regex = []
+    for token in binding_code_tokens(text):
+        if token.kind == "word":
+            starts.add(token.start)
+        elif token.text == "/" and not text[token.end:token.end + 1].isspace():
+            possible_regex.append(token.start)
+        elif token.text == "{":
+            braces.append(token.start)
+        elif token.text == "}" and braces:
+            ends[braces.pop()] = token.start
+    for match in HEAD.finditer(text):
+        if match.start() in starts:
+            end = ends.get(text.index("{", match.start(), match.end()))
+            first = bisect_left(possible_regex, text.rfind("\n", 0, match.start()) + 1)
+            if end is not None and (first == len(possible_regex) or possible_regex[first] > end):
+                yield match, end
+
+
+def protect_swift_text(text):
+    marker = "\0"
+    while marker in text:
+        marker += "\0"
+    saved = []
+    parts = []
+
+    def gap(value):
+        for line in value.splitlines(keepends=True):
+            literal = line.strip()
+            if literal and literal != '""':
+                line = line.replace(literal, f"{marker}{len(saved)}{marker}", 1)
+                saved.append(literal)
+            parts.append(line)
+
+    offset = 0
+    for token in binding_code_tokens(text):
+        gap(text[offset:token.start])
+        parts.append(text[token.start:token.end])
+        offset = token.end
+    gap(text[offset:])
+
+    def restore(value):
+        return re.sub(marker + r"(\d+)" + marker, lambda match: saved[int(match[1])], value)
+
+    return "".join(parts), restore
+
+
 def convert(text, catalog, types_out):
     out = []
     cursor = 0
     converted = 0
-    for match in HEAD.finditer(text):
+    for match, end in implementation_ranges(text):
         if match.start() < cursor:
             continue
         kind = KIND[match.group("kind")]
@@ -117,11 +135,7 @@ def convert(text, catalog, types_out):
         expected = 3 if kind == "source" else (1 if kind == "pure" else 2)
         if len(params) != expected:
             continue
-        brace = text.index("{", match.start() + len(match.group("receiver")))
-        end = closing_brace(text, brace)
-        if end < 0:
-            continue
-        body = text[match.end():end]
+        body, restore = protect_swift_text(text[match.end():end])
         args_name = params[0]
         if args_name not in ("args", "_"):
             continue
@@ -132,6 +146,7 @@ def convert(text, catalog, types_out):
         if args_name == "args":
             work = body
             for pattern, declared, _ in SPELLINGS:
+                pattern = LOCAL_START + pattern + r"(?!\w)"
                 for m in re.finditer(pattern, work):
                     index = int(m.group(1))
                     if index >= len(parameters):
@@ -146,7 +161,7 @@ def convert(text, catalog, types_out):
                 if not ok:
                     break
                 work = re.sub(pattern, lambda m: " " * len(m.group(0)), work)
-            if ok and re.search(r"\bargs\b", work):
+            if ok and re.search(LOCAL_START + r"args\b", work):
                 ok = False
         if not ok:
             continue
@@ -229,6 +244,7 @@ def convert(text, catalog, types_out):
         if not header_params:
             prefix = f"{receiver}.bind.{library}.{short} {{{capture} in" if capture else f"{receiver}.bind.{library}.{short} {{"
         out.append(text[cursor:match.start()])
+        new_body = restore(new_body)
         statements = [line.strip() for line in new_body.split("\n") if line.strip()]
         line_start = text.rfind("\n", 0, match.start()) + 1
         indent = len(text[line_start:match.start()])
@@ -249,9 +265,15 @@ SINGLE = re.compile(r"^\s*emit\((?P<value>.*)\)\s*$")
 
 
 def follow(text):
+    if "disposable.dispose()" not in text:
+        return text
+    text, restore = protect_swift_text(text)
+
     def rewrite(match):
         start = text.rfind("emit in", 0, match.start())
         if start < 0 or text.count("\n", start, match.start()) > 25 or "disposable" in match.group("body") or re.search(r"^\s*\}, \w+:", match.group("body"), re.M):
+            return match.group(0)
+        if re.search(r"/\S", text[text.rfind("\n", 0, start) + 1:match.end()]):
             return match.group(0)
         indent = match.group("indent")
         lines = [line for line in match.group("body").split("\n") if line.strip()]
@@ -259,12 +281,13 @@ def follow(text):
         if single and single.group("value").count("(") == single.group("value").count(")"):
             return f"{indent}return emit.observe({match.group('signal')}) {{ {match.group('params')} in {single.group('value')} }}\n"
         return f"{indent}return emit.follow({match.group('signal')}) {{ {match.group('params')} in\n{match.group('body')}{indent}}}\n"
-    return FOLLOW.sub(rewrite, text)
+    return restore(FOLLOW.sub(rewrite, text))
 
 
 def write_types(types):
-    lines = CATALOG.read_text().split("\n")
-    libraries = json.loads(CATALOG.read_text())
+    raw = CATALOG.read_text(encoding="utf-8")
+    lines = raw.split("\n")
+    libraries = json.loads(raw)
     owners = {}
     for library in libraries:
         for function in library["functions"]:
@@ -291,7 +314,8 @@ def write_types(types):
         lines[number] = line[:pm.end()] + ',"parameterTypes":' + encoded + line[pm.end():]
     text = "\n".join(lines)
     json.loads(text)
-    CATALOG.write_text(text)
+    with open(CATALOG, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
 
 
 def main():
@@ -304,13 +328,14 @@ def main():
     total = 0
     for name in args.files:
         path = Path(name)
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         new, count = convert(text, catalog, types)
         new = follow(new)
         total += count
         print(f"{count:3d} {name}")
         if not args.dry_run and new != text:
-            path.write_text(new)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(new)
     if not args.dry_run and types:
         write_types(types)
     print(total, "implementations")

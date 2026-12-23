@@ -12,6 +12,8 @@ meta button = "Modal.Set"
 meta buttonHeight = 50
 meta analytics = "settings.appearance.accent_color"
 meta ready = "data"
+meta footerFade = false
+requires account
 
 import time
 import ui

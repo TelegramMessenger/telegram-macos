@@ -1,4 +1,6 @@
 title "SendAudio.Title"
+requires account
+meta host = "PeerMediaUI.SendAudioPicker"
 meta presentation = "modal"
 meta closeButton = true
 meta fixedHeight = 500
@@ -10,6 +12,7 @@ meta analytics = "chat.attach.audio"
 import "./peermedia.track.loom"
 import messages
 import media
+import account
 import ui
 
 state searchButton = ["image": "theme:Icon_TouchBar_Search:accentIcon", "label": "VoiceOver.Common.Search"]
@@ -17,7 +20,9 @@ state headed = mediaSendDialog != 1
 state pickerWidth = mediaSendDialog == 1 ? 364 : nil
 state expanded = []
 state picks = []
+state pickedTracks = []
 state comment = ""
+state limits = nil from account.limits()
 state showSearch = false
 state query = ""
 state source = ""
@@ -26,6 +31,7 @@ state results = nil from messages.searchAudio(source, query)
 state playback = nil from media.audio()
 
 func searching() = query != ""
+func captionLimit() = limits != nil ? limits.current.captionLength : 1024
 func waiting() = searching() && (results.query != query || results.tracks == nil)
 func browseLoaded() = !browse.savedLoading && browse.shared != nil
 func empty() = searching() ? !waiting() && count(results.tracks) == 0 : browseLoaded() && count(browse.saved) == 0 && count(browse.shared) == 0
@@ -59,7 +65,8 @@ on loadMore(id) {
     }
 }
 on filesSelected(paths) { if count(paths) > 0 { ui.done(["paths": paths]) } }
-func chosen(id) = contains(picks, id)
+func pickOf(track) = find(pickedTracks, picked => picked.resource == track.resource && contains(picks, picked.id))?.id
+func chosen(track) = pickOf(track) != nil
 func toggled(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : count(ids) < 100 ? ids + [id] : ids
 on sendTrack(id) {
     if mediaSendDialog == 1 {
@@ -68,7 +75,10 @@ on sendTrack(id) {
 }
 on toggleMusic(id) {
     let first = count(picks) == 0
-    picks = toggled(picks, id)
+    let track = find(browse.saved + (browse.shared ?? []) + (results.tracks ?? []), track => track.id == id) ?? ["id": id, "resource": id]
+    let same = pickOf(track)
+    if same == nil { pickedTracks = pickedTracks + [track] }
+    picks = toggled(picks, same ?? id)
     if count(picks) == 0 {
         comment = ""
         if focusedField == "caption" { ui.focus("search") }
@@ -154,12 +164,12 @@ component MusicTracks(tracks, scope, title) {
                         Label(text: trackTitle(track), role: .textMedium).lineLimit(1)
                         if subtitle != "" { Label(text: subtitle, role: .callout, tone: .secondary).lineLimit(1) }
                     }.fillWidth()
-                    if count(picks) > 0 { Checkbox(selected: chosen(track.id)) }
+                    if count(picks) > 0 { Checkbox(selected: chosen(track)) }
                 }.padding(leading: 17, top: 7, trailing: 10, bottom: 6).fillWidth().frame(height: 49)
             }.id(track.id)
                 .accessibility(trackTitle(track), role: "button", value: subtitle)
                 .onTap { emit("sendTrack", track.id) }
-                .onMenu { ui.menu("sendTrack", [["title": l10n(chosen(track.id) ? "AudioPicker.Deselect" : "Message.Context.Select"), "id": track.id, "icon": "menu_select_messages"]]) }
+                .onMenu { ui.menu("sendTrack", [["title": l10n(chosen(track) ? "AudioPicker.Deselect" : "Message.Context.Select"), "id": track.id, "icon": "menu_select_messages"]]) }
         }
     }.loadMore(id: scope, enabled: !collapsed, token: [scope, query, count(tracks), collapsed])
     if collapsed { MusicLink(title: l10n("AudioPicker.All"), key: scope, glyph: "td_menu_export") }
@@ -218,7 +228,7 @@ if mediaSendDialog == 1 {
             TextFieldFrame(focused: focusedField == "caption", composer: true, placeholder: l10n("PreviewSender.Dialog.Caption"), filled: comment != "") {
                 slot input(fill, hint) {
                     TextInput(text: $comment, placeholder: hint, size: 14, fill: fill)
-                        .id("caption").limit(1024).lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
+                        .id("caption").limit(captionLimit()).lineLimit(3).frame(minHeight: 36, maxHeight: 72).fillWidth().margin(leading: -5)
                         .onTap { emit("submitMusic", false) }
                 }
             }.margin(h: 7, v: 5)

@@ -1,5 +1,5 @@
 import ChatModeTypes
-import CoreGraphics
+import Foundation
 import InstantPageRendering
 import Postbox
 import SwiftSignalKit

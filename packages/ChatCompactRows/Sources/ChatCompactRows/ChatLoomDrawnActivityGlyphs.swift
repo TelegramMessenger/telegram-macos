@@ -1,7 +1,7 @@
-import LoomAppKit
+import Foundation
+import PlatformServices
 import InlineStickerLayer
 import LoomUI
-import Cocoa
 import ChatDrawnRows
 import ChatModeTypes
 import InputDataUI
@@ -123,18 +123,18 @@ enum ChatLoomDrawnActivityGlyphs {
 
     private static var cache: [String: TelegramTextLayout] = [:]
 
-    static func layout(_ string: String, font: NSFont, color: NSColor) -> TelegramTextLayout {
+    static func layout(_ string: String, font: LoomFont, color: PlatformColor) -> TelegramTextLayout {
         let key = "\(font.fontName)|\(font.pointSize)|\(ChatLoomTextBubble.color(color))|\(string)"
         if let current = cache[key] { return current }
         if cache.count > 512 { cache.removeAll() }
-        let layout = TelegramTextLayout(LoomCoreTextBackend.Label(string, font: font, color: color), lineLimit: 1)
+        let layout = TelegramTextLayout(LoomCoreTextBackend.Label(string, font: font, color: color.cgColor), lineLimit: 1)
         cache[key] = layout
         return layout
     }
 
-    static func width(_ string: String, font: NSFont) -> CGFloat {
+    static func width(_ string: String, font: LoomFont) -> CGFloat {
         guard let line = ChatTextSpans(string, color: .clear, font: font).singleLine?.host.lines.first else { return 0 }
-        return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        return line.width
     }
 
     private static func headlineParts(_ headline: String) -> (text: String, dotted: Bool) {
@@ -144,16 +144,16 @@ enum ChatLoomDrawnActivityGlyphs {
         return (headline, false)
     }
 
-    static func naturalWidth(_ headline: String, font: NSFont) -> CGFloat {
+    static func naturalWidth(_ headline: String, font: LoomFont) -> CGFloat {
         let (text, dotted) = headlineParts(headline)
         return ceil(width(text, font: font) + (dotted ? width(".", font: font) * 3 : 0))
     }
 
-    static func flow(text headline: String, rect: CGRect, font: NSFont, color: NSColor, start: Double?, resolve: Double?) -> [Layer] {
+    static func flow(text headline: String, rect: CGRect, font: LoomFont, color: PlatformColor, start: Double?, resolve: Double?) -> [Layer] {
         let (text, dotted) = headlineParts(headline)
         guard let full = ChatTextSpans(text, color: color, font: font).singleLine?.host.lines.first else { return [] }
         let ellipsisWidth = width("…", font: font)
-        let total = CGFloat(CTLineGetTypographicBounds(full, nil, nil, nil))
+        let total = full.width
         let limit = rect.width > 0 && total > rect.width ? rect.width - ellipsisWidth : .greatestFiniteMagnitude
         var glyphs: [(character: String, x: CGFloat, width: CGFloat, space: Bool)] = []
         var truncated = false
@@ -162,8 +162,8 @@ enum ChatLoomDrawnActivityGlyphs {
             let next = text.index(after: offset)
             let lower = text.utf16.distance(from: text.startIndex, to: offset)
             let upper = text.utf16.distance(from: text.startIndex, to: next)
-            let x = CTLineGetOffsetForStringIndex(full, lower, nil)
-            let end = CTLineGetOffsetForStringIndex(full, upper, nil)
+            let x = full.offset(at: lower)
+            let end = full.offset(at: upper)
             if end > limit {
                 truncated = true
                 break

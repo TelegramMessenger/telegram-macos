@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomUI
 
 final class AIFloatingContextDropController {
     var onDetach: (() -> Void)?
-    var onDockedWindowMoved: ((NSWindow) -> Void)?
+    var onDockedWindowMoved: ((LoomHostWindow) -> Void)?
     private var attachedTarget: AssistantDropTarget?
     private var windowObservers: [NSObjectProtocol] = []
 
@@ -45,15 +45,15 @@ final class AIFloatingContextDropController {
         )
     }
 
-    private func observe(_ window: NSWindow) {
+    private func observe(_ window: LoomHostWindow) {
         let center = NotificationCenter.default
-        let changes = [NSWindow.didMoveNotification, NSWindow.didResizeNotification].map { name in
+        let changes = [Platform.current.application.notification(.windowDidMove), Platform.current.application.notification(.windowDidResize)].map { name in
             center.addObserver(forName: name, object: window, queue: .main) { [weak self, weak window] _ in
                 guard let self, let window else { return }
                 self.onDockedWindowMoved?(window)
             }
         }
-        let close = center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+        let close = center.addObserver(forName: Platform.current.application.notification(.windowWillClose), object: window, queue: .main) { [weak self] _ in
             self?.detach()
         }
         windowObservers = changes + [close]

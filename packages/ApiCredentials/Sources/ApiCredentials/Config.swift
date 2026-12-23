@@ -52,7 +52,11 @@ public final class ApiEnvironment {
         groupContainerLock.lock()
         defer { groupContainerLock.unlock() }
         if resolvedGroupContainer == nil {
+            #if canImport(Darwin)
             resolvedGroupContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+            #else
+            resolvedGroupContainer = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent(group, isDirectory: true)
+            #endif
         }
         return resolvedGroupContainer
     }
@@ -61,9 +65,8 @@ public final class ApiEnvironment {
         return teamId + "." + bundleId
     }
     
-    public static var appData: Data {
-        let apiData = evaluateApiData() ?? ""
-        let dict:[String: String] = ["bundleId": bundleId, "data": apiData]
+    public static func appData(certificateDigest: String?) -> Data {
+        let dict:[String: String] = ["bundleId": bundleId, "data": certificateDigest ?? ""]
         return try! JSONSerialization.data(withJSONObject: dict, options: [])
     }
     public static var language: String {

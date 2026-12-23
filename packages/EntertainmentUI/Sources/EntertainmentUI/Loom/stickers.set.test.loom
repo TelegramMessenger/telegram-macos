@@ -1,3 +1,12 @@
+test "removing an installed mask set uses its collection even in a sticker preview" {
+    set(emoji: false, requested: 2)
+    set(presented: ["id": 2, "packs": [["id": "42", "kind": "masks", "title": "Masks", "installed": true, "own": false, "files": [["id": "7", "mask": true]]]]])
+    handle("change", args: ["presented"])
+    expect(last(packMenu(packs[0])).id == "remove")
+    handle("packAction", args: ["remove"])
+    expectCall("stickers.remove", args: ["masks", "42", true])
+}
+
 test "premium preview defaults to a square and omits the missing effect" {
     set(premium: ["preview": "packPremium:1/10", "effect": "packEffect:1/10"])
     expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 159)

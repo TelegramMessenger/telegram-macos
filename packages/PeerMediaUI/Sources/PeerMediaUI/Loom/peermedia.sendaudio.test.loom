@@ -32,6 +32,15 @@ test "music picker toggles tracks in selection order" {
     expectCall("ui.done", args: [["tracks": ["two", "one"], "caption": "mix", "silent": true]])
 }
 
+test "a picked track stays picked under its search result id" {
+    scenario("browse")
+    handle("toggleMusic", args: ["shared_0_11_7"])
+    set(query: "velvet", results: ["query": "velvet", "tracks": [["id": "search_0_11_7", "resource": "res.shared.1"]]])
+    expect(chosen(results.tracks[0]))
+    handle("toggleMusic", args: ["search_0_11_7"])
+    expect(count(picks) == 0)
+}
+
 test "the music caption belongs to the current selection" {
     scenario("browse")
     handle("toggleMusic", args: ["saved_0_1_1"])
@@ -45,6 +54,12 @@ test "the music caption belongs to the current selection" {
     expect(comment != "")
     handle("toggleMusic", args: ["second"])
     expect(comment == "" && !element("caption").exists)
+}
+
+test "the music caption limit follows the account" {
+    expect(captionLimit() == 1024)
+    set(limits: ["premium": true, "current": ["captionLength": 4096]])
+    expect(captionLimit() == 4096)
 }
 
 test "audio browse and search distinguish empty lists from pending results" {

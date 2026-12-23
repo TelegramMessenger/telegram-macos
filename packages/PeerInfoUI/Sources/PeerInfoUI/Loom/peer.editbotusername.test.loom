@@ -33,3 +33,11 @@ test "an inactive username can't be moved" {
     handle("reordered", args: [2, 0])
     expectCall("peers.reorderUsernames", count: 0)
 }
+
+test "the bot's main username can't be hidden" {
+    set(items: [["username": "weather_bot", "active": true, "editable": true], ["username": "forecast_bot", "active": true, "editable": false]])
+    tap("external_weather_bot")
+    expectCall("ui.confirm", count: 0)
+    tap("external_forecast_bot")
+    expectCall("ui.confirm", count: 1)
+}

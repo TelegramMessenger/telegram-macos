@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 import ColorPalette
 import SwiftSignalKit
 import TelegramCore
@@ -31,7 +31,7 @@ final class PreparedChatThemesTests: XCTestCase {
         }).start(next: { themes in
             XCTAssertTrue(Thread.isMainThread)
             XCTAssertEqual(themes.first?.1.wallpaper.wallpaper, .color(0x5588aa))
-            XCTAssertEqual(themes.first?.1.backgroundMode, .color(color: NSColor(rgb: 0x5588aa)))
+            XCTAssertEqual(themes.first?.1.backgroundMode, .color(color: PlatformColor(rgb: 0x5588aa).cgColor))
             prepared.fulfill()
         })
         wait(for: [prepared], timeout: 3); d1.dispose()
@@ -183,24 +183,24 @@ final class PreparedChatThemesTests: XCTestCase {
     }
 
     func testBackgroundCacheReuseEvictionRetentionEmoticonsAndDisplaySettings() {
-        let image = NSImage(size: NSSize(width: 10, height: 10))
+        let image = LoomImage(size: CGSize(width: 10, height: 10))
         let mode = TableBackgroundMode.background(image: image, intensity: nil, colors: nil, rotation: nil)
-        let size = NSSize(width: 1040, height: 1580)
+        let size = CGSize(width: 1040, height: 1580)
         cacheBackground(.none, palette: nightAccentPalette, size: size, background: mode)
         let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 480), resource: LocalFileMediaResource(fileId: 372918), progressiveSizes: [], immediateThumbnailData: nil)
         let customWallpaper = ThemeWallpaper(wallpaper: .custom(rep, blurred: false), associated: nil)
-        let red = nightAccentPalette.withAccentColor(PaletteAccentColor(.red)), green = nightAccentPalette.withAccentColor(PaletteAccentColor(.green))
+        let red = nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0xff0000))), green = nightAccentPalette.withAccentColor(PaletteAccentColor(PlatformColor(0x00ff00)))
         cacheBackground(customWallpaper.wallpaper, palette: red, size: size, background: mode)
 
         let bg = expectation(description: "bgCache")
         DispatchQueue.global().async {
             for fontSize: CGFloat in [13, 17] {
                 guard case let .background(cached, _, _, _) = Self.presentation(fontSize: fontSize).backgroundMode else { return XCTFail() }
-                XCTAssertTrue(cached === image)
+                XCTAssertTrue(cached == image)
             }
             for palette in [red, green] {
                 guard case let .background(cached, _, _, _) = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: customWallpaper, liquidGlass: false).backgroundMode else { return XCTFail() }
-                XCTAssertTrue(cached === image)
+                XCTAssertTrue(cached == image)
             }
             bg.fulfill()
         }
@@ -215,10 +215,10 @@ final class PreparedChatThemesTests: XCTestCase {
         XCTAssertEqual(base.withUpdatedWallpaper(customWallpaper, retainingBackgroundFrom: first).controllerBackgroundMode, mode)
 
         let emo = ThemeWallpaper(wallpaper: .emoticon("🎨"), associated: nil)
-        XCTAssertEqual(base.withUpdatedWallpaper(emo).withUpdatedEmoticonThemes([(.emoticon("🎨"), base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0xff0000), associated: nil)))]).backgroundMode, .color(color: NSColor(rgb: 0xff0000)))
-        XCTAssertEqual(base.withUpdatedWallpaper(emo).withUpdatedEmoticonThemes([(.emoticon("🎨"), base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0x00ff00), associated: nil)))]).backgroundMode, .color(color: NSColor(rgb: 0x00ff00)))
+        XCTAssertEqual(base.withUpdatedWallpaper(emo).withUpdatedEmoticonThemes([(.emoticon("🎨"), base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0xff0000), associated: nil)))]).backgroundMode, .color(color: PlatformColor(rgb: 0xff0000).cgColor))
+        XCTAssertEqual(base.withUpdatedWallpaper(emo).withUpdatedEmoticonThemes([(.emoticon("🎨"), base.withUpdatedWallpaper(ThemeWallpaper(wallpaper: .color(0x00ff00), associated: nil)))]).backgroundMode, .color(color: PlatformColor(rgb: 0x00ff00).cgColor))
 
-        for derived in [base.withUpdatedColors(whitePalette), base.withUpdatedWallpaper(ThemeWallpaper()), base.withUpdatedBackgroundSize(NSSize(width: 80, height: 55)), base.withUpdatedChatMode(false), base.withUpdatedEmoticonThemes([])] {
+        for derived in [base.withUpdatedColors(whitePalette), base.withUpdatedWallpaper(ThemeWallpaper()), base.withUpdatedBackgroundSize(CGSize(width: 80, height: 55)), base.withUpdatedChatMode(false), base.withUpdatedEmoticonThemes([])] {
             XCTAssertEqual(derived.scaleFactor, 1); XCTAssertFalse(derived.liquidGlass); XCTAssertEqual(derived.liteMode, base.liteMode)
         }
     }

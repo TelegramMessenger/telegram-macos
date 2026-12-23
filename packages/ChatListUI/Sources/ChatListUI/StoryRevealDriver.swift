@@ -1,5 +1,4 @@
-import Cocoa
-import LoomAppKit
+import PlatformServices; import Foundation
 import LoomUI
 
 protocol StoryRevealScrollTarget: AnyObject {
@@ -20,7 +19,7 @@ final class StoryRevealDriver {
 
     var didChange: (_ previousFraction: CGFloat, _ tracking: Bool) -> Void = { _, _ in }
 
-    init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = CACurrentMediaTime) {
+    init(table: StoryRevealScrollTarget?, model: StoryRevealModel = StoryRevealModel(), now: @escaping () -> Double = { PlatformClock.now }) {
         self.table = table
         self.model = model
         self.now = now
@@ -128,41 +127,16 @@ final class StoryRevealDriver {
         }
     }
 
-    static func eventTime(_ event: NSEvent, now: Double) -> Double {
+    static func eventTime(_ event: PlatformInputEvent, now: Double) -> Double {
         return abs(now - event.timestamp) < 0.5 ? min(event.timestamp, now) : now
     }
 }
 
 extension StoryRevealModel {
-    static func input(_ event: NSEvent, time: Double) -> StoryRevealInput {
-        let phase: StoryRevealInput.Phase
-        switch event.phase {
-        case .began:
-            phase = .began
-        case .changed:
-            phase = .changed
-        case .stationary:
-            phase = .stationary
-        case .ended:
-            phase = .ended
-        case .cancelled:
-            phase = .cancelled
-        case .mayBegin:
-            phase = .mayBegin
-        default:
-            phase = .none
-        }
-        let momentum: StoryRevealInput.Momentum
-        switch event.momentumPhase {
-        case .began:
-            momentum = .began
-        case .changed, .stationary:
-            momentum = .changed
-        case .ended, .cancelled:
-            momentum = .ended
-        default:
-            momentum = .none
-        }
+    static func input(_ event: PlatformInputEvent, time: Double) -> StoryRevealInput {
+        let phases: [PlatformScrollPhase: StoryRevealInput.Phase] = [.began: .began, .active: .changed, .ended: .ended, .cancelled: .cancelled, .mayBegin: .mayBegin]
+        let glides: [PlatformScrollPhase: StoryRevealInput.Momentum] = [.began: .began, .active: .changed, .ended: .ended, .cancelled: .ended]
+        let phase = phases[event.scrollPhase] ?? .none, momentum = glides[event.momentumScrollPhase] ?? .none
         return StoryRevealInput(phase: phase, momentum: momentum, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas, time: time)
     }
 }

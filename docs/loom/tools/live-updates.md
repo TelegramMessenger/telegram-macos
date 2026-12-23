@@ -1,6 +1,6 @@
 # Live updates: what ships without an app build
 
-Installed apps take Loom changes from the signed `loom_macos` channel ([files-and-overrides.md](../screens/files-and-overrides.md#downloaded-updates)). This page lists which changes ship that way and which still need a new app build and a relaunch.
+Installed apps take Loom changes from the signed `loom_macos` channel ([files-and-overrides.md](../screens/files-and-overrides.md#downloaded-updates), [SHIPPING_BETA.md](../../SHIPPING_BETA.md#screen-fixes-without-an-app-build)). This page lists which changes ship that way and which still need a new app build and a relaunch.
 
 ## Ships as a Loom update
 

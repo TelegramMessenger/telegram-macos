@@ -1,11 +1,11 @@
-import Cocoa
-import CoreText
+import Foundation
 import InlineStickerLayer
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import InputView
 
 public protocol ChatLaidOutText: SelectableChatText {
-    var drawnLines: [CTLine] { get }
+    associatedtype DrawnLine: PlatformTextLine
+    var drawnLines: [DrawnLine] { get }
     var drawnOrigins: [CGPoint] { get }
     var drawnLineHeight: CGFloat { get }
 }
@@ -19,8 +19,8 @@ extension TelegramTextLayout: ChatLaidOutText {
         set { selection.selectedRange = newValue }
     }
     public var layoutSize: NSSize { size }
-    public var lastInk: NSColor? { value.color(at: value.length - 1) }
-    public var drawnLines: [CTLine] { lines.map(\.line) }
+    public var lastInk: PlatformColor? { value.color(at: value.length - 1) }
+    public var drawnLines: [some PlatformTextLine] { lines.map(\.line) }
     public var drawnLineHeight: CGFloat { shape.lineHeight }
     public var lineCount: Int { lines.count }
     public var lastLineMaxX: CGFloat { lines.last?.frame.maxX ?? 0 }
@@ -58,18 +58,17 @@ extension ChatLaidOutText {
         let length = value.length
         guard length > 0 else { return nil }
         let line = drawnLines[index]
-        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
-        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
+        let metrics = line.metrics
         let x = point.x - lineX
-        guard width > x, x >= 0 else { return nil }
-        let pos = min(max(0, CTLineGetStringIndexForPosition(line, NSPoint(x: x, y: point.y))), length - 1)
-        return (pos, index, ceil(ascent + ceil(descent) + leading))
+        guard metrics.width > x, x >= 0 else { return nil }
+        let pos = min(max(0, line.index(at: NSPoint(x: x, y: point.y))), length - 1)
+        return (pos, index, ceil(metrics.ascent + ceil(metrics.descent) + metrics.leading))
     }
 
     func rect(_ range: NSRange, line index: Int, height: CGFloat) -> NSRect {
         let line = drawnLines[index]
-        let start = CTLineGetOffsetForStringIndex(line, range.location, nil)
-        let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
+        let start = line.offset(at: range.location)
+        let end = line.offset(at: NSMaxRange(range))
         return NSMakeRect(start + drawnOrigins[index].x, drawnOrigins[index].y, end - start, height)
     }
 
@@ -114,8 +113,8 @@ extension ChatLaidOutText {
         guard index != -1 else { return -1 }
         let line = drawnLines[index]
         let x = point.x - drawnOrigins[index].x
-        guard CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) > x else { return -1 }
-        let charIndex = CTLineGetStringIndexForPosition(line, NSPoint(x: x, y: point.y))
+        guard line.width > x else { return -1 }
+        let charIndex = line.index(at: NSPoint(x: x, y: point.y))
         return charIndex == value.length ? charIndex - 1 : charIndex
     }
 
@@ -139,10 +138,10 @@ extension ChatLaidOutText {
         var i = first
         while reversed ? i >= current : i <= current {
             let line = drawnLines[i]
-            let lineRange = CTLineGetStringRange(line)
+            let lineRange = line.stringRange
             let pen = lineOrigins[i].x
-            var startIndex = CTLineGetStringIndexForPosition(line, startPoint.offsetBy(dx: -pen, dy: 0))
-            var endIndex = CTLineGetStringIndexForPosition(line, currentPoint.offsetBy(dx: -pen, dy: 0))
+            var startIndex = line.index(at: startPoint.offsetBy(dx: -pen, dy: 0))
+            var endIndex = line.index(at: currentPoint.offsetBy(dx: -pen, dy: 0))
             if dif > 0 {
                 if i != current { endIndex = lineRange.length + lineRange.location }
                 if i != first { startIndex = lineRange.location }
@@ -173,7 +172,7 @@ extension ChatLaidOutText {
         var rects: [CGRect] = []
         let height = drawnLineHeight
         for (index, line) in drawnLines.enumerated() {
-            guard let metrics = line.chatSelectionMetrics(range: line.chatStringRange, remaining: &less) else { continue }
+            guard let metrics = line.chatSelectionMetrics(range: line.stringRange, remaining: &less) else { continue }
             let origin = drawnOrigins[index]
             rects.append(CGRect(x: origin.x + metrics.start, y: origin.y - height + height * 0.12,
                                 width: metrics.width, height: height + metrics.heightAdjustment))
@@ -182,12 +181,7 @@ extension ChatLaidOutText {
     }
 }
 
-extension CTLine {
-    public var chatStringRange: NSRange {
-        let range = CTLineGetStringRange(self)
-        return NSRange(location: range.location, length: range.length)
-    }
-
+extension PlatformTextLine {
     public func chatSelectionMetrics(range: NSRange, remaining: inout NSRange) -> (start: CGFloat, width: CGFloat, heightAdjustment: CGFloat)? {
         guard range.intersection(remaining) != nil else { return nil }
         let begin = remaining.location
@@ -195,17 +189,16 @@ extension CTLine {
         remaining.length -= length
         remaining.location += length
         let end = min(begin + length, NSMaxRange(range))
-        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
-        _ = CTLineGetTypographicBounds(self, &ascent, &descent, &leading)
-        let startOffset = CTLineGetOffsetForStringIndex(self, begin, nil)
-        var endOffset = CTLineGetOffsetForStringIndex(self, end, nil)
+        let metrics = self.metrics
+        let startOffset = self.offset(at: begin)
+        var endOffset = self.offset(at: end)
         if begin < end {
             var index = end - 1
             while endOffset == 0 && index > 0 {
-                endOffset = CTLineGetOffsetForStringIndex(self, index, nil)
+                endOffset = self.offset(at: index)
                 index -= 1
             }
         }
-        return (startOffset, endOffset - startOffset, ceil(descent - leading))
+        return (startOffset, endOffset - startOffset, ceil(metrics.descent - metrics.leading))
     }
 }

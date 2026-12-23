@@ -1,7 +1,6 @@
 import OnDeviceSpeech
 import Foundation
 import FoundationUtils
-import NaturalLanguage
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -90,46 +89,21 @@ private func chatTranslationLanguageCode(_ code: String) -> String {
     }
 }
 
-@available(macOS 10.14, *)
-private let chatTranslationRecognizableLanguages: Set<String> = {
-    var languages: [NLLanguage] = [
-        .amharic, .arabic, .armenian, .bengali, .bulgarian, .burmese,
-        .catalan, .cherokee, .croatian, .czech, .danish, .dutch,
-        .english, .finnish, .french, .georgian, .german, .greek,
-        .gujarati, .hebrew, .hindi, .hungarian, .icelandic, .indonesian,
-        .italian, .japanese, .kannada, .khmer, .korean, .lao,
-        .malay, .malayalam, .marathi, .mongolian, .norwegian, .oriya,
-        .persian, .polish, .portuguese, .punjabi, .romanian, .russian,
-        .simplifiedChinese, .sinhalese, .slovak, .spanish, .swedish,
-        .tamil, .telugu, .thai, .tibetan, .traditionalChinese, .turkish,
-        .ukrainian, .urdu, .vietnamese
-    ]
-    if #available(macOS 13.0, *) { languages.append(.kazakh) }
-    return Set(languages.map { chatTranslationLanguageCode($0.rawValue) })
-}()
+private let chatTranslationRecognizableLanguages = Set(TextLanguageDetector.languages.map { chatTranslationLanguageCode($0.rawValue) })
 
 private func chatTranslationNeedsTranslation(_ texts: [String], toLang: String) -> Bool {
     let target = chatTranslationLanguageCode(toLang)
-    guard #available(macOS 10.14, *), chatTranslationRecognizableLanguages.contains(target) else { return false }
-    let recognizer = NLLanguageRecognizer()
+    guard chatTranslationRecognizableLanguages.contains(target) else { return false }
     for text in texts {
-        var needsTranslation = false
-        text.enumerateSubstrings(in: text.startIndex ..< text.endIndex, options: .bySentences) { sentence, _, _, stop in
-            var remaining = (sentence ?? "")[...]
+        for sentence in TextLanguageDetector.sentences(in: text) {
+            var remaining = sentence[...]
             while !remaining.isEmpty {
                 let sample = String(remaining.prefix(256))
                 remaining = remaining.dropFirst(sample.count)
-                recognizer.processString(sample)
-                let language = recognizer.languageHypotheses(withMaximum: 1).first
-                recognizer.reset()
-                if let language, language.value >= 0.9, chatTranslationLanguageCode(language.key.rawValue) != target {
-                    needsTranslation = true
-                    stop = true
-                    break
-                }
+                let language = TextLanguageDetector.hypotheses(for: sample, maximum: 1).first
+                if let language, language.value >= 0.9, chatTranslationLanguageCode(language.key.rawValue) != target { return true }
             }
         }
-        if needsTranslation { return true }
     }
     return false
 }
@@ -309,10 +283,9 @@ public final class ChatLiveTranslateContext {
         fileprivate var queued: [Message] = []
         fileprivate var queuedTranscriptions: [Transcription] = []
         fileprivate var queuedSummarizes: [Message] = []
+        fileprivate var published: State { var state = self; (state.queued, state.queuedTranscriptions, state.queuedSummarizes) = ([], [], []); return state }
 
-        public static var `default`: State {
-            .init(canTranslate: false, translate: false, autotranslate: false, from: "", to: "", paywall: false, tone: .neutral, result: [:], transcriptionResult: [:], summarizeResult: [:])
-        }
+        public static let `default` = State(canTranslate: false, translate: false, autotranslate: false, from: "", to: "", paywall: false, result: [:], transcriptionResult: [:], summarizeResult: [:])
 
         public init(canTranslate: Bool, translate: Bool, autotranslate: Bool, from: String, to: String, paywall: Bool, tone: TranslationTone = .neutral, result: [Key: Result], transcriptionResult: [TranscriptionKey: TranscriptionResult], summarizeResult: [SummarizeKey: SummarizeResult]) {
             self.canTranslate = canTranslate
@@ -381,7 +354,7 @@ public final class ChatLiveTranslateContext {
     private var pendingSummarizeScrollMessageId: MessageId?
     private var holder: [MessageId: ChatTranslationSource] = [:]
 
-    public var state: Signal<State, NoError> { statePromise.get() }
+    public var state: Signal<State, NoError> { statePromise.get() |> map(\.published) |> distinctUntilChanged }
     public var summarizeCompleted: Signal<MessageId, NoError> { summarizeCompletedPipe.signal() }
 
     private func updateState(_ update: (inout State) -> Void) {
@@ -474,7 +447,7 @@ public final class ChatLiveTranslateContext {
             }
         }))
 
-        actionsDisposable.add(state.start(next: { [weak self] state in
+        actionsDisposable.add(statePromise.get().start(next: { [weak self] state in
             prepareQueue.justDispatch {
                 if !state.queued.isEmpty {
                     let messageIds = selectTranslationBatch(queued: state.queued, existing: state.result, toLang: state.to)

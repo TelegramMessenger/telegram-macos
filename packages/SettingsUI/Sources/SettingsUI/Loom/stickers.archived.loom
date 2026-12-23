@@ -21,6 +21,11 @@ on change(name) {
     if name == "archive" { emit("refresh") }
 }
 on refresh() {
+    if archive != nil {
+        for id in keys(removedIds) {
+            if !any(archive, pack => pack.id == id) { removedIds[id] = false }
+        }
+    }
     let packs = archive == nil ? [] : visiblePacks(archive)
     data = archive == nil ? nil : ["empty": count(packs) == 0, "items": packs]
 }

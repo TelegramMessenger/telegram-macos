@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 private let linePauseThreshold: Double = 0.7
 private let lineSmallPauseThreshold: Double = 0.2
@@ -7,7 +6,7 @@ private let lineLinger: Double = 0.3
 
 private func captionsLastMark(_ text: String) -> Character? {
 
-    return text.last(where: { !"\"'”’»)]}".contains($0) })
+    return text.last(where: { !"\"'”’»)]}」』）】〕〉》］｝".contains($0) })
 }
 
 private func captionsLineEndsSentence(_ text: String) -> Bool {

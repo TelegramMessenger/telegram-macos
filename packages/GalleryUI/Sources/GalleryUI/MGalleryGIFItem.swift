@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import MediaPlayerCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import TelegramTheme
 import TelegramContext
@@ -74,7 +74,7 @@ class MGalleryGIFItem: MGalleryItem {
         })
     }
 
-    override func appear(for view: NSView?) {
+    override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         playbackRetention.appeared()
         hasPlayed = true
@@ -85,14 +85,14 @@ class MGalleryGIFItem: MGalleryItem {
         }
     }
 
-    override func disappear(for view: NSView?) {
+    override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         mediaPlayer.pause()
         if playbackRetention.disappeared() { releasePlayerIfDistant() }
     }
 
     override var status: Signal<MediaResourceStatus, NoError> { resourceFileStatus(media) }
-    override func singleView() -> NSView {
+    override func singleView() -> LoomHost {
         let slot = LoomLayerSlot(interactive: true)
         let container = MGalleryGIFContainerView()
         container.player.layerContentsRedrawPolicy = .duringViewResize

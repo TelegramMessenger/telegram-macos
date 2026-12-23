@@ -1,4 +1,4 @@
-import Cocoa
+import Colors; import Cocoa
 import XCTest
 import WidgetSandbox
 @testable import HTMLBubbles
@@ -9,13 +9,6 @@ final class CanvasGradientLifetimeTests: NovaTestCase {
         var feedViewport: CGRect { CGRect(x: 0, y: 0, width: 120, height: 80) }
         var feedOnScreen: Bool { true }
         func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] { slots }
-    }
-
-    private func pump(_ seconds: TimeInterval, until condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, !condition() {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
     }
 
     @MainActor
@@ -82,8 +75,8 @@ final class CanvasGradientLifetimeTests: NovaTestCase {
             let image = try XCTUnwrap(snapshot)
             let cgImage = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
             let bitmap = NSBitmapImageRep(cgImage: cgImage)
-            func color(_ x: CGFloat, _ y: CGFloat) throws -> NSColor {
-                try XCTUnwrap(bitmap.colorAt(x: Int(x * CGFloat(bitmap.pixelsWide) / image.size.width), y: Int(y * CGFloat(bitmap.pixelsHigh) / image.size.height))?.usingColorSpace(.sRGB))
+            func color(_ x: CGFloat, _ y: CGFloat) throws -> PlatformColor {
+                PlatformColor(try XCTUnwrap(bitmap.colorAt(x: Int(x * CGFloat(bitmap.pixelsWide) / image.size.width), y: Int(y * CGFloat(bitmap.pixelsHigh) / image.size.height))?.usingColorSpace(.sRGB)))
             }
             let blue = try color(10, 10), red = try color(30, 10), green = try color(10, 40)
             XCTAssertGreaterThan(blue.blueComponent, 0.85, "\(engine)")

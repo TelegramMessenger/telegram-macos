@@ -270,17 +270,16 @@ TLottieInstance *CreateInstance(NSData *json) {
     return _fps;
 }
 
-- (void)setColor:(NSColor *)color forKeyPath:(NSString *)keyPath {
+- (void)setColorWithRed:(double)red green:(double)green blue:(double)blue forKeyPath:(NSString *)keyPath {
     if (keyPath.length == 0) {
         return;
     }
-    NSColor *rgbColor = [color colorUsingColorSpace:[NSColorSpace deviceRGBColorSpace]];
     const std::string path(keyPath.UTF8String);
     std::lock_guard<std::mutex> lock(_mutex);
     _colors.erase(std::remove_if(_colors.begin(), _colors.end(), [&path](const KeyPathColor &entry) {
         return entry.keyPath == path;
     }), _colors.end());
-    _colors.push_back({ path, rgbColor.redComponent, rgbColor.greenComponent, rgbColor.blueComponent });
+    _colors.push_back({ path, red, green, blue });
     _colorsChanged = true;
 }
 
@@ -301,6 +300,17 @@ TLottieInstance *CreateInstance(NSData *json) {
     if (![self renderFrameIfPossibleWithIndex:index into:buffer width:width height:height bytesPerRow:bytesPerRow] && width > 0 && height > 0 && bytesPerRow >= width * 4) {
         memset(buffer, 0, (size_t)bytesPerRow * (size_t)height);
     }
+}
+
+- (NSData * _Nullable)frameDataWithIndex:(int32_t)index width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {
+    if (width <= 0 || height <= 0 || (int64_t)bytesPerRow < (int64_t)width * 4) {
+        return nil;
+    }
+    NSMutableData *data = [NSMutableData dataWithLength:(size_t)bytesPerRow * (size_t)height];
+    if (data == nil || ![self renderFrameIfPossibleWithIndex:index into:(uint8_t *)data.mutableBytes width:width height:height bytesPerRow:bytesPerRow]) {
+        return nil;
+    }
+    return data;
 }
 
 - (BOOL)renderFrameWithIndex:(int32_t)index intoSurface:(IOSurfaceRef)surface offset:(size_t)offset width:(int32_t)width height:(int32_t)height bytesPerRow:(int32_t)bytesPerRow {

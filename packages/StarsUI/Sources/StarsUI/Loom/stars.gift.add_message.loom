@@ -6,6 +6,7 @@ meta returnKey = "send"
 meta acceptsFocus = false
 meta tokens = ["fieldCaret": "#ebf5ff", "fieldSurface": "clear", "fieldSelection": "#17456b", "fieldText": "white", "fieldLink": "#ebf5ff", "fieldPlaceholder": "white"]
 meta analytics = "gifts.purchase_message"
+requires account
 
 import account
 import app

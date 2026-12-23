@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit; import FoundationUtils; import TelegramTheme
 import SwiftSignalKit
 import ColorPalette
@@ -40,15 +40,7 @@ public func runCrashRecovery(update: CrashRecoveryUpdate) -> CrashRecoveryResult
 }
 
 private func runFallbackRecovery() -> CrashRecoveryResult {
-    let alert = NSAlert()
-    alert.alertStyle = .critical
-    alert.messageText = L.crashRecovery.resetTitle
-    alert.informativeText = L.crashRecovery.resetInfo
-    alert.addButton(withTitle: L.crashRecovery.continueAnyway)
-    let reset = alert.addButton(withTitle: L.crashRecovery.resetConfirm)
-    if #available(macOS 11.0, *) { reset.hasDestructiveAction = true }
-    Platform.current.application.activate(ignoringOtherApps: true)
-    return alert.runModal() == .alertSecondButtonReturn ? .resetLocalData : .continueLaunch
+    Window.confirmCritical(L.crashRecovery.resetTitle, L.crashRecovery.resetInfo, keep: L.crashRecovery.continueAnyway, destroy: L.crashRecovery.resetConfirm) ? .resetLocalData : .continueLaunch
 }
 
 private func systemPalette() -> ColorPalette {
@@ -59,7 +51,7 @@ private func systemPalette() -> ColorPalette {
 private let appStoreURL = URL(string: "macappstore://apps.apple.com/app/id747648890")!
 private let websiteURL = URL(string: "https://macos.telegram.org")!
 
-private final class CrashRecoveryWindowController: NSObject, NSWindowDelegate {
+private final class CrashRecoveryWindowController: NSObject {
     private let update: CrashRecoveryUpdate, window: Window, view: CrashRecoveryView
     private let disposable = MetaDisposable()
     private var state: CrashRecoveryUpdateState = .checking
@@ -70,17 +62,17 @@ private final class CrashRecoveryWindowController: NSObject, NSWindowDelegate {
     init?(update: CrashRecoveryUpdate, palette: ColorPalette) {
         guard let view = CrashRecoveryView(palette: palette) else { return nil }
         (self.update, self.view) = (update, view)
-        self.window = Window(contentRect: NSMakeRect(0, 0, CrashRecoveryView.width, 400), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        self.window = Window(contentRect: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         window.isReleasedWhenClosed = false
         window.title = L.crashRecovery.title
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        if #available(macOS 10.14, *) { window.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua) }
-        window.backgroundColor = palette.background
+        if #available(macOS 10.14, *) { window.appearance = .init(named: palette.isDark ? .darkAqua : .aqua) }
+        window.backgroundColor = palette.background.nsColor
         window.standardWindowButton(.miniaturizeButton)?.isHidden = true
         window.standardWindowButton(.zoomButton)?.isHidden = true
-        window.delegate = self
+        window.closeInterceptor = { [weak self] in self?.dismiss(); return true }
         window.contentView = view.loomView
     }
 
@@ -122,7 +114,7 @@ private final class CrashRecoveryWindowController: NSObject, NSWindowDelegate {
             self?.dismiss()
             return .invoked
         }, with: self, for: .Escape, priority: .high)
-        window.setContentSize(NSMakeSize(CrashRecoveryView.width, view.requiredHeight))
+        window.setContentSize(CGSize(width: CrashRecoveryView.width, height: view.requiredHeight))
         window.center()
         Platform.current.application.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -196,8 +188,4 @@ private final class CrashRecoveryWindowController: NSObject, NSWindowDelegate {
         Platform.current.application.stopModal(code: nil)
     }
     private func dismiss() { if confirmingReset { cancelResetConfirmation() } else { finish(.continueLaunch) } }
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        dismiss()
-        return false
-    }
 }

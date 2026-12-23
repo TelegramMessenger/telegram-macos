@@ -2,21 +2,21 @@ import telegram
 import plugin
 import ui from "./chrome.loom"
 import metrics from "./metrics.loom"
+import time
 
 state context = [:]
 state grants = [] from plugin.grants()
 state selectedPeer = nil
 state tab: metrics.InsightTab = .activity
 state windowMode: metrics.DateWindow = .week
-state rangeFrom = 1794873600
-state rangeTo = 1795478399
+state now = 1795478399 from time.now(60000, false)
 state dayRange = [0.0, 1.0]
 state dayVisible = ["in", "out"]
 state pickedMedia = ""
 state grantNote = ""
 
 state chats = "__loading__" from telegram.chats.list(folder: "root", count: 10)
-state rangePage = "__loading__" from telegram.messages.inRange(peerId: selectedPeer, from: rangeFrom, to: rangeTo, count: 200)
+state rangePage = "__loading__" from telegram.messages.inRange(peerId: selectedPeer, from: metrics.rangeStart(now, windowMode), to: metrics.rangeEnd(now), count: 200)
 state mediaCounts = "__loading__" from telegram.messages.mediaCounts(peerId: selectedPeer)
 state groupStats = "__loading__" from telegram.stats.group(peerId: selectedPeer)
 
@@ -47,7 +47,8 @@ ScrollView {
     let hasMessages = contains(grants, "messages.read")
     let hasChats = contains(grants, "chats.read")
     let items = rangePage != "__loading__" && rangePage != nil ? (rangePage.items ?? []) : []
-    let dayCount = windowMode == .week ? 7 : (windowMode == .threeDays ? 3 : 2)
+    let dayCount = metrics.windowDays(windowMode)
+    let rangeFrom = metrics.rangeStart(now, windowMode)
     let senders = metrics.senderRows(items, l10n("UnknownSender"))
     let topPeak = count(senders) > 0 ? max(1, senders[0].count) : 1
 
@@ -90,7 +91,7 @@ ScrollView {
             }
 
             HStack(spacing: 6) {
-                for w in [["id": "week", "from": 1794873600, "to": 1795478399], ["id": "threeDays", "from": 1795219200, "to": 1795478399], ["id": "day", "from": 1795305600, "to": 1795478399]] key w.id {
+                for w in [["id": "week"], ["id": "threeDays"], ["id": "day"]] key w.id {
                     let active = windowMode == w.id
                     Text(l10n("Range_" + w.id))
                         .font(size: 11, weight: active ? .semibold : .regular)
@@ -100,8 +101,6 @@ ScrollView {
                         .cornerRadius(8)
                         .onTap {
                             windowMode = w.id
-                            rangeFrom = w.from
-                            rangeTo = w.to
                             dayRange = [0.0, 1.0]
                             rangePage = "__loading__"
                         }.id("range-" + w.id)

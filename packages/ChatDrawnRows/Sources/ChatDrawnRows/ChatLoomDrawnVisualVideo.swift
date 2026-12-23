@@ -1,7 +1,7 @@
 import InlineStickerLayer
 import ChatCore
-import Cocoa
-import CoreText
+import PlatformServices
+import Foundation
 import InputDataUI
 import InputTextView
 import LoomCore
@@ -12,7 +12,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import ChatModeTypes
 
 extension MediaPlayerSurface {
@@ -37,22 +37,11 @@ extension MediaPlayerSurface {
     }
 }
 
-extension CALayer {
-    func containsVisiblePointer(in view: NSView?) -> Bool {
-        guard let view, let window = view.window, let root = view.layer, superlayer != nil else { return false }
-        let location = window.mouseLocationOutsideOfEventStream
-        let point = view.convert(location, from: nil)
-        guard view.visibleRect.contains(point), convert(bounds, to: root).contains(point),
-              let hit = window.contentView?.hitTest(location) else { return false }
-        return hit === view || hit.isDescendant(of: view)
-    }
-}
-
 extension ChatLoomVisualBubble {
     private static let accessoryLayout = ChatPresentationDocument("chat.history.video-accessory", bundle: ChatDrawnRowsBundle.bundle)
     public static let accessoryFont: CGFloat = 10
     private static let downloadDigitShape = LoomShape.of(sorted: ["k", "t", "x", "y"])
-    private static func downloadDigitMetrics(_ font: NSFont) -> (advance: CGFloat, baseline: CGFloat) {
+    private static func downloadDigitMetrics(_ font: LoomFont) -> (advance: CGFloat, baseline: CGFloat) {
         let digit = ChatTextSpans("0", color: .white, font: font).singleLine
         return (digit?.lineGeometry.first?.width ?? 0, LoomTextBaseline.first(font))
     }
@@ -67,7 +56,7 @@ extension ChatLoomVisualBubble {
         let playback: Value = player.map { player in
             let playing: Bool
             if case .playing = player.status { playing = true } else { playing = false }
-            return ["generated": .double(player.generationTimestamp), "now": .double(CACurrentMediaTime()), "playing": .bool(playing),
+            return ["generated": .double(player.generationTimestamp), "now": .double(PlatformClock.now), "playing": .bool(playing),
                     "duration": .double(player.duration), "timestamp": .double(player.timestamp), "rate": .double(Double(player.baseRate))]
         } ?? .null
         let transfer = ChatLoomDrawnAudioLive.transferFacts(status, message: parent)
@@ -81,7 +70,7 @@ extension ChatLoomVisualBubble {
         default: image = nil
         }
         let multiline = m["multiline"]?.isTruthy == true
-        let font = NSFont.normal(accessoryFont)
+        let font = LoomFont.normal(accessoryFont)
         let label = TelegramTextLayout(LoomCoreTextBackend.Label(string, font: font, color: .white), width: width, lineLimit: multiline ? 2 : 1).selectable(alwaysStaticItems: true)
         let size = ChatHistoryStatus.size
         guard case let .record(plan)? = accessoryLayout.value("place", [.record(m), size(label.layoutSize), size(image?.backingSize), .double(System.backingScale)], slot: "layout"),
@@ -97,7 +86,7 @@ extension ChatLoomVisualBubble {
                          buffering: frame(plan["buffer"]), digits: caption.digits)
     }
 
-    private static func downloadCounter(layout: TelegramTextLayout, string: String, font: NSFont, width: CGFloat, origin: CGPoint,
+    private static func downloadCounter(layout: TelegramTextLayout, string: String, font: LoomFont, width: CGFloat, origin: CGPoint,
                                         multiline: Bool) -> (layout: TelegramTextLayout, digits: [Value]) {
         let start = string.range(of: multiline ? "\n" : ", ")?.upperBound ?? string.startIndex
         let amount = string[start...].prefix { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
@@ -111,8 +100,8 @@ extension ChatLoomVisualBubble {
         for (index, character) in zip(amount.indices, amount) where character.isNumber {
             let range = NSRange(index ..< string.index(after: index), in: string)
             guard let (line, point) = lines.first(where: { NSLocationInRange(range.location, $0.0.range) }) else { continue }
-            let left = CTLineGetOffsetForStringIndex(line.line, range.location, nil)
-            let right = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(range), nil)
+            let left = line.line.offset(at: range.location)
+            let right = line.line.offset(at: NSMaxRange(range))
             guard right > left, point.x + right <= layout.layoutSize.width else { continue }
             let position = amount.distance(from: amount.startIndex, to: index) - wholeDigits
             let x = origin.x + point.x + (left + right - metrics.advance) / 2
@@ -137,7 +126,7 @@ extension ChatLoomVisualBubble {
     }
 
     public static func sensitive(in size: CGSize) -> Sensitive {
-        let text = TelegramTextLayout(LoomCoreTextBackend.Label(L.chat.sensitiveContent, font: .medium(.text), color: NSColor.white))
+        let text = TelegramTextLayout(LoomCoreTextBackend.Label(L.chat.sensitiveContent, font: .medium(.text), color: PlatformColor.white.cgColor))
         let icon = sensitiveIcon
         let pill = ChatLoomDrawnWebpageMedia.sensitivePill(in: size, textSize: text.layoutSize, iconSize: icon.backingSize)
         return Sensitive(frame: pill.frame, icon: ChatLoomTextBubble.Check(image: icon, frame: pill.icon), text: text, textOrigin: pill.text)
@@ -184,8 +173,7 @@ public final class ChatLoomVisualPlayerConfig {
     }
 }
 
-public final class ChatLoomVisualPlayerLayer: LoomHostedLayer {
-    public let layer: CALayer = SimpleLayer()
+public final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
     private weak var store: ChatLoomVisualStore?
     private var config: ChatLoomVisualPlayerConfig
     private var surface: MediaPlayerSurface?
@@ -194,14 +182,13 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedLayer {
     private var playerScheduled = false
     private static let playerDelay: TimeInterval = 0.15
     private let statusDisposable = MetaDisposable()
-    private weak var hostView: NSView?
-    private var visible = false
     private var playing = false
     private var livePlayed = false
 
     public init(store: ChatLoomVisualStore, config: ChatLoomVisualPlayerConfig) {
         self.store = store
         self.config = config
+        super.init()
         store.track(self)
     }
 
@@ -210,18 +197,10 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedLayer {
         player?.pause()
     }
 
-    public var playsMedia: Bool { true }
-
     public var requiresHover: Bool { config.requiresHover }
 
-
-    public func hosted(in view: NSView?) {
-        hostView = view
-    }
-
-    public func setPlayable(_ playable: Bool) {
-        visible = playable
-        if playable, player == nil, !config.requiresHover {
+    public override func playbackChanged() {
+        if isPlayable, player == nil, !config.requiresHover {
             schedulePlayer()
             return
         }
@@ -234,7 +213,7 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedLayer {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.playerDelay) { [weak self] in
             guard let self else { return }
             self.playerScheduled = false
-            guard self.visible, self.player == nil else { return }
+            guard self.isPlayable, self.player == nil else { return }
             self.makePlayer()
         }
     }
@@ -285,7 +264,7 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedLayer {
 
     public func refreshPlayback() {
         let requiresHover = config.requiresHover
-        let accept = visible && (!requiresHover || layer.containsVisiblePointer(in: hostView))
+        let accept = isPlayable && (!requiresHover || containsPointer())
         guard let player else {
             if accept, requiresHover { makePlayer() }
             return
@@ -316,7 +295,7 @@ public final class ChatLoomVisualPlayerLayer: LoomHostedLayer {
         }
     }
 
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    public override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if let next = store?.playerConfig(config.source), next !== config {
             if next.file.fileId != config.file.fileId || next.fill != config.fill || next.mode != config.mode {
                 let existed = player != nil

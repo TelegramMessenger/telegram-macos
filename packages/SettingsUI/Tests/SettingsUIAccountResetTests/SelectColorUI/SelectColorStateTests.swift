@@ -47,4 +47,28 @@ final class SelectColorStateTests: XCTestCase {
         XCTAssertNil(picked.emojiStatusGift)
         XCTAssertNil(picked.emojiStatus)
     }
+
+    func testAPickedStatusGiftIsOfferedUntilItIsBought() {
+        func gift(owner: PeerId) -> StarGift.UniqueGift {
+            StarGift.UniqueGift(id: 9, giftId: 1, title: "Desk Calendar", number: 9, slug: "DeskCalendar-9",
+                                owner: .peerId(owner), attributes: [], availability: .init(issued: 1, total: 1000),
+                                giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil,
+                                valueAmount: nil, valueCurrency: nil, valueUsdAmount: nil, flags: [],
+                                themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
+        }
+        var picked = state()
+        let me = picked.peer.id
+        picked.emojiStatus = PeerEmojiStatus(content: .starGift(id: 9, fileId: 5, title: "Desk Calendar", slug: "DeskCalendar-9", patternFileId: 6, innerColor: 0, outerColor: 0, patternColor: 0, textColor: 0), expirationDate: nil)
+        picked.emojiStatusGift = gift(owner: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(43)))
+        XCTAssertNil(picked.unownedNameGift(by: me))
+        XCTAssertEqual(picked.unownedStatusGift(by: me)?.id, 9)
+        var both = picked
+        both.selected_Gift = both.emojiStatusGift
+        picked.purchased(9, as: gift(owner: me))
+        XCTAssertNil(picked.unownedStatusGift(by: me))
+        XCTAssertNil(picked.unownedNameGift(by: me))
+        both.purchased(9, as: gift(owner: me))
+        XCTAssertNil(both.unownedStatusGift(by: me))
+        XCTAssertNil(both.unownedNameGift(by: me))
+    }
 }

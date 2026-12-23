@@ -36,7 +36,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
                     continue
                 }
                 guard url.pathExtension == "swift", let text = try? String(contentsOf: url, encoding: .utf8), text.contains("shortcut: ") else { continue }
-                for id in catalog.actions.map(\.id) + catalog.commands.map(\.id) where text.contains("shortcut: \"\(id)\"") || (text.contains("set(shortcut: command,") && text.contains("(\"\(id)\",")) {
+                for id in catalog.actions.map(\.id) + catalog.commands.map(\.id) where text.contains("shortcut: \"\(id)\"") || (["command", "item.shortcut"].contains { text.contains("set(shortcut: \($0),") } && text.contains("(\"\(id)\",")) {
                     registered.insert(id)
                 }
             }
@@ -158,7 +158,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
     }
 
     private func send(_ shortcut: KeyboardShortcut, to window: Window) throws {
-        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shortcut.modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: shortcut.key.rawValue) as? SettingsTestEvent)
+        let event = try XCTUnwrap(SettingsTestEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: shortcut.modifiers.rawValue), timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: shortcut.key.rawValue) as? SettingsTestEvent)
         event.target = window
         window.sendEvent(event)
     }

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -9,7 +9,7 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import InputView
 
 public enum ChatCompactCaption {
@@ -35,10 +35,10 @@ public enum ChatCompactCaption {
     }
 
     public struct Rich {
-        public let selectText: NSColor
+        public let selectText: PlatformColor
         public let strokeLinks: Bool
         public let mayItems: Bool
-        public let spoilerColor: NSColor
+        public let spoilerColor: PlatformColor
         public let spoilerRevealed: Bool
         public let hasExpandableQuote: Bool
         public let revealedQuotes: Set<Int>
@@ -96,7 +96,7 @@ public enum ChatCompactCaption {
         let value: ChatTextValue
         let interactions: TextViewInteractions
         let mayItems: Bool
-        let selectText: NSColor
+        let selectText: PlatformColor
         public let families: ChatLoomBubbleFamilies
 
         var menuText: ChatHostSelectableText? {
@@ -159,7 +159,7 @@ public enum ChatCompactCaption {
             return .init(value: layout.value, blockRanges: layout.blockRanges, blocks: layout.blocks.map { ($0.text, $0.fold) })
         }
 
-        public func selectable(interactions: TextViewInteractions, mayItems: Bool, selectText: NSColor,
+        public func selectable(interactions: TextViewInteractions, mayItems: Bool, selectText: PlatformColor,
                                replacing previous: ChatHostSelectableText? = nil) -> ChatHostSelectableText? {
             let selectable: ChatHostSelectableText
             switch self {

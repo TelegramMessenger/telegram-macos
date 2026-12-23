@@ -1,33 +1,7 @@
-import QuartzCore
-import Darwin
+import Foundation
 import LoomCore
+import PlatformServices
 import WidgetSandbox
-
-enum HTMLProcessUsage {
-    static func appCPUSeconds() -> Double {
-        var usage = rusage()
-        getrusage(RUSAGE_SELF, &usage)
-        return seconds(usage.ru_utime) + seconds(usage.ru_stime)
-    }
-
-    static func appFootprint() -> UInt64 {
-        let wordSize = MemoryLayout<integer_t>.size
-        guard let offset = MemoryLayout<task_vm_info_data_t>.offset(of: \.phys_footprint) else {
-            return 0
-        }
-        let index = offset / wordSize
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / wordSize)
-        var words = [integer_t](repeating: 0, count: Int(count))
-        guard task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), &words, &count) == KERN_SUCCESS, Int(count) > index + 1 else {
-            return 0
-        }
-        return UInt64(UInt32(bitPattern: words[index + 1])) << 32 | UInt64(UInt32(bitPattern: words[index]))
-    }
-
-    private static func seconds(_ time: timeval) -> Double {
-        return Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000
-    }
-}
 
 final class HTMLBubbleStatsOverlay {
     static var isEnabled: Bool {
@@ -106,6 +80,7 @@ final class HTMLBubbleStatsOverlay {
     }
 
     func sample(_ state: HTMLBubbleState) -> Value {
+        let usage = Platform.current.processUsage
         let sandbox = state.twidgetSandboxStats
         let renderer = state.twidgetRendererStats
         let sourceSize: SourceSize
@@ -116,9 +91,9 @@ final class HTMLBubbleStatsOverlay {
             cachedSize = (state.contentVersion, sourceSize)
         }
         return .record([
-            "time": .double(CACurrentMediaTime()),
-            "cpu": .double(HTMLProcessUsage.appCPUSeconds()),
-            "memory": .double(Double(HTMLProcessUsage.appFootprint())),
+            "time": .double(ProcessInfo.processInfo.systemUptime),
+            "cpu": .double(usage.cpuSeconds ?? 0),
+            "memory": .double(Double(usage.memoryBytes ?? 0)),
             "js": .double(sandbox?.jsMs ?? 0),
             "heap": sandbox.map { .int($0.memoryBytes) } ?? .null,
             "pool": .int(RendererPool.shared.count),

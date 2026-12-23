@@ -65,6 +65,15 @@ test "done toggles editing and updates the bar state" {
     expectCall("ui.info", count: 1)
 }
 
+test "Return does not start editing while the Edit button is hidden" {
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": [["id": "3", "title": "Bob", "isOwner": false, "promotedById": "2", "promotedBy": "Ann"]]])
+    handle("change", args: ["data"])
+    handle("done")
+    expect(state("editing") == false)
+    handle("open", args: ["3"])
+    expectCall("channelAdmins.open", args: ["10", "3"], count: 1)
+}
+
 test "signature toggles update local state and notify library" {
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "forum": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
     handle("change", args: ["data"])

@@ -1,8 +1,8 @@
-import AppKit
+import Foundation
 import InlineStickerLayer
 import InputView
 import LoomCore
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomUI
 import PreviewRanges
 import TelegramCore
@@ -16,7 +16,7 @@ extension ChatTextSpans {
         let plain: LoomCoreTextBackend.Label
         public let spans: ChatTextSpans
 
-        public func layout(width: CGFloat, lineLimit: Int = 0, cutouts: TelegramTextLayout.Cutouts = .init(), alignment: NSTextAlignment = .left,
+        public func layout(width: CGFloat, lineLimit: Int = 0, cutouts: TelegramTextLayout.Cutouts = .init(), alignment: LoomTextAlignment = .leading,
                            isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false) -> TelegramTextLayout {
             guard let quoted else {
                 return TelegramTextLayout(plain, width: width, lineLimit: lineLimit, alignment: alignment, cutouts: cutouts, isBigEmoji: isBigEmoji,
@@ -28,7 +28,7 @@ extension ChatTextSpans {
     }
 
     public var paragraph: Paragraph {
-        let plain = LoomCoreTextBackend.Label(string, font: font, color: color)
+        let plain = LoomCoreTextBackend.Label(string, font: font, color: color.cgColor)
         guard let quoted = quotedParagraph() else { return Paragraph(quoted: nil, embedded: [], plain: plain, spans: self) }
         let embedded = quoted.emojis.map { emoji -> Any in
             Int(emoji.id).flatMap { emojis.indices.contains($0) ? emojis[$0].sticker : nil } ?? NSNull()
@@ -36,14 +36,14 @@ extension ChatTextSpans {
         return Paragraph(quoted: quoted, embedded: embedded, plain: plain, spans: self)
     }
 
-    public init(preview: ChatListPreviewText, color: NSColor? = nil, keepsFaces: Bool = true) {
-        let font = NSFont.normal(.text)
+    public init(preview: ChatListPreviewText, color: PlatformColor? = nil, keepsFaces: Bool = true) {
+        let font = LoomFont.normal(.text)
         let length = preview.length
         let source = preview.text as NSString
         var styled: [(range: Range<Int>, apply: (inout Style) -> Void)] = []
         var icons: [(range: Range<Int>, apply: (inout Style) -> Void)] = []
         var emojis: [Emoji] = []
-        var inks: [String: NSColor] = [:]
+        var inks: [String: PlatformColor] = [:]
         for mark in preview.marks {
             let lower = min(max(0, mark.location), length)
             let upper = min(max(lower, mark.location + mark.length), length)
@@ -76,13 +76,13 @@ extension ChatTextSpans {
             }
         }
         let runs = Self.runs(styled + icons)
-        let faces = LoomCoreTextBackend.NativeFaces(bold: font, italic: .italic(.text), boldItalic: font, mono: .code(.text), inks: inks)
+        let faces = LoomCoreTextBackend.NativeFaces(bold: font, italic: .italic(.text), boldItalic: font, mono: .code(.text), inks: inks.mapValues(\.cgColor))
         self.init(runs.isEmpty ? LoomParsedSpans(plain: preview.text) : LoomParsedSpans(LoomRichText(string: preview.text, runs: runs)),
                   color: color ?? theme.chatList.grayTextColor, font: font, faces: faces)
         self.emojis = emojis
     }
 
-    public static func icon(_ name: String, color: NSColor, font: NSFont) -> ChatTextSpans {
+    public static func icon(_ name: String, color: PlatformColor, font: LoomFont) -> ChatTextSpans {
         let file = TelegramMediaFile(fileId: .init(namespace: 0, id: arc4random64()), partialReference: nil,
                                      resource: LocalBundleResource(name: name, ext: "", color: color, resize: false), previewRepresentations: [],
                                      videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [],
@@ -98,11 +98,11 @@ extension ChatTextSpans {
         return slice(NSRange(location: 0, length: range.location)).appending(replacement).appending(slice(NSRange(location: tail, length: text.length - tail)))
     }
 
-    public static func embedded(_ file: TelegramMediaFile, color: NSColor, font: NSFont, tint: NSColor? = nil) -> ChatTextSpans {
+    public static func embedded(_ file: TelegramMediaFile, color: PlatformColor, font: LoomFont, tint: PlatformColor? = nil) -> ChatTextSpans {
         customEmoji(file.fileId.id, file: file, color: color, font: font, tint: tint, spoken: file.currencySpokenText)
     }
 
-    public static func customEmoji(_ fileId: Int64, file: TelegramMediaFile? = nil, color: NSColor, font: NSFont, tint: NSColor? = nil, spoken: String? = nil,
+    public static func customEmoji(_ fileId: Int64, file: TelegramMediaFile? = nil, color: PlatformColor, font: LoomFont, tint: PlatformColor? = nil, spoken: String? = nil,
                                    text: String? = nil) -> ChatTextSpans {
         let clown = ChatListPreviewText.clown
         var run = LoomRun(location: 0, length: (clown as NSString).length)
@@ -114,29 +114,21 @@ extension ChatTextSpans {
     }
 
     public func previewPrefix(lines: Int) -> ChatTextSpans {
+        guard !string.isEmpty else { return self }
         let count = max(1, lines)
-        let length = (string as NSString).length
-        guard length > 0 else { return self }
         let (end, removals) = string.previewBounds(visibleCharacters: count * String.previewCharactersPerLine,
-                                                   markBudget: count * String.previewMarksPerLine) { index in
-            emojis.first { NSLocationInRange(index, $0.range) }?.range
-        }
-        var result = end < length ? slice(NSRange(location: 0, length: end)) : self
-        for removal in removals.reversed() where removal.location < (result.string as NSString).length {
-            result = result.deleting(removal)
-        }
-        return result
+                                                   markBudget: count * String.previewMarksPerLine,
+                                                   embeddedRange: { index in emojis.first { $0.range.contains(index) }?.range })
+        return removals.reversed().reduce(end < string.utf16.count ? slice(NSRange(0..<end)) : self) { $0.deleting($1) }
     }
 
     public func deleting(_ removed: NSRange) -> ChatTextSpans {
-        let text = string as NSString
-        guard let range = Range(removed), let deletion = PreviewDeletion(range, utf16Count: text.length) else { return self }
-        return remapped(to: text.replacingCharacters(in: NSRange(deletion.removed), with: "")) { mark in
-            Range(mark).flatMap(deletion.remap).map { NSRange($0) }
-        }
+        var text = string
+        guard let range = Range(removed), let deletion = PreviewDeletion.remove(range, from: &text) else { return self }
+        return remapped(to: text) { Range($0).flatMap(deletion.remap).map(NSRange.init) }
     }
 
-    public func overlaying(links detected: [(range: NSRange, value: Any)], color linkColor: NSColor) -> ChatTextSpans? {
+    public func overlaying(links detected: [(range: NSRange, value: Any)], color linkColor: PlatformColor) -> ChatTextSpans? {
         let length = (string as NSString).length
         let added = detected.filter { $0.range.location >= 0 && $0.range.length > 0 && NSMaxRange($0.range) <= length }
         guard !added.isEmpty else { return self }
@@ -160,7 +152,7 @@ extension ChatTextSpans {
             return run.isPlain ? nil : run
         }
         let base = faces ?? LoomCoreTextBackend.NativeFaces(bold: font, italic: font, boldItalic: font, mono: font)
-        let inks = base.inks.merging([token: linkColor]) { _, new in new }
+        let inks = base.inks.merging([token: linkColor.cgColor]) { _, new in new }
         var result = self
         result.spans = LoomParsedSpans(LoomRichText(string: string, runs: runs))
         result.faces = .init(bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, mono: base.mono, inks: inks, named: base.named)
@@ -184,17 +176,16 @@ extension ChatTextSpans {
 }
 
 extension ChatTextSpans {
-    public static func loomWeight(_ font: NSFont) -> String {
-        let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
-        let weight = (traits?[.weight] as? CGFloat) ?? 0
-        if weight >= NSFont.Weight.bold.rawValue - 0.01 { return "bold" }
-        if weight >= NSFont.Weight.semibold.rawValue - 0.01 { return "semibold" }
-        if weight >= NSFont.Weight.medium.rawValue - 0.01 { return "medium" }
+    public static func loomWeight(_ font: LoomFont) -> String {
+        let weight = font.weight.rawValue
+        if weight >= LoomFontWeight.bold.rawValue - 0.01 { return "bold" }
+        if weight >= LoomFontWeight.semibold.rawValue - 0.01 { return "semibold" }
+        if weight >= LoomFontWeight.medium.rawValue - 0.01 { return "medium" }
         return "regular"
     }
 
-    public static func loomColor(_ color: NSColor) -> String {
-        color.loomDeviceRGBHex(uppercase: false, fallback: "text")
+    public static func loomColor(_ color: PlatformColor) -> String {
+        color.loomSRGBHex(uppercase: false)
     }
 
     public func displayRecords(emojis found: inout [String: TextInputTextCustomEmojiAttribute]) -> Value {
@@ -235,7 +226,7 @@ extension ChatTextSpans {
             let run = plain ? nil : runs.last { covers($0.range, lower, upper) }
             let emoji = placed.last { covers($0.range, lower, upper) }
             let face = run.flatMap(face(of:)) ?? font
-            let ink: NSColor
+            let ink: PlatformColor
             if run?.emoji != nil {
                 ink = .clear
             } else {
@@ -246,9 +237,8 @@ extension ChatTextSpans {
                 "weight": .string(Self.loomWeight(face)),
                 "color": .string(Self.loomColor(ink)),
             ]
-            let traits = face.fontDescriptor.symbolicTraits
-            if traits.contains(.italic) { span["italic"] = .bool(true) }
-            if traits.contains(.monoSpace) { span["mono"] = .bool(true) }
+            if face.isItalic { span["italic"] = .bool(true) }
+            if face.isMonospaced { span["mono"] = .bool(true) }
             if (run?.strike == true && run?.emoji == nil) || struck.contains(where: { covers($0, lower, upper) }) { span["strike"] = .bool(true) }
             if run?.underline == true { span["underline"] = .bool(true) }
             if spoilers.contains(where: { covers($0, lower, upper) }) { span["spoiler"] = .bool(true) }

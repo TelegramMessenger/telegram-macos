@@ -41,7 +41,7 @@ func paneTop() = buttonsOverSidebar() && !m.under ? 30 : 0
 func menuHeight() = m.drawer ? (m.tokens.chatListBarHeight ?? 0) : 0
 func footer() = menuHeight() > 0 ? 0 : min(50, ph)
 func top() = min((buttonsOverSidebar() && m.under ? 30 : 0) + (menuHeight() > 0 ? 0 : 8), max(0, ph - footer()))
-func lo() = m.premium ? 0 : 1
+func lo() = m.premium || !m.rows[0].all ? 0 : 1
 func overflows(top, footer) = max(0, ph - top - footer) < list.height
 func motion() = m.animated ? 0.2 : 0
 

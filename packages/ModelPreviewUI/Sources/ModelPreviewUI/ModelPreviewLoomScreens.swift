@@ -1,18 +1,35 @@
-import Cocoa
+import Foundation
+import LoomAppKit
 import InputDataUI
 import LoomCore
 import LoomUI
 import ModelPreviewCore
 import PlatformServices
+import TelegramTheme
 
-private final class ModelViewerTarget {
+private final class ModelViewerTarget: LoomScreenLibrary {
     let request: ModelViewerRequest, source: ModelPreviewSource
-    init(request: ModelViewerRequest, source: ModelPreviewSource) { self.request = request; self.source = source }
+    init(_ request: ModelViewerRequest) {
+        self.request = request
+        source = ModelPreviewSource(path: request.path, fileName: request.fileName, mimeType: request.mimeType)
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state = [
+            "sizeText": .string(ByteCountFormatter.string(fromByteCount: request.fileSize, countStyle: .file)),
+            "format": ModelPreviewFormat.fileExtension(fileName: request.fileName, mimeType: request.mimeType).map(Value.string) ?? .null,
+            "canOpen": .bool(request.canOpenExternally),
+            "canFinder": .bool(request.showInFinder != nil),
+            "canSave": .bool(request.saveAs != nil),
+        ]
+        screen.state["title"] = request.fileName.map(Value.string)
+        screen.media = { [source] element, changed in element.style.image.hasPrefix("modelViewer:") ? ModelViewerSceneControl(source: source, changed: changed) : nil }
+    }
 }
 
 public enum ModelPreviewLoomScreens {
     public static func perform(call: LoomCall, action: String) {
-        guard let target: ModelViewerTarget = call.ownerScreen?.hostObject("model.viewer") ?? call.ownerScreen?.pageHost?.screen.hostObject("model.viewer") else { return }
+        guard let target: ModelViewerTarget = call.host() else { return }
         switch action {
         case "modelViewer.open":
             guard target.request.canOpenExternally else { return }
@@ -28,30 +45,22 @@ public enum ModelPreviewLoomScreens {
     }
 
     public static func register() {
-        LoomScreenRegistry.registerScreen("model.viewer", bundle: .module) { _, arguments in
-            guard let request = arguments.native("request", as: ModelViewerRequest.self) else { return nil }
-            let source = ModelPreviewSource(path: request.path, fileName: request.fileName, mimeType: request.mimeType)
-            let target = ModelViewerTarget(request: request, source: source)
-            return LoomScreenConfiguration(
-                state: [
-                    "title": .string(request.fileName ?? L.model.viewerModalControllerModel),
-                    "sizeText": .string(ByteCountFormatter.string(fromByteCount: request.fileSize, countStyle: .file)),
-                    "format": ModelPreviewFormat.fileExtension(fileName: request.fileName, mimeType: request.mimeType).map(Value.string) ?? .null,
-                    "canOpen": .bool(request.canOpenExternally),
-                    "canFinder": .bool(request.showInFinder != nil),
-                    "canSave": .bool(request.saveAs != nil),
-                ],
-                media: { element, changed in element.style.image.hasPrefix("modelViewer:") ? ModelViewerSceneControl(source: source, changed: changed) : nil },
-                configure: { _ = (($0 as? LoomScreenModal)?.screen ?? $0 as? LoomScreenController)?.hostObject("model.viewer") { target } }
-            )
+        LoomNativeSlots.register("model.preview.bubble") { (_: Void) in
+            let bubble = ModelPreviewBubbleView()
+            return LoomViewSlot(bubble.view, owner: bubble)
         }
+    }
+
+    public static func open(_ request: ModelViewerRequest, for window: Window) {
+        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return }
+        LoomScreens.present("model.viewer", environment: environment, for: window, native: ["request": ModelViewerTarget(request)])
     }
 }
 
-private final class ModelViewerSceneControl: LoomNativeControl {
+private final class ModelViewerSceneControl: LoomHostProvider {
     private let sceneView = ModelPreviewSceneView(frame: .zero)
     private var task: ModelPreviewTask?, resets: String?
-    var view: NSView { sceneView }
+    var nativeHost: LoomHost { sceneView }
 
     init(source: ModelPreviewSource, changed: @escaping (Value) -> Void) {
         sceneView.scrollZooms = true; sceneView.rightDragPans = true; sceneView.doubleClickResets = true
@@ -74,16 +83,22 @@ private final class ModelViewerSceneControl: LoomNativeControl {
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        let parts = element.style.image.split(separator: ":").map(String.init)
-        guard parts.count >= 6 else { return }
-        let wireframe = parts[1] == "1", rotate = parts[2] == "1"
-        if sceneView.isWireframe != wireframe { sceneView.isWireframe = wireframe }
-        if sceneView.isAutoRotating != rotate { sceneView.isAutoRotating = rotate }
-        let lighting: ModelPreviewLighting = parts[3] == "soft" ? .soft : parts[3] == "dramatic" ? .dramatic : .studio
-        let (background, isDark): (CGColor, Bool) = parts[4] == "light" ? (Self.gray(0.94), false) : parts[4] == "dark" ? (Self.gray(0.1), true) : (theme.color(nil, default: "background"), theme.isDark)
+        guard let state = ModelViewerSceneState.parse(element.style.image) else { return }
+        if sceneView.isWireframe != state.wireframe { sceneView.isWireframe = state.wireframe }
+        if sceneView.isAutoRotating != state.autoRotating { sceneView.isAutoRotating = state.autoRotating }
+        let lighting: ModelPreviewLighting = switch state.lighting {
+        case .soft: .soft
+        case .dramatic: .dramatic
+        case .studio: .studio
+        }
+        let (background, isDark): (CGColor, Bool) = switch state.background {
+        case .light: (Self.gray(0.94), false)
+        case .dark: (Self.gray(0.1), true)
+        case .theme: (theme.color(nil, default: "background"), theme.isDark)
+        }
         sceneView.backgroundTint = background
         if sceneView.lighting != lighting || sceneView.isDark != isDark { sceneView.update(lighting: lighting, isDark: isDark) }
-        if let previous = resets, previous != parts[5] { sceneView.resetCamera() }
-        resets = parts[5]
+        if let previous = resets, previous != state.resetToken { sceneView.resetCamera() }
+        resets = state.resetToken
     }
 }

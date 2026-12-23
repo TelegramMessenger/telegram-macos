@@ -10,47 +10,47 @@ public final class ModalOverlayPresentation {
         if let existing = requestedWindow.modalOverlayPresentation {
             return existing.isClosing ? nil : existing
         }
-        let sourceWindow: Window?
+        let hostWindow: Window?
         let mainWindow: Window
         if let parent = requestedWindow.modalPresentationParent {
-            sourceWindow = requestedWindow
+            hostWindow = requestedWindow
             mainWindow = parent
         } else {
             mainWindow = requestedWindow
             let keyWindow = NSApp.keyWindow as? Window
-            sourceWindow = keyWindow?.modalPresentationParent === requestedWindow ? keyWindow : nil
+            hostWindow = keyWindow?.modalPresentationParent === requestedWindow ? keyWindow : nil
         }
         if let existing = mainWindow.modalOverlayPresentation,
-           sourceWindow == nil || existing.sourceWindow === sourceWindow {
+           hostWindow == nil || existing.hostWindow === hostWindow {
             return existing.isClosing ? nil : existing
         }
-        guard let sourceWindow, sourceWindow.isVisible else { return nil }
-        return ModalOverlayPresentation(mainWindow: mainWindow, sourceWindow: sourceWindow)
+        guard let hostWindow, hostWindow.isVisible else { return nil }
+        return ModalOverlayPresentation(mainWindow: mainWindow, hostWindow: hostWindow)
     }
 
     public let window: Window
-    public private(set) weak var sourceWindow: Window?
+    public private(set) weak var hostWindow: Window?
     public private(set) weak var mainWindow: Window?
     private var observers: [NSObjectProtocol] = []
     private var closeHandler: ((Window) -> Void)?
     private var closingObservers: [UUID: () -> Void] = [:]
     private var isClosing = false
 
-    public init(mainWindow: Window, sourceWindow: Window) {
+    public init(mainWindow: Window, hostWindow: Window) {
         self.mainWindow = mainWindow
-        self.sourceWindow = sourceWindow
+        self.hostWindow = hostWindow
         self.window = OverlayWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = false
-        window.level = sourceWindow.level
+        window.level = hostWindow.level
         window.collectionBehavior = [.fullScreenAuxiliary]
-        window.appearance = mainWindow.appearance
+        window.appearance = mainWindow.contentView?.appearance ?? mainWindow.appearance
         window.contentView?.wantsLayer = true
         updateFrame()
-        sourceWindow.addChildWindow(window, ordered: .above)
+        hostWindow.addChildWindow(window, ordered: .above)
         mainWindow.modalOverlayPresentation = self
         window.modalOverlayPresentation = self
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
@@ -58,7 +58,7 @@ public final class ModalOverlayPresentation {
                 self?.updateFrame()
             })
         }
-        for owner in [mainWindow, sourceWindow, window] {
+        for owner in [mainWindow, hostWindow, window] {
             observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: owner, queue: .main) { [weak self, weak owner] _ in
                 guard let owner else { return }
                 self?.windowWillClose(owner)
@@ -67,7 +67,7 @@ public final class ModalOverlayPresentation {
     }
 
     public func contains(_ window: Window) -> Bool {
-        return self.window === window || mainWindow === window || sourceWindow === window
+        return self.window === window || mainWindow === window || hostWindow === window
     }
 
     public func setCloseHandler(_ close: @escaping (Window) -> Void) {
@@ -104,8 +104,8 @@ public final class ModalOverlayPresentation {
             NotificationCenter.default.removeObserver(observer)
         }
         observers.removeAll()
-        if wasKey, let sourceWindow, sourceWindow.isVisible {
-            sourceWindow.makeKey()
+        if wasKey, let hostWindow, hostWindow.isVisible {
+            hostWindow.makeKey()
         }
     }
 

@@ -3,12 +3,10 @@
     "media": {
       "state": {
         "data": {
-          "ready": true,
           "phase": "progress",
           "peerTitle": "Design Team",
           "processed": 3600,
           "total": 4800,
-          "password": false,
           "downloadsMedia": true,
           "media": {
             "name": "IMG_2041.jpg",
@@ -20,13 +18,11 @@
     "encrypted": {
       "state": {
         "data": {
-          "ready": true,
           "phase": "encrypting",
           "fraction": 0.37,
           "peerTitle": "Design Team",
           "processed": 4800,
           "total": 4800,
-          "password": true,
           "secret": "x7Kd-29Qa-mP4e-Lw8Z",
           "downloadsMedia": true,
           "media": {
@@ -38,20 +34,16 @@
     },
     "loading": {
       "state": {
-        "data": {
-          "ready": false
-        }
+        "data": {}
       }
     }
   },
   "state": {
     "data": {
-      "ready": true,
       "phase": "progress",
       "peerTitle": "Design Team",
       "processed": 1200,
       "total": 4800,
-      "password": false,
       "downloadsMedia": false
     }
   }

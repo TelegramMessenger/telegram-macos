@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomUI
@@ -15,7 +14,7 @@ final class DocumentTableSelectionInk {
         let knobCenters: [CGPoint]
         let radius: CGFloat
         let size: CGSize
-        let accent: CGColor
+        let accent: LoomColor
     }
 
     private let outline = LoomContextInk(document: document)
@@ -23,7 +22,7 @@ final class DocumentTableSelectionInk {
     private var input: Input?
 
     func prepare(outline frame: CGRect, range: ClosedRange<Int>, isColumn: Bool, count: Int,
-                 knobCenters: [CGPoint], radius: CGFloat, size: CGSize, accent: CGColor) {
+                 knobCenters: [CGPoint], radius: CGFloat, size: CGSize, accent: LoomColor) {
         let next = Input(range: range, outline: frame, isColumn: isColumn, count: count,
                          knobCenters: knobCenters, radius: radius, size: size, accent: accent)
         guard next != input else { return }
@@ -61,15 +60,15 @@ final class DocumentTableHandleInk {
     private struct Input: Equatable {
         let handles: [Handle]
         let size: CGSize
-        let accent: CGColor
-        let dot: CGColor
-        let activeDot: CGColor
+        let accent: LoomColor
+        let dot: LoomColor
+        let activeDot: LoomColor
     }
 
     private let ink = LoomContextInk(document: document)
     private var input: Input?
 
-    func prepare(_ handles: [Handle], size: CGSize, accent: CGColor, dot: CGColor, activeDot: CGColor) {
+    func prepare(_ handles: [Handle], size: CGSize, accent: LoomColor, dot: LoomColor, activeDot: LoomColor) {
         let next = Input(handles: handles, size: size, accent: accent, dot: dot, activeDot: activeDot)
         guard next != input else { return }
         input = next

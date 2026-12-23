@@ -1,5 +1,5 @@
 import Foundation
-import CoreText
+import PlatformServices
 
 public struct EmojiFontInventory {
     public let sequences: [String: String]
@@ -13,8 +13,7 @@ public struct EmojiFontInventory {
     private static let tones: [Unicode.Scalar] = (0x1F3FB ... 0x1F3FF).map { Unicode.Scalar($0)! }
 
     static func load(canonical: [String: String], panelOnly: Bool) -> EmojiFontInventory {
-        let font = CTFontCreateWithName("AppleColorEmoji" as CFString, 20, nil)
-        let checker = GlyphChecker(font: font)
+        let checker = GlyphChecker()
         var result: [String: String] = [:]
         result.reserveCapacity(panelOnly ? max(canonical.count, 1800) : 3800)
         let skipSkinTones = panelOnly && !canonical.keys.contains { !EmojiPanel.isPanelCandidate($0) }
@@ -36,9 +35,8 @@ public struct EmojiFontInventory {
             }
         }
 
-        let count = CTFontGetGlyphCount(font)
-        for glyph in 0 ..< count {
-            guard let name = CTFontCopyNameForGlyph(font, CGGlyph(glyph)) as String?, let value = sequence(forGlyphName: name, skipSkinTones: skipSkinTones) else {
+        for glyph in 0 ..< checker.font.glyphCount {
+            guard let name = checker.font.glyphName(UInt16(glyph)), let value = sequence(forGlyphName: name, skipSkinTones: skipSkinTones) else {
                 continue
             }
             consider(value)
@@ -240,57 +238,15 @@ public struct EmojiFontInventory {
 }
 
 final class GlyphChecker {
-    private let font: CTFont
-    private let fontName: String
-    private let fontAttributeKey: NSString
-    private let fontAttributes: CFDictionary
-    private var isComponentByGlyph: [CGGlyph: Bool] = [:]
-
-    init(font: CTFont) {
-        self.font = font
-        self.fontName = CTFontCopyPostScriptName(font) as String
-        self.fontAttributeKey = kCTFontAttributeName as NSString
-        self.fontAttributes = [kCTFontAttributeName as String: font] as CFDictionary
-    }
+    let font = Platform.current.fonts.typeface(named: "AppleColorEmoji", size: 20)
+    private var isComponentByGlyph: [UInt16: Bool] = [:]
 
     func isSingleGlyph(_ value: String) -> Bool {
-        guard let attributed = CFAttributedStringCreate(nil, value as CFString, self.fontAttributes) else {
-            return false
-        }
-        let line = CTLineCreateWithAttributedString(attributed)
-        guard (1 ... 4).contains(CTLineGetGlyphCount(line)), let runs = CTLineGetGlyphRuns(line) as? [CTRun], !runs.isEmpty else {
-            return false
-        }
-        var glyphs: [CGGlyph] = []
-        for run in runs {
-            let attributes = CTRunGetAttributes(run) as NSDictionary
-            guard let runFont = attributes[self.fontAttributeKey] else {
-                return false
-            }
-            if !CFEqual(runFont as CFTypeRef, self.font), CTFontCopyPostScriptName(runFont as! CTFont) as String != self.fontName {
-                return false
-            }
-            var buffer = [CGGlyph](repeating: 0, count: CTRunGetGlyphCount(run))
-            CTRunGetGlyphs(run, CFRange(location: 0, length: 0), &buffer)
-            if glyphs.isEmpty {
-                glyphs = buffer
-            } else {
-                glyphs.append(contentsOf: buffer)
-            }
-        }
-        guard !glyphs.isEmpty, !glyphs.contains(0) else {
-            return false
-        }
-        if glyphs.count == 1 {
-            return true
-        }
-        return glyphs.allSatisfy { glyph in
-            if let isComponent = isComponentByGlyph[glyph] {
-                return isComponent
-            }
-            guard let name = CTFontCopyNameForGlyph(self.font, glyph) as String? else {
-                return false
-            }
+        let runs = font.runs(in: value), glyphs = runs.flatMap(\.glyphs)
+        guard (1 ... 4).contains(glyphs.count), !glyphs.contains(0), runs.allSatisfy({ $0.font == "AppleColorEmoji" }) else { return false }
+        return glyphs.count == 1 || glyphs.allSatisfy { glyph in
+            if let isComponent = isComponentByGlyph[glyph] { return isComponent }
+            guard let name = font.glyphName(glyph) else { return false }
             let isComponent = name.hasPrefix("silhouette.") || name.hasSuffix(".L") || name.hasSuffix(".R") || name.hasSuffix(".RA")
             isComponentByGlyph[glyph] = isComponent
             return isComponent

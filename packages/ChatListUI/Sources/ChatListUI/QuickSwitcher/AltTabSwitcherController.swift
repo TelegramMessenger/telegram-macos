@@ -1,4 +1,4 @@
-import LoomAppKit
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -7,9 +7,28 @@ import TelegramUtils
 import InputDataUI
 import LoomUI
 
-public final class AltTabSwitcher {
+public final class AltTabSwitcher: LoomBoundLibrary {
     fileprivate weak var controller: LoomScreenModal?
     private var flagsMonitor: PlatformObservation?
+    private let savedImage: String
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let id = arguments.context?.peerId else { return nil }
+        savedImage = LoomPeerAvatars.savedLookName(id, accountPeerId: id)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.state["savedImage"] = .string(savedImage) }
+
+    public func attach(_ screen: LoomScreenController) {
+        controller = screen.hostModal
+        screen.onEvent = { name, args in
+            guard name == "announce", Platform.accessibilityTreeEnabled, let title = args.first?.text, !title.isEmpty else { return }
+            Platform.current.accessibility.announce(title)
+        }
+        startInput()
+    }
+
+    public func close() { stopInput() }
 
     public func isLoaded() -> Bool {
         controller?.isLoaded() ?? false
@@ -40,34 +59,6 @@ public final class AltTabSwitcher {
         flagsMonitor?.cancel()
         flagsMonitor = nil
     }
-}
-
-public func AltTabSwitcherController(context: any AccountContextProtocol, data: AltTabSwitcherData) -> (controller: LoomScreenModal, switcher: AltTabSwitcher)? {
-    guard !data.isEmpty, let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let switcher = AltTabSwitcher()
-    guard let controller = makeAltTabSwitcherScreen(context: context, environment: environment, peers: data.peers, switcher: switcher) else { return nil }
-    return (controller, switcher)
-}
-
-func makeAltTabSwitcherScreen(context: any AccountContextProtocol, environment: LoomUIEnvironment, peers: [Peer], switcher: AltTabSwitcher) -> LoomScreenModal? {
-    let images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(22) })
-    images.update(peers)
-    let controller = LoomScreens.make(
-        .bundled(id: "chat.switcher", bundle: .module),
-        environment: environment,
-        account: context,
-        state: ["ids": .list(peers.map { .string(String($0.id.toInt64())) }), "savedImage": .string(LoomPeerAvatars.savedLookName(context.peerId, accountPeerId: context.peerId))],
-        images: images,
-        meta: ["width": .int(min(4, peers.count) * 80), "height": .int(peers.count > 4 ? 170 : 90)],
-        onClose: { switcher.stopInput() }
-    ) as? LoomScreenModal
-    switcher.controller = controller
-    controller?.screen.onEvent = { name, args in
-        guard name == "announce", Platform.accessibilityTreeEnabled, let title = args.first?.text, !title.isEmpty else { return }
-        Platform.current.accessibility.announce(title)
-    }
-    if controller != nil { switcher.startInput() }
-    return controller
 }
 
 public struct AltTabSwitcherData {

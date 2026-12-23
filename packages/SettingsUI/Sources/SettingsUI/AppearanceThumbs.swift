@@ -3,7 +3,7 @@ import InputDataUI
 import LoomCore
 import TelegramCore
 import ColorPalette
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomUI; import Colors; import FoundationUtils
 import SwiftSignalKit
 import Postbox
 import ThemeSettings
@@ -123,23 +123,9 @@ private func editThemePresentation(context: any AccountContextProtocol, theme te
     }
 }
 
-private func presentEditTheme(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme, presentation: TelegramPresentationTheme) {
-    if let controller = LoomScreens.modal("appearance.edittheme", context: context, native: ["theme": telegramTheme, "initial": presentation]) {
-        LoomScreens.present(controller, for: context.window)
-    }
-}
-
 func openEditTheme(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme, call: LoomCall) {
     call.complete(editThemePresentation(context: context, theme: telegramTheme), value: { presentation in
-        presentEditTheme(context: context, theme: telegramTheme, presentation: presentation)
+        LoomScreens.open("appearance.edittheme", context: context, native: ["theme": telegramTheme, "initial": presentation])
         return .null
-    })
-}
-
-public func showEditThemeModalController(context: any AccountContextProtocol, theme telegramTheme: TelegramTheme) {
-    _ = pendingToast(editThemePresentation(context: context, theme: telegramTheme), for: context.window).start(next: { presentation in
-        presentEditTheme(context: context, theme: telegramTheme, presentation: presentation)
-    }, error: { _ in
-        SettingsNotices.show("info", ["failed"], context: context)
     })
 }

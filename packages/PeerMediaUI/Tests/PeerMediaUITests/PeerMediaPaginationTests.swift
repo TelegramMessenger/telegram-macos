@@ -213,6 +213,38 @@ final class PeerMediaPaginationTests: XCTestCase {
         XCTAssertTrue(disposedFlags[1])
     }
 
+    func testClearingSearchDisposesPendingPageAndRejectsItsLateResult() {
+        let query = ValuePipe<String>()
+        let more = ValuePipe<Void>()
+        var requests: [Subscriber<String, NoError>] = []
+        var cancelled = false
+        var updates: [String] = []
+        let pages = query.signal() |> mapToSignal { text -> Signal<String, NoError> in
+            guard !text.isEmpty else { return .single("history") }
+            return peerMediaPaginate(loadMore: more.signal(), initialState: "", currentOutput: { $0 }, request: { cursor in
+                Signal { subscriber in
+                    requests.append(subscriber)
+                    return ActionDisposable { if cursor == "first" { cancelled = true } }
+                }
+            }, apply: { cursor, page in cursor = page; return false })
+        }
+        let disposable = pages.start(next: { updates.append($0) })
+        defer { disposable.dispose() }
+        query.putNext("snow")
+        drainMainQueue()
+        requests.first?.putNext("first")
+        drainMainQueue()
+        requestNext(more)
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertFalse(cancelled)
+        query.putNext("")
+        requests.last?.putNext("late")
+        requestNext(more)
+        XCTAssertTrue(cancelled)
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(updates, ["first", "history"])
+    }
+
     func testGenericPaginationThreadsCursorAndStopsWhenCompleted() {
         struct PageState {
             var cursor: Int?

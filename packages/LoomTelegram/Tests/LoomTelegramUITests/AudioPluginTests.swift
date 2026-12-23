@@ -1,5 +1,5 @@
 import XCTest
-import AppKit
+import Foundation
 import simd
 @testable import LoomAudio
 import LoomAudioPayload
@@ -24,7 +24,7 @@ final class AudioPluginTests: XCTestCase {
 
     func view(_ source: String, trust: LoomTrust = .app, size: CGSize = CGSize(width: 400, height: 400), sounds: LoomAudioAssetSource? = nil) throws -> (LoomView, LoomAudioPlugin) {
         let doc = try LoomCompiler.compile(source)
-        let v = LoomView(document: doc, frame: NSRect(origin: .zero, size: size), trust: trust)
+        let v = LoomView(document: doc, frame: CGRect(origin: .zero, size: size), trust: trust)
         v.sounds = sounds
         v.startSources()
         v.updateNow()
@@ -362,7 +362,7 @@ final class AudioGalleryTests: XCTestCase {
         XCTAssertEqual(pages.map(\.id), ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause", "haptics"])
         for page in pages {
             let doc = try LoomCompiler.compile(page.source, prelude: LoomPrelude.telegram)
-            let v = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
+            let v = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
             v.startSources()
             v.updateNow()
             if page.id == "haptics" {

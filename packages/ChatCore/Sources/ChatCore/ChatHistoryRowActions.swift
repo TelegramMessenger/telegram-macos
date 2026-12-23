@@ -6,7 +6,7 @@ import ChatModeTypes
 import Postbox
 import InputDataUI
 import SwiftSignalKit
-import LoomAppKit
+import Foundation; import LoomCore; import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramMedia
@@ -24,11 +24,11 @@ public struct ChatHistoryRowActions {
     public var forward: () -> Bool
     public var react: () -> Bool
     public var menuItems: (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>
-    public var menuAdditionView: () -> Signal<Window?, NoError>
-    public var menuSideView: () -> Signal<Window?, NoError>
+    public var menuAdditionView: () -> Signal<PlatformWindow?, NoError>
+    public var menuSideView: () -> Signal<PlatformWindow?, NoError>
     public var menuPresentation: ColorPalette
 
-    public init(stableId _: AnyHashable, timeDifference _: TimeInterval, isSelectable: Bool, sending: Bool, isFailed: Bool, resendFailed: @escaping (MessageId) -> Void, reply: @escaping () -> Bool, edit: @escaping () -> Bool, forward: @escaping () -> Bool, react: @escaping () -> Bool, menuItems: @escaping (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>, menuAdditionView: @escaping () -> Signal<Window?, NoError>, menuSideView: @escaping () -> Signal<Window?, NoError>, menuPresentation: ColorPalette) {
+    public init(stableId _: AnyHashable, timeDifference _: TimeInterval, isSelectable: Bool, sending: Bool, isFailed: Bool, resendFailed: @escaping (MessageId) -> Void, reply: @escaping () -> Bool, edit: @escaping () -> Bool, forward: @escaping () -> Bool, react: @escaping () -> Bool, menuItems: @escaping (_ rowWidth: CGFloat, _ local: CGPoint) -> Signal<[ContextMenuItem], NoError>, menuAdditionView: @escaping () -> Signal<PlatformWindow?, NoError>, menuSideView: @escaping () -> Signal<PlatformWindow?, NoError>, menuPresentation: ColorPalette) {
         self.isSelectable = isSelectable
         self.sending = sending
         self.isFailed = isFailed
@@ -239,12 +239,12 @@ extension ChatHistoryRowActions {
         return false
     }
 
-    public static func reactionMenu(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<Window?, NoError> {
+    public static func reactionMenu(for message: Message, entry: ChatHistoryEntry, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
         ChatCoreHooks.shared.reactionMenu(message, entry, chatInteraction)
     }
 
 
-    public static func shortcutsMenu(for message: Message, interaction chatInteraction: ChatInteraction) -> Signal<Window?, NoError> {
+    public static func shortcutsMenu(for message: Message, interaction chatInteraction: ChatInteraction) -> Signal<PlatformWindow?, NoError> {
         let context = chatInteraction.interactionContext
         guard !context.isFrozen else { return .single(nil) }
         let found: [ChatCustomActionChip]?
@@ -293,7 +293,7 @@ extension ChatHistoryRowActions {
         } else {
             let authorName = message?.author?.compactDisplayTitle ?? ""
             let groupName = chatInteraction.peer?.compactDisplayTitle ?? ""
-            ChatNavigationHooks.shared.showUserTagInfoObserved(context, tag, authorName, groupName, adminBadgeRankType, context.window, analyticsContext: origin)
+            ChatNavigationHooks.shared.showUserTagInfoObserved(context, tag, authorName, groupName, adminBadgeRankType, analyticsContext: origin)
         }
     }
 }

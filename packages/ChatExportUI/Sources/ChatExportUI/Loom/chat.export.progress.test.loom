@@ -1,5 +1,5 @@
 test "cancel a running export" {
-    set(data: ["ready": true, "phase": "progress", "failed": []])
+    set(data: ["phase": "progress", "failed": []])
     handle("primary")
     expectCall("ui.publish", args: ["cancel"], count: 1)
     expectCall("ui.done", count: 1)

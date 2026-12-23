@@ -20,11 +20,17 @@ component AvatarBackground(colors, side, radius = 0, pattern = "") {
 component AvatarPreviewDisc() {
     Rect().background("listBackground").frame(width: 150, height: 150).cornerRadius(75)
 }
-component AvatarPreviewMonogram(text) {
-    Text(text).font(size: 80, weight: .bold, design: .rounded).color("#ffffff").lineLimit(1).accessibility(role: "staticText")
+component AvatarPreviewMonogram(text, size = 80, still = false) {
+    Text(text).font(size: size, weight: .bold, design: .rounded).color("#ffffff").lineLimit(1).smoothFonts(still).accessibility(role: "staticText")
 }
-component AvatarPreviewSticker(source, width, height) {
-    ZStack { Media(source).frame(width: width, height: height).accessibility(role: "none") }.frame(width: width, height: height)
+component AvatarPreviewSticker(source, width, height, still = false) {
+    ZStack {
+        if still {
+            Image(source).contentMode("stretch").frame(width: width, height: height).accessibility(role: "none")
+        } else {
+            Media(source).frame(width: width, height: height).accessibility(role: "none")
+        }
+    }.frame(width: width, height: height)
 }
 component AvatarZoom(value) {
     Slider(value, min: 0, max: 1, lineWidth: 4)
@@ -169,6 +175,7 @@ component VolumeControl(volume) {
             .clip()
             .id("slider")
             .onChange { emit("setVolume", newValue) }
+            .accessibility(l10n("VoiceOver.Common.Volume"), role: "slider", value: "\(round(volume * 100))%")
     }.frame(width: 30, height: 100).glass(radius: 15, tintAlpha: 0.4, shadow: false)
 }
 component MediaCaptionQuote(block, id) {
@@ -1184,6 +1191,11 @@ component MediaPreviewBitmap(width, height, coarse) {
         .frame(width: max(1, round(width * factor)), height: max(1, round(height * factor)))
         .accessibility(role: "none")
 }
+component MonochromeIconBitmap(width, height) {
+    Image("source").contentMode("stretch").grayscale(linear: true)
+        .frame(width: width, height: height).pixelSnap(false)
+        .accessibility(role: "none")
+}
 component QrFeeInk(label, star, ink, titleX, starX, dotX, detailX) {
     let free = label.kind != 0
     ZStack(alignment: .topLeading) {
@@ -1208,4 +1220,28 @@ component CanvasAction(image, enabled = true, size = 40, kind = "plain", variant
         CanvasImageButton(image: image, width: size, height: size, scale: 1.03, enabled: enabled)
             .glass(radius: 999, tint: kind == "done" ? "#3e88f7" : nil, appearance: "dark", interactive: true)
     }
+}
+component FileExtensionTile(title, tones, spot) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 42, height: 42).fill(tones[0]).mask(path: "M1 6A5 5 0 0 1 6 1H33L35.5 8.5L43 11V38A5 5 0 0 1 38 43H6A5 5 0 0 1 1 38Z")
+        Rect().frame(width: 42, height: 42).fill(tones[1]).mask(path: "M33 1L43 11H38A5 5 0 0 1 33 6Z")
+        Text(title).font(size: 12, weight: .medium).color("#ffffff").lineLimit(1).smoothFonts().offset(x: spot.x, y: spot.y)
+    }.frame(width: 42, height: 42).cornerRadius(bottomLeading: 5, bottomTrailing: 5).clip().accessibility(role: "none")
+}
+component QrCodeStill(modules, side, ink, paper, cutout, radius = 0, shield = false) {
+    let k = cutout * 0.01111
+    ZStack(alignment: .center) {
+        for path, index in modules key index {
+            Path(path).fill(ink).frame(width: side, height: side)
+        }
+        if shield {
+            ZStack(alignment: .topLeading) {
+                Path("M0 40C0 20.3664 20.1231 0 32.5 0C44.8769 0 65 20.3664 65 40V64.9978L32.5 79L0 64.9978Z").fill(ink).frame(width: 65 * k, height: 79 * k)
+                Path("M7.0361 43.5567L18.9837 32.8351L32.5 39.8711L45.8888 32.8351L57.9639 43.5567V60L32.5 71L7.0361 60Z").fill(paper).frame(width: 50.9278 * k, height: 38.1649 * k).offset(x: 7.0361 * k, y: 32.8351 * k)
+                Path("M24.1237 50.5928H40.8763V60.9794L32.5 64.0929L24.1237 60.9794Z").fill(ink).frame(width: 16.7526 * k, height: 13.5001 * k).offset(x: 24.1237 * k, y: 50.5928 * k)
+            }.frame(width: 65 * k, height: 79 * k).pixelSnap(false)
+        } else {
+            Image("emblem").contentMode("fit").frame(width: cutout - 3, height: cutout - 3).pixelSnap(false)
+        }
+    }.frame(width: side, height: side).background(paper).cornerRadius(radius).clip().accessibility(role: "none")
 }

@@ -11,10 +11,12 @@ meta keepsHeaderEdgeVisible = true
 meta returnKeyPassthrough = true
 meta single = true
 meta titleState = "title"
-meta analytics = "payments.card"
+meta analytics = intent == "externalVerification" ? "payments.verification" : "payments.card"
+requires account, session
 
 import ui
 
+state session = nil
 state intent = "addPaymentMethod"
 state title = "Checkout.NewCard.Title"
 state blocked = false
@@ -34,7 +36,7 @@ Surface(role: "page") {
                 TintedLabel(text: l10n("Lockdown.Blocked.Payments"), font: 14, ink: "secondary", smooth: true).textAlign(.center).fillWidth()
             }.padding(leading: 24, top: 40, trailing: 24).fillWidth()
         } else {
-            Media("paymentWeb:page").fillWidth().fillHeight().onChange { ui.done() }
+            Media("paymentWeb:page").fillWidth().fillHeight().onChange { ui.done(true) }
         }
     }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()

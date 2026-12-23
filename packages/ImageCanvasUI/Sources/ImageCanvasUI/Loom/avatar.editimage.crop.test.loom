@@ -344,6 +344,57 @@ test "resizing restores the saved crop once and rotation swaps the output axes" 
     expect(state("rotation") == nil && !state("mirrored") && state("rw") == 392)
 }
 
+test "reopening a crop on other canvas sizes keeps the same source pixels" {
+    set(sourceWidth: 1200, sourceHeight: 800, savedCrop: ["x": 600, "y": 400, "w": 600, "h": 400])
+    handle("canvasSize", args: [608, 408])
+    expect(state("rx") == 300 && state("ry") == 200 && state("rw") == 300 && state("rh") == 200)
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(600, 400, 600, 400))
+    handle("canvasSize", args: [1208, 808])
+    expect(state("rx") == 600 && state("ry") == 400 && state("rw") == 600 && state("rh") == 400)
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(600, 400, 600, 400))
+}
+
+test "reopening at a fractional scale exports the original pixel bounds" {
+    set(sourceWidth: 1200, sourceHeight: 800, savedCrop: ["x": 5, "y": 17, "w": 301, "h": 249])
+    handle("canvasSize", args: [568, 408])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(5, 17, 301, 249))
+}
+
+test "reopening a small saved crop does not enlarge it to the drag minimum" {
+    set(sourceWidth: 1200, sourceHeight: 800, savedCrop: ["x": 1160, "y": 760, "w": 40, "h": 40])
+    handle("canvasSize", args: [608, 408])
+    expect(state("rx") == 580 && state("ry") == 380 && state("rw") == 20 && state("rh") == 20)
+    handle("canvasSize", args: [608, 409])
+    expect(state("rx") == 580 && state("ry") == 380 && state("rw") == 20 && state("rh") == 20)
+    handle("canvasSize", args: [308, 208])
+    expect(state("rx") == 290 && state("ry") == 190 && state("rw") == 10 && state("rh") == 10)
+    handle("canvasSize", args: [608, 408])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(1160, 760, 40, 40))
+}
+
+test "resizing after a flip uses the edited crop" {
+    set(sourceWidth: 1200, sourceHeight: 800, savedCrop: ["x": 600, "y": 400, "w": 600, "h": 400])
+    handle("canvasSize", args: [608, 408])
+    handle("canvasCommand", args: ["flip"])
+    handle("canvasSize", args: [1208, 808])
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(0, 400, 600, 400))
+}
+
+test "reopening a rotated preset rescales against the oriented photo" {
+    set(sourceWidth: 640, sourceHeight: 480, rotation: "right", aspect: "9x16",
+        savedCrop: ["x": 60, "y": 0, "w": 360, "h": 640])
+    handle("canvasSize", args: [248, 328])
+    expect(state("rx") == 30 && state("ry") == 0 && state("rw") == 180 && state("rh") == 320)
+    handle("canvasCommand", args: ["save"])
+    expect(currentEdit().crop == rect(60, 0, 360, 640))
+    expect(currentEdit().dimensions == "9x16")
+}
+
 test "paste drag undo and redo restore the same image handle" {
     set(sourceWidth: 600, sourceHeight: 400)
     handle("canvasSize", args: [400, 400])
@@ -358,11 +409,38 @@ test "paste drag undo and redo restore the same image handle" {
     expect(count(state("items")) == 0)
 }
 
+test "reset clears the paste history in both directions" {
+    set(sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    handle("insertImages", args: [[["id": "a", "image": "asset:a", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    handle("insertImages", args: [[["id": "b", "image": "asset:b", "width": 40, "height": 40, "tx": 0, "ty": 0]]])
+    handle("canvasCommand", args: ["undo"])
+    expect(selectedItem == "a" && count(undoStack) == 1 && count(redoStack) == 1)
+    handle("canvasCommand", args: ["reset"])
+    expect(count(undoStack) == 0 && count(redoStack) == 0)
+    handle("canvasCommand", args: ["redo"])
+    expect(items == [] && selectedItem == "")
+    handle("canvasCommand", args: ["undo"])
+    expect(items == [] && selectedItem == "")
+}
+
 test "Rotate cycles through all four orientations" {
     expect(nextOrientation(nil) == "right")
     expect(nextOrientation("right") == "down")
     expect(nextOrientation("down") == "left")
     expect(nextOrientation("left") == nil)
+}
+
+test "Avatars start with a circular square crop" {
+    set(avatar: true, sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    expect(circle && preset == "square" && rw == rh)
+}
+
+test "Story photos start with a portrait crop" {
+    set(story: true, sourceWidth: 600, sourceHeight: 400)
+    handle("canvasSize", args: [400, 400])
+    expect(!circle && preset == "9x16" && rh > rw)
 }
 
 test "Rotating a flipped photo keeps the same corner in the saved crop" {
@@ -409,4 +487,20 @@ test "Rotated preset keeps its new ratio on the next corner drag" {
     expect(rx == 0 && ry == 140 && rw == 440 && rh == 330)
     handle("canvasCommand", args: ["rotate"])
     expect(currentEdit().dimensions == "3x4" && rw == 330 && rh == 440)
+}
+
+test "A pasted image keeps its saved pixels when the canvas resizes or the photo rotates" {
+    set(sourceWidth: 4000, sourceHeight: 3000)
+    handle("canvasSize", args: [808, 608])
+    handle("insertImages", args: [[["id": "p", "image": "canvas:item:p", "width": 400, "height": 400, "tx": 0.5, "ty": 0.5]]])
+    handle("canvasCommand", args: ["undo"])
+    handle("canvasSize", args: [408, 308])
+    handle("canvasCommand", args: ["redo"])
+    expect(state("items")[0].w == 150 && state("items")[0].mx == 10)
+    handle("canvasCommand", args: ["deleteSelectedImage"])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["undo"])
+    expect(round(state("items")[0].w * state("items")[0].mx) == 1500 && round(state("items")[0].w * 3000 / state("w")) == 1500)
+    handle("canvasSize", args: [808, 608])
+    expect(state("items")[0].w == 225 && round(state("items")[0].w * state("items")[0].mx) == 1500)
 }

@@ -8,11 +8,10 @@ import TelegramCore
 extension LoomAppDataAccountHooks {
     public typealias EventLogHost = (
         peerId: (LoomCall) -> PeerId?,
-        bind: (LoomCall, @escaping () -> Void, @escaping (String) -> Void) -> () -> Void,
-        push: (LoomCall, [ChannelAdminEventLogEntry], Bool, Bool, Bool) -> Void,
-        setQuery: (LoomCall, String) -> Void,
-        latest: (LoomCall) -> Void,
-        reveal: (LoomCall, [String], [String]) -> Void,
+        bind: (LoomCall) -> () -> Void,
+        page: (LoomCall, [ChannelAdminEventLogEntry], Bool, Bool) -> Value,
+        messages: (LoomCall, [String], Set<String>, String, String) -> Void,
+        menu: (LoomCall, Value) -> Void,
         openFilters: (LoomCall, [RenderedChannelParticipant], Value) -> Void,
         openPeer: (LoomCall, PeerId) -> Void,
         focusMessage: (LoomCall, Int) -> Void,
@@ -48,22 +47,27 @@ final class LoomAppDataChannelAdminStore {
     var eventLogs: [ObjectIdentifier: ChannelAdminEventLogContext] = [:]
     let requests = DisposableDict<String>()
     deinit { requests.dispose() }
+
+    func setRemoval(_ disposable: Disposable, peerId: PeerId, adminId: PeerId) {
+        requests.set(disposable, forKey: "remove:\(peerId.toInt64()):\(adminId.toInt64())")
+    }
 }
 
-private struct RecentActionsFilter {
+struct RecentActionsFilter {
     private static let flags: [String: AdminLogEventsFlags] = [
-        "newMembers": [.join, .unban], "newAdmins": .promote, "leavingMembers": [.leave, .kick],
-        "restrictions": [.unban, .ban], "groupInfo": [.info, .settings], "pinnedMessages": .pinnedMessages,
+        "newMembers": [.join, .invite, .unban], "newAdmins": [.promote, .demote, .ranks], "leavingMembers": [.leave, .kick],
+        "restrictions": [.unban, .ban, .unkick], "groupInfo": [.info, .settings, .forums], "pinnedMessages": .pinnedMessages,
         "editedMessages": .editMessages, "deletedMessages": .deleteMessages, "voiceChats": .calls, "invites": .invites,
     ]
     let selectedFlags: AdminLogEventsFlags, selectedAdmins: [PeerId]?
     init(_ selection: Value) {
         guard case let .record(record) = selection else {
-            selectedFlags = Self.flags.values.reduce([]) { $0.union($1) }
+            selectedFlags = .flags
             selectedAdmins = nil
             return
         }
-        selectedFlags = record["selectedEvents"]?.asList?.reduce(AdminLogEventsFlags()) { $0.union(Self.flags[$1.text] ?? []) } ?? .flags
+        let events = record["full"]?.isTruthy == true ? nil : record["selectedEvents"]?.asList
+        selectedFlags = events?.reduce(AdminLogEventsFlags()) { $0.union(Self.flags[$1.text] ?? []) } ?? .flags
         selectedAdmins = record["selectedAdmins"]?.asList?.compactMap { Int64($0.text).map(PeerId.init) }
     }
 }
@@ -240,10 +244,10 @@ extension LoomAppDataAccountBackend {
         case .channelAdminsRemove(let inputPeerId, let event, let inputId):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputId) else { return }
             if id.namespace == Namespaces.Peer.CloudGroup {
-                store.requests.set(engine.peers.removeGroupAdmin(peerId: id, adminId: adminId).start(), forKey: "remove:\(id.toInt64())")
+                store.setRemoval(engine.peers.removeGroupAdmin(peerId: id, adminId: adminId).start(), peerId: id, adminId: adminId)
             } else {
                 let request = hooks.context?.peerChannelMemberCategoriesContextsManager.updateMemberAdminRights(peerId: id, memberId: adminId, adminRights: nil, rank: nil) ?? .fail(.generic)
-                store.requests.set((request |> deliverOnMainQueue).start(error: { send(event, Self.detailedAdminError($0)) }), forKey: "remove:\(id.toInt64())")
+                store.setRemoval((request |> deliverOnMainQueue).start(error: { send(event, Self.detailedAdminError($0)) }), peerId: id, adminId: adminId)
             }
         case .channelAdminUpdate(let inputPeerId, let inputAdminId, let inputEvent, let inputRights, let inputRank, let inputGuardBot):
             guard let id = LoomAppDataRecords.peerId(inputPeerId), let adminId = LoomAppDataRecords.peerId(inputAdminId) else { return }
@@ -317,15 +321,11 @@ extension LoomAppDataAccountBackend {
                 } |> afterCompleted { if !event.isEmpty { call.send(event, []) } }
             }
         case .channelAdminTwoStep: host?.openTwoStep()
-        case .recentActionsRequest(let inputQuery, let inputSelection):
-            let query = inputQuery, filter = RecentActionsFilter((inputSelection.map(Value.record) ?? .null))
-            host?.eventLog.setQuery(call, query)
-            if let origin = call.origin, let eventLog = store.eventLogs[ObjectIdentifier(origin)] {
-                eventLog.setFilter(.init(query: query.isEmpty ? nil : query, events: filter.selectedFlags, adminPeerIds: filter.selectedAdmins))
-            }
-        case .recentActionsLatest: host?.eventLog.latest(call)
-        case .recentActionsRevealRows(let inputExpandedDeletions, let inputUnhiddenMedia):
-            host?.eventLog.reveal(call, (inputExpandedDeletions).map(\.text), (inputUnhiddenMedia).map(\.text))
+        case .recentActionsLoadMore:
+            if let origin = call.origin { store.eventLogs[ObjectIdentifier(origin)]?.loadMoreEntries() }
+        case let .recentActionsMessages(ids, revealed, query, original):
+            host?.eventLog.messages(call, ids.map(\.text), Set(revealed.map(\.text)), query, original)
+        case let .recentActionsMenu(items): host?.eventLog.menu(call, .list(items))
         case .recentActionsOpenPeer(let inputId):
             guard let id = LoomAppDataRecords.peerId(inputId) else { return }
             host?.eventLog.openPeer(call, id)
@@ -337,7 +337,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func startRecentActions(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+    func startRecentActions(_ request: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
         guard let host = hooks.channelAdminHost(), let peerId = host.eventLog.peerId(call), let origin = call.origin else {
             emit(.null)
             return {}
@@ -345,11 +345,13 @@ extension LoomAppDataAccountBackend {
         let key = ObjectIdentifier(origin), store = channelAdminStore
         let eventLog = engine.peers.channelAdminEventLog(peerId: peerId)
         store.eventLogs[key] = eventLog
-        let unbind = host.eventLog.bind(call, { [weak eventLog] in eventLog?.loadMoreEntries() }, { status in
-            emit(["status": .string(status)])
-        })
+        guard case let .recentActionsHistory(query, flags, admins) = request.fields else { return {} }
+        let unbind = host.eventLog.bind(call)
+        let filter = ChannelAdminEventLogFilter(query: query.isEmpty ? nil : query, events: AdminLogEventsFlags(rawValue: UInt32(flags)), adminPeerIds: admins?.compactMap(LoomAppDataRecords.peerId))
+        if filter.isEmpty { eventLog.loadMoreEntries() } else { eventLog.setFilter(filter) }
         let disposable = (eventLog.get() |> deliverOnMainQueue).start(next: { result in
-            host.eventLog.push(call, result.0, result.1, result.2 == .initial, result.3)
+            guard store.eventLogs[key] === eventLog else { return }
+            emit(host.eventLog.page(call, result.0, result.1, result.3))
         })
         return {
             disposable.dispose()

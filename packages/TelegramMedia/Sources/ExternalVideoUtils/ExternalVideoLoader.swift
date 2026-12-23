@@ -2,7 +2,6 @@ import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import InAppVideoServices
-import LoomAppKit
 import TelegramTheme
 
 public let sharedVideoLoader:ExternalVideoLoader = {

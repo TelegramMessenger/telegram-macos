@@ -51,6 +51,19 @@ class ContractCoverageTests(unittest.TestCase):
                         violations.append(f"{path.relative_to(root)}:{index}: {line.strip()}")
         self.assertEqual(violations, [])
 
+    def test_typed_default_variant_is_validated_against_allowed_values(self):
+        contracts = runpy.run_path(str(root / "tools/skins/contracts.py"))
+        data = {
+            "contracts": {
+                "Button": {
+                    "parameters": ['variant: String = "bogus"'],
+                    "allowedValues": {"variant": ["primary", "secondary"]},
+                }
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "invalid default variant bogus"):
+            contracts["registry"](data)
+
 
 if __name__ == "__main__":
     unittest.main()

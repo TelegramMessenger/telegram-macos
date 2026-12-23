@@ -96,7 +96,7 @@ final class TelegramIconsDisplayTests: XCTestCase {
     func testIconsResolveLazilyAndCachePerKey() {
         TelegramIconsDisplay.setColorSpace(p3)
         var calls: [TelegramIconsTheme.Key: Int] = [:]
-        let theme = TelegramIconsTheme { key in
+        let theme = TelegramIconsTheme(scale: 2) { key, _ in
             calls[key, default: 0] += 1
             return self.icon(width: 10 + (key.rawValue % 7), height: 12)
         }

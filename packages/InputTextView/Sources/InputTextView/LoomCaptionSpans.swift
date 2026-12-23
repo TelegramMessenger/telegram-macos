@@ -3,7 +3,7 @@ import InputDataUI
 import LoomCore
 import InlineStickerLayer
 import InputView
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LottiePlayer
 import LoomUI
 import Postbox
@@ -31,16 +31,16 @@ public struct LoomCaptionSpans {
     }
 
     public struct Colors {
-        public let text: NSColor
-        public let link: NSColor
-        public let code: NSColor
+        public let text: PlatformColor
+        public let link: PlatformColor
+        public let code: PlatformColor
         public let quote: (Bool) -> TextViewBlockQuoteData
         public let underlineLinks: Bool
-        public let pre: NSColor
+        public let pre: PlatformColor
         public let codeBlock: (String?) -> TextViewBlockQuoteData
 
-        public init(text: NSColor, link: NSColor, code: NSColor, quote: @escaping (Bool) -> TextViewBlockQuoteData, underlineLinks: Bool,
-                    pre: NSColor = theme.colors.monospacedPre, codeBlock: @escaping (String?) -> TextViewBlockQuoteData = LoomCaptionSpans.plainCodeBlock) {
+        public init(text: PlatformColor, link: PlatformColor, code: PlatformColor, quote: @escaping (Bool) -> TextViewBlockQuoteData, underlineLinks: Bool,
+                    pre: PlatformColor = theme.colors.monospacedPre, codeBlock: @escaping (String?) -> TextViewBlockQuoteData = LoomCaptionSpans.plainCodeBlock) {
             self.text = text
             self.link = link
             self.code = code
@@ -133,7 +133,7 @@ public struct LoomCaptionSpans {
         let runs = marks.isEmpty ? nil : Self.renderer.value("render", [.string(displayed as String), .list(marks)], slot: "runs")?.asList
         self.spans = runs?.compactMap { run in
             guard case let .record(fields) = run, let text = fields["text"]?.asString else { return nil }
-            let font: NSFont
+            let font: LoomFont
             switch fields["face"]?.asString {
             case "boldItalic": font = .boldItalic(fontSize)
             case "bold": font = .bold(fontSize)
@@ -141,15 +141,15 @@ public struct LoomCaptionSpans {
             case "code": font = .code(fontSize)
             default: font = .normal(fontSize)
             }
-            let ink: NSColor
+            let ink: PlatformColor
             switch fields["color"]?.asString {
             case "monospacedCode": ink = colors.code
             case "monospacedPre": ink = colors.pre
             case "link": ink = colors.link
             default: ink = colors.text
             }
-            return .init(text, font: font, color: ink)
-        } ?? [.init(displayed as String, font: .normal(fontSize), color: colors.text)]
+            return .init(text, font: font, color: ink.cgColor)
+        } ?? [.init(displayed as String, font: .normal(fontSize), color: colors.text.cgColor)]
         self.formats = formats
     }
 
@@ -197,8 +197,8 @@ extension LoomCaptionSpans {
         { language in
             let title = language.flatMap { $0.isEmpty ? nil : $0 } ?? L.context.copy.lowercased()
             let color = theme.chat.bubble(false, false).activity
-            let header = LoomCoreTextBackend.LabelLayout(.init(title.prefixWithDots(15), font: .medium(.text), color: color))
-            return TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: color, secondary: nil, tertiary: theme.colors.isDark ? .black : color),
+            let header = LoomCoreTextBackend.LabelLayout(.init(title.prefixWithDots(15), font: .medium(.text), color: color.cgColor))
+            return TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: color.cgColor, secondary: nil, tertiary: theme.colors.isDark ? .black : color.cgColor),
                                           isCode: true, space: 4, header: header)
         }
     }

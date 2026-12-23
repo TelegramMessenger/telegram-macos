@@ -96,6 +96,20 @@ test "picker rows respect entry indices and preserve ties" {
     expect(list.items[0].id == "first" && list.items[1].id == "second" && list.items[2].id == "last")
 }
 
+test "ready rows wait for preselected peers before accepting another recipient" {
+    set(initialPeerIds: ["10"], initialPeers: nil,
+        initData: ["ready": true, "selected": [], "limit": 10, "okTitle": "Add"],
+        list: ["ready": true, "items": [["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "title": "Bob", "enabled": true]]])
+    handle("appear")
+    handle("change", args: ["list"])
+    expect(!element("11").exists)
+    set(initialPeers: [["id": "10", "kind": "user", "firstName": "Alice", "lastName": "", "avatar": "peer:10"]])
+    handle("change", args: ["initialPeers"])
+    tap("11")
+    handle("primary")
+    expectCall("ui.request", args: [["confirm", "confirmDone", ["10", "11"]]])
+}
+
 test "initial peer ids load from peers.list and submit caches peers before confirming" {
     set(
         initialPeerIds: ["10"],

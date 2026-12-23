@@ -1,4 +1,4 @@
-import CryptoKit
+import ContentDigest
 import Foundation
 import LoomCompiler
 import LoomCompilerXPC
@@ -16,7 +16,7 @@ class PluginUpdateTestCase: PluginArchiveTestCase {
     struct Setup {
         let registry: LoomPluginRegistry
         let runtime: LoomPluginRuntime
-        let key: Curve25519.Signing.PrivateKey
+        let key: Ed25519.SigningKey
         let trust: LoomPluginInstallTrust
     }
 
@@ -47,7 +47,7 @@ class PluginUpdateTestCase: PluginArchiveTestCase {
                 "documents/main.loom": Data("Text(\"Updates \(version)\")".utf8)]
     }
 
-    func archive(_ files: [String: Data], key: Curve25519.Signing.PrivateKey) throws -> Data {
+    func archive(_ files: [String: Data], key: Ed25519.SigningKey) throws -> Data {
         var contents = files
         let digest = try XCTUnwrap(LoomPluginArchive.digestBytes(LoomPluginPackage.hash(files)))
         contents["signature.json"] = try JSONEncoder().encode(LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID,
@@ -56,8 +56,8 @@ class PluginUpdateTestCase: PluginArchiveTestCase {
     }
 
     func installedUpdate(_ files: () throws -> [String: Data], grants: [String],
-                         key: Curve25519.Signing.PrivateKey = Curve25519.Signing.PrivateKey()) throws -> Setup {
-        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+                         key: Ed25519.SigningKey = Ed25519.SigningKey()) throws -> Setup {
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(), verifier: trust.verifier,
                                               requireTrustedInstall: true, compile: compile)
         let package = try LoomPluginPackage(archive: archive(files(), key: key), verifier: trust.verifier, compile: compile)

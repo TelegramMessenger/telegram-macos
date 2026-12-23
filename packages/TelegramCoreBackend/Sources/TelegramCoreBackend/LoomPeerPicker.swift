@@ -1,10 +1,9 @@
-import Cocoa
+import Foundation
 import ColorPalette
 import InputDataUI
 import Localization
-import LoomAppKit
 import LoomCore
-import Colors; import ColorEquality; import FoundationUtils
+import Colors; import FoundationUtils
 import LoomTelegram
 import LoomUI
 import PlatformServices
@@ -63,10 +62,10 @@ public struct PeerPickerBlock {
 
 public struct PeerPickerTopAction {
     public let title: String
-    public let color: NSColor
-    public let icon: CGImage
+    public let color: PlatformColor
+    public let icon: LoomPixelImage
     public let callback: () -> Void
-    public init(title: String, color: NSColor, icon: CGImage, callback: @escaping () -> Void) {
+    public init(title: String, color: PlatformColor, icon: LoomPixelImage, callback: @escaping () -> Void) {
         self.title = title
         self.color = color
         self.icon = icon
@@ -91,7 +90,7 @@ public struct PeerPickerVisibility {
     }
 }
 
-public typealias PeerPickerFactsPayload = (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: CGImage])
+public typealias PeerPickerFactsPayload = (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage])
 
 public struct PeerPickerHooks {
     public var visibility: (Account) -> Signal<PeerPickerVisibility, NoError> = { _ in .single(PeerPickerVisibility()) }
@@ -112,43 +111,43 @@ public enum PeerPickerSource {
     case groupMembers(peerId: PeerId, participants: Atomic<[PeerId: RenderedChannelParticipant]>? = nil)
     case channelMembers(peerId: PeerId, manager: PeerChannelMemberCategoriesContextsManager, settings: PeerPickerSettings = [.remote], topAction: PeerPickerTopAction? = nil, participants: Atomic<[PeerId: RenderedChannelParticipant]>? = nil, contextMenu: ((Peer, @escaping () -> Void) -> Signal<[ContextMenuItem], NoError>)? = nil)
     case channelOwner(peerId: PeerId, manager: PeerChannelMemberCategoriesContextsManager, participants: Atomic<[PeerId: RenderedChannelParticipant]>? = nil)
-    case botRequest(peerType: ReplyMarkupButtonRequestPeerType, createGroup: (() -> Void)?, createChannel: (() -> Void)?, limit: Int32, window: Window)
+    case botRequest(peerType: ReplyMarkupButtonRequestPeerType, createGroup: (() -> Void)?, createChannel: (() -> Void)?, limit: Int32, window: PlatformWindow)
     case facts(provider: (String) -> Signal<PeerPickerFactsPayload, NoError>, linkInvation: ((Int) -> Void)?, performPeerAction: ((PeerId, Int) -> Void)?)
 }
 
 private enum PickerItem {
     case requirements(Value)
-    case actionButton(title: String, icon: CGImage, index: Int, color: NSColor, closes: Bool, action: (Int) -> Void)
+    case actionButton(title: String, icon: LoomPixelImage, index: Int, color: PlatformColor, closes: Bool, action: (Int) -> Void)
     case separator(String)
     case peer(peer: Peer, presence: PeerPresence?, enabled: Bool, ignoreStatus: Bool, isLookSaved: Bool, savedStatus: String?)
-    case searchEmpty(CGImage)
+    case searchEmpty(LoomPixelImage)
     case botRequestEmpty(requirements: Value, create: (() -> Void)?)
 }
 
 private final class PickerDynamicImages: LoomImageSource {
-    private var storage: [String: CGImage] = [:]
+    private var storage: [String: LoomPixelImage] = [:]
     private let fallback: LoomImageSource?
     init(fallback: LoomImageSource?) { self.fallback = fallback }
-    func set(_ images: [String: CGImage]) { storage = images }
+    func set(_ images: [String: LoomPixelImage]) { storage = images }
     func handles(_ name: String) -> Bool { storage[name] != nil || fallback?.handles(name) == true }
     func appliesTransforms(_ name: String) -> Bool { storage[name] == nil && fallback?.appliesTransforms(name) == true }
     func drawsRowThumbInWindowSpace(_ name: String) -> Bool { storage[name] == nil && fallback?.drawsRowThumbInWindowSpace(name) == true }
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
     func imageSize(_ name: String, scale: CGFloat) -> CGSize? {
         if let image = storage[name] { let f = max(1, scale); return CGSize(width: CGFloat(image.width) / f, height: CGFloat(image.height) / f) }
         return fallback?.imageSize(name, scale: scale)
     }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let image = storage[name] { update(image, false); return nil }
         return fallback?.loadImage(name, size: size, scale: scale, update: update)
     }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let image = storage[name] { update(image, false); return nil }
         return fallback?.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 }
 
-private final class PeerPickerSession {
+final class PeerPickerSession: LoomBoundLibrary {
     let context: any AccountContextProtocol
     let source: PeerPickerSource
     let limit: Int32
@@ -157,9 +156,8 @@ private final class PeerPickerSession {
     let isNewGroup: Bool
     let selectedPeerIds: Set<PeerId>
     let confirmation: ([PeerId]) -> Signal<Bool, NoError>
-    let onProceed: ([PeerId]) -> Void
     let presentation: TelegramPresentationTheme?
-    let imageSource: PickerDynamicImages
+    private let imageSource: PickerDynamicImages
     let avatars: any LoomPeerAvatarSource
     private let queryPromise = ValuePromise<String>("", ignoreRepeated: true)
     private let cachedPeers = Atomic<[PeerId: Peer]>(value: [:])
@@ -174,20 +172,38 @@ private final class PeerPickerSession {
     private let adminsDisposable = MetaDisposable()
     private weak var screen: LoomScreenController?
 
-    init(context: any AccountContextProtocol, source: PeerPickerSource, limit: Int32, okTitle: String, preventsConcurrent: Bool, isNewGroup: Bool, selectedPeerIds: Set<PeerId>, presentation: TelegramPresentationTheme?, confirmation: @escaping ([PeerId]) -> Signal<Bool, NoError>, onProceed: @escaping ([PeerId]) -> Void) {
+    private let picked: (([PeerId]) -> Void)?, closed: (() -> Void)?, isGroupCreation: Bool
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        if let facts: (String) -> Signal<PeerPickerFactsPayload, NoError> = arguments.native("facts") {
+            source = arguments.native("source") ?? .facts(provider: facts, linkInvation: arguments.native("linkInvation"), performPeerAction: arguments.native("performPeerAction"))
+        } else { source = arguments.native("source") ?? .contacts() }
         self.context = context
-        self.source = source
-        self.limit = limit
-        self.okTitle = okTitle
-        self.preventsConcurrent = preventsConcurrent
-        self.isNewGroup = isNewGroup
-        self.selectedPeerIds = selectedPeerIds
-        self.presentation = presentation
-        self.confirmation = confirmation
-        self.onProceed = onProceed
-        self.imageSource = PickerDynamicImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: imageSource)
+        isGroupCreation = arguments.id == "create.group.members"
+        limit = arguments.native("limit") ?? .max
+        okTitle = arguments.native("okTitle") ?? translate(key: "Modal.OK", [])
+        preventsConcurrent = arguments.native("preventsConcurrent") ?? false
+        isNewGroup = isGroupCreation || arguments.native("isNewGroup") ?? false
+        selectedPeerIds = arguments.state["initialPeers"].flatMap(Self.peerIds(from:)).map(Set.init) ?? arguments.native("selectedPeerIds") ?? []
+        presentation = arguments.native("dark") == true ? TelegramThemeHooks.shared.darkAppearance() : arguments.native("presentation")
+        confirmation = arguments.native("confirmation") ?? { _ in .single(true) }
+        (picked, closed) = (arguments.native("onResult"), arguments.native("onClose"))
+        imageSource = PickerDynamicImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+        avatars = LoomPeerAvatars.make(account: context.account, fallback: imageSource)
     }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.environment = presentation.flatMap { InputDataUIHooks.shared.loomEnvironment($0) }
+        screen.presentation = presentation
+        if let status = screen.state["status"] { screen.state["subtitle"] = status }
+        screen.state = initialState(extra: screen.state)
+        (screen.libraries, screen.images) = (libraries(), avatars)
+        if !isGroupCreation { screen.meta["button"] = limit == 1 ? .null : .string(okTitle) }
+    }
+
+    func finish(_ result: Value) { if let picked, let ids = Self.peerIds(from: result) { picked(ids) } }
+    func close() { closed?() }
 
     deinit {
         entriesDisposable.dispose()
@@ -232,7 +248,11 @@ private final class PeerPickerSession {
         }
     }
 
-    func attach(to screen: LoomScreenController) {
+    func attach(_ screen: LoomScreenController) {
+        if isGroupCreation {
+            screen.pageInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
+            screen.observe("headerTitle") { [weak screen] in screen?.titleText = $0.asString }
+        }
         self.screen = screen
         _ = screen.hostObject("peers.picker.session") { self }
         let query = queryPromise.get() |> distinctUntilChanged
@@ -283,7 +303,7 @@ private final class PeerPickerSession {
                 call.send(args[0].text, [.bool(accepted), .list(idStrings)])
             }))
         case "proceed":
-            if let ids = args.first.flatMap(Self.peerIds(from:)) { onProceed(ids) }
+            if let ids = args.first { screen?.onResult?(ids) }
         case "action":
             if let id = args.first?.text, let handler = actionButtons[id] { handler.1(handler.0) }
         case "peerAction":
@@ -350,7 +370,7 @@ private final class PeerPickerSession {
 
     private func encodeItems(_ items: [PickerItem], updated: Bool) -> Value {
         if updated { revision += 1 }
-        var out: [Value] = [], peers: [Peer] = [], nextActions: [String: (Int, (Int) -> Void)] = [:], nextImages: [String: CGImage] = [:]
+        var out: [Value] = [], peers: [Peer] = [], nextActions: [String: (Int, (Int) -> Void)] = [:], nextImages: [String: LoomPixelImage] = [:]
         var seen: Set<PeerId> = []
         let accent = activeTheme.colors.accent
         for (offset, item) in items.enumerated() {
@@ -394,7 +414,7 @@ private final class PeerPickerSession {
 
     private func encodeFacts(_ payload: PeerPickerFactsPayload, visibility: PeerPickerVisibility, linkInvation: ((Int) -> Void)?, updated: Bool) -> Value {
         if updated { revision += 1 }
-        var images: [String: CGImage] = [:], iconsRecord: [String: Value] = [:], peers: [Peer] = []
+        var images: [String: LoomPixelImage] = [:], iconsRecord: [String: Value] = [:], peers: [Peer] = []
         for (name, img) in payload.icons {
             tokenSeq += 1
             let key = "selectPeersFact:\(name):\(tokenSeq)"
@@ -457,7 +477,7 @@ private final class PeerPickerSession {
             }
         }
         let prev = Atomic<String?>(value: nil)
-        let emptyIcon: () -> CGImage = { [weak self] in TelegramThemeHooks.shared.image(.iconEmptySearchResults).precomposed((self?.activeTheme ?? theme).colors.grayText) }
+        let emptyIcon: () -> LoomPixelImage = { [weak self] in TelegramThemeHooks.shared.image(.iconEmptySearchResults).precomposed((self?.activeTheme ?? theme).colors.grayText) }
         switch source {
         case let .contacts(settings, excludeIds, blocks, defaultSelected, topAction, isLookSaved, savedStatus, linkInvation):
             let exclude = Set(excludeIds)
@@ -753,66 +773,14 @@ private final class PeerPickerSession {
 }
 
 public enum LoomPeerPicker {
-    public static func configure(screenId: String, environment: LoomUIEnvironment, arguments: LoomScreenArguments) -> LoomScreenConfiguration? {
-        guard let context = arguments.context else { return nil }
-        let source: PeerPickerSource
-        if let direct = arguments.native("source", as: PeerPickerSource.self) {
-            source = direct
-        } else if let facts = arguments.native("facts", as: ((String) -> Signal<PeerPickerFactsPayload, NoError>).self) {
-            source = .facts(provider: facts, linkInvation: arguments.native("linkInvation"), performPeerAction: arguments.native("performPeerAction"))
-        } else {
-            source = .contacts()
-        }
-        let limit = arguments.native("limit", as: Int32.self) ?? Int32.max
-        let okTitle = arguments.native("okTitle", as: String.self) ?? translate(key: "Modal.OK", [])
-        let dark = arguments.native("dark", as: Bool.self) ?? false
-        let presentation: TelegramPresentationTheme? = dark ? TelegramThemeHooks.shared.darkAppearance() : arguments.native("presentation", as: TelegramPresentationTheme.self)
-        let resolvedEnv = presentation.flatMap { InputDataUIHooks.shared.loomEnvironment($0) } ?? environment
-        let isNewGroup = screenId == "create.group.members" || (arguments.native("isNewGroup", as: Bool.self) ?? false)
-        let session = PeerPickerSession(
-            context: context, source: source, limit: limit, okTitle: okTitle,
-            preventsConcurrent: arguments.native("preventsConcurrent", as: Bool.self) ?? false,
-            isNewGroup: isNewGroup,
-            selectedPeerIds: arguments.native("selectedPeerIds", as: Set<PeerId>.self) ?? [],
-            presentation: presentation,
-            confirmation: arguments.native("confirmation", as: (([PeerId]) -> Signal<Bool, NoError>).self) ?? { _ in .single(true) },
-            onProceed: arguments.native("onProceed", as: (([PeerId]) -> Void).self) ?? { _ in }
-        )
-        let isSingle = limit == 1 && screenId == "app.peer_picker"
-        let onResult = arguments.native("onResult", as: (([PeerId]) -> Void).self)
-        let onClose = arguments.native("onClose", as: (() -> Void).self)
-        var extra = arguments.state
-        if let status = arguments.native("status", as: String.self) { extra["subtitle"] = .string(status) }
-        return LoomScreenConfiguration(
-            environment: resolvedEnv,
-            title: arguments.native("title", as: String.self),
-            state: session.initialState(extra: extra),
-            libraries: session.libraries(),
-            images: session.avatars,
-            presentation: presentation,
-            meta: isSingle ? ["button": .null] : (screenId == "app.peer_picker" ? ["button": .string(okTitle)] : [:]),
-            onResult: onResult.map { cb in { value in if let ids = PeerPickerSession.peerIds(from: value) { cb(ids) } } },
-            onClose: onClose,
-            configure: { presentable in
-                if let screen = (presentable as? LoomScreenModal)?.screen ?? (presentable as? LoomScreenController) {
-                    if screenId == "create.group.members" {
-                        screen.pageInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
-                        screen.observe("headerTitle") { [weak screen] v in screen?.titleText = v.asString }
-                    }
-                    session.attach(to: screen)
-                }
-            }
-        )
-    }
-
-    public static func close(in window: Window) {
+    public static func close(in window: PlatformWindow) {
         for case let modal as LoomScreenModal in LoomModals.controllers(in: window) where modal.screen.screenId == "app.peer_picker" {
             modal.close()
         }
     }
 
     public static func present(
-        window: Window, context: any AccountContextProtocol, title: String, status: String? = nil,
+        window: PlatformWindow, context: any AccountContextProtocol, title: String, status: String? = nil,
         source: PeerPickerSource = .contacts(), limit: Int32 = .max,
         confirmation: @escaping ([PeerId]) -> Signal<Bool, NoError> = { _ in .single(true) },
         selectedPeerIds: Set<PeerId> = [], okTitle: String = translate(key: "Modal.OK", []),
@@ -834,14 +802,7 @@ public enum LoomPeerPicker {
         }
     }
 
-    public static func makeGroupMembersController(context: any AccountContextProtocol, title: String, done: String, selectedPeers: Set<PeerId>, onComplete: @escaping ([PeerId]) -> Void) -> LoomScreenHost? {
-        LoomScreens.controller("create.group.members", context: context, native: [
-            "source": PeerPickerSource.contacts(settings: [.contacts, .remote]),
-            "title": title, "okTitle": done, "isNewGroup": true, "selectedPeerIds": selectedPeers, "onProceed": onComplete
-        ]) as? LoomScreenHost
-    }
-
-    public static func presentBotInvite(context: any AccountContextProtocol, window: Window, bot: TelegramUser) {
+    public static func presentBotInvite(context: any AccountContextProtocol, window: PlatformWindow, bot: TelegramUser) {
         guard canInviteUsersToBot(bot) else { return }
         let limit = Int32(botInviteRecipientLimit)
         let title = translate(key: "Bot.InvitePicker.Title", [])
@@ -876,14 +837,14 @@ public enum LoomPeerPicker {
     }
 
     public static func selectSpecificPeer(context: any AccountContextProtocol, peerType: ReplyMarkupButtonRequestPeerType, messageId: MessageId, buttonId: Int32, maxQuantity: Int32) {
-        presentSpecificPeer(context: context, peerType: peerType, botPeerId: messageId.peerId, maxQuantity: maxQuantity, window: context.window, send: { context.engine.peers.sendBotRequestedPeer(messageId: messageId, buttonId: buttonId, requestedPeerIds: $0) }, completion: { _ in })
+        presentSpecificPeer(context: context, peerType: peerType, botPeerId: messageId.peerId, maxQuantity: maxQuantity, window: context.hostWindow, send: { context.engine.peers.sendBotRequestedPeer(messageId: messageId, buttonId: buttonId, requestedPeerIds: $0) }, completion: { _ in })
     }
 
-    public static func selectSpecificPeerForWebView(context: any AccountContextProtocol, peerType: ReplyMarkupButtonRequestPeerType, botPeerId: PeerId, requestId: String, buttonId: Int32, maxQuantity: Int32, window: Window, completion: @escaping (Bool) -> Void) {
+    public static func selectSpecificPeerForWebView(context: any AccountContextProtocol, peerType: ReplyMarkupButtonRequestPeerType, botPeerId: PeerId, requestId: String, buttonId: Int32, maxQuantity: Int32, window: PlatformWindow, completion: @escaping (Bool) -> Void) {
         presentSpecificPeer(context: context, peerType: peerType, botPeerId: botPeerId, maxQuantity: maxQuantity, window: window, send: { context.engine.peers.sendBotRequestedPeer(peerId: botPeerId, requestId: requestId, buttonId: buttonId, requestedPeerIds: $0) }, completion: completion)
     }
 
-    private static func presentSpecificPeer(context: any AccountContextProtocol, peerType: ReplyMarkupButtonRequestPeerType, botPeerId: PeerId, maxQuantity: Int32, window: Window, send: @escaping ([PeerId]) -> Signal<Void, SendBotRequestedPeerError>, completion: @escaping (Bool) -> Void) {
+    private static func presentSpecificPeer(context: any AccountContextProtocol, peerType: ReplyMarkupButtonRequestPeerType, botPeerId: PeerId, maxQuantity: Int32, window: PlatformWindow, send: @escaping ([PeerId]) -> Signal<Void, SendBotRequestedPeerError>, completion: @escaping (Bool) -> Void) {
         if case let .createBot(cb) = peerType {
             let modal = LoomScreens.present("compose.createbot", context: context, state: [
                 "managerId": .string(String(botPeerId.toInt64())), "botUsername": .string(cb.suggestedUsername ?? ""),
@@ -915,10 +876,9 @@ public enum LoomPeerPicker {
         }
         let createChannel: () -> Void = {
             handled = true
-            var requires: CreateChannelRequires = []
-            if case let .channel(c) = peerType, c.hasUsername == true { requires.insert(.username) }
+            let requiresUsername = if case let .channel(c) = peerType { c.hasUsername == true } else { false }
             let onComplete: (PeerId) -> Void = { id in PeerPickerHooks.shared.openChat(context, id); invoke([id]) }
-            guard LoomScreens.open("channel.create", context: context, native: ["requires": requires, "onComplete": onComplete], presentation: .push) != nil else { return }
+            guard LoomScreens.open("channel.create", context: context, native: ["requiresUsername": requiresUsername, "onComplete": onComplete], presentation: .push) != nil else { return }
             LoomModals.closeAll(in: window)
         }
         _ = present(window: window, context: context, title: translate(key: titleKey, []), source: .botRequest(peerType: peerType, createGroup: createGroup, createChannel: createChannel, limit: maxQuantity, window: window), limit: maxQuantity).start(next: invoke, completed: { if !handled { completion(false) } })

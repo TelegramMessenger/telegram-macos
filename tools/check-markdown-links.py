@@ -1,17 +1,36 @@
+from collections.abc import Iterator
 import argparse
 from pathlib import Path
 import re
+import string
 import sys
 import unicodedata
 from urllib.parse import unquote
 
+ESCAPE_RE = re.compile(r"\\([" + re.escape(string.punctuation) + r"])")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
-FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+BACKTICK_RUN_RE = re.compile(r"`+")
+INLINE_TOKEN_RE = re.compile(r"\\.|`+|!\[|[\[\]<]")
+PAREN_TOKEN_RE = re.compile(r"\\.|[()]|[ \t]+")
+ANGLE_TARGET_RE = re.compile(r"<((?:\\.|[^\\<>])*)>")
+TARGET_PART_RE = re.compile(r"(?:\\.|[^\\()\s])+")
+LINK_END_RE = re.compile(
+    r"""(?:[ \t]+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^\\()])*\)))?[ \t]*\)"""
+)
+HTML_DELIMITERS = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>", "<!": ">"}
+HTML_DECLARATION_RE = re.compile(r"<![A-Z]+[ \t]")
+INLINE_HTML_RE = re.compile(
+    r"<[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>]*>|"
+    r"<[a-zA-Z][a-zA-Z0-9-]*"
+    r"""(?:[ \t]+[a-zA-Z_:][a-zA-Z0-9_:.-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^ \t"'=<>`]+))?)*"""
+    r"[ \t]*/?>"
+)
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}(?=[^`]*$)|~{3,})")
+LIST_RE = re.compile(r"^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
-REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?")
-HTML_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
-INLINE_LINK_IN_HEADING_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^<>]+)>|([^\s<>]+))")
+HTML_ID_RE = re.compile(r"""(?<!\S)(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -29,28 +48,182 @@ def default_files(root: Path) -> list[Path]:
     return files
 
 
-def strip_inline_code(line: str) -> str:
-    out: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        if line[i] == "`":
-            j = i
-            while j < n and line[j] == "`":
-                j += 1
-            ticks = j - i
-            end = line.find("`" * ticks, j)
+def paired_parentheses(line: str) -> dict[int, int]:
+    stack: list[int] = []
+    pairs: dict[int, int] = {}
+    for token in PAREN_TOKEN_RE.finditer(line):
+        if token[0] == "(":
+            stack.append(token.start())
+        elif token[0] == ")" and stack:
+            pairs[stack.pop()] = token.end()
+        elif token[0].isspace():
+            stack.clear()
+    return pairs
+
+
+def link_destination(
+    line: str, opening: int, pairs: dict[int, int]
+) -> tuple[int, str] | None:
+    start = opening + 1
+    while start < len(line) and line[start] in " \t":
+        start += 1
+    if line.startswith("<", start):
+        angle = ANGLE_TARGET_RE.match(line, start)
+        if not angle:
+            return None
+        end = angle.end()
+        target = angle[1].strip()
+    else:
+        end = start
+        while end < len(line):
+            if part := TARGET_PART_RE.match(line, end):
+                end = part.end()
+            elif end in pairs:
+                end = pairs[end]
+            else:
+                break
+        target = line[start:end]
+    tail = LINK_END_RE.match(line, end)
+    return (tail.end(), target) if tail else None
+
+
+def inline_html_end(line: str, start: int, unclosed: set[str]) -> int:
+    for prefix, suffix in HTML_DELIMITERS.items():
+        if prefix not in unclosed and line.startswith(prefix, start):
+            if prefix == "<!" and not HTML_DECLARATION_RE.match(line, start):
+                return start
+            end = line.find(suffix, start + 2)
             if end != -1:
-                out.append(" " * (end + ticks - i))
-                i = end + ticks
-                continue
-        out.append(line[i])
-        i += 1
+                return end + len(suffix)
+            unclosed.add(prefix)
+            return start
+    tag = INLINE_HTML_RE.match(line, start)
+    return tag.end() if tag else start
+
+
+def inline_spans(line: str) -> tuple[list[tuple[int, int]], list[tuple[int, int, str]]]:
+    positions_by_width: dict[int, list[int]] = {}
+    for run in BACKTICK_RUN_RE.finditer(line):
+        positions_by_width.setdefault(run.end() - run.start(), []).append(run.start())
+    for positions in positions_by_width.values():
+        positions.reverse()
+
+    pairs = paired_parentheses(line) if "](" in line else {}
+    code: list[tuple[int, int]] = []
+    links: list[tuple[int, int, str]] = []
+    labels: list[tuple[int, bool]] = []
+    last_link_opening = -1
+    unclosed_html: set[str] = set()
+    skip_until = 0
+    for token in INLINE_TOKEN_RE.finditer(line):
+        if token.start() < skip_until:
+            continue
+        if token[0] == "<":
+            skip_until = inline_html_end(line, token.start(), unclosed_html)
+        elif token[0] in ("[", "!["):
+            labels.append((token.start(), token[0] == "!["))
+        elif token[0] == "]" and labels:
+            opening, is_image = labels.pop()
+            if (
+                (is_image or opening > last_link_opening)
+                and line.startswith("(", token.end())
+                and (destination := link_destination(line, token.end(), pairs))
+            ):
+                skip_until, target = destination
+                links.append((token.end(), skip_until, target))
+                if not is_image:
+                    last_link_opening = opening
+        elif token[0].startswith("`"):
+            width = token.end() - token.start()
+            positions = positions_by_width.get(width)
+            while positions and positions[-1] <= token.start():
+                positions.pop()
+            if positions:
+                skip_until = positions.pop() + width
+                code.append((token.start(), skip_until))
+    return code, links
+
+
+def strip_inline_code(line: str) -> str:
+    if "`" not in line:
+        return line
+    code, _ = inline_spans(line)
+    out: list[str] = []
+    start = 0
+    for opening, closing in code:
+        out.append(line[start:opening])
+        out.append(" " * (closing - opening))
+        start = closing
+    out.append(line[start:])
     return "".join(out)
 
 
+def leading_indent(line: str) -> int:
+    width = 0
+    for ch in line:
+        if ch == " ":
+            width += 1
+        elif ch == "\t":
+            width += 4 - (width % 4)
+        else:
+            break
+    return width
+
+
+def iter_markdown_lines(lines: list[str]) -> Iterator[tuple[int, str]]:
+    fence_char = ""
+    fence_len = 0
+    indented_code = False
+    list_open = False
+    previous_blank = True
+    for lineno, line in enumerate(lines, start=1):
+        if fence_char:
+            match = FENCE_RE.match(line)
+            if match:
+                marker = match.group(1)
+                if marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
+                    fence_char = ""
+                    fence_len = 0
+            previous_blank = False
+            continue
+
+        blank = line.strip() == ""
+        if indented_code:
+            if blank or leading_indent(line) >= 4:
+                previous_blank = blank
+                continue
+            indented_code = False
+
+        match = FENCE_RE.match(line)
+        if match:
+            marker = match.group(1)
+            fence_char = marker[0]
+            fence_len = len(marker)
+            previous_blank = False
+            continue
+
+        if not list_open and previous_blank and not blank and leading_indent(line) >= 4:
+            indented_code = True
+            previous_blank = False
+            continue
+
+        if LIST_RE.match(line):
+            list_open = True
+        elif not blank and leading_indent(line) < 4:
+            list_open = False
+
+        previous_blank = blank
+        yield lineno, line
+
+
 def github_slug(heading: str) -> str:
-    text = INLINE_LINK_IN_HEADING_RE.sub(r"\1", heading)
+    pieces = []
+    start = 0
+    for opening, closing, _ in inline_destinations(heading):
+        pieces.append(heading[start:opening])
+        start = closing
+    pieces.append(heading[start:])
+    text = "".join(pieces)
     text = HTML_TAG_RE.sub("", text)
     text = text.replace("`", "")
     text = text.strip().lower()
@@ -71,27 +244,13 @@ def extract_anchors(path: Path) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    fence_char = ""
-    fence_len = 0
     prev_line = ""
-    for line in lines:
-        m = FENCE_RE.match(line)
-        if m:
-            marker = m.group(1)
-            if not fence_char:
-                fence_char = marker[0]
-                fence_len = len(marker)
-                prev_line = ""
-                continue
-            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
-                fence_char = ""
-                fence_len = 0
-                prev_line = ""
-                continue
-        if fence_char:
-            continue
+    prev_lineno = 0
+    for lineno, line in iter_markdown_lines(lines):
+        if lineno != prev_lineno + 1:
+            prev_line = ""
 
-        for id_match in HTML_ID_RE.finditer(line):
+        for id_match in HTML_ID_RE.finditer(strip_inline_code(line)):
             anchor = id_match.group(1) or id_match.group(2)
             if anchor:
                 anchors.add(anchor)
@@ -107,93 +266,35 @@ def extract_anchors(path: Path) -> set[str]:
         if heading_text is not None:
             base = github_slug(heading_text)
             if base:
-                seen = counts.get(base, 0)
-                counts[base] = seen + 1
-                anchors.add(base if seen == 0 else f"{base}-{seen}")
+                slug = base
+                while slug in counts:
+                    counts[base] += 1
+                    slug = f"{base}-{counts[base]}"
+                counts[slug] = 0
+                anchors.add(slug)
 
         prev_line = line
+        prev_lineno = lineno
     return anchors
 
 
+def inline_destinations(line: str) -> Iterator[tuple[int, int, str]]:
+    if "](" in line:
+        _, links = inline_spans(line)
+        yield from links
+
+
 def extract_inline_links(line: str) -> list[str]:
-    clean = strip_inline_code(line)
-    targets: list[str] = []
-    i = 0
-    n = len(clean)
-    while i < n:
-        if clean[i] == "[" and (i == 0 or clean[i - 1] != "\\"):
-            depth = 1
-            j = i + 1
-            while j < n and depth > 0:
-                if clean[j] == "\\" and j + 1 < n:
-                    j += 2
-                    continue
-                if clean[j] == "[":
-                    depth += 1
-                elif clean[j] == "]":
-                    depth -= 1
-                j += 1
-            if depth == 0 and j < n and clean[j] == "(":
-                k = j + 1
-                while k < n and clean[k] in (" ", "\t"):
-                    k += 1
-                if k < n and clean[k] == "<":
-                    end = clean.find(">", k + 1)
-                    if end != -1:
-                        targets.append(clean[k + 1 : end].strip())
-                        close = clean.find(")", end + 1)
-                        i = close + 1 if close != -1 else end + 1
-                        continue
-                paren_depth = 1
-                end = k
-                while end < n and paren_depth > 0:
-                    ch = clean[end]
-                    if ch == "\\" and end + 1 < n:
-                        end += 2
-                        continue
-                    if ch == "(":
-                        paren_depth += 1
-                    elif ch == ")":
-                        paren_depth -= 1
-                        if paren_depth == 0:
-                            break
-                    end += 1
-                if paren_depth == 0:
-                    raw = clean[k:end].strip()
-                    if raw:
-                        target = raw.split()[0]
-                        if target.startswith("<") and target.endswith(">"):
-                            target = target[1:-1]
-                        targets.append(target)
-                    i = end + 1
-                    continue
-        i += 1
-    return targets
+    return [target for _, _, target in inline_destinations(line) if target]
 
 
 def iter_links(path: Path) -> list[tuple[int, str]]:
     results: list[tuple[int, str]] = []
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    fence_char = ""
-    fence_len = 0
-    for lineno, line in enumerate(lines, start=1):
-        m = FENCE_RE.match(line)
-        if m:
-            marker = m.group(1)
-            if not fence_char:
-                fence_char = marker[0]
-                fence_len = len(marker)
-                continue
-            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
-                fence_char = ""
-                fence_len = 0
-                continue
-        if fence_char:
-            continue
-
+    for lineno, line in iter_markdown_lines(lines):
         rm = REF_DEF_RE.match(line)
         if rm:
-            results.append((lineno, rm.group(2)))
+            results.append((lineno, rm.group(1) or rm.group(2)))
             continue
 
         for target in extract_inline_links(line):
@@ -215,6 +316,8 @@ def main() -> int:
                 files.extend(sorted(full.rglob("*.md")))
             elif full.is_file():
                 files.append(full)
+            else:
+                parser.error(f"not a file or directory: {p}")
     else:
         files = default_files(root)
 
@@ -241,16 +344,20 @@ def main() -> int:
 
     for md_file in files:
         for lineno, raw_target in iter_links(md_file):
-            if not raw_target or SCHEME_RE.match(raw_target):
+            target = ESCAPE_RE.sub(r"\1", raw_target)
+            if not target or SCHEME_RE.match(target) or target.startswith("//"):
                 continue
             checked_links += 1
-            if "#" in raw_target:
-                path_part, anchor_part = raw_target.split("#", 1)
+            if "#" in target:
+                path_part, anchor_part = target.split("#", 1)
             else:
-                path_part, anchor_part = raw_target, ""
+                path_part, anchor_part = target, ""
             path_part = unquote(path_part.split("?", 1)[0])
             anchor_part = unquote(anchor_part)
 
+            if "\x00" in path_part:
+                broken.append((md_file, lineno, raw_target, "invalid path: NUL byte"))
+                continue
             target_path = resolve_target(md_file, path_part)
 
             if not target_path.exists():

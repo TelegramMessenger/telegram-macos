@@ -44,6 +44,13 @@ test "missing authors suppress timers and the current account takes priority ove
     expect(contains(state("output").text, "after 2 days they are sent."))
 }
 
+test "a one-year auto-delete timer is named in years" {
+    handle("timer", args: [["hasAuthor": true, "seconds": 31536000, "channel": true]])
+    expect(state("output").text == "Messages in this channel will be automatically deleted after 1 years")
+    handle("timer", args: [["hasAuthor": true, "seconds": 15724800, "channel": true]])
+    expect(state("output").text == "Messages in this channel will be automatically deleted after 6 months")
+}
+
 test "location proximity uses ordered names and prefers the sender account" {
     handle("proximity", args: [["from": "Ada", "to": "Bea", "fromAccount": true, "toAccount": true, "distance": "20 meters"]])
     expect(state("output") == "You are now within 20 meters from Bea")

@@ -14,26 +14,21 @@ public extension Double {
 
 public extension Int64 {
     func prettyFormatter(_ n: Int64, iteration: Int, rounded: Bool = false) -> String {
-        let keys = ["K", "M", "B", "T"]
-        var d = Double((n / 100)) / 10.0
-        if rounded {
-            d = floor(d)
+        let suffixes = ["K", "M", "B", "T"]
+        var value = n
+        var index = iteration
+        while value >= 1_000_000 && index < suffixes.count - 1 {
+            value /= 1_000
+            index += 1
         }
-        let isRound:Bool = (Int(d) * 10) % 10 == 0
-        if d < 1000 {
-            if d == 1 {
-                return "\(Int(d))\(keys[iteration])"
-            } else {
-                var result = "\((d > 99.9 || isRound || (!isRound && d > 9.99)) ? d * 10 / 10 : d)"
-                if result.hasSuffix(".0") {
-                    result = result.prefix(result.count - 2)
-                }
-                return result + "\(keys[iteration])"
-            }
+
+        let suffix = suffixes[index]
+        let (whole, tenth) = (value / 100).quotientAndRemainder(dividingBy: 10)
+        if rounded || tenth == 0 {
+            return "\(tenth < 0 ? whole - 1 : whole)\(suffix)"
         }
-        else {
-            return self.prettyFormatter(Int64(d), iteration: iteration + 1, rounded: rounded)
-        }
+        let sign = value < 0 ? "-" : ""
+        return "\(sign)\(abs(whole)).\(abs(tenth))\(suffix)"
     }
 
     var prettyNumber:String {

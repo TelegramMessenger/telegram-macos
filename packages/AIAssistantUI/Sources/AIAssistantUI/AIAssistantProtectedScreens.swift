@@ -1,17 +1,12 @@
-import Foundation
 import InputDataUI
 
 public enum AIAssistantProtectedScreens {
     public static let screenName = "AIAssistantUI.AIAssistantProtectedScreen"
 
-    private static let controllers = NSHashTable<AnyObject>.weakObjects()
-
-    static func protect(_ controller: LoomPresentable) {
-        controllers.add(controller)
-    }
+    private static let screens: Set = ["ai.connect", "ai.agent.instructions", "ai.access", "ai.access.agent", "ai.agent.edit", "ai.settings", "ai.dictator"]
 
     public static func contains(_ controller: LoomPresentable) -> Bool {
-        let id = (controller as? LoomScreenController)?.screenId ?? (controller as? LoomScreenModal)?.screen.screenId
-        return controllers.contains(controller) || id == "ai.connect" || id == "ai.agent.instructions" || id == "ai.access" || id == "ai.access.agent" || id == "ai.agent.edit" || id == "ai.settings"
+        let page = (controller as? LoomScreenController)?.screenId
+        return page == "ai.agent.profile" || (page ?? (controller as? LoomScreenModal)?.screen.screenId).map(screens.contains) == true
     }
 }

@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import LocalAnimations
@@ -7,7 +7,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import ChatModeTypes
 
 public struct ChatCompactGiftCodeCard {
@@ -21,10 +21,10 @@ public struct ChatCompactGiftCodeCard {
         public let info: ChatTextSpans
         public let sticker: LocalAnimatedSticker
         public let blur: Bool
-        public let background: NSColor
-        public let blurColor: NSColor
+        public let background: PlatformColor
+        public let blurColor: PlatformColor
         public let actionTitle: ChatHostSelectableText
-        public let actionColor: NSColor
+        public let actionColor: PlatformColor
     }
 
     public static let maxWidth: CGFloat = 240

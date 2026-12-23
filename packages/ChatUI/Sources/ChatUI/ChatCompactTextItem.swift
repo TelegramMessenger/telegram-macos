@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import InAppSettings
 import ChatHistoryModel
 import ChatModeTypes
@@ -14,9 +14,9 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
+import Foundation; import LoomCore; import Colors; import FoundationUtils
 import InputView
-import Quartz.ImageKit
+import Foundation
 import InputDataUI
 
 final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow {
@@ -82,7 +82,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private let statusLook: ChatHistoryStatus.Look
     let neighbors: MessageBubbleImageNeighbors
     var leading: Bool { geometry?.leading ?? isIncoming }
-    var mask: (CGImage, NSEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
+    var mask: (CGImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: leading, neighbors: neighbors) }
     private(set) var shimmerMask: CGImage?
     let previewReply: ReplyModel?
     private(set) var geometry: ChatCompactRowGeometry?
@@ -96,7 +96,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return header
     }
     private(set) var markup: ChatCompactChrome.Markup?
-    private let spoilerColor: NSColor
+    private let spoilerColor: PlatformColor
     private let spoilerRevealed: Bool
     private let rich: Bool
     private let textAttributeFamilies: ChatLoomBubbleFamilies?
@@ -146,7 +146,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     private var singleLineBodyMinWidth: CGFloat?
     private var selecting: Bool { isList && chatInteraction.presentation.selectionState != nil }
 
-    init?(_ initialSize: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, preview: Preview? = nil) {
+    init?(_ initialSize: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool?, preview: Preview? = nil) {
         let context = interaction.interactionContext
         guard case let .MessageEntry(message, _, isRead, renderType, entryItemType, _, _) = entry else { return nil }
         let isList = renderType == .list
@@ -294,7 +294,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             return WPLayoutPresentation(text: bubble.text,
                                         activity: presentation.chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: !isList),
                                         link: bubble.link, selectText: bubble.selectText,
-                                        ivIcon: presentation.chat.instantPageIcon(isIncoming, !isList, presentation: presentation), renderType: isList ? .list : .bubble,
+                                        renderType: isList ? .list : .bubble,
                                         pattern: presentation.chat.webPreviewPattern(message))
         }
         if let factCheck = message.factCheckAttribute, case .Loaded = factCheck.content {
@@ -443,7 +443,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             streamWindow = nil
         }
         self.isThinking = thinking
-        self.streamWindow = streamWindow.flatMap { $0.reveal(at: CACurrentMediaTime()) == nil ? nil : $0 }
+        self.streamWindow = streamWindow.flatMap { $0.reveal(at: PlatformClock.now) == nil ? nil : $0 }
         let animatesText = restricted == nil && (thinking || self.streamWindow != nil)
         self.foldsBody = !isNewsPreview && (hasBlocks || animatesText)
         self.newsMayItems = isNewsPreview ? !message.isCopyProtected(cachedData: interaction.presentation.cachedData) : nil
@@ -557,7 +557,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                         .withUpdatedId(MessageId(peerId: parent.id.peerId, namespace: Namespaces.Message.Local, id: MessageId.Id(i)))
                 }
                 let grouped = GroupedLayout(messages, type: .photoOrVideo)
-                grouped.measure(NSMakeSize(maxWidth, min(maxWidth, 320.0)), spacing: 2.0)
+                grouped.measure(CGSize(width: maxWidth, height: min(maxWidth, 320.0)), spacing: 2.0)
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
@@ -649,7 +649,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return label
     }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
 
     override func isEqual(_ object: Any?) -> Bool {
         guard let object = object as? ChatCompactTextItem else { return false }
@@ -835,9 +835,9 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                 }
                 host = built
                 if !rich, built.lines.count == 1, let line = built.lines.first {
-                    let range = CTLineGetStringRange(line)
+                    let range = line.stringRange
                     if range.location == 0 && range.length == built.string.length {
-                        let typographic = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+                        let typographic = line.width
                         singleLineBodyMinWidth = ceil(max(built.size.width, typographic)) + 1
                     } else {
                         singleLineBodyMinWidth = nil
@@ -939,12 +939,15 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
     }
 
-    private func bodyHost(_ width: CGFloat, selectText: NSColor) -> LoomHostTextLayout? {
+    private func bodyHost(_ width: CGFloat, selectText: PlatformColor) -> LoomHostTextLayout? {
         let highlight = rich ? nil : self.highlight.map { ($0, presentation.colors.accentIcon.withAlphaComponent(0.5).cgColor) }
         guard let candidate = ChatHostSelectableText(textSpans, width: width, mode: rich ? .textView : .compact, interactions: interactions,
                                                      mayItems: mayItems, alwaysStaticItems: true, selectText: selectText, strokeLinks: strokeLinks,
                                                      spoilerColor: spoilerRevealed ? nil : spoilerColor, highlight: highlight) else { return nil }
-        if let selected = body?.selectedRange { candidate.selectedRange = selected }
+        if let body {
+            candidate.selectedRange = body.selectedRange
+            selectManager.moveSelection(from: body, to: candidate)
+        }
         body = candidate
         return candidate.host
     }
@@ -956,16 +959,21 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return used
     }
 
-    private func measureFoldedBody(width: CGFloat, selectText: NSColor) -> ChatCompactRowGeometry.Body {
+    private func measureFoldedBody(width: CGFloat, selectText: PlatformColor) -> ChatCompactRowGeometry.Body {
         let activeRanges = foldedBody?.blocks.compactMap { block -> (NSRange, Int)? in
             block.text.hasSelectText ? (block.text.selectedRange.range, block.fold.index) : nil
-        } ?? (richPage == nil ? selectManager.findAll(entry.stableId) : [])
+        } ?? []
         let measured = ChatLoomFoldedText(spans: textSpans, revealed: entry.additionalData.quoteRevealed, interactions: interactions, strokeLinks: strokeLinks,
                                           spoilerColor: spoilerRevealed ? nil : spoilerColor, mayItems: mayItems, selectText: selectText, width: width,
                                           identifiesBlocks: streamWindow == nil && !isThinking, thinking: isThinking)
         for block in measured.blocks {
-            if let range = activeRanges.first(where: { $0.1 == block.fold.index })?.0.intersection(NSRange(location: 0, length: block.text.value.length)) {
+            if foldedBody == nil, richPage == nil {
+                selectManager.adoptSelection(for: entry.stableId, index: block.fold.index, in: block.text)
+            } else if let range = activeRanges.first(where: { $0.1 == block.fold.index })?.0.intersection(NSRange(location: 0, length: block.text.value.length)) {
                 block.text.selectedRange.range = range
+                if let previous = foldedBody?.blocks.first(where: { $0.fold.index == block.fold.index }) {
+                    selectManager.moveSelection(from: previous.text, to: block.text)
+                }
             }
         }
         foldedBody = measured
@@ -1052,7 +1060,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     }
 
     private var richBlocks: [String: (entry: ChatLoomDrawnRichTextHost.Entry, block: ChatHostSelectableText)] = [:]
-    private var appUpdateBlocks: (layout: ChatCompactAppUpdate.Layout, selectText: NSColor, blocks: [(frame: CGRect, block: ChatHostSelectableText)])?
+    private var appUpdateBlocks: (layout: ChatCompactAppUpdate.Layout, selectText: PlatformColor, blocks: [(frame: CGRect, block: ChatHostSelectableText)])?
 
     private func appUpdateSelectables(_ layout: ChatCompactAppUpdate.Layout) -> [(frame: CGRect, block: ChatHostSelectableText)] {
         let bubble = presentation.chat.bubble(isIncoming, !isList)
@@ -1113,6 +1121,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                                            selectText: selectText)
         if let previous = richBlocks[id], previous.entry.label.string == entry.label.string, mayItems {
             block.selectedRange = previous.block.selectedRange
+            selectManager.moveSelection(from: previous.block, to: block)
         }
         richBlocksNext[id] = (entry, block)
         blockInteractions.menuItems = { [weak self, weak block] type in
@@ -1158,13 +1167,13 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return ChatHistoryRowActions.reactionIsEligible(for: message, entry: entry, isPeerSavedMessages: chatInteraction.isPeerSavedMessages)
     }
 
-    private func reactionMenu() -> Signal<Window?, NoError> {
+    private func reactionMenu() -> Signal<PlatformWindow?, NoError> {
         guard let message, !ChatMessageEligibility.isUnsupported(message) else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
 
     private func replyAction() -> Bool {
-        guard chatInteraction.presentation.canReplyInRestrictedMode, let message, ChatCompactVisibilityBadge.allowsReply(message, accountPeerId: context.peerId),
+        guard chatInteraction.presentation.canReplyInRestrictedMode, let message, ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId),
               chatInteraction.chatLocation.threadMsgId != message.id else { return false }
         chatInteraction.setupReplyMessage(message, .init(messageId: message.id, quote: nil, innerSubject: nil))
         return true
@@ -1387,7 +1396,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         let blockRanges = foldedBody.blockRanges
         families.formUnion(foldedBody.families)
         if let streamWindow {
-            let reveals = ChatCompactStreamReveal.blocks(streamWindow, ranges: blockRanges, at: CACurrentMediaTime()).map { reveal in
+            let reveals = ChatCompactStreamReveal.blocks(streamWindow, ranges: blockRanges, at: PlatformClock.now).map { reveal in
                 reveal.map { ChatLoomDrawnTextReveal(from: $0.from, to: $0.to, duration: $0.duration, restart: $0.restart) }
             }
             for index in blocks.indices where reveals.indices.contains(blocks[index].fold.index) {
@@ -1538,7 +1547,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             guard let first = placeFoldedBody(at: origin, trailing: false, families: &families, extras: &extras) else { return nil }
             bodyText = first
         } else if let body {
-            bodyText = ChatLoomTextBubble.Text(body, drawingSize: body.host.size, origin: origin)
+            bodyText = body.host.size.width > 0 ? ChatLoomTextBubble.Text(body, drawingSize: body.host.size, origin: origin) : nil
         } else if hasNoBody {
             bodyText = nil
         } else {
@@ -1575,9 +1584,8 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                 let box = rect.offsetBy(dx: -1, dy: 0)
                 let inner = CGRect(origin: .zero, size: box.size).focus(layout.layoutSize)
                 let origin = CGPoint(x: box.minX + inner.minX, y: box.minY + inner.minY)
-                chrome.parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin)))
+                chrome.parts.append(.init(suffix: "ce", text: .init(layout, drawingSize: layout.layoutSize, origin: origin), region: .effect))
             }
-            chrome.regions.append((.effect, rect))
             chrome.families.insert(.effects)
         }
         if isList {
@@ -1589,12 +1597,8 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                 families.insert(.groups)
             }
         }
-        if isSharable || self.chrome.source != nil || chatInteraction.showsPinnedMessageSource {
-            guard let share = ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: stamp, presentation: presentation, scale: presentation.scaleFactor, listWidth: isList ? width : nil, source: self.chrome.source != nil || chatInteraction.showsPinnedMessageSource, leading: !isIncoming && chatInteraction.showsPinnedMessageSource) else { return nil }
-            chrome.share = share
-            chrome.regions.append((.share, share.frame))
-            chrome.families.insert(.share)
-        }
+        ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: stamp, presentation: presentation, scale: presentation.scaleFactor, listWidth: isList ? width : nil,
+                                      shares: isSharable, source: self.chrome.source != nil, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
         if let original {
             let rect = CGRect(origin: CGPoint(x: content.minX, y: content.maxY - original.size.height), size: original.size)
             guard addOriginal(original, frame: rect, families: &families, extras: &extras, chrome: &chrome) else { return nil }
@@ -1671,11 +1675,16 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
             guard ChatLoomTextBubble.valid(rect) else { return nil }
             let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
             chrome.addVerification(peer, message: message, color: color, frame: rect)
-            chrome.regions.append((.verification, rect))
             chrome.families.insert(.authorStatus)
         }
         if let status = header?.status, let rect = headerInk?.status {
             guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome) else { return nil }
+        }
+        if let header, let headerInk {
+            guard ChatCompactChrome.addHeader(headerInk, badgeRegion: header.badge != nil && chatInteraction.peer is TelegramChannel, to: &chrome) else { return nil }
+            families.insert(.groups)
+        } else {
+            families.formUnion(ChatCompactChrome.families(self.chrome.chat))
         }
         families.formUnion(chrome.families)
         if isLoadingStory {
@@ -1693,13 +1702,6 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         }
         if let paid {
             guard ChatCompactChrome.addPaid(paid, stamp: stamp, families: &families, to: &extras) else { return nil }
-        }
-        if let header, let headerInk {
-            guard ChatCompactChrome.addHeader(headerInk, badgeRegion: header.badge != nil && chatInteraction.peer is TelegramChannel,
-                                              families: &families, to: &extras) else { return nil }
-            families.insert(.groups)
-        } else {
-            families.formUnion(ChatCompactChrome.families(self.chrome.chat))
         }
         if !isList, let compactForward, let message {
             guard compactForward.append(message: message, authorHeight: self.chrome.header?.height, bubble: geometry.bubbleFrame, incoming: leading,
@@ -1750,7 +1752,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return status
     }
 
-    private var thinkingFont: NSFont {
+    private var thinkingFont: LoomFont {
         textSpans.string.isEmpty ? .italic(presentation.fontSize) : textSpans.face(at: 0)
     }
 
@@ -1797,36 +1799,26 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
     }
 
     private func addListHeader(_ header: ChatCompactChrome.Header, author: ChatHostSelectableText, content: CGRect, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
-        func add(_ suffix: String, _ text: ChatHostSelectableText, _ origin: CGPoint) -> CGRect? {
-            guard let used = ChatLoomTextBubble.textFamilies(text) else { return nil }
-            let rect = CGRect(origin: origin, size: text.layoutSize)
-            guard ChatLoomTextBubble.valid(rect) else { return nil }
-            chrome.families.formUnion(used)
-            chrome.parts.append(ChatLoomTextBubble.Part(suffix: suffix, text: ChatLoomTextBubble.Text(text, drawingSize: text.layoutSize, origin: origin)))
-            return rect
-        }
         let verification = header.verification.flatMap { PremiumStatusControl.controlSize($0, false, left: true) }
         guard let ink = ChatCompactChrome.listHeaderInk(
             author: CGRect(x: content.minX, y: ChatCompactRowGeometry.listTopOffset, width: author.layoutSize.width, height: author.layoutSize.height),
             forwardInset: self.chrome.insets.forwardInset, verification: verification, status: header.status?.size,
             badge: header.badge?.layoutSize, badgeBackground: header.badgeBox != nil, boost: header.boost
-        ), let nameFrame = add("ln", author, ink.name.origin) else { return false }
+        ), ink.name.map({ chrome.add("ln", author, at: $0.origin, region: .senderName) != nil }) ?? true else { return false }
         if let peer = header.verification, let rect = ink.verification {
             guard ChatLoomTextBubble.valid(rect) else { return false }
             let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
             chrome.addVerification(peer, message: message, color: color, frame: rect)
-            chrome.regions.append((.verification, rect))
             chrome.families.insert(.authorStatus)
         }
         if let status = header.status, let rect = ink.status {
             guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &chrome) else { return false }
         }
-        chrome.regions.append((.senderName, nameFrame))
         if let boost = header.boost {
             guard let label = ink.boostLabel else { return false }
             var boostMarks: [ChatLoomTextBubble.Check] = []
             guard ChatCompactChrome.placeBoost(boost, labelOrigin: label.origin, iconFrame: ink.boostIcon,
-                                               marks: &boostMarks, add: { add("lbb", $0, $1) }) else { return false }
+                                               marks: &boostMarks, add: { chrome.add("lbb", $0, at: $1) }) else { return false }
             chrome.marks += boostMarks
         }
         if let badge = header.badge, let frame = ink.badge {
@@ -1834,8 +1826,7 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
                 guard let outline = ink.outline, let radius = ink.radius, ChatLoomTextBubble.valid(outline) else { return false }
                 chrome.boxes.append(.init(frame: outline, color: color.withAlphaComponent(0.2), radius: radius, bar: nil))
             }
-            guard let badgeFrame = add("lb", badge, frame.origin) else { return false }
-            if chatInteraction.peer is TelegramChannel { chrome.regions.append((.adminBadge, badgeFrame)) }
+            guard chrome.add("lb", badge, at: frame.origin, region: chatInteraction.peer is TelegramChannel ? .adminBadge : nil) != nil else { return false }
         }
         return true
     }
@@ -1874,18 +1865,18 @@ final class ChatCompactTextItem: HostedRowItem, ChatFloatingAvatarRow, ChatCompa
         return true
     }
 
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard let message, chatInteraction.presentation.selectionState == nil else { return nil }
-        guard ChatCompactVisibilityBadge.allowsReply(message, accountPeerId: context.peerId) else { return [] }
+        guard ChatMessageEligibility.allowsPrivateReply(message, accountPeerId: context.peerId) else { return [] }
         guard chatInteraction.presentation.canReplyInRestrictedMode, !chatInteraction.isLogInteraction else { return [] }
-        return [NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply, handler: { [weak self] in
+        return [PlatformAccessibilityAction(L.voiceOver.messageContextReply, perform: { [weak self] in
             self?.replyAction() ?? false
         })]
     }
 }
 
 extension TelegramTextLayout {
-    func blockMask(color: NSColor) -> CGImage? {
+    func blockMask(color: PlatformColor) -> CGImage? {
         let text = label.string as NSString
         let visible = lines.filter { $0.range.length != 1 || text.character(at: $0.range.location) != 10 }
         let rects = LoomSelectionShape.lineRects(visible.map { ($0.frame, $0.flush) }, width: size.width, join: 10, padding: (5, 3, 2))

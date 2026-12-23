@@ -1,6 +1,12 @@
-import XCTest
+import Cocoa
+import InputDataUI
+import InstantPageRendering
+import LoomCore
+import LoomTelegram
+import LoomUI
 import Postbox
-import SwiftSignalKit
+import TelegramCore
+import XCTest
 @testable import InstantPageUI
 
 final class InstantPageStackTests: XCTestCase {
@@ -8,203 +14,171 @@ final class InstantPageStackTests: XCTestCase {
         var events: [String] = []
     }
 
-    private final class FakeArticle: InstantPageStackArticle {
-        let number: Int64
+    private final class PageScreen: LoomScreenController {
+        var name = ""
+        weak var log: Log?
 
-        init(_ number: Int64) {
-            self.number = number
-        }
-
-        var stackIdentifier: String { "0:\(number)" }
-        var stackWebPageId: MediaId { MediaId(namespace: 0, id: number) }
-        var stackWindowTitle: String { "Window \(number)" }
-        var websiteName: String? { "Site \(number)" }
-        var stackURL: String? { "https://example.com/\(number)" }
-        var stackIsScrolled: Bool { false }
-        var stackProgress: Signal<CGFloat, NoError> { .single(0) }
-        func stackObserveScroll(_ handler: ((Bool) -> Void)?) {}
+        private func note(_ event: String) { if !name.isEmpty { log?.events.append("\(name).\(event)") } }
+        override func viewWillAppear(_ animated: Bool) { note("willAppear"); super.viewWillAppear(animated) }
+        override func viewDidAppear(_ animated: Bool) { note("didAppear"); super.viewDidAppear(animated) }
+        override func viewWillDisappear(_ animated: Bool) { note("willDisappear"); super.viewWillDisappear(animated) }
+        override func viewDidDisappear(_ animated: Bool) { note("didDisappear"); super.viewDidDisappear(animated) }
+        override func didRemovedFromStack() { note("removed"); super.didRemovedFromStack() }
     }
 
-    private final class FakeController: InstantPageStackController {
-        let name: String
-        let log: Log
-        var inWindow = true
-        let view = NSView()
+    private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    private let log = Log()
+    private var window: NSWindow?
 
-        init(_ name: String, _ log: Log) {
-            self.name = name
-            self.log = log
-        }
-
-        var stackReady: Signal<Bool, NoError> { .single(true) }
-        var stackHostedView: NSView { view }
-        var stackIsInWindow: Bool { inWindow }
-        func stackPrepare(size: NSSize) {}
-        func stackWillAppear(_ animated: Bool) { log.events.append("\(name).willAppear") }
-        func stackDidAppear(_ animated: Bool) { log.events.append("\(name).didAppear") }
-        func stackWillDisappear(_ animated: Bool) { log.events.append("\(name).willDisappear") }
-        func stackDidDisappear(_ animated: Bool) { log.events.append("\(name).didDisappear") }
-        func stackRemoved() { log.events.append("\(name).removed") }
-        func stackBecomeFirstResponder() { log.events.append("\(name).responder") }
+    override func setUp() {
+        super.setUp()
+        InstantPageDrawnVideoTests.installTheme()
     }
 
-    private struct Harness {
-        let stack: InstantPageStack
-        let log: Log
-        let published: Box
+    override func tearDown() {
+        window = nil
+        super.tearDown()
     }
 
-    private final class Box {
-        var pages: [[String]] = []
-        var disposable: Disposable?
-
-        deinit {
-            disposable?.dispose()
-        }
+    private func page(_ number: Int64) throws -> InstantPageStack.Page {
+        let blocks: [InstantPageBlock] = [
+            .title(.plain("Title \(number)")),
+            .details(title: .plain("Outer"), blocks: [.details(title: .plain("Inner"), blocks: [.paragraph(.plain("needle deep"))], expanded: false)], expanded: false),
+        ] + (0 ..< 60).map { .paragraph(.anchor(text: .plain("Row \($0) " + String(repeating: "text that wraps when the page is narrow ", count: 6) + ($0 % 20 == 0 ? "needle" : "")), name: "row \($0)")) }
+        let content = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "https://example.com/\(number)", views: nil)
+        let id = MediaId(namespace: 0, id: number)
+        let source = InstantPageSource(page: content, webPage: TelegramMediaWebpage(webpageId: id, content: .Pending(0, nil)))
+        let doc = source.document(theme: instantPageThemeForType(.light, settings: .defaultSettings), ring: .black).merging(["ready": true]) { $1 }
+        let screen = try PageScreen(.bundled(id: "instantPage.article", bundle: .module), environment: environment)
+        screen.name = "c\(number)"
+        screen.log = log
+        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 400))
+        screen.set("doc", .record(LoomRecord(doc)))
+        screen.loomView?.updateNow()
+        return InstantPageStack.Page(webPageId: id, values: ["title": .string("Window \(number)")], controller: screen)
     }
 
-    private func spin(_ seconds: TimeInterval) {
+    private func reader(_ root: InstantPageStack.Page, inWindow: Bool = true) throws -> (stack: InstantPageStack, screen: LoomScreenController) {
+        let stack = InstantPageStack(root: root)
+        let screen = try LoomScreenController(.bundled(id: "instantPage.instantView", bundle: .module), environment: environment, state: ["windowed": false])
+        screen.media = stack.media
+        let libraries = LoomTelegramLibraries.registry()
+        libraries.implementAction("ui.publish") { [weak screen] arguments, _ in arguments.first.map { screen?.onPublish?($0) } }
+        screen.libraries = libraries
+        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 600, height: 400))
+        stack.pageSizeProvider = { [weak screen] in screen?.view.bounds.size ?? .zero }
+        stack.attach(screen)
+        window = NSWindow(contentRect: screen.view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window?.isReleasedWhenClosed = false
+        if inWindow { window?.contentView?.addSubview(screen.view) }
+        stack.viewWillAppear(false)
+        stack.viewDidAppear()
+        settle(screen, 0.1)
+        return (stack, screen)
+    }
+
+    private func settle(_ screen: LoomScreenController, _ seconds: TimeInterval = 0.7) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.005))
+            screen.loomView?.updateNow()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
     }
 
-    private func makePage(_ number: Int64, _ log: Log) -> InstantPageStack.Page {
-        InstantPageStack.Page(article: FakeArticle(number), controller: FakeController("c\(number)", log))
-    }
-
-    private func harness(slide: TimeInterval = 0.2, fallback: TimeInterval = 0.05) -> Harness {
-        let log = Log()
-        let root = makePage(1, log)
-        let stack = InstantPageStack(root: root.article, controller: root.controller, values: [:], slideDuration: slide, renderFallback: fallback)
-        let box = Box()
-        box.disposable = stack.pages.get().start(next: { value in
-            guard case let .list(records) = value else { return }
-            box.pages.append(records.compactMap { record in
-                guard case let .record(fields) = record, let key = fields["key"]?.asString, let side = fields["side"]?.asInt else { return nil }
-                return "\(key):\(side)"
-            })
-        })
-        stack.start(observing: nil)
-        stack.viewWillAppear(false)
-        stack.viewDidAppear()
-        return Harness(stack: stack, log: log, published: box)
-    }
-
-    func testInitialAppearanceReportsWillThenDid() {
-        let h = harness()
-        XCTAssertEqual(h.log.events, ["c1.willAppear", "c1.didAppear"])
-    }
-
-    func testPushRunsWillThenDidInBetaOrder() {
-        let h = harness()
-        h.log.events.removeAll()
-        h.stack.push(makePage(2, h.log))
-        spin(0.1)
-        XCTAssertEqual(h.log.events, ["c1.willDisappear", "c2.willAppear"])
-        spin(0.5)
-        XCTAssertEqual(h.log.events, ["c1.willDisappear", "c2.willAppear", "c1.didDisappear", "c2.didAppear", "c2.responder"])
-        XCTAssertTrue(h.stack.canBack)
-    }
-
-    func testOnlyTheTopPageIsMountedWhenSettled() {
-        let h = harness()
-        let before = h.published.pages.count
-        h.stack.push(makePage(2, h.log))
-        spin(0.7)
-        let sequence = Array(h.published.pages.dropFirst(before))
-        XCTAssertEqual(sequence, [["p1:0", "p2:2"], ["p1:1", "p2:0"], ["p2:0"]])
-        let afterPush = h.published.pages.count
-        h.stack.back()
-        spin(0.7)
-        XCTAssertEqual(Array(h.published.pages.dropFirst(afterPush)), [["p1:1", "p2:0"], ["p1:0", "p2:2"], ["p1:0"]])
-    }
-
-    func testRenderFallbackMovesThePagesWithoutARenderCallback() {
-        let h = harness(slide: 1.0, fallback: 0.1)
-        h.stack.isRenderIdle = { false }
-        h.stack.push(makePage(2, h.log))
-        spin(0.03)
-        XCTAssertEqual(h.published.pages.last, ["p1:0", "p2:2"])
-        h.stack.rendered()
-        XCTAssertEqual(h.published.pages.last, ["p1:0", "p2:2"])
-        spin(0.4)
-        XCTAssertEqual(h.published.pages.last, ["p1:1", "p2:0"])
-    }
-
-    func testRenderCallbackMovesThePagesBeforeTheFallback() {
-        let h = harness(slide: 1.0, fallback: 10)
-        h.stack.push(makePage(2, h.log))
-        spin(0.03)
-        XCTAssertEqual(h.published.pages.last, ["p1:0", "p2:2"])
-        h.stack.rendered()
-        XCTAssertEqual(h.published.pages.last, ["p1:1", "p2:0"])
-    }
-
-    func testOperationsDuringATransitionAreQueuedUntilItSettles() {
-        let h = harness(slide: 0.4)
-        h.stack.push(makePage(2, h.log))
-        spin(0.1)
-        h.log.events.removeAll()
-        h.stack.push(makePage(3, h.log))
-        spin(0.05)
-        XCTAssertFalse(h.log.events.contains("c3.willAppear"))
-        XCTAssertEqual(h.stack.stack.count, 2)
-        spin(0.9)
-        XCTAssertEqual(h.stack.stack.count, 3)
-        let didAppear = h.log.events.firstIndex(of: "c2.didAppear")
-        let nextWill = h.log.events.firstIndex(of: "c3.willAppear")
-        XCTAssertNotNil(didAppear)
-        XCTAssertNotNil(nextWill)
-        if let didAppear, let nextWill {
-            XCTAssertLessThan(didAppear, nextWill)
+    private func topRow(_ page: InstantPageStack.Page) throws -> String {
+        let view = try XCTUnwrap(page.controller.loomView)
+        view.updateNow()
+        var rows: [(y: CGFloat, text: String)] = []
+        view.runtime.root.forEachDescendant { element in
+            let text = element.kind == .text ? LoomSpans.plainText(element.style.spans) : ""
+            let frame = view.absoluteFrame(element)
+            if text.hasPrefix("Row "), frame.maxY > 1 { rows.append((frame.minY, text.split(separator: " ")[1].description)) }
         }
+        return try XCTUnwrap(rows.min { $0.y < $1.y }).text
     }
 
-    func testPushingAnExistingPageMovesItToTheTopWithANewKey() {
-        let h = harness()
-        let root = h.stack.stack[0]
-        let oldKey = root.key
-        h.stack.push(makePage(2, h.log))
-        spin(0.7)
-        h.stack.push(root)
-        spin(0.7)
-        XCTAssertEqual(h.stack.stack.map { $0.article.stackIdentifier }, ["0:2", "0:1"])
-        XCTAssertNotEqual(root.key, oldKey)
-        XCTAssertEqual(h.published.pages.last, ["\(root.key):0"])
-    }
-
-    func testPopReleasesThePageAfterTheSlide() {
-        let h = harness()
-        weak var weakController: AnyObject?
-        autoreleasepool {
-            let page = makePage(2, h.log)
-            weakController = page.controller
-            h.stack.push(page)
-        }
-        spin(0.7)
-        XCTAssertNotNil(weakController)
-        h.stack.back()
-        spin(0.08)
-        XCTAssertNotNil(weakController)
-        spin(0.7)
-        XCTAssertNil(weakController)
-        XCTAssertEqual(h.published.pages.last, ["p1:0"])
-        XCTAssertTrue(h.log.events.contains("c2.removed"))
-    }
-
-    func testDidAppearWaitsUntilThePageIsInAWindow() {
-        let log = Log()
-        let root = makePage(1, log)
-        (root.controller as? FakeController)?.inWindow = false
-        let stack = InstantPageStack(root: root.article, controller: root.controller, values: [:])
-        stack.start(observing: nil)
-        stack.viewWillAppear(false)
-        stack.viewDidAppear()
-        XCTAssertEqual(log.events, ["c1.willAppear"])
-        (root.controller as? FakeController)?.inWindow = true
-        stack.rendered()
+    func testReplayingForwardAndBackAtNewWidthsReturnsToTheSameBlock() throws {
+        let root = try page(1)
+        let (stack, screen) = try reader(root)
         XCTAssertEqual(log.events, ["c1.willAppear", "c1.didAppear"])
+        root.controller.handle("toggleDetails", [0, false])
+        root.controller.handle("openAnchor", ["row%2030"])
+        let row = try topRow(root)
+        XCTAssertEqual(row, "29")
+        for width: CGFloat in [420, 700, 600] {
+            log.events.removeAll()
+            stack.push(try page(2))
+            settle(screen)
+            XCTAssertEqual(stack.stack.count, 2)
+            XCTAssertEqual(log.events, ["c1.willDisappear", "c2.willAppear", "c1.didDisappear", "c2.didAppear"])
+            weak var left = stack.current?.controller
+            screen.view.setFrameSize(NSSize(width: width, height: 400))
+            settle(screen, 0.05)
+            log.events.removeAll()
+            autoreleasepool {
+                stack.back()
+                settle(screen)
+            }
+            XCTAssertEqual(log.events, ["c2.removed", "c2.willDisappear", "c1.willAppear", "c2.didDisappear", "c1.didAppear"])
+            XCTAssertNil(left)
+            XCTAssertEqual(root.controller.view.frame.width, width)
+            XCTAssertEqual(try topRow(root), row)
+            XCTAssertEqual(root.controller.loomView?.runtime.value(of: "expanded"), .record(["0": true]))
+        }
+    }
+
+    func testAPageReplacedWhileLoadingOrQueuedIsReleased() throws {
+        let (stack, screen) = try reader(try page(1))
+        weak var dropped: LoomScreenController?
+        try autoreleasepool {
+            stack.push(try page(2))
+            settle(screen, 0.15)
+            let queued = try page(3)
+            dropped = queued.controller
+            stack.push(queued)
+            settle(screen, 0.05)
+            stack.push(try page(4))
+            settle(screen, 1.4)
+        }
+        XCTAssertEqual(stack.stack.map(\.webPageId.id), [1, 2, 4])
+        XCTAssertNil(dropped)
+    }
+
+    func testDidAppearWaitsUntilThePageIsInAWindow() throws {
+        let (stack, screen) = try reader(try page(1), inWindow: false)
+        XCTAssertEqual(log.events, ["c1.willAppear"])
+        window?.contentView?.addSubview(screen.view)
+        screen.set("width", 601)
+        settle(screen, 0.1)
+        XCTAssertEqual(log.events, ["c1.willAppear", "c1.didAppear"])
+        XCTAssertEqual(stack.stack.count, 1)
+    }
+
+    func testFindCountsShownBlocksKeepsItsMatchAndClosesWithItsPage() throws {
+        let root = try page(1)
+        let (stack, screen) = try reader(root)
+        func found() -> [Value?] { ["findIndex", "found"].map { screen.loomView?.runtime.value(of: $0) }.map { $0?.asRecord?["count"] ?? $0 } }
+        var searches = 0
+        let onResult = stack.find.onResult
+        stack.find.onResult = { searches += $0["status"] == "complete" ? 1 : 0; onResult?($0) }
+        screen.handle("openFind")
+        screen.set("findQuery", "needle")
+        screen.handle("findChanged", ["needle"])
+        settle(screen, 0.6)
+        XCTAssertEqual(found(), [0, 3])
+        screen.handle("findMove", [true])
+        XCTAssertGreaterThan(try XCTUnwrap(root.controller.loomView?.firstScroll()).scrollOffset.y, 0)
+        root.controller.handle("toggleDetails", [0, false])
+        root.controller.handle("toggleDetails", [1, false])
+        settle(screen, 0.6)
+        XCTAssertEqual(found(), [3, 4])
+        XCTAssertLessThan(searches, 4)
+        screen.set("findQuery", "absent")
+        screen.handle("findChanged", ["absent"])
+        settle(screen, 0.6)
+        XCTAssertEqual(found(), [.null, 0])
+        stack.push(try page(2))
+        settle(screen)
+        XCTAssertEqual(screen.loomView?.runtime.value(of: "findOpen"), false)
     }
 }

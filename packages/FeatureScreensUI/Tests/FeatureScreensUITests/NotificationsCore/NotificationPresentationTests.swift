@@ -48,6 +48,30 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(identifiers, ["1 chat read", "1 topic read"])
     }
 
+    func testReadingChatSelectsOnlyNotificationsOfTheReadingAccount() {
+        let peer = testPeerId(Namespaces.Peer.CloudUser, 1), otherPeer = testPeerId(Namespaces.Peer.CloudUser, 2)
+        let reading = AccountRecordId(rawValue: 1)
+        let maxId = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 50)
+        let delivered: [(Int64, PeerId, Int32)] = [(1, peer, 40), (1, peer, 51), (1, otherPeer, 40), (2, peer, 40)]
+        let selected = delivered.map { accountId, peerId, id in
+            var userInfo: [String: Any] = ["accountId": accountId]
+            setNotificationMessageId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), for: "reply", in: &userInfo)
+            return notificationIsRead(userInfo, in: peer, upTo: maxId, accountId: reading)
+        }
+        XCTAssertEqual(selected, [true, false, false, false])
+    }
+
+    func testMarkAsReadTargetsTheAccountThatReceivedTheMessage() {
+        let message = MessageId(peerId: testPeerId(Namespaces.Peer.CloudUser, 1), namespace: Namespaces.Message.Cloud, id: 7)
+        var userInfo: [String: Any] = ["accountId": Int64(2), "timestamp": Int32(100)]
+        setNotificationMessageId(message, for: "reply", in: &userInfo)
+        let target = notificationReadTarget(userInfo)
+        XCTAssertEqual(target?.accountId, AccountRecordId(rawValue: 2))
+        XCTAssertEqual(target?.index, MessageIndex(id: message, timestamp: 100))
+        userInfo["accountId"] = nil
+        XCTAssertNil(notificationReadTarget(userInfo))
+    }
+
     func testBatchPreparationStreamIsolationAndSettings() {
         for primary in [false, true] {
             for notifyAll in [false, true] {
@@ -114,10 +138,13 @@ final class NotificationPresentationTests: XCTestCase {
             (.messages([own], .root, nil), me.id, false),
             (.messages([incoming], .root, nil), other.id, true),
             (.messages([scheduled], .root, nil), me.id, true),
+            (.reaction(scheduled, me, .builtin("👍"), 0, nil, nil), me.id, false),
         ] as [(NotificationListener.Source, PeerId, Bool)] {
             XCTAssertEqual(source.sender(of: source.messages[0])?.id, sender)
             XCTAssertEqual(source.shouldNotify(source.messages[0], accountPeerId: me.id), notifies)
         }
+        XCTAssertTrue(NotificationListener.Source.messages([scheduled], .root, nil).isScheduledDelivery(scheduled))
+        XCTAssertFalse(NotificationListener.Source.reaction(scheduled, other, .builtin("👍"), 0, nil, nil).isScheduledDelivery(scheduled))
     }
 
     func testHiddenPreviewsNeverBuildMessageReactionOrThreadText() {

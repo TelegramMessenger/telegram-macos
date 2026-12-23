@@ -20,6 +20,31 @@ struct ExportThemeColors {
 }
 
 enum ExportHTMLAssets {
+    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
+        var result = string
+        result = result.replacingOccurrences(of: "&", with: "&amp;")
+        result = result.replacingOccurrences(of: "<", with: "&lt;")
+        result = result.replacingOccurrences(of: ">", with: "&gt;")
+        result = result.replacingOccurrences(of: "\"", with: "&quot;")
+        if convertNewlines {
+            result = result.replacingOccurrences(of: "\r\n", with: "\n")
+            result = result.replacingOccurrences(of: "\n", with: "<br>")
+        }
+        return result
+    }
+
+    static func userpicHtml(colorIndex: Int, initials: String, photoSrc: String?, size: Int) -> String {
+        if let photoSrc, !photoSrc.isEmpty {
+            return "<img class=\"userpic\" style=\"width: \(size)px; height: \(size)px\" src=\"\(escapePlain(localHref(photoSrc), convertNewlines: false))\"/>\n"
+        }
+        let bucket = (colorIndex % 8) + 1
+        return "<div class=\"userpic userpic\(bucket)\" style=\"width: \(size)px; height: \(size)px\">\n<div class=\"initials\" style=\"line-height: \(size)px\">\(escapePlain(initials, convertNewlines: false))</div>\n</div>\n"
+    }
+
+    static func localHref(_ path: String) -> String {
+        return path.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "#", with: "%23")
+    }
+
     static func write(to directory: URL, colors: ExportThemeColors?) throws {
         try ExportHTMLTemplate.validate()
         let css = try style(colors)

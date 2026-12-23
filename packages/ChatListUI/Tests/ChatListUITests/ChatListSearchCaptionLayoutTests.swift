@@ -31,7 +31,7 @@ final class SearchCaptionTestContext: AccountContextProtocol, SharedAccountConte
     private let fixturePeerId: PeerId
     init(peerId: PeerId) { self.fixturePeerId = peerId }
     var peerId: PeerId { fixturePeerId }; var appConfiguration: AppConfiguration { .defaultValue }; var layout: SplitViewState { .single }; var baseSettings: BaseApplicationSettings { .defaultSettings }
-    var account: Account { fatalError() }; var window: Window { fatalError() }; var engine: TelegramEngine { fatalError() }; var myPeer: Peer? { fatalError() }
+    var account: Account { fatalError() }; var hostWindow: PlatformWindow { fatalError() }; var engine: TelegramEngine { fatalError() }; var myPeer: Peer? { fatalError() }
     var isPremium: Bool { fatalError() }; var isSupport: Bool { fatalError() }; var isExternal: Bool { fatalError() }; var timeDifference: TimeInterval { fatalError() }
     var limitConfiguration: LimitsConfiguration { fatalError() }; var peerNameColors: PeerNameColors { fatalError() }; var meUrlPrefix: String { fatalError() }
     var meUrlDisplayPrefix: String { fatalError() }; var meUrlHost: String { fatalError() }; var timestamp: Int32 { fatalError() }; var contentSettings: ContentSettings { fatalError() }
@@ -59,5 +59,5 @@ final class SearchCaptionTestContext: AccountContextProtocol, SharedAccountConte
     func setTemporaryPwd(_ password: String) { fatalError() }; func resetTemporaryPwd() { fatalError() }; func isLite(_ key: LiteModeKey) -> Bool { fatalError() }
     func beginNewAuth(testingEnvironment: Bool) { fatalError() }; func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) { fatalError() }
     func dropCrossCall() { fatalError() }; func endCurrentCall() -> Signal<Bool, NoError> { fatalError() }; func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { fatalError() }
-    func updateStatusBarImage(_ image: NSImage?) { fatalError() }
+    func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) { fatalError() }
 }

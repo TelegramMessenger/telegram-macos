@@ -1,16 +1,25 @@
 import XCTest
 import InputDataUI
 import LoomCore
+import LoomUI
 @testable import GalleryUI
 
 final class GalleryLoomScreensTests: XCTestCase {
-    private let screenIds = [
-        "gallery.save",
-    ]
-
-    override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
-        super.tearDown()
+    func testChromeImagesLoadOnlyTheRequestedArtwork() throws {
+        let pixel = try XCTUnwrap(LoomBitmap.image([0, 0, 0, 255], width: 1, height: 1, bytesPerRow: 4, space: LoomRasterSpace.sRGB))
+        var loads = 0
+        let images = GalleryChromeImages(["play": { loads += 1; return pixel }])
+        XCTAssertTrue(images.handles("play"))
+        XCTAssertFalse(images.handles("missing"))
+        XCTAssertNil(images.loadImage("missing", size: .zero, scale: 1) { _, _ in XCTFail() })
+        XCTAssertEqual(loads, 0)
+        var received: LoomPixelImage?
+        XCTAssertNil(images.loadImage("play", size: .zero, scale: 2) { image, animated in
+            received = image
+            XCTAssertFalse(animated)
+        })
+        XCTAssertTrue(received === pixel)
+        XCTAssertEqual(loads, 1)
     }
 
     func testThumbnailReuseRequiresTheSameObjectsInTheSameOrder() {
@@ -39,21 +48,6 @@ final class GalleryLoomScreensTests: XCTestCase {
             XCTAssertEqual(runtime.value(of: "strip"), .record([
                 "index": .int(revision), "total": .int(0), "items": .list([]), "selectedKey": .null, "revision": .int(revision), "animated": .bool(animated),
             ]))
-        }
-    }
-
-    func testRegisterPopulatesGalleryScreensWithBundledDocuments() throws {
-        GalleryLoomScreens.register()
-        for id in screenIds {
-            let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
-            XCTAssertEqual(entry.access, .app)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
-            XCTAssertEqual(bundledId, id)
-            XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
         }
     }
 }

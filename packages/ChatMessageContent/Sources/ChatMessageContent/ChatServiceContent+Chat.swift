@@ -1,6 +1,6 @@
 import ChatCore
-import Cocoa
-import LoomAppKit
+import Foundation
+import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import LoomCore
@@ -16,7 +16,7 @@ extension ChatServiceContent {
         let author = Value.string(authorName)
         let channel = Value.bool(peer.isChannel)
         let byAccount = Value.bool(authorId == context.peerId)
-        let font = NSFont.normal(theme.fontSize)
+        let font = LoomFont.normal(theme.fontSize)
         switch action {
         case let .groupCreated(title):
             let plan = ChatServicePresentation.record("groupCreated", ["title": .string(title), "author": author, "channel": channel])
@@ -47,13 +47,8 @@ extension ChatServiceContent {
                 suggestPostHeader = SuggestpostHeader(text: text, peer: monoforum ?? peer, isIncoming: isIncoming)
             } else {
                 composer.append(string: text, color: grayTextColor, font: font)
-                for (range, key, value) in additionalAttributes?.attributes ?? [] {
-                    switch (key, value) {
-                    case (.link, _): composer.add(link: value, for: range, color: nil)
-                    case let (.font, font as NSFont): composer.setFont(font, range: range)
-                    case let (.foregroundColor, color as NSColor): composer.setColor(color, range: range)
-                    default: break
-                    }
+                for (range, key, value) in additionalAttributes?.attributes ?? [] where key == .link {
+                    composer.add(link: value, for: range, color: nil)
                 }
             }
         case .pinnedMessageUpdated:
@@ -77,7 +72,7 @@ extension ChatServiceContent {
                         chatInteraction?.focusMessageId(nil, .init(messageId: pinnedId, string: nil), .CenterEmpty)
                     }
                 }), for: range, color: grayTextColor)
-                composer.setFont(NSFont.medium(theme.fontSize), range: range)
+                composer.setFont(LoomFont.medium(theme.fontSize), range: range)
             }
             linkAuthorName()
         case .channelMigratedFromGroup, .groupMigratedToChannel:

@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import InputDataUI
 import LoomCore
@@ -6,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramLinks
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 
 public protocol PeerMediaMyStoriesPage: AnyObject {
     func profileMenuItems(select: @escaping () -> Void) -> [ContextMenuItem]
@@ -25,8 +24,7 @@ enum PeerMediaMyStories {
     }
 
     static func binding(_ page: LoomScreenHost?) -> (any PeerInfoStoryMediaController)? {
-        let object: AnyObject? = (page as? LoomScreenController)?.hostObject("stories.media.grid")
-        return object as? any PeerInfoStoryMediaController
+        (page as? LoomScreenController)?.host(AnyObject.self) as? any PeerInfoStoryMediaController
     }
 
     static func page(in controllers: [PeerMediaCollectionMode: LoomScreenHost]) -> PeerMediaMyStoriesPage? {
@@ -64,7 +62,7 @@ enum PeerMediaMyStories {
 
 func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> Value {
     guard inProfile, let rowTheme else { return .null }
-    let background = rowTheme.backgroundColor.usingColorSpace(.sRGB) ?? rowTheme.backgroundColor
+    let background = rowTheme.backgroundColor.sRGB
     return .record([
         "background": .list([background.redComponent, background.greenComponent, background.blueComponent].map { .double(Double($0)) }),
         "foreground": .string(PeerInfoLoomRowsItem.hex(rowTheme.textColor)),
@@ -90,35 +88,12 @@ func peerMediaProfileHasArchive(isProfileIntended: Bool, isOwnPeer: Bool, isThre
     isProfileIntended && isOwnPeer && !isThread
 }
 
-struct PeerMediaProfilePageLayout {
-    static var cornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
-    let headerOverflow: CGFloat?
-    let tabsHeight: CGFloat
-
-    var topInset: CGFloat {
-        headerOverflow.map { $0 + tabsHeight } ?? 0
-    }
-
-    func maskTop(scrollOffset: CGFloat, blurEnabled: Bool) -> CGFloat? {
-        guard headerOverflow != nil else { return nil }
-        let minimumTop = blurEnabled ? -Self.cornerRadius : topInset
-        return max(minimumTop, -scrollOffset)
-    }
-}
-
 func peerMediaVisibleTabModes(_ tabs: [(tag: PeerMediaCollectionMode, exists: Bool, hasLoaded: Bool)]) -> [PeerMediaCollectionMode] {
     tabs.filter { $0.exists }.map { $0.tag }
 }
 
 func peerMediaProfileHasGifts(namespace: PeerId.Namespace, isBot: Bool) -> Bool {
     !isBot && (namespace == Namespaces.Peer.CloudUser || namespace == Namespaces.Peer.CloudChannel)
-}
-
-func peerMediaProfileGiftsPage(isEligible: Bool, makeGifts: () -> LoomScreenHost?) -> LoomScreenHost {
-    if isEligible, let page = makeGifts() { return page }
-    let placeholder = LoomScreenHost()
-    placeholder.readyOnce()
-    return placeholder
 }
 
 func peerMediaProfileReadiness(peerView: Signal<Bool, NoError>, pageData: Signal<Bool, NoError>, tabsLoaded: Signal<Bool, NoError>) -> Signal<Bool, NoError> {

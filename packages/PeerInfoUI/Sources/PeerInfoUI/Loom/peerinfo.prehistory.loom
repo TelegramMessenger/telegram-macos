@@ -2,6 +2,7 @@ import peers
 import ui
 
 title "PeerInfo.PreHistory"
+requires account, peerId
 meta priority = "medium"
 meta done = "Navigation.Done"
 meta analytics = "peer_info.history_visibility"

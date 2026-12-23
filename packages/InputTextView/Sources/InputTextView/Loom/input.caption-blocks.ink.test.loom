@@ -2,6 +2,7 @@ test "quote and code blocks pick their tint" {
     expect(blockFill(["code": false, "main": "#ff0000ff", "tertiary": nil]) == color("#ff0000ff", opacity: 0.1))
     expect(blockFill(["code": true, "main": "#ff0000ff", "tertiary": "#00ff00ff"]) == color("#00ff00ff", opacity: 0.25))
     expect(blockFill(["code": true, "main": "#ff0000ff", "tertiary": nil]) == color("#ff0000ff", opacity: 0.25))
+    expect(blockFill(["code": true, "main": "#ff0000ff", "tertiary": nil, "fill": "#80000080"]) == "#80000080")
 }
 
 test "the stripe follows the dash rules of its colours" {

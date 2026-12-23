@@ -33,7 +33,7 @@ final class DocumentFaviconPoisonTests: XCTestCase {
         #endif
     }
 
-    private func importer(_ kind: ImageConsumer, client: DocumentClient) -> DocumentImageImport {
+    private func importer(_ kind: ImageConsumer, client: DocumentClient) -> DocumentImageImport<NSImage> {
         switch kind {
         case .favicon: return DocumentImageImport(faviconSize: CGSize(width: 20, height: 20), scale: 2, allowSVG: false, client: client)
         case .wallpaper: return DocumentImageImport { data, completion in

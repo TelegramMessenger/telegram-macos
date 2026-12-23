@@ -1,6 +1,5 @@
 import "./chat.history.drawn.reactions.loom"
 
-let reactionFlightStarsEmitterRecipe = drawnStarsEmitterRecipe
 state chips = []
 
 ZStack(alignment: .topLeading) {

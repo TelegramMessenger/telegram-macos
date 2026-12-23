@@ -17,7 +17,7 @@ final class LoomImageButtonTests: XCTestCase {
     }
     private func makeImage(width: Int = 20, height: Int = 20) -> CGImage {
         let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        ctx.setFillColor(NSColor.white.cgColor); ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.setFillColor(PlatformColor.white.cgColor); ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return ctx.makeImage()!
     }
     private func click(_ loom: LoomView, id: String) throws {

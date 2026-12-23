@@ -1,7 +1,6 @@
 import InstantPageRendering
-import Cocoa
 import AppAnalytics
-import LoomAppKit
+import PlatformServices
 import InputView
 import Postbox
 import TelegramCore
@@ -25,7 +24,7 @@ public enum ChatHistoryInAppLink {
     case comments
     case botInvite(link: String)
     case joinchat(link: String)
-    case wallpaper(link: String, context: any AccountContextProtocol, preview: WallpaperPreview)
+    case wallpaper(link: String, context: any AccountContextProtocol, preview: ParsedWallpaperLink)
     case preview(link: String)
     case folder
     case story
@@ -141,7 +140,6 @@ public enum ChatHistoryLink {
 
 @available(macOS 10.15, *)
 public protocol ChatWalletCardView: AnyObject {
-    var slot: LoomViewSlot { get }
     var onDiamondLanding: ((CGFloat) -> Void)? { get set }
     func update(amount: Int64, isIncoming: Bool, name: String, address: String)
     func updateShimmer(visible: Bool, repeating: Bool, animated: Bool, completion: (() -> Void)?)
@@ -163,18 +161,15 @@ public struct ChatHistoryWalletHooks {
     public let withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void
     public let walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)?
     public let showWalletTransaction: (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool, LoomModalSource) -> Void
-    public let makeCardView: (NSRect) -> any ChatWalletCardView
     public let resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>
 
     public init(withWalletAvailability: @escaping (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void,
                 walletContext: @escaping (any AccountContextProtocol) -> (any ChatWalletContext)?,
                 showWalletTransaction: @escaping (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool, LoomModalSource) -> Void,
-                makeCardView: @escaping (NSRect) -> any ChatWalletCardView,
                 resolveTonAddress: @escaping (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError>) {
         self.withWalletAvailability = withWalletAvailability
         self.walletContext = walletContext
         self.showWalletTransaction = showWalletTransaction
-        self.makeCardView = makeCardView
         self.resolveTonAddress = resolveTonAddress
     }
 }
@@ -207,8 +202,8 @@ public struct ChatHistoryUIHooks {
     public var executeTrackedMessageLink: ((Any, @escaping (EngineFeedAction) -> Void) -> Void)?
     public var linkValues: (String, [MessageTextEntityType], Bool, (any AccountContextProtocol)?, ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> [(range: NSRange, value: Any)] = { _, _, _, _, _, _, _, _, _ in [] }
     public let copyContextText: (LinkType) -> String
-    public let codeSyntax: (String, NSRange, String?, Message?, Bool, Bool, Bool, NSColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (CodeSyntaxKey, SyntaxterTheme) -> Void) -> [(range: NSRange, color: NSColor)]
-    public let generateSyntaxThemeParams: (TelegramPresentationTheme, Bool, Bool) -> [String: NSColor]
+    public let codeSyntax: (String, NSRange, String?, Message?, Bool, Bool, Bool, PlatformColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (CodeSyntaxKey, SyntaxterTheme) -> Void) -> [(range: NSRange, color: PlatformColor)]
+    public let generateSyntaxThemeParams: (TelegramPresentationTheme, Bool, Bool) -> [String: PlatformColor]
     public let showShareMessages: (any AccountContextProtocol, Message, [Message]?, AnalyticsContext) -> Void
 
     public func showShareMessagesObserved(_ context: any AccountContextProtocol, _ message: Message, groupedMessages: [Message]? = nil, analyticsContext: AnalyticsContext) {
@@ -281,8 +276,8 @@ public struct ChatHistoryUIHooks {
                 inAppLink: @escaping (NSString, (any AccountContextProtocol)?, PeerId?, MessageId?, ((PeerId, Bool, MessageId?, ChatInitialAction?) -> Void)?, ((String) -> Void)?, ((String) -> Void)?, ((ProxyServerSettings) -> Void)?, Bool) -> ChatHistoryInAppLinkValue,
                 executeLink: @escaping (Any, AnalyticsContext?) -> Void,
                 copyContextText: @escaping (LinkType) -> String,
-                codeSyntax: @escaping (String, NSRange, String?, Message?, Bool, Bool, Bool, NSColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (CodeSyntaxKey, SyntaxterTheme) -> Void) -> [(range: NSRange, color: NSColor)],
-                generateSyntaxThemeParams: @escaping (TelegramPresentationTheme, Bool, Bool) -> [String: NSColor],
+                codeSyntax: @escaping (String, NSRange, String?, Message?, Bool, Bool, Bool, PlatformColor, CGFloat, [CodeSyntaxKey : CodeSyntaxResult], @escaping (CodeSyntaxKey, SyntaxterTheme) -> Void) -> [(range: NSRange, color: PlatformColor)],
+                generateSyntaxThemeParams: @escaping (TelegramPresentationTheme, Bool, Bool) -> [String: PlatformColor],
                 showShareMessages: @escaping (any AccountContextProtocol, Message, [Message]?, AnalyticsContext) -> Void,
                 pushReactionPeerInfo: @escaping (any AccountContextProtocol, PeerId, MessageId, AnalyticsContext) -> Void,
                 pushEditPeerInfo: @escaping (any AccountContextProtocol, PeerId) -> Void,

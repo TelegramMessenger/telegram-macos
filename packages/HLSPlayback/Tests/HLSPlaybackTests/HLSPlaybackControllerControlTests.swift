@@ -313,6 +313,50 @@ final class HLSPlaybackControllerControlTests: XCTestCase {
         h.assertInvariants()
     }
     
+    func testInitialManualQualityFallsBackWhenItsPlaylistIsRejected() {
+        let h = ControllerHarness(preloadLevel: 3, configuration: HLSPlaybackController.Configuration())
+        h.environment.bandwidth = 4_000_000.0
+        h.controller.setManualLevel(3)
+        h.controller.start()
+        h.setPlaylists(except: [3])
+        h.controller.setPlaylistRejected(level: 3)
+        h.environment.advance(by: 4.0)
+
+        XCTAssertEqual(h.appendedKeys.first, HLSSegmentKey(level: 2, index: 0))
+        XCTAssertTrue(h.environment.loads.allSatisfy { $0.level == 2 })
+        h.assertInvariants()
+    }
+
+    func testRejectedManualQualityWaitsForAPlayablePlaylistAfterSeek() {
+        let h = ControllerHarness(preloadLevel: 0)
+        h.controller.setManualLevel(0)
+        h.controller.setPlaylistRejected(level: 0)
+        for level in 1 ... 3 { h.controller.setPlaylistUnavailable(level: level) }
+        h.controller.start()
+        h.seek(to: 32.0)
+        h.environment.advance(by: 5.0)
+        XCTAssertTrue(h.environment.loads.isEmpty)
+
+        h.cacheAll(level: 1)
+        h.controller.setPlaylist(h.playlists[1], level: 1)
+        XCTAssertEqual(h.appendedKeys.first, HLSSegmentKey(level: 1, index: 6))
+        h.assertInvariants()
+    }
+
+    func testManualQualityWaitsForATemporarilyUnavailablePlaylist() {
+        let h = ControllerHarness()
+        h.setPlaylists(except: [3])
+        h.controller.setPlaylistUnavailable(level: 3)
+        h.controller.setManualLevel(3)
+        h.controller.start()
+        h.environment.advance(by: 5.0)
+        XCTAssertTrue(h.environment.loads.isEmpty)
+
+        h.controller.setPlaylist(h.playlists[3], level: 3)
+        XCTAssertEqual(h.segmentLoads.first?.level, 3)
+        h.assertInvariants()
+    }
+
     // A rejected level never gets a playlist: picking it in the quality menu plays the nearest level with one.
     func testManualPickOfARejectedLevelPlaysTheNearestPlayableLevel() {
         let h = ControllerHarness()

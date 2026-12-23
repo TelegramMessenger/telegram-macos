@@ -1,4 +1,3 @@
-import LoomAppKit
 import Postbox
 import SwiftSignalKit
 import FeatureNavigation
@@ -44,7 +43,7 @@ extension ChatController {
                         return
                     }
                     guard selectionAction.takeIfCurrent(onInvalidated: { journey?.discard() }) else { return }
-                    if let image = image {
+                    if let image = image?.cgImage {
                         journey?.preparing()
                         let preparedAction = self.chatInteraction.captureDeferredSendAction()
                         let signal = putToTemp(image: image) |> deliverOnMainQueue
@@ -65,7 +64,7 @@ extension ChatController {
 
         chatInteraction.attachLocation = { [weak self] morphRegion in
             guard let `self` = self else {return}
-            ChatNavigationHooks.shared.showLocationPicker(self.chatInteraction, context.window, morphRegion)
+            ChatNavigationHooks.shared.showLocationPicker(self.chatInteraction, morphRegion)
         }
 
         chatInteraction.attachAudio = { [weak self] morphRegion in

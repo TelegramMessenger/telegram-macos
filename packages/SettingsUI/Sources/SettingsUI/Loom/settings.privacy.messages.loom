@@ -3,6 +3,8 @@ meta ready = "initial"
 meta backKeyPassThrough = true
 meta priority = "medium"
 meta measureOutsideScrollState = "measureFooter"
+meta host = "SettingsUI.MessageFeeExceptions"
+requires account
 
 import format
 import account
@@ -141,7 +143,7 @@ on secondary() {
 }
 
 on finishPrivacy(close) {
-    if close && !contactsAvailable() { navigate.back(); return }
+    if close && selection.mode != "everyone" && !contactsAvailable() { navigate.back(); return }
     if close && selection.mode == "paid" && paidAvailable != true { return }
     if !saved && selection != nil && (selection != initial.selection || exceptionsChanged) {
         saved = true

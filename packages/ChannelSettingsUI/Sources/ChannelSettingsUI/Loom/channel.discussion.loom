@@ -1,4 +1,5 @@
 meta analytics = "peer_info.discussion"
+meta navigationTitleState = "titleKey"
 meta ready = "linked"
 meta search = "searching"
 meta rightButton = "bar"
@@ -9,6 +10,7 @@ import navigate
 import peers
 import ui
 
+state titleKey = ""
 state isChannel = false
 state peerId = ""
 state peerTitle = ""
@@ -53,6 +55,11 @@ func confirmPeer(peer, fallbackId, fallbackTitle) = [
 ]
 
 on change(name) {
+    if name == "currentPeer" && currentPeer != nil {
+        isChannel = currentPeer.kind == "channel"
+        peerTitle = currentPeer.title
+        titleKey = isChannel ? "DiscussionController.Channel.Title" : "DiscussionController.Group.Title"
+    }
     bar["hidden"] = !canSearch()
     if name == "linked" && linked.id != "" { retry = nil }
     if !canSearch() && searching {

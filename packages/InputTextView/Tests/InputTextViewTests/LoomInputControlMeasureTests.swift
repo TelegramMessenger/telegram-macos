@@ -1,30 +1,30 @@
 import XCTest
-import AppKit
+import Foundation
 import LoomCore
 import LoomAppKit; import Colors
 @testable import InputTextView
 
 final class LoomInputControlMeasureTests: XCTestCase {
-    private let font = NSFont.normal(.text)
+    private let font = LoomFont.normal(.text)
 
     override func setUp() {
         super.setUp()
         UITestBootstrap.install()
     }
 
-    private func fresh(_ text: String, width: CGFloat, font: NSFont) -> CGFloat {
+    private func fresh(_ text: String, width: CGFloat, font: LoomFont) -> CGFloat {
         if text.isEmpty {
             return LoomTypesetter.containerSize(NSAttributedString(string: "", attributes: [.font: font]), width: 10000).height
         }
         return LoomTypesetter.containerSize(NSAttributedString(string: text, attributes: [.font: font]), width: width).height
     }
 
-    private func assertMatches(_ text: String, width: CGFloat, font: NSFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertMatches(_ text: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let font = font ?? self.font
         XCTAssertEqual(LoomInputControl.textHeight(text, width: width, font: font), fresh(text, width: width, font: font), "\(text.debugDescription) at \(width)", file: file, line: line)
     }
 
-    private func typeText(_ start: String, _ typed: String, width: CGFloat, font: NSFont? = nil, file: StaticString = #filePath, line: UInt = #line) -> String {
+    private func typeText(_ start: String, _ typed: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) -> String {
         var text = start
         assertMatches(text, width: width, font: font, file: file, line: line)
         for character in typed {
@@ -35,7 +35,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
         return text
     }
 
-    private func backspace(_ start: String, width: CGFloat, font: NSFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    private func backspace(_ start: String, width: CGFloat, font: LoomFont? = nil, file: StaticString = #filePath, line: UInt = #line) {
         var text = start
         while !text.isEmpty {
             text.removeLast()
@@ -87,7 +87,7 @@ final class LoomInputControlMeasureTests: XCTestCase {
         for width: CGFloat in [160, 161, 159.5, 120, 300, 40, 160] {
             assertMatches(text, width: width)
         }
-        let fonts: [NSFont] = [.normal(.text), .normal(13), .systemFont(ofSize: 15, weight: .medium), .systemFont(ofSize: 17, weight: .bold), .normal(.text)]
+        let fonts: [LoomFont] = [.normal(.text), .normal(13), .systemFont(ofSize: 15, weight: .medium), .systemFont(ofSize: 17, weight: .bold), .normal(.text)]
         for font in fonts {
             assertMatches(text, width: 160, font: font)
             _ = typeText(text, " and more words to wrap", width: 160, font: font)

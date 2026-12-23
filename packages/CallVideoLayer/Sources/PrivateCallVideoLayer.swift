@@ -1,6 +1,5 @@
 import Foundation
-import MetalKit
-import Accelerate
+import Metal
 import MetalEngine
 
 private var metalLibraryValue: MTLLibrary?

@@ -1,5 +1,6 @@
 import AppKit
 import LoomUI
+import PlatformMac
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -79,7 +80,7 @@ final class CodeBlockBox {
 
         syntaxHighlight = accepted
         return layout.setText(text as String, attributes: Self.codeAttributes(appearance: mapper.appearance),
-                              foreground: accepted.map { ($0.range, $0.color) })
+                              foreground: accepted.map { ($0.range, $0.color.nsColor) })
     }
 
     func currentCode() -> CodeBlock {
@@ -121,8 +122,8 @@ extension CodeBlockBox: CanvasBlock {
         let language = languageLayout.textPaint(at: languageOrigin)
         let body = layout.textPaint(at: textOrigin)
         guard languageLength == 0 else { return [language, body] }
-        let hint = LoomCoreTextBackend.Label(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"),
-                                             font: Self.languageFont, color: mapper.appearance.codeLanguagePlaceholder ?? .placeholderTextColor)
+        let hint = placeholderLabel(editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: Self.languageFont,
+                                    color: mapper.appearance.codeLanguagePlaceholder)
         return [language, .text(LoomContextText(hint, at: languageOrigin)), body]
     }
 }

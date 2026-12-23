@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.GiveawayPage"
 title "Giveaway.Title"
 meta presentation = "modal"
 meta width = 420
@@ -59,7 +61,7 @@ func countryText() = count(countries) == 0 ? l10n("Giveaway.ReceiverType.Countri
 func canAddChannel() = count(channels) < setup.peerLimit
 func draft() = [
     "mode": mode, "quantity": prizeCount(), "months": months, "starId": selectedStars,
-    "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": countries,
+    "recipients": map(recipients, "id"), "channels": map(channels, "id"), "countries": map(countries, "id"),
     "newSubscribers": receiver == "new", "showWinners": showWinners,
     "prize": additionalPrizes && mode != "specific" ? prize : nil, "date": endDate,
 ]
@@ -97,14 +99,14 @@ on open(id) {
         if mode == "stars" {
             mode = count(recipients) == 0 ? "random" : "specific"
         } else {
-            giveaway.pickRecipients("recipientsPicked", map(recipients, "id"))
+            giveaway.pickRecipients("recipientsPicked", map(recipients, "id"), count(recipients) > 0)
         }
     }
     if id == "stars" && !buying { mode = "stars" }
     if id == "star-more" { revealStars = true }
     if id == "add-channel" && canAddChannel() { giveaway.pickChannel("channelPicked", map(channels, "id")) }
     if id == "all" || id == "new" {
-        if receiver == id { giveaway.pickCountries("countriesPicked", countries) }
+        if receiver == id { ui.modal("app.country_picker", ["selected": countries, "limit": 10], "countriesPicked") }
         else { receiver = id }
     }
     if id == "date" { ui.pickDate("datePicked", endDate, l10n("Giveaway.Date.SelectDate"), l10n("Giveaway.Date.SelectDate.OK")) }

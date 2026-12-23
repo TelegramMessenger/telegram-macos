@@ -20,3 +20,8 @@ test "turning reactions on picks contacts" {
     tap("messages")
     expectCall("notifications.setReactions", args: ["contacts"], count: 1)
 }
+
+test "the sound row names the saved tone inherited from this device" {
+    set(appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["loaded": true, "messages": "contacts", "hideSender": "show", "sound": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil])
+    expect(element("sound").text == "Sound Default (Night)")
+}

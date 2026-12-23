@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -25,13 +25,6 @@ final class EditablePhotoTests: XCTestCase {
         _ = rt.flush()
         LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: 300, height: 300))
         return rt
-    }
-
-    private func absolute(_ e: Element) -> CGRect {
-        var r = e.frame
-        var p = e.parent
-        while let x = p { r = r.offsetBy(dx: x.frame.minX, dy: x.frame.minY); p = x.parent }
-        return r
     }
 
     private func all(_ rt: LoomRuntime, _ match: (Element) -> Bool) -> [Element] {

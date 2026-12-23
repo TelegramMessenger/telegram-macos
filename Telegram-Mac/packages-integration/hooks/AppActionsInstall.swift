@@ -29,7 +29,7 @@ import ChatUI
 import AIAssistantUI
 import GalleryUI
 import FeatureNavigation
-import InputDataUI
+import InputDataUI; import LoomPlugins
 import LoomUI
 import AuthUI
 import InstantPageRendering
@@ -115,7 +115,7 @@ final class AppEmojiPicker {
         sendAnimatedEmoji: ((StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void)? = nil
     ) {
         panel = EmojiesPanel()
-        guard let controller = EmojiesController(context, mode: mode, panel: panel, presentation: presentation, ignorePremium: ignorePremium, glass: glass, glassSurface: glassSurface, staticEmojiFilter: staticEmojiFilter) else {
+        guard let controller = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": .string(mode.rawValue), "ignorePremium": .bool(ignorePremium), "glass": .bool(glass), "glassSurface": .bool(glassSurface)], native: ["panel": panel, "presentation": presentation as Any, "staticEmojiFilter": staticEmojiFilter as Any]) as? LoomScreenController else {
             return nil
         }
         if let analyticsContext { controller.analyticsContext = analyticsContext }
@@ -128,29 +128,6 @@ final class AppEmojiPicker {
         panel.update(with: interactions, chatInteraction: chatInteraction)
         self.controller = controller
     }
-}
-
-func makeIntroStickersPicker(
-    _ context: AccountContext,
-    peerId: PeerId? = nil,
-    chatInteraction: ChatInteraction? = nil,
-    owner: LoomScreenController? = nil,
-    onSend: @escaping (TelegramMediaFile) -> Void
-) -> LoomScreenController? {
-    let targetPeerId = peerId ?? context.peerId
-    let chat = owner?.hostObject("ui.popover.sticker.chat") { StickersPanelChat() } ?? StickersPanelChat()
-    let interactions = chat.interactions ?? EntertainmentInteractions(.stickers, peerId: targetPeerId)
-    if chat.interactions == nil {
-        chat.update(interactions: interactions, chatInteraction: chatInteraction ?? ChatInteraction(chatLocation: .peer(targetPeerId), context: context))
-    }
-    let key = "ui.popover.sticker"
-    let controller: LoomScreenController? = owner?.hostObject(key) ?? StickersPanelController(context, mode: .intro, chat: chat)
-    if let controller { _ = owner?.hostObject(key) { controller } }
-    interactions.sendSticker = { [weak controller] file, _, _, _ in
-        onSend(file)
-        controller?.closePopover()
-    }
-    return controller
 }
 
 func openChatWithLockdown(
@@ -167,7 +144,7 @@ func openChatWithLockdown(
         beforePush?()
         let presentation = analyticsContext?.beginPresentation()
         defer { presentation?.end() }
-        let controller = ChatController.makePage(context: context, chatLocation: .peer(peerId), focusTarget: focusTarget, initialAction: initialAction, additional: additional)
+        let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(additional)], native: ["focus": focusTarget as Any, "action": initialAction as Any]) as! LoomScreenController
         if let analyticsContext { ChatController.binding(controller)?.inheritAnalyticsContext(analyticsContext) }
         (navigation ?? context.bindings.rootNavigation()).push(controller)
     }
@@ -206,27 +183,13 @@ func refreshedWalletBalance(_ wallet: WalletContext) -> Signal<Int64?, NoError> 
 
 func installLoomScreens() {
     let screens: [() -> Void] = [
-        SettingsLoomScreens.register, SessionsLoomScreens.register, NewsLoomScreens.register, PremiumLoomScreens.register,
-        StickerSettingsLoomScreens.register, DataUsageLoomScreens.register, PasskeysLoomScreens.register, BusinessLoomScreens.register,
-        AddTonBalanceLoomScreens.register, VerifyAgeLoomScreens.register, GigagroupLoomScreens.register, ForumSettingsLoomScreens.register,
-        BoostLoomScreens.register, SidebarLoomScreens.register, ChannelAdminLoomScreens.register, ChannelSettingsLoomScreens.register, ChatExportLoomScreens.register, CommunityLoomScreens.register,
-        InviteLinksLoomScreens.register, PollResultsLoomScreens.register, GroupCallScreenLoomScreens.register, CallsLoomScreens.register,
-        SelectCountryLoomScreens.register, QrCard.register, StarsLoomScreens.register, ReportLoomScreens.register, PaymentsLoomScreens.register,
-        PeerInfoLoomScreens.register, PreviewSenderLoomScreens.register, MonetizationLoomScreens.register, ChatListLoomScreens.register,
-        ChatLoomScreens.register, AIAssistantLoomScreens.register, ContextAddReactionsListView.registerHostedStrip,
+        PremiumLoomScreens.register, ChatLoomScreens.register, CommunityLoomScreens.register, CallsLoomScreens.register, StarsLoomScreens.register,
         {
             var aiWidgetHooks = AIAssistantWidgetHooks()
             aiWidgetHooks.renderHTMLWidgetSnapshot = HTMLWidgetSnapshot.render
             AIAssistantWidgetHooks.install(aiWidgetHooks)
         },
-        ComposeLoomScreens.register, GalleryLoomScreens.register, InputDataLoomScreens.register, FeatureLoomScreens.register,
-        AuthLoomScreens.register, ChangePhoneNumberLoomScreens.register, InstantPageLoomScreens.register, StoriesLoomScreens.register,
-        WidgetLoomScreens.register, EditTagLabelLoomScreens.register, EntertainmentLoomScreens.register, PeerModerationLoomScreens.register,
-        WebAppLoomScreens.register, StatisticsLoomScreens.register, AffiliateLoomScreens.register, InactiveChannelsLoomScreens.register,
-        LocationLoomScreens.register, LoomAlertsBackend.install,
-        { LockdownDialogsLoomScreens.register(bundle: AlertsLoomScreens.loomBundle) },
-        ProxyLoomScreens.register, PasscodeLoomScreens.register, PrivateCallScreenLoomScreens.register, { ImageCanvasLoomScreens.register(paint: previewPaintInputs) },
-        ModelPreviewLoomScreens.register, WalletLoomScreens.register, SelectColorLoomScreens.register
+        StoriesLoomScreens.register, WebAppLoomScreens.register, LoomAlertsBackend.install, ModelPreviewLoomScreens.register, WalletLoomScreens.register,
     ]
     screens.forEach { $0() }
 }
@@ -288,7 +251,7 @@ func installAppActions() {
     TelegramSkins.navigate = { account, destination in
         guard let context = account as? AccountContext, let main = MainShellSession.binding(context.bindings.mainController()) else { return }
         switch destination {
-        case "story": AppActions.perform(.featureShowStoryCreator, context, (context.window, nil))
+        case "story": AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, nil))
         case "secret": AppActions.perform(.chatListComposeCreateSecretChat, context, ())
         case "group": AppActions.perform(.chatListComposeCreateGroup, context, ())
         case "channel": AppActions.perform(.chatListComposeCreateChannel, context, ())
@@ -326,18 +289,9 @@ func installAppActions() {
     registerForAccount(.groupsInCommonOpenChat, AppActionHandlers.openRelatedChat)
     AppActions.register(.peerModerationPushPeerInfo, AppActionHandlers.pushPeerInfo)
     registerForAccount(.widgetShowStickerPackPreview) { context, input in
-        LoomScreens.present("stickers.set", context: context, native: ["references": [StickerPackPreviewSource.stickers(.name(input.0))]], onResult: { if $0.isTruthy { input.1() } })
+        LoomScreens.present(stickerSetScreen(context: context, [.stickers(.name(input.0))], onResult: { if $0.isTruthy { input.1() } }), for: context.window)
     }
     AppActions.register(.composeNavigateToChat, AppActionHandlers.openChat)
-    AppActions.register(.composeMakeChannelVisibilityController) { context, input in
-        guard let setup = ChannelVisibilityController(context: context, peerId: input.0, isChannel: input.1, isNew: input.2) else { return nil }
-        return (controller: setup.controller, completion: setup.onComplete)
-    }
-    AppActions.register(.composeMakeChatController) { ChatController.makePage(context: $0 as! AccountContext, chatLocation: .peer($1)) }
-    AppActions.register(.composeCropSquareCirclePhoto) { context, input in
-        loadEditImageModalController(input.0, context: context, settings: .avatar, onResult: { url, _ in input.1(url) }, onClose: input.2, completion: input.3)
-    }
-    AppActions.register(.composeMakeNewGroupSelectPeersController) { LoomPeerPicker.makeGroupMembersController(context: $0, title: $1.0, done: $1.1, selectedPeers: $1.2, onComplete: $1.3) }
     installTranslateAppActions()
     AppActions.register(.peerMediaHasNonEmptyRichText) { _, text in instantPageText(text, styleStack: InstantPageTextStyleStack()).length > 0 }
     registerForAccount(.communitySelectChatToAdd, whenUnavailable: .single([])) { LoomPeerPicker.present(window: $0.window, context: $0, title: $1.0, source: .communityChats(excludePeerIds: $1.1), limit: 1) }
@@ -356,12 +310,6 @@ func installAppActions() {
     installWalletAppActions()
     installBusinessAppActions()
     installAvatarEditorAppActions()
-    registerForAccount(.pollResultsOpenPeerInfo, AppActionHandlers.openPeerInfo)
-    registerForAccount(.pollResultsMakeStickersPicker, whenUnavailable: nil) { context, input in
-        guard let chatInteraction = input.1 as? ChatInteraction else { return nil }
-        return makeIntroStickersPicker(context, peerId: input.0, chatInteraction: chatInteraction, onSend: input.2)
-    }
-    AppActions.register(.shareMakeChatController) { ChatController.makePage(context: $0.concrete, chatLocation: $1.0, initialAction: $1.1) }
     AppActions.register(.channelAdminPushPeerInfo, AppActionHandlers.pushPeerInfo)
     AppActions.register(.channelAdminParticipantModerationMenuItems) { channelParticipantModerationMenuItems(context: $0, channel: $1.0, member: $1.1, participant: $1.2) }
     installDataUsageAppActions()
@@ -395,7 +343,7 @@ private func installFeatureNavigationAppActions() {
             let presentation = destination.beginPresentation()
             defer { presentation.end() }
             if toChat || initialAction != nil {
-                let controller = ChatController.makePage(context: context.concrete, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initialAction)
+                let controller = LoomScreens.controller("chat.screen", context: context.concrete, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["focus": ChatFocusTarget(messageId: messageId) as Any, "action": initialAction as Any]) as! LoomScreenController
                 ChatController.binding(controller)?.inheritAnalyticsContext(destination)
                 context.bindings.rootNavigation().push(controller)
             } else {
@@ -412,9 +360,7 @@ private func installFeatureNavigationAppActions() {
     DateSelectorAppActions.install()
     InactiveChannelsAppActions.install()
     ReportAppActions.install()
-    StatisticsAppActions.installStoryStatsAction()
     BoostHooks.installFeatureInfoAction()
-    AppActions.register(.featureMakeCalendarController) { calendarPickerController(context: $0, current: $1.0, options: .init(modalHeight: $1.3, lowYear: $1.1, canBeNoYear: $1.2), select: $1.4) }
     AppActions.register(.featureOpenInstantView) { BrowserStateContext.get($0).open(tab: .instantView(url: $1.0, webPage: $1.1, anchor: nil)) }
     AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1, context: $0) }
     AppActions.register(.featureUpdateAccountBirthday, AppActionHandlers.updateBirthday)
@@ -428,16 +374,12 @@ private func installChatListAppActions() {
     AppActions.register(.chatListComposeCreateSecretChat) { context, _ in context.concrete.composeCreateSecretChat() }
     AppActions.register(.chatListComposeCreateChannel) { context, _ in context.concrete.composeCreateChannel() }
     AppActions.register(.chatListNavigateToChat) { navigateToChat(navigation: $1.0, context: $0.concrete, chatLocation: $1.1, focusTarget: $1.2, initialAction: $1.3, additional: $1.4, animated: $1.5, navigationStyle: $1.6, instantSelection: $1.7) }
-    AppActions.register(.chatListMakeChatControllerWithMode) { ChatController.makePage(context: $0.concrete, chatLocation: $1.0, mode: $1.1, chatLocationContextHolder: $1.2) }
-    AppActions.register(.chatListMakeChatAdditionController) { ChatController.makePage(context: $0.concrete, chatLocation: $1, additional: true) }
-    AppActions.register(.chatListMakeChatAdditionControllerWithFocus) { ChatController.makePage(context: $0.concrete, chatLocation: $1.0, focusTarget: $1.1, initialAction: $1.2, additional: true) }
-    AppActions.register(.chatListMakeChatAdditionControllerWithMode) { ChatController.makePage(context: $0.concrete, chatLocation: $1.0, mode: $1.1, additional: true) }
     AppActions.register(.chatListOpenPrivacySettings) { context, _ in execute(inapp: .settings(link: "tg://settings/privacy", context: context.concrete, section: .privacy(nil))) }
     AppActions.register(.chatListUpdateGlobalPeer) { context, _ in context.concrete.updateGlobalPeer() }
-    AppActions.register(.chatListCollapseOrExpandArchive) { context, _ in context.concrete.bindings.mainViewController.chatList.collapseOrExpandArchive() }
-    AppActions.register(.chatListToggleHideArchive) { context, _ in context.concrete.bindings.mainViewController.chatList.toggleHideArchive() }
-    AppActions.register(.chatListSetAnimateGroupNextTransition) { $0.concrete.bindings.mainViewController.chatList.setAnimateGroupNextTransition($1) }
-    AppActions.register(.chatListHidePromoItem) { $0.concrete.bindings.mainViewController.chatList.hidePromoItem($1) }
+    AppActions.register(.chatListCollapseOrExpandArchive) { context, _ in context.concrete.bindings.mainViewController?.chatList.collapseOrExpandArchive() }
+    AppActions.register(.chatListToggleHideArchive) { context, _ in context.concrete.bindings.mainViewController?.chatList.toggleHideArchive() }
+    AppActions.register(.chatListSetAnimateGroupNextTransition) { $0.concrete.bindings.mainViewController?.chatList.setAnimateGroupNextTransition($1) }
+    AppActions.register(.chatListHidePromoItem) { $0.concrete.bindings.mainViewController?.chatList.hidePromoItem($1) }
     AppActions.register(.chatListOpenPeerInNewWindow) { context, peerId in
         let context = context.concrete
         confirmLockdownChat(context: context, peerId: peerId) { appDelegate?.supportAccountContextValue?.openChat(peerId: peerId, parent: context) }
@@ -452,9 +394,7 @@ private func installChatListAppActions() {
             if let page = chat.page { callback(page) }
         }, analyticsContext: analyticsContext)
     }
-    AppActions.register(.chatListMainEffectiveNavigation) { context, _ in context.concrete.bindings.mainViewController.navigation }
-    AppActions.register(.chatListMakeCreateForumTopicController) { ForumTopicInfoController(context: $0.concrete, purpose: .create, peerId: $1) }
-    AppActions.register(.chatListMakeEditForumTopicController) { ForumTopicInfoController(context: $0.concrete, purpose: .edit($1.1, $1.2), peerId: $1.0) }
+    AppActions.register(.chatListMainEffectiveNavigation) { context, _ in context.concrete.bindings.mainViewController?.navigation ?? context.concrete.bindings.rootNavigation() }
     AppActions.register(.chatListCrashReportCard) { context, _ in makeChatListCrashReportCard(context) }
     AppActions.register(.chatListOpenDemoAccount) { $0.concrete.sharedContext.openAccount(id: $1) }
 }
@@ -529,26 +469,6 @@ private func installStoriesAppActions() {
             StoryModalController.ShowListStory(context: context as! AccountContext, listContext: input.0, peerId: input.1, initialId: input.2, analyticsContext: analyticsContext)
         } else { StoryModalController.ShowListStory(context: context as! AccountContext, listContext: input.0, peerId: input.1, initialId: input.2) }
     }
-    AppActions.register(.storiesMakeStoryCanvas) { makeStoryCanvasController(context: $0, image: $1.0, setup: $1.1, previous: $1.2, apply: $1.3, cancel: $1.4) }
-    AppActions.register(.storiesCropStoryPhoto) { context, input in
-        let (window, url, completion) = input
-        var completed = false
-        let finish: (URL?) -> Void = { result in
-            guard !completed else { return }
-            completed = true
-            completion(result)
-        }
-        loadEditImageModalController(url, context: context, settings: .story, canCutOut: true, allowsAnimation: true, onResult: { editedURL, _ in
-            finish(editedURL == url ? nil : editedURL)
-        }, onClose: { finish(nil) }) { editor in
-            guard let editor else {
-                finish(nil)
-                LoomAppUI.info(L.unscoped.unknownError, for: window)
-                return
-            }
-            LoomScreens.present(editor, for: window)
-        }
-    }
     AppActions.register(.storiesShowShareLink, AppActionHandlers.shareLinkInWindow)
     AppActions.register(.storiesPushPeerInfoIfNeeded) { context, peerId in
         let controller = PeerInfoSession.binding(context.bindings.rootNavigation().controller)
@@ -586,7 +506,10 @@ private func installBrowserAppActions() {
                 context.window.makeKeyAndOrderFront(nil)
             }
             navigatedAway()
-        }, hashtag: nil, command: nil, applyProxy: nil, confirm: confirm)
+        }, hashtag: nil, command: nil, applyProxy: { proxy in
+            context.window.makeKeyAndOrderFront(nil)
+            applyExternalProxy(proxy, accountManager: context.sharedContext.accountManager)
+        }, confirm: confirm)
         execute(inapp: link, window: window)
     }
     registerForAccount(.browserOpenTelegramLink) { context, input in
@@ -657,7 +580,7 @@ private func installBrowserAppActions() {
     registerForAccount(.browserUploadStory) { context, input in
         let (source, botPeer, text, window) = input
         _ = (Sender.generateMedia(for: .init(path: source), account: context.account, isSecretRelated: false, isUniquelyReferencedTemporaryFile: false) |> deliverOnMainQueue).startStandalone(next: { media, _ in
-            LoomScreens.present("stories.privacy", context: context, native: ["presentation": theme, "reason": StoryPrivacyReason.upload(media, .init(botPeer)), "text": text as Any], window: window)
+            LoomScreens.present("stories.privacy", context: context, state: ["caption": .string(text ?? "")], native: ["post": StoryPostMedia(context: context, presentation: theme, reason: .upload(media, .init(botPeer)))], window: window)
         })
     }
     registerForAccount(.browserSelectPeerForWebView) { LoomPeerPicker.selectSpecificPeerForWebView(context: $0, peerType: $1.0, botPeerId: $1.1, requestId: $1.2, buttonId: $1.3, maxQuantity: $1.4, window: $1.5, completion: $1.6) }
@@ -731,8 +654,8 @@ private func installGalleryAppActions() {
         guard let controller = ChatController.binding(context.bindings.rootNavigation().controller) else { return }
         LoomScreens.present("media.preview_sender", context: context, state: ["openEditor": true], native: ["urls": [URL(fileURLWithPath: path)], "interaction": controller.chatInteraction])
     }
-    registerForAccount(.galleryOpenSharedMedia) { pushController(PeerMediaLoomPage(context: $0, peerId: $1, isBot: false), on: $0) }
-    registerForAccount(.galleryOpenDownloadSearch) { context, _ in context.bindings.mainViewController.makeDownloadSearch() }
+    registerForAccount(.galleryOpenSharedMedia) { LoomScreens.open("peerinfo.media", context: $0, state: ["peerId": .int(Int($1.toInt64()))], presentation: .push) }
+    registerForAccount(.galleryOpenDownloadSearch) { context, _ in context.bindings.mainViewController?.makeDownloadSearch() }
     registerForAccount(.galleryOpenRecognizedLink) { execute(inapp: inApp(for: $1.0.nsstring, context: $0, peerId: nil, openInfo: $1.1, confirm: true), afterComplete: $1.2) }
     registerForAccount(.galleryStickerSender, whenUnavailable: nil) { context, message in
         guard let controller = ChatController.binding(context.bindings.rootNavigation().controller), controller.chatInteraction.peerId == message.id.peerId else { return nil }
@@ -764,27 +687,19 @@ private func installInputTextViewAppActions() {
         let (window, from, draft, analyticsContext, onUse) = input
         LoomScreens.present("translate.modal", context: context, state: ["from": .string(from ?? ""), "toLang": .string(appAppearance.languageCode), "text": .string(draft.inputText)], native: ["entities": draft.messageTextEntities(), "draft": draft, "onUse": onUse, "analyticsContext": analyticsContext], window: window)
     }
-    AppActions.register(.inputTextViewMakeEmojiPicker) { context, insert in
-        AppActions.perform(.chatInputMakeEmojiPicker, context, ({ sticker, _, _, _, _ in
-            let file = sticker.file._parse()
-            insert(.animated(file, text: file.customEmojiText ?? file.stickerText ?? clown))
-        }, { string, _ in
-            insert(Updated_ChatTextInputState(string: string))
-        })) ?? nil
-    }
 }
 
 private func installInstantPageAppActions() {
     registerForAccount(.articleData, whenUnavailable: nil) { context, article in
-        context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, width, update in
-            article?.subscribe(source, width: width, update: update) ?? {}
+        context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
+            article?.subscribe(source, widths: widths, update: update) ?? {}
         }
     }
     registerForAccount(.instantPageOpenPeer) { context, input in
         let (peerId, openChat, messageId, action) = input
         if openChat {
             confirmLockdownChat(context: context, peerId: peerId) {
-                context.bindings.rootNavigation().push(ChatController.makePage(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: action))
+                LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["focus": ChatFocusTarget(messageId: messageId) as Any, "action": action as Any], presentation: .push)
             }
         } else { AppActionHandlers.openPeerInfo(context, peerId) }
     }
@@ -861,7 +776,7 @@ private let newsChannelInteractions = NewsChannelInteractions()
 
 private func newsPostInteraction(_ message: Message, context: any AccountContextProtocol) -> ChatInteraction {
     let interaction = ChatInteraction(chatLocation: .peer(message.id.peerId), context: context, isLogInteraction: true, disableSelectAbility: true)
-    interaction.update(animated: false) { $0.updatedPeer { _ in message.peers[message.id.peerId] }.updatedMainPeer(message.peers[message.id.peerId]) }
+    interaction.update(animated: false) { $0.updatingHeader { ($0.peer, $0.mainPeer) = (message.peers[message.id.peerId], message.peers[message.id.peerId]) } }
     interaction.vote = { id, options, _ in _ = context.engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options).startStandalone() }
     return interaction
 }
@@ -882,13 +797,13 @@ private func newsPresentation(fontSize: CGFloat) -> TelegramPresentationTheme {
 
 private func installNewsAppActions() {
     registerForAccount(.newsOpenMessage) { context, input in
-        let canPresent = context.bindings.mainViewController.newsChannelNavigationGuard()
+        let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         var focusTarget = ChatFocusTarget(messageId: input.0, string: nil)
         focusTarget.cachedAnchor = true
         navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(input.0.peerId), focusTarget: focusTarget, additional: canPresent != nil, newsRecommendationVisit: NewsRecommendationVisit(attribution: input.1, translation: input.2), canPresent: canPresent)
     }
     registerForAccount(.newsOpenPeer) { context, input in
-        let canPresent = context.bindings.mainViewController.newsChannelNavigationGuard()
+        let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         navigateToChat(navigation: context.bindings.rootNavigation(), context: context, chatLocation: .peer(input.0), additional: canPresent != nil, newsRecommendationVisit: NewsRecommendationVisit(attribution: input.1, translation: input.2), canPresent: canPresent)
     }
     AppActions.register(.newsMakePostContent) { context, input in
@@ -948,13 +863,13 @@ private func installNewsAppActions() {
         })
     }
     registerForAccount(.newsOpenComments) { context, input in
-        let canPresent = context.bindings.mainViewController.newsChannelNavigationGuard()
+        let canPresent = context.bindings.mainViewController?.newsChannelNavigationGuard()
         let resolved = fetchAndPreloadReplyThreadInfo(context: context, subject: .channelPost(input), preload: false)
             |> take(1)
             |> deliverOnMainQueue
             |> mapToSignal { result -> Signal<LoomScreenHost, FetchChannelReplyThreadMessageError> in
                 let mode: ReplyThreadMode = result.isChannelPost ? .comments(origin: input) : .replies(origin: input)
-                let controller = ChatController.makePage(context: context, chatLocation: .thread(result.message), mode: .thread(mode: mode), focusTarget: nil, initialAction: nil, chatLocationContextHolder: result.contextHolder)
+                let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": ChatLocation.thread(result.message), "mode": ChatMode.thread(mode: mode), "holder": result.contextHolder as Any]) as! LoomScreenController
                 if result.isChannelPost, !result.message.isNotAvailable, let opening = ChatController.binding(controller)?.preloadOpeningComments() {
                     return (opening |> map { _ in controller }) |> castError(FetchChannelReplyThreadMessageError.self)
                 }
@@ -1005,14 +920,13 @@ private func installNewsAppActions() {
 private var newsFeedGalleryTransition: NewsFeedGalleryTransition?
 
 private final class NewsFeedGalleryTransition: InteractionContentViewProtocol {
-    private let source: (Int) -> NSView?
+    private let source: (Int) -> LoomHost?
     private let ids: [AnyHashable]
-    init(source: @escaping (Int) -> NSView?, ids: [AnyHashable]) { self.source = source; self.ids = ids }
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? { ids.firstIndex(of: stableId).flatMap(source) }
+    init(source: @escaping (Int) -> LoomHost?, ids: [AnyHashable]) { self.source = source; self.ids = ids }
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? { ids.firstIndex(of: stableId).flatMap(source).map(InteractionContentAnchor.init(host:)) }
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
         if newsFeedGalleryTransition === self { newsFeedGalleryTransition = nil }
     }
-    func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) {}
 }
 
 private func installPremiumAppActions() {
@@ -1025,7 +939,20 @@ private func installPremiumAppActions() {
         } else { navigateToChat(navigation: navigation, context: context, chatLocation: .peer(input.0), initialAction: input.1, analyticsContext: input.2) }
     }
     registerForAccount(.premiumOpenBusinessFeature) { context, input in
-        pushController(analyticsNavigationChild(analyticsContext: input.1) { makePremiumBusinessController(context: context, value: input.0) } as? LoomScreenHost, on: context)
+        let id: String
+        switch input.0 {
+        case .business_location: id = "business.location"
+        case .business_hours: id = "business.hours"
+        case .quick_replies: id = "business.quickreplies"
+        case .greeting_message, .away_message: id = "business.message"
+        case .business_bots: id = "business.chatbot"
+        case .business_intro: id = "business.intro"
+        case .business_links: id = "business.links"
+        default: return
+        }
+        let page = LoomScreens.controller(id, context: context, state: input.0 == .away_message ? ["kind": "away"] : [:])
+        trackNavigationChild(page, analyticsContext: input.1)
+        pushController(page as? LoomScreenHost, on: context)
     }
     registerForAccount(.premiumPreloadVideo, whenUnavailable: .complete()) { preloadVideoPrefix(postbox: $0.account.postbox, userLocation: .other, userContentType: .init(file: $1), resourceReference: .standalone(resource: $1.resource), duration: 3.0) }
     registerForAccount(.premiumOpenLink) { execute(inapp: inApp(for: $1.0.nsstring, context: $0, openInfo: $1.1), analyticsContext: $1.2) }
@@ -1037,7 +964,7 @@ private func installSettingsAppActions() {
     }
     AppActions.register(.settingsHasWallet, AppActionHandlers.hasWallet)
     registerForAccount(.settingsShowWallet) { context, input in
-        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0, morphSource: input.1) }
+        if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, environment: makeAppWalletUIEnvironment(context), walletContext: context.walletContext, for: input.0, morphRegion: input.1.map { source in { source()?.appKitView.map { .init(view: $0, rect: $0.bounds) } } }) }
     }
     AppActions.register(.settingsWalletBalance) { context, _ in
         guard #available(macOS 10.15, *), let walletContext = (context as! AccountContext).walletContext else { return .single(nil) }
@@ -1050,12 +977,11 @@ private func installSettingsAppActions() {
     AppActions.register(.settingsPrefetchQrStudio) { context, _ in LoomShareArtwork.preload(context.engine) }
     registerForConcreteAccount(.settingsShowStarsList) { context, input in
         let controller = input.0 == .ton ? LoomScreens.modal("stars.list", context: context, native: ["currency": CurrencyAmount.Currency.ton, "source": Star_ListScreenSource.account]) : LoomScreens.modal("stars.list", context: context, native: ["source": Star_ListScreenSource.account])
-        _ = LoomModalMorphContext.withSource(input.1 ?? LoomModalMorphContext.current) {
+        _ = LoomModalMorphContext.withSource(input.1.map { source in { source()?.appKitView } } ?? LoomModalMorphContext.current) {
             LoomScreens.present(controller, for: context.window)
         }
     }
-    AppActions.register(.settingsMakePremiumBoardingController) { PremiumBoardingController(context: $0, source: mapSettingsPremiumSource($1)) as? LoomScreenHost }
-    AppActions.register(.settingsShowPremiumBoarding) { prem(with: PremiumBoardingController(context: $0, source: mapSettingsPremiumSource($1.0), openFeatures: $1.1), for: $1.2, morphSource: $1.3) }
+    AppActions.register(.settingsShowPremiumBoarding) { prem(with: LoomScreens.controller("premium.boarding", context: $0, state: ["sourceName": .string($1.0.rawValue), "openFeatures": .bool($1.1)]), for: $1.2, morphSource: $1.3.map { source in { source()?.appKitView } }) }
     AppActions.register(.settingsShowPhotosGallery) { showPhotosGallery(context: $0, peerId: $1.0, firstStableId: $1.1, $1.2, nil) }
     AppActions.register(.settingsOpenWebBot) { openWebBot($1.0, context: $0, analyticsContext: $1.1) }
     AppActions.register(.settingsOpenInstantView) { BrowserStateContext.get($0).open(tab: .instantView(url: $1.0, webPage: $1.1, anchor: $1.2)) }
@@ -1066,20 +992,13 @@ private func installSettingsAppActions() {
     AppActions.register(.settingsInAppLink) { mapAppearanceInAppLink(inApp(for: $1, context: $0 as? AccountContext)) }
     registerForAccount(.settingsCloudThemes, whenUnavailable: .single(CloudThemesCachedData(themes: []))) { context, _ in context.cloudThemeList |> map { CloudThemesCachedData(themes: $0) } }
     registerForAccount(.settingsUpdatePrivacy) { $0.updatePrivacy($1.0, kind: $1.1) }
-    AppActions.register(.selectColorMakeEmojisController) { context, input in
-        let panel = EmojiesPanel(selectedItems: input.0.map { [EmojiesSectionRowItem.SelectedItem(source: .custom($0), type: .normal)] } ?? [])
-        guard let emojis = EmojiesController(context, mode: .backgroundIcon, panel: panel, color: input.1) else { return nil }
-        panel.update(with: input.2 as? EntertainmentInteractions, chatInteraction: ChatInteraction(chatLocation: input.3, context: context as! AccountContext))
-        return emojis
-    }
-    AppActions.register(.settingsMakeChatController) { ChatController.makePage(context: $0.concrete, chatLocation: $1) }
     registerForAccount(.settingsPushPeerInfo) { PeerInfoSession.push(navigation: $1.0, context: $0, peerId: $1.1, animated: $1.2) }
     registerForAccount(.settingsOpenAccount) { $0.sharedContext.openAccount(id: $1) }
     AppActions.register(.settingsAccountUnreadCount) { context, account in
         Signal<Int32, NoError>.single(0) |> then(accountBadgeCount(account, sharedContext: context.sharedContext)) |> runOn(.mainQueue())
     }
     registerForAccount(.settingsShowStories) { StoryModalController.ShowStories(context: $0, isHidden: $1.0, initialId: $1.1, singlePeer: $1.2, analyticsContext: $1.3) }
-    let preparedSettingsAvatarVideoImages: (Signal<VideoAvatarGeneratorState, NoError>) -> Signal<(SettingsAvatarVideoState, NSImage?), NoError> = { signal in
+    let preparedSettingsAvatarVideoImages: (Signal<VideoAvatarGeneratorState, NoError>) -> Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError> = { signal in
         prepareAvatarVideoImages(signal, includeCompleted: true) |> map { state, image in
             switch state {
             case let .start(thumb): return (.start(thumb: thumb), image)
@@ -1093,11 +1012,11 @@ private func installSettingsAppActions() {
         selectVideoAvatar(context: context, path: input.0, localize: input.1, signal: { input.2(preparedSettingsAvatarVideoImages($0)) })
     }
     AppActions.register(.settingsShowAvatarConstructor) { context, input in
-        LoomScreens.present("avatar.constructor", context: context, native: ["deliver": { (object: MediaObjectToAvatar) in
+        presentAvatarConstructor(context: context, for: input.0) { object in
             input.1(SettingsAvatarConstructorSelection { updatePhoto, updateVideo in
                 makeAvatarVideo(object, updatePhoto: updatePhoto, updateVideo: { updateVideo(preparedSettingsAvatarVideoImages($0)) })
             })
-        }], window: input.0)
+        }
     }
 }
 
@@ -1113,21 +1032,13 @@ private func installPeerInfoAppActions() {
         AppActions.register(.peerInfoPreloadPeerCard) { _, _ in }
         AppActions.register(.peerInfoShowPeerBalance) { _, _ in }
     }
-    AppActions.register(.peerInfoMakeGroupsInCommonController) { context, input in
-        let colors = input.1 |> map { $0.map { GroupsInCommonColors(text: $0.text, background: $0.background, border: $0.border) } }
-        return GroupsInCommonViewController(context: context, peerId: input.0, profileColors: colors, analyticsContext: input.2)
-    }
     AppActions.register(.peerInfoOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }
     AppActions.register(.peerInfoPrefetchQrStudio) { LoomShareArtwork.preload($0.engine, peer: $1) }
     registerForConcreteAccount(.peerInfoShowTranslateModal) { AppActionHandlers.showTranslateModal($0, ($1.0, $1.1, $1.2, $0.window)) }
-    AppActions.register(.peerInfoMakeChannelVisibilityController) { ChannelVisibilityController(context: $0, peerId: $1.0, isChannel: $1.1, linksManager: $1.2) }
-    AppActions.register(.peerInfoMakeChannelDiscussionSetupController) { ChannelDiscussionSetupController(context: $0, peer: $1) ?? LoomScreenHost() }
-    AppActions.register(.peerInfoMakeWelcomeMessageController) { WelcomeMessageController(context: $0 as! AccountContext, peerId: $1) }
-    AppActions.register(.peerInfoMakeGroupReactionsSettingsController) { ReactionsSettingsController(context: $0 as! AccountContext, peerId: $1.0, allowedReactions: $1.1, mode: .group) ?? LoomScreenHost() }
+    AppActions.register(.peerInfoWelcomeContents) { welcomeChatContents(context: $0, peerId: $1) }
     registerForConcreteAccount(.peerInfoShowChannelReactions) { context, input in
-        LoomScreens.open("channel.reactions", context: context, state: ChannelSettingsLoomScreens.channelReactionsState(context: context, peerId: input.0, allowed: input.1, maximum: input.3, paid: input.4), native: ["peerId": input.0, "availableReactions": input.2], presentation: .modal)
+        LoomScreens.open("channel.reactions", context: context, native: ["peerId": input.0, "allowed": input.1 as Any, "availableReactions": input.2, "maximum": input.3 as Any, "paid": input.4 as Any], presentation: .modal)
     }
-    AppActions.register(.peerInfoMakeForumTopicEditController) { ForumTopicInfoController(context: $0 as! AccountContext, purpose: .edit($1.1, $1.2), peerId: $1.0) }
     var loadingFragments = Set<PeerId>()
     registerForConcreteAccount(.peerInfoOpenFragment) { context, input in
         let peerId = input.0
@@ -1201,27 +1112,8 @@ private func installDataUsageAppActions() {
     AppActions.register(.dataUsageClearWidgetStorage) { HTMLWidgetStorage.shared.removeAll(basePath: $0.account.basePath, peerId: $1) }
 }
 
-private func makeAvatarPickerInteractions(_ context: AccountContext, selectForeground: @escaping (TelegramMediaFile) -> Void, showPremium: @escaping (TelegramMediaFile, NSView) -> Void) -> EntertainmentInteractions {
-    let interactions = EntertainmentInteractions(.stickers, peerId: context.peerId)
-    interactions.sendSticker = { file, _, _, _ in selectForeground(file) }
-    interactions.sendGIF = { file, _, _ in selectForeground(file) }
-    interactions.sendAnimatedEmoji = { item, _, _, _, _ in selectForeground(item.file._parse()) }
-    interactions.showStickerPremium = showPremium
-    return interactions
-}
-
 private func installAvatarEditorAppActions() {
     AppActions.register(.avatarEditorMakeStickerPremiumPreview) { context, _ in StickerPremiumPreview(account: context.account) }
-    registerForConcreteAccount(.avatarEditorMakeStickerPicker) { context, input in
-        let chat = StickersPanelChat()
-        chat.update(interactions: makeAvatarPickerInteractions(context, selectForeground: input.0, showPremium: input.1), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
-        return StickersPanelController(context, mode: .selectAvatar, chat: chat)
-    }
-    registerForConcreteAccount(.avatarEditorMakeEmojiPicker) { context, input in
-        let panel = EmojiesPanel()
-        panel.update(with: makeAvatarPickerInteractions(context, selectForeground: input.0, showPremium: input.1), chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context))
-        return EmojiesController(context, mode: .selectAvatar, panel: panel)
-    }
 }
 
 private func businessFilterCategory(_ category: BusinessChatCategory) -> ChatListFilterPeerCategories {
@@ -1234,7 +1126,7 @@ private func businessFilterCategory(_ category: BusinessChatCategory) -> ChatLis
 }
 
 private func installBusinessAppActions() {
-    registerForAccount(.businessOpenCustomChat) { $0.bindings.rootNavigation().push(ChatController.makePage(context: $0, chatLocation: .peer($0.peerId), mode: $1.0, initialAction: $1.1)) }
+    registerForAccount(.businessOpenCustomChat) { LoomScreens.open("chat.screen", context: $0, state: ["peerId": .int(Int($0.peerId.toInt64()))], native: ["mode": $1.0, "action": $1.1 as Any], presentation: .push) }
     registerForAccount(.businessSelectChats) { context, request in
         let items = request.categories.map { ShareAdditionItem(peer: TelegramFilterCategory(category: businessFilterCategory($0)), status: "") }
         let additionTopItems = items.isEmpty ? nil : ShareAdditionItems(items: items, topSeparator: request.categoriesTopSeparator, bottomSeparator: request.categoriesBottomSeparator)
@@ -1309,7 +1201,7 @@ private func installWalletAppActions() {
 private func installPreviewSenderAppActions() {
     AppActions.register(.previewSenderMakeEmojies) { context, presentation in
         let panel = EmojiesPanel()
-        guard let emojis = EmojiesController(context, panel: panel, presentation: presentation) else { return nil }
+        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, native: ["panel": panel, "presentation": presentation as Any]) as? LoomScreenController else { return nil }
         return PreviewSenderEmojies(controller: emojis, update: { peerId, sendEmoji, sendAnimatedEmoji, chatInteraction in
             let interactions = EntertainmentInteractions(.emoji, peerId: peerId)
             interactions.sendEmoji = sendEmoji

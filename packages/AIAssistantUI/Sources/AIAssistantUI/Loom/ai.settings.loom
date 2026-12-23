@@ -1,6 +1,8 @@
 title "AIAssistant.SettingsController.AIAssistant"
 meta done = "Navigation.Done"
 meta priority = "medium"
+meta host = "AIAssistantUI.AIAssistantLoomImages"
+requires account
 
 import ui
 import ai

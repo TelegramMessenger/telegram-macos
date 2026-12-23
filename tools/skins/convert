@@ -164,6 +164,10 @@ def convert(document, imported=(), fonts=None):
     return result, edits
 
 
+def screen_key(resolved, root):
+    return resolved.relative_to(root).as_posix() if root in resolved.parents else None
+
+
 def main():
     cli = argparse.ArgumentParser(description="Preview exact Loom skin contract substitutions in core screens.")
     cli.add_argument("paths", nargs="*", type=Path, help="core .loom files (default: all)")
@@ -178,9 +182,10 @@ def main():
     modules.update(lint["load_documents"](ROOT, lint["host_module_paths"](ROOT)))
     paths = set()
     for path in args.paths:
-        if path.is_symlink() or ROOT not in path.resolve().parents:
+        key = None if path.is_symlink() else screen_key(path.resolve(), ROOT)
+        if key is None:
             cli.error(f"not a core screen: {path}")
-        paths.add(str(path.resolve().relative_to(ROOT)))
+        paths.add(key)
     if paths - documents.keys():
         cli.error("unknown core screens: " + ", ".join(sorted(paths - documents.keys())))
     fonts = telegram_fonts() if args.telegram_fonts else None

@@ -1,0 +1,206 @@
+import Foundation
+import IsolatedProcess
+import IsolatedServiceChecks
+import IsolatedServiceProbes
+import PlatformServices
+import XCTest
+
+#if !os(macOS)
+final class IsolatedProcessTests: XCTestCase {
+    private static let build = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    #if os(Windows)
+    private static let program = IsolatedFixture.name + ".exe"
+    private static let directory: URL = {
+        let files = FileManager.default, directory = files.temporaryDirectory.appendingPathComponent("isolated-helper-" + UUID().uuidString, isDirectory: true)
+        let path = (ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "PATH" }?.value ?? "").split(separator: ";").map { URL(fileURLWithPath: String($0)) }
+        let runtime = path.first { files.fileExists(atPath: $0.appendingPathComponent("swiftCore.dll").path) }
+        try! files.createDirectory(at: directory, withIntermediateDirectories: true)
+        for source in [build, runtime].compactMap({ $0 }) {
+            for name in try! files.contentsOfDirectory(atPath: source.path) where name == program || name.hasSuffix(".dll") {
+                try! files.copyItem(at: source.appendingPathComponent(name), to: directory.appendingPathComponent(name))
+            }
+        }
+        let grant = Process()
+        grant.executableURL = URL(fileURLWithPath: "C:\\Windows\\System32\\icacls.exe")
+        grant.arguments = [directory.path.replacingOccurrences(of: "/", with: "\\"), "/grant", "*S-1-15-2-1:(OI)(CI)(RX)", "/T", "/Q"]
+        try! grant.run()
+        grant.waitUntilExit()
+        return directory
+    }()
+
+    override class func tearDown() { try? FileManager.default.removeItem(at: directory) }
+    #else
+    private static let program = IsolatedFixture.name
+    private static let directory = build
+    #endif
+    private var scratch = URL(fileURLWithPath: "")
+
+    override func setUpWithError() throws {
+        scratch = FileManager.default.temporaryDirectory.appendingPathComponent("isolated-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: scratch) }
+
+    private func checks(cpuSeconds: Int32? = nil) -> IsolatedBackendChecks {
+        IsolatedBackendChecks(ProcessIsolatedBackend(directory: Self.directory, cpuSeconds: cpuSeconds))
+    }
+
+    private func refusal() -> IsolatedBackendChecks.Outcome? {
+        let refused = IsolatedBackendChecks(ProcessIsolatedBackend(directory: scratch), startupTime: 0.5)
+        return refused.outcome(refused.makeService())
+    }
+
+    private func assertReleased(from before: (handles: Int32, children: Int), line: UInt = #line) {
+        let limit = Date(timeIntervalSinceNow: 15)
+        while (isolated_probe_handles() > before.handles || Self.children().count > before.children), Date() < limit { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertLessThanOrEqual(isolated_probe_handles(), before.handles, "descriptors", line: line)
+        XCTAssertLessThanOrEqual(Self.children().count, before.children, "children \(Self.children())", line: line)
+    }
+
+    private static func children() -> [String] {
+        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
+        return tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").map(String.init) }
+    }
+
+    private func warmedUp() -> (handles: Int32, children: Int) {
+        let checks = self.checks()
+        XCTAssertEqual(checks.outcome(checks.makeService { $0.idleTime = 0.01 }), .success(Data([1])))
+        Thread.sleep(forTimeInterval: 0.3)
+        return (isolated_probe_handles(), Self.children().count)
+    }
+
+    func testTheSharedChecksPassAndReleaseEveryHelper() {
+        let before = warmedUp()
+        XCTAssertEqual(checks().runAll(), [])
+        assertReleased(from: before)
+    }
+
+    func testTheHelperReachesNoFileNetworkOrProcess() throws {
+        let secret = scratch.appendingPathComponent("private.txt")
+        try Data("private".utf8).write(to: secret)
+        let checks = self.checks(), service = checks.makeService(), port = isolated_probe_listen()
+        XCTAssertGreaterThan(port, 0)
+        XCTAssertEqual(isolated_probe_file(secret.path), 0)
+        XCTAssertEqual(isolated_probe_network(UInt16(port)), 0)
+        XCTAssertEqual(isolated_probe_process(), 0)
+        XCTAssertEqual(isolated_probe_signal(getpid()), 0)
+        for path in [secret.path, Self.build.path, "/etc/passwd"] {
+            XCTAssertNotEqual(try XCTUnwrap(checks.value(service, IsolatedFixture.file, path)), 0, path)
+        }
+        XCTAssertNotEqual(try XCTUnwrap(checks.value(service, IsolatedFixture.network, String(port))), 0)
+        XCTAssertNotEqual(try XCTUnwrap(checks.value(service, IsolatedFixture.process)), 0)
+        XCTAssertNotEqual(try XCTUnwrap(checks.value(service, IsolatedFixture.signal, String(getpid()))), 0)
+        XCTAssertEqual(checks.value(service, IsolatedFixture.descriptors), 0)
+        XCTAssertEqual(checks.outcome(service), .success(Data([1])))
+    }
+
+    func testMemoryAndProcessorTimeAreLimited() {
+        let checks = self.checks(cpuSeconds: 1), service = checks.makeService()
+        XCTAssertEqual(checks.value(service, IsolatedFixture.memory, String(64 << 20)), 0)
+        XCTAssertNotEqual(checks.value(service, IsolatedFixture.memory, String(2 << 30)), 0)
+        let started = Date()
+        XCTAssertEqual(checks.outcome(service, IsolatedFixture.spin), .failure(.connectionLost))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 15)
+        XCTAssertEqual(checks.outcome(service), .success(Data([1])))
+    }
+
+    #if os(Windows)
+    func testTheHelperReachesNoScreenRegistryProfileOrOtherHelper() throws {
+        let checks = self.checks(), service = checks.makeService(), other = checks.makeService()
+        XCTAssertEqual(isolated_probe_windows("registry"), 0)
+        XCTAssertEqual(checks.outcome(other), .success(Data([1])))
+        let neighbour = try XCTUnwrap(checks.value(other, IsolatedFixture.processID))
+        XCTAssertEqual(isolated_probe_windows("open:\(neighbour)"), 0)
+        for name in ["screen", "registry", "open:\(neighbour)", "open:\(isolated_probe_identity())"] {
+            XCTAssertNotEqual(try XCTUnwrap(checks.value(service, IsolatedFixture.windows, name)), 0, name)
+        }
+        XCTAssertEqual(isolated_probe_is_running(neighbour), 1)
+        let packages = try XCTUnwrap(ProcessInfo.processInfo.environment.first { $0.key.uppercased() == "LOCALAPPDATA" }?.value) + "\\Packages"
+        let own = "telegram.isolatedhelper.\(isolated_probe_identity())."
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: packages).filter { $0.lowercased().hasPrefix(own) }, [])
+    }
+
+    func testSharedMemoryIsLimited() {
+        let checks = self.checks(), service = checks.makeService()
+        XCTAssertEqual(checks.outcome(service, IsolatedFixture.windows, Data("sections".utf8)), .failure(.connectionLost))
+        XCTAssertEqual(checks.outcome(service), .success(Data([1])))
+    }
+    #endif
+
+    func testAHelperWithoutIsolationOrThatCannotStartIsRefused() throws {
+        let before = warmedUp()
+        let program = scratch.appendingPathComponent(Self.program)
+        #if os(Windows)
+        for name in try FileManager.default.contentsOfDirectory(atPath: Self.directory.path) {
+            try FileManager.default.copyItem(at: Self.directory.appendingPathComponent(name), to: scratch.appendingPathComponent(name))
+        }
+        let programs = [nil, "not a program"]
+        XCTAssertEqual(refusal(), .failure(.unavailable), "unreadable for the container")
+        #else
+        let ready = "\\000\\000\\000\\040TGIS\\000\\001\\002\\000" + String(repeating: "\\000", count: 7) + "\\001" + String(repeating: "\\000", count: 16)
+        let programs = ["#!/bin/sh\nprintf '\(ready)' >&3\nexec sleep 30\n", "#!/bin/sh\nexit 1\n", "#!/bin/sh\nexec 3>&-\nexec sleep 30\n", "not a program", nil]
+        #endif
+        for contents in programs {
+            try? FileManager.default.removeItem(at: program)
+            if let contents { try Data(contents.utf8).write(to: program) }
+            #if !os(Windows)
+            if contents != nil { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path) }
+            #endif
+            XCTAssertEqual(refusal(), .failure(.unavailable), contents ?? "missing")
+        }
+        assertReleased(from: before)
+    }
+
+    func testAStallAndACrashReleaseTheHelper() {
+        let before = warmedUp()
+        for operation in [IsolatedFixture.stall, IsolatedFixture.crash] {
+            let checks = self.checks(), service = checks.makeService()
+            XCTAssertEqual(checks.outcome(service, operation), .failure(operation == IsolatedFixture.crash ? .connectionLost : .timeLimitExceeded))
+            assertReleased(from: before)
+            XCTAssertEqual(checks.outcome(service), .success(Data([1])))
+        }
+        assertReleased(from: before)
+    }
+
+    #if os(Linux)
+    func testTheInstalledPlatformParsesInTheSandbox() {
+        let previous = Platform.current
+        defer { Platform.install(previous) }
+        ProcessIsolatedBackend.install()
+        XCTAssertEqual(checks().value(Platform.current.isolatedService(IsolatedFixture.helper), IsolatedFixture.file, "/etc/passwd"), EPERM)
+    }
+    #elseif os(Windows)
+    func testTheInstalledPlatformParsesOnlyInTheSandbox() throws {
+        let previous = Platform.current, secret = scratch.appendingPathComponent("private.txt"), accessDenied: Int32 = 5
+        defer { Platform.install(previous) }
+        try Data("private".utf8).write(to: secret)
+        ProcessIsolatedBackend.install(directory: Self.directory)
+        XCTAssertEqual(checks().value(Platform.current.isolatedService(IsolatedFixture.helper), IsolatedFixture.file, secret.path), accessDenied)
+        ProcessIsolatedBackend.install()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: Bundle.main.bundleURL.appendingPathComponent(Self.program).path))
+        XCTAssertEqual(checks().outcome(Platform.current.isolatedService(IsolatedFixture.helper)), .failure(.unavailable))
+    }
+    #endif
+
+    func testTheHelperEndsWithTheApp() throws {
+        let app = Process(), output = Pipe()
+        app.executableURL = Self.directory.appendingPathComponent(Self.program)
+        app.arguments = [Self.directory.path]
+        app.standardOutput = output
+        try app.run()
+        let helper = try XCTUnwrap(Int32(String(decoding: output.fileHandleForReading.availableData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)))
+        XCTAssertGreaterThan(helper, 0)
+        XCTAssertEqual(isolated_probe_is_running(helper), 1)
+        #if os(Windows)
+        app.terminate()
+        #else
+        kill(app.processIdentifier, SIGKILL)
+        #endif
+        app.waitUntilExit()
+        let limit = Date(timeIntervalSinceNow: 15)
+        while isolated_probe_is_running(helper) == 1, Date() < limit { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertEqual(isolated_probe_is_running(helper), 0)
+    }
+}
+#endif

@@ -2,40 +2,28 @@ import XCTest
 import InputDataUI
 import LocalAgent
 import LoomCore
+import LoomUI
 @testable import AIAssistantUI
 
 final class AIAssistantLoomScreensTests: XCTestCase {
-    private let screenIds = [
-        "ai.connect",
-        "ai.shortcut.library",
-        "ai.floating.bubble",
-        "ai.floating.panel",
-        "ai.agent.basic",
-        "ai.agent.new",
-        "ai.group.create",
-        "ai.task",
-        "ai.agent.instructions",
-        "ai.access",
-        "ai.name",
-        "ai.automation",
-        "ai.access.agent",
-        "ai.shortcut.edit",
-        "ai.shortcut.input",
-        "ai.agent.edit",
-        "ai.agent.profile",
-        "ai.routine",
-        "ai.chat.profile",
-        "ai.group.profile",
-        "ai.settings",
-    ]
-
-    override func tearDown() {
-        screenIds.forEach(LoomScreenRegistry.unregister)
-        super.tearDown()
+    func testShortcutAnchorTracksRowBoundsAndKeepsTheChipRect() throws {
+        let document = try LoomScreenSource.bundled(id: "ai.shortcut.library", bundle: .module).bundledDocument()
+        let library: Value = .record(["saved": .list([]), "starters": .list([])])
+        let view = LoomView(document: document, initialState: ["library": library], frame: CGRect(x: 0, y: 0, width: 380, height: 500), trust: .app, startsSources: false)
+        view.updateNow()
+        let row = try XCTUnwrap(view.interactionView(id: "new"))
+        let chip = CGRect(x: 3, y: 4, width: 21, height: 16)
+        guard case let .region(resolveRow) = LoomModalSource.shortcutAnchor(row),
+              case let .region(resolveChip) = LoomModalSource.shortcutAnchor(row, rect: chip) else { return XCTFail() }
+        row.frame.size.width += 12
+        let region = try XCTUnwrap(resolveRow())
+        XCTAssertTrue(region.view === row)
+        XCTAssertEqual(region.rect, row.bounds)
+        XCTAssertEqual(resolveChip()?.rect, chip)
+        guard case .automatic = LoomModalSource.shortcutAnchor(view.interactionView(id: "missing")) else { return XCTFail() }
     }
 
     func testFloatingBubbleClipsTheHostedAvatarToACircle() throws {
-        AIAssistantLoomScreens.register()
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("ai.floating.bubble"))
         let document = try entry.source.document()
         let runtime = LoomRuntime(document: document, environment: DefaultEnvironment(strings: [:]), initialState: [:], trust: .app)
@@ -53,7 +41,6 @@ final class AIAssistantLoomScreensTests: XCTestCase {
     }
 
     func testMainChatHeaderKeepsTheStoredNameWhenTheCatalogAndChatTitleChange() throws {
-        AIAssistantLoomScreens.register()
         let entry = try XCTUnwrap(LoomScreenRegistry.entry("ai.chat.profile"))
         let document = try entry.source.bundledDocument()
         let chat = AIAssistantConversation(id: AIAssistantConversation.mainId, title: "Renamed chat", created: 1, updated: 1)
@@ -74,29 +61,5 @@ final class AIAssistantLoomScreensTests: XCTestCase {
         XCTAssertTrue(texts.contains(AIAssistantConversations.mainTitle))
         XCTAssertTrue(texts.contains("Renamed chat"))
         XCTAssertFalse(texts.contains("Current catalog title"))
-    }
-
-    func testRegisterPopulatesAIAssistantScreensWithBundledDocuments() throws {
-        AIAssistantLoomScreens.register()
-        let configuredScreens: Set<String> = [
-            "ai.shortcut.library", "ai.shortcut.edit",
-            "ai.agent.basic", "ai.agent.new", "ai.agent.edit", "ai.agent.profile", "ai.routine",
-            "ai.chat.profile", "ai.group.profile", "ai.settings",
-        ]
-        let nativeLibraryScreens: Set<String> = []
-        for id in screenIds {
-            let entry = try XCTUnwrap(LoomScreenRegistry.entry(id), id)
-            XCTAssertEqual(entry.id, id)
-            XCTAssertEqual(entry.access, .app)
-            XCTAssertEqual(entry.requiresAccount, configuredScreens.union(nativeLibraryScreens).contains(id), id)
-            XCTAssertEqual(entry.makeConfiguration != nil, configuredScreens.contains(id), id)
-            XCTAssertEqual(entry.makeLibraries != nil, nativeLibraryScreens.contains(id), id)
-            guard case let .bundled(bundledId, bundle) = entry.source else {
-                XCTFail("\(id) must be bundled")
-                continue
-            }
-            XCTAssertEqual(bundledId, id)
-            XCTAssertNotNil(bundle.url(forResource: id, withExtension: "loomb", subdirectory: "Loom"), id)
-        }
     }
 }

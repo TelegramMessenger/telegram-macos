@@ -1,6 +1,8 @@
 import Foundation
 import CoreGraphics
 
+private func imageByteCost(_ image: CGImage) -> Int { image.bytesPerRow * image.height }
+
 public final class UniqueGiftGlyph {
     public let mask: CGImage
     private let lock = NSLock()
@@ -45,7 +47,7 @@ public final class UniqueGiftGlyph {
     var byteCost: Int {
         self.lock.lock()
         defer { self.lock.unlock() }
-        return self.mask.bytesPerRow * self.mask.height + (self.builtTemplate.map { $0.bytesPerRow * $0.height } ?? 0)
+        return imageByteCost(mask) + (builtTemplate.map(imageByteCost) ?? 0)
     }
 }
 
@@ -83,22 +85,22 @@ public enum UniqueGiftBackgroundRenderer {
         return target
     }
 
-    public static func makeImage(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyph: CGImage?, scale: CGFloat, colorSpace targetColorSpace: CGColorSpace? = nil) -> CGImage? {
+    public static func makeImage(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyph: CGImage?, scale: CGFloat, colorSpace targetColorSpace: CGColorSpace? = nil, placeholder: Bool = false) -> CGImage? {
         let pixelWidth = Int(ceil(geometry.size.width * scale))
         let pixelHeight = Int(ceil(geometry.size.height * scale))
         guard pixelWidth > 0, pixelHeight > 0, let context = CGContext(data: nil, width: pixelWidth, height: pixelHeight, bitsPerComponent: 8, bytesPerRow: 0, space: renderColorSpace(targetColorSpace), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
             return nil
         }
-        context.translateBy(x: 0.0, y: CGFloat(pixelHeight))
-        context.scaleBy(x: scale, y: -scale)
-        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: glyph != nil)
+        context.translateBy(x: 0.0, y: placeholder ? 0.0 : CGFloat(pixelHeight))
+        context.scaleBy(x: scale, y: placeholder ? scale : -scale)
+        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: glyph != nil, placeholder: placeholder)
         if layers.cornerRadius > 0.0 {
             context.addPath(CGPath(roundedRect: layers.bounds, cornerWidth: layers.cornerRadius, cornerHeight: layers.cornerRadius, transform: nil))
-            context.clip()
+            if !placeholder { context.clip() }
         }
         if let fill = layers.fill {
             context.setFillColor(color(fill))
-            context.fill(layers.bounds)
+            if placeholder && layers.cornerRadius > 0 { context.fillPath() } else { context.fill(layers.bounds) }
         }
         for layer in layers.gradients {
             draw(layer, glyph: glyph, scale: scale, in: context)
@@ -140,5 +142,59 @@ public enum UniqueGiftBackgroundRenderer {
             context.draw(glyph, in: item.frame.applying(transform))
         }
         return context.makeImage()
+    }
+}
+
+public typealias UniqueGiftGlyphCache = UniqueGiftGlyphStore<UniqueGiftGlyph>
+public typealias UniqueGiftBackgroundKey = UniqueGiftBackgroundRequest<CGColorSpace>
+public typealias UniqueGiftBackgroundCache = UniqueGiftImageCache<UniqueGiftBackgroundKey, CGImage>
+
+extension UniqueGiftBackgroundRequest where Space == CGColorSpace {
+    public init(geometry: UniqueGiftBackgroundGeometry, colors: UniqueGiftColors, glyphId: Int64?, scale: CGFloat, colorSpace: CGColorSpace = UniqueGiftBackgroundRenderer.colorSpace) {
+        self.init(geometry: geometry, colors: colors, glyphId: glyphId, scale: scale, renderSpace: UniqueGiftBackgroundRenderer.renderColorSpace(colorSpace))
+    }
+
+    fileprivate func render(glyph: CGImage?) -> CGImage? {
+        UniqueGiftBackgroundRenderer.makeImage(geometry: geometry, colors: colors, glyph: glyph, scale: scale, colorSpace: colorSpace)
+    }
+}
+
+extension UniqueGiftImageCache where Key == UniqueGiftBackgroundKey, Image == CGImage {
+    public static let shared = UniqueGiftBackgroundCache(byteLimit: 16 * 1024 * 1024, idleTimeout: 5.0 * 60.0, unusedIdleTimeout: 60.0, sweepInterval: 30.0)
+
+    public convenience init(byteLimit: Int, idleTimeout: TimeInterval = .infinity, unusedIdleTimeout: TimeInterval = .infinity, sweepInterval: TimeInterval = 60.0) {
+        let queue = DispatchQueue(label: "org.telegram.uniqueGiftBackgroundCache.sweep", qos: .utility)
+        self.init(costLimit: byteLimit, idleTimeout: idleTimeout, unusedIdleTimeout: unusedIdleTimeout, sweepInterval: sweepInterval, queue: queue, clock: { Date.timeIntervalSinceReferenceDate }) { entries, key in
+            Self.retainCount(entries, key) <= Self.soleOwnerRetainCount
+        }
+    }
+
+    var byteCount: Int { totalCost }
+
+    public func image(for key: UniqueGiftBackgroundKey, glyph: CGImage?) -> CGImage? {
+        background(for: key, byteCost: imageByteCost) { key.render(glyph: glyph) }
+    }
+
+    public func store(_ image: CGImage, for key: UniqueGiftBackgroundKey) {
+        storeBackground(image, for: key, cost: imageByteCost(image))
+    }
+
+    @inline(never)
+    private static func retainCount(_ entries: [UniqueGiftBackgroundKey: Entry], _ key: UniqueGiftBackgroundKey) -> Int {
+        guard let image = entries[key]?.image else { return Int.max }
+        return CFGetRetainCount(image)
+    }
+
+    private static let probeKey = UniqueGiftBackgroundKey(geometry: .item(size: CGSize(width: 1.0, height: 1.0), giftCenterY: 0.0, cornerRadius: 0.0, patternOnly: true), colors: UniqueGiftColors(centerRGB: 0, edgeRGB: 0, patternRGB: 0), glyphId: nil, scale: 1.0)
+
+    static let soleOwnerRetainCount: Int = {
+        let entries = probeEntries()
+        return entries.isEmpty ? 0 : retainCount(entries, probeKey)
+    }()
+
+    @inline(never)
+    private static func probeEntries() -> [UniqueGiftBackgroundKey: Entry] {
+        guard let image = probeKey.render(glyph: nil) else { return [:] }
+        return [probeKey: Entry(image: image, cost: 0, lastUse: 0, lastUseTime: 0)]
     }
 }

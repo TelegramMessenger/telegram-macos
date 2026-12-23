@@ -14,8 +14,7 @@ permissions:
   contents: read
 
 # Lints run on Linux, where runners are plentiful. macOS runners are few.
-# xcode-27 is GitHub's standard hosted image with Xcode 27, the version contributors
-# use. The Xcode 26 on macos-latest times out type-checking LoomCore/Style.swift.
+# The xcode-27 jobs are off (owner 2026-12-23) so no paid larger runner can be billed.
 
 concurrency:
   group: loom-pr-${{ github.event_name == 'push' && github.ref_name || (github.event.action == 'labeled' && github.event.label.name != 'run-ci') && github.run_id || github.event.number }}
@@ -136,7 +135,7 @@ jobs:
           PY
 
   loom:
-    if: github.event_name == 'push'
+    if: ${{ false }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -206,7 +205,7 @@ jobs:
           key: ${{ steps.loom.outputs.key }}
 
   native:
-    if: github.event_name == 'push'
+    if: ${{ false }}
     runs-on: xcode-27
     timeout-minutes: 350
     outputs:
@@ -265,7 +264,7 @@ jobs:
           key: ${{ steps.key.outputs.key }}
 
   warm-tests:
-    if: github.event_name == 'push'
+    if: ${{ false }}
     needs: native
     runs-on: xcode-27
     timeout-minutes: 350
@@ -389,7 +388,7 @@ jobs:
           key: spm-${{ steps.key.outputs.key }}-${{ github.sha }}
 
   warm-app:
-    if: github.event_name == 'push'
+    if: ${{ false }}
     needs: native
     runs-on: xcode-27
     timeout-minutes: 350
@@ -467,7 +466,7 @@ jobs:
   # Each check runs even if the one before it failed, so an author sees every problem at once.
   checks:
     needs: lint
-    if: github.event_name == 'pull_request'
+    if: ${{ false }}
     runs-on: xcode-27
     timeout-minutes: 90
     steps:

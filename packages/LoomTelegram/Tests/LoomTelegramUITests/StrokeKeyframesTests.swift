@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -6,32 +5,16 @@ import XCTest
 import LoomTelegram
 
 private final class PressBox: LoomNativeControl {
-    let view: NSView = {
-        let v = NSView()
-        v.wantsLayer = true
-        return v
-    }()
+    let view = makeTestPlatformView(wantsLayer: true)
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
 private final class PressGlass: LoomHostedGlass {
-    let view: NSView = {
-        let v = NSView()
-        v.wantsLayer = true
-        return v
-    }()
+    let view = makeTestPlatformView(wantsLayer: true)
     func update(_ spec: LoomGlassSpec, size: CGSize, transition: LoomGlassTransition?) {}
 }
 
-final class StrokeKeyframesTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class StrokeKeyframesTests: WindowTestCase {
     private func makeView(_ source: String, media: [String: PressBox] = [:], window: Bool = false, glass: Bool = false) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         var native: LoomUIContext?
@@ -40,15 +23,10 @@ final class StrokeKeyframesTests: XCTestCase {
             context.makeGlass = { _ in PressGlass() }
             native = context
         }
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300), native: native)
+        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300), native: native)
         view.trust = .app
         if !media.isEmpty { view.media = { e, _ in media[e.style.image] } }
-        if window {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: true)
-            w.isReleasedWhenClosed = false
-            w.contentView = view
-            windows.append(w)
-        }
+        if window { return mountTestView(view, windows: &windows) }
         view.updateNow()
         return view
     }

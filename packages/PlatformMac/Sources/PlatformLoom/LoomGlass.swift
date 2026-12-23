@@ -1,15 +1,7 @@
 import AppKit
 import LoomGlassHosting
 import PlatformMac
-
-public protocol PlatformSurfacePalette: AnyObject {
-    var background: NSColor { get }
-    var appearance: NSAppearance { get }
-    var isDark: Bool { get }
-    var lightBackground: NSColor { get }
-    var darkBackground: NSColor { get }
-    var usesPlainMaterial: Bool { get }
-}
+import PlatformServices
 
 public extension PlatformGlassFactory {
     func loomSurface(_ spec: LoomGlassSpec, palette: @escaping () -> PlatformSurfacePalette) -> LoomHostedGlass? {
@@ -43,8 +35,8 @@ private extension PlatformGlassStyle {
          _ force: PlatformGlassAppearance?, _ tint: CGColor?, _ blur: Bool) {
         let background = force == .forceDark ? palette.darkBackground : force == .forceLight ? palette.lightBackground : palette.background
         self.init(cornerRadius: radius, hasShadow: shadow, hasBorder: border, tintAlpha: alpha,
-                  forceAppearance: force, customTint: tint, forceBlur: blur, background: background.cgColor,
-                  dark: palette.appearance.glassAppearance == .forceDark, darkBorder: palette.isDark)
+                  forceAppearance: force, customTint: tint.map(PlatformColor.init), forceBlur: blur, background: background,
+                  dark: palette.appearance == .dark, darkBorder: palette.isDark)
     }
 
     init(_ spec: LoomGlassSpec, palette: PlatformSurfacePalette) {
@@ -163,16 +155,16 @@ public extension PlatformSurfacePalette {
         if usesPlainMaterial {
             return nil
         }
-        return background.withAlphaComponent(0.4)
+        return background.nsColor.withAlphaComponent(0.4)
     }
     func backdropColor(nativeGlass: Bool, blur: Bool) -> NSColor {
         if nativeGlass && usesPlainMaterial {
             return .clear
         }
         if nativeGlass || (blur && isDark) {
-            return background.withAlphaComponent(0.35)
+            return background.nsColor.withAlphaComponent(0.35)
         }
-        return blur ? NSColor.white.withAlphaComponent(0.45) : background
+        return blur ? NSColor.white.withAlphaComponent(0.45) : background.nsColor
     }
 }
 

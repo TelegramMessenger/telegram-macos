@@ -6,8 +6,6 @@ import XCTest
 
 final class ChannelEventLogMessageTests: XCTestCase {
     func testBundledServiceRightsAndLogMessageTimestamp() {
-        let service = FeatureStrings("channel.eventlog.message")
-        XCTAssertFalse(service(["kind": "deleted", "actor": "Ana", "count": 3, "detail": "Bob", "enabled": true]).isEmpty)
         XCTAssertFalse(stringForRight(right: .canInviteUsers, isGroup: true, defaultBannedRights: nil).isEmpty)
         XCTAssertEqual(stringForRight(right: [], isGroup: true, defaultBannedRights: nil), "")
 

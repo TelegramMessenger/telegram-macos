@@ -1,7 +1,13 @@
 import Foundation
-import CoreGraphics
 
 struct AIFloatingPhysics: Equatable {
+    struct Vector: Equatable {
+        var dx: CGFloat
+        var dy: CGFloat
+        static let zero = Vector(dx: 0, dy: 0)
+        var length: CGFloat { hypot(dx, dy) }
+    }
+
     static let stiffness: CGFloat = 210
     static let damping: CGFloat = 15
     static let stretchStiffness: CGFloat = 340
@@ -11,10 +17,10 @@ struct AIFloatingPhysics: Equatable {
     static let momentum: CGFloat = 0.11
 
     var position: CGPoint
-    var velocity: CGVector = .zero
+    var velocity: Vector = .zero
     var target: CGPoint?
-    var stretch: CGVector = .zero
-    var stretchVelocity: CGVector = .zero
+    var stretch: Vector = .zero
+    var stretchVelocity: Vector = .zero
     private(set) var isDragging = false
 
     init(position: CGPoint) {
@@ -31,8 +37,8 @@ struct AIFloatingPhysics: Equatable {
             position = point
             return
         }
-        let instant = CGVector(dx: (point.x - position.x) / dt, dy: (point.y - position.y) / dt)
-        velocity = CGVector(dx: velocity.dx * 0.35 + instant.dx * 0.65, dy: velocity.dy * 0.35 + instant.dy * 0.65)
+        let instant = Vector(dx: (point.x - position.x) / dt, dy: (point.y - position.y) / dt)
+        velocity = Vector(dx: velocity.dx * 0.35 + instant.dx * 0.65, dy: velocity.dy * 0.35 + instant.dy * 0.65)
         position = point
     }
 
@@ -49,7 +55,7 @@ struct AIFloatingPhysics: Equatable {
         }
     }
 
-    mutating func jolt(_ impulse: CGVector) {
+    mutating func jolt(_ impulse: Vector) {
         stretchVelocity.dx += impulse.dx
         stretchVelocity.dy += impulse.dy
     }
@@ -62,13 +68,11 @@ struct AIFloatingPhysics: Equatable {
         return CGPoint(x: maxX < minX ? bounds.midX : min(max(point.x, minX), maxX), y: maxY < minY ? bounds.midY : min(max(point.y, minY), maxY))
     }
 
-    var stretchTarget: CGVector {
-        let speed = hypot(velocity.dx, velocity.dy)
-        guard speed > 1 else {
-            return .zero
-        }
+    var stretchTarget: Vector {
+        let speed = velocity.length
+        guard speed > 1 else { return .zero }
         let amount = min(AIFloatingPhysics.maxStretch, speed * AIFloatingPhysics.stretchPerSpeed)
-        return CGVector(dx: velocity.dx / speed * amount, dy: velocity.dy / speed * amount)
+        return Vector(dx: velocity.dx / speed * amount, dy: velocity.dy / speed * amount)
     }
 
     @discardableResult
@@ -82,7 +86,7 @@ struct AIFloatingPhysics: Equatable {
             position.x += velocity.dx * dt
             position.y += velocity.dy * dt
         } else if isDragging {
-            velocity = CGVector(dx: velocity.dx * 0.82, dy: velocity.dy * 0.82)
+            velocity = Vector(dx: velocity.dx * 0.82, dy: velocity.dy * 0.82)
         }
         let goal = stretchTarget
         let sx = AIFloatingPhysics.stretchStiffness * (goal.dx - stretch.dx) - AIFloatingPhysics.stretchDamping * stretchVelocity.dx
@@ -105,25 +109,14 @@ struct AIFloatingPhysics: Equatable {
 
     var isAtRest: Bool {
         let offset = target.map { hypot($0.x - position.x, $0.y - position.y) } ?? 0
-        return offset < 0.3 && hypot(velocity.dx, velocity.dy) < 4 && hypot(stretch.dx, stretch.dy) < 0.002 && hypot(stretchVelocity.dx, stretchVelocity.dy) < 0.02
+        return offset < 0.3 && velocity.length < 4 && stretch.length < 0.002 && stretchVelocity.length < 0.02
     }
 
     var deformation: (angle: CGFloat, along: CGFloat, across: CGFloat) {
-        let amount = hypot(stretch.dx, stretch.dy)
-        guard amount > 0.0005 else {
-            return (0, 1, 1)
-        }
+        let amount = stretch.length
+        guard amount > 0.0005 else { return (0, 1, 1) }
         let along = 1 + amount
         return (atan2(stretch.dy, stretch.dx), along, 1 / sqrt(along))
-    }
-
-    func transform(size: CGSize) -> CGAffineTransform {
-        let shape = deformation
-        return CGAffineTransform(translationX: -size.width / 2, y: -size.height / 2)
-            .concatenating(CGAffineTransform(rotationAngle: -shape.angle))
-            .concatenating(CGAffineTransform(scaleX: shape.along, y: shape.across))
-            .concatenating(CGAffineTransform(rotationAngle: shape.angle))
-            .concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2))
     }
 }
 

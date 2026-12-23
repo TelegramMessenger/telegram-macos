@@ -95,3 +95,18 @@ test "overlay animates the whole host below the header and continues from the in
     expect(overlayTrack[0] == overlayFrom && overlayTrack[24] == 1)
     expect(element("s2").frame.y == 54 && element("list.rows").frame.y == 0)
 }
+
+test "a skin swap settles search even when its exit timer was cancelled" {
+    set(width: 320, height: 600, list: "rows")
+    handle("showSearch", args: ["s", true, ["searchOverlay": 1]])
+    handle("closeSearch", args: [true])
+    handle("skinChanged", args: [[:]])
+    expectEvent("release", args: ["s"])
+    expect(!element("s").exists && element("viewport").visible)
+    expect(overlayTrack == [] && overlayStarted == nil)
+    handle("showSearch", args: ["current", true, ["searchOverlay": 1]])
+    handle("skinChanged", args: [[:]])
+    advance(300)
+    expectEvent("release", count: 1)
+    expect(element("current").visible && !element("viewport").visible)
+}

@@ -1,0 +1,41 @@
+import colors from "telegram:colors"
+import text
+meta artwork = "AvatarBackground"
+
+state stops = []
+state backdrop = ""
+state width = 0
+state height = 0
+state zoom = 1
+state x = 0
+state y = 0
+state source = ""
+state label = nil
+state labelSize = 0
+
+component Monogram() {
+    let half = labelSize / 2
+    let font = ["size": half, "weight": "bold", "design": "rounded"]
+    let metrics = text.font(font)
+    let line = floor((metrics.ascender - metrics.descender) * 2)
+    let gap = floor(line * 0.12)
+    let ink = text.size(label, font, nil, 1)[0]
+    let w = ceil(ink * 2) / 2
+    let h = text.measure(label, font, nil, 1)[1]
+    let baseline = round((height - line - gap) / 2) + 4 + line - gap * 2
+    AvatarPreviewMonogram(text: label, size: half, still: true).frame(width: w, height: h).scale(2)
+        .offset(x: round((width - w * 2) / 2) + w / 2 + w - ink, y: baseline - (first(text.lines(label, font)).baseline ?? 0) * 2 + h / 2).pixelSnap(false)
+}
+
+component Sticker() {
+    let w = width * zoom
+    let h = height * zoom
+    AvatarPreviewSticker(source: source, width: w, height: h, still: true)
+        .offset(x: round((width - w) / 2) * (1 + x), y: height - h - round((height - h) / 2) * (1 - y)).pixelSnap(false)
+}
+
+ZStack(alignment: .topLeading) {
+    AvatarBackground(colors: map(stops, rgb => colors.filteredHex(rgb, nil)), side: width, pattern: backdrop)
+        .scale(x: 1, y: (label == nil ? 1 : -1) * height / width).offset(y: (height - width) / 2)
+    if label != nil { Monogram() } else if source != "" { Sticker() }
+}.frame(width: width, height: height)

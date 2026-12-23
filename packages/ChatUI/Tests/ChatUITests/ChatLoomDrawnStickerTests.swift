@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import InlineStickerLayer
 import LocalAnimations
 import Postbox
@@ -20,7 +19,7 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
     }
 
     private func text(_ string: String, size: CGFloat = 13, bigEmoji: Bool = false, extra: [NSAttributedString.Key: Any] = [:]) -> TelegramTextLayout {
-        var attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.white]
+        var attributes: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: size), .foregroundColor: NSColor.white]
         attributes.merge(extra) { _, added in added }
         return TelegramTextLayout(NSAttributedString(string: string, attributes: attributes), width: 200, isBigEmoji: bigEmoji)
     }
@@ -108,7 +107,7 @@ final class ChatLoomDrawnStickerTests: XCTestCase {
         XCTAssertEqual(big.drawnOrigins.map(\.y), big.lines.map(\.frame.minY))
         XCTAssertNotNil(ChatLoomDrawnSticker.embeddedLayout(text("😀", size: 40, bigEmoji: true, extra: [TextInputAttributes.customEmoji: NSObject()]).selectable(alwaysStaticItems: true), drawingSize: big.layoutSize, paletteIdentity: 3))
 
-        let story = TelegramTextLayout(NSAttributedString(string: "Story", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.gray]), width: 200, lineLimit: 1, cutouts: .init(topLeading: CGSize(width: 36, height: 18)))
+        let story = TelegramTextLayout(NSAttributedString(string: "Story", attributes: [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor(white: 0.5, alpha: 1).nsColor]), width: 200, lineLimit: 1, cutouts: .init(topLeading: CGSize(width: 36, height: 18)))
         XCTAssertEqual(ChatLoomTextBubble.textFamilies(story), [.richText])
         XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnSticker.embeddedLayout(story, drawingSize: story.layoutSize, paletteIdentity: 1)).origins.map(\.y), story.lines.map(\.frame.minY))
 

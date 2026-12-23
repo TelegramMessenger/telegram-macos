@@ -16,7 +16,7 @@ def git(*args):
 
 
 def changed_screens(base):
-    names = git("diff", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
+    names = git("diff", "--no-renames", "--name-only", "-z", base, "--") + git("ls-files", "--others", "--exclude-standard", "-z")
     paths = set()
     for name in names.decode().split("\0"):
         if "/Loom/" not in name or not name.startswith("packages/"):
@@ -64,13 +64,21 @@ def compare_shot(screen, skin, name, issues, prior=None):
     return [f"{key}: {signature(issue)} {issue['detail']}" for issue in regressions(issues, allowed)]
 
 
+def is_module(binary, file):
+    if file.with_suffix(".mock.json").exists() or file.with_suffix(".mock.loom").exists():
+        return False
+    env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
+    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True)
+    return result.returncode != 0 and "no views" in result.stdout + result.stderr
+
+
 def render(binary, file, skin, root=ROOT):
     env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
     env.pop("LOOM_SKIN_SOURCE", None)
     env["LOOM_LAYOUT_RESOURCES"] = str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources")
     if skin != "builtin":
         env["LOOM_SKIN_SOURCE"] = str(root / "skins" / skin)
-    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, text=True)
+    result = subprocess.run([binary, "validate", file, "--json"], cwd=ROOT, env=env, capture_output=True, encoding="utf-8")
     if result.returncode:
         raise ValueError((result.stdout or result.stderr)[-1000:])
     return json.loads(result.stdout)["findings"]
@@ -78,13 +86,13 @@ def render(binary, file, skin, root=ROOT):
 
 def previous(file, base, directory):
     relative = file.relative_to(ROOT)
-    if not git("ls-tree", base, "--", str(relative)):
+    if not git("ls-tree", base, "--", relative.as_posix()):
         moves = git("diff", "-M100%", "--diff-filter=R", "--name-status", "-z", base, "--", "*.loom").decode().split("\0")
-        old = dict(zip(moves[2::3], moves[1::3])).get(str(relative))
+        old = dict(zip(moves[2::3], moves[1::3])).get(relative.as_posix())
         if not old or Path(old).name != file.name:
             return None
         relative = Path(old)
-    paths = [str(relative.parent)]
+    paths = [relative.parent.as_posix()]
     if not (directory / "skins").exists():
         paths.extend(["skins", "packages/LoomTelegram/Sources/LoomTelegram/Resources"])
     with subprocess.Popen(["git", "archive", base, "--", *paths], cwd=ROOT, stdout=subprocess.PIPE) as archive:
@@ -96,7 +104,7 @@ def previous(file, base, directory):
 
 def budget(binary, file):
     env = dict(os.environ, LOOM_DEVELOPER_CLI="1")
-    result = subprocess.run([binary, "budget", file, "--json"], env=env, cwd=ROOT, text=True, capture_output=True)
+    result = subprocess.run([binary, "budget", file, "--json"], env=env, cwd=ROOT, encoding="utf-8", capture_output=True)
     if not result.stdout:
         raise ValueError(result.stderr[-1000:])
     report = json.loads(result.stdout)
@@ -125,6 +133,9 @@ def main():
     status = 0
     with tempfile.TemporaryDirectory() as folder:
         for file in files:
+            if is_module(binary, file):
+                print(f"{file.stem}: module without views, nothing to render")
+                continue
             if args.budgets or args.budget_only:
                 status = max(status, budget(binary, file))
             if args.budget_only:

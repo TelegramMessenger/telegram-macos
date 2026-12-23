@@ -1,5 +1,4 @@
-import Cocoa
-import TelegramContext
+import TelegramContext; import Foundation; import LoomAppKit
 import TelegramCore
 import TelegramUtils
 import SwiftSignalKit
@@ -8,7 +7,7 @@ import InputDataUI
 import TelegramTheme
 import LoomCore
 import LoomUI
-import PlatformMac
+import PlatformServices
 
 func chatListFolderDropIsEligible(_ filter: ChatListFilter, peer: Peer, state: SearchPeerFolderState) -> Bool {
     guard state.groupId != nil, peer.id.namespace != Namespaces.Peer.SecretChat,
@@ -57,7 +56,7 @@ private func chatListFolderDragState(peer: Peer, context: any AccountContextProt
     return .single(nil) |> then(state)
 }
 
-final class ChatListFolderDragSource: NSObject, NSDraggingSource {
+final class ChatListFolderDragSource {
     let context: any AccountContextProtocol
     let peer: Peer
     let token = UUID().uuidString
@@ -68,12 +67,19 @@ final class ChatListFolderDragSource: NSObject, NSDraggingSource {
     private(set) var revision = 0
     var verifiedSequence: Int?
     var presentation: ChatListFolderDragPresentation?
+    private(set) lazy var session = DragSession(owner: self, leavesApp: false, moved: { [weak self] point in
+        self?.presentation?.move(to: point)
+    }, ended: { [weak self] point, frame in
+        self?.isActive = false
+        self?.stopObserving()
+        if let frame { self?.presentation?.dragFrame = frame }
+        self?.presentation?.ended(at: point)
+    })
 
     init(context: any AccountContextProtocol, peer: Peer, validSurface: @escaping () -> Bool) {
         self.context = context
         self.peer = peer
         self.validSurface = validSurface
-        super.init()
         membershipDisposable.set(chatListFolderDragState(peer: peer, context: context).start(next: { [weak self] state in
             guard let self, self.isActive else { return }
             self.membership = state
@@ -99,27 +105,6 @@ final class ChatListFolderDragSource: NSObject, NSDraggingSource {
         membership = nil
     }
 
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        return context == .withinApplication ? .copy : []
-    }
-
-    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool {
-        return true
-    }
-
-    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
-        presentation?.move(to: session.draggingLocation)
-    }
-
-    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        isActive = false
-        stopObserving()
-        session.enumeratePasteboardFrames { [weak self] frame in
-            self?.presentation?.dragFrame = frame
-        }
-        presentation?.ended(at: session.draggingLocation)
-    }
-
     func consume() {
         isActive = false
         stopObserving()
@@ -140,19 +125,19 @@ final class ChatListFolderDragSource: NSObject, NSDraggingSource {
 enum ChatListFolderDrop {
     static let pasteboardType = PlatformPasteboardType("org.telegram.chat-folder-peer")
 
-    private static func source(_ sender: NSDraggingInfo, context: any AccountContextProtocol, filter: ChatListFilter?) -> ChatListFolderDragSource? {
-        guard let source = sender.draggingSource as? ChatListFolderDragSource, source.isActive, source.validSurface(),
+    private static func source(_ drop: PlatformDrop, context: any AccountContextProtocol, filter: ChatListFilter?) -> ChatListFolderDragSource? {
+        guard let source = drop.source as? ChatListFolderDragSource, source.isActive, source.validSurface(),
               source.context.account === context.account, !context.isFrozen, !source.context.isFrozen,
-              sender.draggingSourceOperationMask.contains(.copy),
+              drop.allowsCopy,
               source.peer.id.namespace != Namespaces.Peer.SecretChat,
               source.peer is TelegramUser || source.peer is TelegramGroup || source.peer is TelegramChannel || source.peer is TelegramCommunity else {
             return nil
         }
-        if source.verifiedSequence != sender.draggingSequenceNumber {
-            guard sender.platformPasteboard.string(forType: pasteboardType) == source.token else {
+        if source.verifiedSequence != drop.sequence {
+            guard drop.pasteboard.string(forType: pasteboardType) == source.token else {
                 return nil
             }
-            source.verifiedSequence = sender.draggingSequenceNumber
+            source.verifiedSequence = drop.sequence
         }
         if let filter, !source.isEligible(for: filter) {
             return nil
@@ -160,20 +145,20 @@ enum ChatListFolderDrop {
         return source
     }
 
-    static func revision(_ sender: NSDraggingInfo) -> Int {
-        return (sender.draggingSource as? ChatListFolderDragSource)?.revision ?? 0
+    static func revision(_ drop: PlatformDrop) -> Int {
+        return (drop.source as? ChatListFolderDragSource)?.revision ?? 0
     }
 
-    static func canScroll(_ sender: NSDraggingInfo, context: any AccountContextProtocol) -> Bool {
-        return source(sender, context: context, filter: nil) != nil
+    static func canScroll(_ drop: PlatformDrop, context: any AccountContextProtocol) -> Bool {
+        return source(drop, context: context, filter: nil) != nil
     }
 
-    static func validate(_ sender: NSDraggingInfo, context: any AccountContextProtocol, filter: ChatListFilter) -> NSDragOperation {
-        return source(sender, context: context, filter: filter) == nil ? [] : .copy
+    static func validate(_ drop: PlatformDrop, context: any AccountContextProtocol, filter: ChatListFilter) -> Bool {
+        return source(drop, context: context, filter: filter) != nil
     }
 
-    static func perform(_ sender: NSDraggingInfo, context: any AccountContextProtocol, filter: ChatListFilter, destinationFrame: @escaping () -> CGRect?, completed: @escaping (Bool) -> Void) -> Bool {
-        guard let source = source(sender, context: context, filter: filter) else {
+    static func perform(_ drop: PlatformDrop, context: any AccountContextProtocol, filter: ChatListFilter, destinationFrame: @escaping () -> CGRect?, completed: @escaping (Bool) -> Void) -> Bool {
+        guard let source = source(drop, context: context, filter: filter) else {
             return false
         }
         source.accept(destination: destinationFrame)
@@ -282,12 +267,9 @@ enum ChatListFolderDrag {
                     return candidate.avatar.visibleFrame != nil && candidate.eligible()
                 })
                 source.presentation = presentation
-                let dragging = ChatListFolderDrop.pasteboardType.draggingItem(string: source.token)
                 let pickup = ChatListFolderDragMotion.pickupFrame(anchor: frame, reduced: Platform.current.accessibility.reduceMotion)
-                dragging.setDraggingFrame(pickup, contents: presentation.draggingImage)
                 presentation.lift()
-                let session = loomView.beginDraggingSession(with: [dragging], event: event, source: source)
-                session.animatesToStartingPositionsOnCancelOrFail = false
+                source.session.begin(.token(source.token, ChatListFolderDrop.pasteboardType), from: loomView, event: event, frame: pickup, image: presentation.image, size: presentation.imageSize)
                 return ChatListFolderLoomPointer.Session(cancel: { source.consume() }, isPresenting: { presentation.isPresenting })
             })
         }

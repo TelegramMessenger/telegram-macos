@@ -12,15 +12,23 @@ state selectedPeerIds = []
 state threadIds = [:]
 state accountMenuOpen = false
 state ready = false
+state submitting = false
 state appearFade = false
 
-state accountsData = ["primary": "", "avatar": "", "title": "", "accounts": []] from shareExtension.accounts()
+state accountsData = ["primary": "", "accounts": []] from shareExtension.accounts()
 state folders = nil from shareExtension.folders()
-state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, itemsMode() == "community" ? "" : query)
+state items = ["ready": false, "loading": false, "mode": "chats", "id": "", "query": "", "title": "", "saved": nil, "rows": [], "communityChildren": [:]] from shareExtension.items(itemsMode(), inDestination() ? last(destinations).peerId : folderId ?? 0, itemsQuery())
 
 func inDestination() = count(destinations) > 0
 func itemsMode() = inDestination() ? last(destinations).kind : searchFocused ? "search" : "chats"
-func hasMultipleAccounts() = count(accountsData.accounts) > 1
+func itemsQuery() = inDestination() ? "" : query
+func accountRecords() = accountsData.accounts ?? []
+func selectedAccount() = first(accountRecords(), acc => acc.id == (accountsData.primary ?? ""))
+func hasMultipleAccounts() = count(accountRecords()) > 1
+func selectedAvatar() = selectedAccount()?.avatar ?? ""
+func selectedTitle() = (selectedAccount()?.title ?? "") != "" ? selectedAccount().title : l10n("VoiceOver.Common.ProfilePhoto")
+func accountSelected(acc) = selectedAccount() != nil && acc.id == selectedAccount().id
+func canSwitchAccount(accountId) = any(accountRecords(), acc => acc.id == accountId)
 func folderTitles() = map(folders, f => f.title ?? l10n("ChatList.Filter.AllChats"))
 func activeFolderIndex() = max(0, findIndex(folders, f => f.id == folderId))
 func showFolders() = !inDestination() && !searchFocused && count(folders ?? []) > 1
@@ -156,7 +164,8 @@ on activateRow(rowId) {
 }
 
 on sendTapped() {
-    if canSend() {
+    if canSend() && !submitting {
+        submitting = true
         shareExtension.send(selectedPeerIds, threadIds, comment)
     }
 }
@@ -173,7 +182,9 @@ on returnPressed(composing, command) {
 
 on switchAccount(accountId) {
     accountMenuOpen = false
-    shareExtension.switchAccount(accountId)
+    if canSwitchAccount(accountId) {
+        shareExtension.switchAccount(accountId)
+    }
 }
 
 component ShareSectionRow(row) {
@@ -235,10 +246,10 @@ ZStack(alignment: .topLeading) {
                     }
                 if hasMultipleAccounts() {
                     Button {
-                        Image(accountsData.avatar).frame(width: 30, height: 30)
+                        Image(selectedAvatar()).frame(width: 30, height: 30)
                     }.spacing(0).frame(width: 30, height: 30).cornerRadius(15).clip().pressScale(1.03).pressOpacity(1)
                         .id("accountButton")
-                        .accessibility(accountsData.title != "" ? accountsData.title : l10n("VoiceOver.Common.ProfilePhoto"))
+                        .accessibility(selectedTitle())
                         .onTap { accountMenuOpen = !accountMenuOpen }
                 }
             }.pixelCenter().padding(h: 10).frame(height: 50).fillWidth()
@@ -304,12 +315,12 @@ ZStack(alignment: .topLeading) {
                 .id("accountOverlay")
                 .onTap { accountMenuOpen = false }
             VStack(spacing: 0) {
-                for acc in accountsData.accounts key acc.id {
+                for acc in accountRecords() key acc.id {
                     Button {
                         Image(acc.avatar).frame(width: 20, height: 20)
                         Text(acc.title).font(size: 13).color(.text).lineLimit(1).margin(leading: 10)
                         Spacer()
-                        if acc.selected {
+                        if accountSelected(acc) {
                             Image("icon.menuSelected").margin(leading: 8)
                                 .accessibility(l10n("VoiceOver.Common.Selected"))
                         }
@@ -317,7 +328,7 @@ ZStack(alignment: .topLeading) {
                         .background("clear").hoverColor("track@0.6").pressColor("track@0.6")
                         .pressScale(1.03).pressOpacity(1).cornerRadius(5, curve: "continuous").clip()
                         .id("account:" + acc.id)
-                        .accessibility(acc.title, role: "menuItem", value: acc.selected ? l10n("VoiceOver.Common.Selected") : "")
+                        .accessibility(acc.title, role: "menuItem", value: accountSelected(acc) ? l10n("VoiceOver.Common.Selected") : "")
                         .onTap { emit("switchAccount", acc.id) }
                 }
             }.padding(2).frame(minWidth: 150, maxWidth: 220).background(.card).cornerRadius(10, curve: "continuous")

@@ -5,6 +5,8 @@ meta modalBackground = "card"
 meta closeButton = true
 meta button = "Monetization.Intro.Understood"
 meta analytics = "peer_info.monetization.about"
+meta chromeBackground = "card"
+requires account
 
 import navigate
 import ui

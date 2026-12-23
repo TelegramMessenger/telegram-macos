@@ -25,6 +25,20 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(bare.actions, [])
     }
 
+    func testBusStringsKeepTextAfterEmbeddedNulls() {
+        let request = PlatformNotificationRequest(identifier: "a", title: "A\0B", subtitle: "C\0D", body: "1\0<2", soundName: "/tmp/a\0b.ogg", dismissButtonTitle: "Re\0ad")
+        let reply = PlatformNotificationReplyAction(identifier: "reply", title: "Re\0ply", buttonTitle: "Se\0nd", placeholder: "Ty\0pe")
+        let call = DesktopNotificationCall(request, reply: reply, capabilities: full)
+        XCTAssertEqual(call.summary, "A\u{FFFD}B")
+        XCTAssertEqual(call.body, "C\u{FFFD}D\n1\u{FFFD}&lt;2")
+        XCTAssertEqual(call.actions, ["default", "", "dismiss", "Re\u{FFFD}ad", "inline-reply", "Re\u{FFFD}ply"])
+        XCTAssertEqual(call.hints["x-kde-reply-placeholder-text"], .string("Ty\u{FFFD}pe"))
+        XCTAssertEqual(call.hints["x-kde-reply-submit-button-text"], .string("Se\u{FFFD}nd"))
+        XCTAssertNil(call.hints["sound-file"])
+        XCTAssertEqual(call.hints["sound-name"], .string("message-new-instant"))
+        XCTAssertEqual(DesktopNotificationCall(request, reply: nil, capabilities: DesktopNotificationCapabilities(["body"])).body, "C\u{FFFD}D\n1\u{FFFD}<2")
+    }
+
     func testSoundHints() {
         func hints(_ sound: String?) -> [String: DesktopNotificationCall.Hint] {
             DesktopNotificationCall(PlatformNotificationRequest(identifier: "a", title: "", body: "", soundName: sound), reply: nil, capabilities: full).hints
@@ -66,7 +80,7 @@ final class DesktopNotificationTests: XCTestCase {
     func testRemovalBeforeDeliveryClosesTheLateNotification() {
         var log = Log(capabilities: full)
         log.post("m1")
-        log.store.removePending(identifiers: ["m1"])
+        XCTAssertEqual(log.store.removePending(identifiers: ["m1"]), [1])
         XCTAssertEqual(log.pending, [])
         log.acknowledge(1, id: 30)
         XCTAssertEqual(log.commands.last, "close 30")
@@ -101,6 +115,18 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(log.delivered + log.pending, [])
     }
 
+    func testClosedAlertIsNotClosedAgainWhenCancelledReplacementFails() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 30)
+        log.post("m1")
+        log.removeDelivered("m1")
+        log.store.removePending(identifiers: ["m1"])
+        log.store.closed(id: 30)
+        log.fail(2)
+        XCTAssertEqual(log.commands, ["notify 1 replaces 0", "notify 2 replaces 30"])
+    }
+
     func testLosingTheServerDropsEveryRecordAndReturnsUnsentPosts() {
         var log = Log(capabilities: full)
         log.post("old")
@@ -116,6 +142,79 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(log.delivered, ["new/1"])
         log.invoke(5, "default")
         XCTAssertEqual(log.events, ["delivered old/1", "delivered new/1", "opened new/1"])
+    }
+
+    func testEarlyActionsUseOnlyButtonsOfferedByTheMatchingPost() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("a", dismiss: "Read")
+        log.reply = nil
+        log.post("b")
+        log.reply(8, "wrong account")
+        log.invoke(8, "dismiss")
+        log.invoke(8, "default")
+        log.invoke(7, "dismiss")
+        log.invoke(7, "dismiss")
+        log.acknowledge(2, id: 8)
+        log.acknowledge(1, id: 7)
+        XCTAssertEqual(log.events, ["delivered b/1", "opened b/1", "delivered a/1", "dismissed a/1"])
+        XCTAssertEqual(log.commands.suffix(2), ["close 8", "close 7"])
+    }
+
+    func testEarlySignalsCannotAnswerLaterPostsOrSurviveRestart() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("first")
+        log.reply(5, "old")
+        log.post("later")
+        log.acknowledge(2, id: 5)
+        log.invoke(6, "default")
+        _ = log.store.serverLost()
+        log.post("restarted")
+        log.acknowledge(3, id: 6)
+        XCTAssertEqual(log.events, ["delivered later/1", "delivered restarted/1"])
+        XCTAssertEqual(log.delivered, ["restarted/1"])
+    }
+
+    func testCancelledSupersededAndFailedPostsDiscardEarlyReplies() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("cancelled")
+        log.reply(1, "cancelled")
+        log.store.removePending(identifiers: ["cancelled"])
+        log.acknowledge(1, id: 1)
+        log.post("failed")
+        log.reply(2, "failed")
+        log.fail(2)
+        log.post("edited")
+        log.reply(3, "old")
+        log.post("edited")
+        log.acknowledge(3, id: 3)
+        log.acknowledge(4, id: 4)
+        XCTAssertEqual(log.events, ["delivered edited/1"])
+        XCTAssertEqual(log.delivered, ["edited/1"])
+    }
+
+    func testCloseBeforeActionAndOversizedEarlyReplyAreIgnored() {
+        var log = Log(capabilities: full, reply: reply)
+        log.post("a")
+        log.store.closed(id: 1)
+        log.invoke(1, "default")
+        log.acknowledge(1, id: 1)
+        log.post("b")
+        log.reply(2, String(repeating: "🦋", count: 4097))
+        log.reply(2, "valid")
+        log.acknowledge(2, id: 2)
+        XCTAssertEqual(log.events, ["delivered a/1", "delivered b/1", "replied valid b/1"])
+        XCTAssertEqual(log.commands.filter { $0.hasPrefix("close") }, ["close 2"])
+    }
+
+    func testEarlyActionLimitResetsWhenTheLastPostFails() {
+        var log = Log(capabilities: full)
+        log.post("lost")
+        for id in UInt32(1)...64 { log.invoke(id, "default") }
+        log.fail(1)
+        log.post("new")
+        log.invoke(65, "default")
+        log.acknowledge(2, id: 65)
+        XCTAssertEqual(log.events, ["delivered new/1", "opened new/1"])
     }
 
     func testEachActionIsReportedOnce() {
@@ -140,9 +239,12 @@ final class DesktopNotificationTests: XCTestCase {
         log.acknowledge(1, id: 1)
         log.acknowledge(2, id: 2)
         log.invoke(1, "dismiss")
-        log.reply(2, "hi")
+        log.reply(2, "")
+        log.reply(2, " \n\t")
+        XCTAssertEqual(log.delivered, ["m2/1"])
+        log.reply(2, " hi ")
         log.reply(2, "again")
-        XCTAssertEqual(log.events.suffix(2), ["dismissed m1/1", "replied hi m2/1"])
+        XCTAssertEqual(log.events.suffix(2), ["dismissed m1/1", "replied  hi  m2/1"])
         var unsupported = Log(capabilities: DesktopNotificationCapabilities(["actions"]), reply: reply)
         unsupported.post("m1")
         unsupported.acknowledge(1, id: 1)
@@ -161,6 +263,21 @@ final class DesktopNotificationTests: XCTestCase {
         log.acknowledge(2, id: 2)
         XCTAssertEqual(log.events, ["delivered m1/1", "delivered m2/1"])
         XCTAssertEqual(log.delivered + log.pending, [])
+    }
+
+    func testClosingTheOldIDKeepsAReplacementWithANewID() {
+        var log = Log(capabilities: full)
+        log.post("m1")
+        log.acknowledge(1, id: 30)
+        log.post("m1")
+        log.store.closed(id: 30)
+        log.acknowledge(2, id: 31)
+        XCTAssertEqual(log.delivered, ["m1/1"])
+        log.post("m1")
+        XCTAssertEqual(log.commands.last, "notify 3 replaces 31")
+        log.store.closed(id: 31)
+        log.post("m1")
+        XCTAssertEqual(log.commands.last, "notify 4 replaces 0")
     }
 
     func testAFailedPostLeavesNoRecord() {

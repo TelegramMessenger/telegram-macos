@@ -1,3 +1,11 @@
+test "Close restores the composer for an unchanged paste and keeps subsequent edits" {
+    handle("closeRequested", args: [true])
+    expectCall("ui.publish", args: ["discard"], count: 1)
+    expectCall("ui.publish", args: ["cancel"], count: 0)
+    handle("closeRequested", args: [false])
+    expectCall("ui.publish", args: ["cancel"], count: 1)
+}
+
 test "toolbar routes each icon and Return to the editor" {
     tap("ai")
     expectCall("ui.publish", args: ["ai"], count: 1)
@@ -20,7 +28,7 @@ test "toolbar routes each icon and Return to the editor" {
     tap("send")
     expectCall("messages.prepareDraft", args: ["sendReady"])
     tap("close")
-    expectCall("ui.publish", args: ["cancel"])
+    expectCall("ui.publish", args: ["close"])
 }
 
 test "premium badges keep the toolbar hit targets" {
@@ -40,7 +48,7 @@ test "premium badges keep the toolbar hit targets" {
 }
 
 test "locked send keeps its action and context menu" {
-    set(status: ["needsPremium": true, "contentHeight": 300], hasSendMenu: true)
+    set(status: ["needsPremium": true, "contentHeight": 300])
     tap("send", x: 8, y: 30)
     expectCall("messages.prepareDraft", args: ["sendReady"])
     menu("send")
@@ -72,7 +80,7 @@ test "Closing while composing lets the input handle Escape before confirming dis
     handle("close")
     expectCall("ui.publish", args: ["close"])
     expectCall("ui.confirm", count: 0)
-    handle("closeRequested")
+    handle("closeRequested", args: [false])
     expectCall("ui.confirm", count: 1)
     handle("confirmDiscard")
     expectCall("ui.publish", args: ["discard"])

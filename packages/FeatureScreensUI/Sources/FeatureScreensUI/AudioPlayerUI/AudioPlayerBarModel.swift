@@ -1,5 +1,6 @@
 import Foundation
 import InAppSettings
+import InputDataUI
 import LoomCore
 import LoomTelegram
 import Postbox
@@ -67,13 +68,15 @@ struct AudioTimelineFacts: Encodable {
 }
 
 final class AudioPlaylistScope {
-    let player: APController
+    let context: any AccountContextProtocol, player: APController
     let chat: (peerId: PeerId, index: MessageIndex, messages: [Message], filter: ((Message) -> Bool)?)?
     let profile: (peer: EnginePeer, selected: TelegramMediaFile, music: ProfileSavedMusicContext)?
     var messageLookup: (String) -> Message? = { _ in nil }
     var profileReferenceLookup: (String) -> FileMediaReference? = { _ in nil }
-    init?(_ player: APController, profile opened: (EnginePeer, TelegramMediaFile)?) {
-        self.player = player
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let player: APController = arguments.native("player") else { return nil }
+        let opened: (EnginePeer, TelegramMediaFile)? = arguments.native("profile")
+        (self.context, self.player) = (context, player)
         if let player = player as? APChatMusicController, case let .song(message)? = player.currentSong?.entry {
             (chat, profile) = ((message.id.peerId, MessageIndex(message), player.messages, player.messageFilter), nil)
         } else if let player = player as? APProfileSavedController, let (peer, file) = opened ?? player.currentSong?.mediaFile.map({ (player.peer, $0) }) {

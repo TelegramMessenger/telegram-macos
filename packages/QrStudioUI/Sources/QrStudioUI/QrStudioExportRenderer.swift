@@ -1,5 +1,4 @@
-import AppKit
-import CoreGraphics
+import Colors; import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
@@ -34,7 +33,7 @@ struct QrStudioExportScene {
     var isLight: Bool
 }
 
-func qrStudioTinted(_ image: CGImage, color: NSColor) -> CGImage? {
+func qrStudioTinted(_ image: CGImage, color: PlatformColor) -> CGImage? {
     qrStudioBitmapImage(width: image.width, height: image.height) { context in
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.draw(image, in: rect)
@@ -102,7 +101,7 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
             place(item, key: "sticker-\(index)-\(group)", image: stickers[index].image(group: group, at: 0.0, motion: motion))
         }
     case let .gift(inner, outer, symbol, model, items):
-        fill = qrStudioHex(outer)
+        fill = outer.hex
         images["backdrop"] = qrStudioGiftDisc(inner: inner, outer: outer)
         backdrop = qrStudioGiftDiscRect(center: QrStudioExportLayout.map(CGPoint(x: scene.screenSize.width * 0.5, y: scene.screenSize.height * 0.5), screenCard: scene.screenCard, card: card), scale: k)
         if let symbol {

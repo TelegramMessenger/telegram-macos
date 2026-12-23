@@ -413,6 +413,16 @@ extension LoomAppDataAccountBackend {
         return { disposable.dispose(); if store.editors[key] === session { store.editors[key] = nil } }
     }
 
+    static func movingFolder(in filters: [ChatListFilter], from: Int, to: Int, isPremium: Bool) -> [ChatListFilter] {
+        let slots = filters.indices.filter { isPremium || !filters[$0].isAllChatsFilter }
+        guard slots.indices.contains(from), slots.indices.contains(to) else { return filters }
+        var shown = slots.map { filters[$0] }
+        shown.insert(shown.remove(at: from), at: to)
+        var copy = filters
+        for (slot, filter) in zip(slots, shown) { copy[slot] = filter }
+        return copy
+    }
+
     func performFoldersAction(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         guard let host = hooks.foldersHost() else { return }
         let key = call.origin.map(ObjectIdentifier.init)
@@ -439,11 +449,8 @@ extension LoomAppDataAccountBackend {
             updateFilters { $0 + [ChatListFilter.new(excludeIds: $0.map(\.folderId)).replacingData(featured.data).replacingTitle(featured.title)] }
         case .foldersMove(let from, let to):
             guard from != to else { return }
-            let offset = host.isPremium() ? 0 : 1
-            updateFilters { filters in
-                guard from + offset < filters.count, to + offset < filters.count else { return filters }
-                var copy = filters; let item = copy.remove(at: from + offset); copy.insert(item, at: to + offset); return copy
-            }
+            let isPremium = host.isPremium()
+            updateFilters { Self.movingFolder(in: $0, from: from, to: to, isPremium: isPremium) }
         case .foldersSetSidebar(let on):
             _ = updateChatListFolderSettings(engine.account.postbox, { $0.withUpdatedSidebar(on).withUpdatedSidebarInteracted(true) }).start()
         case .foldersSetTags(let inputOn): engine.peers.updateChatListFiltersDisplayTags(isEnabled: inputOn)

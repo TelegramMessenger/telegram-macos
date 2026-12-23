@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -9,7 +9,7 @@ import LoomTelegram
 final class InputSuffixTests: XCTestCase {
     private func view(_ source: String) throws -> LoomView {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         view.updateNow()
         return view
     }

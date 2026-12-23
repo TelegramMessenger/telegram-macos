@@ -35,8 +35,18 @@ public func notificationPeerId(_ userInfo: [AnyHashable: Any]) -> PeerId? {
     return PeerId(namespace: PeerId.Namespace._internalFromInt32Value(namespace), id: PeerId.Id._internalFromInt64Value(id))
 }
 
+public func notificationReadTarget(_ userInfo: [AnyHashable: Any]) -> (accountId: AccountRecordId, index: MessageIndex)? {
+    guard let accountId = userInfo["accountId"] as? Int64, let timestamp = userInfo["timestamp"] as? Int32, let id = getNotificationMessageId(userInfo: userInfo, for: "reply") else { return nil }
+    return (AccountRecordId(rawValue: accountId), MessageIndex(id: id, timestamp: timestamp))
+}
+
 public func notificationBelongs(_ userInfo: [AnyHashable: Any], to peerIds: Set<PeerId>, accountId: AccountRecordId) -> Bool {
     userInfo["accountId"] as? Int64 == accountId.int64 && notificationPeerId(userInfo).map(peerIds.contains) ?? false
+}
+
+public func notificationIsRead(_ userInfo: [AnyHashable: Any], in peerId: PeerId, upTo maxId: MessageId, accountId: AccountRecordId) -> Bool {
+    guard userInfo["accountId"] as? Int64 == accountId.int64, let id = getNotificationMessageId(userInfo: userInfo, for: "reply") else { return false }
+    return id.peerId == peerId && id <= maxId
 }
 
 public func readNotificationIdentifiers(_ notifications: [PlatformDeliveredNotification], accountId: AccountRecordId, transaction: Transaction) -> [String] {

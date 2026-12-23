@@ -2,7 +2,7 @@ import LoomTelegramAPI
 import AppAnalytics
 import FoundationUtils
 import ChatModeTypes
-import Cocoa
+import Foundation
 import InAppSettings
 import InlineStickerLayer
 import FeatureNavigation
@@ -11,11 +11,10 @@ import InputView
 import LoomCore
 import LoomTelegram
 import LoomUI
-import ObjcUtils
 import Postbox
 import Strings
 import SwiftSignalKit
-import LoomAppKit; import ColorEquality
+import LoomAppKit
 import TelegramContext
 import TelegramCore
 import LottiePlayer
@@ -43,13 +42,13 @@ public final class EmojiesPanel {
     }
 
     public func update(with interactions: EntertainmentInteractions?, chatInteraction: any ChatInteractionProtocol) {
+        update(interactions, peerId: chatInteraction.peerId, supergroup: chatInteraction.peer.flatMap { $0.isSupergroup ? $0.id : nil })
+    }
+
+    fileprivate func update(_ interactions: EntertainmentInteractions?, peerId: PeerId, supergroup: PeerId? = nil) {
         self.interactions = interactions
-        self.peerId = chatInteraction.peerId
-        if let peer = chatInteraction.peer, peer.isSupergroup {
-            self.supergroupId = peer.id
-        } else {
-            self.supergroupId = nil
-        }
+        self.peerId = peerId
+        self.supergroupId = supergroup
         onUpdate?(.chat)
     }
 
@@ -69,15 +68,6 @@ public final class EmojiesPanel {
 }
 
 extension EmojiesLoomSession {
-    struct Built {
-        let session: EmojiesLoomSession
-        let state: [String: Value]
-        let libraries: LoomLibraries
-        let layers: LoomHostedLayerFactory
-        let images: LoomImageSource?
-        let analyticsScreen: AnalyticsScreen?
-    }
-
     struct Options {
         var presentation: TelegramPresentationTheme?
         var tint: CGColor?
@@ -91,29 +81,6 @@ extension EmojiesLoomSession {
         var defersFullSetUntilShown: Bool
         var staticEmojiFilter: ((String) -> Bool)?
     }
-
-    static func make(context: any AccountContextProtocol, mode: EmojiesControllerMode, panel: EmojiesPanel, options: Options) -> Built {
-        let session = EmojiesLoomSession(context: context, mode: mode, panel: panel, options: options)
-        if !options.popupMaterial.isEmpty {
-            panel.carryReactions = { [weak session] frames in
-                session?.carryReactions(frames) ?? [:]
-            }
-        }
-        let libraries = LoomLibraries([LoomTelegramLibraries.app])
-        LoomEmojiCommand.install(libraries, time: CACurrentMediaTime, controlClick: {
-            Platform.current.input.currentEvent?.modifiers.contains(.control) == true
-        }, selection: session.subscribeSelection, section: { offset, call in
-            session.view = (call.origin as? LoomView) ?? session.view
-            return session.visibleSection(offset: CGFloat(offset))
-        }, perform: session.apply)
-        let layers: LoomHostedLayerFactory = { [weak session] element in
-            session?.makeHostedLayer(for: element)
-        }
-        let images = (context as? LoomUIContextProviding)?.loomImages
-        let analyticsScreen = session.analyticsScreen
-        let surface = PanelEmojiCatalog.pickerSurface(popupMaterial: options.popupMaterial, glassSurface: options.glassSurface)
-        return Built(session: session, state: surface.merging(["popupMaterial": .string(options.popupMaterial)]) { $1 }, libraries: libraries, layers: layers, images: images, analyticsScreen: analyticsScreen)
-    }
 }
 
 private struct EmojiesMediaSpec {
@@ -126,31 +93,26 @@ private struct EmojiesMediaSpec {
     let kind: Kind
 }
 
-public final class EmojiesLoomSession {
-    public typealias Page = (Bool, [TelegramMediaFile], FoundStickerSets, EmojiSearchContext)
+public final class EmojiesLoomSession: LoomBoundLibrary {
     public typealias Group = (StickerPackCollectionInfo, [StickerPackItem])
-    public typealias Keywords = (String, Bool) -> Signal<[String], NoError>
     public typealias Files = ([ItemCollectionId: Set<MediaId>], @escaping ([MediaId: TelegramMediaFile]) -> Void) -> () -> Void
     public typealias Lists = (media: [String: [RecentMediaItem]], reactions: [String: [RecentReactionItem]], gifts: [RecentStarGiftItem])
     public typealias Pack = (info: StickerPackCollectionInfo, first: StickerPackItem?, count: Int, items: [StickerPackItem])
-    public typealias Slice = (items: [StickerPackItem], count: Int, premium: Bool)
     public typealias Collections = (observe: ([String], Int?, Bool) -> Signal<([Pack], Lists), NoError>,
-        page: ([(ItemCollectionId, Bool, Int?)]) -> Signal<[Slice], NoError>,
-        recent: ([MediaId], [ItemCollectionId], Double) -> Signal<[MediaId: StickerPackItem], NoError>,
-        search: ([String], [ItemCollectionId]) -> Signal<[StickerPackItem], NoError>,
         contents: (ItemCollectionId) -> Signal<[StickerPackItem], NoError>, data: (TelegramMediaFile) -> Signal<Data?, NoError>,
         thumbnail: (StickerPackCollectionInfo) -> TelegramMediaFile?)
-    public typealias Feed = (collections: Collections, files: Files, keywords: Keywords, group: (PeerId) -> Signal<Group?, NoError>, recent: () -> Signal<RecentUsedEmoji, NoError>,
+    public typealias Feed = (collections: Collections, files: Files, group: (PeerId) -> Signal<Group?, NoError>, recent: () -> Signal<RecentUsedEmoji, NoError>,
         featured: () -> Signal<[FeaturedStickerPackItem], NoError>, categories: (EmojiSearchCategories.Kind) -> Signal<EmojiSearchCategories?, NoError>,
         effects: () -> Signal<AvailableMessageEffects?, NoError>, peer: () -> Signal<Peer?, NoError>,
-        pack: (StickerPackReference) -> Signal<[StickerPackItem], NoError>, search: (String?, [String], String) -> Signal<Page, NoError>)
+        pack: (StickerPackReference) -> Signal<[StickerPackItem], NoError>)
     public var binding: (observe: (LoomCall, Feed, @escaping (Value) -> Void) -> () -> Void,
-        query: (String, String) -> Void, more: () -> Void, file: (String) -> MediaId?,
+        file: (String) -> MediaId?,
         resolve: (String, @escaping (TelegramMediaFile, Bool) -> Void) -> Void,
-        pack: (String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)?) {
-        (observe, updateSearch, loadMoreSearch, { self.lookupItem($0)?.fileId }, { key, receive in
+        pack: (String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)?, language: () -> String,
+        found: (Set<String>, [StickerPackItem], [TelegramMediaFile], FoundStickerSets) -> [String: Value]) {
+        (observe, { self.lookupItem($0)?.fileId }, { key, receive in
             self.withItemFile(key) { [weak self] _, file in receive(file, self?.context.isPremium == true) }
-        }, prepareInstall)
+        }, prepareInstall, { Platform.current.input.keyboardLocale }, found)
     }
     private var group: ((PeerId) -> Signal<Group?, NoError>)?
 
@@ -159,9 +121,7 @@ public final class EmojiesLoomSession {
         case let .visibility(event):
             view = (call.origin as? LoomView) ?? view
             visibility(event)
-        case let .scroll(target): scrollTo(target: target, call: call)
         case let .focus(focused): setSearchFocused(focused, origin: call.origin as? LoomView)
-        case let .reveal(id): revealSection(revealId: id)
         case let .insert(text, id): sendUnicode(text, elementId: id, call: call)
         case let .custom(item, pack, timeout, id): sendAnimated(itemId: item, packId: pack, timeout: timeout, elementId: id, call: call)
         case let .large(item, id): sendLarge(itemId: item, elementId: id, call: call)
@@ -175,164 +135,13 @@ public final class EmojiesLoomSession {
         }
     }
 
-    struct SectionModel: Equatable {
-        var info: StickerPackCollectionInfo
-        var items: [EmojiesItem]
-        var installed: Bool
-        var groupEmojiPack: Bool = false
-        var count: Int? = nil
-        var hasPremium: Bool? = nil
-        var firstItem: StickerPackItem? = nil
-        var windowToken: Int? = nil
-        var windowSource: EmojiPanelWindowRef.Source = .installed
-
-        static func ==(lhs: SectionModel, rhs: SectionModel) -> Bool {
-            lhs.info == rhs.info
-                && lhs.count == rhs.count
-                && lhs.hasPremium == rhs.hasPremium
-                && lhs.windowToken == rhs.windowToken
-                && lhs.windowSource == rhs.windowSource
-                && lhs.firstItem?.file.fileId == rhs.firstItem?.file.fileId
-                && lhs.installed == rhs.installed
-                && lhs.items == rhs.items
-                && lhs.groupEmojiPack == rhs.groupEmojiPack
-        }
-    }
-
-    struct MessageEffectData: Equatable {
-        let customText: String?
-        let stickerText: String?
-        let hasAnimation: Bool
-        let item: EmojiesItem
-
-        init(_ effect: AvailableMessageEffects.MessageEffect) {
-            let file = effect.effectSticker._parse()
-            self.customText = file.customEmojiText
-            self.stickerText = file.stickerText
-            self.hasAnimation = effect.effectAnimation != nil
-            self.item = EmojiesItem(file: file)
-        }
-    }
-
-    struct Snapshot: Equatable {
-        var sections: [SectionModel] = []
-        var itemsDict: [MediaId: EmojiesItem] = [:]
-        var peer: PeerEquatable?
-        var revealed: [String: Bool] = [:]
-        var search: [String]? = nil
-        var searchLoading = false
-        var searchFiles: [TelegramMediaFile] = []
-        var searchSections: [SectionModel] = []
-        var searchContext: EmojiSearchContext?
-        var reactions: AvailableReactions? = nil
-        var recentStatusItems: [RecentMediaItem] = []
-        var forumTopicItems: [StickerPackItem] = []
-        var featuredStatusItems: [RecentMediaItem] = []
-        var recentReactionsItems: [RecentReactionItem] = []
-        var topReactionsItems: [RecentReactionItem] = []
-        var featuredBackgroundIconEmojiItems: [RecentMediaItem] = []
-        var featuredChannelStatusEmojiItems: [RecentMediaItem] = []
-        var uniqueStarGiftsItems: [RecentStarGiftItem] = []
-        var recent: RecentUsedEmoji = .defaultSettings
-        var messageEffects: [MessageEffectData] = []
-        var iconStatusEmoji: [TelegramMediaFile] = []
-        var searchCategories: EmojiSearchCategories?
-        var selectedCategoryId: String = ""
-        var availableReactions: AvailableReactions?
-        var isGlass: Bool = false
-        var showsGlassSurface: Bool = false
-        var bottomInset: CGFloat = 0
-        var windowed: EmojiPanelWindowedContent? = nil
-        var windowedGroup: SectionModel? = nil
-        var searchLocalItems: [StickerPackItem]? = nil
-        var externalTopicTitle: String = ""
-        var externalTopicIconColor: Int32 = 0
-        var hasData: Bool = false
-        var canDrag: Bool = false
-        var canSendLarge: Bool = false
-        var isSelfChat: Bool = false
-        var filterRevision: Int = 0
-        var themeRevision: Int = 0
-        var unicodeSegments: [EmojiSegment: [String]]? = nil
-
-        static func ==(lhs: Snapshot, rhs: Snapshot) -> Bool {
-            lhs.sections == rhs.sections
-                && lhs.peer == rhs.peer
-                && lhs.revealed == rhs.revealed
-                && lhs.search == rhs.search
-                && lhs.searchLoading == rhs.searchLoading
-                && lhs.searchFiles == rhs.searchFiles
-                && lhs.searchSections == rhs.searchSections
-                && lhs.reactions == rhs.reactions
-                && lhs.recentStatusItems.count == rhs.recentStatusItems.count
-                && lhs.forumTopicItems.count == rhs.forumTopicItems.count
-                && lhs.featuredStatusItems.count == rhs.featuredStatusItems.count
-                && lhs.recentReactionsItems.count == rhs.recentReactionsItems.count
-                && lhs.topReactionsItems.count == rhs.topReactionsItems.count
-                && lhs.uniqueStarGiftsItems.count == rhs.uniqueStarGiftsItems.count
-                && lhs.recent == rhs.recent
-                && lhs.messageEffects == rhs.messageEffects
-                && lhs.iconStatusEmoji.count == rhs.iconStatusEmoji.count
-                && lhs.searchCategories == rhs.searchCategories
-                && lhs.selectedCategoryId == rhs.selectedCategoryId
-                && lhs.featuredBackgroundIconEmojiItems == rhs.featuredBackgroundIconEmojiItems
-                && lhs.featuredChannelStatusEmojiItems == rhs.featuredChannelStatusEmojiItems
-                && lhs.availableReactions == rhs.availableReactions
-                && lhs.hasData == rhs.hasData
-                && lhs.windowed == rhs.windowed
-                && lhs.windowedGroup == rhs.windowedGroup
-                && lhs.searchLocalItems == rhs.searchLocalItems
-                && lhs.externalTopicTitle == rhs.externalTopicTitle
-                && lhs.externalTopicIconColor == rhs.externalTopicIconColor
-                && lhs.isGlass == rhs.isGlass
-                && lhs.showsGlassSurface == rhs.showsGlassSurface
-                && lhs.bottomInset == rhs.bottomInset
-                && lhs.canDrag == rhs.canDrag
-                && lhs.canSendLarge == rhs.canSendLarge
-                && lhs.isSelfChat == rhs.isSelfChat
-                && lhs.filterRevision == rhs.filterRevision
-                && lhs.themeRevision == rhs.themeRevision
-                && (lhs.unicodeSegments == nil) == (rhs.unicodeSegments == nil)
-        }
-
-        mutating func applyOrderedLists(_ lists: Lists, orderedTags: [RecentReactionItem]?, mode: PanelViewportPlanner.Mode) {
-            featuredStatusItems = lists.media["featuredStatus"] ?? []
-            recentStatusItems = lists.media["recentStatus"] ?? []
-            uniqueStarGiftsItems = lists.gifts
-            topReactionsItems = orderedTags ?? lists.reactions[mode.topReactions] ?? []
-            recentReactionsItems = orderedTags ?? lists.reactions[mode.recentReactions] ?? []
-            featuredBackgroundIconEmojiItems = lists.media["featuredBackgroundIcon"] ?? []
-            featuredChannelStatusEmojiItems = lists.media["featuredChannelStatus"] ?? []
-        }
-
-        mutating func applySearch(_ data: EmojiPanelSearchData, localMatches: [StickerPackItem]?, installedIds: Set<ItemCollectionId>) {
-            search = data.values
-            searchLoading = data.isLoading
-            searchContext = data.context
-            searchFiles = data.files
-            searchLocalItems = localMatches
-            searchSections = panelEmojiMatchingPacks(data.packs, installedIds: installedIds).map {
-                SectionModel(info: $0.info, items: $0.items.map(EmojiesItem.init), installed: $0.installed)
-            }
-        }
-
-        func released() -> Snapshot {
-            var next = Snapshot()
-            next.revealed = revealed
-            next.selectedCategoryId = selectedCategoryId
-            next.externalTopicTitle = externalTopicTitle
-            next.externalTopicIconColor = externalTopicIconColor
-            next.isGlass = isGlass
-            next.showsGlassSurface = showsGlassSurface
-            next.bottomInset = bottomInset
-            next.canDrag = canDrag
-            next.canSendLarge = canSendLarge
-            next.isSelfChat = isSelfChat
-            next.filterRevision = filterRevision
-            next.themeRevision = themeRevision
-            next.unicodeSegments = unicodeSegments
-            return next
-        }
+    private struct Host: Equatable {
+        var isSelfChat = false
+        var canDrag = false
+        var canSendLarge = false
+        var isDark = false
+        var topicTitle = ""
+        var topicColor: Int32 = 0
     }
 
     let context: any AccountContextProtocol
@@ -343,11 +152,6 @@ public final class EmojiesLoomSession {
     let orderedTags: [RecentReactionItem]?
     let defersFullSetUntilShown: Bool
     let staticEmojiFilter: ((String) -> Bool)?
-
-    private struct SearchKey: Equatable {
-        let query: String
-        let categoryId: String
-    }
 
     weak var view: LoomView? {
         didSet {
@@ -366,53 +170,84 @@ public final class EmojiesLoomSession {
     private let customTint: String?
 
     private let playbackPlans: [EmojiesPlayback]
-    private let sectionPlanner: PanelViewportPlanner
-    private let viewportMode: PanelViewportPlanner.Mode
-    private let windowed: Bool
+    private let catalogLoading: PanelCatalogLoading
+    private let rules: PanelCatalogLoading.Mode
+    private let isGlass: Bool
+    private let glassSurface: Bool
+    private let bottomInset: CGFloat
     private let dataLifecycle: EmojiesDataLifecycle
-    private var windowStore: EmojiPanelWindowStore?
     private var collections: Collections?
     private let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     private let didShow = ValuePromise<Bool>(false, ignoreRepeated: true)
     private let reactionPackPreviewPublished = ValuePromise(false, ignoreRepeated: true)
-    private let queryPromise = ValuePromise<SearchKey>(SearchKey(query: "", categoryId: ""), ignoreRepeated: true)
-    private let statePromise = ValuePromise<Snapshot>(ignoreRepeated: true)
+    private let frames = Promise<EmojiesFrame>(EmojiesFrame())
+    private let hostPromise: ValuePromise<Host>
+    private var host: Host { didSet { hostPromise.set(host) } }
     private let selectionPromise: ValuePromise<[EmojiesSectionRowItem.SelectedItem]>
-    private let stateValue: Atomic<Snapshot>
-    private let stateWriter: PanelLockedUpdate?
     private let dataDisposable = MetaDisposable()
     private let publishDisposable = MetaDisposable()
     private let selectionDisposable = MetaDisposable()
     private let themeDisposable = MetaDisposable()
-    private let scrollToOnNextTransaction = Atomic<StickerPackCollectionInfo?>(value: nil)
-    private let scrollToOnNextAppear = Atomic<StickerPackCollectionInfo?>(value: nil)
-    private var itemLookup: [MediaId: EmojiesItem] = [:]
+    private let linkedPack = Atomic(value: false)
+    private var frame = EmojiesFrame()
+    private var foundFrame = EmojiesFrame()
+    private var hostItems: [MediaId: EmojiesItem] = [:]
+    private var segments: Value?
     private let fileResolver = EmojiesFileResolver(capacity: 384)
-    private var packLookup: [String: SectionModel] = [:]
-    private var mediaLookup: [String: EmojiesMediaSpec] = [:]
-    private struct PackBlockKey: Equatable {
-        var section: SectionModel
-        var materialized: Int
-    }
-    private struct PackBlockEntry {
-        var key: PackBlockKey
-        var value: Value
-    }
-    private struct UnicodeGridKey: Equatable {
-        let recent: [String]
-        let skinModifiers: [EmojiSkinModifier]
-        let columns: Int
-        let hasAnimatedRecents: Bool
-        let filterRevision: Int
-    }
-    private var unicodeGridCache: (key: UnicodeGridKey, rows: [Value])?
-    private var packBlockCache: [String: PackBlockEntry] = [:]
-    private var categoryLookup: [String: EmojiSearchCategories.Group] = [:]
     private var cachedTheme: TelegramPresentationTheme { presentation ?? theme }
-    private var loadsReactionPacksFirst: Bool { viewportMode.reactionsFirst }
-    var analyticsScreen: AnalyticsScreen? { viewportMode.analytics.flatMap(AnalyticsScreen.init(rawValue:)) }
+    private var loadsReactionPacksFirst: Bool { rules.reactionsFirst }
+    var analyticsScreen: AnalyticsScreen? { rules.analytics.flatMap(AnalyticsScreen.init(rawValue:)) }
+
+    private let popupMaterial: String
+    private var arguments: LoomScreenArguments?
+
+    public convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let state = arguments.state, color: PlatformColor? = arguments.native("color")
+        let selected = state["selectedId"]?.asInt.map { [EmojiesSectionRowItem.SelectedItem(source: .custom(Int64($0)), type: .normal)] }
+        self.init(context: context, mode: state["mode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) ?? .emoji,
+            panel: arguments.native("panel") ?? EmojiesPanel(selectedItems: selected ?? []),
+            options: Options(presentation: arguments.native("presentation"), tint: color?.cgColor, tintHex: color?.loomSRGBHex,
+                ignorePremium: state["ignorePremium"] == true, orderedTags: arguments.native("orderedTags"), glass: state["glass"] == true,
+                glassSurface: state["glassSurface"] == true, bottomInset: CGFloat(state["bottomInset"]?.asDouble ?? 0),
+                popupMaterial: state["popupMaterial"]?.asString ?? "", defersFullSetUntilShown: state["defersFullSetUntilShown"] == true,
+                staticEmojiFilter: arguments.native("staticEmojiFilter")))
+        self.arguments = arguments
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        if !popupMaterial.isEmpty { panel.carryReactions = { [weak self] in self?.carryReactions($0) ?? [:] } }
+        screen.state["width"] = popupMaterial.isEmpty ? 350 : 320
+        screen.state["popoverBackground"] = glassSurface ? "clear" : ""
+        let libraries = LoomLibraries([LoomTelegramLibraries.emojiPanel])
+        LoomEmojiCommand.install(libraries, time: { ProcessInfo.processInfo.systemUptime }, controlClick: {
+            Platform.current.input.currentEvent?.modifiers.contains(.control) == true
+        }, selection: subscribeSelection, perform: apply)
+        screen.libraries = libraries
+        screen.layers = { [weak self] in self?.makeHostedLayer(for: $0) }
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        guard let arguments else { return }
+        self.arguments = nil
+        if let analyticsScreen { screen.analyticsScreen = analyticsScreen }
+        if let chat: any ChatInteractionProtocol = arguments.native("chatInteraction") {
+            if let interactions = EntertainmentPanel.binding(context.bindings.entertainment())?.interactions {
+                panel.update(with: interactions, chatInteraction: chat)
+            }
+            screen.analyticsScreen = .chatInputEmoji
+        } else if arguments.state["input"] == true || mode == .selectAvatar || mode == .backgroundIcon {
+            let peerId = arguments.state["peerId"]?.asInt.map { PeerId(Int64($0)) } ?? context.peerId
+            let interactions = EntertainmentInteractions(mode == .selectAvatar ? .stickers : .emoji, peerId: peerId)
+            interactions.bindPicker(screen)
+            panel.update(interactions, peerId: peerId)
+            if arguments.state["input"] == true && ignorePremium { screen.analyticsScreen = .appEmojiPicker }
+        }
+        screen._frameRect = NSMakeRect(0, 0, popupMaterial.isEmpty ? 350 : 320, 300)
+    }
 
     init(context: any AccountContextProtocol, mode: EmojiesControllerMode, panel: EmojiesPanel, options: EmojiesLoomSession.Options) {
+        self.popupMaterial = options.popupMaterial
         self.context = context
         self.mode = mode
         self.panel = panel
@@ -424,21 +259,16 @@ public final class EmojiesLoomSession {
         self.defersFullSetUntilShown = options.defersFullSetUntilShown
         self.staticEmojiFilter = options.staticEmojiFilter
         self.playbackPlans = EmojiesPlayback.load(mode: mode.rawValue)
-        let planner = PanelViewportPlanner()
-        self.sectionPlanner = planner
-        let viewportMode = planner.mode(mode)
-        self.viewportMode = viewportMode
-        let windowed = EntertainmentWindowedPanels.isEnabled && viewportMode.supported
-        self.windowed = windowed
-        self.dataLifecycle = EmojiesDataLifecycle(timeout: EntertainmentWindowedPanels.releaseGrace)
+        let loading = PanelCatalogLoading()
+        self.catalogLoading = loading
+        self.rules = loading.mode(mode)
+        self.isGlass = options.glass || options.glassSurface
+        self.glassSurface = options.glassSurface
+        self.bottomInset = options.bottomInset
+        self.dataLifecycle = EmojiesDataLifecycle(timeout: 8)
         self.selectionPromise = ValuePromise(panel.selectedItems, ignoreRepeated: true)
-        var initial = Snapshot()
-        initial.isGlass = options.glass || options.glassSurface
-        initial.showsGlassSurface = options.glassSurface
-        initial.bottomInset = options.bottomInset
-        self.stateValue = Atomic(value: initial)
-        self.stateWriter = windowed ? PanelLockedUpdate() : nil
-        self.statePromise.set(initial)
+        self.host = Host(isDark: (options.presentation ?? theme).colors.isDark)
+        self.hostPromise = ValuePromise(host, ignoreRepeated: true)
         panel.onUpdate = { [weak self] change in
             self?.panelChanged(change)
         }
@@ -455,16 +285,6 @@ public final class EmojiesLoomSession {
         dataLifecycle.invalidate()
     }
 
-    private func mutateState(_ f: (Snapshot) -> Snapshot) {
-        if let stateWriter {
-            stateWriter.perform {
-                statePromise.set(stateValue.modify(f))
-            }
-        } else {
-            statePromise.set(stateValue.modify(f))
-        }
-    }
-
     private func panelChanged(_ change: EmojiesPanel.Change) {
         switch change {
         case .chat:
@@ -472,30 +292,18 @@ public final class EmojiesLoomSession {
         case .selection:
             selectionPromise.set(panel.selectedItems)
             if let topic = panel.externalTopic {
-                mutateState { current in
-                    var current = current
-                    current.externalTopicTitle = topic.title
-                    current.externalTopicIconColor = topic.iconColor
-                    return current
-                }
+                host.topicTitle = topic.title
+                host.topicColor = topic.iconColor
             }
         }
     }
 
     private func chatUpdated() {
         guard let peerId = panel.peerId else { return }
-        let interactions = panel.interactions
-        let isSelfChat = context.peerId == peerId
-        let canDrag = interactions?.dragItem != nil
-        let canSendLarge = interactions?.sendLargeReaction != nil
-        mutateState { current in
-            var current = current
-            current.isSelfChat = isSelfChat
-            current.canDrag = canDrag
-            current.canSendLarge = canSendLarge
-            return current
-        }
-        let supergroupId = viewportMode.groupPack ? panel.supergroupId : nil
+        host.isSelfChat = context.peerId == peerId
+        host.canDrag = interactions?.dragItem != nil
+        host.canSendLarge = interactions?.sendLargeReaction != nil
+        let supergroupId = rules.groupPack ? panel.supergroupId : nil
         guard groupPackPeerId != .some(supergroupId) else { return }
         groupPackPeerId = .some(supergroupId)
         groupPackPromise.set(supergroupId.flatMap { group?($0) } ?? .single(nil))
@@ -507,12 +315,8 @@ public final class EmojiesLoomSession {
             isAppearing = true
             onStage.set(true)
             dataLifecycle.willAppear()
-            dataLifecycle.whenRebuilt { [weak self] in
-                guard let self, let info = self.scrollToOnNextAppear.swap(nil) else { return }
-                self.scrollToPack(info, animated: false)
-            }
+            dataLifecycle.whenRebuilt { [linkedPack] in _ = linkedPack.swap(false) }
             showIfVisible()
-            updateWindowLayout()
         case "willDisappear":
             isAppearing = false
             onStage.set(false)
@@ -525,7 +329,6 @@ public final class EmojiesLoomSession {
             isHostVisible = false
             dataLifecycle.hostWillDisappear()
         case "prepare":
-            guard !windowed else { return }
             let onStage = self.onStage
             dataLifecycle.prepare(onStage: { value in
                 onStage.set(value)
@@ -540,24 +343,7 @@ public final class EmojiesLoomSession {
         didShow.set(true)
     }
 
-    func visibleSection(offset: CGFloat) -> Value {
-        if let store = windowStore, let view {
-            store.viewportChanged(CGRect(x: 0, y: offset, width: view.bounds.width, height: view.bounds.height))
-        }
-        let anchor = loadsReactionPacksFirst && !windowed ? view?.scrollPosition()?.key.asString : nil
-        return sectionPlanner.visibleSection(offset: offset, anchor: anchor)
-    }
-
-    func updateSearch(query: String, categoryId: String) {
-        mutateState { current in
-            var current = current
-            current.selectedCategoryId = categoryId
-            return current
-        }
-        queryPromise.set(SearchKey(query: query, categoryId: categoryId))
-    }
-
-    func setSearchFocused(_ focused: Bool, origin: NSView?) {
+    func setSearchFocused(_ focused: Bool, origin: LoomView?) {
         guard let window = (origin?.window ?? view?.window) as? Window else { return }
         if focused {
             window._canBecomeKey = true
@@ -593,8 +379,16 @@ public final class EmojiesLoomSession {
         interactions?.sendEmoji(emoji, rectInWindow(elementId: elementId, call: call))
     }
 
+    private func item(_ id: MediaId) -> EmojiesItem? {
+        frame.items[id] ?? foundFrame.items[id] ?? hostItems[id]
+    }
+
+    private func pack(_ id: String) -> EmojiesPack? {
+        frame.packs[id] ?? foundFrame.packs[id]
+    }
+
     private func lookupItem(_ itemId: String) -> EmojiesItem? {
-        EmojiesItem.parseKey(itemId).flatMap { itemLookup[$0] }
+        EmojiesItem.parseKey(itemId).flatMap(item)
     }
 
     private func withItemFile(_ itemId: String, _ f: @escaping (EmojiesItem, TelegramMediaFile) -> Void) {
@@ -610,11 +404,11 @@ public final class EmojiesLoomSession {
 
     func sendAnimated(itemId: String, packId: String, timeout: Int32?, elementId: String, call: LoomCall) {
         guard lookupItem(itemId) != nil else { return }
-        let packInfo = packId.isEmpty ? nil : packLookup[packId]?.info
+        let packInfo = pack(packId)?.info
         let rect = rectInWindow(elementId: elementId, call: call)
-        let payload = viewportMode.sendPayload
+        let payload = rules.sendPayload
         if payload == "pack" {
-            _ = scrollToOnNextAppear.swap(packInfo)
+            _ = linkedPack.swap(packInfo != nil)
         }
         withItemFile(itemId) { [weak self] item, file in
             guard let self else { return }
@@ -623,10 +417,7 @@ public final class EmojiesLoomSession {
             case "pack":
                 self.interactions?.sendAnimatedEmoji(packItem, nil, packInfo, nil, rect)
             case "gift":
-                let starGift = self.stateValue.with { state in
-                    state.uniqueStarGiftsItems.first(where: { $0.starGift.file?.fileId == item.fileId })?.starGift
-                }
-                self.interactions?.sendAnimatedEmoji(packItem, starGift, nil, timeout, rect)
+                self.interactions?.sendAnimatedEmoji(packItem, self.frame.gifts[item.fileId], nil, timeout, rect)
             default:
                 self.interactions?.sendAnimatedEmoji(packItem, nil, nil, nil, rect)
             }
@@ -666,7 +457,7 @@ public final class EmojiesLoomSession {
     }
 
     func copyItem(itemId: String, packId: String, text: String, animated: Bool) {
-        let info = packId.isEmpty ? nil : packLookup[packId]?.info
+        let info = pack(packId)?.info
         withItemFile(itemId) { _, file in
             let range = 0..<text.length
             copyToClipboard(.init(inputText: text, selectionRange: range, attributes: animated ? [.animated(range, text, file.fileId.id, file, info?.id)] : []))
@@ -674,83 +465,21 @@ public final class EmojiesLoomSession {
     }
 
     func viewSet(packId: String) {
-        guard let section = packLookup[packId],
-              let preview = LoomScreens.modal("stickers.set", context: context, native: ["references": [StickerPackPreviewSource.emoji(.name(section.info.shortName))]]) else { return }
-        LoomScreens.present(preview, for: context.window)
+        guard let section = pack(packId) else { return }
+        LoomScreens.present(stickerSetScreen(context: context, [.emoji(.name(section.info.shortName))]), for: context.window)
     }
 
     private func prepareInstall(_ key: String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)? {
-        guard let section = packLookup[key] else { return nil }
-        _ = scrollToOnNextTransaction.swap(section.info)
+        guard let section = pack(key) else { return nil }
         let attached = section.items.compactMap(\.attached)
-        return (section.info, windowed || attached.count != section.items.count ? nil : attached, section.items.count)
-    }
-
-    func revealSection(revealId: String) {
-        guard !revealId.isEmpty else { return }
-        mutateState { current in
-            var current = current
-            current.revealed[revealId] = true
-            return current
-        }
-        updateWindowLayout()
-    }
-
-    func loadMoreSearch() {
-        stateValue.with { $0.searchContext }?.loadMore()
-    }
-
-    func scrollTo(target: String, call: LoomCall?) {
-        guard let view = (call?.origin as? LoomView) ?? self.view, let scroll = view.firstScroll() else { return }
-        let pack = packLookup[String(target.dropFirst("pack_".count))]
-        let planner = sectionPlanner
-        guard let route = planner.scrollNavigation(target: target, mode: mode, windowed: windowed,
-                                                   packId: pack.map { String($0.info.id.id) }, packTitle: pack?.info.title) else { return }
-        switch route {
-        case let .top(offset):
-            view.scroll(scroll, toOffset: offset, animated: true)
-        case let .pin(offset):
-            view.setScrollPosition(.init(key: .string(target), offset: offset))
-            view.setScrollPosition(nil)
-        case let .revealHeader(header, edge):
-            view.revealMinimalWhenReady(id: header, edge: edge, placementCompletion: { [weak view, weak scroll] in
-                guard let view, let scroll, let element = view.element(id: header),
-                      planner.shouldCorrectHeader(headerY: view.absoluteFrame(element).minY, scrollY: view.absoluteFrame(scroll).minY),
-                      let offset = view.contentOffset(of: target, in: scroll) else { return }
-                view.scroll(scroll, toOffset: offset, animated: true)
-            })
-        case .section:
-            guard let anchor = planner.scrollAnchor(target: target, matchRow: true, measured: view.contentOffset(of: target, in: scroll),
-                                                   viewport: windowStore == nil ? nil : view.bounds.size) else { return }
-            let perform = { [weak view, weak scroll] in
-                guard let view, let scroll,
-                      let offset = planner.scrollDestination(measured: view.contentOffset(of: target, in: scroll),
-                                                             fallback: anchor.initialOffset) else { return }
-                view.scroll(scroll, toOffset: offset, animated: true)
-            }
-            if let store = windowStore, let viewport = anchor.preload {
-                store.prioritize(viewport, completion: perform)
-            } else {
-                perform()
-            }
-        }
-    }
-
-    private func scrollToPack(_ info: StickerPackCollectionInfo, animated: Bool) {
-        let target = "pack_\(info.id.id)"
-        guard let view else { return }
-        _ = view.handle("selectPackTab", [.string(String(info.id.id))])
-        guard let scroll = view.firstScroll(),
-              let anchor = sectionPlanner.scrollAnchor(target: target, matchRow: false, measured: view.contentOffset(of: target, in: scroll),
-                                                       viewport: nil) else { return }
-        view.scroll(scroll, toOffset: anchor.destination, animated: animated)
+        return (section.info, attached.count != section.items.count ? nil : attached, section.items.count)
     }
 
     func devPackAction(action: String, packId: String) {
-        guard let section = packLookup[packId], let collections else { return }
+        guard let section = pack(packId), let collections else { return }
         let packInfo = section.info
         if action == "copyThumb" {
-            let topItem = collections.thumbnail(packInfo) ?? section.firstItem?.file._parse() ?? section.items.first.flatMap { fileResolver.file(for: $0) }
+            let topItem = collections.thumbnail(packInfo) ?? section.first?.file._parse() ?? section.items.first.flatMap { fileResolver.file(for: $0) }
             let fileSignal: Signal<TelegramMediaFile?, NoError>
             if let thumbnailId = packInfo.thumbnailFileId {
                 fileSignal = context.inlinePacksContext.load(fileId: thumbnailId)
@@ -803,13 +532,31 @@ public final class EmojiesLoomSession {
     }
 
     private func mediaSpec(for key: String) -> EmojiesMediaSpec? {
-        if let spec = mediaLookup[key] {
-            return spec
+        let parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        switch (parts[0], parts.count) {
+        case ("emojiesFile", 3):
+            return lookupItem(parts[1]).map { EmojiesMediaSpec(kind: .item($0, parts[2] != "0")) }
+        case ("emojiesCat", 2):
+            return Int64(parts[1]).map { EmojiesMediaSpec(kind: .categoryId($0)) }
+        case ("emojiesClear", 2):
+            let item = EmojiesItem(file: PanelStatusClear.file(icon: parts[1], tint: tint))
+            hostItems[item.fileId] = item
+            return EmojiesMediaSpec(kind: .item(item, false))
+        case ("emojiesTab", 4):
+            let singleFrame = parts[3] == "1"
+            switch parts[1] {
+            case "thumb":
+                return pack(parts[2]).flatMap { collections?.thumbnail($0.info) }.map { EmojiesMediaSpec(kind: .file($0, singleFrame)) }
+            case "fid":
+                return Int64(parts[2]).map { EmojiesMediaSpec(kind: .emojiId($0, singleFrame)) }
+            default:
+                guard let source = pack(parts[2]),
+                      let file = source.first?.file._parse() ?? source.items.first.flatMap({ fileResolver.file(for: $0) }) else { return nil }
+                return EmojiesMediaSpec(kind: .file(file, singleFrame))
+            }
+        default:
+            return nil
         }
-        guard key.hasPrefix("emojiesFile:") else { return nil }
-        let parts = key.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 3, let id = EmojiesItem.parseKey(String(parts[1])), let item = itemLookup[id] else { return nil }
-        return EmojiesMediaSpec(kind: .item(item, parts[2] != "0"))
     }
 
     func mediaFile(for key: String) -> TelegramMediaFile? {
@@ -860,7 +607,7 @@ public final class EmojiesLoomSession {
         #if DEBUG
         logPlayerChurn()
         #endif
-        if let pooled = hostedPool[key], pooled.playback.poolKey == playback.poolKey, !isLive(pooled.layer) {
+        if let pooled = hostedPool[key], pooled.playback.poolKey == playback.poolKey, !isLive(pooled) {
             if pooled.layer.superlayer != nil {
                 pooled.layer.removeFromSuperlayer()
                 pooled.setPlayable(false)
@@ -900,7 +647,7 @@ public final class EmojiesLoomSession {
         var index = hostedEvictionCursor < count ? hostedEvictionCursor : 0
         for _ in 0 ..< count {
             let candidate = hostedPoolOrder[index]
-            if candidate != key, let pooled = hostedPool[candidate], !isLive(pooled.layer) {
+            if candidate != key, let pooled = hostedPool[candidate], !isLive(pooled) {
                 hostedPool.removeValue(forKey: hostedPoolOrder.remove(at: index))
                 hostedEvictionCursor = index
                 return
@@ -914,8 +661,8 @@ public final class EmojiesLoomSession {
     private var liveAncestors = Set<ObjectIdentifier>()
     private var liveAncestorsResetScheduled = false
 
-    private func isLive(_ layer: CALayer) -> Bool {
-        guard let host = layer.superlayer, var current = host.superlayer else { return false }
+    private func isLive(_ hosted: LoomLayerProvider) -> Bool {
+        guard let host = hosted.layer.superlayer, var current = host.superlayer else { return false }
         let root = view?.layer
         var visited: [ObjectIdentifier] = []
         while true {
@@ -926,7 +673,7 @@ public final class EmojiesLoomSession {
             }
             visited.append(id)
             guard let next = current.superlayer else {
-                guard current.delegate is NSView else { return false }
+                guard current.delegate is LoomHost else { return false }
                 rememberLiveAncestors(visited)
                 return true
             }
@@ -950,7 +697,7 @@ public final class EmojiesLoomSession {
     private var churnLogged = (0, 0, 0, 0)
 
     private func logPlayerChurn() {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         guard now - churnLoggedAt >= 1 else { return }
         let current = (hostedCreates, hostedReuses, InlineStickerPlayerCounters.created, InlineStickerPlayerCounters.destroyed)
         if churnLoggedAt > 0, current != churnLogged {
@@ -972,26 +719,16 @@ public final class EmojiesLoomSession {
         chatUpdated()
         startPipeline(feed)
         themeDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
-            self?.mutateState { current in
-                var current = current
-                current.themeRevision &+= 1
-                return current
-            }
-        }))
-        let disposable = (statePromise.get() |> deliverOnMainQueue).start(next: { [weak self] state in
             guard let self else { return }
-            let value = self.buildValue(from: state)
-            update(value)
-            if self.loadsReactionPacksFirst, !self.windowed, state.hasData {
-                self.reactionPackPreviewPublished.set(true)
+            host.isDark = cachedTheme.colors.isDark
+        }))
+        let disposable = combineLatest(queue: .mainQueue(), frames.get(), hostPromise.get()).start(next: { [weak self] frame, host in
+            guard let self else { return }
+            update(value(frame, host))
+            if loadsReactionPacksFirst, frame.ready {
+                reactionPackPreviewPublished.set(true)
             }
-            if let info = self.scrollToOnNextTransaction.swap(nil) {
-                DispatchQueue.main.async { [weak self] in
-                    self?.scrollToPack(info, animated: false)
-                }
-            }
-            self.updateWindowLayout()
-            self.dataLifecycle.didApplyTransition()
+            dataLifecycle.didApplyTransition()
         })
         publishDisposable.set(disposable)
         return { [weak self] in
@@ -1026,930 +763,225 @@ public final class EmojiesLoomSession {
     }
 
     private func startPipeline(_ feed: Feed) {
-        func matches(_ query: String?, _ values: [String], _ language: String) -> Signal<EmojiPanelSearchData, NoError> {
-            feed.search(query, values, language) |> map { EmojiPanelSearchData(values: values, isLoading: $0.0, files: $0.1, packs: $0.2, context: $0.3) }
-        }
-        let context = self.context
         let mode = self.mode
-        let ignorePremium = self.ignorePremium
+        let rules = self.rules
         let orderedTags = self.orderedTags
         let onStage = self.onStage
         let didShow = self.didShow
-        let windowed = self.windowed
-        let viewportMode = self.viewportMode
+        let linkedPack = self.linkedPack
         let reactionPackPreviewPublished = self.reactionPackPreviewPublished
+        let isEffects = mode == .messageEffects
 
-        let routing = PanelSearchRouting()
-        let search = queryPromise.get() |> deliverOnMainQueue |> mapToSignal { [weak self] pair -> Signal<EmojiPanelSearchData, NoError> in
-            let category = pair.categoryId.isEmpty ? nil : self?.categoryLookup[pair.categoryId]
-            let request = routing.emoji(mode: mode.rawValue, query: pair.query, hasCategory: category != nil)
-            switch request.lane {
-            case .category:
-                let values = category?.identifiers ?? []
-                if request.customEmoji {
-                    return matches(nil, values, "")
-                }
-                return .single(.init(values: values, isLoading: false))
-            case .keyword:
-                let results = feed.keywords(pair.query, false)
-                    |> distinctUntilChanged
-                    |> deliverOnMainQueue
-                    |> mapToSignal { values -> Signal<EmojiPanelSearchData, NoError> in
-                        if request.customEmoji {
-                            return matches(pair.query, values, currentKeyboardLanguage())
-                        }
-                        return .single(.init(values: values, isLoading: false))
-                    }
-                    |> delay(request.delay, queue: .mainQueue())
-                return request.loading ? .single(.init(values: [], isLoading: true)) |> then(results) : results
-            case nil:
-                return .single(.init(values: nil, isLoading: false))
+        let categories = rules.categories.map { feed.categories($0) } ?? .single(nil)
+        let effects = isEffects ? feed.effects() : .single(nil)
+        let defaults = rules.extraSource == "iconStatus" ? feed.pack(.iconStatusEmoji) |> take(1) : .single([])
+        let topics = rules.extraSource == "forumTopic" ? feed.pack(.iconTopicEmoji) : .single([])
+        let extras = combineLatest(queue: prepareQueue, categories, effects, defaults, topics, groupPackPromise.get())
+        let account = combineLatest(queue: prepareQueue, feed.peer(), context.reactions.stateValue, feed.recent())
+        let loading = catalogLoading.load(mode: mode, defersFullSet: defersFullSetUntilShown, hasLists: !rules.orderedLists.isEmpty)
+
+        let installed: (Int) -> Signal<EmojiesInstalledView, NoError> = { limit in
+            feed.collections.observe(rules.orderedLists, limit, rules.templateOnly) |> map { entries, lists in
+                EmojiesInstalledView(packs: entries.map { info, first, _, items in
+                    EmojiesPack(kind: .installed, info: info, items: items.map { EmojiesItem(light: $0, collectionId: info.id) }, first: first)
+                }, lists: lists)
             }
         }
-
-        let searchCategories = routing.categories(picker: "emoji", mode: mode.rawValue)
-            .map { feed.categories($0) } ?? .single(nil)
-
-        if mode == .messageEffects {
-            let messageEffects = feed.effects()
-                |> deliverOn(prepareQueue)
-                |> map { $0?.messageEffects.map(MessageEffectData.init) ?? [] }
-            let makeData: () -> Disposable = { [weak self] in
-                combineLatest(queue: prepareQueue, messageEffects, search, searchCategories).startStrict(next: { [weak self] messageEffects, search, searchCategories in
-                    guard let self else { return }
-                    self.mutateState { current in
-                        var current = current
-                        current.hasData = true
-                        current.messageEffects = messageEffects
-                        current.searchCategories = searchCategories
-                        current.search = search.values
-                        current.searchLoading = search.isLoading
-                        return current
-                    }
-                })
-            }
-            dataLifecycle.attach(release: { [weak self] in
-                self?.dataDisposable.set(nil)
-                self?.dropLookups()
-                self?.mutateState { $0.released() }
-            }, rebuild: { [weak self] in
-                self?.dataDisposable.set(makeData())
-            })
-            dataDisposable.set(makeData())
-            return
+        let full = installed(loading.fullLimit)
+        var local = full
+        if let initialLimit = loading.initialLimit {
+            let pause: Signal<EmojiesInstalledView, NoError> = .complete() |> delay(loading.upgradeDelay, queue: prepareQueue)
+            let wait = loading.waitForReveal ? didShow.get() |> take(1) |> mapToSignal { shown in
+                shown ? pause : didShow.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in .complete() }
+            } : pause
+            local = installed(initialLimit) |> take(1) |> then(wait) |> then(full)
         }
 
-        let iconStatusEmoji: Signal<[TelegramMediaFile], NoError> = viewportMode.extraSource == "iconStatus" ? (feed.pack(.iconStatusEmoji) |> take(1) |> map { $0.map { $0.file._parse() } }) : .single([])
-        let forumTopic: Signal<[StickerPackItem], NoError> = viewportMode.extraSource == "forumTopic" ? feed.pack(.iconTopicEmoji) : .single([])
-        let reactions = context.reactions.stateValue
-        let peer = feed.peer()
-        let groupPackSignal = groupPackPromise.get()
-        let orderedLists = viewportMode.orderedLists
-        let loading = sectionPlanner.catalogLoading(mode: mode, windowed: windowed, defersFullSet: defersFullSetUntilShown, hasLists: !orderedLists.isEmpty)
-        let makeFeatured: () -> Signal<[FeaturedStickerPackItem], NoError> = { [scrollToOnNextAppear] in
-            EmojiesDataLifecycle.whileOnStage(onStage.get(), full: feed.featured(), loading: loading, queue: prepareQueue, needsFullAtOnce: {
-                scrollToOnNextAppear.with { $0 } != nil
-            })
-        }
-
-        let makeData: () -> Disposable
-        if windowed {
-            let hasAnimatedRecent = viewportMode.animatedRecent
-            let store = EmojiPanelWindowStore(source: feed.collections, snapshot: { [weak self] in
-                guard let self else { return EmojiPanelWindowStore.Snapshot(version: 0, slices: [:]) }
-                return self.stateValue.with { state in
-                    EmojiPanelWindowStore.Snapshot(version: state.windowed?.slicesVersion ?? 0, slices: state.windowed?.slices ?? [:])
-                }
-            }, apply: { [weak self] results, evicted in
-                self?.mutateState { current in
-                    var current = current
-                    guard var content = current.windowed else { return current }
-                    let version = content.slicesVersion
-                    content.merge(results, evicted: evicted)
-                    guard content.slicesVersion != version else { return current }
-                    current.windowed = content
-                    current.sections = Self.windowedSections(current)
-                    return current
-                }
-            })
-            store.isActive = { [weak self] in
-                self?.view?.window != nil
-            }
-            self.windowStore = store
-            makeData = { [weak self] in
-                let firstEmission = Atomic<Bool>(value: true)
-                let skeletonData = combineLatest(queue: prepareQueue, EmojiPanelWindowData.skeleton(feed.collections, orderedLists), feed.recent())
-                    |> mapToSignal { skeleton, recent -> Signal<(EmojiPanelSkeleton, RecentUsedEmoji, [MediaId: StickerPackItem], (token: Int, slices: [EmojiPanelFetchedSlice])), NoError> in
-                        let resolve = feed.collections.recent(hasAnimatedRecent ? recent.animated : [], skeleton.installed.map(\.id), 1.0)
-                        var initial: Signal<(token: Int, slices: [EmojiPanelFetchedSlice]), NoError> = .single((token: 0, slices: []))
-                        if firstEmission.swap(false), let timeout = loading.windowTimeout {
-                            let refs = Self.initialWindowRefs(skeleton.installed, mode: mode, userPremium: context.isPremium, ignorePremium: ignorePremium)
-                            if !refs.isEmpty {
-                                let token = EmojiPanelWindowData.nextVersion()
-                                initial = store.initialFetch(refs, timeout: timeout) |> map { (token: token, slices: $0) }
-                            }
-                        }
-                        return combineLatest(resolve, initial) |> map { (skeleton, recent, $0, $1) }
-                    }
-                let featured = (loading.installedFirst ? feed.featured() : makeFeatured())
-                    |> map { EmojiPanelWindowData.featuredSummaries($0) }
-                let packs = loading.installedFirst
-                    ? EmojiesDataLifecycle.installedBeforeFeatured(skeletonData, featured: featured, emptyFeatured: EmojiPanelWindowData.featuredSummaries([]), onStage: onStage.get())
-                    : combineLatest(skeletonData, featured)
-                let searchCache = Atomic<(values: [String], version: Int, items: [StickerPackItem])?>(value: nil)
-                let searchWithLocal = search |> mapToSignal { [weak self] data -> Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError> in
-                    guard let self, let values = data.values, !values.isEmpty else {
-                        return .single((data, nil))
-                    }
-                    let lookup = self.stateValue.with { state -> (version: Int, featured: [ItemCollectionId], keys: EmojiPanelFeaturedSearchKeys?) in
-                        (state.windowed?.packSetVersion ?? 0, state.windowed?.featured.map(\.id) ?? [], state.windowed?.featuredSearch)
-                    }
-                    if let cached = searchCache.with({ $0 }), cached.values == values, cached.version == lookup.version {
-                        return .single((data, cached.items))
-                    }
-                    let scan = EmojiPanelWindowData.search(feed.collections, values: values, featured: lookup.featured, featuredKeys: lookup.keys) |> map { items -> (EmojiPanelSearchData, [StickerPackItem]?) in
-                        _ = searchCache.swap((values: values, version: lookup.version, items: items))
-                        return (data, items)
-                    }
-                    return (Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError>.complete() |> delay(0.1, queue: prepareQueue)) |> then(scan)
-                }
-                let signal = combineLatest(queue: prepareQueue, packs, peer, searchWithLocal, reactions, iconStatusEmoji, groupPackSignal, forumTopic, searchCategories, reactions, onStage.get()) |> filter { $0.9 }
-                return signal.start(next: { [weak self] packs, peer, searchData, reactions, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
-                    guard let self else { return }
-                    let (data, featured) = packs
-                    let (skeleton, recentEmoji, resolvedRecent, initial) = data
-                    let (search, localMatches) = searchData
-                    let lists = skeleton.lists
-                    let unicodeSegments = viewportMode.builtin ? emojiesInstance : nil
-                    self.mutateState { current in
-                        var current = current
-                        current.hasData = true
-                        current.unicodeSegments = unicodeSegments
-                        var itemsDict = resolvedRecent.mapValues(EmojiesItem.init)
-                        var group: SectionModel?
-                        if let groupEmojiPack {
-                            let files = Self.stripPremiumGroupPack(groupEmojiPack.1, into: &itemsDict)
-                            group = .init(info: groupEmojiPack.0, items: files, installed: true, groupEmojiPack: true)
-                        }
-                        var content = current.windowed ?? EmojiPanelWindowedContent()
-                        content.installed = skeleton.installed
-                        content.featured = featured.packs
-                        content.featuredSearch = featured.search
-                        content.dropStaleSlices()
-                        if PanelWindowContent.appliesInitial(token: initial.token, applied: content.appliedInitial) {
-                            content.appliedInitial = initial.token
-                            content.merge(initial.slices, evicted: [])
-                        }
-                        current.windowed = content
-                        current.windowedGroup = group
-                        if let peer { current.peer = .init(peer) }
-                        current.applyOrderedLists(lists, orderedTags: orderedTags, mode: viewportMode)
-                        current.forumTopicItems = forumTopic
-                        current.itemsDict = itemsDict
-                        current.applySearch(search, localMatches: localMatches, installedIds: content.installedIds)
-                        current.reactions = reactions
-                        current.recent = recentEmoji
-                        current.iconStatusEmoji = iconStatusEmoji
-                        current.searchCategories = searchCategories
-                        current.availableReactions = availableReactions
-                        current.sections = Self.windowedSections(current)
-                        return current
-                    }
-                })
-            }
-        } else {
-            let installedFilter: ((StickerPackItem) -> Bool)? = viewportMode.templateOnly ? { $0.file.isCustomTemplateEmoji } : nil
-            let installed: (Int) -> Signal<EmojiesInstalledView, NoError> = { limit in
-                feed.collections.observe(orderedLists, limit, viewportMode.templateOnly) |> map { entries, lists in
-                    let packs = entries.map { info, first, _, items in
-                        EmojiesInstalledPack(info: info, items: items.map { EmojiesItem(light: $0, collectionId: info.id) }, firstItem: first)
-                    }
-                    return EmojiesInstalledView(packs: packs, lists: lists)
-                }
-            }
-            let full = installed(loading.fullLimit)
-            let emojiesSignal: Signal<EmojiesInstalledView, NoError>
-            if let initialLimit = loading.initialLimit {
-                let pause: Signal<EmojiesInstalledView, NoError> = .complete() |> delay(loading.upgradeDelay, queue: prepareQueue)
-                let wait = loading.waitForReveal ? didShow.get() |> take(1) |> mapToSignal { shown in
-                    shown ? pause : didShow.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in .complete() }
-                } : pause
-                emojiesSignal = installed(initialLimit) |> take(1) |> then(wait) |> then(full)
-            } else {
-                emojiesSignal = full
-            }
-            let searchWithLocal = search |> mapToSignal { data -> Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError> in
-                guard let values = data.values, !values.isEmpty else {
-                    return .single((data, nil))
-                }
-                let scan = EmojiPanelWindowData.search(feed.collections, values: values, featured: [], featuredKeys: nil) |> map { items -> (EmojiPanelSearchData, [StickerPackItem]?) in
-                    (data, installedFilter.map { items.filter($0) } ?? items)
-                }
-                return (Signal<(EmojiPanelSearchData, [StickerPackItem]?), NoError>.complete() |> delay(0.1, queue: prepareQueue)) |> then(scan)
-            }
-            makeData = { [weak self] in
-                let local = emojiesSignal
-                let packs: Signal<(view: EmojiesInstalledView, featured: [FeaturedStickerPackItem], isPreview: Bool), NoError>
-                if let previewLimit = loading.reactionPreviewLimit {
-                    let preview = installed(previewLimit) |> take(1)
-                        |> map { (view: $0, featured: [FeaturedStickerPackItem](), isPreview: true) }
-                    let featured = feed.featured()
-                    let full = reactionPackPreviewPublished.get() |> filter { $0 } |> take(1)
-                        |> mapToSignal { _ in
-                            EmojiesDataLifecycle.installedBeforeFeatured(local, featured: featured, emptyFeatured: [], onStage: onStage.get())
-                                |> map { (view: $0.0, featured: $0.1, isPreview: false) }
-                        }
-                    packs = preview |> then(full)
-                } else {
-                    packs = combineLatest(local, makeFeatured())
+        let makeData: () -> Disposable = { [weak self] in
+            let packs: Signal<(view: EmojiesInstalledView, featured: [FeaturedStickerPackItem], isPreview: Bool), NoError>
+            if isEffects {
+                packs = .single((view: EmojiesInstalledView(packs: [], lists: ([:], [:], [])), featured: [], isPreview: false))
+            } else if let previewLimit = loading.reactionPreviewLimit {
+                let complete = reactionPackPreviewPublished.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in
+                    EmojiesDataLifecycle.installedBeforeFeatured(local, featured: feed.featured(), emptyFeatured: [], onStage: onStage.get())
                         |> map { (view: $0.0, featured: $0.1, isPreview: false) }
                 }
-                let signal = combineLatest(queue: prepareQueue, packs, peer, searchWithLocal, reactions, feed.recent(), iconStatusEmoji, groupPackSignal, forumTopic, searchCategories, reactions, onStage.get()) |> filter { $0.10 }
-                return signal.start(next: { [weak self] packs, peer, searchData, reactions, recentEmoji, iconStatusEmoji, groupEmojiPack, forumTopic, searchCategories, availableReactions, _ in
-                    guard let self else { return }
-                    let (view, featured, isPreview) = packs
-                    let (search, localMatches) = searchData
-                    let lists = view.lists
-                    let recentIds = Set(recentEmoji.animated)
-                    let unicodeSegments = viewportMode.builtin ? emojiesInstance : nil
-                    self.mutateState { current in
-                        var current = current
-                        current.hasData = true
-                        current.unicodeSegments = unicodeSegments
-                        var itemsDict: [MediaId: EmojiesItem] = [:]
-                        let group = groupEmojiPack.map { pack in
-                            SectionModel(info: pack.0, items: Self.stripPremiumGroupPack(pack.1, into: &itemsDict), installed: true, groupEmojiPack: true)
-                        }
-                        let sections = Self.browseSections(
-                            installed: view.packs, featured: featured, group: group,
-                            previewBudget: isPreview ? loading.reactionPreviewBudget : 0, mode: mode
-                        )
-                        if !recentIds.isEmpty {
-                            for section in sections where section.installed && !section.groupEmojiPack {
-                                for item in section.items where recentIds.contains(item.fileId) {
-                                    itemsDict[item.fileId] = item
-                                }
-                            }
-                        }
-                        if let peer { current.peer = .init(peer) }
-                        current.applyOrderedLists(lists, orderedTags: orderedTags, mode: viewportMode)
-                        current.forumTopicItems = forumTopic
-                        current.sections = sections
-                        current.itemsDict = itemsDict
-                        current.applySearch(search, localMatches: localMatches, installedIds: Set(view.packs.map { $0.info.id }))
-                        current.reactions = reactions
-                        current.recent = recentEmoji
-                        current.iconStatusEmoji = iconStatusEmoji
-                        current.searchCategories = searchCategories
-                        current.availableReactions = availableReactions
-                        return current
-                    }
-                })
+                packs = installed(previewLimit) |> take(1) |> map { (view: $0, featured: [], isPreview: true) } |> then(complete)
+            } else {
+                let featured = EmojiesDataLifecycle.whileOnStage(onStage.get(), full: feed.featured(), loading: loading, queue: prepareQueue,
+                                                                 needsFullAtOnce: { linkedPack.with { $0 } })
+                packs = combineLatest(local, featured) |> map { (view: $0.0, featured: $0.1, isPreview: false) }
             }
+            let records = EmojiesPackRecords()
+            let signal = combineLatest(queue: prepareQueue, packs, account, extras, onStage.get())
+                |> filter { $0.3 }
+                |> map { packs, account, extras, _ -> EmojiesFrame in
+                    Self.frame(packs.view, packs.featured, budget: packs.isPreview ? loading.reactionPreviewBudget : 0, account, extras,
+                               mode: mode, rules: rules, orderedTags: orderedTags, records: records)
+                }
+                |> distinctUntilChanged(isEqual: { $0.fields == $1.fields })
+            return signal.start(next: { [weak self] frame in
+                self?.frames.set(.single(frame))
+            })
         }
 
         dataLifecycle.attach(release: { [weak self] in
             self?.didShow.set(false)
             self?.dataDisposable.set(nil)
             reactionPackPreviewPublished.set(false)
-            self?.windowStore?.reset()
             self?.dropLookups()
-            self?.mutateState { $0.released() }
+            self?.frames.set(.single(EmojiesFrame()))
         }, rebuild: { [weak self] in
             self?.dataDisposable.set(makeData())
         })
         dataDisposable.set(makeData())
     }
 
-    private func updateWindowLayout() {
-        guard let store = windowStore else { return }
-        let size = sectionPlanner.viewportSize(measured: view?.bounds.size)
-        let scrollY = view?.firstScroll()?.scrollOffset.y ?? 0
-        let windows = sectionPlanner.packWindows
-        store.update(refs: windows.refs, layout: windows.layout, viewport: CGRect(x: 0, y: scrollY, width: size.width, height: size.height))
+    private typealias Account = (peer: Peer?, reactions: AvailableReactions?, recent: RecentUsedEmoji)
+    private typealias Extras = (categories: EmojiSearchCategories?, effects: AvailableMessageEffects?, defaults: [StickerPackItem], topics: [StickerPackItem], group: Group?)
+
+    private static func frame(_ view: EmojiesInstalledView, _ featuredPacks: [FeaturedStickerPackItem], budget: Int, _ account: Account, _ extras: Extras,
+                              mode: EmojiesControllerMode, rules: PanelCatalogLoading.Mode, orderedTags: [RecentReactionItem]?, records: EmojiesPackRecords) -> EmojiesFrame {
+        let (peer, reactions, recent) = account
+        let (categories, effects, defaults, topics, group) = extras
+        let lists = view.lists
+        let groupPack = group.map { EmojiesPack(kind: .group, info: $0.0, items: Self.stripPremiumGroupPack($0.1), first: nil) }
+        let featured = featuredPacks.map { pack in
+            EmojiesPack(kind: .featured, info: pack.info._parse(), items: pack.topItems.map(EmojiesItem.init), first: pack.topItems.first)
+        }
+        var frame = EmojiesFrame()
+        frame.ready = true
+        frame.glyphs = rules.builtin ? emojiesInstance : nil
+        let recentIds = Set(recent.animated)
+        var recentItems: [MediaId: EmojiesItem] = [:]
+        for item in (groupPack?.items ?? []) + view.packs.flatMap(\.items) where recentIds.contains(item.fileId) {
+            recentItems[item.fileId] = item
+        }
+        let defaultFiles = defaults.map { $0.file._parse() }
+        var statuses = defaultFiles
+        for name in ["recentStatus", "featuredStatus", "featuredBackgroundIcon", "featuredChannelStatus"] {
+            for item in lists.media[name] ?? [] { statuses.append(item.media._parse()) }
+        }
+        let available = reactions?.reactions.map { reaction in
+            frame.reaction(reaction.value, mode == .channelReactions ? reaction.activateAnimation : reaction.selectAnimation, enabled: reaction.isEnabled)
+        }
+        let expirationDate: Int32? = peer?.emojiStatus?.expirationDate
+        frame.fields["previewBudget"] = .int(budget)
+        frame.fields["categories"] = .list((categories?.groups ?? []).map { group in
+            ["id": .string(String(group.id)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string))]
+        })
+        frame.fields["messageEffects"] = .list((effects?.messageEffects ?? []).map { effect in
+            ["hasAnimation": .bool(effect.effectAnimation != nil), "item": frame.add(EmojiesItem(file: effect.effectSticker._parse()))]
+        })
+        frame.fields["recentEmoji"] = .list(recent.emojies.map(Value.string))
+        frame.fields["skins"] = .list(recent.skinModifiers.map { ["base": .string($0.emoji), "modifier": .string($0.modifier)] })
+        frame.fields["recentAnimated"] = frame.list(recent.animated.compactMap { recentItems[$0] })
+        frame.fields["topics"] = frame.list(topics.map(EmojiesItem.init))
+        frame.fields["topReactions"] = frame.reactions(orderedTags ?? lists.reactions[rules.topReactions] ?? [])
+        frame.fields["recentReactions"] = frame.reactions(orderedTags ?? lists.reactions[rules.recentReactions] ?? [])
+        frame.fields["reactions"] = available.map(Value.list) ?? .null
+        frame.fields["statusDefaults"] = frame.files(defaultFiles)
+        frame.fields["recentStatus"] = frame.recentStatuses(lists.media["recentStatus"])
+        frame.fields["featuredStatus"] = frame.media(lists.media["featuredStatus"])
+        frame.fields["statusSearch"] = frame.files(statuses)
+        frame.fields["gifts"] = frame.collectibles(lists.gifts)
+        frame.fields["expirationDate"] = expirationDate.map { Value.int(Int($0)) } ?? .null
+        frame.fields["peerIsPremium"] = .bool(peer?.isPremium == true)
+        let shown = (groupPack.map { [$0] } ?? []) + view.packs + featured
+        frame.add(shown)
+        let (values, candidates) = records.update(shown)
+        frame.fields["packs"] = .list(values)
+        frame.candidates = candidates
+        return frame
     }
 
-    private static func stripPremiumGroupPack(_ items: [StickerPackItem], into dict: inout [MediaId: EmojiesItem]) -> [EmojiesItem] {
-        var files: [EmojiesItem] = []
-        for item in items {
+    private static func stripPremiumGroupPack(_ items: [StickerPackItem]) -> [EmojiesItem] {
+        items.map { item in
             let file = item.file._parse()
-            var attrs = file.attributes
-            for i in attrs.indices {
-                if case let .CustomEmoji(_, isSingleColor, alt, packReference) = attrs[i] {
-                    attrs[i] = .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
-                    break
-                }
+            let attributes = file.attributes.map { attribute -> TelegramMediaFileAttribute in
+                guard case let .CustomEmoji(_, isSingleColor, alt, packReference) = attribute else { return attribute }
+                return .CustomEmoji(isPremium: false, isSingleColor: isSingleColor, alt: alt, packReference: packReference)
             }
-            let updated = EmojiesItem(StickerPackItem(index: item.index, file: file.withUpdatedAttributes(attrs), indexKeys: item.indexKeys))
-            files.append(updated)
-            dict[item.file.fileId] = updated
-        }
-        return files
-    }
-
-    private static func packIdentity(_ id: ItemCollectionId) -> Value {
-        .string("\(id.namespace):\(id.id)")
-    }
-
-    private static func browseSections(
-        installed: [EmojiesInstalledPack], featured: [FeaturedStickerPackItem], group: SectionModel?,
-        previewBudget: Int, mode: EmojiesControllerMode
-    ) -> [SectionModel] {
-        guard let runtime = PanelEmojiCatalog.makeRuntime() else { return [] }
-        let installedValues: [Value] = installed.enumerated().map { index, pack in
-            ["index": .int(index), "pack": packIdentity(pack.info.id), "loaded": .int(pack.items.count),
-             "count": .int(Int(pack.info.count)), "previewItem": .bool(pack.firstItem != nil)]
-        }
-        let featuredValues: [Value] = featured.enumerated().map { index, pack in
-            let items: [Value] = pack.topItems.enumerated().map {
-                ["index": .int($0.offset), "template": .bool($0.element.file.isCustomTemplateEmoji)]
-            }
-            return ["index": .int(index), "pack": packIdentity(pack.info.id), "items": .list(items)]
-        }
-        guard runtime.handle("browsePacks", [.list(installedValues), .list(featuredValues), group.map { packIdentity($0.info.id) } ?? .null,
-                                             .int(previewBudget), .string(mode.rawValue)]),
-              let rows = runtime.value(of: "browsePackRows")?.asList else { return [] }
-        return rows.compactMap { value in
-            guard case let .record(row) = value else { return nil }
-            if row["kind"]?.asString == "group" { return group }
-            guard let index = row["index"]?.asInt else { return nil }
-            if row["kind"]?.asString == "installed", installed.indices.contains(index) {
-                let pack = installed[index]
-                let files = row["previewItem"] == .bool(true) ? pack.firstItem.map { [EmojiesItem($0)] } ?? [] : pack.items
-                return SectionModel(info: pack.info, items: files, installed: true, count: row["count"]?.asInt, firstItem: pack.firstItem)
-            }
-            if row["kind"]?.asString == "featured", featured.indices.contains(index), let indices = row["items"]?.asList {
-                let pack = featured[index]
-                let items = indices.compactMap { value in
-                    value.asInt.flatMap { pack.topItems.indices.contains($0) ? EmojiesItem(pack.topItems[$0]) : nil }
-                }
-                return SectionModel(info: pack.info._parse(), items: items, installed: false)
-            }
-            return nil
+            return EmojiesItem(StickerPackItem(index: item.index, file: file.withUpdatedAttributes(attributes), indexKeys: item.indexKeys))
         }
     }
-
-    private static func windowedSections(_ state: Snapshot) -> [SectionModel] {
-        guard let content = state.windowed else { return state.sections }
-        guard let runtime = PanelEmojiCatalog.makeRuntime() else { return [] }
-        let packs = content.installed + content.featured
-        func currentSlice(_ pack: EmojiPanelSkeletonPack) -> EmojiPanelPackSlice? {
-            content.slices[pack.id].flatMap { $0.token == pack.token ? $0 : nil }
-        }
-        func descriptor(_ pack: EmojiPanelSkeletonPack, index: Int) -> Value {
-            let slice = currentSlice(pack)
-            return [
-                "index": .int(index), "pack": packIdentity(pack.id), "skeletonCount": .int(pack.count),
-                "sliceCount": slice.map { .int($0.count) } ?? .null, "loaded": .int(slice?.items.count ?? 0),
-                "skeletonPremium": .bool(pack.hasPremium), "slicePremium": slice.map { .bool($0.hasPremium) } ?? .null,
-                "installed": .bool(pack.source == .installed)
-            ]
-        }
-        let installed = content.installed.enumerated().map { descriptor($0.element, index: $0.offset) }
-        let featured = content.featured.enumerated().map { descriptor($0.element, index: installed.count + $0.offset) }
-        let groupId = state.windowedGroup.map { packIdentity($0.info.id) } ?? .null
-        guard runtime.handle("windowPacks", [.list(installed), .list(featured), groupId]),
-              let rows = runtime.value(of: "windowPackRows")?.asList else { return [] }
-        return rows.compactMap { value in
-            guard case let .record(row) = value, let index = row["index"]?.asInt else { return nil }
-            if index == -1 { return state.windowedGroup }
-            guard packs.indices.contains(index), let count = row["count"]?.asInt, let loaded = row["loaded"]?.asInt else { return nil }
-
-            let pack = packs[index]
-            let files = (currentSlice(pack)?.items ?? []).prefix(loaded).map(EmojiesItem.init)
-            return SectionModel(
-                info: pack.info, items: files, installed: row["installed"] == .bool(true), count: count,
-                hasPremium: row["hasPremium"] == .bool(true), firstItem: pack.firstItem, windowToken: pack.token, windowSource: pack.source
-            )
-        }
-    }
-
-    private struct PackLayout {
-        let count: Int
-        let materialized: Int
-        let height: CGFloat
-        let prefix: Int?
-        let section: LoomRecord?
-        let gap: LoomRecord?
-
-        init?(_ value: Value) {
-            guard case let .record(record) = value,
-                  let count = record["count"]?.asInt,
-                  let materialized = record["materialized"]?.asInt,
-                  let height = record["height"]?.asFiniteDouble else { return nil }
-            self.count = count
-            self.materialized = materialized
-            self.height = CGFloat(height)
-            self.prefix = record["prefix"]?.asInt
-            if case let .record(section)? = record["section"] { self.section = section } else { self.section = nil }
-            if case let .record(gap)? = record["gap"] { self.gap = gap } else { self.gap = nil }
-        }
-    }
-
-    private static let catalogPackShape = LoomShape.builder([
-        "count", "groupEmojiPack", "knownPremium", "itemPremium", "hasTitle", "title", "isInstalled", "loaded", "packId", "revealed",
-    ])
-
-    private static func catalogLayout(
-        _ packs: [Value], measuredWidth: CGFloat?, popup: Bool, mode: EmojiesControllerMode, userPremium: Bool,
-        ignorePremium: Bool, withSections: Bool = false, runtime: LoomRuntime? = PanelEmojiCatalog.makeRuntime()
-    ) -> (unicode: Int, animated: Int, packs: [PackLayout])? {
-        guard let runtime else { return nil }
-        let settings: [Value] = [measuredWidth.map { .double(Double($0)) } ?? .null, .bool(popup), .string(mode.rawValue), .bool(userPremium), .bool(ignorePremium)]
-        var layouts: [PackLayout] = []
-        layouts.reserveCapacity(packs.count)
-        let batches = packs.isEmpty ? [[]] : packs.chunks(128)
-        for batch in batches {
-            let position: Value = withSections ? .int(layouts.count) : .null
-            guard runtime.handle("layout", [.list(batch)] + settings + [position]),
-                  let values = runtime.value(of: "layouts")?.asList,
-                  values.count == batch.count else { return nil }
-            for value in values {
-                guard let layout = PackLayout(value) else { return nil }
-                layouts.append(layout)
-            }
-        }
-        guard case let .record(columns)? = runtime.value(of: "columns"),
-              let unicode = columns["unicode"]?.asInt, unicode > 0,
-              let animated = columns["animated"]?.asInt, animated > 0 else { return nil }
-        return (unicode, animated, layouts)
-    }
-
-    private static func initialWindowRefs(_ packs: [EmojiPanelSkeletonPack], mode: EmojiesControllerMode, userPremium: Bool, ignorePremium: Bool) -> [EmojiPanelWindowRef] {
-        guard !packs.isEmpty else { return [] }
-        let inputs = packs.map { pack in
-            catalogPackShape.make(.int(pack.count), false, .bool(pack.hasPremium), false, true, "", true, 0, .string(String(pack.id.id)), false)
-        }
-        guard let layout = catalogLayout(inputs, measuredWidth: nil, popup: false, mode: mode, userPremium: userPremium, ignorePremium: ignorePremium) else { return [] }
-        let refs = zip(packs, layout.packs).map { pack, layout in
-            EmojiPanelWindowRef(id: pack.id, source: .installed, token: pack.token, want: layout.prefix, count: layout.count)
-        }
-        return PanelViewportPlanner.initialWindows(heights: layout.packs.map(\.height), weights: refs.map(\.weight), counts: refs.map(\.count), mode: mode).map { refs[$0] }
-    }
-
-    private func makeAnimatedRecord(
-        _ item: EmojiesItem,
-        hasReactionStickerText: Bool = false,
-        uniqueGifts: [StarGift.UniqueGift] = []
-    ) -> Value {
-        let giftColors = uniqueGifts.isEmpty ? nil : uniqueGifts.first(where: { $0.file?.fileId == item.fileId })?.backdrop?.map { Value.string($0.loomSRGBHex) }
-        let id = item.key
-        itemLookup[item.fileId] = item
-        let mediaKey = "emojiesFile:\(id):\(giftColors == nil ? "0" : "1")"
-        return Self.animatedItemShape.make(
-            .bool(giftColors != nil), giftColors.map(Value.list) ?? .null, .bool(hasReactionStickerText), .string(id), .bool(item.isAnimatedSticker), .bool(item.isBundle),
-            item.customText.map(Value.string) ?? .null, .bool(item.isCustomEmoji), .bool(item.isPremium),
-            .string(mediaKey), .bool(false), item.stickerText.map(Value.string) ?? .null
-        )
-    }
-
-    private static let animatedItemShape = LoomShape.builder([
-        "collectible", "giftColors", "hasReactionStickerText", "id", "isAnimatedSticker", "isBundle", "customText", "isCustomEmoji", "isPremium",
-        "media", "placeholder", "stickerText",
-    ])
 
     private func dropLookups() {
-        itemLookup = [:]
+        frame = EmojiesFrame()
+        foundFrame = EmojiesFrame()
+        hostItems = [:]
         fileResolver.reset()
-        packLookup = [:]
-        mediaLookup = [:]
-        categoryLookup = [:]
-        sectionPlanner.setSections([])
-        packBlockCache = [:]
-        unicodeGridCache = nil
         hostedPool = [:]
         hostedPoolOrder = []
         hostedEvictionCursor = 0
     }
 
-    private enum SearchMedia {
-        case file(TelegramMediaFile)
-        case attached(EmojiesItem)
-        case indexed(StickerPackItem)
-
-        var id: MediaId {
-            switch self {
-            case let .file(file): return file.fileId
-            case let .attached(item): return item.fileId
-            case let .indexed(item): return item.file.fileId
-            }
-        }
-
-        var item: EmojiesItem {
-            switch self {
-            case let .file(file): return EmojiesItem(file: file)
-            case let .attached(item): return item
-            case let .indexed(item): return EmojiesItem(item)
-            }
-        }
-    }
-
-    private func makeSearchRows(
-        _ search: [String],
-        state: Snapshot,
-        unicodeColumns: Int,
-        animatedColumns: Int
-    ) -> [LoomRecord] {
-        guard !search.isEmpty || !state.searchFiles.isEmpty, let planner = PanelEmojiSearch(search) else { return [] }
-        let attached = state.sections.flatMap { section in section.items.map { (item: $0, group: section.groupEmojiPack) } }
-        let statusSources: [String: [TelegramMediaFile]] = [
-            "defaults": state.iconStatusEmoji,
-            "recentStatus": state.recentStatusItems.map { $0.media._parse() },
-            "featuredStatus": state.featuredStatusItems.map { $0.media._parse() },
-            "featuredBackgroundIcon": state.featuredBackgroundIconEmojiItems.map { $0.media._parse() },
-            "featuredChannelStatus": state.featuredChannelStatusEmojiItems.map { $0.media._parse() },
+    private func found(_ tokens: Set<String>, _ installed: [StickerPackItem], _ files: [TelegramMediaFile], _ sets: FoundStickerSets) -> [String: Value] {
+        var next = EmojiesFrame()
+        let attached = frame.candidates.compactMap { tokens.isDisjoint(with: $0.1) ? nil : $0.0 }
+        let local = (attached + installed).filter { !rules.templateOnly || $0.file.isCustomTemplateEmoji }
+        let infos = sets.infos.compactMap { _, info, _, installed in (info as? StickerPackCollectionInfo).map { ($0, installed) } }
+        let entries = sets.entries.compactMap { entry in (entry.item as? StickerPackItem).map { (entry.index.collectionId, $0) } }
+        let packItems = Dictionary(grouping: entries, by: \.0)
+        next.add(infos.map { info, _ in
+            EmojiesPack(kind: .featured, info: info, items: (packItems[info.id] ?? []).map { EmojiesItem($0.1) }, first: nil)
+        })
+        let result: [String: Value] = [
+            "items": next.files(files), "local": next.list(local.map(EmojiesItem.init)),
+            "infos": .list(infos.map { info, installed in
+                ["id": .string(String(info.id.id)), "title": .string(info.title), "installed": .bool(installed)]
+            }),
+            "entries": .list(entries.map { ["pack": .string(String($0.0.id)), "item": next.add(EmojiesItem($0.1))] }),
         ]
-        let statusFiles = PanelEmojiSearch.statusSearchSources().flatMap { statusSources[$0] ?? [] }
-        let attachedMatches = planner.matchingIndices(in: attached, windowed: state.windowed != nil) { candidate in
-            (.index(candidate.item.attached?.getStringRepresentationsOfIndexKeys() ?? []), candidate.group)
-        }
-        let statusMatches = planner.matchingIndices(in: statusFiles) { (.label(custom: $0.customEmojiText, sticker: $0.stickerText), false) }
-
-        var media: [SearchMedia] = []
-        func entries(_ items: [SearchMedia]) -> Value {
-            let offset = media.count
-            media.append(contentsOf: items)
-            return .list(items.enumerated().map { index, item in [
-                "id": .string("\(item.id.namespace)_\(item.id.id)"), "index": .int(offset + index)
-            ] })
-        }
-        let directEntries = entries(state.searchFiles.map(SearchMedia.file))
-        let attachedEntries = entries(attachedMatches.map { .attached(attached[$0].item) })
-        let indexedEntries = entries((state.searchLocalItems ?? []).map(SearchMedia.indexed))
-        let statusEntries = entries(statusMatches.map { .file(statusFiles[$0]) })
-        let unicode: [Value] = search.map(Value.string)
-        let runtime = planner.runtime
-        guard runtime.handle("resolve", [.string(mode.rawValue), .list(unicode), directEntries, attachedEntries, indexedEntries,
-                                          statusEntries, .int(unicodeColumns), .int(animatedColumns)]) else { return [] }
-        return (runtime.value(of: "rows")?.asList ?? []).compactMap { value in
-            guard case var .record(row) = value else { return nil }
-            if row["kind"]?.asString == "animatedBlock", let indices = row["items"]?.asList {
-                row["items"] = .list(indices.compactMap { value in
-                    guard let index = value.asInt, media.indices.contains(index) else { return nil }
-                    return makeAnimatedRecord(media[index].item)
-                })
-            }
-            return row
-        }
+        foundFrame = next
+        return result
     }
 
-    private func makeAnimatedRecents(state: Snapshot, premium: Bool, runtime: LoomRuntime) -> (items: [EmojiesItem], clearable: Bool) {
-        let recent = state.recent.animated.compactMap { state.itemsDict[$0] }
-        let available = state.availableReactions?.reactions
-        let topics = state.forumTopicItems
-        let recentEntries: [Value] = recent.enumerated().map { [
-            "index": .int($0.offset), "premium": .bool($0.element.isPremium)
-        ] }
-        let topicEntries: [Value] = topics.indices.map { ["index": .int(recent.count + $0)] }
-        let reactionEntries: Value = available.map { entries in
-            .list(entries.enumerated().map { index, entry in
-                ["index": .int(recent.count + topics.count + index), "enabled": .bool(entry.isEnabled), "stars": .bool(entry.value == .stars)]
+    private func value(_ frame: EmojiesFrame, _ host: Host) -> Value {
+        self.frame = frame
+        var fields = frame.fields
+        if segments == nil, let glyphs = frame.glyphs {
+            segments = .list(glyphs.map { segment, glyphs in
+                ["id": .int(Int(segment.rawValue)), "glyphs": .list(glyphs.filter { staticEmojiFilter?($0) ?? true }.map(Value.string))]
             })
-        } ?? .null
-        guard runtime.handle("animatedRecents", [.list(recentEntries), reactionEntries, .list(topicEntries), .string(mode.rawValue), .bool(premium)]),
-              case let .record(plan)? = runtime.value(of: "recentAnimationPlan") else { return ([], false) }
-
-        let localItems = recent + topics.map(EmojiesItem.init)
-        var items: [EmojiesItem] = []
-        if plan["topicIcon"] == .bool(true), let file = TelegramUtilsHooks.shared.topicFile?(state.externalTopicTitle, state.externalTopicIconColor, false) {
-            items.append(EmojiesItem(file: file))
         }
-        for value in plan["items"]?.asList ?? [] {
-            guard let index = value.asInt else { continue }
-            if localItems.indices.contains(index) {
-                items.append(localItems[index])
-            } else if let available, available.indices.contains(index - localItems.count) {
-                items.append(EmojiesItem(file: available[index - localItems.count].activateAnimation._parse()))
-            }
+        if mode == .forumTopic, let file = TelegramUtilsHooks.shared.topicFile?(host.topicTitle, host.topicColor, false) {
+            let item = EmojiesItem(file: file)
+            hostItems[item.fileId] = item
+            fields["topicIcon"] = item.record()
         }
-        return (items, plan["clearable"] == .bool(true))
-    }
-
-    private static let unicodeGlyphShape = LoomShape.builder(["allowed", "source"])
-
-    private func makeUnicodeGrid(state: Snapshot, columns: Int, hasAnimatedRecents: Bool, runtime: LoomRuntime) -> [Value] {
-        guard let segments = state.unicodeSegments else { return [] }
-        let key = UnicodeGridKey(recent: state.recent.emojies, skinModifiers: state.recent.skinModifiers, columns: columns,
-                                 hasAnimatedRecents: hasAnimatedRecents, filterRevision: state.filterRevision)
-        if staticEmojiFilter == nil, let cache = unicodeGridCache, cache.key == key { return cache.rows }
-        let filter = staticEmojiFilter
-        let configured: [Value] = key.skinModifiers.map { ["base": .string($0.emoji), "modifier": .string($0.modifier)] }
-        func glyph(_ source: String) -> Value {
-            Self.unicodeGlyphShape.make(.bool(filter?(source) ?? true), .string(source))
-        }
-        let values: [Value] = segments.map { segment, entries in
-            ["id": .int(Int(segment.rawValue)), "glyphs": .list(entries.map(glyph))]
-        }
-        let recent = key.recent.map(glyph)
-        guard runtime.handle("unicodeGrid", [.list(values), .list(recent), .list(configured), .int(columns), .string(mode.rawValue), .bool(hasAnimatedRecents)]),
-              let rows = runtime.value(of: "unicodeRows")?.asList else { return [] }
-        if filter == nil { unicodeGridCache = (key, rows) }
-        return rows
-    }
-
-    private func makeCategoryChrome(state: Snapshot, theme: TelegramPresentationTheme, runtime: LoomRuntime) -> LoomRecord? {
-        let groups = state.searchCategories?.groups ?? []
-        let categoryFacts: [Value] = groups.map { group in
-            ["id": .string(String(group.id)), "title": .string(group.title)]
-        }
-        let segmentIds = EmojiSegment.all.map { Value.int(Int($0.rawValue)) }
-        let chromeFacts: Value = [
-            "mode": .string(mode.rawValue), "glass": .bool(state.isGlass), "dark": .bool(theme.colors.isDark),
-            "custom": customTint.map(Value.string) ?? .null,
-        ]
-        guard runtime.handle("describeCategoryChrome", [.list(categoryFacts), .list(segmentIds), chromeFacts]),
-              case let .record(chrome)? = runtime.value(of: "categoryChrome"),
-              let categories = chrome["categories"]?.asList else { return nil }
-
-        for value in chrome["lookupIndexes"]?.asList ?? [] {
-            guard let index = value.asInt, groups.indices.contains(index) else { continue }
-            let group = groups[index]
-            categoryLookup[String(group.id)] = group
-        }
-        for (group, value) in zip(groups, categories) {
-            guard case let .record(category) = value, let key = category["media"]?.asString, !key.isEmpty else { continue }
-            mediaLookup[key] = EmojiesMediaSpec(kind: .categoryId(group.id))
-        }
-        return chrome
-    }
-
-    private func buildValue(from state: Snapshot) -> Value {
-        let theme = cachedTheme
-        let isPremium = state.peer?.peer.isPremium == true || ignorePremium
-        let userIsPremium = context.isPremium
-
-        itemLookup.removeAll(keepingCapacity: true)
-        packLookup.removeAll(keepingCapacity: true)
-        mediaLookup.removeAll(keepingCapacity: true)
-        categoryLookup.removeAll(keepingCapacity: true)
-
-        guard let planner = PanelEmojiCatalog.makeRuntime(),
-              let chrome = makeCategoryChrome(state: state, theme: theme, runtime: planner) else {
-            sectionPlanner.setSections([])
-            return .null
-        }
-        let packTabs = makePackTabs(sections: state.sections, searchActive: state.search != nil, runtime: planner)
-
-        var rows: [Value] = []
-        var sections: [PanelViewportPlanner.Section] = []
-        var windowRefs: [String: EmojiPanelWindowRef] = [:]
-        let displayedSections = packTabs.searchPacks ? state.searchSections : state.sections
-        let catalog = displayedSections.map { section in
-            let packId = String(section.info.id.id)
-            let itemPremium = section.hasPremium == nil && section.items.contains(where: \.isPremium)
-            return Self.catalogPackShape.make(
-                section.count.map(Value.int) ?? .null, .bool(section.groupEmojiPack), section.hasPremium.map(Value.bool) ?? .null,
-                .bool(itemPremium), .null, .string(section.info.title), .bool(section.installed), .int(section.items.count),
-                .string(packId), .bool(state.revealed[packId] == true)
-            )
-        }
-        guard let plan = Self.catalogLayout(catalog, measuredWidth: view?.bounds.width, popup: panel.carryReactions != nil, mode: mode, userPremium: userIsPremium,
-                                          ignorePremium: ignorePremium, withSections: true, runtime: planner) else {
-            sectionPlanner.setSections([])
-            return .null
-        }
-        let unicodeCols = plan.unicode
-        let normalCols = plan.animated
-
-        func appendRow(_ value: Value, id: String, tabId: String, segmentId: Int, height: CGFloat) {
-            rows.append(value)
-            sections.append(.init(id: id, tabId: tabId, segmentId: segmentId, height: height))
-        }
-
-        guard planner.handle("prepareComposition", [
-            .string(mode.rawValue), .bool(state.search != nil), .bool(state.hasData), .bool(!state.uniqueStarGiftsItems.isEmpty),
-        ]), case let .record(sources)? = planner.value(of: "compositionSources") else {
-            sectionPlanner.setSections([])
-            return .null
-        }
-
-        var searchRows: [LoomRecord] = []
-        var unicodeRows: [Value] = []
-        var media: [String: [Value]] = [:]
-        var compositionFacts: [String: Value] = [:]
-        if sources["search"] == .bool(true), let search = state.search {
-            searchRows = makeSearchRows(search, state: state, unicodeColumns: unicodeCols, animatedColumns: normalCols)
-        }
-        if sources["reactions"] == .bool(true) {
-            let buckets = PanelEmojiCatalog.reactionBuckets(
-                top: state.topReactionsItems, recent: state.recentReactionsItems, available: state.reactions,
-                mode: mode.rawValue, premium: userIsPremium, ignorePremium: ignorePremium, runtime: planner
-            )
-            func register(_ files: [PanelReactionFile]) -> [Value] {
-                files.map { entry in
-                    let item = StickerPackItem(index: .init(index: entry.isCustom ? -1 : 0, id: 0), file: entry.file, indexKeys: [])
-                    return makeAnimatedRecord(EmojiesItem(item), hasReactionStickerText: entry.file.stickerText != nil)
-                }
-            }
-            media["popular"] = register(buckets.popular)
-            media["recentReactions"] = register(buckets.recent)
-            compositionFacts["reactionClearable"] = .bool(buckets.clearable)
-        }
-        if sources["status"] == .bool(true) {
-            if sources["banner"] == .bool(true) {
-                compositionFacts["expirationDate"] = state.peer?.peer.emojiStatus?.expirationDate.map { .int(Int($0)) } ?? .null
-                compositionFacts["timestamp"] = .int(Int(context.timestamp))
-            }
-            compositionFacts["revealed"] = .record(state.revealed.mapValues(Value.bool))
-            let status = PanelEmojiCatalog.statusItems(
-                defaults: state.iconStatusEmoji, recent: state.recentStatusItems,
-                featured: state.featuredStatusItems, mode: mode.rawValue, runtime: planner
-            )
-            media["status"] = status.entries.map { entry in
-                switch entry {
-                case let .clear(icon): return makeAnimatedRecord(EmojiesItem(file: PanelEmojiCatalog.clearStatusFile(icon: icon, tint: tint)))
-                case let .file(file): return makeAnimatedRecord(EmojiesItem(file: file))
-                }
-            }
-        }
-        if sources["recents"] == .bool(true) {
-            let recents = makeAnimatedRecents(state: state, premium: isPremium, runtime: planner)
-            media["recents"] = recents.items.map { makeAnimatedRecord($0) }
-            compositionFacts["animatedClearable"] = .bool(recents.clearable)
-            unicodeRows = makeUnicodeGrid(state: state, columns: unicodeCols, hasAnimatedRecents: !recents.items.isEmpty, runtime: planner)
-        }
-        if sources["gifts"] == .bool(true) {
-            let items: [StickerPackItem] = state.uniqueStarGiftsItems.compactMap { gift in
-                guard let file = gift.starGift.file else { return nil }
-                return StickerPackItem(index: .init(index: 0, id: 0), file: file, indexKeys: [])
-            }
-            let gifts = state.uniqueStarGiftsItems.map(\.starGift)
-            media["gifts"] = items.map { makeAnimatedRecord(EmojiesItem($0), uniqueGifts: gifts) }
-        }
-
-        let counts = media.mapValues { Value.int($0.count) }
-        guard planner.handle("composePickerRows", [.record(counts), .int(normalCols), .record(compositionFacts)]),
-              let composition = planner.value(of: "compositionRows")?.asList else {
-            sectionPlanner.setSections([])
-            return .null
-        }
-
-        let effectItems: [Value] = state.messageEffects.map { effect in
-            [
-                "customText": effect.customText.map(Value.string) ?? .null,
-                "stickerText": effect.stickerText.map(Value.string) ?? .null,
-                "hasAnimation": .bool(effect.hasAnimation),
-                "item": makeAnimatedRecord(effect.item),
-            ]
-        }
-
-        func appendPackRows() {
-            var freshPackBlocks: [String: PackBlockEntry] = [:]
-            for (section, layout) in zip(displayedSections, plan.packs) {
-                guard var block = layout.section, let packId = block["packId"]?.asString, let blockId = block["id"]?.asString else { continue }
-                packLookup[packId] = section
-                if let total = section.count, let token = section.windowToken {
-                    windowRefs[blockId] = EmojiPanelWindowRef(id: section.info.id, source: section.windowSource, token: token,
-                                                             want: layout.prefix, count: total)
-                } else {
-                    windowRefs[blockId] = nil
-                }
-                if let gap = layout.gap, let gapId = gap["id"]?.asString, let height = gap["height"]?.asFiniteDouble {
-                    appendRow(.record(gap), id: gapId, tabId: blockId, segmentId: 0, height: CGFloat(height))
-                }
-                let blockKey = PackBlockKey(section: section, materialized: layout.materialized)
-                if let entry = packBlockCache[packId], entry.key == blockKey {
-                    for item in section.items {
-                        itemLookup[item.fileId] = item
-                    }
-                    freshPackBlocks[packId] = entry
-                    appendRow(entry.value, id: blockId, tabId: blockId, segmentId: 0, height: layout.height)
-                    continue
-                }
-                block["items"] = .list(section.items.map { makeAnimatedRecord($0) })
-                let blockValue = Value.record(block)
-                freshPackBlocks[packId] = PackBlockEntry(key: blockKey, value: blockValue)
-                appendRow(blockValue, id: blockId, tabId: blockId, segmentId: 0, height: layout.height)
-            }
-            packBlockCache = freshPackBlocks
-        }
-
-        func appendComposedRow(_ entry: LoomRecord) {
-            guard case var .record(row)? = entry["row"], let id = row["id"]?.asString,
-                  let tab = entry["tab"]?.asString, let segment = entry["segment"]?.asInt,
-                  let height = entry["height"]?.asFiniteDouble else { return }
-            if let source = entry["media"]?.asString {
-                row["items"] = .list(media[source] ?? [])
-            }
-            appendRow(.record(row), id: id, tabId: tab, segmentId: segment, height: CGFloat(height))
-        }
-
-        for value in composition {
-            guard case let .record(entry) = value else { continue }
-            switch entry["group"]?.asString {
-            case "search":
-                for var row in searchRows {
-                    guard let id = row["id"]?.asString, let height = row["height"]?.asFiniteDouble else { continue }
-                    row["height"] = nil
-                    appendRow(.record(row), id: id, tabId: "recent", segmentId: 0, height: CGFloat(height))
-                }
-            case "unicode":
-                for value in unicodeRows {
-                    if case let .record(row) = value { appendComposedRow(row) }
-                }
-            case "packs":
-                appendPackRows()
-            default:
-                appendComposedRow(entry)
-            }
-        }
-        sectionPlanner.setSections(sections, windowRefs: windowRefs)
-
-        let debugFocusFilter: Bool
+        var debugFocusFilter = false
         #if DEBUG
-        if #available(macOS 13, *) {
-            debugFocusFilter = true
-        } else {
-            debugFocusFilter = false
-        }
-        #else
-        debugFocusFilter = false
+        if #available(macOS 13, *) { debugFocusFilter = true }
         #endif
-
-        return .record([
-            "ready": .bool(state.hasData),
+        return .record(LoomRecord(fields.merging([
+            "ready": .bool(frame.ready),
             "mode": .string(mode.rawValue),
-            "isPremium": .bool(isPremium),
-            "userIsPremium": .bool(userIsPremium),
-            "isSelfChat": .bool(state.isSelfChat),
+            "isPremium": .bool(fields["peerIsPremium"] == .bool(true) || ignorePremium),
+            "userIsPremium": .bool(context.isPremium),
             "ignorePremium": .bool(ignorePremium),
-            "isGlass": .bool(state.isGlass),
-            "showsGlassSurface": .bool(state.showsGlassSurface),
-            "canDrag": .bool(state.canDrag),
-            "canSendLarge": .bool(state.canSendLarge),
-            "debugFocusFilter": .bool(debugFocusFilter),
-            "bottomInset": .double(Double(state.bottomInset)),
-            "searchActive": .bool(state.search != nil),
-            "searchLoading": .bool(state.searchLoading),
-            "hasMoreSearch": .bool(state.searchContext != nil),
-            "categories": chrome["categories"] ?? .list([]),
-            "recentStatusCount": .int(state.recentStatusItems.count),
-            "featuredStatusCount": .int(state.featuredStatusItems.count),
-            "recentReactionCount": .int(state.recentReactionsItems.count),
-            "topReactionCount": .int(state.topReactionsItems.count),
-            "recentTabIcon": chrome["recentTabIcon"] ?? .string(""),
-            "tints": chrome["tints"] ?? .null,
+            "isSelfChat": .bool(host.isSelfChat),
+            "isGlass": .bool(isGlass),
+            "showsGlassSurface": .bool(glassSurface),
+            "dark": .bool(host.isDark),
             "customTint": customTint.map(Value.string) ?? .null,
-            "segments": chrome["segments"] ?? .list([]),
-            "packTabs": .list(packTabs.tabs),
-            "messageEffects": .list(effectItems),
-            "searchValues": state.search.map { .list($0.map(Value.string)) } ?? .null,
-            "sections": .list(rows),
-        ])
+            "bottomInset": .double(Double(bottomInset)),
+            "canDrag": .bool(host.canDrag),
+            "canSendLarge": .bool(host.canSendLarge),
+            "debugFocusFilter": .bool(debugFocusFilter),
+            "segments": segments ?? .list([]),
+            "timestamp": .int(Int(context.timestamp)),
+        ]) { $1 }))
     }
+}
 
-    private func makePackTabs(sections: [SectionModel], searchActive: Bool, runtime: LoomRuntime) -> (tabs: [Value], searchPacks: Bool) {
-        let inputs: [Value] = sections.map { pack in
-            let info = pack.info
-            return [
-                "id": .string(String(info.id.id)), "title": .string(info.title), "installed": .bool(pack.installed),
-                "knownPremium": pack.hasPremium.map(Value.bool) ?? .null,
-                "itemPremium": .bool(pack.hasPremium == nil && pack.items.contains(where: \.isPremium)),
-                "emojiPack": .bool(info.id.namespace == Namespaces.ItemCollection.CloudEmojiPacks),
-                "thumbnail": .bool(info.thumbnail != nil), "thumbnailFile": .bool(info.thumbnailFileId != nil),
-                "packTop": .bool(pack.firstItem != nil), "firstItem": .bool(!pack.items.isEmpty),
-            ]
-        }
-        guard runtime.handle("describePackTabs", [.list(inputs), .string(mode.rawValue), customTint.map(Value.string) ?? .null, .bool(searchActive)]),
-              case let .record(plan)? = runtime.value(of: "packTabPlan"), let tabs = plan["tabs"]?.asList else { return ([], searchActive) }
-
-
-        let topic = plan["topic"] == .bool(true)
-        let records: [Value] = tabs.compactMap { value in
-            guard case let .record(entry) = value, case var .record(tab)? = entry["tab"],
-                  let id = tab["id"]?.asString, let index = entry["index"]?.asInt, sections.indices.contains(index) else { return nil }
-            let section = sections[index]
-            packLookup[id] = section
-            tab["media"] = .string(registerPackTabMedia(section: section, source: entry["source"]?.asString, isTopic: topic))
-            return .record(tab)
-        }
-        return (records, plan["sections"]?.asString == "search")
+enum PanelStatusClear {
+    static func file(icon: String, tint: CGColor?) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: .init(namespace: 0, id: 0), partialReference: nil,
+                          resource: LocalBundleResource(name: icon, ext: "", color: tint.map { PlatformColor($0) } ?? theme.colors.accent),
+                          previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil,
+                          attributes: [], alternativeRepresentations: [])
     }
-
-    private func registerPackTabMedia(section: SectionModel, source: String?, isTopic: Bool) -> String {
-        let info = section.info
-        if source == "thumbnail", let file = collections?.thumbnail(info) {
-            let key = "emojiesTab:thumb:\(info.id.id):\(isTopic ? 1 : 0)"
-            mediaLookup[key] = EmojiesMediaSpec(kind: .file(file, isTopic))
-            return key
-        }
-        if source == "fileId", let fid = info.thumbnailFileId {
-            let key = "emojiesTab:fid:\(fid):\(isTopic ? 1 : 0)"
-            mediaLookup[key] = EmojiesMediaSpec(kind: .emojiId(fid, isTopic))
-            return key
-        }
-        let top: TelegramMediaFile?
-        switch source {
-        case "packTop": top = section.firstItem?.file._parse()
-        case "firstItem": top = section.items.first.flatMap { fileResolver.file(for: $0) }
-        default: top = nil
-        }
-        guard let top else { return "" }
-        let key = "emojiesTab:top:\(top.fileId.id):\(isTopic ? 1 : 0)"
-        mediaLookup[key] = EmojiesMediaSpec(kind: .file(top, isTopic))
-        return key
-    }
-
 }
 
 private struct EmojiesPlayback {
@@ -2015,9 +1047,9 @@ private struct EmojiesPlayback {
     }
 }
 
-private final class EmojiesHostedLayer: LoomHostedLayer {
+private final class EmojiesHostedLayer: LoomLayerProvider {
     private var rootLayer: CALayer?
-    var layer: CALayer {
+    var nativeContent: LoomHostLayer {
         if let rootLayer { return rootLayer }
         let container = CALayer()
         rootLayer = container
@@ -2028,7 +1060,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
     private let resolver: EmojiesFileResolver
     private let spec: EmojiesMediaSpec
     let playback: EmojiesPlayback
-    private weak var view: NSView?
+    private weak var view: PlatformHost?
     private var sticker: InlineStickerItemLayer?
     private var stars: StarsEffectLayer?
     private var lastSize: CGSize = .zero
@@ -2065,8 +1097,8 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
         carriedPlayback.dispose()
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
+    func attached(to host: LoomHost?) {
+        view = host as? PlatformHost
         sticker?.superview = view
     }
 
@@ -2082,7 +1114,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
             rootLayer = carried
             self.sticker = inline
             carriedInlineSticker = true
-            inline.superview = view
+            inline.superview = view as? PlatformHost
             DispatchQueue.main.async { [weak self, weak inline] in
                 guard let self, let inline, self.sticker === inline else { return }
                 inline.isPlayable = self.playback.visibility(self.playable).layerPlayable(carriedInline: true)
@@ -2116,15 +1148,14 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
 
     private func releaseCarriedPlayer() {
         guard let carriedLayer else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        sticker?.contentDidUpdate = nil
-        sticker?.opacity = 1
-        carriedLayer.removeFromSuperlayer()
-        self.carriedLayer = nil
-        carriedPlayer = nil
-        carriedPlayback.set(nil)
-        CATransaction.commit()
+        withoutLayerActions {
+            sticker?.contentDidUpdate = nil
+            sticker?.opacity = 1
+            carriedLayer.removeFromSuperlayer()
+            self.carriedLayer = nil
+            carriedPlayer = nil
+            carriedPlayback.set(nil)
+        }
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
@@ -2154,10 +1185,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
             } else {
                 fetchDisposable.set(resolver.resolve(item) { [weak self] file in
                     guard let self, self.lastSize == size, self.installedTint == tint, self.sticker == nil else { return }
-                    CATransaction.begin()
-                    CATransaction.setDisableActions(true)
-                    self.install(file: file, tint: color, singleFrame: false, collectible: collectible, size: size)
-                    CATransaction.commit()
+                    withoutLayerActions { self.install(file: file, tint: color, singleFrame: false, collectible: collectible, size: size) }
                 })
             }
         case let .emojiId(fileId, singleFrame):
@@ -2203,7 +1231,7 @@ private final class EmojiesHostedLayer: LoomHostedLayer {
     }
 
     private func attach(_ current: InlineStickerItemLayer, size: CGSize) {
-        current.superview = view
+        current.superview = view as? PlatformHost
         current.frame = CGRect(origin: .zero, size: size)
         current.masksToBounds = true
         current.isVisibleForFetching = true

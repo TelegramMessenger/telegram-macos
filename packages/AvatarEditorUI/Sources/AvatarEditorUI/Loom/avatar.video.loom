@@ -8,11 +8,18 @@ meta background = "clear"
 meta analytics = "media_editor.video_avatar"
 meta returnKey = "submit"
 meta structuralAnimation = 0
+meta width = windowWidth
+meta height = windowHeight
+requires account
 
 import ui
 
-state viewport = ["width": 720, "height": 580, "scale": 2]
-state video = ["width": 640, "height": 360, "duration": nil]
+state windowWidth = 720
+state windowHeight = 580
+state backingScale = 2
+state renderWidth = 640
+state renderHeight = 360
+state videoDuration = nil
 state caption = ""
 state crop = nil
 state rangeStart = 0.0
@@ -33,16 +40,16 @@ state closed = false
 state pressPoint = nil
 
 func bound(v, lo, hi) = min(max(v, lo), hi)
-func videoFactor() = min(viewport.width / video.width, max(1, viewport.height - 200) / video.height)
-func videoWidth() = max(1, floor(video.width * videoFactor()))
-func videoHeight() = max(1, floor(video.height * videoFactor()))
+func videoFactor() = min(windowWidth / renderWidth, max(1, windowHeight - 200) / renderHeight)
+func videoWidth() = max(1, floor(renderWidth * videoFactor()))
+func videoHeight() = max(1, floor(renderHeight * videoFactor()))
 func playerTop() {
-    let scale = max(1.0, viewport.scale)
-    return max(0, floor((viewport.height - 184 - videoHeight()) * scale) / scale / 2)
+    let scale = max(1.0, backingScale)
+    return max(0, floor((windowHeight - 184 - videoHeight()) * scale) / scale / 2)
 }
-func minimumTrim() = min(1.0, 1.0 / (video.duration ?? 10.0))
-func maximumTrim() = min(1.0, 10.0 / (video.duration ?? 10.0))
-func currentRangeEnd() = rangeEnd ?? (video.duration != nil ? maximumTrim() : nil)
+func minimumTrim() = min(1.0, 1.0 / (videoDuration ?? 10.0))
+func maximumTrim() = min(1.0, 10.0 / (videoDuration ?? 10.0))
+func currentRangeEnd() = rangeEnd ?? (videoDuration != nil ? maximumTrim() : nil)
 func defaultCrop() = square(round((videoWidth() - cropLimit()) / 2), round((videoHeight() - cropLimit()) / 2), cropLimit())
 func cropLimit() = min(videoWidth(), videoHeight())
 func cropSize() = ["width": videoWidth(), "height": videoHeight()]
@@ -55,11 +62,11 @@ func edgeY(c) = max(1, c.y) - 2
 func rightEdge(c) = max(1, c.x) + min(c.side, videoWidth() - 2) - 18
 func bottomEdge(c) = max(1, c.y) + min(c.side, videoHeight() - 2) - 18
 func corner(p, c) = inBox(p, edgeX(c), edgeY(c), 20, 20) ? "topLeft" : (inBox(p, rightEdge(c), edgeY(c), 20, 20) ? "topRight" : (inBox(p, edgeX(c), bottomEdge(c), 20, 20) ? "bottomLeft" : (inBox(p, rightEdge(c), bottomEdge(c), 20, 20) ? "bottomRight" : (inCrop(p, c) ? "move" : "none"))))
-func stripWidth() = min(370, viewport.width)
+func stripWidth() = min(370, windowWidth)
 func handleWidth() = min(8, stripWidth() / 2)
 func stripInner() = max(1, stripWidth() - 2 * handleWidth())
 func timeline(t) = handleWidth() + bound(t, 0, 1) * stripInner()
-func stripTop() = viewport.height - 144
+func stripTop() = windowHeight - 144
 let filmTile = 44
 let coverSize = 30
 func frameAt(x) = bound((x - handleWidth()) / stripInner(), rangeStart, currentRangeEnd())
@@ -327,25 +334,25 @@ component Cover(c, marker, y) {
     }
     if preview == "flash" || preview == "flying" || preview == "settled" {
         Avatar(image: preview == "settled" ? "videoAvatar:coverSmall:\(previewRevision)" : "videoAvatar:cover:\(previewRevision)", size: preview == "flash" ? c.side : coverSize, shape: "circle")
-            .offset(x: preview == "flash" ? round((viewport.width - videoWidth()) / 2) + c.x : marker - 15, y: preview == "flash" ? playerTop() + c.y : y - 44)
+            .offset(x: preview == "flash" ? round((windowWidth - videoWidth()) / 2) + c.x : marker - 15, y: preview == "flash" ? playerTop() + c.y : y - 44)
             .animation(duration: 0.3, curve: "easeInEaseOut")
             .id("cover").onTap { emit("jumpToStill") }
         if preview == "flash" {
             PlayheadDot(size: c.side)
-                .offset(x: round((viewport.width - videoWidth()) / 2) + c.x, y: playerTop() + c.y)
+                .offset(x: round((windowWidth - videoWidth()) / 2) + c.x, y: playerTop() + c.y)
                 .opacity(0).keyframes(opacity: [1, 0], duration: 0.8, curve: "easeIn", restart: previewRevision)
         }
     }
 }
 
 ZStack(alignment: .topLeading) {
-    Player(videoWidth(), videoHeight(), selection()).offset(x: round((viewport.width - videoWidth()) / 2), y: playerTop())
+    Player(videoWidth(), videoHeight(), selection()).offset(x: round((windowWidth - videoWidth()) / 2), y: playerTop())
     Timeline(stripWidth(), timeline(rangeStart), timeline(currentRangeEnd()), timeline(bound(playhead, rangeStart, currentRangeEnd())))
-        .offset(x: round((viewport.width - stripWidth()) / 2), y: stripTop())
-    Cover(selection(), round((viewport.width - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
-    Label(text: caption, tone: .onColor).lineLimit(1).frame(width: viewport.width).textAlign(.center).offset(y: stripTop() + 59)
+        .offset(x: round((windowWidth - stripWidth()) / 2), y: stripTop())
+    Cover(selection(), round((windowWidth - stripWidth()) / 2) + timeline(still ?? 0), stripTop())
+    Label(text: caption, tone: .onColor).lineLimit(1).frame(width: windowWidth).textAlign(.center).offset(y: stripTop() + 59)
     HStack(spacing: 14) {
         ActionButton(title: l10n("VideoAvatar.Button.Cancel"), variant: .video).id("cancel").onTap { emit("cancel") }
         ActionButton(title: l10n("VideoAvatar.Button.Set"), variant: .videoPrimary).id("set").onTap { emit("submit") }
-    }.frame(width: 174, height: 20).offset(x: round((viewport.width - 174) / 2), y: viewport.height - 50)
-}.frame(width: viewport.width, height: viewport.height)
+    }.frame(width: 174, height: 20).offset(x: round((windowWidth - 174) / 2), y: windowHeight - 50)
+}.frame(width: windowWidth, height: windowHeight)

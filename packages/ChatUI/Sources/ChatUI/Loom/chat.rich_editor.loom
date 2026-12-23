@@ -5,6 +5,7 @@ meta height = 500
 meta widthState = "modalWidth"
 meta acceptsFocus = false
 meta analytics = "chat.rich_editor"
+requires account
 
 import messages
 import account
@@ -18,7 +19,6 @@ func toastReserve(width, editing) = ceil(text.measure(toastText(editing), ["styl
 state isEditing = false
 state isSecretChat = false
 state isPremium = true from account.isPremium()
-state hasSendMenu = false
 state modalWidth = 560
 state status = ["contentHeight": 0, "needsPremium": false]
 state pendingSend = nil
@@ -52,8 +52,10 @@ on close() {
     ui.publish("close")
 }
 
-on closeRequested() {
-    if status.needsPremium {
+on closeRequested(unchangedPaste) {
+    if unchangedPaste {
+        ui.publish("discard")
+    } else if status.needsPremium {
         ui.confirm("confirmDiscard", l10n("MediaSender.DiscardChanges.Header"), l10n("MediaSender.DiscardChanges.Text"), l10n("MediaSender.DiscardChanges.OK"))
     } else {
         ui.publish("cancel")
@@ -135,7 +137,7 @@ TopLeadingScreenFill(fill: .background) {
 
     HStack(spacing: 0) {
         RichEditorGlassCapsule {
-            ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("closeRequested") }
+            ToolButton(id: "close", icon: "icon.richEditorClose", label: l10n("VoiceOver.Common.Close")).onTap { emit("close") }
         }
 
         if !isSecretChat {
@@ -166,7 +168,7 @@ TopLeadingScreenFill(fill: .background) {
                 .id("send")
                 .accessibility(l10n("Modal.Send"), role: "button")
                 .onTap { messages.prepareDraft("sendReady") }
-                .onMenu { if hasSendMenu { ui.publish("sendMenu") } }
+                .onMenu { if !isEditing { ui.publish("sendMenu") } }
             if status.needsPremium {
                 ZStack {
                     FilledCircle(fill: "card", size: 24)

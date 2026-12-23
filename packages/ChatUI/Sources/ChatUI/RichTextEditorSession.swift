@@ -1,8 +1,9 @@
-import Cocoa
+import LoomAppKit
+import PlatformServices
 import LoomTelegramAPI
 import ChatInputPanel
 import AppAnalytics
-import LoomAppKit; import Colors
+import Foundation; import Colors
 import SwiftSignalKit
 import TelegramCore
 import Postbox
@@ -37,8 +38,8 @@ private let _richTextEditorLocalizationSetup: Void = {
                                            color: replyMarkupColor(from: button.color),
                                            isLink: button.isLink)
         guard let cg = instantPageButtonActionIcon(InstantPageButtonUIModel(button: pageButton).icon) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: CGFloat(cg.width) / System.backingScale,
-                                                 height: CGFloat(cg.height) / System.backingScale))
+        return LoomImage(cg, size: NSSize(width: CGFloat(cg.width) / System.backingScale,
+                                          height: CGFloat(cg.height) / System.backingScale))
     }
 }()
 
@@ -46,31 +47,31 @@ private let _richTextEditorLocalizationSetup: Void = {
 extension ColorPalette {
     var richTextEditorAppearance: EditorAppearance {
         return EditorAppearance(
-            caretColor: text,
-            selectionFocused: accent.withAlphaComponent(0.7),
-            selectionUnfocused: accent.withAlphaComponent(0.5),
+            caretColor: text.nsColor,
+            selectionFocused: accent.withAlphaComponent(0.7).nsColor,
+            selectionUnfocused: accent.withAlphaComponent(0.5).nsColor,
             background: .clear,
-            linkColor: link,
-            inlineCodeBackground: grayBackground,
-            defaultForeground: text,
-            secondaryForeground: grayText,
-            spoilerCoverColor: grayText,
-            codeAccent: accent,
+            linkColor: link.nsColor,
+            inlineCodeBackground: grayBackground.nsColor,
+            defaultForeground: text.nsColor,
+            secondaryForeground: grayText.nsColor,
+            spoilerCoverColor: grayText.nsColor,
+            codeAccent: accent.nsColor,
             isDark: isDark,
-            buttonNeutralFill: accent.withAlphaComponent(0.1),
-            buttonNeutralLabel: accent,
-            buttonNeutralBlockFill: isDark ? accent.withAlphaComponent(0.1) : NSColor(rgb: 0x000000, alpha: 0.05),
-            buttonNeutralBlockLabel: text,
-            buttonPrimaryFill: accent,
-            buttonPrimaryLabel: underSelectedColor,
-            buttonDanger: redUI,
-            buttonSuccess: isDark ? NSColor(rgb: 0x30cf30) : NSColor(rgb: 0x26972c)
+            buttonNeutralFill: accent.withAlphaComponent(0.1).nsColor,
+            buttonNeutralLabel: accent.nsColor,
+            buttonNeutralBlockFill: (isDark ? accent.withAlphaComponent(0.1) : PlatformColor(rgb: 0x000000, alpha: 0.05)).nsColor,
+            buttonNeutralBlockLabel: text.nsColor,
+            buttonPrimaryFill: accent.nsColor,
+            buttonPrimaryLabel: underSelectedColor.nsColor,
+            buttonDanger: redUI.nsColor,
+            buttonSuccess: PlatformColor(rgb: isDark ? 0x30cf30 : 0x26972c).nsColor
         )
     }
 }
 
 @available(macOS 12, *)
-final class EditorSession: LoomDraftSession {
+final class EditorSession: LoomDraftSession, LoomScreenLibrary {
     struct SendSnapshot {
         let mode: String
         let outgoing: [RichTextOutgoingBlock]
@@ -90,6 +91,7 @@ final class EditorSession: LoomDraftSession {
     private let chat: ChatInteraction?
     private let editing: Message?
     private let priorInput: ChatTextInputState?
+    private var pastedBlocks: [RichTextOutgoingBlock]?
     var isEditing: Bool { editing != nil }
     var isSecretChat: Bool { chat?.peerId.namespace == Namespaces.Peer.SecretChat }
 
@@ -176,7 +178,7 @@ final class EditorSession: LoomDraftSession {
                 switch name {
                 case "more":
                     guard let index = args.first?.asInt else { return }
-                    RichTextEditorCoordinator.presentMediaTileMenu(editor, context: ctx, tileIndex: index, event: Platform.current.input.nativeEvent,
+                    RichTextEditorCoordinator.presentMediaTileMenu(editor, context: ctx, tileIndex: index, event: Platform.current.input.currentEvent,
                                                                    accountContext: context, cache: mediaCache,
                                                                    disposable: mediaDisposable, analyticsContext: captured)
                 case "add":
@@ -324,13 +326,13 @@ final class EditorSession: LoomDraftSession {
         shortcutWindow = window
         guard let window else { return }
         let editor = self.editor
-        func register(_ key: KeyboardKey, _ flags: NSEvent.ModifierFlags, _ action: @escaping (RichTextEditorView) -> Void) {
-            window.set(handler: { [weak editor] _ -> KeyHandlerResult in
+        func register(_ key: KeyboardKey, _ flags: PlatformModifierFlags, _ action: @escaping (RichTextEditorView) -> Void) {
+            window.set(key, flags, with: editor.view, priority: .modal) { [weak editor] _ -> KeyHandlerResult in
                 guard let editor else { return .rejected }
                 editor.makeEditorFirstResponder()
                 action(editor)
                 return .invoked
-            }, with: editor.view, for: key, priority: .modal, modifierFlags: flags)
+            }
         }
         register(.B, [.command]) { $0.toggleBold() }
         register(.I, [.command]) { $0.toggleItalic() }
@@ -365,10 +367,17 @@ final class EditorSession: LoomDraftSession {
 
     func publishStatus() { screen?.set("status", currentStatusValue()) }
 
-    func attach(_ modal: LoomScreenModal) {
-        self.modal = modal
-        let screen = modal.screen
-        self.screen = screen
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.media = { [weak editor] element, _ in
+            let name = element.style.image
+            guard let editor, name == RichTextEditorCanvasControl.source || RichTextEditorCanvasControl.clipTop(name) != nil else { return nil }
+            return RichTextEditorCanvasControl(editor: editor)
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        guard let modal = screen.hostModal else { return }
+        (self.modal, self.screen) = (modal, screen)
         _ = screen.hostObject("messages.draft") { self }
         screen.analyticsContext = analyticsContext
         modal.analyticsContext = analyticsContext
@@ -379,7 +388,10 @@ final class EditorSession: LoomDraftSession {
             let selected: (Int, String) -> Void = { [weak screen] id, kind in screen?.handle("sendReady", [.int(id), .string(kind)]) }
             switch command {
             case "return": self.handleReturnKey(onSelected: selected)
-            case "close": if !self.handleCloseComposition() { screen.handle("closeRequested") }
+            case "close":
+                if !self.handleCloseComposition() {
+                    screen.handle("closeRequested", [.bool(self.pastedBlocks.map { $0 == self.editor.outgoingBlocks() } ?? false)])
+                }
             case "discard", "cancel": self.cancel(discard: command == "discard")
             case "sendMenu": self.showSendMenu(elementId: "send", in: view, onSelected: selected)
             case "delete": self.deleteMessage()
@@ -401,6 +413,7 @@ final class EditorSession: LoomDraftSession {
             publishStatus()
         }
         if !didPositionInitialCaret {
+            if priorInput?.inputText.isEmpty == false { pastedBlocks = editor.outgoingBlocks() }
             didPositionInitialCaret = true
             editor.moveCaretToEnd()
         }
@@ -425,19 +438,18 @@ final class EditorSession: LoomDraftSession {
     }
 
     func handleCloseComposition() -> Bool {
-        guard let event = Platform.current.input.nativeEvent, event.type == .keyDown else { return false }
+        guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return false }
         return editor.handleKeyDuringComposition(event)
     }
 
     func handleReturnKey(onSelected: @escaping (Int, String) -> Void) {
-        guard let event = Platform.current.input.nativeEvent, event.type == .keyDown else { return }
+        guard let event = Platform.current.input.currentEvent, event.kind == .keyDown else { return }
         if ChatSilentSendShortcut.matches(event) {
-            guard let window = editor.window,
-                  let responder = window.firstResponder as? NSView, responder.isDescendant(of: editor.view) else {
+            guard let window = editor.window, window.hasFocus(in: editor.view) else {
                 screen?.passKey()
                 return
             }
-            if let input = window.firstResponder as? NSTextInputClient, input.hasMarkedText() {
+            if (window as? Window)?.isComposingText == true {
                 editor.inputResponder.keyDown(with: event)
                 return
             }
@@ -455,7 +467,7 @@ final class EditorSession: LoomDraftSession {
         modal?.closeDirectly()
     }
 
-    func handleDisappear() {
+    func close() {
         finalizeCancelIfNeeded(discard: false)
         dispose()
     }
@@ -512,17 +524,17 @@ final class EditorSession: LoomDraftSession {
                 return
             }
         }
-        let compose = RichTextAiComposeController(context: context, analyticsContext: origin, completion: { [weak self, weak context] result in
-            guard let self, let context else { return }
-            let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: self.analyticsContext)
-            let analyticsPresentation = current.beginPresentation()
-            defer { analyticsPresentation.end() }
-            let (blocks, _) = richTextOutgoing(from: result)
-            self.editor.replaceSelection(with: extractingAIFormulas(coreBlocks(fromOutgoing: blocks)))
-            self.editor.makeEditorFirstResponder()
-        })
-        if let compose {
-            LoomScreens.present(compose, for: context.window)
+        let draft = RichMessageDraft(context, origin)
+        LoomScreens.open("chat.rich_editor.ai_compose", context: context, native: ["draft": draft]) { [weak self, weak context] result in
+            guard let self, let context, let (id, page) = draft.page.swap(nil), id == result.asInt else { return }
+            withChatPresentation(context, context.peerId, inherited: draft.origin) { _ in
+                let current = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: self.analyticsContext)
+                current.withChatPresentation {
+                    let (blocks, _) = richTextOutgoing(from: page)
+                    self.editor.replaceSelection(with: extractingAIFormulas(coreBlocks(fromOutgoing: blocks)))
+                    self.editor.makeEditorFirstResponder()
+                }
+            }
         }
     }
 
@@ -755,13 +767,13 @@ final class EditorSession: LoomDraftSession {
     private func showContextMenu(_ items: [ContextMenuItem], elementId: String, in view: LoomView) {
         guard !items.isEmpty, let window = view.window else { return }
         let rect = view.element(id: elementId).map { view.rect(of: $0) } ?? NSRect(x: 0, y: 0, width: 30, height: 30)
-        let event: NSEvent
-        if let current = Platform.current.input.nativeEvent, current.window === window,
-           current.type == .leftMouseDown || current.type == .leftMouseUp || current.type == .rightMouseDown || current.type == .rightMouseUp {
+        let event: PlatformInputEvent
+        if let current = Platform.current.input.currentEvent, current.hostWindow === window,
+           [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains(current.kind) {
             event = current
         } else {
             let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
-            guard let synthetic = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            guard let synthetic = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) else { return }
             event = synthetic
         }
         LoomMenuHost.present(items, event: event, for: view, presentation: presentation.colors)
@@ -769,7 +781,7 @@ final class EditorSession: LoomDraftSession {
 }
 
 @available(macOS 12, *)
-final class RichTextEditorCanvasControl: ChatInputHostedView {
+final class RichTextEditorCanvasControl: LoomHostedControl {
     static let source = "richTextEditor.canvas"
     static func clipTop(_ name: String) -> CGFloat? {
         guard name.hasPrefix(source + ":") else { return nil }
@@ -803,7 +815,7 @@ private enum RichMediaControls {
     private static let document: LoomCore.Document? = try? LoomScreenSource.bundled(id: "chat.richtext.mediacontrols", bundle: .module).bundledDocument()
     #endif
 
-    static func images(tint: NSColor) -> LoomClosureImageSource {
+    static func images(tint: PlatformColor) -> LoomClosureImageSource {
         let resources: [String: TelegramThemeImage] = [
             "richMedia:more": .iconRichMediaMore,
             "richMedia:add": .iconRichMediaPlus,
@@ -889,10 +901,11 @@ func showRichTextEditor(chatInteraction chat: ChatInteraction, editing: Message?
         }
         let session = EditorSession(context: context, initialDocument: document, initialDraft: draft, chat: chat, editing: target,
                                     priorInput: plan["restore"] == .bool(true) ? input : nil, analyticsContext: origin)
-        guard let modal = RichTextEditorController(context: context, session: session) else { return }
+        guard LoomScreens.open("chat.rich_editor", context: context, state: ["isEditing": .bool(session.isEditing),
+            "isSecretChat": .bool(session.isSecretChat), "status": session.currentStatusValue()], native: ["session": session],
+            source: morphRegion.map { .region($0) } ?? .automatic) != nil else { return }
         if plan["source"] == .string("draft") { chat.setRichTextDraft(nil, persist: false) }
         if plan["clear"] == .bool(true) { RichTextComposerPasteMerge.clearComposer(chat) }
-        LoomScreens.present(modal, for: context.window, source: morphRegion.map { .region($0) } ?? .automatic)
     }
     switch seed {
     case .empty:

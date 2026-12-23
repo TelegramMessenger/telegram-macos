@@ -1,6 +1,7 @@
-import Cocoa
+import LoomAppKit
+import Foundation
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -76,13 +77,13 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         list.view.removeFromSuperview()
     }
 
-    var surfaceView: NSView { list.view }
+    var surfaceView: LoomView { list.view }
 
-    func slideContent(by offset: CGFloat, duration: Double, curve: CAMediaTimingFunctionName) {
-        list.loomView?.slideViewport(by: offset, duration: duration, timing: CAMediaTimingFunction(name: curve == .spring ? .easeOut : curve))
+    func slideContent(by offset: CGFloat, duration: Double, curve: PlatformCurve) {
+        list.loomView?.slideViewport(by: offset, duration: duration, timing: .curve(curve == .spring ? .easeOut : curve))
     }
 
-    private var mountedScrollDocument: NSView? {
+    private var mountedScrollDocument: PlatformHost? {
         guard let view = list.loomView, let scroll = list.scrollElement else { return nil }
         return view.mountedMediaDocument(for: scroll)
     }
@@ -116,8 +117,8 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         let held = hold.map { hold in
             LoomView.LoomScrollPosition(key: .int(list.key(for: hold.item)), offset: hold.rowTop)
         }
-        CATransaction.begin()
-        defer { CATransaction.commit() }
+        Platform.current.compositor.begin(animated: nil)
+        defer { Platform.current.compositor.commit() }
         quiet += 1
         if let held {
             list.loomView?.setScrollPosition(held, updateImmediately: false)
@@ -154,7 +155,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         floatingAvatars.didScroll()
     }
 
-    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: CAMediaTimingFunctionName, completion: @escaping (Bool) -> Void) {
+    func surfaceAnimate(distance: CGFloat, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
         guard let loomView = list.loomView, let scroll = list.scrollElement else {
             completion(false)
             return
@@ -168,7 +169,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             quiet -= 1
         }
         let target = min(max(0, scroll.maxScrollOffset - distance), scroll.maxScrollOffset)
-        let function = timing == .spring ? LoomView.scrollTimingFunction : CAMediaTimingFunction(name: timing)
         guard duration > 0, abs(target - scroll.scrollOffset.y) > 0.5 || hasActiveScrollGlide else {
             if hasActiveScrollGlide || abs(target - scroll.scrollOffset.y) > 0.01 {
                 quiet += 1
@@ -178,7 +178,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             surfaceDidChange()
             let visual = loomView.visualScrollOffset(of: scroll).y
             if duration > 0, abs(visual - scroll.scrollOffset.y) > 0.5 {
-                floatingAvatars.scrolled(from: visual, duration: duration, timing: function)
+                floatingAvatars.scrolled(from: visual, duration: duration, timing: timing)
             } else {
                 floatingAvatars.didScroll()
             }
@@ -186,11 +186,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             return
         }
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
-        loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timingFunction: function) { [weak self] landed in
+        loomView.scroll(scroll, toOffset: target, animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
         }
         if let flight = loomView.scrollFlight(of: scroll) {
-            floatingAvatars.scrolled(from: flight.from, duration: flight.remaining, timing: function)
+            floatingAvatars.scrolled(from: flight.from, duration: flight.remaining, timing: timing)
         } else {
             floatingAvatars.didScroll()
         }
@@ -200,67 +200,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         guard let view = list.loomView, let scroll = list.scrollElement else { return false }
         return view.scrollFlight(of: scroll) != nil
     }
-
-    #if DEBUG
-    private var rowTraceTimer: Foundation.Timer?
-
-    func traceRow(_ item: HostedRowItem, seconds: Double) {
-        guard ChatHistoryTrace.enabled else { return }
-        rowTraceTimer?.invalidate()
-        let stableId = item.stableId
-        let start = CACurrentMediaTime()
-        let timer = Foundation.Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] timer in
-            guard let self else {
-                timer.invalidate()
-                return
-            }
-            let elapsed = CACurrentMediaTime() - start
-            if elapsed > seconds {
-                timer.invalidate()
-                self.rowTraceTimer = nil
-                return
-            }
-            guard let current = self.model.item(stableId: stableId) else {
-                ChatHistoryTrace.log("row.frame gone")
-                return
-            }
-            let element = self.list.drawnKey(for: current).flatMap { self.list.realizedRowElement(key: $0) }
-            let frame = element.flatMap { element in self.list.loomView.map { $0.rect(of: element) } }
-            let layers = element.map { LoomRowMotion.renderLayers(in: $0) } ?? []
-            var visible = 0
-            var filled = 0
-            var keys: [String] = []
-            var top = CGFloat.greatestFiniteMagnitude
-            let rootPresented = self.list.loomView?.layer?.presentation()
-            for layer in layers {
-                let presented = layer.presentation() ?? layer
-                if presented.opacity > 0.01, !presented.isHidden { visible += 1 }
-                if layer.contents != nil { filled += 1 }
-                keys.append("\(type(of: layer)):\((layer.animationKeys() ?? []).joined(separator: "+"))@\(Int(layer.position.y))")
-                var parent = layer.superlayer
-                var depth = 0
-                while let current = parent, depth < 3 {
-                    if let animationKeys = current.animationKeys(), !animationKeys.isEmpty {
-                        keys.append("^\(type(of: current)):\(animationKeys.joined(separator: "+"))")
-                    }
-                    parent = current.superlayer
-                    depth += 1
-                }
-                if let rootPresented {
-                    top = min(top, presented.convert(presented.bounds, to: rootPresented).minY)
-                }
-            }
-            ChatHistoryTrace.log(String(format: "row.frame dt=%.3f top=%.1f layers=%d visible=%d filled=%d layerTop=%.1f ", elapsed, frame?.minY ?? -1, layers.count, visible, filled, top == .greatestFiniteMagnitude ? -1 : top) + self.traceScrollState + " " + keys.joined(separator: ","))
-        }
-        rowTraceTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
-    }
-
-    private var traceScrollState: String {
-        guard let view = list.loomView, let scroll = list.scrollElement else { return "-" }
-        return String(format: "model=%.1f visual=%.1f", scroll.scrollOffset.y, view.visualScrollOffset(of: scroll).y)
-    }
-    #endif
 
     func surfaceFreezeScroll() {
         guard hasActiveScrollGlide, let loomView = list.loomView, let scroll = list.scrollElement else { return }
@@ -318,12 +257,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         return false
     }
 
-    func surfaceLayout(frame: NSRect, insets: NSEdgeInsets) {
+    func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {
         quiet += 1
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        Platform.current.compositor.begin(animated: false)
         defer {
-            CATransaction.commit()
+            Platform.current.compositor.commit()
             quiet -= 1
         }
         var changed = lastViewportSize != frame.size
@@ -493,8 +431,8 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         guard !items.isEmpty || !list.order.isEmpty else { return }
         let prepared = model.prepareEngineRepublish(cause: measurement ? .width : .history)
         let held = prepared?.hold.map { LoomView.LoomScrollPosition(key: .int(list.key(for: $0.item)), offset: $0.rowTop) }
-        CATransaction.begin()
-        defer { CATransaction.commit() }
+        Platform.current.compositor.begin(animated: nil)
+        defer { Platform.current.compositor.commit() }
         quiet += 1
         if let held {
             list.loomView?.setScrollPosition(held, updateImmediately: false)
@@ -525,7 +463,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func calibrateDocumentFrame() {
-        guard let document = mountedScrollDocument else { return }
+        guard let view = list.loomView, let scroll = list.scrollElement, let document = view.mountedMediaDocument(for: scroll) else { return }
         var top: CGFloat?
         let rows = Dictionary(list.visibleRowViews.map { (ObjectIdentifier($0.view), $0) }, uniquingKeysWith: { first, _ in first })
         for view in document.subviews where !view.isHidden {
@@ -581,10 +519,10 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 }
 
 extension ChatLoomHistoryListHost: ChatSelectTextSource {
-    func selectionScroller(for event: NSEvent) -> LoomView? {
-        guard !event.modifierFlags.contains(.control),
-              let view = list.loomView, let window = view.window, event.window === window,
-              let hit = window.contentView?.hitTest(event.locationInWindow), hit === view || hit.isDescendant(of: view),
+    func selectionScroller(for event: PlatformInputEvent) -> LoomView? {
+        guard !event.modifiers.contains(.control),
+              let view = list.loomView, let window = view.window, event.hostWindow === window,
+              window.host(at: event.locationInWindow)?.isWithin(view) == true,
               let scroll = list.scrollElement else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)
         let frame = view.rect(of: scroll)
@@ -610,7 +548,7 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
         guard let item = model.optionalItem(at: row) else { return nil }
         return list.rowView(for: item)
     }
-    func selectionPrepare(for event: NSEvent) { list.prepareInteraction(for: event) }
+    func selectionPrepare(for event: PlatformInputEvent) { list.prepareInteraction(for: event) }
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool {
         guard let item = model.optionalItem(at: row) else { return false }
         return list.drawnCanMultiselect(item, location: location) ?? item.canMultiselectTextIn(location)
@@ -620,17 +558,17 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
         return NSPointInRect(superview.convert(windowPoint, from: nil), model.container.frame)
     }
 
-    func selectionOwns(_ hitView: NSView?) -> Bool {
+    func selectionOwns(_ hitView: PlatformHost?) -> Bool {
         var view = hitView
         while let current = view {
             if current === model.container || model.isViewportAccessory(current) { return true }
-            view = current.superview
+            view = current.parentHost
         }
         return false
     }
 
     func selectionMouseInside() -> Bool { model.container._mouseInside() }
-    func selectionAutoscroll(with event: NSEvent) {
+    func selectionAutoscroll(with event: PlatformInputEvent) {
         guard let loomView = list.loomView, let scroll = list.scrollElement else { return }
         loomView.autoscroll(scroll, with: event)
     }

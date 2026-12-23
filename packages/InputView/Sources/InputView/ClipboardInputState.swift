@@ -1,6 +1,6 @@
 import Foundation
 import Postbox
-import LoomAppKit
+import PlatformServices
 
 public func copyToClipboard(_ input: ChatTextInputState) -> Void {
     let pb = Platform.current.pasteboard

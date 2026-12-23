@@ -1,7 +1,6 @@
 import LottiePlayer
 import Foundation
-import CoreMedia
-import CoreGraphics
+import LoomCore
 import SwiftSignalKit
 import Postbox
 import TelegramCore
@@ -9,7 +8,7 @@ import MediaDecodeXPC
 
 protocol IsolatedMediaPreviewStream: AnyObject {
     var info: MediaDecodeInfo { get }
-    func seek(to time: CMTime, completion: @escaping (Bool) -> Void)
+    func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void)
     func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void)
     func close()
 }
@@ -18,16 +17,16 @@ extension MediaDecodeStream: IsolatedMediaPreviewStream {}
 
 enum IsolatedMediaFramePreviewResult {
     case waitingForData
-    case image(CGImage?)
+    case image(LoomPixelImage?)
 }
 
 final class IsolatedMediaFramePreviewSource {
     private final class Request {
         let timestamp: Double
-        let complete: (CGImage?) -> Void
+        let complete: (LoomPixelImage?) -> Void
         var cancelled = false
 
-        init(timestamp: Double, complete: @escaping (CGImage?) -> Void) {
+        init(timestamp: Double, complete: @escaping (LoomPixelImage?) -> Void) {
             self.timestamp = timestamp
             self.complete = complete
         }
@@ -87,7 +86,7 @@ final class IsolatedMediaFramePreviewSource {
         case .poisoned, .rejected, .missingTrack:
             terminal = true
         default:
-            reopenAt = CFAbsoluteTimeGetCurrent() + reopenBackoff.next()
+            reopenAt = Date.timeIntervalSinceReferenceDate + reopenBackoff.next()
         }
     }
 
@@ -149,7 +148,7 @@ final class IsolatedMediaFramePreviewSource {
         guard active == nil, let request = pending else { return }
         pending = nil
         guard !request.cancelled else { pump(); return }
-        if stream == nil, !opening, !terminal, CFAbsoluteTimeGetCurrent() >= reopenAt {
+        if stream == nil, !opening, !terminal, Date.timeIntervalSinceReferenceDate >= reopenAt {
             startOpen()
         }
         guard let stream else {
@@ -162,7 +161,7 @@ final class IsolatedMediaFramePreviewSource {
             return
         }
         active = request
-        stream.seek(to: CMTime(seconds: request.timestamp, preferredTimescale: 1_000_000)) { [weak self] accepted in
+        stream.seek(toSeconds: request.timestamp, preferredTimescale: 1_000_000) { [weak self] accepted in
             self?.queue.async { [weak self] in
                 guard let self else { return }
                 if !accepted || request.cancelled { self.finish(request, image: nil) }
@@ -195,7 +194,7 @@ final class IsolatedMediaFramePreviewSource {
         }
     }
 
-    private func finish(_ request: Request, image: CGImage?) {
+    private func finish(_ request: Request, image: LoomPixelImage?) {
         guard active === request else { return }
         active = nil
         if !request.cancelled { request.complete(image) }

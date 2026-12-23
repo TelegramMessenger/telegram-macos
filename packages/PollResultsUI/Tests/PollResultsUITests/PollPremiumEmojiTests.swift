@@ -238,10 +238,10 @@ final class PollPremiumEmojiTests: XCTestCase {
     func testSanitizationPreservesOtherSettingsMediaAndDraft() {
         let media = file(20, premium: false, custom: false)
         var draft = state(input(file: file()))
-        draft.descriptionMedia = .cloud(media, thumbnail: nil)
-        draft.solutionMedia = .cloud(media, thumbnail: nil)
+        draft.descriptionMedia = .cloud(media)
+        draft.solutionMedia = .cloud(media)
         let option = draft.options[0]
-        draft.options[0] = NewPollOption(identifier: option.identifier, textState: option.textState, selected: option.selected, media: .cloud(media, thumbnail: nil))
+        draft.options[0] = NewPollOption(identifier: option.identifier, textState: option.textState, selected: option.selected, media: .cloud(media))
         let prepared = draft.forSending(isPremium: false)
         XCTAssertEqual(prepared.mode, draft.mode)
         XCTAssertEqual(prepared.options.map { $0.identifier }, draft.options.map { $0.identifier })

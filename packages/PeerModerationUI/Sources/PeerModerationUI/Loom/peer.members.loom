@@ -1,3 +1,5 @@
+requires account, peerId
+meta host = "PeerModerationUI.PeerMembersSession"
 meta analytics = "peer_info.members"
 meta ready = "data"
 meta titleState = "heading"
@@ -16,7 +18,7 @@ state heading = ""
 state editing = false
 state query = ""
 state adding = ""
-state removingId = nil
+state removing = []
 state bar = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.chatSearch", "label": "VoiceOver.Common.Search"], ["id": "edit", "title": "Navigation.Edit"]]
 
 func byInvite(rows) = sortBy(rows, r => r.invitedAt ?? -2147483648)
@@ -28,7 +30,7 @@ func barState() = profileMediaList == 1 ? [] : [["id": "search", "image": "icon.
 func showHideMembers() = data.canAddMembers == true && data.isChannel != true && data.membersHidden != nil && (data.memberCount ?? 1) >= (data.hiddenMembersMinSize ?? 1)
 func canEditTag(r) = data.isChannel != true && (data.canManageRanks == true || (r.id == data.accountId && data.canEditOwnRank == true))
 func isRemovable(r) = r.id != data.accountId && r.role != "owner" && (r.role == "admin" ? (data.isCreator == true || r.promotedBy == data.accountId) : data.canBanMembers == true)
-func isRemoving(r) = (removingId != nil && r.id == removingId) || (data.removingId != nil && r.id == data.removingId)
+func isRemoving(r) = contains(removing, r.id) || (data.removingId != nil && r.id == data.removingId)
 func menuItems(r) = (canEditTag(r) ? [["title": l10n("Channel.Member.EditTag"), "id": ["peer": r.id, "action": "editTag"], "icon": "menu_tag_rename"]] : [])
     + [["title": l10n("Chat.Context.Peer.OpenInfo"), "id": ["peer": r.id, "action": "openInfo"], "icon": "menu_open_profile"]]
     + (isRemovable(r) ? [["separator": true], ["title": l10n("Confirm.Delete"), "id": ["peer": r.id, "action": "remove"], "destructive": true, "icon": "menu_delete"]] : [])
@@ -82,9 +84,9 @@ on button(id) {
 on remove(id) {
     let r = row(id)
     if r != nil && isRemovable(r) && !isRemoving(r) {
-        removingId = id
+        removing = removing + [id]
         try { await peers.setBanned(peerId, id, true) } catch _ {}
-        if removingId == id { removingId = nil }
+        removing = filter(removing, x => x != id)
     }
 }
 

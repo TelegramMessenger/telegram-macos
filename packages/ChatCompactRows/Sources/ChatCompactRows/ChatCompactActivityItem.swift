@@ -1,6 +1,5 @@
 import ChatCore
 import ChatDrawnRows
-import Cocoa
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -203,7 +202,7 @@ public final class ChatCompactActivityItem: HostedRowItem {
         ceil(LoomCoreTextBackend.Label(text, font: .normal(.short)).size.width)
     }
 
-    static func lineHeight(_ font: NSFont) -> CGFloat {
+    static func lineHeight(_ font: LoomFont) -> CGFloat {
         ChatHostSelectableText(ChatTextSpans("0", color: .black, font: font), width: 10_000, lines: 1, mode: .textView)?.layoutSize.height ?? 0
     }
 

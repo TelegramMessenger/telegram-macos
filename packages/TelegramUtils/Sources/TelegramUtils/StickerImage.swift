@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
 import TelegramTheme
-import LoomAppKit; import ColorEquality
+import LoomUI
 
 public func chatMessageStickerResource(file: TelegramMediaFile, small: Bool) -> MediaResource {
     small ? (file.previewRepresentations.first?.resource ?? file.resource) : file.resource
@@ -55,8 +55,8 @@ private func stickerData(
                 }
             }
             return Signal { subscriber in
-                let fetch = fetched ? fetchedMediaResource(mediaBox: mediaBox, userLocation: file.userLocation, userContentType: file.userContentType, reference: file.resourceReference(resource)).start() : nil
-                let fetchThumbnail = customEmoji ? nil : fetchedMediaResource(mediaBox: mediaBox, userLocation: file.userLocation, userContentType: file.userContentType, reference: file.resourceReference(thumbnailResource)).start()
+                let fetch = fetched ? fetchedMediaResource(mediaBox: mediaBox, userLocation: file.userLocation, userContentType: file.userContentType, reference: file.stickerResourceReference(resource)).start() : nil
+                let fetchThumbnail = customEmoji ? nil : fetchedMediaResource(mediaBox: mediaBox, userLocation: file.userLocation, userContentType: file.userContentType, reference: file.stickerResourceReference(thumbnailResource)).start()
                 let disposable = renderData.start(next: subscriber.putNext, completed: subscriber.putCompletion)
                 return ActionDisposable {
                     fetch?.dispose()
@@ -65,6 +65,13 @@ private func stickerData(
                 }
             }
         }
+}
+
+public extension FileMediaReference {
+    func stickerResourceReference(_ resource: MediaResource) -> MediaResourceReference {
+        guard case let .stickerPack(stickerPack, _) = self, resource is CloudStickerPackThumbnailMediaResource else { return resourceReference(resource) }
+        return .stickerPackThumbnail(stickerPack: stickerPack, resource: resource)
+    }
 }
 
 private func stickerDecodeOptions(_ identity: String?) -> ImageDecodeOptions {
@@ -171,7 +178,7 @@ private func renderSticker(_ signal: Signal<ImageRenderData, NoError>, scale: CG
                     c.clear(drawingRect)
                     c.setBlendMode(.normal)
                     if case let .color(color) = color {
-                        c.setFillColor(color.cgColor)
+                        c.setFillColor(color)
                         c.fill(drawingRect)
                     }
                 } else {
@@ -189,7 +196,7 @@ private func renderSticker(_ signal: Signal<ImageRenderData, NoError>, scale: CG
                 }
                 if fullSizeImage != nil || animated, case let .fill(color) = arguments.emptyColor {
                     c.clip(to: rect, mask: image)
-                    c.setFillColor(color.cgColor)
+                    c.setFillColor(color)
                     c.fill(rect)
                 } else {
                     c.draw(image, in: rect)

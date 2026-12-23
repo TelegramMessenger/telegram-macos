@@ -28,7 +28,7 @@ func zoneId() = hours.timezone != "" ? hours.timezone : localZone(zones ?? [], t
 func coalesceRanges(list) = reduce(sortBy(filter(list, r => r[0] < r[1]), r => r[0]), [], (acc, r) => count(acc) > 0 && last(acc)[1] >= r[0] ? slice(acc, 0, count(acc) - 1) + [[last(acc)[0], max(last(acc)[1], r[1])]] : acc + [r])
 func clipDay(st, dayStart) {
     let dayEnd = dayStart + 1440
-    let res = reduce(st.rest, ["day": [], "rest": []], (a, r) => r[0] >= dayEnd ? ["day": a.day, "rest": a.rest + [r]] : (r[0] == dayStart ? (r[1] > dayEnd ? ["day": a.day + [[0, 1440]], "rest": a.rest + [[dayEnd, r[1]]]] : ["day": a.day + [[0, r[1] - dayStart]], "rest": a.rest]) : (r[1] > dayEnd + 720 ? ["day": a.day + [[r[0] - dayStart, 2160]], "rest": a.rest + [[dayEnd + 720, r[1]]]] : ["day": a.day + [[r[0] - dayStart, r[1] - dayStart]], "rest": a.rest])))
+    let res = reduce(st.rest, ["day": [], "rest": []], (a, r) => r[0] >= dayEnd ? ["day": a.day, "rest": a.rest + [r]] : (r[0] == dayStart ? (r[1] > dayEnd ? ["day": a.day + [[0, 1440]], "rest": a.rest + [[dayEnd, r[1]]]] : ["day": a.day + [[0, r[1] - dayStart]], "rest": a.rest]) : (r[1] > dayEnd + 720 && dayStart < 8640 ? ["day": a.day + [[r[0] - dayStart, 2160]], "rest": a.rest + [[dayEnd + 720, r[1]]]] : ["day": a.day + [[r[0] - dayStart, r[1] - dayStart]], "rest": a.rest])))
     let d = res.day
     let item = count(d) == 0 ? ["open": false, "hours": []] : count(d) == 1 && d[0][0] == 0 && (d[0][1] == 1440 || d[0][1] == 1439) ? ["open": true, "hours": []] : ["open": true, "hours": map(d, (r, j) => ["id": j, "from": r[0], "to": r[1]])]
     return ["days": st.days + [item], "rest": res.rest]
@@ -78,6 +78,7 @@ on zonePicked(id) {
     emit("edited")
 }
 on done() {
+    if !hours.ready || !changed { return }
     let s = schedule()
     if s == "invalid" {
         ui.info(l10n("Business.Hours.IntersectionError"))
@@ -109,8 +110,8 @@ on open(id) {
 func pickerZone(z) = ["id": z.id, "title": z.title, "utcOffset": z.offset]
 func pickTimezone() {
     let selected = zone()
-    if selected != nil {
-        ui.modal("business.timezones", ["data": ["ready": true, "timezones": map(zones, z => pickerZone(z)), "selected": pickerZone(selected)]], "zoneResult")
+    if count(zones ?? []) > 0 {
+        ui.modal("business.timezones", ["data": ["ready": true, "timezones": map(zones, z => pickerZone(z)), "selected": selected == nil ? nil : pickerZone(selected)]], "zoneResult")
     }
 }
 on zoneResult(r) {
@@ -124,8 +125,8 @@ SettingsPage(sections: [
     ["id": "header"],
     ["rows": [["kind": "switch", "id": "enabled", "title": l10n("Business.Hours.ShowHours"), "on": hours.enabled]]],
     ["id": "days", "header": l10n("Business.Hours.BusinessHours"), "hidden": !hours.enabled],
-    ["hidden": !hours.enabled || zone() == nil, "rows": [
-        ["kind": "link", "id": "timezone", "title": l10n("Business.Hours.Timezone"), "value": zone() == nil ? "" : zone().title + ", " + utc(zone().offset)]]]
+    ["hidden": !hours.enabled || count(zones ?? []) == 0, "rows": [
+        ["kind": "link", "id": "timezone", "title": l10n("Business.Hours.Timezone"), "value": zone() == nil ? zoneId() : zone().title + ", " + utc(zone().offset)]]]
 ]) {
     slot section(s) {
         if s.id == "header" {

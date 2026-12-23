@@ -1,7 +1,5 @@
 import Foundation
 import SwiftSignalKit
-import CoreMedia
-import AVFoundation
 import TelegramCore
 import TelegramMediaPlayer
 import ObjcUtils

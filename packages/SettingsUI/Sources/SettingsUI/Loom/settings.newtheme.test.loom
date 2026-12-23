@@ -107,3 +107,11 @@ test "the app accent suggests the name" {
     expect(suggestedName.accent == ["r": 36, "g": 129, "b": 204])
     expect(endsWith(name, " Indigo"))
 }
+
+test "a name over 100 characters shakes the field and creates no theme" {
+    set(name: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
+    handle("primary")
+    expectCall("themes.create", count: 0)
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expect(!creating)
+}

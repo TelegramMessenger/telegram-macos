@@ -1,4 +1,3 @@
-import AppKit
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -8,7 +7,6 @@ import XCTest
 
 final class StoryCreationActionsTests: XCTestCase {
     func testCreationActionsPublishCameraAndCollageState() throws {
-        _ = NSApplication.shared
         StoriesTestTheme.install()
         let bundle = StoryCreationSurface.make(context: nil)
         XCTAssertEqual(bundle.libraries.unimplemented, [])

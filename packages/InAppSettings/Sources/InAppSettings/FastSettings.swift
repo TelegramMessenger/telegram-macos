@@ -1,9 +1,8 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import SwiftSignalKit
 import Postbox
-import ObjcUtils
 import Strings
-import WebKit
 
 public func clearUserDefaultsObject(forKeyPrefix prefix: String) {
     let domain = CFPreferencesCopyMultiple(nil, kCFPreferencesCurrentApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as NSDictionary
@@ -166,8 +165,8 @@ public class FastSettings {
         UserDefaults.standard.synchronize()
     }
     
-    public static func checkSendingAbility(for event:NSEvent) -> Bool {
-        return isEnterAccessObjc(event, sendingType == .cmdEnter)
+    public static func checkSendingAbility(for event: PlatformInputEvent) -> Bool {
+        return event.isReturn(withCommand: sendingType == .cmdEnter)
     }
     
     public static func isChannelMessagesMuted(_ peerId: PeerId) -> Bool {
@@ -213,24 +212,17 @@ public class FastSettings {
         UserDefaults.standard.set(!needConfirmPaid(peerId, price: price), forKey: "\(peerId)_confirm_paid_\(price)_4")
     }
     
-    public static func shouldConfirmWebApp(_ peerId: PeerId) -> Bool {
-        let value = UserDefaults.standard.value(forKey: "\(peerId)_\(kConfirmWebApp)")
+    public static func shouldConfirmWebApp(_ peerId: PeerId, accountId: PeerId) -> Bool {
+        let value = UserDefaults.standard.value(forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
         return value as? Bool ?? true
     }
     
-    public static func markWebAppAsConfirmed(_ peerId: PeerId) -> Void {
-        UserDefaults.standard.set(false, forKey: "\(peerId)_\(kConfirmWebApp)")
+    public static func markWebAppAsConfirmed(_ peerId: PeerId, accountId: PeerId) -> Void {
+        UserDefaults.standard.set(false, forKey: "\(peerId)_\(kConfirmWebApp)_\(accountId.toInt64())")
     }
     
-    @available(macOS 12.0, *)
-    public static func botAccessTo(_ type: WKMediaCaptureType, peerId: PeerId) -> Bool {
-        let value = UserDefaults.standard.value(forKey: "wk2_bot_access_\(type.rawValue)_\(peerId.toInt64())") as? Bool
-        
-        if let value = value {
-            return value
-        } else {
-            return false
-        }
+    public static func botAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) -> Bool {
+        return UserDefaults.standard.value(forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())") as? Bool ?? false
     }
     
     public static func allowBotAccessToBiometric(peerId: PeerId, accountId: PeerId) {
@@ -244,9 +236,8 @@ public class FastSettings {
     }
     
     
-    @available(macOS 12.0, *)
-    public static func allowBotAccessTo(_ type: WKMediaCaptureType, peerId: PeerId) {
-        UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(type.rawValue)_\(peerId.toInt64())")
+    public static func allowBotAccessTo(_ captureType: Int, peerId: PeerId, accountId: PeerId) {
+        UserDefaults.standard.setValue(true, forKey: "wk2_bot_access_\(captureType)_\(accountId.toInt64())_\(peerId.toInt64())")
         UserDefaults.standard.synchronize()
     }
 

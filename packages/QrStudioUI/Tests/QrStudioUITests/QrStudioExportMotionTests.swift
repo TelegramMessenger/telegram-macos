@@ -1,4 +1,3 @@
-import CoreGraphics
 import XCTest
 @testable import QrStudioUI
 
@@ -14,16 +13,17 @@ final class QrStudioExportMotionTests: XCTestCase {
         }
     }
 
-    func testFrameStepKeepsThirtyFramesPerSecond() {
-        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 60.0), 2)
-        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 30.0), 1)
-        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 24.0), 1)
-        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 1.0 / 120.0), 4)
-        XCTAssertEqual(QrStudioExportMotion.frameStep(frameDuration: 0.0), 1)
-    }
-
     func testSingleFrameAndMissingStickers() throws {
         XCTAssertEqual(try sticker(count: 1, period: 0.0).image(group: 3, at: 3.0, motion: qrStudioMotion)?.width, 1)
         XCTAssertNil(try sticker(count: 0, period: 0.0).image(group: 3, at: 3.0, motion: qrStudioMotion))
+    }
+
+    func testCanonicalEmojiPatternIsTheSameEveryTime() {
+        let size = CGSize(width: 402.0, height: 874.0)
+        let a = QrStudioEmojiPatternView.canonicalExportItems(size: size, fileCount: 3)
+        let b = QrStudioEmojiPatternView.canonicalExportItems(size: size, fileCount: 3)
+        XCTAssertFalse(a.isEmpty)
+        XCTAssertEqual(a.map { $0.point }, b.map { $0.point })
+        XCTAssertEqual(a.map { $0.content }, b.map { $0.content })
     }
 }

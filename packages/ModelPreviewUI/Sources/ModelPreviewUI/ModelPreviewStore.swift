@@ -1,5 +1,5 @@
-import SceneKit
-import Metal
+import Foundation
+import PlatformServices
 import ModelPreviewCore
 
 public final class ModelPreviewTask {
@@ -58,7 +58,7 @@ public final class ModelPreviewStore {
     private let decodeQueue = DispatchQueue(label: "org.telegram.modelpreview.decode", qos: .userInitiated)
     private let renderQueue = DispatchQueue(label: "org.telegram.modelpreview.render", qos: .userInitiated)
     private let models = NSCache<NSString, ModelPreviewModel>()
-    private let images = NSCache<NSString, NSImage>()
+    private let images = NSCache<NSString, ModelPreviewSnapshot>()
     private struct Loading {
         let source: ModelPreviewSource
         var deadline: DispatchTime
@@ -74,11 +74,12 @@ public final class ModelPreviewStore {
     private var retryScheduled = false
     private var loading: [String: Loading] = [:]
     private var failed = Set<String>()
-    private lazy var renderer: SCNRenderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    private let renderSnapshot: (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot?
 
-    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewServiceInterface.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20) {
+    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot? = ModelPreviewSnapshotRenderer().render) {
         self.remote = remote
         self.limits = limits
+        self.renderSnapshot = renderSnapshot
         self.retryTimeout = retryTimeout
         models.countLimit = 32
         models.totalCostLimit = modelCostLimit
@@ -287,35 +288,16 @@ public final class ModelPreviewStore {
         }
     }
 
-    func cachedSnapshot(for source: ModelPreviewSource, size: NSSize, isDark: Bool) -> NSImage? {
-        return images.object(forKey: snapshotKey(source, size: size, isDark: isDark))
-    }
+    func cachedSnapshot(for source: ModelPreviewSource, size: CGSize, isDark: Bool) -> ModelPreviewSnapshot? { images.object(forKey: snapshotKey(source, size: size, isDark: isDark)) }
 
-    func storeSnapshot(_ image: NSImage, for source: ModelPreviewSource, size: NSSize, isDark: Bool) {
-        images.setObject(image, forKey: snapshotKey(source, size: size, isDark: isDark), cost: ModelPreviewStore.snapshotCost(image))
-    }
+    func storeSnapshot(_ image: ModelPreviewSnapshot, for source: ModelPreviewSource, size: CGSize, isDark: Bool) { images.setObject(image, forKey: snapshotKey(source, size: size, isDark: isDark), cost: ModelPreviewStore.snapshotCost(image)) }
 
-    static func snapshotCost(_ image: NSImage) -> Int {
-        var bytes = 0
-        for representation in image.representations {
-            if let bitmap = representation as? NSBitmapImageRep {
-                bytes += bitmap.bytesPerRow * bitmap.pixelsHigh
-            } else if let cgImage = representation.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                bytes += cgImage.bytesPerRow * cgImage.height
-            }
-        }
-        if bytes <= 0 {
-            bytes = Int(ceil(image.size.width) * ceil(image.size.height)) * 4
-        }
-        return max(1, bytes)
-    }
+    static func snapshotCost(_ snapshot: ModelPreviewSnapshot) -> Int { snapshot.byteCost }
 
-    private func snapshotKey(_ source: ModelPreviewSource, size: NSSize, isDark: Bool) -> NSString {
-        return "\(source.path)|\(Int(size.width))x\(Int(size.height))|\(isDark)" as NSString
-    }
+    private func snapshotKey(_ source: ModelPreviewSource, size: CGSize, isDark: Bool) -> NSString { "\(source.path)|\(Int(size.width))x\(Int(size.height))|\(isDark)" as NSString }
 
     @discardableResult
-    func renderPreview(_ source: ModelPreviewSource, size: NSSize, scale: CGFloat, isDark: Bool, completion: @escaping (ModelPreviewModel?, NSImage?, Bool) -> Void) -> ModelPreviewTask {
+    func renderPreview(_ source: ModelPreviewSource, size: CGSize, scale: CGFloat, isDark: Bool, completion: @escaping (ModelPreviewModel?, ModelPreviewSnapshot?, Bool) -> Void) -> ModelPreviewTask {
         let task = ModelPreviewTask()
         if let model = cachedModel(for: source), let image = cachedSnapshot(for: source, size: size, isDark: isDark) {
             completion(model, image, true)
@@ -351,7 +333,5 @@ public final class ModelPreviewStore {
         return task
     }
 
-    private func renderSync(model: ModelPreviewModel, size: NSSize, scale: CGFloat, isDark: Bool) -> NSImage? {
-        return ModelPreviewStage.renderSnapshot(model: model, size: size, scale: scale, isDark: isDark, renderer: renderer)
-    }
+    private func renderSync(model: ModelPreviewModel, size: CGSize, scale: CGFloat, isDark: Bool) -> ModelPreviewSnapshot? { renderSnapshot(model, size, scale, isDark) }
 }

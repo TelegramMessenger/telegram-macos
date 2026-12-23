@@ -1,4 +1,3 @@
-import AppKit
 import XCTest
 import ChatHistoryModel
 import LoomAppKit; import Colors

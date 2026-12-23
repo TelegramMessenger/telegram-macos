@@ -9,6 +9,8 @@ meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta focusState = "focused"
 meta pressFocusState = "pressed"
+meta host = "SettingsUI.ProfileMedia"
+requires account
 
 import settingsRoot
 import account
@@ -109,15 +111,14 @@ on change(name) {
         heading = layout == 1 ? l10n("Telegram.PeerInfoController") : ""
         let fields = profileFields(profile)
         if fields != data {
+            let old = data
             data = fields
             canSave = data != nil && submitted == nil
             bar = profileBar()
             if data != nil {
-                if !initialized || layout == 1 {
-                    firstName = data.firstName
-                    lastName = data.lastName
-                    initialized = true
-                }
+                if !initialized || layout == 1 || firstName == old.firstName { firstName = data.firstName }
+                if !initialized || layout == 1 || lastName == old.lastName { lastName = data.lastName }
+                initialized = true
                 if !aboutEdited && data.aboutKnown {
                     about = data.about
                     acceptedAbout = data.about

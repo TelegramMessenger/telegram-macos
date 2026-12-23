@@ -8,9 +8,10 @@ state draws = []
 func bodyPlaceholder(block, anchor, head) = block.kind == "paragraph" && block.style == "body" && block.length == 0 &&
     block.list == nil && block.firstLineIndent == 0 && anchor == head && head == block.start
 
-func placeholder(block, anchor, head) {
+func placeholder(block, anchor, head, forAccessibility) {
     let caption = block.kind == "caption" && block.length == 0
-    return caption || bodyPlaceholder(block, anchor, head)
+    let leading = block.alignment != "center" && block.alignment != "right"
+    return caption || (bodyPlaceholder(block, anchor, head) && (leading || forAccessibility))
         ? mergeRecord(caption ? captionText : bodyText, [
             "x": caption ? block.x : block.x + (block.insetX ?? 0),
             "y": caption ? block.y + block.insetY + block.mediaHeight + block.gap : block.y + block.insetY
@@ -18,8 +19,8 @@ func placeholder(block, anchor, head) {
         : nil
 }
 
-on plan(blocks, anchor, head) {
-    draws = filter(map(blocks, block => placeholder(block, anchor, head)), draw => draw != nil)
+on plan(blocks, anchor, head, forAccessibility) {
+    draws = filter(map(blocks, block => placeholder(block, anchor, head, forAccessibility)), draw => draw != nil)
 }
 
 Spacer()

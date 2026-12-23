@@ -18,7 +18,6 @@ public enum ChatMediaStickerPackPreviewSource : Hashable {
 }
 
 public struct ChatMediaUIHooks {
-    public let getAudioPlayer: ((any AccountContextProtocol)?) -> APController?
     public let showQuickLookPreview: (any AccountContextProtocol, Media, ChatHistoryEntryId?, ChatLoomHistoryModel?) -> Void
     private let presentStickerPack: (any AccountContextProtocol, PeerId?, [ChatMediaStickerPackPreviewSource], AnalyticsContext?) -> Bool
 
@@ -28,10 +27,8 @@ public struct ChatMediaUIHooks {
         return withChatPresentation(context, peerId ?? context.peerId, inherited: analyticsContext) { presentStickerPack(context, peerId, sources, $0) }
     }
 
-    public init(getAudioPlayer: @escaping ((any AccountContextProtocol)?) -> APController?,
-                showQuickLookPreview: @escaping (any AccountContextProtocol, Media, ChatHistoryEntryId?, ChatLoomHistoryModel?) -> Void,
+    public init(showQuickLookPreview: @escaping (any AccountContextProtocol, Media, ChatHistoryEntryId?, ChatLoomHistoryModel?) -> Void,
                 presentStickerPack: @escaping (any AccountContextProtocol, PeerId?, [ChatMediaStickerPackPreviewSource], AnalyticsContext?) -> Bool) {
-        self.getAudioPlayer = getAudioPlayer
         self.showQuickLookPreview = showQuickLookPreview
         self.presentStickerPack = presentStickerPack
     }
@@ -51,9 +48,7 @@ public struct ChatMediaUIHooks {
         _shared = hooks
     }
 
-    public static let placeholder = ChatMediaUIHooks(getAudioPlayer: { _ in
-        nil
-    }, showQuickLookPreview: { _, _, _, _ in
+    public static let placeholder = ChatMediaUIHooks(showQuickLookPreview: { _, _, _, _ in
     }, presentStickerPack: { _, _, _, _ in
         false
     })

@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import AppAnalytics
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -32,21 +32,11 @@ public extension AppAction where Input == WalletCard, Output == Void {
     static var peerInfoPreloadPeerCard: Self { .init("peerInfo.preloadPeerCard") }
 }
 
-public extension AppAction where Input == (Peer, (() -> NSView?)?, AnalyticsContext), Output == Void {
+public extension AppAction where Input == (Peer, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
     static var peerInfoShowPeerBalance: Self { .init("peerInfo.showPeerBalance") }
 }
 
-public struct PeerInfoProfileColors: Equatable {
-    public let text: String
-    public let background: String
-    public let border: String
-}
-
-public extension AppAction where Input == (PeerId, Signal<PeerInfoProfileColors?, NoError>, AnalyticsContext), Output == LoomScreenHost? {
-    static var peerInfoMakeGroupsInCommonController: Self { .init("peerInfo.makeGroupsInCommonController") }
-}
-
-public extension AppAction where Input == (PeerId, (() -> NSView?)?, AnalyticsContext), Output == Void {
+public extension AppAction where Input == (PeerId, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
     static var peerInfoOpenQrStudio: Self { .init("peerInfo.openQrStudio") }
 }
 
@@ -62,28 +52,12 @@ public extension AppAction where Input == PeerId, Output == (raw: AnyObject, eff
     static var peerInfoMakeInviteLinksManager: Self { .init("peerInfo.makeInviteLinksManager") }
 }
 
-public extension AppAction where Input == (PeerId, Bool, AnyObject?), Output == (controller: LoomScreenHost, onComplete: Signal<PeerId?, NoError>)? {
-    static var peerInfoMakeChannelVisibilityController: Self { .init("peerInfo.makeChannelVisibilityController") }
-}
-
-public extension AppAction where Input == Peer, Output == LoomScreenHost {
-    static var peerInfoMakeChannelDiscussionSetupController: Self { .init("peerInfo.makeChannelDiscussionSetupController") }
-}
-
-public extension AppAction where Input == PeerId, Output == LoomScreenHost {
-    static var peerInfoMakeWelcomeMessageController: Self { .init("peerInfo.makeWelcomeMessageController") }
-}
-
-public extension AppAction where Input == (PeerId, PeerAllowedReactions?, AvailableReactions?), Output == LoomScreenHost {
-    static var peerInfoMakeGroupReactionsSettingsController: Self { .init("peerInfo.makeGroupReactionsSettingsController") }
+public extension AppAction where Input == PeerId, Output == Any? {
+    static var peerInfoWelcomeContents: Self { .init("peerInfo.welcomeContents") }
 }
 
 public extension AppAction where Input == (PeerId, PeerAllowedReactions?, AvailableReactions, Int32?, Bool?), Output == Void {
     static var peerInfoShowChannelReactions: Self { .init("peerInfo.showChannelReactions") }
-}
-
-public extension AppAction where Input == (PeerId, MessageHistoryThreadData, Int64), Output == LoomScreenHost {
-    static var peerInfoMakeForumTopicEditController: Self { .init("peerInfo.makeForumTopicEditController") }
 }
 
 public extension AppAction where Input == (PeerId, PeerInfoFragmentSubject, (String) -> Void), Output == Void {
@@ -128,26 +102,13 @@ enum PeerInfoAppActions {
         AppActions.perform(.peerInfoSendMoney, context, (peer, analyticsContext))
     }
 
-    static func showPeerBalanceObserved(_ context: any AccountContextProtocol, _ peer: Peer, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
+    static func showPeerBalanceObserved(_ context: any AccountContextProtocol, _ peer: Peer, _ morphSource: (() -> LoomHost?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoShowPeerBalance, context, (peer, morphSource, analyticsContext))
     }
 
-    static func makeGroupsInCommonControllerObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, profileTheme: Signal<PeerInfoRowTheme?, NoError> = .single(nil), analyticsContext: AnalyticsContext) -> LoomScreenHost? {
-        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        guard let controller = AppActions.perform(.peerInfoMakeGroupsInCommonController, context, (peerId, profileTheme |> map { $0.map { PeerInfoProfileColors(text: PeerInfoLoomRowsItem.hex($0.textColor), background: PeerInfoLoomRowsItem.hex($0.backgroundColor), border: PeerInfoLoomRowsItem.hex($0.borderColor)) } }, origin)) ?? nil else { return nil }
-        if let current = controller.analyticsContext, current.isExcluded || (!origin.isExcluded && current.scope?.isValid != true) {
-            controller.analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: current)
-        } else {
-            controller.analyticsContext = origin
-        }
-        return controller
-    }
-
-    static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> NSView?)?, analyticsContext: AnalyticsContext) {
+    static func openQrStudioObserved(_ context: any AccountContextProtocol, _ peerId: PeerId, _ morphSource: (() -> LoomHost?)?, analyticsContext: AnalyticsContext) {
         let presentation = analyticsContext.beginPresentation()
         defer { presentation.end() }
         AppActions.perform(.peerInfoOpenQrStudio, context, (peerId, morphSource, analyticsContext))

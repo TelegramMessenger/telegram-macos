@@ -1,5 +1,6 @@
-import AppKit
+import Colors; import AppKit
 import LoomUI
+import LoomAppKit
 import Metal
 import XCTest
 @testable import SceneEffects
@@ -14,14 +15,32 @@ func dissolveWindow(size: CGSize = CGSize(width: 16, height: 16), style: NSWindo
 
 func dissolveImage(_ width: Int, _ height: Int, title: Int = 0) throws -> CGImage {
     let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(NSColor.red.cgColor)
+    context.setFillColor(PlatformColor(0xff0000).cgColor)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    context.setFillColor(NSColor.blue.cgColor)
+    context.setFillColor(PlatformColor(0x0000ff).cgColor)
     context.fill(CGRect(x: 0, y: height - title, width: width, height: title))
     return try XCTUnwrap(context.makeImage())
 }
 
 final class ThemeDissolveTests: XCTestCase {
+    func testTransitionCaptureOnlyPreparesFallbackWhenNeeded() throws {
+        let (window, view) = try dissolveWindow()
+        defer { window.orderOut(nil) }
+        let host: MacSnapshotHost = view
+        let image = try dissolveImage(16, 16)
+        var prepared = 0
+        let captured = host.transitionImage(capture: { source, rect in
+            XCTAssertTrue(source === view)
+            XCTAssertEqual(rect, view.bounds)
+            return image
+        }, fallback: LoomModalMorph.snapshotImage(_:), prepareFallback: { prepared += 1 })
+        XCTAssertNotNil(captured)
+        XCTAssertEqual(prepared, 0)
+        _ = host.transitionImage(capture: { _, _ in nil }, fallback: LoomModalMorph.snapshotImage(_:),
+                                 prepareFallback: { prepared += 1 })
+        XCTAssertEqual(prepared, 1)
+    }
+
     func testChatStyleSelectsTheSweepDirectionInEitherPalette() throws {
         let (window, view) = try dissolveWindow(), image = try dissolveImage(16, 16)
         for dark in [false, true] {
@@ -41,7 +60,7 @@ final class ThemeDissolveTests: XCTestCase {
         let aligned = try XCTUnwrap(ThemeDissolveRun.alignedSnapshot(image, for: window))
         XCTAssertEqual(aligned.width, image.width)
         XCTAssertEqual(CGFloat(aligned.height), view.frame.height * scale, accuracy: 2)
-        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: aligned).colorAt(x: aligned.width / 2, y: aligned.height - 5)?.usingColorSpace(.deviceRGB))
+        let color = try XCTUnwrap(NSBitmapImageRep(cgImage: aligned.bitmap).colorAt(x: aligned.width / 2, y: aligned.height - 5)?.usingColorSpace(.sRGB))
         XCTAssertGreaterThan(color.redComponent, 0.7)
         XCTAssertLessThan(color.blueComponent, 0.32)
         view.setBoundsSize(NSSize(width: view.frame.width / 1.25, height: view.frame.height / 1.25))
@@ -53,7 +72,7 @@ final class ThemeDissolveTests: XCTestCase {
         let width = 320, height = 200, style = ThemeDissolveStyle()
         let size = CGSize(width: width, height: height), total = width * height
         let grid = style.grid(for: size)
-        let texture = try XCTUnwrap(renderer.texture(dissolveImage(width, height)))
+        let draw = try XCTUnwrap(renderer.prepare(dissolveImage(width, height)))
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared
@@ -61,7 +80,7 @@ final class ThemeDissolveTests: XCTestCase {
         func frame(_ time: Float, mirrored: Bool = false) throws -> (opaque: Int, clear: Int, translucent: Int, swept: Int) {
             let buffer = try XCTUnwrap(renderer.queue.makeCommandBuffer())
             let uniforms = style.uniforms(size: size, block: grid.block, columns: grid.columns, rows: grid.rows, time: time, seed: 1337, mirrored: mirrored)
-            renderer.encode(buffer, target: target, snapshot: texture, uniforms: uniforms)
+            XCTAssertTrue(draw.encode(buffer, target: target, uniforms: uniforms.values, instances: grid.columns * grid.rows))
             buffer.commit()
             buffer.waitUntilCompleted()
             XCTAssertEqual(buffer.status, .completed)
@@ -98,10 +117,16 @@ final class ThemeDissolveTests: XCTestCase {
             XCTAssertTrue(view.layer?.sublayers?.isEmpty ?? true)
             return run
         }
+        let interrupted = attach(false)
+        interrupted.displayOptionsChanged(reduceMotion: false)
+        XCTAssertTrue(interrupted.view.surface.superlayer === view.layer)
+        interrupted.displayOptionsChanged(reduceMotion: true)
+        XCTAssertNil(interrupted.view.surface.superlayer)
+        XCTAssertFalse(ThemeDissolve.cancel(in: window))
         style.sweep = 0.2
         let child = LoomHostView(frame: view.bounds)
         child.wantsLayer = true
-        child.layer?.backgroundColor = NSColor.green.cgColor
+        child.layer?.backgroundColor = PlatformColor(0x00ff00).cgColor
         view.addSubview(child)
         let latest = attach(true)
         view.layoutSubtreeIfNeeded()

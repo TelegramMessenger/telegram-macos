@@ -4,7 +4,9 @@ meta widthState = "width"
 meta heightState = "viewport"
 meta done = "Navigation.Edit"
 meta doneState = "bar"
-meta analytics = "settings.storage_usage"
+meta analytics = peerId == "" ? "settings.storage_usage" : "settings.storage_usage.chat"
+meta avatarFont = 14
+requires account
 
 import text
 import ui
@@ -14,6 +16,7 @@ import scroll
 import storageUsageScreen
 import byteSize from "./byte-size.loom"
 
+state peerId = ""
 state data = ["ready": false, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 0, "keep": ["privateChats": 2147483647, "groups": 2147483647, "channels": 2147483647, "stories": 2147483647], "exceptions": [], "segments": false, "tabs": [], "editing": false, "selecting": false, "selectedBytes": -1, "hasMessages": false, "hasPeers": false] from storageUsageScreen.state()
 state viewport = 0
 state width = 0
@@ -34,7 +37,7 @@ func sizeText(b) = byteSize.label(b, 1000)
 func bytes(id) = first(data.categories, c => c.id == id).bytes ?? 0
 func others() = count(data.categories) - min(4, count(data.categories)) > 1 ? map(slice(sortBy(data.categories, c => c.bytes), 0, 3), "id") : []
 func otherBytes(o) = sum(filter(data.categories, c => contains(o, c.id)), "bytes")
-func present() = sortBy(filter(["photos", "videos", "files", "music", "stickers", "avatars", "misc"], id => any(data.categories, c => c.id == id)), id => -bytes(id))
+func present() = sortBy(filter(["photos", "videos", "files", "music", "stickers", "avatars", "misc", "stories"], id => any(data.categories, c => c.id == id)), id => -bytes(id))
 func otherIndex(p, o) = findIndex(p, id => contains(o, id))
 func withOther(p, o) = otherIndex(p, o) >= 0 && otherBytes(o) > 0
 func pieOrder(p, o) = withOther(p, o) ? slice(p, 0, otherIndex(p, o)) + ["other"] + slice(p, otherIndex(p, o), count(p)) : p

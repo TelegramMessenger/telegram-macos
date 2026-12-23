@@ -1,16 +1,18 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import LoomAppKit; import FoundationUtils
 import TelegramContext
 import InputDataUI
 import AssistantStudio
 import Strings
 
-public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
+public final class LoomDeveloperWindow: NSObject {
     private static var current: LoomDeveloperWindow?
 
     private let window: Window
     private let screen: LoomScreenController
     private let workspace: LoomDeveloperWorkspace
+    private var closing: PlatformObservation?
 
     public static func open(context: any AccountContextProtocol) {
         present(context: context)
@@ -94,7 +96,8 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
         screen.barHeight = 0
         let host = LoomDeveloperWindow(window: window, screen: screen, workspace: workspace)
         current = host
-        window.delegate = host
+        window.undoHistory = workspace.history.undoManager
+        host.closing = Platform.current.application.observeWindow(window, [.close]) { [weak host] _ in host?.windowClosed() }
         window.closeInterceptor = { [weak host] in
             guard let host, host.workspace.dirty else { return false }
             _ = host.screen.handle("requestClose")
@@ -154,7 +157,7 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
     }
 
     private func routeShortcuts() {
-        let shortcuts: [(KeyboardKey, NSEvent.ModifierFlags, HandlerPriority, String)] = [
+        let shortcuts: [(KeyboardKey, PlatformModifierFlags, HandlerPriority, String)] = [
             (.R, [.command], .high, "run"),
             (.Period, [.command], .high, "stop"),
             (.Zero, [.command, .option], .modal, "inspector"),
@@ -174,11 +177,8 @@ public final class LoomDeveloperWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    public func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
-        workspace.history.undoManager
-    }
-
-    public func windowWillClose(_ notification: Notification) {
+    private func windowClosed() {
+        closing?.cancel()
         window.removeAllHandlers(for: self)
         screen.viewWillDisappear(false)
         screen.viewDidDisappear(false)

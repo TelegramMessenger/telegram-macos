@@ -1,7 +1,8 @@
 import ChatPermissions
+import HistoryPointer
 import Postbox
 import TelegramCore
-import LoomAppKit
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramMedia
 import TelegramTheme
@@ -63,7 +64,7 @@ public struct ChatActiveGroupCallInfo: Equatable {
     public var activeCall: CachedChannelData.ActiveCall
     public let data: GroupCallPanelData?
     public let callJoinPeerId: PeerId?
-    public let joinHash: String?
+    public var joinHash: String?
     public let isLive: Bool
     public init(activeCall: CachedChannelData.ActiveCall, data: GroupCallPanelData?, callJoinPeerId: PeerId?, joinHash: String?, isLive: Bool) {
         self.activeCall = activeCall
@@ -71,10 +72,6 @@ public struct ChatActiveGroupCallInfo: Equatable {
         self.callJoinPeerId = callJoinPeerId
         self.joinHash = joinHash
         self.isLive = isLive
-    }
-    
-    public func withUpdatedJoinHash(_ joinHash: String?) -> ChatActiveGroupCallInfo {
-        return ChatActiveGroupCallInfo(activeCall: self.activeCall, data: self.data, callJoinPeerId: self.callJoinPeerId, joinHash: joinHash, isLive: self.isLive)
     }
 }
 
@@ -302,23 +299,108 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
     }
 
+    public struct Header: Equatable {
+        public var peer: Peer? { didSet { restrictionInfo = (peer as? TelegramChannel)?.restrictionInfo ?? restrictionInfo } }
+        public var mainPeer: Peer?
+        public var accountPeer: Peer?
+        public var restrictionInfo: PeerAccessRestrictionInfo?
+        public var cachedData: CachedPeerData?
+        public var presence: TelegramUserPresence?
+        public var notificationSettings: TelegramPeerNotificationSettings?
+        public var mutedByDefault = false
+        public var threadInfo: MessageHistoryThreadData?
+        public var isGeneralTopicClosed = false
+        public var translateState: TranslateState?
+        public var pinnedMessageId: ChatPinnedMessage?
+        public var canPinMessage = false
+        public var isBlocked: Bool?
+        public var isNotAccessible = false
+        public var hasScheduled = false
+        public var slowMode: SlowMode?
+        public var groupCall: ChatActiveGroupCallInfo?
+        public var messageSecretTimeout: CachedPeerAutoremoveTimeout?
+        public var allowedReactions: PeerAllowedReactions?
+        public var sendAsPeers: [SendAsPeer]?
+        public var currentSendAsPeerId: PeerId?
+        public var inviteRequestsPending: Int32?
+        public var botMenu: BotMenu?
+        public var attachItems: [AttachMenuBot] = []
+        public var savedMessageTags: SavedMessageTagsValue?
+        public var displaySavedChatsAsTopics = false
+        public var playedMessageEffects: [MessageId] = []
+        public var connectedBot: ChatBotManagerData?
+        public var shortcuts: ShortcutMessageList?
+        public var adMessage: Message?
+        public var discussionGroupId: CachedChannelData.LinkedDiscussionPeerId = .unknown
+        public var peerStatus: ChatPeerStatus?
+        public var starsState: StarsContext.State?
+        public var monoforumState: MonoforumUIState?
+        public var monoforumTopics: [EngineChatList.Item] = []
+        public var removePaidMessageFeeData: RemovePaidMessageFeeData?
+
+        public static func == (lhs: Header, rhs: Header) -> Bool {
+            guard arePeersEqual(lhs.peer, rhs.peer), arePeersEqual(lhs.mainPeer, rhs.mainPeer), arePeersEqual(lhs.accountPeer, rhs.accountPeer),
+                  lhs.restrictionInfo == rhs.restrictionInfo, lhs.presence == rhs.presence, lhs.threadInfo == rhs.threadInfo, lhs.isGeneralTopicClosed == rhs.isGeneralTopicClosed, lhs.translateState == rhs.translateState,
+                  lhs.pinnedMessageId == rhs.pinnedMessageId, lhs.canPinMessage == rhs.canPinMessage, lhs.isBlocked == rhs.isBlocked,
+                  lhs.isNotAccessible == rhs.isNotAccessible, lhs.hasScheduled == rhs.hasScheduled, lhs.slowMode == rhs.slowMode, lhs.groupCall == rhs.groupCall,
+                  lhs.messageSecretTimeout == rhs.messageSecretTimeout, lhs.allowedReactions == rhs.allowedReactions, lhs.sendAsPeers == rhs.sendAsPeers,
+                  lhs.currentSendAsPeerId == rhs.currentSendAsPeerId, lhs.inviteRequestsPending == rhs.inviteRequestsPending, lhs.botMenu == rhs.botMenu,
+                  lhs.savedMessageTags == rhs.savedMessageTags, lhs.displaySavedChatsAsTopics == rhs.displaySavedChatsAsTopics,
+                  lhs.playedMessageEffects == rhs.playedMessageEffects, lhs.connectedBot == rhs.connectedBot, lhs.shortcuts == rhs.shortcuts,
+                  lhs.adMessage == rhs.adMessage, lhs.discussionGroupId == rhs.discussionGroupId, lhs.peerStatus == rhs.peerStatus, lhs.starsState == rhs.starsState,
+                  lhs.monoforumState == rhs.monoforumState, lhs.monoforumTopics == rhs.monoforumTopics, lhs.removePaidMessageFeeData == rhs.removePaidMessageFeeData
+            else { return false }
+            return optionalMatch(lhs.cachedData, rhs.cachedData) { $0.isEqual(to: $1) }
+        }
+    }
+
+    public private(set) var header = Header()
+    public var peer: Peer? { header.peer }
+    public var mainPeer: Peer? { header.mainPeer }
+    public var accountPeer: Peer? { header.accountPeer }
+    public var restrictionInfo: PeerAccessRestrictionInfo? { header.restrictionInfo }
+    public var cachedData: CachedPeerData? { header.cachedData }
+    public var presence: TelegramUserPresence? { header.presence }
+    public var notificationSettings: TelegramPeerNotificationSettings? { header.notificationSettings }
+    public var mutedByDefault: Bool { header.mutedByDefault }
+    public var threadInfo: MessageHistoryThreadData? { header.threadInfo }
+    public var translateState: TranslateState? { header.translateState }
+    public var pinnedMessageId: ChatPinnedMessage? { header.pinnedMessageId }
+    public var canPinMessage: Bool { header.canPinMessage }
+    public var isBlocked: Bool? { header.isBlocked }
+    public var isNotAccessible: Bool { header.isNotAccessible }
+    public var hasScheduled: Bool { header.hasScheduled }
+    public var slowMode: SlowMode? { header.slowMode }
+    public var groupCall: ChatActiveGroupCallInfo? { header.groupCall }
+    public var messageSecretTimeout: CachedPeerAutoremoveTimeout? { header.messageSecretTimeout }
+    public var allowedReactions: PeerAllowedReactions? { header.allowedReactions }
+    public var sendAsPeers: [SendAsPeer]? { header.sendAsPeers }
+    public var currentSendAsPeerId: PeerId? { header.currentSendAsPeerId }
+    public var inviteRequestsPending: Int32? { header.inviteRequestsPending }
+    public var botMenu: BotMenu? { header.botMenu }
+    public var attachItems: [AttachMenuBot] { header.attachItems }
+    public var savedMessageTags: SavedMessageTagsValue? { header.savedMessageTags }
+    public var displaySavedChatsAsTopics: Bool { header.displaySavedChatsAsTopics }
+    public var playedMessageEffects: [MessageId] { header.playedMessageEffects }
+    public var connectedBot: ChatBotManagerData? { header.connectedBot }
+    public var shortcuts: ShortcutMessageList? { header.shortcuts }
+    public var adMessage: Message? { header.adMessage }
+    public var discussionGroupId: CachedChannelData.LinkedDiscussionPeerId { header.discussionGroupId }
+    public var peerStatus: ChatPeerStatus? { header.peerStatus }
+    public var starsState: StarsContext.State? { header.starsState }
+    public var monoforumState: MonoforumUIState? { header.monoforumState }
+    public var monoforumTopics: [EngineChatList.Item] { header.monoforumTopics }
+    public var removePaidMessageFeeData: RemovePaidMessageFeeData? { header.removePaidMessageFeeData }
+
     public private(set) var interfaceState: ChatInterfaceState
-    public private(set) var peer: Peer?
-    public private(set) var mainPeer: Peer?
-    public private(set) var accountPeer: Peer?
     public private(set) var chatLocation: ChatLocation
     public private(set) var chatMode: ChatMode
     public private(set) var searchMode: ChatSearchModeState
-    public private(set) var notificationSettings: TelegramPeerNotificationSettings?
-    public private(set) var mutedByDefault: Bool = false
     public private(set) var inputQueryResult: ChatPresentationInputQueryResult?
     public private(set) var keyboardButtonsMessage: Message?
     public private(set) var initialAction: ChatInitialAction?
     public private(set) var historyCount: Int?
-    public private(set) var isBlocked: Bool?
     public private(set) var recordingState: ChatRecordingState?
-    public private(set) var peerStatus: ChatPeerStatus?
-    public private(set) var pinnedMessageId: ChatPinnedMessage?
     public private(set) var urlPreview: (String, TelegramMediaWebpage)?
     public private(set) var selectionState: ChatInterfaceSelectionState? {
         didSet { if selectionState?.selectedIds != oldValue?.selectedIds { canSendSelectionNow = false } }
@@ -329,53 +411,17 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var sidebarEnabled: Bool?
     public private(set) var sidebarShown: Bool?
     public private(set) var layout: SplitViewState?
-    public private(set) var discussionGroupId: CachedChannelData.LinkedDiscussionPeerId
     public private(set) var isEmojiSection: Bool
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
-    public private(set) var isNotAccessible: Bool = false
-    public private(set) var hasScheduled: Bool = false
-    public private(set) var slowMode: SlowMode?
     public private(set) var hidePinnedMessage: Bool = false
-    public private(set) var canPinMessage: Bool = false
     public private(set) var tempPinnedMaxId: MessageId?
-    public private(set) var restrictionInfo: PeerAccessRestrictionInfo?
-    public private(set) var groupCall: ChatActiveGroupCallInfo?
-    public private(set) var messageSecretTimeout: CachedPeerAutoremoveTimeout?
     public private(set) var reportMode: ReportReasonValue?
-    public private(set) var currentSendAsPeerId: PeerId?
-    public private(set) var inviteRequestsPending: Int32?
     public private(set) var inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?
-    public private(set) var botMenu: BotMenu?
-    public private(set) var sendAsPeers: [SendAsPeer]?
-    public private(set) var allowedReactions: PeerAllowedReactions?
-    public private(set) var attachItems: [AttachMenuBot] = []
-    public private(set) var cachedData: CachedPeerData?
-    public private(set) var presence: TelegramUserPresence?
-    public private(set) var threadInfo: MessageHistoryThreadData?
-    public private(set) var translateState: TranslateState?
-    public private(set) var savedMessageTags: SavedMessageTagsValue?
-    public private(set) var displaySavedChatsAsTopics: Bool = false
-
-    public private(set) var playedMessageEffects: [MessageId] = []
-
-    public private(set) var connectedBot: ChatBotManagerData?
-
-    public private(set) var shortcuts: ShortcutMessageList?
-
-    public private(set) var adMessage: Message?
     public private(set) var acknowledgedPaidMessage: Bool = false
     public private(set) var alwaysPaidMessage: Bool = false
-
     public private(set) var _sendPaidMessageStars: StarsAmount?
-
-    public private(set) var starsState: StarsContext.State?
-
     public private(set) var freezeAccount: Int32 = 0
     public private(set) var freezeAccountAppealAddressName: String?
-
-    public private(set) var monoforumState: MonoforumUIState?
-    public private(set) var monoforumTopics: [EngineChatList.Item] = []
-    public private(set) var removePaidMessageFeeData: RemovePaidMessageFeeData?
 
     public var allowPostSuggestion: Bool {
         return isMonoforum && peer?.groupAccess.canManageDirect == false
@@ -693,8 +739,10 @@ public final class ChatPresentationInterfaceState: Equatable {
 
             case .history:
                 if peerIsChannelForum(peer) {
-                    if (cachedData as? CachedChannelData)?.viewForumAsMessages.knownValue != true, interfaceState.replyMessage == nil, chatLocation.threadId == nil {
-                        return .restricted(L.chat.inputReplyToAnswer)
+                    if chatLocation.threadId == nil, peer.participationStatus == .member, !peer.hasPermission(.manageTopics) {
+                        let repliesInChat = interfaceState.replyMessageId?.messageId.peerId == peer.id
+                        if repliesInChat, interfaceState.replyMessage?.associatedThreadInfo?.isClosed == true { return .restricted(L.chat.inputTopicClosed) }
+                        if !repliesInChat, header.isGeneralTopicClosed { return .restricted(L.chat.inputReplyToAnswer) }
                     }
                 } else if peer.isMonoForum, chatLocation.threadId == nil, peer.isAdmin, interfaceState.replyMessage == nil {
                     return .restricted(L.chat.inputReplyToAnswerMonoforumNew)
@@ -843,27 +891,19 @@ public final class ChatPresentationInterfaceState: Equatable {
         self.chatMode = chatMode
         self.canInvokeBasicActions = (delete: false, forward: false)
         self.limitConfiguration = LimitsConfiguration.defaultValue
-        self.discussionGroupId = .unknown
     }
     
     private init(copying state: ChatPresentationInterfaceState) {
+        header = state.header
         interfaceState = state.interfaceState
-        peer = state.peer
-        mainPeer = state.mainPeer
-        accountPeer = state.accountPeer
         chatLocation = state.chatLocation
         chatMode = state.chatMode
         searchMode = state.searchMode
-        notificationSettings = state.notificationSettings
-        mutedByDefault = state.mutedByDefault
         inputQueryResult = state.inputQueryResult
         keyboardButtonsMessage = state.keyboardButtonsMessage
         initialAction = state.initialAction
         historyCount = state.historyCount
-        isBlocked = state.isBlocked
         recordingState = state.recordingState
-        peerStatus = state.peerStatus
-        pinnedMessageId = state.pinnedMessageId
         urlPreview = state.urlPreview
         selectionState = state.selectionState
         canSendSelectionNow = state.canSendSelectionNow
@@ -872,45 +912,17 @@ public final class ChatPresentationInterfaceState: Equatable {
         sidebarEnabled = state.sidebarEnabled
         sidebarShown = state.sidebarShown
         layout = state.layout
-        discussionGroupId = state.discussionGroupId
         isEmojiSection = state.isEmojiSection
         canInvokeBasicActions = state.canInvokeBasicActions
-        isNotAccessible = state.isNotAccessible
-        hasScheduled = state.hasScheduled
-        slowMode = state.slowMode
         hidePinnedMessage = state.hidePinnedMessage
-        canPinMessage = state.canPinMessage
         tempPinnedMaxId = state.tempPinnedMaxId
-        restrictionInfo = state.restrictionInfo
-        groupCall = state.groupCall
-        messageSecretTimeout = state.messageSecretTimeout
         reportMode = state.reportMode
-        currentSendAsPeerId = state.currentSendAsPeerId
-        inviteRequestsPending = state.inviteRequestsPending
         inviteRequestsPendingPeers = state.inviteRequestsPendingPeers
-        botMenu = state.botMenu
-        sendAsPeers = state.sendAsPeers
-        allowedReactions = state.allowedReactions
-        attachItems = state.attachItems
-        cachedData = state.cachedData
-        presence = state.presence
-        threadInfo = state.threadInfo
-        translateState = state.translateState
-        savedMessageTags = state.savedMessageTags
-        displaySavedChatsAsTopics = state.displaySavedChatsAsTopics
-        playedMessageEffects = state.playedMessageEffects
-        connectedBot = state.connectedBot
-        shortcuts = state.shortcuts
-        adMessage = state.adMessage
         acknowledgedPaidMessage = state.acknowledgedPaidMessage
         alwaysPaidMessage = state.alwaysPaidMessage
         _sendPaidMessageStars = state._sendPaidMessageStars
-        starsState = state.starsState
         freezeAccount = state.freezeAccount
         freezeAccountAppealAddressName = state.freezeAccountAppealAddressName
-        monoforumState = state.monoforumState
-        monoforumTopics = state.monoforumTopics
-        removePaidMessageFeeData = state.removePaidMessageFeeData
     }
 
     private func updating(_ change: (ChatPresentationInterfaceState) -> Void) -> ChatPresentationInterfaceState {
@@ -932,74 +944,44 @@ public final class ChatPresentationInterfaceState: Equatable {
             return true
         }
         guard
+            lhs.header == rhs.header,
             lhs.interfaceState == rhs.interfaceState,
-            lhs.removePaidMessageFeeData == rhs.removePaidMessageFeeData,
-            lhs.discussionGroupId == rhs.discussionGroupId,
-            optionalMatch(lhs.peer, rhs.peer, by: { $0.isEqual($1) }),
-            lhs.translateState == rhs.translateState,
             lhs.contentSettings == rhs.contentSettings,
-            lhs.playedMessageEffects == rhs.playedMessageEffects,
             lhs.freezeAccountAppealAddressName == rhs.freezeAccountAppealAddressName,
             lhs.freezeAccount == rhs.freezeAccount,
-            optionalMatch(lhs.mainPeer, rhs.mainPeer, by: { $0.isEqual($1) }),
-            optionalMatch(lhs.accountPeer, rhs.accountPeer, by: { $0.isEqual($1) }),
             lhs.tempPinnedMaxId == rhs.tempPinnedMaxId,
-            lhs.inviteRequestsPending == rhs.inviteRequestsPending,
             lhs.inviteRequestsPendingPeers == rhs.inviteRequestsPendingPeers,
-            lhs.restrictionInfo == rhs.restrictionInfo,
             lhs.limitConfiguration == rhs.limitConfiguration,
-            lhs.botMenu == rhs.botMenu,
             lhs.chatLocation == rhs.chatLocation,
-            lhs.hasScheduled == rhs.hasScheduled,
             lhs.chatMode == rhs.chatMode,
-            lhs.canPinMessage == rhs.canPinMessage,
             lhs.hidePinnedMessage == rhs.hidePinnedMessage,
             lhs.state == rhs.state,
-            lhs.slowMode == rhs.slowMode,
             lhs.searchMode == rhs.searchMode,
             lhs.sidebarEnabled == rhs.sidebarEnabled,
             lhs.sidebarShown == rhs.sidebarShown,
             lhs.layout == rhs.layout,
             lhs.reportMode == rhs.reportMode,
-            lhs.shortcuts == rhs.shortcuts,
-            lhs.connectedBot == rhs.connectedBot,
             lhs.recordingState == rhs.recordingState,
-            lhs.currentSendAsPeerId == rhs.currentSendAsPeerId,
             lhs.inputQueryResult == rhs.inputQueryResult,
             lhs.initialAction == rhs.initialAction,
             lhs.historyCount == rhs.historyCount,
-            lhs.isBlocked == rhs.isBlocked,
-            lhs.peerStatus == rhs.peerStatus,
-            lhs.isNotAccessible == rhs.isNotAccessible,
             lhs.selectionState == rhs.selectionState, lhs.canSendSelectionNow == rhs.canSendSelectionNow,
-            lhs.sendAsPeers == rhs.sendAsPeers,
-            lhs.groupCall == rhs.groupCall,
-            lhs.messageSecretTimeout == rhs.messageSecretTimeout,
-            lhs.pinnedMessageId == rhs.pinnedMessageId,
             lhs.isEmojiSection == rhs.isEmojiSection,
-            lhs.allowedReactions == rhs.allowedReactions,
-            lhs.savedMessageTags == rhs.savedMessageTags,
             lhs.acknowledgedPaidMessage == rhs.acknowledgedPaidMessage,
             lhs.alwaysPaidMessage == rhs.alwaysPaidMessage,
-            lhs.starsState == rhs.starsState,
             lhs._sendPaidMessageStars == rhs._sendPaidMessageStars,
             lhs.sendPaidMessageStars == rhs.sendPaidMessageStars,
-            lhs.displaySavedChatsAsTopics == rhs.displaySavedChatsAsTopics,
             optionalMatch(lhs.urlPreview, rhs.urlPreview, by: { left, right in left.0 == right.0 && left.1.isEqual(to: right.1) }),
             optionalMatch(lhs.keyboardButtonsMessage, rhs.keyboardButtonsMessage, by: { left, right in left.id == right.id && left.stableVersion == right.stableVersion }),
             lhs.effectiveInput == rhs.effectiveInput || lhs.inputContext == rhs.inputContext,
-            lhs.canInvokeBasicActions == rhs.canInvokeBasicActions,
-            optionalMatch(lhs.cachedData, rhs.cachedData, by: { left, right in left.isEqual(to: right) }),
-            lhs.threadInfo == rhs.threadInfo,
-            lhs.presence == rhs.presence,
-            lhs.adMessage == rhs.adMessage,
-            lhs.monoforumState == rhs.monoforumState,
-            lhs.monoforumTopics == rhs.monoforumTopics
+            lhs.canInvokeBasicActions == rhs.canInvokeBasicActions
         else {
             return false
         }
         return true
     }
+
+    public func updatingHeader(_ change: (inout Header) -> Void) -> ChatPresentationInterfaceState { updating { change(&$0.header) } }
 
     public func updatedInterfaceState(_ f: (ChatInterfaceState) -> ChatInterfaceState) -> ChatPresentationInterfaceState {
         return updating { $0.interfaceState = f(self.interfaceState) }
@@ -1020,28 +1002,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
     }
 
-    public func updatedPeer(_ f: (Peer?) -> Peer?) -> ChatPresentationInterfaceState {
-        
-        let peer = f(self.peer)
-        let restrictionInfo = (peer as? TelegramChannel)?.restrictionInfo ?? self.restrictionInfo
-        
-        return updating { snapshot in
-            snapshot.peer = peer
-            snapshot.restrictionInfo = restrictionInfo
-        }
-    }
-    
-    public func updatedMainPeer(_ mainPeer: Peer?) -> ChatPresentationInterfaceState {
-        return updating { $0.mainPeer = mainPeer }
-    }
-    
-    public func updatedNotificationSettings(_ notificationSettings:TelegramPeerNotificationSettings?, mutedByDefault: Bool) -> ChatPresentationInterfaceState {
-        return updating { snapshot in
-            snapshot.notificationSettings = notificationSettings
-            snapshot.mutedByDefault = mutedByDefault
-        }
-    }
-    
     public func updatedSearchMode(_ searchMode: ChatSearchModeState) -> ChatPresentationInterfaceState {
 
         return updating { $0.searchMode = searchMode }
@@ -1061,14 +1021,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     
     public func withoutRecordingState() -> ChatPresentationInterfaceState {
          return updating { $0.recordingState = nil }
-    }
-    
-    public func withUpdatedBlocked(_ blocked:Bool) -> ChatPresentationInterfaceState {
-         return updating { $0.isBlocked = blocked }
-    }
-    
-    public func withUpdatedPinnedMessageId(_ pinnedMessageId:ChatPinnedMessage?) -> ChatPresentationInterfaceState {
-        return updating { $0.pinnedMessageId = pinnedMessageId }
     }
     
     public func withEditMessage(_ message:Message) -> ChatPresentationInterfaceState {
@@ -1100,18 +1052,9 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public func withToggledSelectedMessage(_ messageId: MessageId) -> ChatPresentationInterfaceState {
-        var selectedIds = self.selectionState?.selectedIds ?? []
-        let isSelected = selectedIds.remove(messageId) != nil
-        if !isSelected { selectedIds.insert(messageId) }
-        
-        var selectionState: ChatInterfaceSelectionState = self.selectionState?.withUpdatedSelectedIds(selectedIds) ?? ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: nil)
-        
-        if let event = Platform.current.input.nativeEvent, !event.modifierFlags.contains(.shift) {
-            let anchor = isSelected ? selectedIds.first(where: { $0 > messageId }) : nil
-            selectionState = selectionState.withUpdatedLastSelected(anchor ?? messageId)
-        }
-        
-        return updating { $0.selectionState = selectionState }
+        var selectedIds = selectionState?.selectedIds ?? []
+        let anchor = HistoryPointer.toggleSelection(messageId, in: &selectedIds, anchor: selectionState?.lastSelectedId, event: Platform.current.input.currentEvent)
+        return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selectedIds, lastSelectedId: anchor) }
     }
     
     public func withSelectedMessages(_ ids: [MessageId]) -> ChatPresentationInterfaceState {
@@ -1147,116 +1090,26 @@ public final class ChatPresentationInterfaceState: Equatable {
         }
     }
     
-    public func withUpdatedIsNotAccessible(_ isNotAccessible:Bool) -> ChatPresentationInterfaceState {
-        return updating { $0.isNotAccessible = isNotAccessible }
-    }
-    
     public func withUpdatedLimitConfiguration(_ limitConfiguration:LimitsConfiguration) -> ChatPresentationInterfaceState {
         return updating { $0.limitConfiguration = limitConfiguration }
     }
     
-    public func updateSlowMode(_ f: (SlowMode?)->SlowMode?) -> ChatPresentationInterfaceState {
-        
-        return updating { $0.slowMode = f(self.slowMode) }
-    }
-    public func withUpdatedHasScheduled(_ hasScheduled: Bool) -> ChatPresentationInterfaceState {
-        return updating { $0.hasScheduled = hasScheduled }
-    }
     public func withUpdatedHidePinnedMessage(_ hidePinnedMessage: Bool) -> ChatPresentationInterfaceState {
         return updating { $0.hidePinnedMessage = hidePinnedMessage }
-    }
-    
-    public func withUpdatedCanPinMessage(_ canPinMessage: Bool) -> ChatPresentationInterfaceState {
-        return updating { $0.canPinMessage = canPinMessage }
     }
     
     public func withUpdatedTempPinnedMaxId(_ tempPinnedMaxId: MessageId?) -> ChatPresentationInterfaceState {
         return updating { $0.tempPinnedMaxId = tempPinnedMaxId }
     }
     
-    public func updatedGroupCall(_ f: (ChatActiveGroupCallInfo?)->ChatActiveGroupCallInfo?) -> ChatPresentationInterfaceState {
-        return updating { $0.groupCall = f(self.groupCall) }
-    }
-
-    public func withUpdatedMessageSettings(timeout: CachedPeerAutoremoveTimeout?, reactions: PeerAllowedReactions?) -> ChatPresentationInterfaceState {
-        updating {
-            $0.messageSecretTimeout = timeout
-            $0.allowedReactions = reactions
-        }
-    }
-
     public func withUpdatedRepotMode(_ reportMode: ReportReasonValue?) -> ChatPresentationInterfaceState {
         return updating { $0.reportMode = reportMode }
     }
     
-    public func withUpdatedInviteRequestsPending(_ inviteRequestsPending: Int32?) -> ChatPresentationInterfaceState {
-        return updating { $0.inviteRequestsPending = inviteRequestsPending }
-    }
     public func withUpdatedInviteRequestsPendingPeers(_ inviteRequestsPendingPeers: [PeerInvitationImportersState.Importer]?) -> ChatPresentationInterfaceState {
         return updating { $0.inviteRequestsPendingPeers = inviteRequestsPendingPeers }
     }
     
-    public func withUpdatedCurrentSendAsPeerId(_ currentSendAsPeerId: PeerId?) -> ChatPresentationInterfaceState {
-        return updating { $0.currentSendAsPeerId = currentSendAsPeerId }
-    }
-
-    public func withUpdatedSendAsPeers(_ sendAsPeers: [SendAsPeer]?) -> ChatPresentationInterfaceState {
-        return updating { $0.sendAsPeers = sendAsPeers }
-    }
-    
-    public func updateBotMenu(_ f:(BotMenu?)->BotMenu?) -> ChatPresentationInterfaceState {
-        return updating { $0.botMenu = f(self.botMenu) }
-    }
-
-    public func withUpdatedCachedData(_ cachedData: CachedPeerData?) -> ChatPresentationInterfaceState {
-        
-        return updating { $0.cachedData = cachedData }
-    }
-    
-    public func withUpdatedThreadInfo(_ threadInfo: MessageHistoryThreadData?) -> ChatPresentationInterfaceState {
-        return updating { $0.threadInfo = threadInfo }
-    }
-    
-    public func withUpdatedTranslateState(_ translateState: TranslateState?) -> ChatPresentationInterfaceState {
-        return updating { $0.translateState = translateState }
-    }
-
-    public func withUpdatedHeader(
-        pinnedMessage: ChatPinnedMessage?,
-        accountPeer: Peer?,
-        savedMessageTags: SavedMessageTagsValue?,
-        displaySavedChatsAsTopics: Bool,
-        attachItems: [AttachMenuBot],
-        shortcuts: ShortcutMessageList?,
-        connectedBot: ChatBotManagerData?,
-        playedMessageEffects: [MessageId],
-        adMessage: Message?,
-        discussionGroupId: CachedChannelData.LinkedDiscussionPeerId,
-        peerStatus: ChatPeerStatus?,
-        presence: TelegramUserPresence?,
-        monoforumState: MonoforumUIState?,
-        monoforumTopics: [EngineChatList.Item],
-        removePaidMessageFeeData: RemovePaidMessageFeeData?
-    ) -> ChatPresentationInterfaceState {
-        updating { snapshot in
-            snapshot.pinnedMessageId = pinnedMessage
-            snapshot.accountPeer = accountPeer
-            snapshot.savedMessageTags = savedMessageTags
-            snapshot.displaySavedChatsAsTopics = displaySavedChatsAsTopics
-            snapshot.attachItems = attachItems
-            snapshot.shortcuts = shortcuts
-            snapshot.connectedBot = connectedBot
-            snapshot.playedMessageEffects = playedMessageEffects
-            snapshot.adMessage = adMessage
-            snapshot.discussionGroupId = discussionGroupId
-            snapshot.peerStatus = peerStatus
-            snapshot.presence = presence
-            snapshot.monoforumState = monoforumState
-            snapshot.monoforumTopics = monoforumTopics
-            snapshot.removePaidMessageFeeData = removePaidMessageFeeData
-        }
-    }
-
     public func withUpdatedContentSettings(_ contentSettings: ContentSettings?) -> ChatPresentationInterfaceState {
         return updating { $0.contentSettings = contentSettings }
     }
@@ -1269,10 +1122,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         return updating { $0.alwaysPaidMessage = alwaysPaidMessage }
     }
 
-    public func withUpdatedStarsState(_ starsState: StarsContext.State?) -> ChatPresentationInterfaceState {
-        return updating { $0.starsState = starsState }
-    }
-    
     public func withUpdatedSendPaidMessageStars(_ sendPaidMessageStars: StarsAmount?) -> ChatPresentationInterfaceState {
         return updating { $0._sendPaidMessageStars = sendPaidMessageStars }
     }

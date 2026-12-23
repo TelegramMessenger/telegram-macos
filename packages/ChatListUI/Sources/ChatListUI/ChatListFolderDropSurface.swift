@@ -1,21 +1,20 @@
-import Cocoa
-import LoomUI
+import LoomUI; import Foundation; import LoomAppKit
 import PlatformServices
 
 final class ChatListFolderDropSurface {
     struct Policy {
         let isFrozen: () -> Bool
-        let canScroll: (NSDraggingInfo) -> Bool
-        let revision: (NSDraggingInfo) -> Int
-        let validate: (NSDraggingInfo, Int32) -> NSDragOperation
-        let perform: (NSDraggingInfo, Int32, @escaping () -> CGRect?, @escaping (Bool) -> Void) -> Bool
+        let canScroll: (PlatformDrop) -> Bool
+        let revision: (PlatformDrop) -> Int
+        let validate: (PlatformDrop, Int32) -> Bool
+        let perform: (PlatformDrop, Int32, @escaping () -> CGRect?, @escaping (Bool) -> Void) -> Bool
     }
 
     private typealias Target = (filter: Int32, id: String, contents: [String])
     private typealias Snapshot = (targets: [Target], frame: NSRect)
 
     private let policy: Policy
-    private weak var scrollView: NSView?
+    private weak var scrollView: LoomView?
     private let viewport: ChatListFolderLoomViewport
     private let surfaces: ChatListFolderLoomTargets
     private let readTargets: () -> [Target]
@@ -23,13 +22,13 @@ final class ChatListFolderDropSurface {
     private let appearance: (ChatListFolderLoomSurface) -> ChatListFolderDropAppearance?
     private var autoscrollTimer: Foundation.Timer?
     private var highlightTimer: Foundation.Timer?
-    private var sender: NSDraggingInfo?
+    private var sender: PlatformDrop?
     private struct UpdateKey: Equatable {
         let point: NSPoint
         let layout: UInt64
         let revision: Int
     }
-    private var lastUpdate: (key: UpdateKey, result: NSDragOperation)?
+    private var lastUpdate: (key: UpdateKey, result: Bool)?
     private var layoutGeneration: UInt64 = 0
     private var feedback: [ObjectIdentifier: ChatListFolderDropFeedback] = [:]
     private var impact: ChatListFolderDropFeedback?
@@ -77,8 +76,6 @@ final class ChatListFolderDropSurface {
     private func validateSurfaces() {
         layoutGeneration &+= 1
         guard !feedback.isEmpty || impact != nil else { return }
-        CATransaction.begin()
-        defer { CATransaction.commit() }
         let snapshot = synchronize()
         let following = sender != nil
         for id in Array(feedback.keys) {
@@ -98,12 +95,10 @@ final class ChatListFolderDropSurface {
         }
     }
 
-    func update(_ sender: NSDraggingInfo) -> NSDragOperation {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
-        guard let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), viewport.frame.contains(scrollView.convert(sender.draggingLocation, from: nil)) else {
+    func update(_ sender: PlatformDrop) -> Bool {
+        guard let scrollView, scrollView.window != nil, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), viewport.frame.contains(scrollView.convert(sender.location, from: nil)) else {
             exit()
-            return []
+            return false
         }
         if self.sender == nil {
             generation &+= 1
@@ -115,8 +110,8 @@ final class ChatListFolderDropSurface {
             lastUpdate = nil
         }
         self.sender = sender
-        updateAutoscroll(scrollView.convert(sender.draggingLocation, from: nil))
-        return updateTarget(sender.draggingLocation, sender: sender)
+        updateAutoscroll(scrollView.convert(sender.location, from: nil))
+        return updateTarget(sender.location, sender: sender)
     }
 
     private func updateAutoscroll(_ local: NSPoint) {
@@ -133,7 +128,7 @@ final class ChatListFolderDropSurface {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func updateTarget(_ point: NSPoint, sender: NSDraggingInfo, force: Bool = false) -> NSDragOperation {
+    private func updateTarget(_ point: NSPoint, sender: PlatformDrop, force: Bool = false) -> Bool {
         let key = UpdateKey(point: point, layout: layoutGeneration, revision: policy.revision(sender))
         if !force, let lastUpdate, lastUpdate.key == key {
             return lastUpdate.result
@@ -152,24 +147,22 @@ final class ChatListFolderDropSurface {
             guard let self else { return }
             self.highlightTimer = nil
             guard let sender = self.sender, let point = self.lastUpdate?.key.point else { return }
-            CATransaction.begin()
             _ = self.updateTarget(point, sender: sender, force: true)
-            CATransaction.commit()
         })
         highlightTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func resolveTarget(_ point: NSPoint, sender: NSDraggingInfo) -> NSDragOperation {
-        guard let scrollView else { return [] }
+    private func resolveTarget(_ point: NSPoint, sender: PlatformDrop) -> Bool {
+        guard let scrollView else { return false }
         let snapshot = synchronize()
         let resolved = target(at: point, in: snapshot)
         let hovered = resolved.flatMap { surfaces.row($0.id) }
         if !horizontal, let hovered, appearance(hovered) == nil {
             clearFeedback()
-            return []
+            return false
         }
-        let selected = resolved.flatMap { policy.validate(sender, $0.filter).isEmpty ? nil : hovered }
+        let selected = resolved.flatMap { policy.validate(sender, $0.filter) ? hovered : nil }
         let frame = snapshot.frame
         let targets = snapshot.targets.compactMap { target in
             surfaces.row(target.id).flatMap { row in
@@ -200,7 +193,7 @@ final class ChatListFolderDropSurface {
         if reducedMotion {
             if presentationHost != nil { clearFeedback() }
             updateFeedback { _ in (1, 0, nil) }
-            return selected == nil ? [] : .copy
+            return selected != nil
         }
         if presentationOverlay == nil {
             clearFeedback()
@@ -210,7 +203,7 @@ final class ChatListFolderDropSurface {
             scrollView.addSubview(overlay.view, positioned: .above, relativeTo: nil)
             presentationOverlay = overlay
         }
-        guard let presentationOverlay, let presentationHost else { return [] }
+        guard let presentationOverlay, let presentationHost else { return false }
         presentationHost.frame.origin = frame.origin
         presentationOverlay.resize(frame)
         let point = presentationHost.convert(point, from: nil)
@@ -286,7 +279,7 @@ final class ChatListFolderDropSurface {
                 highlight.move(to: destination.highlightFrame, filterId: destination.filterId, neutral: selected == nil)
             }
         }
-        return selected == nil ? [] : .copy
+        return selected != nil
     }
 
     private func clearFeedback() {
@@ -318,24 +311,20 @@ final class ChatListFolderDropSurface {
         let duration = highlight.map { max(0.16, $0.remaining + 0.02) } ?? (feedback.values.contains(where: { $0.transfersAccent }) ? chatListFolderDropAccentDuration + 0.02 : 0.16)
         let timer = Foundation.Timer(timeInterval: duration, repeats: false, block: { [weak self] _ in
             guard let self else { return }
-            CATransaction.begin()
             self.releaseTimer = nil
             self.clearFeedback()
             if self.sender == nil && self.impact == nil { self.surfaces.clear() }
-            CATransaction.commit()
         })
         releaseTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }
 
     private func tick() {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
         guard let sender, let scrollView, let window = scrollView.window, !scrollView.isHiddenOrHasHiddenAncestor, policy.canScroll(sender), Platform.current.input.pressedMouseButtons & 1 != 0 else {
             exit()
             return
         }
-        let point = window.mouseLocationOutsideOfEventStream
+        let point = window.pointerLocation
         let local = scrollView.convert(point, from: nil)
         guard viewport.frame.contains(local) else {
             exit()
@@ -366,13 +355,11 @@ final class ChatListFolderDropSurface {
         sender = nil
     }
 
-    func perform(_ sender: NSDraggingInfo) -> Bool {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
+    func perform(_ sender: PlatformDrop) -> Bool {
         stopTracking()
         guard let scrollView, !scrollView.isHiddenOrHasHiddenAncestor,
-              viewport.frame.contains(scrollView.convert(sender.draggingLocation, from: nil)),
-              let target = target(at: sender.draggingLocation, in: synchronize()),
+              viewport.frame.contains(scrollView.convert(sender.location, from: nil)),
+              let target = target(at: sender.location, in: synchronize()),
               let row = surfaces.row(target.id), horizontal || appearance(row) != nil else {
             exit()
             return false
@@ -391,8 +378,6 @@ final class ChatListFolderDropSurface {
         }
         let accepted = policy.perform(sender, filterId, destination, { [weak self, weak row] added in
             guard let self, self.generation == generation, self.sender == nil else { return }
-            CATransaction.begin()
-            defer { CATransaction.commit() }
             self.releaseFeedback()
             guard added, let row, self.appearance(row) == nil, let contents = self.currentContents(row: row, filterId: filterId, in: self.synchronize()) else { return }
             self.clearImpact()
@@ -400,9 +385,7 @@ final class ChatListFolderDropSurface {
             self.impact = impact
             impact.impact()
             let timer = Foundation.Timer(timeInterval: 0.34, repeats: false, block: { [weak self] _ in
-                CATransaction.begin()
                 self?.clearImpact()
-                CATransaction.commit()
             })
             self.impactTimer = timer
             RunLoop.main.add(timer, forMode: .common)
@@ -416,9 +399,7 @@ final class ChatListFolderDropSurface {
             } else {
                 let timer = Foundation.Timer(timeInterval: 1.5, repeats: false, block: { [weak self] _ in
                     guard let self, self.landing, self.generation == generation else { return }
-                    CATransaction.begin()
                     self.releaseFeedback()
-                    CATransaction.commit()
                 })
                 releaseTimer = timer
                 RunLoop.main.add(timer, forMode: .common)
@@ -435,8 +416,6 @@ final class ChatListFolderDropSurface {
     }
 
     func exit() {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
         stopTracking()
         let active = scrollView.map { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor && !policy.isFrozen() } ?? false
         if landing && active { return }

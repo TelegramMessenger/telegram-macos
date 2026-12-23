@@ -28,8 +28,6 @@ You can also [download the beta version](https://telegram.org/dl/macos/beta) if 
 
 ## Contributors
 
-Pick a [cross-platform task](docs/CROSS_PLATFORM_TASKS.md), read [Contributing to Loom](CONTRIBUTING.md) and target the `loom` branch.
-
 ### Contributors on GitHub
 See [this repository’s contributors graph](https://github.com/macosswift/telegram/graphs/contributors).
 

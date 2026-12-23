@@ -1,11 +1,14 @@
 import Foundation
-import Darwin
+import MediaDecodeTransport
 
 public struct MediaDecodeMetadata {
-    public let duration: Double
-    public let audioDuration: Double
+    public let duration, audioDuration: Double
+    public let hasVideo, hasAudio: Bool
+    public let videoSize: CGSize
+    public let title, performer: String?
+    public let artwork: CGImage?
 
-    init?(wire: Data, title: String?, performer: String?) {
+    init?(wire: Data, title: String?, performer: String?, artwork: IOSurface? = nil) {
         guard let values = MediaDecodeWire.decode(wire, count: 9),
               title.map({ $0.utf8.count <= 4096 }) ?? true,
               performer.map({ $0.utf8.count <= 4096 }) ?? true else { return nil }
@@ -14,9 +17,31 @@ public struct MediaDecodeMetadata {
               numbers[0] >= 0, numbers[1] >= 0, numbers[3] >= 0, numbers[4] >= 0,
               numbers[3] <= 32768, numbers[4] <= 32768, (0 ... 1000).contains(numbers[5]),
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
-        self.duration = numbers[0]
-        self.audioDuration = numbers[1]
+        duration = numbers[0]
+        audioDuration = numbers[1]
+        videoSize = CGSize(width: numbers[3], height: numbers[4])
+        hasVideo = values[7] == 1
+        hasAudio = values[8] == 1
+        self.title = title
+        self.performer = performer
+        if let artwork {
+            guard artwork.width <= 320, artwork.height <= 320, artwork.pixelFormat == kCVPixelFormatType_32BGRA,
+                  let buffer = MediaDecodeLimits.pixelBuffer(artwork), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+            CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, space, .shouldPropagate)
+            guard let image = MediaDecodeImages.thumbnailImage(buffer) else { return nil }
+            self.artwork = image
+        } else {
+            self.artwork = nil
+        }
     }
+}
+
+private func mediaDecodeFileTimes(_ info: stat) -> (modificationSeconds: Int64, modificationNanoseconds: Int64, changeSeconds: Int64, changeNanoseconds: Int64) {
+    #if os(macOS)
+    return (Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
+    #elseif os(Linux)
+    return (Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
+    #endif
 }
 
 final class MediaDecodeMetadataCache {
@@ -30,7 +55,8 @@ final class MediaDecodeMetadataCache {
     func key(_ path: String) -> String? {
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
-        return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec)"
+        let times = mediaDecodeFileTimes(info)
+        return "\(info.st_dev):\(info.st_ino):\(info.st_size):\(times.modificationSeconds):\(times.modificationNanoseconds):\(times.changeSeconds):\(times.changeNanoseconds)"
     }
 
     func lookup(_ path: String) -> (key: String?, value: MediaDecodeMetadata?) {

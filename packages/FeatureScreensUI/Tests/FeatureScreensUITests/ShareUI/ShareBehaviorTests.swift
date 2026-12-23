@@ -1,10 +1,10 @@
-import AppKit
+import Foundation
 import BuildConfig
 import ChatModeTypes
 import ColorPalette
 import InAppSettings
 import InputView
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -54,6 +54,17 @@ final class ShareBehaviorTests: XCTestCase {
         for empty in [nil, ChatTextInputState()] {
             XCTAssertEqual(shareLinkText("https://t.me/a", comment: empty).inputText, "https://t.me/a")
         }
+    }
+
+    func testScheduledShareKeepsRepeatPeriod() {
+        let peer = testUser(2, first: "Alice"), share = ShareContactObject(context, user: peer)
+        let schedule = { share.attributes(peer.id, sendPaidMessageStars: nil).compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first }
+        XCTAssertNil(schedule())
+        share.scheduleDate = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(schedule()?.scheduleTime, 1_800_000_000)
+        XCTAssertNil(schedule()?.repeatPeriod)
+        share.scheduleRepeatPeriod = 604_800
+        XCTAssertEqual(schedule()?.repeatPeriod, 604_800)
     }
 
     func testPeerFilteringShareObjects() {

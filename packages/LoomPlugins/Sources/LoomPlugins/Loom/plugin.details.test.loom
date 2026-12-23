@@ -43,3 +43,11 @@ test "journal shows the most recent access first with its result" {
     expect(element("journalOperation:1").text == "Read chat")
     expect(element("journalResult:1").text == "Allowed")
 }
+
+test "raw plugin metadata supplies labels and the first required permission" {
+    set(plugins: [["name": "ßeta", "author": "Author", "version": "1.2", "signature": "developer:Author", "points": ["Tab"], "grants": [["required": true, "allowed": false, "title": "Files"]]]])
+    expect(pluginInfo(plugins[0]).initial == "SS")
+    expect(pluginInfo(plugins[0]).publisher == "Publisher: Author · Version 1.2")
+    expect(pluginInfo(plugins[0]).signer == "Signed by Author")
+    expect(pluginInfo(plugins[0]).requiredExplanation == "This plugin needs Files to work.")
+}

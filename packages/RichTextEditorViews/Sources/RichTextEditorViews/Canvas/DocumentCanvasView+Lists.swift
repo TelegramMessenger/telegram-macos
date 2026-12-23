@@ -55,7 +55,7 @@ extension DocumentCanvasSession {
             guard let paragraph = boxes[index] as? BlockBox, let list = paragraph.listMembership else { continue }
             let font = mapper.styleSheet.font(for: paragraph.style, attributes: .plain)
             let x = paragraph.textOrigin.x + StyleSheet.listIndentStep * CGFloat(list.level)
-            let baseline = paragraph.textOrigin.y + paragraph.listMarkerBaselineFromTop(markerFont: font)
+            let baseline = paragraph.textOrigin.y + paragraph.listMarkerBaselineFromTop(ascender: font.ascender, descender: font.descender)
             let origin = CGPoint(x: x, y: baseline - font.ascender)
             let size = StyleSheet.checkboxSize
             let checkbox = list.marker == .checklist

@@ -1,4 +1,4 @@
-import AppKit
+import LoomUI; import LoomCore; import Foundation; import Colors
 import Postbox
 import TelegramCore
 import DocumentXPC
@@ -55,9 +55,9 @@ final class InstantPageFormulaMedia: EngineCustomMedia {
         return isEqual(to: other)
     }
 
-    func attachment(fontSize: CGFloat, textColor: NSColor) -> InstantPageMathAttachment? {
-        guard let value = raster?.presentation(fontSize: fontSize, color: textColor) else { return nil }
-        let image = NSImage(cgImage: value.image, size: value.size)
+    func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment? {
+        guard let value = raster?.presentation(fontSize: fontSize, color: textColor.cgColor) else { return nil }
+        let image = LoomImage(value.image, size: value.size)
         let rendered = InstantPageMathRenderResult(image: image, size: value.size, width: value.size.width, ascent: value.ascent, descent: value.descent)
         return InstantPageMathAttachment(rendered: rendered)
     }

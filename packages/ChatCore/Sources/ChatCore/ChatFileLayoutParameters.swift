@@ -3,7 +3,6 @@ import InAppSettings
 import InlineStickerLayer
 import InputTextView
 import Postbox
-import LoomAppKit
 import TelegramTheme
 import TelegramUtils
 import TelegramMedia
@@ -52,7 +51,7 @@ public class ChatFileLayoutParameters : ChatMediaGalleryParameters {
 
     public override func makeLabelsForWidth(_ width: CGFloat) -> CGFloat {
         let inset: CGFloat = hasThumb ? 80 : 50
-        let name = LoomCoreTextBackend.LabelLayout.reusing(self.name, .init(fileName, font: .medium(.text), color: presentation.text), truncation: .middle, width: width - inset)
+        let name = LoomCoreTextBackend.LabelLayout.reusing(self.name, .init(fileName, font: .medium(.text), color: presentation.text.cgColor), truncation: .middle, width: width - inset)
         self.name = name
         return max(name.size.width, measureLabels(width: width - inset)) + inset
     }

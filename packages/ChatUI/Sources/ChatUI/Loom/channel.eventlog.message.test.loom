@@ -1,0 +1,60 @@
+test "an empty description removes the correct group or channel field" {
+    expect(serviceMessage(["kind": "about", "group": true, "actor": "Ana", "enabled": false]) == "Ana removed the group description:")
+    expect(serviceMessage(["kind": "link", "group": false, "actor": "Bob", "enabled": true]) == "Bob edited this channel's link:")
+}
+
+test "deletion count, actor and names survive expansion" {
+    expect(serviceMessage(["kind": "deleted", "actor": "Ana", "count": 1]) == "Ana deleted message:")
+    expect(serviceMessage(["kind": "deleted", "actor": "Ana", "count": 3, "enabled": true, "detail": "A, B"]) == "Ana deleted 3 messages from A, B [hide all](s)")
+}
+
+test "join approvals keep both arguments in order" {
+    expect(serviceMessage(["kind": "approved", "actor": "Ana", "detail": "link", "extra": "Max"]) == "Ana joined via invite link link, approved by Max")
+}
+
+test "only finite active restrictions have a local short expiry" {
+    expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"]])) == "changed the restrictions for Ana (@a) indefinitely")
+    expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 0, "until": 0])) == "restricted Ana (@a) indefinitely")
+    expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 0, "until": 2147483647])) == "restricted Ana (@a) indefinitely")
+    expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "prevFlags": 0, "flags": 4, "until": 1796000000])) == "changed restrictions for Ana (@a) until " + formatDate(1796000000, "shortDateTime") + "\n- Send Media")
+    expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 5, "until": 1796000000])) == "Banned Ana (@a)")
+}
+
+test "rights use the original order and an unchanged rank has no diff" {
+    expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "rank": "Mod", "prevFlags": 16, "flags": 9])) == "changed privileges for Ana (@a):\n+ Change Info\n+ Delete Messages\n- Ban Users")
+    expect(plainText(memberSpans(["kind": "promotion", "member": ["id": "9", "title": "Ana", "username": "a"], "prevRank": "Mod", "prevFlags": 1, "flags": 1])) == "changed custom title for (@a): admin")
+    expect(plainText(memberSpans(["kind": "defaults", "prevFlags": 8, "flags": 4])) == "changed default permissions" + "\n- Send Media\n+ Send Stickers")
+    expect(serviceMessage(["kind": "mediaEdit", "actor": "Ana", "enabled": true, "same": true]) == "Ana edited caption:")
+}
+
+test "restrictions list media, reaction and topic rights" {
+    expect(rightsDiff(["prevFlags": 0, "flags": 167510016], true) == "\n- Send Photos\n- Send Videos\n- Send Files\n- Send Music\n- Send Voice Messages\n- Send Video Messages\n- Send Reactions\n- Create Topics")
+    expect(rightsDiff(["prevFlags": 167510016, "flags": 0], true) == "\n+ Send Photos\n+ Send Videos\n+ Send Files\n+ Send Music\n+ Send Voice Messages\n+ Send Video Messages\n+ Send Reactions\n+ Create Topics")
+}
+
+test "translated member links preserve placeholder order and exclude incidental identical text" {
+    expect(linkedSentence("Avant Ana, avec effet immédiat et jusqu’à nouvel ordre, la modification concerne §handle§ et §name§.", ["name": [["text": "Ana", "link": "peer:9"]], "handle": [["text": "(@ana)", "link": "peer:9"]]], nil) ==
+        [["text": "Avant Ana, avec effet immédiat et jusqu’à nouvel ordre, la modification concerne "], ["text": "(@ana)", "link": "peer:9"], ["text": " et "], ["text": "Ana", "link": "peer:9"], ["text": "."]])
+    expect(plainText(memberSpans(["kind": "rank", "member": ["id": "9", "title": "Ana"], "rank": "[new](s) §name§", "prevRank": "[new](s) §name§"])) == "changed custom title for Ana: [new](s) §name§")
+    expect(plainText(memberSpans(["kind": "restriction", "member": ["id": "9", "title": "Ana", "username": "a"], "until": 1796000000])) == "changed the restrictions for Ana (@a) indefinitely")
+}
+
+test "description mentions and hashtags after emoji keep separate targets" {
+    expect(infoSpans("🐈 @maya #studio and @maya") == [["text": "🐈 "], ["text": "@maya", "link": "@maya"], ["text": " "], ["text": "#studio", "link": "#studio"], ["text": " and "], ["text": "@maya", "link": "@maya"]])
+    expect(plainText(infoSpans("contact@telegram.org")) == "contact@telegram.org")
+}
+
+test "the actor and identically named authors are linked by peer id" {
+    expect(linkedNames([["peer": ["id": "3", "title": "Alex"]], ["peer": ["id": "4", "title": "Alex"]]]) == [["text": "Alex", "link": "peer:3"], ["text": " and "], ["text": "Alex", "link": "peer:4"]])
+    expect(summarySpans([["kind": "join", "actor": ["id": "5", "title": "[Alex](s)"]]], true, false, "99", "1")[0] == ["text": "[Alex](s)", "link": "peer:5"])
+}
+
+test "an added member names who added whom" {
+    expect(serviceMessage(["kind": "invite", "actor": "Ana", "extra": "Max"]) == "Ana invited Max")
+}
+
+test "admin rights list channel and group rights" {
+    expect(rightsDiff(["prevFlags": 32, "flags": 131078], false) == "\n+ Post Messages\n+ Manage Direct Messages\n+ Edit Messages\n- Add Users")
+    expect(rightsDiff(["prevFlags": 8336, "flags": 0], false) == "\n- Ban Users\n- Pin Messages\n- Manage Topics")
+    expect(plainText(memberSpans(["kind": "promotion", "actor": ["id": "1", "group": false], "member": ["id": "9", "title": "Ana", "username": "a"], "flags": 7])) == "promoted Ana (@a):\n+ Change Info\n+ Post Messages\n+ Edit Messages")
+}

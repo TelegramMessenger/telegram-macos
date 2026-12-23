@@ -26,17 +26,7 @@ extension ServiceTextContext {
             text = groupCallServiceText(duration: duration, scheduledDate: scheduledDate, authorName: authorName,
                                         isChannel: peer.isChannel, authoredByAccount: authorId == accountPeerId, preview: true)
         case  let .inviteToGroupPhoneCall(_, _, peerIds):
-            
-            var list = ""
-            for peerId in peerIds {
-                if let peer = message.peers[peerId] {
-                    list += peer.displayTitle
-                    if peerId != peerIds.last {
-                        list += ", "
-                    }
-                }
-            }
-            
+            let list = peerIds.compactMap { message.peers[$0]?.displayTitle }.joined(separator: ", ")
             if authorId == accountPeerId {
                 text = L.chatList.serviceVoiceChatInvitationByYou(list)
             } else if peerIds.first == accountPeerId {

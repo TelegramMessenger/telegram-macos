@@ -49,7 +49,7 @@ def linted(path):
 
 
 def scan(root):
-    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-color", "-F"]
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-l", "--null", "--no-color", "-F"]
     for needle in sorted({p.needle for p in PATTERNS}):
         command += ["-e", needle]
     command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + ["*.loom"] + [":!" + e for e in EXCLUDED]
@@ -57,16 +57,20 @@ def scan(root):
     if result.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
     uses = {}
-    for record in result.stdout.decode("utf-8", "replace").split("\n"):
-        parts = record.split("\0", 2)
-        if len(parts) != 3 or not linted(parts[0]):
+    for path in os.fsdecode(result.stdout).split("\0"):
+        if not linted(path):
             continue
-        path, number, text = parts
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
+            source = handle.read()
         for pattern in PATTERNS:
             if not pattern.applies(path):
                 continue
-            for _ in pattern.regex.finditer(text):
-                uses.setdefault(path, {}).setdefault(pattern.name, []).append((int(number), text.strip()))
+            for match in pattern.regex.finditer(source):
+                start = source.rfind("\n", 0, match.start()) + 1
+                end = source.find("\n", match.end())
+                text = " ".join(source[start:end if end >= 0 else len(source)].split())
+                number = source.count("\n", 0, match.start()) + 1
+                uses.setdefault(path, {}).setdefault(pattern.name, []).append((number, text))
     return uses
 
 

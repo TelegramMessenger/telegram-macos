@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import Foundation
 import ColorPalette
 import Postbox
 import TelegramCore
@@ -23,7 +23,7 @@ final class WallpaperValueTests: XCTestCase {
         let last = representation(80, 45)
         let settings = WallpaperSettings(blur: true, rotation: 60)
         let wallpaper = Wallpaper.image([largest, last], settings: settings)
-        XCTAssertEqual(wallpaper.dimensions, NSSize(width: 300, height: 300))
+        XCTAssertEqual(wallpaper.dimensions, CGSize(width: 300, height: 300))
         guard case let .file(file)? = wallpaper.cloudWallpaper else { return XCTFail("Expected a cloud wallpaper file") }
         XCTAssertEqual(file.id, 80)
         XCTAssertEqual(file.file.resource.id, last.resource.id)
@@ -40,7 +40,7 @@ final class WallpaperValueTests: XCTestCase {
         guard case let .gradient(colors, rotation) = generateBackgroundMode(wallpaper, palette: darkPalette, emoticonThemes: []) else {
             return XCTFail("Expected a gradient")
         }
-        XCTAssertEqual(colors.map(\.argb), [0xff00aaff, 0xff330066])
+        XCTAssertEqual(colors.map { PlatformColor($0).argb }, [0xff00aaff, 0xff330066])
         XCTAssertEqual(rotation, -90)
         XCTAssertFalse(backgroundExists(.image([], settings: WallpaperSettings()), palette: darkPalette))
         XCTAssertTrue(backgroundExists(wallpaper, palette: darkPalette))

@@ -1,176 +1,50 @@
-import Cocoa
+import Foundation
 import TelegramContext
 import WalletContext
 import LoomCore
 import LoomUI
 import SceneEffects
-import SwiftSignalKit
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
 import InputDataUI
 
 @available(macOS 10.15, *)
 final class WalletHomeLoomMedia {
-    static let lottiePrefix = "wallet.collectibleLottie:"
     static let transferPrefix = "wallet.transfer:"
 
     private let context: any AccountContextProtocol
-    private let environment: WalletUIEnvironment
-    let stage: WalletCollectablesStage
-    private let openCollectible: (WalletContext.Collectible) -> Void
+    let grid: WalletCollectablesGrid
     let cardSession: WalletCardSession
+    private let transferControl: (String) -> TransferControl?
 
-    private(set) var collectibleItems: [String: WalletContext.Collectible] = [:]
-    private var collectibleGrid: WalletCollectablesGrid?
-    private var gridRemoved = false
-    private var collectibleOrder: [String] = []
-    var gridHost: () -> LoomView? = { nil }
-    var transferControl: (String) -> TransferControl? = { _ in nil }
-    private var tileRevisions: [String: Int] = [:]
-    private var themeRevision = 0
-    private let tilePublisher = WalletLoomPublisher()
-    private var publishedTiles: Value?
-    private let themeDisposable = MetaDisposable()
-
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, stage: WalletCollectablesStage, receive: @escaping (LoomModalSource) -> Void, openCollectible: @escaping (WalletContext.Collectible) -> Void) {
+    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> LoomView?, transferControl: @escaping (String) -> TransferControl?, receive: @escaping (LoomModalSource) -> Void, openCollectible: @escaping (WalletContext.Collectible, String) -> Void) {
         self.context = context
-        self.environment = environment
-        self.stage = stage
-        self.openCollectible = openCollectible
-        self.cardSession = WalletCardSession(account: context.account)
+        self.transferControl = transferControl
+        cardSession = WalletCardSession(account: context.account)
+        grid = WalletCollectablesGrid(context: context, stage: stage, host: host, open: openCollectible)
         cardSession.receive = { [weak cardSession] in
             receive(.region { [weak cardSession] in cardSession?.view.map { .init(view: $0, rect: $0.bounds) } })
         }
         cardSession.show(balance: nil, fiatRates: .null, name: "", address: "")
-        themeDisposable.set((appearanceSignal
-        |> deliverOnMainQueue).start(next: { [weak self] _ in
-            guard let self else { return }
-            self.themeRevision += 1
-            self.publishTiles()
-        }))
-    }
-
-    deinit {
-        themeDisposable.dispose()
-    }
-
-    func registerImages(_ images: LoomImagePipeline) {
-        WalletCollectibleTiles.registerImages(images, photo: { [weak self] address, size, scale, deliver in
-            guard let self, let collectible = self.collectibleItems[address], let file = walletCollectibleWebFile(collectible.image ?? collectible.thumbnail) else {
-                deliver(nil, true)
-                return nil
-            }
-            return walletCollectiblePhoto(file, context: self.context, environment: self.environment, size: size, scale: scale, corners: LoomImageOptions(), actualDimensions: false, deliver: deliver)
-        })
-    }
-
-    func subscribeTiles(_ update: @escaping (Value) -> Void) -> () -> Void {
-        tilePublisher.subscribe(initial: tilesRecord(), update)
-    }
-
-    private func tilesRecord() -> Value {
-        var tiles: [String: Value] = [:]
-        let facts = stage.stickerFacts
-        for (address, collectible) in collectibleItems {
-            let revision = "\(themeRevision).\(tileRevisions[address] ?? 0)"
-            tiles[address] = WalletCollectibleTiles.record(collectible, artwork: WalletCollectibleArtworks.shared.current(address), stage: facts, canStyle: stage.canApplyColor(for: address), revision: revision)
-        }
-        return .record(tiles)
-    }
-
-    func publishTiles() {
-        guard !tilePublisher.isEmpty else { return }
-        let tiles = tilesRecord()
-        guard tiles != publishedTiles else { return }
-        publishedTiles = tiles
-        tilePublisher.send(tiles)
-    }
-
-    private func observeArtwork(_ collectible: WalletContext.Collectible) -> Disposable {
-        let address = collectible.address
-        return WalletCollectibleArtworks.shared.artwork(collectible, context: context).start(next: { [weak self] _ in
-            guard let self else { return }
-            self.tileRevisions[address, default: 0] += 1
-            self.publishTiles()
-        })
-    }
-
-    func update(collectibles: [WalletContext.Collectible]) {
-        let items = Dictionary(collectibles.map { ($0.address, $0) }, uniquingKeysWith: { first, _ in first })
-        let order = collectibles.map(\.address)
-        guard items != collectibleItems || order != collectibleOrder else { return }
-        collectibleItems = items
-        collectibleOrder = order
-        guard !gridRemoved else {
-            publishTiles()
-            return
-        }
-        let grid = self.grid
-        grid.order = order
-        grid.updateTiles(collectibles: items)
-    }
-
-    var activeGrid: WalletCollectablesGrid? {
-        return collectibleGrid
-    }
-
-    private var grid: WalletCollectablesGrid {
-        if let collectibleGrid {
-            return collectibleGrid
-        }
-        let grid = WalletCollectablesGrid(coordinateView: gridHost)
-        grid.order = collectibleOrder
-        grid.tilesChanged = { [weak self] in
-            self?.publishTiles()
-        }
-        grid.visibilityChanged = { [weak stage] in
-            stage?.gridDidUpdate()
-        }
-        grid.open = { [weak self] collectible in
-            self?.openCollectible(collectible)
-        }
-        grid.observeArtwork = { [weak self] collectible in
-            self?.observeArtwork(collectible)
-        }
-        collectibleGrid = grid
+        stage.attach(card: cardSession)
         stage.attach(grid: grid)
-        return grid
-    }
-
-    func refreshCollectibleVisibility() {
-        collectibleGrid?.refreshVisibility()
-    }
-
-    func removeGrid() {
-        gridRemoved = true
-        if let collectibleGrid {
-            stage.detach(grid: collectibleGrid)
-            self.collectibleGrid = nil
-        }
     }
 
     var media: LoomNativeControlFactory {
-        return { [weak self] element, _ in
-            guard let self, element.kind == .media else { return nil }
-            guard element.style.image.hasPrefix(WalletHomeLoomMedia.transferPrefix) else { return nil }
-            let id = String(element.style.image.dropFirst(WalletHomeLoomMedia.transferPrefix.count))
-            return self.transferControl(id)
+        { [transferControl] element, _ in
+            guard element.kind == .media, element.style.image.hasPrefix(Self.transferPrefix) else { return nil }
+            return transferControl(String(element.style.image.dropFirst(Self.transferPrefix.count)))
         }
     }
 
     var layers: LoomHostedLayerFactory {
-        return { [weak self] element in
-            guard let self, element.style.image.hasPrefix(Self.lottiePrefix) else { return nil }
-            let address = String(element.style.image.dropFirst(Self.lottiePrefix.count))
-            guard let collectible = self.collectibleItems[address], let file = walletCollectibleWebFile(collectible.lottie) else { return nil }
-            let key = "wallet_collectible_tile_\(address)_\(file.resource.id.stringRepresentation)"
-            return WalletCollectibleLottieLayer(context: self.context, file: file, synchronous: false, cacheKey: { _ in key })
+        { [weak self] element in
+            self.flatMap { media in WalletCollectibleImages.lottie(element, context: media.context, synchronous: false, item: { media.grid.items[$0] }) }
         }
     }
 }
 
 @available(macOS 10.15, *)
-final class TransferControl: LoomNativeAnimatedControl {
+final class TransferControl: LoomNativeAnimatedControl, LoomHostProvider {
     let diamond: InteractiveDiamondView
     var landed: (() -> Void)?
     private var values = ["width": 34.0, "speed": 2.0 * .pi / 26.0, "done": 0.0]
@@ -180,7 +54,7 @@ final class TransferControl: LoomNativeAnimatedControl {
         self.diamond = diamond
     }
 
-    var view: NSView { diamond.slot.view }
+    private(set) lazy var nativeHost: LoomHost = diamond.slot.view
     var followsAncestorMotion: Bool { true }
     var followsAncestorOpacity: Bool { true }
     var hitPolicy: LoomNativeHitPolicy { .none }

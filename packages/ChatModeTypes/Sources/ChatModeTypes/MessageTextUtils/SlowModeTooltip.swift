@@ -1,10 +1,10 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import LoomUI; import FoundationUtils
 import SwiftSignalKit
 import TelegramUtils
 public var presentSlowModeTooltip: ((InteractionContentAnchor.Region, String, @escaping (@escaping (String) -> Bool) -> Void) -> Void)?
 
-public func showSlowModeTimeoutTooltip(_ slowMode: SlowMode, for view: NSView, rect: NSRect? = nil) {
+public func showSlowModeTimeoutTooltip(_ slowMode: SlowMode, at region: InteractionContentAnchor.Region) {
     guard let errorText = slowMode.errorText else { return }
     let updateText: (@escaping (String) -> Bool) -> Void = { update in
         guard let validUntil = slowMode.validUntil else { return }
@@ -18,5 +18,5 @@ public func showSlowModeTimeoutTooltip(_ slowMode: SlowMode, for view: NSView, r
         }, queue: .mainQueue())
         timer?.start()
     }
-    presentSlowModeTooltip?(.init(view: view, rect: rect ?? view.bounds), errorText, updateText)
+    presentSlowModeTooltip?(region, errorText, updateText)
 }

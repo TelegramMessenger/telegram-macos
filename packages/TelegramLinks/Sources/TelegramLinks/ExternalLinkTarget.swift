@@ -19,7 +19,7 @@ public struct ExternalLinkTarget {
             }
         } else if !normalized.hasPrefix("http:") && !normalized.hasPrefix("https:") && !normalized.hasPrefix("ftp:") {
             if let range = normalized.range(of: "://") {
-                if normalized.utf16.count > 10, range.lowerBound > normalized.index(normalized.startIndex, offsetBy: 10) {
+                if normalized[..<range.lowerBound].count > 10, normalized[..<range.lowerBound].range(of: "^[A-Za-z][A-Za-z0-9+-]*$", options: .regularExpression) == nil {
                     normalized = "http://" + normalized
                 }
             } else if !normalized.hasPrefix("mailto:") {
@@ -55,13 +55,11 @@ public struct ExternalLinkTarget {
     }
 
     public var openURL: URL {
-        let path = url.absoluteString
         let appStoreDomain = "itunes.apple.com"
-        if path.contains(appStoreDomain) {
-            let path = path as NSString
-            let suffix = path.substring(from: path.range(of: appStoreDomain).location)
-            return URL(string: "itms://" + suffix) ?? url
+        let path = url.absoluteString
+        guard let host = url.host, host == appStoreDomain || host.hasSuffix("." + appStoreDomain), let range = path.range(of: appStoreDomain) else {
+            return url
         }
-        return url
+        return URL(string: "itms://" + path[range.lowerBound...]) ?? url
     }
 }

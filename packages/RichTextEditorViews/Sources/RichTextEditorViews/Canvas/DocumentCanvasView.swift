@@ -1,4 +1,4 @@
-import AppKit
+import AppKit; import PlatformServices
 import LoomCore
 import struct RichTextEditorCore.Document
 import LoomUI
@@ -48,6 +48,7 @@ final class DocumentCanvasSession {
     func setFrameSize(_ size: NSSize) { view.setFrameSize(size) }
     func layoutSubtreeIfNeeded() { view.layoutSubtreeIfNeeded() }
     func canvasPoint(fromWindow point: NSPoint) -> NSPoint { view.convert(point, from: nil) }
+    func windowPoint(fromCanvas point: CGPoint) -> CGPoint { view.convert(point, to: nil) }
 
     let root = BlockStack()
     var boxes: [CanvasBlock] { get { root.boxes } set { root.boxes = newValue } }
@@ -142,6 +143,7 @@ final class DocumentCanvasSession {
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
     var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: NSEvent) -> Bool)?
     var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
+    var selectionActions = EditorSelectionActions()
     var mediaGroupTileViews: [String: HostedMediaBlock] = [:]
     var mediaControlsViews: [String: HostedMediaControls] = [:]
     var selectedCollageTile: (group: BlockID, index: Int)?
@@ -228,6 +230,12 @@ final class DocumentCanvasSession {
 
     func horizontallyScrollableTable(at point: CGPoint) -> TableBlockBox? {
         return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
+    }
+
+    func handleKey(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 36 || event.keyCode == 76 else { return false }
+        insertReturn(leavingBlock: event.modifierFlags.contains(.shift))
+        return true
     }
 
     func handleScroll(_ event: NSEvent) -> Bool {
@@ -357,7 +365,7 @@ final class DocumentCanvasSession {
             emojiWindowObservers = []
             observedEmojiWindow = target
             if let target {
-                emojiWindowObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didResizeNotification].map { name in
+                emojiWindowObservers = [Platform.current.application.notification(.windowDidBecomeKey), Platform.current.application.notification(.windowDidResignKey), Platform.current.application.notification(.windowDidResize)].map { name in
                     center.addObserver(forName: name, object: target, queue: nil) { [weak self] _ in self?.cullEmojiLayers() }
                 }
             }

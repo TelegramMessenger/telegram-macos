@@ -1,0 +1,90 @@
+{
+  "width": 600, "height": 800,
+  "state": {"chat": {"group": true, "title": "Design studio"}, "accountId": "99"},
+  "libraries": {"recentActions.openFilters": {"value": null}, "time.now": {"value": 1796000010}},
+  "scenarios": {
+    "pending": {
+      "state": {"loadingFilters": true},
+      "libraries": {
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": []}}
+      }
+    },
+    "empty-group": {
+      "libraries": {
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": []}}
+      }
+    },
+    "empty-channel": {
+      "state": {"chat": {"group": false}},
+      "libraries": {
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": []}}
+      }
+    },
+    "history": {
+      "state": {"canBan": true, "rows": [{"k": 43, "h": 58}]},
+      "libraries": {
+        "app.rowData": {"value": {"card": true, "groups": [{"id": "message", "w": 300, "h": 48, "x": 20, "y": 5, "o": 1, "layers": [{"t": "fill", "c": "card", "x": 0, "y": 0, "r": 12, "w": 300, "h": 48}, {"t": "text", "s": [{"text": "See you this weekend!"}], "x": 14, "y": 14}]}]}},
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": [
+          {"id": "40", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "title", "old": "Design", "value": "Design studio"},
+          {"id": "41", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "about", "old": "Open group", "value": "Contact @noah or browse #design"},
+          {"id": "42", "actorId": "22", "actor": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "date": 1796000000, "kind": "join"},
+          {"id": "43", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true},
+          {"id": "44", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "33", "rawId": 33, "user": {"firstName": "Lena", "lastName": "Park"}}, "hasMessage": true},
+          {"id": "45", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true}
+        ]}}
+      }
+    },
+    "expanded": {
+      "state": {"expanded": ["45"], "canBan": true, "rows": [{"k": 43, "h": 58}, {"k": 44, "h": 58}, {"k": 45, "h": 58}]},
+      "libraries": {
+        "app.rowData": {"value": {"card": true, "groups": [{"id": "message", "w": 300, "h": 48, "x": 20, "y": 5, "o": 1, "layers": [{"t": "fill", "c": "card", "x": 0, "y": 0, "r": 12, "w": 300, "h": 48}, {"t": "text", "s": [{"text": "See you this weekend!"}], "x": 14, "y": 14}]}]}},
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": [
+          {"id": "43", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true},
+          {"id": "44", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "33", "rawId": 33, "user": {"firstName": "Lena", "lastName": "Park"}}, "hasMessage": true},
+          {"id": "45", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true}
+        ]}}
+      }
+    },
+    "searching": {
+      "state": {"query": "weekend", "searching": true, "rows": [{"k": 43, "h": 58}]},
+      "libraries": {
+        "app.rowData": {"value": {"card": true, "groups": [{"id": "message", "w": 300, "h": 48, "x": 20, "y": 5, "o": 1, "layers": [{"t": "fill", "c": "card", "x": 0, "y": 0, "r": 12, "w": 300, "h": 48}, {"t": "text", "s": [{"text": "See you this weekend!"}], "x": 14, "y": 14}]}]}},
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": [
+          {"id": "43", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true}
+        ]}}
+      }
+    },
+    "rights": {
+      "libraries": {
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": [
+          {"id": "1", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "restriction", "member": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}},
+          {"id": "2", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "restriction", "member": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "flags": 4, "until": 0},
+          {"id": "3", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "restriction", "member": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "flags": 4, "until": 2147483647},
+          {"id": "4", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "restriction", "member": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "flags": 4, "until": 1796000000},
+          {"id": "5", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "promotion", "member": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "prevFlags": 16, "flags": 9, "prevRank": "Mod", "rank": "Mod"}
+        ]}}
+      }
+    },
+    "live": {
+      "state": {"expanded": ["45"], "canBan": true, "rows": [{"k": 42, "h": 58}, {"k": 43, "h": 58}, {"k": 44, "h": 58}, {"k": 45, "h": 58}, {"k": 46, "h": 58}]},
+      "libraries": {
+        "app.rowData": {"value": {"card": true, "groups": [{"id": "message", "w": 300, "h": 48, "x": 20, "y": 5, "o": 1, "layers": [{"t": "fill", "c": "card", "x": 0, "y": 0, "r": 12, "w": 300, "h": 48}, {"t": "text", "s": [{"text": "See you this weekend!"}], "x": 14, "y": 14}]}]}},
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": [
+          {"id": "42", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true},
+          {"id": "43", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true},
+          {"id": "44", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "33", "rawId": 33, "user": {"firstName": "Lena", "lastName": "Park"}}, "hasMessage": true},
+          {"id": "45", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true},
+          {"id": "46", "actorId": "33", "actor": {"id": "33", "rawId": 33, "user": {"firstName": "Lena", "lastName": "Park"}}, "date": 1796000000, "kind": "deleted", "author": {"id": "22", "rawId": 22, "user": {"firstName": "Noah", "lastName": "Silva"}, "username": "noah"}, "hasMessage": true}
+        ]}}
+      }
+    },
+    "long-member": {
+      "width": 350,
+      "libraries": {
+        "recentActions.history": {"value": {"complete": true, "more": true, "events": [
+          {"id": "7", "actorId": "10", "actor": {"id": "10", "rawId": 10, "user": {"firstName": "Maya", "lastName": "Chen"}}, "date": 1796000000, "kind": "restriction", "member": {"id": "14", "rawId": 14, "user": {"firstName": "Marta", "lastName": "del Río Gutiérrez Hernández Suárez"}, "username": "martadelrio"}, "flags": 4, "prevFlags": 0, "until": 1796000000}
+        ]}}
+      }
+    }
+  }
+}

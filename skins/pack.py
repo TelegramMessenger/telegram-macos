@@ -115,7 +115,7 @@ def package(folder):
     return json.loads(pack(folder))
 
 
-def scan(text):
+def scan(text, comments=None):
     depths = []
     depth = 0
     index = 0
@@ -161,11 +161,23 @@ def scan(text):
             line_start = True
             index += 1
         elif text.startswith("//", index):
+            start = index
             end = text.find("\n", index)
             index = length if end < 0 else end
+            if comments is not None:
+                comments.append((start, index))
         elif text.startswith("/*", index):
+            start = index
             end = text.find("*/", index + 2)
             index = length if end < 0 else end + 2
+            if comments is not None:
+                comments.append((start, index))
+            newlines = text.count("\n", start, index)
+            depths.extend([None] * newlines)
+            if newlines and end >= 0:
+                eol = text.find("\n", index)
+                if text[index:length if eol < 0 else eol].strip():
+                    depths[-1] = depth
         elif character == '"':
             start = index
             index = skip_string(index)
@@ -178,6 +190,11 @@ def scan(text):
                 depth -= 1
             index += 1
     return depths
+
+
+def after_comment(line):
+    code = line.lstrip("\0")
+    return code.lstrip(" ") if len(code) < len(line) else code
 
 
 def format_problems(path, text, component):
@@ -199,7 +216,8 @@ def format_problems(path, text, component):
     body = text.rstrip("\n")
     if len(body) > maximum_line and "\n" not in body:
         problems.append(f"split the {len(body)}-character one-line source over several lines")
-    depths = scan(text)
+    comments = []
+    depths = scan(text, comments)
     for number, (line, depth) in enumerate(zip(lines, depths), 1):
         stripped = line.lstrip(" ")
         if not stripped or depth is None:
@@ -209,7 +227,15 @@ def format_problems(path, text, component):
             problems.append(f"indent line {number} by at least {4 * expected} spaces")
             break
     if component:
-        declarations = [line for line, depth in zip(lines, depths) if line and depth == 0 and line[0] not in ")]}"]
+        code = list(text)
+        for start, end in comments:
+            code[start:end] = [character if character == "\n" else "\0" for character in text[start:end]]
+        code_lines = "".join(code).split("\n")
+        declarations = [
+            line
+            for line in (after_comment(code_line).replace("\0", " ") for code_line, depth in zip(code_lines, depths) if depth == 0)
+            if line.strip() and line[0] not in ")]}"
+        ]
         names = [match.group(1) for line in declarations for match in [re.match(r"component\s+(\w+)\s*\(", line)] if match]
         if names != [path.stem] or len(declarations) != 1:
             problems.append(f"declare exactly one component named {path.stem}")
@@ -278,15 +304,15 @@ def validate(folders):
 
 def publish(output, data):
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as stream:
-        path = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=output.parent, delete=False)
+    path = Path(stream.name)
+    try:
+        with stream:
             stream.write(data)
-            stream.flush()
-            path.chmod(0o644)
-            os.replace(path, output)
-        finally:
-            path.unlink(missing_ok=True)
+        path.chmod(0o644)
+        os.replace(path, output)
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def refresh(output, data):
@@ -365,19 +391,22 @@ def compile_official(directory, cache):
         if assemble(folder)[0].get("manifest", {}).get("abstract"):
             continue
         name = folder.name + ".compiled"
-        wanted.add(name)
         cached = cache / name
         stamp = cache / (name + ".key")
         if not cached.exists() or not stamp.exists() or stamp.read_text() != key:
-            command = [binary, "skin-check", str(directory / (folder.name + ".tgskin")), "--build", build, "--emit", str(cached)]
-            result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
-            if not cached.exists() or (result.returncode and "refused" in result.stdout):
-                cached.unlink(missing_ok=True)
+            with tempfile.TemporaryDirectory(dir=cache) as staging:
+                emitted = Path(staging) / name
+                command = [binary, "skin-check", str(directory / (folder.name + ".tgskin")), "--build", build, "--emit", str(emitted)]
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=environment)
+                refused = any(line.startswith(f"{folder.name}: refused:") for line in result.stdout.splitlines())
+                if not emitted.is_file() or result.returncode not in (0, 1) or (result.returncode and refused):
+                    print(f"warning: {folder.name} is not precompiled: {result.stdout.strip()}", flush=True)
+                    continue
                 stamp.unlink(missing_ok=True)
-                print(f"warning: {folder.name} is not precompiled: {result.stdout.strip()}", flush=True)
-                continue
-            stamp.write_text(key)
+                emitted.replace(cached)
+                stamp.write_text(key)
         shutil.copyfile(cached, directory / name)
+        wanted.add(name)
     for stale in directory.glob("*.compiled"):
         if stale.name not in wanted:
             stale.unlink()

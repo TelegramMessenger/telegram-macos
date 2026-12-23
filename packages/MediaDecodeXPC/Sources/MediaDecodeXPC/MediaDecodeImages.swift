@@ -1,7 +1,5 @@
 import Foundation
 import CoreImage
-import CoreGraphics
-import CoreVideo
 import VideoToolbox
 import MediaDecodeTransport
 

@@ -10,12 +10,31 @@ meta fixedHeight = 376
 meta headerContentInset = 56
 meta analytics = "wallet.transfer.recipient"
 meta returnKey = "primary"
+requires account
 
+import walletDestination
+import walletTheme
+import app
+import "./wallet.gram-format.loom"
+import "./wallet.fiat-format.loom"
+import "./wallet.collectible.links.loom"
+import "./wallet.username.targets.loom"
 import ui
 import payments
 import navigate
+import "./wallet.recipient.picker.loom"
 
 state data = ["resolving": false, "recipient": nil, "recent": [], "local": [], "remote": []] from payments.walletRecipients()
+state usernameMode = false
+state itemData = nil from payments.collectible()
+state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
+state assigning = false
+state assignment = nil
+state usernameSearch = ""
+state usernameChoice = nil
+state bindingAlert = nil
+state pendingUsernameBot = nil
+state pickerTitle = ""
 state peers = []
 state collectible = nil
 state initialAddress = ""
@@ -25,7 +44,7 @@ state amount = nil
 state comment = nil
 state showAll = false
 state button = ["title": "Wallet.RecipientController.Continue", "enabled": false]
-state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
+state more = ["image": "theme:Icon_ChatActions:text", "label": "VoiceOver.Common.More"]
 
 func canContinue() = data.recipient != nil && !data.resolving
 func collapsed() = !showAll && count(peers) > 5
@@ -39,8 +58,6 @@ func matchingPeers(model) {
     return map(ids, id => first(groups[id]))
 }
 func noResults() = data.recipient == nil && !data.resolving && data.resolveFailed && !data.searchingLocal && !data.searchingRemote && trim(data.address) != "" && count(peers) == 0
-func shortAddress(value) = substring(value, 0, 4) + "..." + substring(value, count(value) - 4)
-func peerStatus(p) = (p.username ?? "") != "" ? "@" + p.username : p.address != nil ? shortAddress(p.address) : ""
 func whitespacePattern() = jsonParse("\"[\\t-\\r\\u0085 \\u00A0\\u1680\\u2000-\\u200B\\u2028\\u2029\\u202F\\u205F\\u3000]\"")
 func lineSeparators() = jsonParse("[\"\\r\\n\", \"\\n\", \"\\u000B\", \"\\f\", \"\\r\", \"\\u0085\", \"\\u2028\", \"\\u2029\"]")
 func linkAddress(text) = join(regexFindAll(text, "[A-Za-z0-9_=:/?&%.+-]+") ?? [], "")
@@ -64,7 +81,15 @@ func looksLikeAddress(text) {
 func invalidAddress(text) = utf16(text) == 48 && regexMatches(text, "^[A-Za-z0-9_=-]+$") && payments.transferAddress(text) == nil
 func noResultsText() = looksLikeAddress(query) ? l10n("Wallet.RecipientNoResultsItem.InvalidAddress") : l10n("Wallet.RecipientNoResultsItem.NoResultsFor", query)
 
+func usernameName() = fragmentSlug(itemData)
+func canAssignUsername() = usernameMode && itemData.kind == "username" && itemData.isViewer != true && !itemData.tradingRestricted && usernameName() != ""
+
 on appear() {
+    if usernameMode {
+        pickerTitle = l10n("Wallet.Username.UseAsAddressFor")
+        emit("chooseUsername")
+        return
+    }
     if initialAddress != "" {
         let parsed = payments.transferLink(initialAddress)
         initialAddress = ""
@@ -76,6 +101,10 @@ on appear() {
 }
 
 on change(name) {
+    if usernameMode {
+        if name == "itemData" && itemData.ready && assignment == nil { emit("chooseUsername") }
+        return
+    }
     if name == "data" {
         peers = data.recipient == nil ? matchingPeers(data) : []
         button = ["title": "Wallet.RecipientController.Continue", "enabled": canContinue()]
@@ -83,6 +112,7 @@ on change(name) {
 }
 
 on input(id, text) {
+    if usernameMode { return }
     let trimmed = trim(text)
     let isLink = startsWith(lower(trimmed), "ton:")
     if isLink {
@@ -105,8 +135,8 @@ on input(id, text) {
     }
 }
 
-on submit(id) { openRecipient() }
-on primary() { openRecipient() }
+on submit(id) { if !usernameMode { openRecipient() } }
+on primary() { if !usernameMode { openRecipient() } }
 on fieldKey(name, id, send) {
     if name == "return" && id == "address" {
         openRecipient()
@@ -129,7 +159,9 @@ on open(id) {
     if id == "showMore" { showAll = true }
 }
 
-on pick(id) { navigate.walletPeer(id, "withoutAddress") }
+on pick(id) {
+    if usernameMode { emit("usernameTarget", id) } else { navigate.walletPeer(id, "withoutAddress") }
+}
 on withoutAddress() { ui.toast(l10n("Wallet.RecipientController.UnknownError")) }
 
 on rightButton() {
@@ -139,88 +171,192 @@ on rightButton() {
 }
 on deposit(id) { navigate.walletReceive() }
 
-on close() { ui.done() }
+on close() { if !assigning || usernameChoice == nil { ui.done() } }
+on cancel() { emit("close") }
 
-component RecipientPeer(p, id) {
-    ZStack(alignment: .trailing) {
-        PeerRow(id: id, avatar: p.avatar, title: p.title, status: peerStatus(p), height: 44, photo: 30).onTap { emit("pick", p.id) }
-        if p.id == data.resolvingPeerId { RowLoading().padding(trailing: 14) }
+on chooseUsername() {
+    if assignment != nil || assigning || !usernameMode || !itemData.ready { return }
+    if !canAssignUsername() || itemData.walletBusy {
+        ui.toast(l10n("Wallet.CollectibleDetailsController.StillSyncing"))
+        ui.done()
+        return
+    }
+    let address = itemData.address
+    let username = usernameName()
+    assigning = true
+    let targets = await payments.usernameTargets(username)
+    assigning = false
+    if itemData.address != address || !canAssignUsername() { ui.done(); return }
+    if targets == nil {
+        ui.toast(l10n("UnknownError"))
+        ui.done()
+        return
+    }
+    usernameSearch = ""
+    usernameChoice = nil
+    let choices = usernameChoices(targets)
+    assignment = [...targets, "address": address, "username": username, "choices": choices]
+    pendingUsernameBot = find(choices, item => item.id == targets.pending)
+}
+
+func usernameGrams(amount) = l10n("TonAmountFormat.Grams", gramAmount(amount, locale.decimalSeparator, locale.groupingSeparator, 9))
+func usernameFee(cost, fiat) {
+    let grams = l10n("WalletUI.Integration.NetworkFee", usernameGrams(cost))
+    let tiny = parseDouble(str(cost)) * (fiat.rate ?? 0) < 10000000 && cost > 0
+    let value = tiny ? "<" + fiat.symbol + "0" + locale.decimalSeparator + "01" : walletTonFiat(cost, fiat.rate ?? 0, fiat.symbol ?? "", locale.decimalSeparator, locale.groupingSeparator, 2)
+    return fiat == nil || fiat.rate <= 0 ? grams : grams + " (" + value + ")"
+}
+func usernameAvatar(target) = target.id == "wallet" ? "badge:wallet" : target.avatar == "" ? "initial:" + substring(target.title, 0, 1) : usernamePhoto(target)
+
+on usernameBinding(id, amount, cost, rates) {
+    bindingAlert = nil
+    if !assigning || !canAssignUsername() || usernameChoice.id != id || assignment.address != itemData.address { return }
+    let wallet = id == "wallet"
+    let name = "@" + assignment.username
+    let price = usernameGrams(amount)
+    let message = wallet ? l10n("Wallet.Username.AssignWalletText", name) : l10n("Wallet.Username.BotPaymentText", name, price, usernameChoice.title)
+    bindingAlert = ["title": l10n(wallet ? "Wallet.Username.AssignAddressTitle" : "Wallet.Username.BotPaymentTitle"), "text": message + "\n\n" + usernameFee(cost, rates.selected),
+        "avatars": ["badge:username", usernameAvatar(usernameChoice)], "ok": wallet ? l10n("Wallet.Username.Proceed") : l10n("Wallet.Username.BotPaymentPay", price),
+        "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"]
+}
+
+on usernameTarget(id) {
+    let selected = assignment
+    if selected == nil || assigning || usernameChoice != nil || itemData.address != selected.address || itemData.walletBusy { return }
+    let target = find(selected.choices, item => item.id == id)
+    if target == nil { return }
+    if selected.current == id { emit("close"); return }
+    if selected.pending != nil {
+        let alert = await ui.ask(["title": l10n("Wallet.Username.BotPaymentPendingTitle"), "text": l10n("Wallet.Username.BotPaymentPendingText", "@" + selected.username), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+        return
+    }
+    if !canAssignUsername() { return }
+    let name = "@" + selected.username
+    if id != "wallet" && selected.current != nil && !(target.section == "Bots" && selected.botAllowed == false) {
+        let previous = find(selected.choices, c => c.id == selected.current)
+        let message = l10n("Wallet.Username.ReassignText", name, previous.title ?? selected.currentTitle ?? itemData.currentTitle ?? selected.current, target.title)
+        usernameChoice = target
+        let answer = await ui.ask(["title": l10n("Wallet.Username.ReassignTitle"), "text": message,
+            "avatars": ["badge:username", usernameAvatar(target)], "ok": l10n("Wallet.Username.Proceed"), "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"])
+        if usernameChoice.id != id { return }
+        usernameChoice = nil
+        if !answer.ok || assignment.address != selected.address || itemData.address != selected.address || itemData.walletBusy || !canAssignUsername() { return }
+    }
+    assigning = true
+    usernameChoice = target
+    let result = await payments.assignUsername(selected.username, target.id)
+    assigning = false
+    usernameChoice = nil
+    bindingAlert = nil
+    if itemData.address != selected.address { ui.done(); return }
+    if result == "assigned" || result == "submitted" {
+        ui.toast(replace(l10n("Wallet.Username.AssignedToast", name, target.title), "**", ""))
+        ui.done([target.id, target.title])
+    } else if result == "pending" {
+        assignment = [...selected, "pending": target.id]
+        pendingUsernameBot = target
+        ui.toast(l10n("Wallet.Username.BotPaymentPendingTitle"))
+    } else {
+        if startsWith(result ?? "", "insufficient:") {
+            let required = substring(result, 13)
+            let info = required == "" ? l10n("Wallet.TransactionController.CollectibleTopUpInfo") : l10n("Wallet.SendController.InsufficientFundsInfo", usernameGrams(required))
+            let answer = await ui.ask(["title": l10n("Wallet.TransactionController.NotEnoughGramsTitle"), "text": info, "ok": l10n("Wallet.SettingsController.TopUp"), "cancel": l10n("Wallet.SettingsController.Cancel"), "palette": "wallet"])
+            if answer.ok { navigate.walletReceive(itemData.walletAddress) }
+        } else if result != "cancelled" {
+            let alert = await ui.ask(["text": usernameError(result), "ok": l10n("Modal.OK"), "single": true, "palette": "wallet"])
+        }
     }
 }
 
-Screen {
-    SectionGap().frame(height: 16)
-    Card {
-        InputRow(text: $address, id: "address", placeholder: l10n("Wallet.RecipientController.AddressPlaceholder"), limit: 512).padding(trailing: 30)
-    }
-    if invalidAddress(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")) }
-    if query == "" && data.recipient == nil && collectible.isGift && collectible.slug != nil && !collectible.restrictsTrading {
-        SectionGap().frame(height: 12)
-        Card {
-            Row(id: "gifts") {
-                ZStack {
-                    WalletRecipientMark()
-                    Glyph(name: "icon.Wallet_MoveToGifts", color: "#ffffff").contentMode("stretch").frame(width: 22.5, height: 22.5)
-                }.frame(width: 30, height: 30).margin(top: 2)
-                Label(text: l10n("Gift.Transfer.MoveToGifts"), role: .title).padding(leading: 10, bottom: 1)
-                Spacer()
-            }
+on usernameResolved(result, username, botId) {
+    if lower(username) != lower(usernameName()) || assignment.pending != botId { return }
+    let target = pendingUsernameBot ?? find(assignment.choices ?? [], item => item.id == botId)
+    pendingUsernameBot = nil
+    assignment = nil
+    usernameChoice = nil
+    if result == "assigned" {
+        if target != nil {
+            ui.done([botId, target.title])
+            ui.toast(replace(l10n("Wallet.Username.AssignedToast", "@" + usernameName(), target.title), "**", ""))
+        } else { ui.done() }
+    } else { ui.toast(usernameError(result)); ui.done() }
+}
+
+func usernameRecipient(item) {
+    let active = item.id == assignment.current
+    let status = active ? l10n("Wallet.Username.CurrentlyUsed") : item.id == assignment.pending ? l10n("Wallet.Username.BotPaymentPending") : item.id == "wallet" && count(item.subtitle) > 8 ? shortAddress(item.subtitle) : usernameSubtitle(item)
+    let avatar = item.id == "wallet" ? "icon.Wallet_Ton" : item.avatar == "" ? "" : usernamePhoto(item)
+    return [...item, "avatar": avatar, "status": status, "active": active]
+}
+
+component UsernamePicker() {
+    let results = usernameResults(assignment.choices, usernameSearch)
+    RecipientPicker(text: $usernameSearch, field: "usernameSearch") {
+        if count(results) == 0 {
+            Label(text: l10n("Wallet.Username.NoResults"), role: .secondary).textAlign(.center).fillWidth().padding(top: 44)
         }
-    }
-    if noResults() {
-        VStack(spacing: 0, alignment: .center) {
-            Media("lottie:data:walletNoResults:once").frame(width: 148, height: 148)
-            TintedLabel(text: l10n("Wallet.RecipientNoResultsItem.Title"), font: 17, ink: "secondary", weight: "medium").textAlign(.center).padding(top: 8).fillWidth()
-            Label(text: noResultsText(), role: .lead, tone: .secondary).textAlign(.center).padding(top: 8).fillWidth()
-        }.padding(leading: 44, top: 48, bottom: 48, trailing: 44).fillWidth().id("noResults")
-    } else {
-        if data.resolving {
-            SectionGap().frame(height: 8)
-            Card {
-                Row(id: "resolving") { RowTitle(text: l10n("Wallet.RecipientController.Resolving")); Spacer(); RowLoading() }
-            }
-        } else if data.recipient != nil {
+        for section in ["", "Channels", "Groups", "Bots"] key section {
+            let items = map(filter(results, c => c.section == section), item => usernameRecipient(item))
+            RecipientSection(title: section == "" ? "" : l10n("Wallet.Username." + section), items: items, prefix: "usernameTarget_", resolving: assigning ? usernameChoice.id : nil)
+        }
+    }.fillWidth().fillHeight().id("usernamePicker")
+}
+
+if usernameMode {
+    if assignment != nil { UsernamePicker() } else { Screen { RowLoading().padding(top: 48).alignSelf(.center) } }
+} else {
+    RecipientPicker(text: $address, field: "address", placeholder: l10n("Wallet.RecipientController.AddressPlaceholder")) {
+        if invalidAddress(query) { InputError(text: l10n("Wallet.RecipientController.InvalidAddress")) }
+        if query == "" && data.recipient == nil && collectible.isGift && collectible.slug != nil && !collectible.restrictsTrading {
             SectionGap().frame(height: 12)
-            Header(text: l10n("Wallet.RecipientController.RecipientHeader"))
             Card {
-                if data.recipient.peer != nil {
-                    PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer), height: 44, photo: 30)
-                } else if data.recipient.displayName != nil {
-                    Row(id: "recipient", height: 48) {
-                        Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
-                        RowTitleDesc(title: data.recipient.displayName, desc: shortAddress(data.recipient.address), descColor: "secondary")
-                        Spacer()
-                        RowNext()
-                    }
-                } else {
-                    Row(id: "recipient") {
-                        Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
-                        RowTitle(text: shortAddress(data.recipient.address))
-                        Spacer()
-                        RowNext()
-                    }
+                Row(id: "gifts") {
+                    ZStack {
+                        WalletRecipientMark()
+                        Glyph(name: "icon.Wallet_MoveToGifts", color: "#ffffff").contentMode("stretch").frame(width: 22.5, height: 22.5)
+                    }.frame(width: 30, height: 30).margin(top: 2)
+                    Label(text: l10n("Gift.Transfer.MoveToGifts"), role: .title).padding(leading: 10, bottom: 1)
+                    Spacer()
                 }
             }
         }
-        if count(peers) > 0 {
-            SectionGap().frame(height: 12)
-            Header(text: l10n(query == "" ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"))
-            Card {
-                let limited = collapsed()
-                for p, i in limited ? slice(peers, 0, 5) : peers key p.id {
-                    if i > 0 { RowSeparator(inset: 40) }
-                    RecipientPeer(p: p, id: "peer." + p.id)
+        if noResults() {
+            VStack(spacing: 0, alignment: .center) {
+                Media("lottie:data:walletNoResults:once").frame(width: 148, height: 148)
+                TintedLabel(text: l10n("Wallet.RecipientNoResultsItem.Title"), font: 17, ink: "secondary", weight: "medium").textAlign(.center).padding(top: 8).fillWidth()
+                Label(text: noResultsText(), role: .lead, tone: .secondary).textAlign(.center).padding(top: 8).fillWidth()
+            }.padding(leading: 44, top: 48, bottom: 48, trailing: 44).fillWidth().id("noResults")
+        } else {
+            if data.resolving {
+                SectionGap().frame(height: 8)
+                Card {
+                    Row(id: "resolving") { RowTitle(text: l10n("Wallet.RecipientController.Resolving")); Spacer(); RowLoading() }
                 }
-                if limited {
-                    RowSeparator(inset: 40)
-                    Row(id: "showMore") {
-                        Glyph(name: "theme:Icon_SearchArrow", color: "accent").contentMode("fit").frame(width: 30, height: 30).scaleY(-1).accessibility(role: "none").margin(leading: 4, top: 2)
-                        RowTitle(text: l10n("Wallet.RecipientController.ShowMore"), color: "accent").padding(leading: 18)
-                        Spacer()
+            } else if data.recipient != nil {
+                SectionGap().frame(height: 12)
+                Header(text: l10n("Wallet.RecipientController.RecipientHeader"))
+                Card {
+                    if data.recipient.peer != nil {
+                        PeerRow(id: "recipient", avatar: data.recipient.peer.avatar, title: data.recipient.peer.title, status: peerStatus(data.recipient.peer), height: 44, photo: 30)
+                    } else if data.recipient.displayName != nil {
+                        Row(id: "recipient", height: 48) {
+                            Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
+                            RowTitleDesc(title: data.recipient.displayName, desc: shortAddress(data.recipient.address), descColor: "secondary")
+                            Spacer()
+                            RowNext()
+                        }
+                    } else {
+                        Row(id: "recipient") {
+                            Icon(name: "icon.Wallet_Ton", size: 30).margin(top: 2, trailing: 10)
+                            RowTitle(text: shortAddress(data.recipient.address))
+                            Spacer()
+                            RowNext()
+                        }
                     }
                 }
             }
+            RecipientSection(title: l10n(query == "" ? "Wallet.RecipientController.RecentHeader" : "Wallet.RecipientController.PeopleHeader"), items: peers, resolving: data.resolvingPeerId, limited: collapsed())
+            SectionGap().frame(height: 18)
         }
-        SectionGap().frame(height: 18)
     }
 }

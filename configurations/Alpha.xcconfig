@@ -3,8 +3,8 @@
 #include "common.xcconfig"
 
 DSA_PEM_FILE = dsa_pub.pem
-APPCENTER_SECRET =
-SFEED_URL =
+APPCENTER_SECRET = f012091f-35d9-47bb-b3db-9cbd3b0232d3
+SFEED_URL = https:${SIMPLE_SLASH}/api.appcenter.ms/v0.1/public/sparkle/apps/${APPCENTER_SECRET}
 
 TYPE = -D'ALPHA'
 OTHER_SWIFT_FLAGS = $(TYPE)

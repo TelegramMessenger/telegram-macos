@@ -26,7 +26,13 @@ final class SurfaceAuditTests: XCTestCase {
         let allowed: [String: [String]] = [
             "LoomUI/ScreenResolver.swift": ["FileManager", "Data(contentsOf"],
             "LoomUI/OverrideWatcher.swift": ["FileManager"],
-            "LoomTelegram/Prelude.swift": ["URL(fileURLWithPath", "contentsOfFile", "String(contentsOf"],
+            "LoomTelegram/Prelude.swift": ["URL(fileURLWithPath", "contentsOfFile", "String(contentsOf", "FileManager"],
+            "LoomTelegram/LoomTelegramResources.swift": ["URL(fileURLWithPath", "String(contentsOf"],
+            "LoomTelegram/ScreenExamples.swift": ["FileManager", "Data(contentsOf", "String(contentsOf"],
+            "LoomTelegram/SkinContracts.swift": ["Data(contentsOf"],
+            "LoomTelegram/SkinFolder.swift": ["FileManager", "Data(contentsOf"],
+            "LoomTelegram/TelegramLibraries.swift": ["Data(contentsOf"],
+            "LoomTelegram/TelegramModules.swift": ["String(contentsOf"],
             "LoomUI/TextSelection.swift": ["NSPasteboard"],
             "LoomUI/Drop.swift": ["NSPasteboard"],
             "LoomUI/CodeField.swift": ["NSPasteboard"],
@@ -53,11 +59,18 @@ final class SurfaceAuditTests: XCTestCase {
         let app = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac")
         guard FileManager.default.fileExists(atPath: app.path) else { throw XCTSkip("no app sources next to the package") }
         let gated = ["LoomDebugPreview", "LoomDebugEditor", "LoomPreviewWindow", "chatFile(", "LoomLiveRegistry", "LoomAgentTools", "LoomDirectoryHost", "\"Telegram Loom Screens\"", "useInProcessCompiler"]
+        let signed = ["LocalAgentHooksInstall.swift": ["LoomAgentTools", "LoomDirectoryHost"]]
         var leaks: [String] = []
         var checked = 0
         for file in swiftFiles(app) {
             let text = try String(contentsOf: file, encoding: .utf8)
             guard gated.contains(where: { text.contains($0) }) else { continue }
+            let shipped = signed[file.lastPathComponent] ?? []
+            if !shipped.isEmpty {
+                XCTAssertTrue(text.contains("requireSignatures: telegramLoomUI.resolver.requireSignatures"), "the agent's screen changes are signed like every override")
+                XCTAssertTrue(text.contains("grantsAppAccess: telegramLoomUI.resolver.grantsAppAccess"), "the agent's screen changes get no more access than an override")
+                XCTAssertTrue(text.contains("if changes.contains(name), let id = screen, LocalAgentActionDispatcher.isLockedScreen(id) {"), "the agent can't change a locked screen")
+            }
             var frames: [(debug: Bool, inverse: Bool, other: Bool)] = []
             for (n, raw) in text.components(separatedBy: "\n").enumerated() {
                 let line = raw.trimmingCharacters(in: .whitespaces)
@@ -75,7 +88,7 @@ final class SurfaceAuditTests: XCTestCase {
                     continue
                 }
                 if line.hasPrefix("//") { continue }
-                guard let token = gated.first(where: { line.contains($0) }) else { continue }
+                guard let token = gated.first(where: { line.contains($0) && !shipped.contains($0) }) else { continue }
                 checked += 1
                 if !frames.contains(where: { $0.debug && !$0.inverse }) {
                     leaks.append("\(file.lastPathComponent):\(n + 1): \(token)")
@@ -83,7 +96,7 @@ final class SurfaceAuditTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(checked, 0)
-        XCTAssertEqual(leaks, [], "debug overrides, checkout live reload, agent tools and chat previews must be compiled out of Release (E-032)")
+        XCTAssertEqual(leaks, [], "debug overrides, checkout live reload and chat previews must be compiled out of Release, and agent tools stay in their signed installer (E-032)")
     }
 
     func testReleaseRequiresSignedOverrides() throws {
@@ -104,7 +117,12 @@ final class SurfaceAuditTests: XCTestCase {
             guard let b = body(name), let e = b.range(of: "#else"), let end = b.range(of: "#endif") else { return nil }
             return b[e.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        XCTAssertEqual(release("var loomScreenOverrides"), "return nil", "Release has no override folder")
+        XCTAssertEqual(release("var loomScreenOverrides")?.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }, [
+            #"var flavour = Bundle.main.infoDictionary?["TGLoomFlavour"] as? String ?? "app""#,
+            #"if flavour.isEmpty || !flavour.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) { flavour = "app" }"#,
+            #"return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.appendingPathComponent("Telegram Loom Customizations", isDirectory: true).appendingPathComponent(flavour, isDirectory: true)"#,
+        ], "Release reads overrides only from its own customizations folder")
+        XCTAssertEqual(body("var loomOverrideTrust")?.components(separatedBy: "#endif").last?.trimmingCharacters(in: .whitespacesAndNewlines), "return .user\n}", "Release overrides never get app trust")
         XCTAssertEqual(release("var loomRequiresSignedOverrides"), "return true", "Release requires signatures")
         let environments = text.components(separatedBy: "LoomUIEnvironment(").dropFirst()
         XCTAssertFalse(environments.isEmpty)
@@ -114,7 +132,7 @@ final class SurfaceAuditTests: XCTestCase {
     }
 
     func testLoomAccountLookupSeesEmbeddedScreens() throws {
-        let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift")
+        let install = loom.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Telegram-Mac/packages-integration/hooks/LoomUIContextExtensions.swift")
         guard let text = try? String(contentsOf: install, encoding: .utf8) else { throw XCTSkip("no app sources next to the package") }
         let signature = try XCTUnwrap(text.range(of: "func account(_ call: LoomCall)"))
         let openingBrace = try XCTUnwrap(text[signature.upperBound...].firstIndex(of: "{"))

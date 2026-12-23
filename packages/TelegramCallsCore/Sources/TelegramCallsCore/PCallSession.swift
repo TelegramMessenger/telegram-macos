@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import InAppSettings
@@ -349,15 +349,7 @@ public class PCallSession {
         
         self.videoIsForceDisabled = !isVideoPossible
         
-        let isVideoAvailable: Bool
-        if #available(OSX 10.14, *) {
-            let status = AVCaptureDevice.authorizationStatus(for: .video)
-            isVideoAvailable = status == .notDetermined || status == .authorized
-        } else {
-            isVideoAvailable = true
-        }
-        
-        self.isVideoAvailable = isVideoAvailable
+        self.isVideoAvailable = Platform.current.capturePermissions.status(of: .video) != .denied
         
         
         self.serializedData = data.configuration.serializedData
@@ -894,7 +886,7 @@ public class PCallSession {
         self.disableVideo(clearScreenCaptureSource: true)
     }
 
-    private weak var captureSelectWindow: NSWindow?
+    private weak var captureSelectWindow: PlatformWindow?
     
     public func toggleScreenCapture() -> ScreenCaptureLaunchError? {
         if !self.isScreenCapture {

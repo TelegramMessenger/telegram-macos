@@ -1,5 +1,4 @@
 import ChatPermissions
-import CoreGraphics
 import Foundation
 import FeatureNavigation
 import InputDataUI
@@ -87,7 +86,7 @@ extension GroupCallInvitationFacts {
         people.map { ($0.peer, $0.presence, ["bot": $0.peer.isBot, "user": $0.peer.isUser, "canSend": $0.peer.canSendMessage(), "inCall": inCall.contains($0.peer.id), "invited": invited.contains($0.peer.id)]) }
     }
 
-    func pickerFacts() -> (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: CGImage]) {
+    func pickerFacts() -> (request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage]) {
         (request: request, groups: [Self.memberGroup: rows(members), Self.peopleGroup: rows(people), Self.globalGroup: rows(global)],
          fields: ["kind": .string(kind == .add ? "add" : "invite"), "isConference": .bool(isConference), "canAddMembers": .bool(canAddMembers),
                   "hasPeer": .bool(rights.hasPeer), "mayAdd": .bool(rights.canAddMembers), "canMakeVoiceChat": .bool(rights.canMakeVoiceChat),
@@ -264,7 +263,7 @@ private func groupCallAddmembers(_ data: GroupCallUIController.UIData, window: W
             }
         }
     }
-    let factsProvider: (String) -> Signal<(request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: CGImage]), NoError> = { request in
+    let factsProvider: (String) -> Signal<(request: String, groups: [String: [(peer: Peer, presence: PeerPresence?, flags: [String: Bool])]], fields: [String: Value], icons: [String: LoomPixelImage]), NoError> = { request in
         (isAdd ? addMembersFacts(data, context: context, request: request, latest: latestAdd) : inviteMembersFacts(data, isConference: isConference, request: request)) |> map { $0.pickerFacts() }
     }
     let linkInvation: (Int) -> Void = { [weak window] index in

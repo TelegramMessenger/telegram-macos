@@ -1,5 +1,5 @@
 test "Caption and layout for notes" {
-    handle("update", args: [["files": [["id": 0, "image": false, "thumb": "file", "name": "notes", "sizeText": "2 KB"]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
+    handle("update", args: [["files": [["id": 0, "image": false, "thumb": "file", "name": "notes", "size": 2048]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
     expect(element("tile.0").frame.width == 200 && element("tile.0").frame.height == 64)
     expect(element("fileName.0").frame.x - element("tile.0").frame.x == 62 && element("fileName.0").frame.y - element("tile.0").frame.y == 16)
     expect(element("fileInfo.0").frame.x - element("tile.0").frame.x == 62 && element("fileInfo.0").frame.y - element("tile.0").frame.y == 34)
@@ -9,7 +9,7 @@ test "Caption and layout for notes" {
 }
 
 test "Caption and layout for clip.mkv" {
-    handle("update", args: [["files": [["id": 1, "image": false, "thumb": "file", "name": "clip.mkv", "extension": "mkv", "duration": 64.6, "sizeText": "8 KB"]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
+    handle("update", args: [["files": [["id": 1, "image": false, "thumb": "file", "name": "clip.mkv", "extension": "mkv", "duration": 64.6, "size": 8192]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
     expect(element("tile.1").frame.width == 200 && element("tile.1").frame.height == 64)
     expect(element("fileName.1").frame.x - element("tile.1").frame.x == 62 && element("fileName.1").frame.y - element("tile.1").frame.y == 16)
     expect(element("fileInfo.1").frame.x - element("tile.1").frame.x == 62 && element("fileInfo.1").frame.y - element("tile.1").frame.y == 34)
@@ -39,7 +39,7 @@ test "Caption and layout for 短.mp4" {
 }
 
 test "Caption and layout for a.long.word.document.pdf" {
-    handle("update", args: [["files": [["id": 4, "image": false, "thumb": "file", "name": "a.long.word.document.pdf", "extension": "pdf", "sizeText": "150 KB"]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
+    handle("update", args: [["files": [["id": 4, "image": false, "thumb": "file", "name": "a.long.word.document.pdf", "extension": "pdf", "size": 153600]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
     expect(element("tile.4").frame.width == 200 && element("tile.4").frame.height == 64)
     expect(element("fileName.4").frame.x - element("tile.4").frame.x == 62 && element("fileName.4").frame.y - element("tile.4").frame.y == 16)
     expect(element("fileInfo.4").frame.x - element("tile.4").frame.x == 62 && element("fileInfo.4").frame.y - element("tile.4").frame.y == 34)
@@ -59,7 +59,7 @@ test "A venue name wins over coordinates and list counts use the localized count
 
 test "A local file's menu shows it in Finder" {
     scenario("default")
-    handle("update", args: [["files": [["id": 5, "image": false, "local": true, "thumb": "file", "name": "notes", "sizeText": "2 KB"]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
+    handle("update", args: [["files": [["id": 5, "image": false, "local": true, "thumb": "file", "name": "notes", "size": 2048]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
     menu("tile.5")
     advance(25)
     expectCall("ui.menu", args: [[
@@ -84,7 +84,7 @@ test "An image's menu opens the editor" {
 
 test "Closing a tile's menu does nothing" {
     scenario("closed")
-    handle("update", args: [["files": [["id": 7, "image": false, "local": true, "thumb": "file", "name": "notes", "sizeText": "2 KB"]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
+    handle("update", args: [["files": [["id": 7, "image": false, "local": true, "thumb": "file", "name": "notes", "size": 2048]], "bg": "clear", "infoColor": "grayText", "previousCount": 1]])
     menu("tile.7")
     advance(25)
     expectCall("ui.menu", count: 1)

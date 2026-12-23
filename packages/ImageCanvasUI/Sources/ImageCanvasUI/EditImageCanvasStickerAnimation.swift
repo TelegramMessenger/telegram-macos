@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import AVFoundation
 import SwiftSignalKit
 import LottiePlayer
@@ -285,7 +284,7 @@ final class EditImageCanvasStickerAnimator {
     private let sources = Sources()
     private var items: [Int64: Item] = [:]
     private var timer: SwiftSignalKit.Timer?
-    private var startTime: Double = CACurrentMediaTime()
+    private var startTime: Double = ProcessInfo.processInfo.systemUptime
     private var rendering = false
     var isActive: Bool = false {
         didSet {
@@ -334,7 +333,7 @@ final class EditImageCanvasStickerAnimator {
         }
         rendering = true
         let items = self.items
-        let index = Int((CACurrentMediaTime() - startTime) * Double(editImageCanvasAnimationFps))
+        let index = Int((ProcessInfo.processInfo.systemUptime - startTime) * Double(editImageCanvasAnimationFps))
         let sources = self.sources
         queue.async { [weak self] in
             var images: [Int64: CGImage] = [:]

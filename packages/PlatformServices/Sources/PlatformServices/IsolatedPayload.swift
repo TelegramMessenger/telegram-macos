@@ -1,0 +1,99 @@
+import Foundation
+
+public struct IsolatedWriter {
+    public private(set) var data = Data()
+
+    public init(capacity: Int = 0) { data.reserveCapacity(capacity) }
+
+    public mutating func put<T: FixedWidthInteger>(_ value: T) {
+        for shift in stride(from: T.bitWidth - 8, through: 0, by: -8) { data.append(UInt8(truncatingIfNeeded: value >> shift)) }
+    }
+
+    public mutating func put(_ value: Bool) { data.append(value ? 1 : 0) }
+    public mutating func put(_ value: Double) { put(value.bitPattern) }
+
+    public mutating func put(_ value: Data) {
+        put(UInt32(value.count))
+        data.append(value)
+    }
+
+    public mutating func put(_ value: String) {
+        put(UInt32(value.utf8.count))
+        data.append(contentsOf: value.utf8)
+    }
+
+    public mutating func put<T>(_ value: T?, _ write: (inout IsolatedWriter, T) -> Void) {
+        put(value != nil)
+        if let value { write(&self, value) }
+    }
+
+    public mutating func put<T>(_ values: [T], _ write: (inout IsolatedWriter, T) -> Void) {
+        put(UInt32(values.count))
+        for value in values { write(&self, value) }
+    }
+}
+
+public struct IsolatedReader {
+    private let data: Data
+    private var position: Int
+
+    public init(_ data: Data) {
+        self.data = data
+        position = data.startIndex
+    }
+
+    public static func read<T>(_ data: Data, _ body: (inout IsolatedReader) throws -> T) -> T? {
+        var reader = IsolatedReader(data)
+        guard let value = try? body(&reader), reader.position == data.endIndex else { return nil }
+        return value
+    }
+
+    public func check(_ condition: Bool) throws {
+        guard condition else { throw IsolatedFailureCode.malformedInput }
+    }
+
+    public mutating func integer<T: FixedWidthInteger>(_: T.Type = T.self, in range: ClosedRange<T> = T.min ... T.max) throws -> T {
+        let size = T.bitWidth / 8
+        try check(size <= data.endIndex - position)
+        var value = T.zero
+        for index in position ..< position + size { value = value << 8 | T(truncatingIfNeeded: data[index]) }
+        position += size
+        try check(range.contains(value))
+        return value
+    }
+
+    public mutating func bool() throws -> Bool { try integer(UInt8.self, in: 0 ... 1) == 1 }
+
+    public mutating func double() throws -> Double {
+        let value = Double(bitPattern: try integer())
+        try check(value.isFinite)
+        return value
+    }
+
+    public mutating func bytes(maximum: Int) throws -> Data {
+        let part = try slice(maximum: maximum)
+        return part.subdata(in: part.startIndex ..< part.endIndex)
+    }
+
+    public mutating func slice(maximum: Int) throws -> Data {
+        let count = Int(try integer(UInt32.self))
+        try check(count <= maximum && count <= data.endIndex - position)
+        defer { position += count }
+        return data[position ..< position + count]
+    }
+
+    public mutating func string(maximum: Int) throws -> String {
+        guard let value = String(data: try slice(maximum: maximum), encoding: .utf8) else { throw IsolatedFailureCode.malformedInput }
+        return value
+    }
+
+    public mutating func optional<T>(_ read: (inout IsolatedReader) throws -> T) throws -> T? {
+        try bool() ? try read(&self) : nil
+    }
+
+    public mutating func array<T>(maximum: Int, _ read: (inout IsolatedReader) throws -> T) throws -> [T] {
+        let count = Int(try integer(UInt32.self))
+        try check(count <= maximum && count <= data.endIndex - position)
+        return try (0 ..< count).map { _ in try read(&self) }
+    }
+}

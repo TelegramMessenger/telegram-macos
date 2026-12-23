@@ -78,6 +78,7 @@ let package = Package(
         .package(name: "AIAssistantUI", path: "../AIAssistantUI"),
         .package(name: "LocalAgent", path: "../../tools/agent-harness/Packages/LocalAgent"),
         .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"),
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "HLSPlayback", path: "../HLSPlayback"),
         .package(name: "Loom", path: "../Loom"),
@@ -85,6 +86,7 @@ let package = Package(
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
         .package(name: "RichTextEditor", path: "../../submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor"),
         .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -97,7 +99,7 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "RichTextEditorCore", package: "RichTextEditor", condition: nil),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil),
+                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer", condition: nil), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/ChatUI",
             exclude: ["Loom"],
@@ -112,9 +114,11 @@ let package = Package(
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "PeerPresenceRefresh", package: "TelegramUtils"),
+            .product(name: "TelegramCoreBackend", package: "TelegramCoreBackend"),
             .product(name: "LottiePlayer", package: "LottiePlayer"),
+            .product(name: "MediaRecorder", package: "MediaRecorder"),
             .product(name: "LocalAgent", package: "LocalAgent"),
-            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
         ], path: "Tests/ChatUITests",
             linkerSettings: [
                 .unsafeFlags(coreLinkerFlags),

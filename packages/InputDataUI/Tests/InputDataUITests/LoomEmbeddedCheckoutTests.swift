@@ -1,5 +1,5 @@
 #if DEBUG
-import Cocoa
+import Foundation
 import XCTest
 import LoomCore
 import LoomTools
@@ -76,7 +76,7 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard, tooling: LoomHostTooling(sourceDirectories: ["packages"]))
         LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
         let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) }
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: nil, frame: NSRect(x: 0, y: 0, width: 320, height: 60)))
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 320, height: 60)))
         XCTAssertEqual(label(screen), "bundled")
         waitUntil { registry.revisions.snapshot(for: id)?.document != nil }
         screen.view.runtime.set("selection", .int(42))

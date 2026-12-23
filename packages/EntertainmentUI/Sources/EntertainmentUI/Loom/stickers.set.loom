@@ -1,4 +1,5 @@
 title "StickerPack.Stickers"
+requires account
 meta presentation = "modal"
 meta closeButton = true
 meta headerContentInset = 56
@@ -214,7 +215,7 @@ on packAction(action) {
     } else if action == "delete" {
         ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
     } else if action == "remove" {
-        stickers.remove(emoji ? "emoji" : "stickers", pack.id, true)
+        stickers.remove(pack.kind ?? (emoji ? "emoji" : "stickers"), pack.id, true)
         emit("notice", "Removed", pack)
         ui.done(true)
     } else if action == "bot" {

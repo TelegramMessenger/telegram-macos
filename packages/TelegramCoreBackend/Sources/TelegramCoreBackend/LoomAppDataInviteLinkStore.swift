@@ -42,6 +42,30 @@ public final class LoomAppDataInviteLinkStore {
         guard case let .link(link, title, isPermanent, requestApproval, _, adminId, date, startDate, expireDate, usageLimit, count, requestedCount, _) = invitation else { return invitation }
         return .link(link: link, title: title, isPermanent: isPermanent, requestApproval: requestApproval, isRevoked: true, adminId: adminId, date: date, startDate: startDate, expireDate: expireDate, usageLimit: usageLimit, count: count, requestedCount: requestedCount, pricing: nil)
     }
+    static func applying(_ result: RevokeExportedInvitationResult?, to state: State) -> State {
+        var state = state
+        state.list = state.list ?? []
+        switch result {
+        case let .update(invitation)?:
+            if isLink(invitation) {
+                state.revokedList = state.revokedList ?? []
+                state.list?.removeAll { $0.link == invitation.link }
+                state.revokedList?.append(invitation)
+                state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
+                state.totalCount -= 1
+            }
+        case let .replace(previous, new)?:
+            if isLink(previous), isLink(new) {
+                state.revokedList = state.revokedList ?? []
+                state.list?.removeAll { $0.link == previous.link }
+                state.list?.insert(new, at: 0)
+                state.revokedList?.insert(revoked(previous), at: 0)
+                state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
+            }
+        case nil: break
+        }
+        return state
+    }
     private func update(_ f: (State) -> State) { statePromise.set(stateValue.modify(f)) }
     public func importers(for invitation: ExportedInvitation) -> (joined: PeerInvitationImportersContext, requested: PeerInvitationImportersContext) {
         let key = invitation.link ?? ""
@@ -80,31 +104,14 @@ public final class LoomAppDataInviteLinkStore {
         }
     }
     public func revoke(link: String) -> Signal<Never, RevokePeerExportedInvitationError> {
+        revoke(link: link, onCountChanged: nil)
+    }
+    func revoke(link: String, onCountChanged: (() -> Void)?) -> Signal<Never, RevokePeerExportedInvitationError> {
         engine.peers.revokePeerExportedInvitation(peerId: peerId, link: link) |> deliverOnMainQueue
         |> mapToSignal { [weak self] result -> Signal<Never, RevokePeerExportedInvitationError> in
-            self?.update { state in
-                var state = state
-                state.list = state.list ?? []
-                switch result {
-                case let .update(invitation)?:
-                    if Self.isLink(invitation) {
-                        state.revokedList = state.revokedList ?? []
-                        state.list?.removeAll { $0.link == invitation.link }
-                        state.revokedList?.append(invitation)
-                        state.revokedList?.sort { ($0.date ?? 0) < ($1.date ?? 0) }
-                        state.totalCount -= 1
-                    }
-                case let .replace(previous, new)?:
-                    if Self.isLink(previous), Self.isLink(new) {
-                        state.revokedList = state.revokedList ?? []
-                        state.list?.removeAll { $0.link == previous.link }
-                        state.list?.insert(new, at: 0)
-                        state.revokedList?.insert(Self.revoked(previous), at: 0)
-                        state.revokedList?.sort { ($0.date ?? 0) > ($1.date ?? 0) }
-                    }
-                case nil: break
-                }
-                return state
+            self?.update { Self.applying(result, to: $0) }
+            if case let .update(invitation)? = result, Self.isLink(invitation) {
+                onCountChanged?()
             }
             return .complete()
         }

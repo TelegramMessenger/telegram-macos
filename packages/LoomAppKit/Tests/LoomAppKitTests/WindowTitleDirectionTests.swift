@@ -48,4 +48,35 @@ final class WindowTitleDirectionTests: XCTestCase {
         XCTAssertEqual(title.frame.minX, leading, accuracy: 0.5)
         XCTAssertLessThan(close.frame.minX, zoom.frame.minX)
     }
+
+    func testTheControlsStayDarkUnderEveryDimAndThenRestore() throws {
+        let window = makeWindow(), first = ObjectIdentifier(NSObject.self), second = ObjectIdentifier(NSView.self)
+        defer { window.close() }
+        let close = try XCTUnwrap(window.standardWindowButton(.closeButton)), content = try XCTUnwrap(window.contentView)
+        func check(_ controls: Bool, _ page: Bool, _ step: String) {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            XCTAssertEqual(close.effectiveAppearance.loomIsDark, controls, "controls " + step)
+            XCTAssertEqual(content.effectiveAppearance.loomIsDark, page, "content " + step)
+        }
+        window.appearance = .loom(dark: false)
+        window.dimControls(alpha: 0.5, for: first); check(false, false, "with a titlebar outside the dim")
+        window.applyChrome(.standard); check(true, false, "after the titlebar joins the content")
+        window.applyChrome(.compact); check(false, false, "after the titlebar leaves the content")
+        window.applyChrome(.standard)
+        for owner in [first, first, second] { window.dimControls(alpha: 0.5, for: owner) }
+        window.dimControls(alpha: 0, for: first); check(true, false, "while the second dim is up")
+        window.appearance = .loom(dark: true); check(true, true, "after a dark theme")
+        window.appearance = .loom(dark: false); check(true, false, "after a light theme")
+        window.dimControls(alpha: 0, for: second); check(false, false, "after the last dim")
+        XCTAssertEqual(window.appearance, .loom(dark: false))
+        XCTAssertNil(content.appearance)
+
+        for alpha: CGFloat in [0, 1] { window.dimControls(alpha: alpha, for: first); check(false, false, "with alpha \(alpha)") }
+
+        content.appearance = .loom(dark: false)
+        window.dimControls(alpha: 0.5, for: first)
+        window.appearance = .loom(dark: true)
+        window.dimControls(alpha: 0, for: first); check(true, false, "after a theme change during the dim")
+        XCTAssertEqual(content.appearance, .loom(dark: false))
+    }
 }

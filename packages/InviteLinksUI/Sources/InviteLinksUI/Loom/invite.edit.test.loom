@@ -4,8 +4,14 @@ test "custom expiry labels use thirty-day months" {
     expect(periodTitle(60 * 86400) == "2 months")
 }
 
+test "a group has no monthly fee section" {
+    set(chat: ["id": "100", "kind": "group", "username": ""])
+    expect(!element("subscription").exists && !element("fee").exists)
+    expect(element("approval").exists)
+}
+
 test "the fee switch shows the fee row and turns approval off" {
-    set(chat: ["id": "100", "username": ""])
+    set(chat: ["id": "100", "kind": "channel", "username": ""])
     tap("approval")
     expect(!element("fee").exists)
     tap("subscription")
@@ -104,4 +110,15 @@ test "the saved expiry stays fixed and reselecting it is not an edit" {
     expect(edits(false, never()).expireDate == nil)
     handle("datePicked", args: [1765886700])
     expect(edits(false, never()).expireDate == 1765886700)
+}
+
+test "the expiry date follows the Telegram language" {
+    set(clock: 1709952000, expires: 3600)
+    set(appLocale: ["language": "en"])
+    expect(contains(element("expiry").text, formatDate(1709955600, "dateTime", "en")))
+    set(appLocale: ["language": "ru"])
+    expect(contains(element("expiry").text, formatDate(1709955600, "dateTime", "ru")))
+    expect(!contains(element("expiry").text, formatDate(1709955600, "dateTime", "en")))
+    set(appLocale: nil)
+    expect(expiryText() == formatDate(1709955600, "dateTime"))
 }

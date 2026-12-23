@@ -1,5 +1,5 @@
-import Cocoa
-import QuartzCore
+import Foundation
+import LoomAppKit
 import LoomCore
 import LoomUI
 import InputTextView
@@ -7,34 +7,18 @@ import PlatformServices
 
 public final class ChatDictationTextEffect {
     private struct Reveal {
-        var range: NSRange
-        var start: CFTimeInterval
-        var layer: CALayer?
-        var symbol: Int
-        var swapAt: CFTimeInterval
-        var peak: Float = 1
+        let range: NSRange
+        var motion: Value
+        var ghost: LoomTextGhost?
+        var symbol: Int?
     }
 
-    private struct GlyphImage {
-        let image: CGImage
-        let size: NSSize
-    }
-
-    public static let scrambleDuration: CFTimeInterval = 0.3
-    public static let resolveDuration: CFTimeInterval = 0.16
-    private static let fadeIn: CFTimeInterval = 0.06
-    private static let stagger: CFTimeInterval = 0.022
-    private static let maxStagger: CFTimeInterval = 0.3
-    private static let swapInterval: CFTimeInterval = 0.055
+    public static let scrambleDuration: TimeInterval = 0.3
     private static let inPlaceLimit = 4, maxReveals = 64
     public static let allSymbols: [String] = ["ᔑ", "ʖ", "ᓵ", "↸", "ᒷ", "⎓", "⊣", "⍑", "╎", "⋮", "ꖌ", "ꖎ", "ᒲ", "リ", "ᑑ", "∷", "ᓭ", "ℸ", "⚍", "⍊", "∴", "⨅", "⟟", "⟒", "⏃", "⋏", "⍜", "⌇", "⊑", "⍀", "⟊", "☊"]
 
     public static let symbols: [String] = {
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize) as CTFont
-        let available = allSymbols.filter { symbol in
-            let fallback = CTFontCreateForString(font, symbol as CFString, CFRange(location: 0, length: symbol.utf16.count))
-            return !(CTFontCopyPostScriptName(fallback) as String).contains("LastResort")
-        }
+        let available = allSymbols.filter(Platform.current.fonts.typeface(named: nil, size: LoomFont.systemFontSize).renders)
         return available.isEmpty ? ["∴", "⋮", "∷"] : available
     }()
 
@@ -49,7 +33,7 @@ public final class ChatDictationTextEffect {
 
     private struct WaveGlyph {
         let range: NSRange
-        let layer, tint: CALayer
+        let ghost: LoomTextGhost
         let distance: Double
         let position: Int
     }
@@ -57,8 +41,8 @@ public final class ChatDictationTextEffect {
     private struct Wave {
         var range: NSRange
         var origin: Int
-        var start: CFTimeInterval
-        var tint: NSColor
+        var start: TimeInterval
+        var tint: PlatformColor
         var text: String?
         var glyphs: [WaveGlyph] = []
         var animation: Value = .null
@@ -77,7 +61,7 @@ public final class ChatDictationTextEffect {
     private var editObserver: NSObjectProtocol?
     private var pending: (text: String, animated: NSRange, kept: Int)?
     private var ticker: LoomFrameLink?
-    private var images: [String: GlyphImage] = [:]
+    private var images: [String: (image: CGImage, size: NSSize)] = [:]
 
     public init(editor: InputEditingSession, animationsEnabled: Bool) {
         self.editor = editor
@@ -87,8 +71,6 @@ public final class ChatDictationTextEffect {
     deinit {
         ticker?.invalidate()
         clearAttributes()
-        reveals.forEach { $0.layer?.removeFromSuperlayer() }
-        wave?.glyphs.forEach { $0.layer.removeFromSuperlayer() }
         if let editObserver { NotificationCenter.default.removeObserver(editObserver) }
     }
 
@@ -122,7 +104,6 @@ public final class ChatDictationTextEffect {
         pending = nil
         stopTicking()
         clearAttributes()
-        reveals.forEach { $0.layer?.removeFromSuperlayer() }
         reveals.removeAll()
         endWave()
         endShimmer()
@@ -138,10 +119,6 @@ public final class ChatDictationTextEffect {
     private func endWave(clearingAll: Bool = false) {
         guard let current = wave else { return }
         wave = nil
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        current.glyphs.forEach { $0.layer.removeFromSuperlayer() }
-        CATransaction.commit()
         guard let editor else { return }
         let length = editor.editorString.utf16.count
         if clearingAll {
@@ -151,16 +128,16 @@ public final class ChatDictationTextEffect {
         for glyph in current.glyphs where NSMaxRange(glyph.range) <= length { editor.clearEffectColor(forCharacterRange: glyph.range) }
     }
 
-    func ripple(range: NSRange, from origin: Int, after delay: CFTimeInterval, tint: NSColor) {
+    func ripple(range: NSRange, from origin: Int, after delay: TimeInterval, tint: PlatformColor) {
         guard canAnimate, let editor, editor.editorWindow != nil else { return }
         let clamped = NSIntersectionRange(range, NSMakeRange(0, editor.editorString.utf16.count))
         guard clamped.length > 0 else { return }
-        beginWave(Wave(range: clamped, origin: origin, start: CACurrentMediaTime() + delay, tint: tint), deadlines: [delay, delay + 1.2])
+        beginWave(Wave(range: clamped, origin: origin, start: PlatformClock.now + delay, tint: tint), deadlines: [delay, delay + 1.2])
     }
 
-    public func arrive(ranges: [NSRange], within range: NSRange, text: String, tint: NSColor) {
+    public func arrive(ranges: [NSRange], within range: NSRange, text: String, tint: PlatformColor) {
         guard canAnimate, editor?.editorWindow != nil, let first = ranges.first, range.length > 0 else { return }
-        beginWave(Wave(range: range, origin: first.location, start: CACurrentMediaTime(), tint: tint, arrivals: ranges, expected: text), deadlines: [0.1, 0.82])
+        beginWave(Wave(range: range, origin: first.location, start: PlatformClock.now, tint: tint, arrivals: ranges, expected: text), deadlines: [0.1, 0.82])
     }
 
     private func beginWave(_ next: Wave, deadlines: [Double]) {
@@ -184,23 +161,16 @@ public final class ChatDictationTextEffect {
     public func finish(range: NSRange) {
         guard canAnimate, let editor, editor.editorWindow != nil else { return cancelReveal() }
         pending = nil
-        let now = CACurrentMediaTime()
-        for index in reveals.indices {
-            let elapsed = now - reveals[index].start
-            if elapsed < Self.scrambleDuration {
-                reveals[index].peak = elapsed <= 0 ? 0 : Float(min(1, elapsed / Self.fadeIn))
-                reveals[index].start = now - Self.scrambleDuration
-            }
-        }
+        let now = PlatformClock.now
+        let settle = moveReveals("finish", at: now)
         finishing = self
         let length = editor.editorString.utf16.count
         let clamped = NSIntersectionRange(range, NSMakeRange(0, length))
         guard clamped.length > 0 else { return step() }
-        let settle = reveals.map { $0.start + Self.scrambleDuration + Self.resolveDuration - now }.max() ?? 0
         updateShimmer("finish", clamped, length, editor, now: now, delay: settle)
     }
 
-    func loopShimmer(range: NSRange, after delay: CFTimeInterval = 0) {
+    func loopShimmer(range: NSRange, after delay: TimeInterval = 0) {
         guard canAnimate, let editor, editor.editorWindow != nil else { return }
         let length = editor.editorString.utf16.count
         let clamped = NSIntersectionRange(range, NSMakeRange(0, length))
@@ -215,7 +185,7 @@ public final class ChatDictationTextEffect {
     }
 
     private func updateShimmer(_ event: String, _ range: NSRange, _ length: Int, _ editor: InputEditingSession,
-                               now: Double = CACurrentMediaTime(), delay: Double = 0, text: String? = nil) {
+                               now: Double = PlatformClock.now, delay: Double = 0, text: String? = nil) {
         let plan = motion("shimmerTransition", [shimmer?.motion ?? .null, .string(event), .double(now), .double(delay), .int(range.length)])
         guard let deadline = plan["deadline"]?.asDouble else { return }
         shimmer = Shimmer(range: range, length: length, motion: .record(plan), expected: text)
@@ -225,7 +195,7 @@ public final class ChatDictationTextEffect {
 
     public func redraw() { step() }
 
-    private func runShimmer(in editor: InputEditingSession, until deadline: CFTimeInterval) {
+    private func runShimmer(in editor: InputEditingSession, until deadline: TimeInterval) {
         if editObserver == nil {
             editObserver = editor.observeTextChanges { [weak self] in
                 guard let self else { return }
@@ -268,30 +238,32 @@ public final class ChatDictationTextEffect {
         for reveal in reveals {
             if NSMaxRange(reveal.range) <= keptBefore, NSMaxRange(reveal.range) <= length {
                 updated.append(reveal)
-            } else {
-                reveal.layer?.removeFromSuperlayer()
-                if reveal.range.location < length {
-                    editor.clearEffectColor(forCharacterRange: NSIntersectionRange(reveal.range, NSMakeRange(0, length)))
-                }
+            } else if reveal.range.location < length {
+                editor.clearEffectColor(forCharacterRange: NSIntersectionRange(reveal.range, NSMakeRange(0, length)))
             }
         }
-        let now = CACurrentMediaTime()
         var index = animated.location
-        var count = 0
         while index < NSMaxRange(animated), index < length, updated.count < Self.maxReveals {
             let character = text.rangeOfComposedCharacterSequence(at: index)
             index = NSMaxRange(character)
             if text.substring(with: character).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-            let start = now + min(Double(count) * Self.stagger, Self.maxStagger)
-            updated.append(Reveal(range: character, start: start, layer: nil, symbol: Int.random(in: 0 ..< Self.symbols.count), swapAt: start))
-            count += 1
+            updated.append(Reveal(range: character, motion: .null))
         }
         reveals = updated
+        let total = moveReveals("begin", at: PlatformClock.now)
         step()
         if reveals.isEmpty { return stopTicking() }
         startTicking()
-        let total = Self.maxStagger + Self.scrambleDuration + Self.resolveDuration + 0.05
-        DispatchQueue.main.asyncAfter(deadline: .now() + total) { [weak self] in self?.step() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + total + 0.05) { [weak self] in self?.step() }
+    }
+
+    @discardableResult
+    private func moveReveals(_ event: String, at now: TimeInterval) -> Double {
+        guard !reveals.isEmpty else { return 0 }
+        let plan = motion("dictationReveals", [.string(event), .list(reveals.map(\.motion)), .double(now), .int(Int.random(in: 0 ..< 1 << 30)), .int(Self.symbols.count)])
+        guard let motions = plan["reveals"]?.asList, motions.count == reveals.count else { return 0 }
+        for index in motions.indices { reveals[index].motion = motions[index] }
+        return plan["settle"]?.asDouble ?? 0
     }
 
     private func startTicking() {
@@ -308,79 +280,43 @@ public final class ChatDictationTextEffect {
     private func step() {
         guard let editor, let storage = editor.textStorage else {
             stopTicking()
-            reveals.forEach { $0.layer?.removeFromSuperlayer() }
             reveals.removeAll()
-            wave?.glyphs.forEach { $0.layer.removeFromSuperlayer() }
             wave = nil
             endShimmer()
             finishing = nil
             return
         }
-        let now = CACurrentMediaTime()
+        let now = PlatformClock.now
         let length = storage.length
-        let fallback = editor.editorTextColor ?? NSColor.textColor
         let scale = editor.editorWindow?.backingScaleFactor ?? 2
-        let total = Self.scrambleDuration + Self.resolveDuration
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        reveals.removeAll { NSMaxRange($0.range) > length }
+        moveReveals("step", at: now)
         var running: [Reveal] = []
         for var reveal in reveals {
-            guard NSMaxRange(reveal.range) <= length else {
-                reveal.layer?.removeFromSuperlayer()
-                continue
-            }
-            let elapsed = now - reveal.start
-            if elapsed >= total {
+            guard case let .record(pose) = reveal.motion, let shown = pose["text"]?.asDouble else {
                 editor.clearEffectColor(forCharacterRange: reveal.range)
-                reveal.layer?.removeFromSuperlayer()
                 continue
             }
-            let color = (storage.attribute(.foregroundColor, at: reveal.range.location, effectiveRange: nil) as? NSColor) ?? fallback
-            if elapsed < 0 {
-                editor.setEffectColor(color.withAlphaComponent(0), forCharacterRange: reveal.range)
-                reveal.layer?.opacity = 0
-                running.append(reveal)
-                continue
-            }
-            let rect = editor.textRect(forCharacterRange: reveal.range) ?? .zero
-            let font = (storage.attribute(.font, at: reveal.range.location, effectiveRange: nil) as? NSFont) ?? editor.editorFont ?? NSFont.normal(.text)
-            if reveal.layer == nil, reveal.peak > 0, let parent = editor.effectHostLayer {
-                let layer = CALayer()
-                layer.name = "dictationScramble"
-                layer.contentsScale = scale
-                layer.contentsGravity = .center
-                parent.addSublayer(layer)
-                reveal.layer = layer
-            }
-            if reveal.layer != nil, now >= reveal.swapAt || reveal.layer?.contents == nil {
-                var next = Int.random(in: 0 ..< Self.symbols.count)
-                if next == reveal.symbol { next = (next + 1) % Self.symbols.count }
-                reveal.symbol = next
-                reveal.swapAt = now + Self.swapInterval * Double.random(in: 0.7 ... 1.3)
-                if let glyph = image(Self.symbols[next], font: font, color: color, scale: scale) {
-                    reveal.layer?.contents = glyph.image
-                    let size = NSSize(width: max(rect.width, glyph.size.width), height: max(rect.height, glyph.size.height))
-                    reveal.layer?.frame = NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
+            let color = editor.textColor(at: reveal.range.location)
+            editor.setEffectColor(color.withAlphaComponent(color.alphaComponent * shown), forCharacterRange: reveal.range)
+            if let symbol = pose["shows"]?.asInt, let opacity = pose["ghost"]?.asDouble {
+                let rect = editor.textRect(forCharacterRange: reveal.range) ?? .zero, ghost = reveal.ghost ?? LoomTextGhost(scale: scale, name: "dictationScramble")
+                if reveal.ghost == nil { editor.attach(ghost) }
+                if reveal.symbol != symbol, let glyph = image(Self.symbols[symbol], font: editor.textFont(at: reveal.range.location), color: color, scale: scale) {
+                    ghost.mark(glyph.image)
+                    ghost.center(in: rect, atLeast: glyph.size)
+                    reveal.symbol = symbol
+                } else {
+                    ghost.center(in: rect)
                 }
-            } else if let layer = reveal.layer {
-                let size = layer.bounds.size
-                layer.frame = NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
-            }
-            if elapsed < Self.scrambleDuration {
-                editor.setEffectColor(color.withAlphaComponent(0), forCharacterRange: reveal.range)
-                reveal.layer?.opacity = Float(min(1, elapsed / Self.fadeIn))
-            } else {
-                let progress = (elapsed - Self.scrambleDuration) / Self.resolveDuration
-                let eased = 1 - pow(1 - progress, 3)
-                editor.setEffectColor(color.withAlphaComponent(color.alphaComponent * CGFloat(eased)), forCharacterRange: reveal.range)
-                reveal.layer?.opacity = reveal.peak * Float(1 - eased)
+                ghost.opacity = opacity
+                reveal.ghost = ghost
             }
             running.append(reveal)
         }
-        CATransaction.commit()
         reveals = running
         stepWave(now: now, editor: editor, storage: storage)
-        stepShimmer(now: now, editor: editor, storage: storage, fallback: fallback)
+        stepShimmer(now: now, editor: editor, storage: storage)
         if reveals.isEmpty && shimmer == nil && wave == nil {
             stopTicking()
             finishing = nil
@@ -398,35 +334,32 @@ public final class ChatDictationTextEffect {
         return characters
     }
 
-    private func stepShimmer(now: CFTimeInterval, editor: InputEditingSession, storage: NSAttributedString, fallback: NSColor) {
+    private func stepShimmer(now: TimeInterval, editor: InputEditingSession, storage: NSAttributedString) {
         guard let current = shimmer else { return }
         let length = storage.length
-        let band = motion("shimmerBand", [current.motion, .double(now)])
+        let range = NSIntersectionRange(current.range, NSMakeRange(0, length))
+        let characters = Self.characterRanges(in: storage.string as NSString, range: range)
+        let band = motion("shimmerBand", [current.motion, .double(now), .int(characters.count)])
         let finished = band["finished"] != .bool(false)
         if let expected = current.expected, !finished, length != current.length || storage.string != expected { return }
-        let range = NSIntersectionRange(current.range, NSMakeRange(0, length))
         let active = Set(reveals.map { $0.range.location } + (wave?.glyphs.map { $0.range.location } ?? []))
-        let characters = Self.characterRanges(in: storage.string as NSString, range: range)
         if finished || range.length == 0 || length != current.length {
             for character in characters where !active.contains(character.location) { editor.clearEffectColor(forCharacterRange: character) }
             endShimmer()
             return
         }
-        guard band["started"] == .bool(true), let travel = band["travel"]?.asDouble, let depth = band["depth"]?.asDouble else { return }
-        let center = -10 + Double(characters.count + 20) * travel
-        for (position, character) in characters.enumerated() where !active.contains(character.location) {
-            let distance = (Double(position) - center) / 5
-            let factor = 1 - depth * (1 - exp(-distance * distance))
+        for (character, factor) in zip(characters, band["factors"]?.asList ?? []) where !active.contains(character.location) {
+            let factor = factor.asDouble ?? 1
             if factor > 0.995 {
                 editor.clearEffectColor(forCharacterRange: character)
             } else {
-                let color = (storage.attribute(.foregroundColor, at: character.location, effectiveRange: nil) as? NSColor) ?? fallback
+                let color = editor.textColor(at: character.location)
                 editor.setEffectColor(color.withAlphaComponent(color.alphaComponent * factor), forCharacterRange: character)
             }
         }
     }
 
-    private func stepWave(now: CFTimeInterval, editor: InputEditingSession, storage: NSAttributedString) {
+    private func stepWave(now: TimeInterval, editor: InputEditingSession, storage: NSAttributedString) {
         guard var current = wave, now >= current.start else { return }
         if current.text == nil {
             if let expected = current.expected, storage.length != expected.utf16.count || storage.string != expected {
@@ -445,24 +378,20 @@ public final class ChatDictationTextEffect {
         let dimming = shimmer.flatMap { $0.range == current.range ? $0.motion : nil }
         let frame = motion("dictationGlyphs", [current.animation, .double(elapsed), dimming ?? .null, .double(now)])
         guard let poses = frame["poses"]?.asList, poses.count == current.glyphs.count else { return endWave() }
-        inCATransaction {
-            for (glyph, pose) in zip(current.glyphs, poses) {
-                guard let values = pose.asList, values.count == 4, let y = values[0].asDouble, let scale = values[1].asDouble,
-                      let tint = values[2].asDouble, let opacity = values[3].asDouble else { continue }
-                glyph.layer.transform = CATransform3DScale(CATransform3DMakeTranslation(0, y, 0), scale, scale, 1)
-                glyph.tint.opacity = Float(tint)
-                glyph.layer.opacity = Float(opacity)
-            }
+        for (glyph, pose) in zip(current.glyphs, poses) {
+            guard let values = pose.asList, values.count == 4, let y = values[0].asDouble, let scale = values[1].asDouble,
+                  let tint = values[2].asDouble, let opacity = values[3].asDouble else { continue }
+            glyph.ghost.pose(y: y, scale: scale)
+            glyph.ghost.tintOpacity = tint
+            glyph.ghost.opacity = opacity
         }
     }
 
     private func startWave(_ pending: Wave, editor: InputEditingSession, storage: NSAttributedString) -> Wave? {
-        guard let parent = editor.effectHostLayer else { return nil }
         let text = storage.string as NSString
         let range = NSIntersectionRange(pending.range, NSMakeRange(0, text.length))
         guard range.length > 0 else { return nil }
         let scale = editor.editorWindow?.backingScaleFactor ?? 2
-        let space = editor.editorWindow?.colorSpace?.cgColorSpace ?? CGColorSpaceCreateDeviceRGB()
         let visible = editor.visibleEditorRect
         let characters = Self.characterRanges(in: text, range: range)
         let originPosition = characters.firstIndex(where: { NSLocationInRange(pending.origin, $0) }) ?? 0
@@ -483,42 +412,22 @@ public final class ChatDictationTextEffect {
         guard !candidates.isEmpty else { return nil }
         for candidate in candidates { editor.clearEffectColor(forCharacterRange: candidate.range) }
         var glyphs: [WaveGlyph] = []
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         for candidate in candidates {
-            guard let image = snapshot(characters: candidate.range, rect: candidate.rect, in: editor, scale: scale, space: space) else { continue }
-            let layer = CALayer()
-            layer.name = "dictationWave"
-            layer.contentsScale = scale
-            layer.contents = image
-            layer.frame = candidate.rect
-            let mask = CALayer()
-            mask.contentsScale = scale
-            mask.contents = image
-            mask.frame = layer.bounds
-            let tint = CALayer()
-            tint.frame = layer.bounds
-            tint.backgroundColor = pending.tint.cgColor
-            tint.mask = mask
-            tint.opacity = 0.9
-            layer.addSublayer(tint)
-            parent.addSublayer(layer)
+            guard let ghost = editor.ghost(of: candidate.range, in: candidate.rect, tint: pending.tint, name: "dictationWave") else { continue }
+            ghost.tintOpacity = 0.9
+            editor.attach(ghost)
             let distance = pending.arrivals == nil ? Double(abs(candidate.position - originPosition)) : Double(glyphs.count)
-            glyphs.append(WaveGlyph(range: candidate.range, layer: layer, tint: tint, distance: distance, position: candidate.position))
+            glyphs.append(WaveGlyph(range: candidate.range, ghost: ghost, distance: distance, position: candidate.position))
         }
-        CATransaction.commit()
         guard !glyphs.isEmpty else { return nil }
-        let fallback = editor.editorTextColor ?? NSColor.textColor
         for glyph in glyphs {
-            let color = (storage.attribute(.foregroundColor, at: glyph.range.location, effectiveRange: nil) as? NSColor) ?? fallback
-            editor.setEffectColor(color.withAlphaComponent(0), forCharacterRange: glyph.range)
+            editor.setEffectColor(editor.textColor(at: glyph.range.location).withAlphaComponent(0), forCharacterRange: glyph.range)
         }
-        let font = (storage.attribute(.font, at: glyphs[0].range.location, effectiveRange: nil) as? NSFont) ?? editor.editorFont ?? NSFont.normal(.text)
         var started = pending
         started.text = storage.string
         started.glyphs = glyphs
         started.animation = .record(motion("dictationGlyphPlan", [
-            .bool(pending.arrivals != nil), .int(characters.count), loomD(font.pointSize),
+            .bool(pending.arrivals != nil), .int(characters.count), loomD(editor.textFont(at: glyphs[0].range.location).pointSize),
             .list(glyphs.map { [.double($0.distance), .int($0.position)] })
         ]))
         return started
@@ -530,48 +439,14 @@ public final class ChatDictationTextEffect {
         return NSRect(x: minX, y: minY, width: ceil(rect.maxX * scale) / scale - minX, height: ceil(rect.maxY * scale) / scale - minY)
     }
 
-    private func snapshot(characters: NSRange, rect: NSRect, in editor: InputEditingSession, scale: CGFloat, space: CGColorSpace) -> CGImage? {
-        guard rect.width > 0, rect.height > 0 else { return nil }
-        let deep = editor.editorWindow?.canRepresent(.p3) == true
-        return Self.glyphBitmap(width: Int(round(rect.width * scale)), height: Int(round(rect.height * scale)), scale: scale, space: space, deep: deep, flippedHeight: rect.height) {
-            editor.drawText(characterRange: characters, relativeTo: rect)
-        }
-    }
-
-    private static func glyphBitmap(width: Int, height: Int, scale: CGFloat, space: CGColorSpace, deep: Bool = false, flippedHeight: CGFloat? = nil, draw: () -> Void) -> CGImage? {
-        let bitmapInfo = deep ? CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: deep ? 16 : 8, bytesPerRow: 0, space: space, bitmapInfo: bitmapInfo) else { return nil }
-        context.scaleBy(x: scale, y: scale)
-        if let flippedHeight {
-            context.translateBy(x: 0, y: flippedHeight)
-            context.scaleBy(x: 1, y: -1)
-        }
-        drawGlyphs(in: context, flipped: flippedHeight != nil, draw)
-        return context.makeImage()
-    }
-
-    public static func drawGlyphs(in context: CGContext, flipped: Bool, _ draw: () -> Void) {
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: flipped)
-        draw()
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
-    private func image(_ symbol: String, font: NSFont, color: NSColor, scale: CGFloat) -> GlyphImage? {
-        let key = "\(symbol)|\(font.fontName)|\(font.pointSize)|\(color.description)|\(scale)"
+    private func image(_ symbol: String, font: LoomFont, color: PlatformColor, scale: CGFloat) -> (image: CGImage, size: NSSize)? {
+        let key = "\(symbol)|\(font.fontName)|\(font.pointSize)|\(color.loomSRGBHex)|\(scale)"
         if let cached = images[key] { return cached }
-        let string = LoomCoreTextBackend.Label(symbol, font: font, color: color)
-        let bounds = string.size
-        let size = NSSize(width: ceil(bounds.width) + 2, height: ceil(bounds.height) + 2)
-        guard size.width > 0, size.height > 0 else { return nil }
-        let bitmap = Self.glyphBitmap(width: Int(size.width * scale), height: Int(size.height * scale), scale: scale, space: CGColorSpaceCreateDeviceRGB()) {
-            string.draw(at: NSPoint(x: 1, y: 1))
-        }
-        guard let image = bitmap else { return nil }
+        let string = LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor)
+        let size = NSSize(width: ceil(string.size.width) + 2, height: ceil(string.size.height) + 2)
+        guard let image = LoomRaster.text(size: size, scale: scale, flipped: false, draw: { string.draw(at: NSPoint(x: 1, y: 1)) }) else { return nil }
         if images.count > 256 { images.removeAll() }
-        let glyph = GlyphImage(image: image, size: size)
-        images[key] = glyph
-        return glyph
+        images[key] = (image, size)
+        return (image, size)
     }
-
 }

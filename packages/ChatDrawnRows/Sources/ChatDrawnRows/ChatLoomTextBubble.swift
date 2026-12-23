@@ -1,9 +1,8 @@
 import InlineStickerLayer
-import Cocoa
+import Foundation
 import ChatCore
 import ChatModeTypes
 import ColorPalette
-import CoreText
 import InputTextView
 import LoomCore
 import LoomTelegram
@@ -14,7 +13,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import HostedRows
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import InputView
 
 public enum ChatLoomBubbleShape: String {
@@ -147,7 +146,7 @@ public struct ChatLoomImageResource {
 public final class ChatLoomBubbleImages {
     private final class Entry {
         var image: CGImage?
-        var placeholder: (text: String, tint: NSColor?)?
+        var placeholder: (text: String, tint: PlatformColor?)?
         var waiting: NSHashTable<PendingSticker>?
         let identity: ObjectIdentifier?
         var refs = 0
@@ -225,7 +224,7 @@ public final class ChatLoomBubbleImages {
         }
     }
 
-    public func sticker(_ file: TelegramMediaFile, account: Account, size: CGSize, message: Message? = nil, fallback: String = "", tint: NSColor? = nil) -> String? {
+    public func sticker(_ file: TelegramMediaFile, account: Account, size: CGSize, message: Message? = nil, fallback: String = "", tint: PlatformColor? = nil) -> String? {
         let scale = System.backingScale
         let messageKey = message.map { ".\($0.id.peerId.toInt64()).\($0.id.namespace).\($0.id.id)" } ?? ""
         var name = "\(prefix)sticker.\(file.fileId.id).\(file.resource.id.stringRepresentation)\(messageKey).\(size.width).\(size.height).\(scale)"
@@ -268,48 +267,34 @@ public final class ChatLoomBubbleImages {
         return sticker
     }
 
-    private final class PendingSticker: LoomHostedLayer {
-        let layer: CALayer = SimpleLayer()
-        private let label = CATextLayer()
-        private let tint: NSColor?
+    private final class PendingSticker: LoomHostedArtwork {
+        private let tint: PlatformColor?
 
-        init(text: String, size: CGSize, tint: NSColor?) {
+        init(text: String, size: CGSize, tint: PlatformColor?) {
             self.tint = tint
-            let font = NSFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1))
-            let line = LoomCoreTextBackend.Label(text, font: font).line
-            var ascent: CGFloat = 0
-            var descent: CGFloat = 0
-            let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
-            label.contentsScale = System.backingScale
-            label.frame = CGRect(x: (size.width - width) / 2, y: (size.height - ascent - descent) / 2,
-                                 width: ceil(width), height: ceil(ascent + descent))
-            label.string = text
-            label.font = font
-            label.fontSize = font.pointSize
-            label.foregroundColor = NSColor.black.cgColor
+            super.init(playsMedia: false)
             layer.masksToBounds = true
-            layer.addSublayer(label)
+            let label = LoomCoreTextBackend.LabelLayout(.init(text, font: LoomFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1)), color: .black))
+            layer.contents = LoomRaster.image(in: size.bounds, scale: System.backingScale) {
+                label.drawFirstLine(in: $0, at: CGPoint(x: (size.width - label.size.width) / 2, y: (size.height - label.size.height) / 2))
+            }
         }
 
         func show(_ image: CGImage) {
-            label.removeFromSuperlayer()
             if let tint {
                 let mask = layer.mask ?? SimpleLayer()
                 mask.frame = layer.bounds
                 mask.contents = image
                 layer.mask = mask
+                layer.contents = nil
                 layer.backgroundColor = tint.cgColor
             } else {
                 layer.contents = image
             }
         }
 
-        var playsMedia: Bool { false }
-        func hosted(in view: NSView?) {}
-        func setPlayable(_ playable: Bool) {}
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+        override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
             layer.mask?.frame = size.bounds
-            if label.contentsScale != scale { label.contentsScale = scale }
         }
     }
 
@@ -489,7 +474,7 @@ public enum ChatLoomOutgoingFill {
         guard outgoing, presentation.colors.bubbleBackground_outgoing.count > 1 else { return .stretch }
         let gradient = interaction.getGradientOffsetRect()
         if gradient.size == .zero {
-            guard let components = presentation.colors.blendedOutgoingColors.usingColorSpace(.sRGB)?.cgColor.components, components.count == 4 else { return nil }
+            guard let components = presentation.colors.blendedOutgoingColors.sRGB.cgColor.components, components.count == 4 else { return nil }
             let rgba = components.reduce(UInt32.zero) { ($0 << 8) | UInt32((Float(min(1, max(0, $1))) * 255).rounded()) }
             return .flat(String(format: "#%08x", rgba))
         }
@@ -530,7 +515,7 @@ public struct ChatLoomBubbleBackdrop {
         assetScale = 1
     }
 
-    public static func make(mask: CGImage, insets: NSEdgeInsets, frame: CGRect, incoming: Bool, presentation: TelegramPresentationTheme) -> Self? {
+    public static func make(mask: CGImage, insets: PlatformEdgeInsets, frame: CGRect, incoming: Bool, presentation: TelegramPresentationTheme) -> Self? {
         let assetScale = System.backingScale
         guard let pixels = LoomRuntimeLimits.bitmap(width: insets.left + insets.right + 1, height: insets.top + insets.bottom + 1, scale: assetScale),
               mask.width == pixels.width, mask.height == pixels.height else { return nil }
@@ -621,13 +606,14 @@ public struct ChatLoomReplyBar: Equatable {
         self.monochrome = colors.secondary?.alphaComponent == 0.2
     }
 
-    private static let shape = LoomShape.of(sorted: ["c", "h", "k", "mono", "t", "w", "x", "y"])
+    private struct Facts: Encodable {
+        let c: String
+        let k, t: String?
+        let mono: Bool
+    }
 
     public var value: Value {
-        .record(LoomRecord(shape: Self.shape, values: [
-            .string(main), .double(Double(frame.height)), secondary.map { .string($0) } ?? .null, .bool(monochrome),
-            tertiary.map { .string($0) } ?? .null, .double(Double(frame.width)), .double(Double(frame.minX)), .double(Double(frame.minY))
-        ]))
+        ChatLoomDrawnRecord.placed(frame, Facts(c: main, k: secondary, t: tertiary, mono: monochrome))
     }
 }
 
@@ -650,7 +636,7 @@ public struct ChatLoomTextBubble {
         var richDrawingEntry: ChatLoomDrawnRichTextHost.Entry? { (layout as? ChatHostSelectableText)?.richDrawingEntry }
         public var hosted: ChatHostSelectableText? { richDrawingEntry == nil ? layout as? ChatHostSelectableText : nil }
 
-        private static let smoothFlags = Value.record(LoomRecord(["sm": .bool(true)]))
+        private static let smoothFlags = Flags(sm: true).loomValue
 
         public var flags: Value {
             if let record = fold?.record, record != .null { return record }
@@ -676,17 +662,17 @@ public struct ChatLoomTextBubble {
 
     public struct Box: Equatable {
         public let frame: CGRect
-        public let color: NSColor
+        public let color: PlatformColor
         public let radius: CGFloat
         public let bar: ChatLoomReplyBar?
 
         public static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.frame == rhs.frame && lhs.color.isEqual(rhs.color) && lhs.radius == rhs.radius && lhs.bar == rhs.bar
+            lhs.frame == rhs.frame && lhs.color == rhs.color && lhs.radius == rhs.radius && lhs.bar == rhs.bar
         }
 
         public init(
             frame: CGRect,
-            color: NSColor,
+            color: PlatformColor,
             radius: CGFloat,
             bar: ChatLoomReplyBar? = nil
         ) {
@@ -702,15 +688,18 @@ public struct ChatLoomTextBubble {
         public let text: Text
         public var morph = false
         public var updatesImmediately = false
+        public let region: Region?
 
         public init(
             suffix: String,
             text: Text,
+            region: Region? = nil,
             morph: Bool = false,
             updatesImmediately: Bool = false
         ) {
             self.suffix = suffix
             self.text = text
+            self.region = region
             self.morph = morph
             self.updatesImmediately = updatesImmediately
         }
@@ -726,7 +715,7 @@ public struct ChatLoomTextBubble {
         case spoiler
         case quoteExpand
         case codeCopy
-        case avatar, inlineAvatar, forwardPhoto, status, verification, effect, sending, failed, psa, share, comments, commentsOverlay, via, boost, guestBadge, topic, factCheck
+        case avatar, inlineAvatar, forwardPhoto, status, verification, effect, sending, failed, psa, share, comments, commentsOverlay, via, boost, guestBadge, factCheck
         case media
         case caption
     }
@@ -795,7 +784,7 @@ public struct ChatLoomTextBubble {
             TextInputAttributes.formattedDate
         ].map(\.rawValue))
 
-        static let prepared = vouched([.links, .entities, .richText]).union([kCTRunDelegateAttributeName as String])
+        static let prepared = vouched([.links, .entities, .richText]).union([NSAttributedString.Key.runDelegate.rawValue])
 
         static func family(_ name: String) -> ChatLoomBubbleFamilies? {
             if links.contains(name) { return .links }
@@ -872,8 +861,8 @@ public struct ChatLoomTextBubble {
         ChatLoomDrawnRecord.validRect(rect)
     }
 
-    public static func color(_ color: NSColor) -> String {
-        color.loomHex(in: .sRGB, uppercase: false) ?? color.loomDeviceRGBHex(uppercase: false, fallback: "text")
+    public static func color(_ color: PlatformColor) -> String {
+        color.loomSRGBHex(uppercase: false)
     }
 
     private static var hiddenBody: Text {
@@ -891,13 +880,37 @@ public struct ChatLoomTextBubble {
         self.hidesBody = hidesBody || body == nil
     }
 
-    private static let shape = LoomShape.of(sorted: [
-        "assetScale", "boxes", "chrome", "direct", "dx", "dy", "edit", "ex", "ey", "fill", "fm", "h", "list", "marks", "mask", "media", "out", "parts",
-        "read", "rh", "rw", "rx", "ry", "sh", "slice", "state", "sw", "sx", "sy", "text", "tf", "time", "tx", "ty", "w", "x", "y"
-    ])
-    private static let partShape = LoomShape.of(sorted: ["f", "s", "x", "y"])
-    private static let morphFlagsShape = LoomShape.of(sorted: ["mf"])
-    private static let shimmerShape = LoomShape.of(sorted: ["c", "h", "i", "n", "sh", "w", "x", "y"])
+    private struct Facts: Encodable {
+        struct Checks: Encodable { let state, read: Bool }
+
+        let assetScale: Double
+        let fm, slice: String
+        let fill, mask, state, read: String?
+        let direct, list, out: Bool
+        let boxes, marks, media, parts: [Value]
+        let chrome, text, tf, time: Value
+        let edit: Value?
+        let tx, ty, dx, dy, ex, ey, rx, ry, rw, rh, sx, sy, sw, sh: Double
+        var previousChecks: Checks?
+        var x5, x6, shimmer, au: Value?
+        var hb: Bool?
+        var blocks, x5t: [Value]?
+    }
+
+    private struct Flags: LoomEncodableRecord {
+        var sm, immediate: Bool?
+        var mf: String?
+    }
+
+    private struct PartFacts: LoomEncodableRecord {
+        let f, s: Value
+        let x, y: Double
+    }
+
+    private struct ShimmerFacts: Encodable {
+        let c, sh, n: String
+        var i = "textShimmer"
+    }
 
     public struct Registration {
         public let id: String
@@ -994,9 +1007,7 @@ public struct ChatLoomTextBubble {
             let stateFrame = state?.frame ?? .zero
             let readFrame = read?.frame ?? .zero
             func partValue(_ text: Text, flags: Value, spans: Value) -> Value {
-                .record(LoomRecord(shape: Self.partShape, values: [
-                    flags, spans, ChatLoomDrawnRecord.number(text.origin.x), ChatLoomDrawnRecord.number(text.origin.y)
-                ]))
+                PartFacts(f: flags, s: spans, x: text.origin.x, y: text.origin.y).loomValue
             }
             var blockValues: [Value] = []
             if !hidesBody, body.fold?.blockID != nil {
@@ -1011,9 +1022,9 @@ public struct ChatLoomTextBubble {
                 let morph = part.morph || part.suffix == "ptv" || part.suffix == "pa"
                 let flags: Value
                 if part.updatesImmediately {
-                    flags = .record(LoomRecord(["immediate": .bool(true)]))
+                    flags = Flags(immediate: true).loomValue
                 } else if morph {
-                    flags = .record(LoomRecord(shape: Self.morphFlagsShape, values: [.string(part.suffix)]))
+                    flags = Flags(mf: part.suffix).loomValue
                 } else {
                     flags = part.text.flags
                 }
@@ -1023,42 +1034,35 @@ public struct ChatLoomTextBubble {
             let placedValues: [Value] = extras.media.map { placed in
                 ChatLoomDrawnRecord.media(placed.source, frame: placed.frame)
             }
-            var record = LoomRecord(shape: Self.shape, values: [
-                ChatLoomDrawnRecord.number(assetScale), .list(boxValues), attachedChrome.value, .bool(shape == .direct),
-                ChatLoomDrawnRecord.number(time?.origin.x ?? 0), ChatLoomDrawnRecord.number(time?.origin.y ?? 0),
-                edit == nil ? .null : spans[editIndex], ChatLoomDrawnRecord.number(edit?.origin.x ?? 0), ChatLoomDrawnRecord.number(edit?.origin.y ?? 0),
-                isList ? .null : .string(names[0]), .string(fillMode), ChatLoomDrawnRecord.number(frame.height), .bool(isList), .list(markValues),
-                isList ? .null : .string(backdrop.maskName ?? names[1]), .list(placedValues), .bool(backdrop.outgoing), .list(partValues),
-                readIndex.map { .string(names[$0]) } ?? .null,
-                ChatLoomDrawnRecord.number(readFrame.height), ChatLoomDrawnRecord.number(readFrame.width),
-                ChatLoomDrawnRecord.number(readFrame.minX), ChatLoomDrawnRecord.number(readFrame.minY),
-                ChatLoomDrawnRecord.number(stateFrame.height), .string(slice), stateIndex.map { .string(names[$0]) } ?? .null,
-                ChatLoomDrawnRecord.number(stateFrame.width), ChatLoomDrawnRecord.number(stateFrame.minX), ChatLoomDrawnRecord.number(stateFrame.minY),
-                spans[0], body.flags, time == nil ? .list([]) : spans[1], ChatLoomDrawnRecord.number(body.origin.x),
-                ChatLoomDrawnRecord.number(body.origin.y), ChatLoomDrawnRecord.number(frame.width),
-                ChatLoomDrawnRecord.number(frame.minX), ChatLoomDrawnRecord.number(frame.minY)
-            ])
+            let timeOrigin = time?.origin ?? .zero, editOrigin = edit?.origin ?? .zero
+            var facts = Facts(assetScale: assetScale, fm: fillMode, slice: slice,
+                              fill: isList ? nil : names[0], mask: isList ? nil : backdrop.maskName ?? names[1],
+                              state: stateIndex.map { names[$0] }, read: readIndex.map { names[$0] },
+                              direct: shape == .direct, list: isList, out: backdrop.outgoing,
+                              boxes: boxValues, marks: markValues, media: placedValues, parts: partValues,
+                              chrome: attachedChrome.value, text: spans[0], tf: body.flags, time: time == nil ? .list([]) : spans[1],
+                              edit: edit == nil ? nil : spans[editIndex],
+                              tx: body.origin.x, ty: body.origin.y, dx: timeOrigin.x, dy: timeOrigin.y, ex: editOrigin.x, ey: editOrigin.y,
+                              rx: readFrame.minX, ry: readFrame.minY, rw: readFrame.width, rh: readFrame.height,
+                              sx: stateFrame.minX, sy: stateFrame.minY, sw: stateFrame.width, sh: stateFrame.height)
             if case let .record(old)? = previous {
-                record["previousChecks"] = .record(["state": .bool(old["state"]?.isTruthy == true), "read": .bool(old["read"]?.isTruthy == true)])
+                facts.previousChecks = .init(state: old["state"]?.isTruthy == true, read: old["read"]?.isTruthy == true)
             }
             if !extras.rich.isEmpty {
                 let richLayers = ChatLoomDrawnElement.layers(extras.rich, names: names[richStart...], key: key)
-                record["x5"] = richLayers.under
-                record["x6"] = richLayers.over
+                facts.x5 = richLayers.under
+                facts.x6 = richLayers.over
             }
             if let shimmer = extras.shimmer, let image = images.admit([shimmer.image])?.first {
-                let frame = shimmer.frame
-                record["shimmer"] = .record(LoomRecord(shape: Self.shimmerShape, values: [
-                    ChatLoomDrawnRecord.color(ChatLoomDrawnPoll.shimmerBase), ChatLoomDrawnRecord.number(frame.height),
-                    .string("textShimmer"), .string(image), ChatLoomDrawnRecord.color(ChatLoomDrawnPoll.shimmerShine),
-                    ChatLoomDrawnRecord.number(frame.width), ChatLoomDrawnRecord.number(frame.minX), ChatLoomDrawnRecord.number(frame.minY)
-                ]))
+                facts.shimmer = ChatLoomDrawnRecord.placed(shimmer.frame, ShimmerFacts(c: Self.color(ChatLoomDrawnPoll.shimmerBase),
+                                                                                     sh: Self.color(ChatLoomDrawnPoll.shimmerShine), n: image))
             }
-            if let appUpdate = extras.appUpdate { record["au"] = appUpdate }
-            if hidesBody { record["hb"] = .bool(true) }
-            if !blockValues.isEmpty { record["blocks"] = .list(blockValues) }
-            if extras.parts.contains(where: { $0.suffix.hasPrefix("~") }) { record["x5t"] = .list(extras.parts.indices.map { spans[partStart + $0] }) }
-            var registered = admitted.registered(.record(record), chrome: attachedChrome, links: links, regions: extras.regions, families: families)
+            facts.au = extras.appUpdate
+            facts.hb = hidesBody ? true : nil
+            facts.blocks = blockValues.isEmpty ? nil : blockValues
+            if extras.parts.contains(where: { $0.suffix.hasPrefix("~") }) { facts.x5t = extras.parts.indices.map { spans[partStart + $0] } }
+            var registered = admitted.registered(ChatLoomDrawnRecord.placed(frame, facts), chrome: attachedChrome, links: links,
+                                                 regions: extras.regions, families: families)
             registered.textRuns = extras.textRuns
             registered.texts = extras.texts
             registered.anchors = extras.anchors
@@ -1271,24 +1275,13 @@ public final class ChatLoomDrawnRows: LoomRowDataSource {
         return nil
     }
 
-    public func regions(for key: Int) -> [(region: ChatLoomTextBubble.Region, frame: CGRect)] {
-        registration(for: key)?.regions ?? []
-    }
-
-    public func region(at point: CGPoint, key: Int) -> ChatLoomTextBubble.Region? {
-        regions(for: key).last(where: { $0.frame.contains(point) })?.region
-    }
-
-    public static let starsReactionSource = "chat-reaction-stars-effect"
-
     public static func hostsLayer(_ source: String) -> Bool {
-        source == starsReactionSource || source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
+        source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
             || ChatLoomDrawnRich.hostsLayer(source) || ChatLoomDrawnSticker.hostsLayer(source) || ChatLoomDrawnCard.hostsLayer(source)
             || ChatLoomDrawnService.hostsTopicEmoji(source)
     }
 
     public func hostedLayer(source: String, size: CGSize) -> LoomHostedLayer? {
-        if source == Self.starsReactionSource { return ChatDrawnRowsHooks.shared.makeStarsReactionLayer() }
         if source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) {
             let id = String(source.dropFirst(ChatLoomDrawnInlineEmoji.reactionPrefix.count))
             return images.stickerLayer(id, size: size) ?? inlineEmoji.reactionLayer(source, size: size)

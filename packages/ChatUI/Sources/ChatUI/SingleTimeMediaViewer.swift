@@ -1,8 +1,9 @@
-import QuartzCore
+import LoomAppKit
 import ChatCompactRows
 import ChatDrawnRows
 import InlineStickerLayer
 import LocalAnimations
+import Foundation; import PlatformServices
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
@@ -10,7 +11,7 @@ import SceneEffects
 import SwiftSignalKit
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramCore
 import Postbox
 import TelegramMedia
@@ -61,14 +62,12 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
             guard !rect.isEmpty else { return }
             let button = view.element(withId: excluded)?.renderObject as? CALayer
             let hidden = button?.isHidden ?? false
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            button?.isHidden = true
-            video?.surface.removeFromSuperlayer()
-            let image = view.snapshot(in: rect)
-            if let video { video.layer.layer.addSublayer(video.surface) }
-            button?.isHidden = hidden
-            CATransaction.commit()
+            let image = Platform.current.compositor.batch(animated: false) {
+                button?.isHidden = true
+                video?.surface.removeFromSuperlayer()
+                defer { button?.isHidden = hidden; video.map { $0.layer.layer.addSublayer($0.surface) } }
+                return view.snapshotBitmap(in: rect)?.cgImage
+            }
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
         })
         let layers: LoomHostedLayerFactory = { element in
@@ -84,15 +83,14 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
             return LoomAnimatedEmoji(flame, respectsLiteMode: false)
         }
         let palette = theme.chat.bubble(false, true)
-        var state: [String: Value] = ["activity": .string(palette.activityForeground.loomSRGBHex), "fill": .string(palette.activityBackground.loomSRGBHex),
-                                      "bubble": .string(palette.bubbleBackground.loomSRGBHex), "heldDeadline": .double(.infinity)]
+        var state: [String: Value] = ["activity": .string(palette.activityForeground.loomSRGBHex), "fill": .string(palette.activityBackground.loomSRGBHex), "bubble": .string(palette.bubbleBackground.loomSRGBHex), "heldDeadline": .double(.infinity)]
         if let file, allowed(), file.isVoice {
             let bytes = file.attributes.compactMap { attribute -> Data? in
                 if case let .Audio(_, _, _, _, data) = attribute { return data }
                 return nil
             }.last ?? Data(base64Encoded: ChatCompactAttachmentItem.roundTranscriptionWaveform) ?? Data()
             let samples = AudioWaveform(bitstream: bytes, bitsPerSample: 5)
-            state["waveform"] = .list((ChatLoomDrawnWebpageMedia.waveformPeaks(samples, width: 150) ?? []).map { .double(Double($0)) })
+            state["levels"] = .list(ChatLoomDrawnAudioImages.waveformLevels(samples).samples.map { .int(Int($0)) })
         }
         guard let modal = LoomScreens.make(.bundled(id: "chat.view_once", bundle: .module), environment: environment, account: context,
                                            state: state, layers: layers) as? LoomScreenModal else { return }

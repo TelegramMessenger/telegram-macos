@@ -1,6 +1,6 @@
-import ColorPalette
-import Cocoa
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import ColorPalette; import PlatformServices
+import Foundation
+import LoomAppKit; import Colors; import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -10,7 +10,7 @@ public enum LoomAppMenuHooks {
     public static var customPresenter: ((LoomMenuHost, LoomMenuOptions) -> Bool)?
     public static var media: LoomNativeControlFactory?
     public static var hasIcon: (String) -> Bool = { _ in false }
-    public static var images: ((NSView) -> LoomImageSource?)?
+    public static var images: ((PlatformHost) -> LoomImageSource?)?
     public static var context: ((TelegramPresentationTheme) -> LoomUIContext?)?
 }
 
@@ -59,32 +59,25 @@ public final class LoomAppMenu {
     public let menu: LoomMenuHost
     private let appearMode: LoomMenuPresenter.AppearMode
     private var presenter: LoomMenuPresenter?
-    private weak var anchor: NSView?
+    private weak var anchor: PlatformHost?
     private var images: LoomAppMenuImages
     private var handlers: [Int: () -> Void] = [:]
     private var hovers: [Int: () -> Void] = [:]
     private var views: [String: LoomViewSlot] = [:]
     private var accessoryLayers: [String: LoomMenuLayerAccessory] = [:]
-    private struct NSImageCacheKey: Hashable {
-        let image: ObjectIdentifier
-        let width: Int
-        let height: Int
-        let scaleBits: UInt64
-    }
-
-    private struct TintedImageCacheKey: Hashable {
-        let image: ObjectIdentifier
-        let color: UInt32
+    private struct ImageCacheKey: Hashable {
+        let image: LoomImage
+        let size: CGSize?
+        let scale: CGFloat
+        let color: UInt32?
     }
 
     private var rowItems: [Int: ContextMenuItem] = [:]
-    private var nsImageKeys: [NSImageCacheKey: (image: NSImage, name: String)] = [:]
-    private var tintedImageKeys: [TintedImageCacheKey: (image: NSImage, name: String, width: CGFloat)] = [:]
+    private var imageNames: [ImageCacheKey: (name: String, width: CGFloat)] = [:]
     private var rows: [ObjectIdentifier: (key: String, size: CGSize)] = [:]
     private var counter = 0
     private var waitTimer: Timer?
     private var pendingMenus: [LoomMenuHost] = []
-    var testImageIdentity: ((NSImage) -> ObjectIdentifier)?
 
     public init(menu: LoomMenuHost, appearMode: LoomMenuPresenter.AppearMode = .click) {
         self.menu = menu
@@ -96,11 +89,15 @@ public final class LoomAppMenu {
         waitTimer?.invalidate()
     }
 
-    public static var activeWindow: NSWindow? {
+    public static var activeWindow: PlatformWindow? {
         shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first
     }
 
-    public func show(event: NSEvent, view: NSView) {
+    public static func moveActive(by dy: CGFloat) {
+        shown.last { $0.presenter?.isClosed == false }?.presenter?.windows.first.map { $0.setFrame($0.frame.offsetBy(dx: 0, dy: dy), display: true, animate: false) }
+    }
+
+    public func show(event: PlatformInputEvent, view: PlatformHost) {
         if !menu.items.isEmpty {
             present(event: event, view: view)
             return
@@ -124,10 +121,10 @@ public final class LoomAppMenu {
         waitTimer = nil
     }
 
-    private func present(event: NSEvent, view: NSView) {
+    private func present(event: PlatformInputEvent, view: PlatformHost) {
         let colors = menu.presentation
         let currentTheme = colors == theme.colors ? theme : theme.withUpdatedColors(colors)
-        guard let document = LoomMenuDocument.document, let window = event.window ?? view.window,
+        guard let document = LoomMenuDocument.document, let window = event.hostWindow ?? view.hostWindow,
               let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.shared.loomEnvironment(currentTheme)?.refreshTheme() else {
             LoomAppMenu.shown.removeAll { $0 === self }
             return
@@ -155,16 +152,14 @@ public final class LoomAppMenu {
         presenter.bottomAnchor = menu.options.bottomAnchor
         presenter.betterInside = menu.options.betterInside
         presenter.sidePanelWindow = menu.options.sideWindow
-        presenter.morphOwner = view
+        presenter.anchor(to: view)
         presenter.topPanel = menu.options.topWindow.flatMap(LoomMenuOptions.topPanel)
         presenter.onEvent = { [weak self] name, args in
             guard let self, name == "menuRow", args.count >= 2, let id = args[0].asInt, let item = self.rowItems[id], let event = args[1].asString else { return false }
             return item.rowEvent(event, value: args.count > 2 ? LoomAppMenu.any(args[2]) : nil)
         }
         presenter.onLoadMore = { ($0 as? LoomMenuHost)?.loadMore?() }
-        presenter.announceAccessibility = { content in
-            DispatchQueue.main.async { [weak content] in if let content { NSAccessibility.post(element: content, notification: .layoutChanged) } }
-        }
+        presenter.announceAccessibility = { $0.announceLayoutChange() }
         let menu = self.menu
         self.presenter = presenter
         LoomAppMenu.shown.removeAll { $0 === self }
@@ -192,10 +187,9 @@ public final class LoomAppMenu {
         presentSideWindow(menu: frame, parent: window)
     }
 
-    private func presentSideWindow(menu frame: NSRect, parent: NSWindow) {
-        guard let side = menu.options.sideWindow, let screen = parent.screen else { return }
+    private func presentSideWindow(menu frame: NSRect, parent: PlatformWindow) {
+        guard let side = menu.options.sideWindow, let visible = parent.visibleScreenFrame else { return }
         let size = side.frame.size
-        let visible = screen.visibleFrame
         var origin = NSPoint(x: frame.maxX - 14, y: frame.maxY - 12 - size.height)
         if origin.x + size.width > visible.maxX { origin.x = frame.minX + 14 - size.width }
         origin.y = max(visible.minY, min(origin.y, visible.maxY - size.height))
@@ -260,28 +254,26 @@ public final class LoomAppMenu {
         return LoomMenuEntry.purify(menu.items.compactMap { $0.isHidden ? nil : $0.isSeparatorItem ? $0.entry : plainEntry($0, presentation: menu.presentation) })
     }
 
-    private func image(_ image: NSImage, size: NSSize) -> String? {
-        let scale = anchor?.window?.backingScaleFactor ?? System.backingScale
-        let key = NSImageCacheKey(image: testImageIdentity?(image) ?? ObjectIdentifier(image), width: Int(size.width.rounded()), height: Int(size.height.rounded()), scaleBits: Double(scale).bitPattern)
-        if let cached = nsImageKeys[key], cached.image === image { return cached.name }
-        var rect = NSRect(origin: .zero, size: size)
-        guard let cg = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else { return nil }
-        let name = images.register(cg)
-        nsImageKeys[key] = (image, name)
-        return name
+    private func image(_ image: LoomImage, size: CGSize) -> String? {
+        let scale = anchor?.hostWindow?.backingScaleFactor ?? System.backingScale
+        return cachedImage(ImageCacheKey(image: image, size: CGSize(width: size.width.rounded(), height: size.height.rounded()), scale: scale, color: nil)) {
+            image.cgImage(scale: scale, size: size)
+        }?.name
     }
 
-    private func tintedImage(_ image: NSImage, color: NSColor) -> (name: String, width: CGFloat) {
-        let key = TintedImageCacheKey(image: testImageIdentity?(image) ?? ObjectIdentifier(image), color: color.argb)
-        if let cached = tintedImageKeys[key], cached.image === image { return (cached.name, cached.width) }
-        let cg = image.precomposed(color)
-        let name = images.register(cg)
-        let width = cg.backingSize.width
-        tintedImageKeys[key] = (image, name, width)
-        return (name, width)
+    private func tintedImage(_ image: LoomImage, color: PlatformColor) -> (name: String, width: CGFloat) {
+        cachedImage(ImageCacheKey(image: image, size: nil, scale: 1, color: color.argb)) { image.precomposed(color) } ?? ("", 0)
     }
 
-    private func titleValue(_ item: ContextMenuItem, presentation: ColorPalette, color: NSColor) -> (title: String, spans: Value?) {
+    private func cachedImage(_ key: ImageCacheKey, make: () -> CGImage?) -> (name: String, width: CGFloat)? {
+        if let cached = imageNames[key] { return cached }
+        guard let image = make() else { return nil }
+        let entry = (images.register(image), image.backingSize.width)
+        imageNames[key] = entry
+        return entry
+    }
+
+    private func titleValue(_ item: ContextMenuItem, presentation: ColorPalette, color: PlatformColor) -> (title: String, spans: Value?) {
         if let spans = item.titleSpans { return (LoomSpans.plainText(spans), spans) }
         let title = item.title
         guard title.contains("**") || title.contains("](") || title.contains("__") else { return (title, nil) }
@@ -327,10 +319,10 @@ public final class LoomAppMenu {
         if let handler = item.handler {
             handlers[id] = { [item] in
                 guard item.isEnabled, !item.isHidden else { return }
-                if returnKey != nil, let event = Platform.current.input.nativeEvent, event.type == .keyDown,
-                   event.keyCode == 36 || event.keyCode == 76, !event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+                if returnKey != nil, let event = Platform.current.input.currentEvent, event.kind == .keyDown,
+                   event.keyPress == 36 || event.keyPress == 76, !event.modifiers.intersection([.command, .shift, .option, .control]).isEmpty {
                     let current = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask)
-                    guard current != nil, current == LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: event.modifierFlags) else { return }
+                    guard current != nil, current == LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: .init(rawValue: event.modifiers.rawValue)) else { return }
                 }
                 handler()
             }
@@ -360,8 +352,8 @@ public final class LoomAppMenu {
         case let value as Int32: return .int(Int(value))
         case let value as Double: return .double(value)
         case let value as CGFloat: return .double(Double(value))
-        case let value as NSColor: return .string(LoomContextMenuRecords.hex(value))
-        case let value as NSImage: return .string(image(value, size: value.size) ?? "")
+        case let value as PlatformColor: return .string(LoomContextMenuRecords.hex(value))
+        case let value as LoomImage: return .string(image(value, size: value.size) ?? "")
         case let value as LoomMenuLayerAccessory:
             accessoryLayers[value.source] = value
             return .record(["source": .string(value.source), "width": .double(Double(value.size.width)), "height": .double(Double(value.size.height))])
@@ -427,7 +419,7 @@ extension LoomMenuPresenter {
         return fields["pick"]?.asInt
     }
 
-    func bindAndShow(event: NSEvent, window: NSWindow?, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
+    func bindAndShow(event: PlatformInputEvent, window: PlatformWindow?, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
         self.onShow = { [weak anchor] in
             (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true)
@@ -451,7 +443,7 @@ extension LoomMenuPresenter {
         }
         Platform.current.cursor.set(.arrow)
         routeKeyboardThroughParent(window)
-        show(event: event, from: anchor)
+        show(event: event, fromHost: anchor)
         guard menuFrame != nil else {
             LoomModalMorphContext.clearOwner(anchor)
             return false
@@ -459,14 +451,14 @@ extension LoomMenuPresenter {
         return true
     }
 
-    func routeKeyboardThroughParent(_ parent: NSWindow?) {
+    func routeKeyboardThroughParent(_ parent: PlatformWindow?) {
         guard !blocksParentInput, let window = parent as? Window else { return }
         usesWindowKeyboardRouting = true
         let owner = NSObject()
         let onShow = self.onShow
         self.onShow = { [weak self, weak window] in
             if let window {
-                let handle: (NSEvent) -> KeyHandlerResult = { [weak self] event in
+                let handle: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
                     guard let self, !self.isClosed else { return .rejected }
                     self.handleKeyDown(event)
                     return .invoked

@@ -1,0 +1,138 @@
+import CLoomHost
+import Foundation
+import MediaPlayback
+
+final class ClientFilm {
+    private static let loopBytes = 12 << 20
+    private static let aheadBytes = 6 << 20
+
+    let session: PlaybackSession
+    private let loops: Bool
+    private let image = ClientImage()
+    private var frames: [PlaybackFrame] = []
+    private var kept: [PlaybackFrame]? = []
+    private var isWhole = false
+    private var shown: Int64?
+    private var next: Int64 = 0
+    private var length: Int64 = 0
+    private var loop: Int64 = 0
+    private var isAsking = false
+    private var isEnded = false
+    private var generation = 0
+    private(set) var hasFailed = false
+    private var origin = ClientPictures.now
+    var used = ClientPictures.now
+
+    init(_ session: PlaybackSession, loops: Bool) {
+        (self.session, self.loops) = (session, loops)
+        guard loops else { return }
+        session.open { [weak self] info in
+            guard let self else { return }
+            self.hasFailed = info?.hasPicture != true
+            loom_host_redraw()
+        }
+    }
+
+    deinit { session.close() }
+
+    func rewind(to position: Int64) {
+        generation += 1
+        (frames, shown, next, isEnded, isAsking) = ([], nil, position, false, false)
+    }
+
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii, at position: Int64? = nil) -> Bool {
+        used = ClientPictures.now
+        guard let info = session.info, info.hasPicture, !hasFailed else { return false }
+        var time = position ?? Int64((used - origin) * 1_000_000)
+        if isWhole {
+            time %= max(1, length)
+        } else {
+            frames.removeFirst(max(0, (frames.lastIndex { $0.start <= time } ?? 0)))
+        }
+        fill(info)
+        if let index = frames.lastIndex(where: { $0.start <= time }) ?? (shown == nil ? frames.indices.first : nil) {
+            if shown != frames[index].start {
+                image.show(info.width, info.height, frames[index].pixels)
+                shown = frames[index].start
+            }
+            let later = index + 1 < frames.count ? frames[index + 1].start : isWhole ? length : nil
+            if let later { loom_host_wake(Double(max(1000, later - time)) / 1_000_000) }
+        }
+        guard shown != nil else { return false }
+        image.draw(canvas, rect, radii)
+        return true
+    }
+
+    private func fill(_ info: PlaybackInfo) {
+        let ahead = min(24, max(3, Self.aheadBytes / (info.width * info.height * 4)))
+        guard !isAsking, !isWhole, !isEnded, frames.count <= ahead / 2 else { return }
+        isAsking = true
+        let generation = generation
+        session.frames(from: next, count: ahead) { [weak self] batch in
+            guard let self, self.generation == generation else { return }
+            self.isAsking = false
+            guard let batch, batch.ended || !batch.frames.isEmpty else {
+                self.hasFailed = self.loops || self.frames.isEmpty
+                return loom_host_redraw()
+            }
+            self.take(batch.frames, ended: batch.ended, info)
+            loom_host_redraw()
+        }
+    }
+
+    private func take(_ batch: [PlaybackFrame], ended: Bool, _ info: PlaybackInfo) {
+        let base = loop * length
+        if loops, frames.count < 2, let first = batch.first {
+            let now = ClientPictures.now
+            if now - origin > Double(base + first.start) / 1_000_000 { origin = now - Double(base + first.start) / 1_000_000 }
+        }
+        frames += batch.map { PlaybackFrame(start: base + $0.start, pixels: $0.pixels) }
+        if let last = batch.last { next = last.start + 1 }
+        guard loops else {
+            isEnded = ended
+            return
+        }
+        if let collected = kept {
+            let all = collected + batch
+            kept = all.count * info.width * info.height * 4 > Self.loopBytes ? nil : all
+        }
+        guard ended else { return }
+        length = max(info.duration, next)
+        if let whole = kept, !whole.isEmpty {
+            (frames, isWhole, kept) = (whole, true, nil)
+            session.close()
+        }
+        kept = nil
+        next = 0
+        loop += 1
+    }
+}
+
+final class ClientFilms {
+    private static let limit = 16
+
+    private var films: [String: ClientFilm] = [:]
+    private var broken = Set<String>()
+    private var timer: ClientTimer?
+
+    func draw(_ key: String, _ canvas: Canvas, _ rect: CGRect, _ radii: Radii, open: () -> PlaybackSession?) -> Bool {
+        if films[key] == nil {
+            guard films.count < Self.limit, !broken.contains(key), let session = open() else { return false }
+            films[key] = ClientFilm(session, loops: true)
+            if timer == nil { timer = ClientTimer(1, repeats: true) { [weak self] in self?.sweep() } }
+        }
+        guard let film = films[key] else { return false }
+        if film.hasFailed {
+            broken.insert(key)
+            films[key] = nil
+            return false
+        }
+        return film.draw(canvas, rect, radii)
+    }
+
+    private func sweep() {
+        let past = ClientPictures.now - 1
+        films = films.filter { $0.value.used > past }
+        if films.isEmpty { timer = nil }
+    }
+}

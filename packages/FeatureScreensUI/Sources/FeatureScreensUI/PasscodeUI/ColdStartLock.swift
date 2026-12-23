@@ -8,7 +8,7 @@ import InputDataUI
 import TelegramTheme
 import PlatformServices
 
-protocol PasscodeLockSession: AnyObject {
+protocol PasscodeLockSession: LoomScreenLibrary {
     var lockModel: ColdStartLockModel { get }
     var windowProvider: () -> Window? { get set }
     var closeImpl: () -> Void { get set }
@@ -167,13 +167,12 @@ public final class ColdStartLock {
         deviceKeyRecovery.cancel()
         lockModel.setVerifying(true)
         _ = (self.logoutImpl() |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
-            if loggedOut { delay(0.2, closure: { [weak self] in self?.close() }) } else if let self, let window = self.window {
+            if loggedOut { delay(0.2, closure: { [weak self] in self?.closeImpl() }) } else if let self, let window = self.window {
                 self.lockModel.setVerifying(false)
                 LoomAppUI.info(L.coldStart.passlockControllerEraseFailed, for: window)
             }
         })
     }
-    private func close() { closeImpl() }
     deinit {
         deviceKeyRecovery.cancel()
         verification.cancel()

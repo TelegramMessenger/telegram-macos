@@ -1,11 +1,10 @@
 import LottiePlayer
 import Foundation
-import LoomAppKit
+import LoomUI
 import Postbox
 import TelegramCore
 
 import SwiftSignalKit
-import CoreMedia
 import TelegramMediaPlayer
 import MediaDecodeXPC
 
@@ -28,9 +27,8 @@ final class SoftwareVideoLayerFrameManager {
     private var waitBackoff = MediaDecodeBackoff(initial: 1.0 / 60.0, maximum: 1.0 / 15.0)
     
     private var baseTimestamp: Double?
-    private var frames: [MediaTrackFrame] = []
-    private var minPts: CMTime?
-    private var maxPts: CMTime?
+    private var frames: [IsolatedVideoFrame] = []
+    private var loopState = IsolatedVideoLoopState()
     
     private let account: Account
     private let resource: MediaResource
@@ -127,8 +125,7 @@ final class SoftwareVideoLayerFrameManager {
     private func resetTimeline() {
         self.frames.removeAll()
         self.baseTimestamp = nil
-        self.minPts = nil
-        self.maxPts = nil
+        self.loopState.reset()
         self.waitBackoff.reset()
     }
     
@@ -172,7 +169,7 @@ final class SoftwareVideoLayerFrameManager {
                 var index = 0
                 var latestFrameIndex: Int?
                 while index < self.frames.count {
-                    if baseTimestamp + self.frames[index].position.seconds + self.frames[index].duration.seconds <= timestamp {
+                    if baseTimestamp + self.frames[index].endSeconds <= timestamp {
                         latestFrameIndex = index
                     }
                     index += 1
@@ -185,7 +182,7 @@ final class SoftwareVideoLayerFrameManager {
                     if self.layerHolder.layer.status == .failed {
                         self.layerHolder.layer.flush()
                     }
-                    self.layerHolder.layer.enqueue(frame.sampleBuffer)
+                    self.layerHolder.layer.enqueue(frame.trackFrame.sampleBuffer)
                     self.hasRendered = true
                     DispatchQueue.main.async {
                         self.onRender?()
@@ -202,8 +199,7 @@ final class SoftwareVideoLayerFrameManager {
     private func poll() {
         if self.frames.count < 2 && !self.polling, !self.sourceFailed, let source = self.source.with({ $0 }) {
             self.polling = true
-            let minPts = self.minPts
-            let maxPts = self.maxPts
+            let loopState = self.loopState
             self.queue.addTask(ThreadPoolTask { [weak self] state in
                 if state.cancelled.with({ $0 }) {
                     applyQueue.async {
@@ -212,8 +208,8 @@ final class SoftwareVideoLayerFrameManager {
                     return
                 }
                 if self != nil {
-                    let result = source.readFrame(maxPts: maxPts)
-                    let frameAndLoop: (MediaTrackFrame?, CGFloat, CGFloat, Bool)? = (result.0, result.1, result.2, result.3)
+                    let result = source.readLoopFrame(state: loopState)
+                    let frameAndLoop: (IsolatedVideoFrame?, CGFloat, CGFloat, Bool)? = (result.0, result.1, result.2, result.3)
                     let failed = result.4
                     let hadLoop = result.3
                     
@@ -226,27 +222,16 @@ final class SoftwareVideoLayerFrameManager {
                             }
                             var noFrame = false
                             if let frame = frameAndLoop?.0 {
-                                if strongSelf.minPts == nil || CMTimeCompare(strongSelf.minPts!, frame.position) < 0 {
-                                    var position = CMTimeAdd(frame.position, frame.duration)
-                                    for _ in 0 ..< 1 {
-                                        position = CMTimeAdd(position, frame.duration)
-                                    }
-                                    strongSelf.minPts = position
-                                }
+                                strongSelf.loopState.record(frame)
                                 strongSelf.frames.append(frame)
                                 strongSelf.frames.sort(by: { lhs, rhs in
-                                    if CMTimeCompare(lhs.position, rhs.position) < 0 {
-                                        return true
-                                    } else {
-                                        return false
-                                    }
+                                    lhs.isEarlier(than: rhs)
                                 })
                             } else {
                                 noFrame = true
                             }
                             if hadLoop {
-                                strongSelf.maxPts = strongSelf.minPts
-                                strongSelf.minPts = nil
+                                strongSelf.loopState.advanceLoop()
                                 strongSelf.failureBackoff.reset()
                             }
                             if failed {

@@ -18,6 +18,34 @@ final class PipResumeTests: XCTestCase {
         XCTAssertFalse(shouldResumePip(forcePaused: true, isPlaying: true))
     }
 
+    func testPipOpensInTheTopRightCornerOfAScreenAwayFromTheOrigin() {
+        let screen = NSMakeRect(-2560, 200, 2560, 1440)
+        XCTAssertEqual(pipOrigin(in: screen, size: NSMakeSize(250, 140)), NSMakePoint(-280, 1450))
+    }
+
+    func testQuarterTurnPreservesCenterAndRoundTrips() {
+        let frame = CGRect(x: -1860, y: 340, width: 351, height: 200)
+        let turned = pipRotatedFrame(frame)
+        XCTAssertEqual(turned, CGRect(x: -1784.5, y: 264.5, width: 200, height: 351))
+        XCTAssertEqual(pipRotatedFrame(turned), frame)
+    }
+
+    func testPipRespectsVisibleScreenEdgesAndDock() {
+        let visible = CGRect(x: -1600, y: 80, width: 1550, height: 960)
+        let inside = CGRect(x: -800, y: 280, width: 250, height: 140)
+        XCTAssertEqual(pipAdjustedFrame(inside, in: visible), inside)
+        XCTAssertEqual(pipAdjustedFrame(CGRect(x: -265, y: 75, width: 250, height: 140), in: visible).origin, CGPoint(x: -330, y: 110))
+        XCTAssertEqual(pipAdjustedFrame(CGRect(x: -1610, y: 120, width: 250, height: 140), in: visible).origin, CGPoint(x: -1570, y: 120))
+    }
+
+    func testClosingEndsAndPausesFullScreenPlaybackOnly() {
+        var calls: [String] = []
+        endFullScreenPlayback(isFullscreen: false, exit: { calls.append("exit") }, pause: { calls.append("pause") })
+        XCTAssertEqual(calls, [])
+        endFullScreenPlayback(isFullscreen: true, exit: { calls.append("exit") }, pause: { calls.append("pause") })
+        XCTAssertEqual(calls, ["exit", "pause"])
+    }
+
     func testDistantLoadedUnplayedVideoReleasesPlayer() {
         let retention = GalleryPlaybackRetention()
         retention.requestRelease(isLoaded: false, isPictureInPicture: false, isFullscreen: false, position: { (0, 30) }, release: { XCTFail() })

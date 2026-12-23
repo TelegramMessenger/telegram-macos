@@ -1,19 +1,19 @@
-import Cocoa
+import Foundation
 import LoomAppKit
 
 final class SettingsSearchKeyboard: NSObject {
     private weak var window: Window?
-    private weak var input: NSTextView?
+    private weak var input: LoomHost?
+    private var generation = 0
 
-    func activate(in window: Window, input: NSTextView, dismiss: @escaping () -> Void) {
+    func activate(in window: Window, input: LoomHost, dismiss: @escaping () -> Void) {
         guard self.window !== window || self.input !== input else { return }
         deactivate()
         self.window = window
         self.input = input
-        let activeInput = { [weak self, weak window, weak input] () -> NSTextView? in
-            guard let self, let input, self.window === window, self.input === input,
-                  window?.firstResponder === input else { return nil }
-            return input
+        let activeInput = { [weak self, generation] () -> LoomHost? in
+            guard let self, self.generation == generation, let input = self.input else { return nil }
+            return self.window?.focusTarget === input ? input : nil
         }
         for key in SettingsSearchKeyRoute.keys {
             window.set(handler: { _ in
@@ -24,10 +24,11 @@ final class SettingsSearchKeyboard: NSObject {
                 }
             }, with: self, for: key, priority: .modal)
         }
-        window.set(responder: activeInput, with: self, priority: .modal)
+        window.set(responder: { activeInput()?.appKitView }, with: self, priority: .modal)
     }
 
     func deactivate() {
+        generation &+= 1
         window?.removeAllHandlers(for: self)
         window = nil
         input = nil

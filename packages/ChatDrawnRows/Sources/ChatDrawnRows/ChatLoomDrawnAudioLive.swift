@@ -1,9 +1,8 @@
 import InlineStickerLayer
-import Cocoa
+import PlatformServices
 import ChatCore
 import TelegramHelpers
 import TelegramMedia
-import CoreMedia
 import InputTextView
 import LocalAnimations
 import LoomCore
@@ -16,7 +15,7 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 import FoundationUtils
-import LoomAppKit; import Colors; import ColorEquality
+import Foundation; import Colors
 
 public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     public static let prefix = "chataudio:"
@@ -26,16 +25,16 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     private static let owners = NSMapTable<AnyObject, ChatLoomDrawnAudioLive>.weakToWeakObjects()
 
     public enum RoundDownloadProgress: Equatable {
-        case absent, visible, completing(CFTimeInterval)
+        case absent, visible, completing(TimeInterval)
 
         public static let fadeDuration: Double = 0.25
 
-        public var completionTime: CFTimeInterval? {
+        public var completionTime: TimeInterval? {
             guard case let .completing(time) = self else { return nil }
             return time
         }
 
-        public mutating func update(_ status: MediaResourceStatus, at time: CFTimeInterval) -> Bool {
+        public mutating func update(_ status: MediaResourceStatus, at time: TimeInterval) -> Bool {
             guard status == .Local else {
                 self = .visible
                 return false
@@ -45,7 +44,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             return true
         }
 
-        public mutating func finish(_ time: CFTimeInterval) -> Bool {
+        public mutating func finish(_ time: TimeInterval) -> Bool {
             guard self == .completing(time) else { return false }
             self = .absent
             return true
@@ -85,7 +84,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     struct TranscriptHighlight {
         let source: ChatMediaVoiceLayoutParameters.TranscribeData
         let range: NSRange
-        let color: NSColor
+        let color: PlatformColor
         let origin: CGPoint
         let image: CGImage
     }
@@ -93,7 +92,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     private struct TranscribeTransition {
         let source: String
         let animation: LocalAnimatedSticker
-        let color: NSColor
+        let color: PlatformColor
     }
 
     private struct ResourceKey: Hashable {
@@ -230,7 +229,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
             }
             self.resourceStates[key] = ChatLoomDrawnRichSnapshot(status, archive: snapshot.archive)
             if kind == .round, !Self.hasRoundVideoSpoiler(message) {
-                let time = CACurrentMediaTime()
+                let time = PlatformClock.now
                 if entry.roundDownloadProgress.update(status, at: time) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + RoundDownloadProgress.fadeDuration) { [weak self, weak entry] in
                         guard let self, let entry, self.tracked[entry.id] === entry, entry.roundDownloadProgress.finish(time) else { return }
@@ -269,7 +268,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     }
 
     private func attachPlayer() {
-        let current = ChatMediaUIHooks.shared.getAudioPlayer(context)
+        let current = APController.current(context)
         guard current !== player else { return }
         let outgoingSong = player?.currentSong
         player?.remove(listener: self)
@@ -417,11 +416,8 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     }
 
     private static func unselected(_ range: NSRange, of line: TextSystem.AttributedParagraphShape.Line, in frame: CGRect) -> CGRect {
-        var secondaryStart: CGFloat = 0
-        var secondaryEnd: CGFloat = 0
-        let start = CTLineGetOffsetForStringIndex(line.line, range.location, &secondaryStart)
-        let end = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(range), &secondaryEnd)
-        let edges = start == end && range.length > 0 ? [start, secondaryStart, secondaryEnd] : [start, end]
+        let start = line.line.offsets(at: range.location), end = line.line.offsets(at: NSMaxRange(range))
+        let edges = start.primary == end.primary && range.length > 0 ? [start.primary, start.secondary, end.secondary] : [start.primary, end.primary]
         let left = edges.min() ?? 0
         return CGRect(x: left + line.frame.minX, y: frame.minY, width: (edges.max() ?? 0) - left, height: frame.height)
     }
@@ -432,7 +428,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         message.autoclearTimeout != nil && message.id.peerId.namespace != Namespaces.Peer.SecretChat
     }
 
-    private func record(kind: ChatLoomDrawnAudio.Kind, parameters source: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile, roundCompletionTime: CFTimeInterval? = nil) -> [String: ChatLoomDrawnAudio.Field] {
+    private func record(kind: ChatLoomDrawnAudio.Kind, parameters source: ChatMediaLayoutParameters, item: ChatHistoryMessageRow, message: Message, file: TelegramMediaFile, roundCompletionTime: TimeInterval? = nil) -> [String: ChatLoomDrawnAudio.Field] {
         let resourceState = resourceStates[ResourceKey(message: message.id, resource: file.resource.id)]
         let known = resourceState?.status
         let song = songState(message, file: file)
@@ -591,7 +587,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
     }
 
     private func scrub(_ entry: Tracked, fraction: Double, ended: Bool) {
-        guard let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), let song = controller.currentSong,
+        guard let controller = APController.current(context), let song = controller.currentSong,
               song.resource.id == entry.file.resource.id, song.entry.isEqual(to: entry.message) else {
             scrubbing = nil
             return
@@ -618,7 +614,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         refreshAll()
     }
     public func playerDidChangedTimebase(song: APSongItem, for controller: APController, animated: Bool) {
-        guard controller === ChatMediaUIHooks.shared.getAudioPlayer(context) else { return }
+        guard controller === APController.current(context) else { return }
         refreshRoundPlayback(for: song, forceTimebaseReset: true)
     }
     private func refreshRoundPlayback(for song: APSongItem, forceTimebaseReset: Bool = false) {
@@ -631,7 +627,7 @@ public final class ChatLoomDrawnAudioLive: NSObject, APDelegate {
         if let song = controller.currentSong { refreshRoundPlayback(for: song) }
     }
 
-    public func transcribeGlyph(stableId: UInt32, state: String, color: NSColor) -> (image: String, animation: String) {
+    public func transcribeGlyph(stableId: UInt32, state: String, color: PlatformColor) -> (image: String, animation: String) {
         let family = ChatLoomDrawnLottie.family(state)
         let resting: LocalAnimatedSticker
         switch family {
@@ -738,7 +734,7 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
             }
             LoomImagePipeline.background {
                 let image = spec.glyph.data.flatMap { makeLottieImage(from: $0, key: spec.glyph.rawValue, size: size, scale: scale) }
-                deliver(image?.precomposed(spec.color, scale: scale), true)
+                deliver(image.map { $0.precomposed(spec.color?.cgColor, scale: scale) }, true)
             }
             return nil
         }
@@ -748,18 +744,18 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
         }
     }
 
-    public func transcribe(_ glyph: LocalAnimatedSticker, color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.sRGB) else { return Self.glyphPrefix + glyph.rawValue }
+    public func transcribe(_ glyph: LocalAnimatedSticker, color: PlatformColor) -> String {
+        let rgb = color.sRGB
         let components = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent, rgb.alphaComponent].map { String(format: "%.4f", Double($0)) }
         return Self.glyphPrefix + glyph.rawValue + "@" + components.joined(separator: ",")
     }
 
-    private static func glyphSpec(_ value: String) -> (glyph: LocalAnimatedSticker, color: NSColor?)? {
+    private static func glyphSpec(_ value: String) -> (glyph: LocalAnimatedSticker, color: PlatformColor?)? {
         let parts = value.split(separator: "@", maxSplits: 1).map(String.init)
         guard let first = parts.first, let glyph = LocalAnimatedSticker(rawValue: first) else { return nil }
         let components = parts.count == 2 ? parts[1].split(separator: ",").compactMap { Double($0) } : []
         guard components.count == 4 else { return (glyph, nil) }
-        return (glyph, NSColor(srgbRed: components[0], green: components[1], blue: components[2], alpha: components[3]))
+        return (glyph, PlatformColor(red: components[0], green: components[1], blue: components[2], alpha: components[3]))
     }
 
     public func cover(message: Message, file: TelegramMediaFile) -> String {
@@ -859,12 +855,13 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
     public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 }
 
-final class ChatLoomDrawnLottie: LoomNativeControl {
+final class ChatLoomDrawnLottie: LoomHostedControl {
     private let player: LottiePlayerView
 
-    init?(animation: LocalAnimatedSticker, color: NSColor, size: NSSize, finished: @escaping () -> Void) {
+    init?(animation: LocalAnimatedSticker, color: PlatformColor, size: NSSize, finished: @escaping () -> Void) {
         guard let data = animation.data else { return nil }
         player = LottiePlayerView(frame: size.bounds)
+        super.init(player)
         player.isEventLess = true
         let colors: [LottieColor] = [.init(keyPath: "", color: color)]
         let lottie = LottieAnimation(compressed: data, key: .init(key: .bundle(animation.rawValue), size: size),
@@ -873,10 +870,6 @@ final class ChatLoomDrawnLottie: LoomNativeControl {
         player.set(lottie)
     }
 
-    var view: NSView { player }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
     static func family(_ state: String) -> String {
         if state.hasPrefix("expanded") { return "expanded" }
         if state == "collapsed" || state.hasPrefix("possible") { return "collapsed" }
@@ -884,7 +877,7 @@ final class ChatLoomDrawnLottie: LoomNativeControl {
     }
 }
 
-final class ChatLoomModelPreview: LoomNativeControl {
+final class ChatLoomModelPreview: LoomHostedControl {
     private let preview: ChatModelPreviewView
     private let disposable = MetaDisposable()
     private var lease: MediaBoxPlaintextLease?
@@ -895,11 +888,12 @@ final class ChatLoomModelPreview: LoomNativeControl {
 
     init?(context: any AccountContextProtocol, file: TelegramMediaFile, presentation: ChatMediaPresentation, restricted: Bool,
           fetch: @escaping () -> Void, fallback: @escaping () -> Void) {
-        guard let hooks = ChatModelPreviewHooks.shared else { return nil }
+        guard let slot = ChatDrawnRowsHooks.shared.nativeSlot("model.preview.bubble"), let owner = slot.owner as? ChatModelPreviewView else { return nil }
         self.context = context
         self.file = file
         self.restricted = restricted
-        preview = hooks.makeView()
+        preview = owner
+        super.init(slot.view)
         preview.fetchHandler = fetch
         preview.fallbackHandler = fallback
         let background = presentation.grayText.withAlphaComponent(0.1)
@@ -928,16 +922,12 @@ final class ChatLoomModelPreview: LoomNativeControl {
         lease?.release()
     }
 
-    var view: NSView { preview.slot.view }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
     private func open() {
         guard let path else { return }
         let file = self.file
         let account = context.account
         let restricted = self.restricted
-        preview.open(ChatModelPreviewOpenRequest(window: context.window, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
+        preview.open(ChatModelPreviewOpenRequest(context: context, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
             showInFinder(file, account: account)
         }, saveAs: restricted ? nil : {
             saveAs(file, account: account)
@@ -945,7 +935,7 @@ final class ChatLoomModelPreview: LoomNativeControl {
     }
 }
 
-final class ChatLoomRoundVideoLayer: LoomHostedLayer {
+final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
     private static let live = NSMapTable<NSString, ChatLoomRoundVideoLayer>.strongToWeakObjects()
 
     static func refreshPlayback(source: String, forceTimebaseReset: Bool) {
@@ -955,10 +945,9 @@ final class ChatLoomRoundVideoLayer: LoomHostedLayer {
     static func pointerMoved() {
         guard live.count != 0, TelegramUtilsHooks.shared.isLite(.video),
               let players = live.objectEnumerator()?.allObjects as? [ChatLoomRoundVideoLayer] else { return }
-        for player in players where player.visible { player.updatePlayer() }
+        for player in players where player.isPlayable { player.updatePlayer() }
     }
 
-    let layer: CALayer = SimpleLayer()
     private let thumb = LoomImageLoad()
     fileprivate let player: GIFPlayerSurface
     private let mirror: GIFPlayerMirror?
@@ -966,10 +955,7 @@ final class ChatLoomRoundVideoLayer: LoomHostedLayer {
     private let message: Message
     private let controlled: Bool
     private let statusDisposable = MetaDisposable()
-    private weak var hostView: NSView?
-    private var visible = false
-    private var playbackData: AVGifData?
-    private var playbackTimebase: CMTimebase?
+    private var playback: RoundVideoPlayback<AVGifData>?
     private var data: AVGifData? { didSet { updatePlayer() } }
 
     init(source: String?, context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, protected: Bool = false, resources: Signal<URL?, NoError>? = nil, mirror: GIFPlayerMirror? = nil, ticks: [Int64] = [], onIndex: @escaping (Int) -> Void = { _ in }) {
@@ -978,6 +964,7 @@ final class ChatLoomRoundVideoLayer: LoomHostedLayer {
         self.context = context
         self.message = message
         controlled = resources != nil
+        super.init(playsMedia: resources == nil)
         if protected, #available(macOS 10.15, *) {
             player.layer.preventsCapture = true
             thumb.preventsCapture = true
@@ -1021,20 +1008,16 @@ final class ChatLoomRoundVideoLayer: LoomHostedLayer {
 
     deinit { stop() }
 
-    var playsMedia: Bool { !controlled }
-
-    func hosted(in view: NSView?) {
-        hostView = view
-        thumb.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
-        if view != nil { player.allowImmediateRetry() }
+    override func hostChanged() {
+        thumb.didDisplay = { [weak host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
+        if host != nil { player.allowImmediateRetry() }
     }
 
-    func setPlayable(_ playable: Bool) {
-        visible = playable
+    override func playbackChanged() {
         updatePlayer()
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
         if thumb.layer.frame != bounds {
             thumb.layer.frame = bounds
@@ -1045,25 +1028,17 @@ final class ChatLoomRoundVideoLayer: LoomHostedLayer {
         updatePlayer()
     }
 
-    private var hovered: Bool {
-        guard let view = hostView, let window = view.window, let root = view.layer, layer.superlayer != nil else { return false }
-        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        return view.visibleRect.contains(point) && layer.convert(layer.bounds, to: root).contains(point)
-    }
-
     private func updatePlayer(forceTimebaseReset: Bool = false) {
         guard !controlled else { return }
-        let audio = ChatMediaUIHooks.shared.getAudioPlayer(context)
-        let timebase: CMTimebase? = audio?.currentSong?.stableId == .message(message) ? audio?.timebase : nil
-        let accept = visible && (timebase != nil || !TelegramUtilsHooks.shared.isLite(.video) || hovered)
-        let nextData = accept ? data : nil
-        player.set(data: nextData, timebase: timebase)
-        if nextData != nil, nextData == playbackData,
-           playbackTimebase !== timebase || (forceTimebaseReset && timebase != nil) {
+        let audio = APController.current(context)
+        let timebase = audio?.currentSong?.stableId == .message(message) ? audio?.timebase : nil
+        let next = RoundVideoPlayback(data: data, clock: timebase, playable: isPlayable,
+                                      autoplay: !TelegramUtilsHooks.shared.isLite(.video) || containsPointer(exposed: false))
+        player.set(data: next.data, timebase: timebase)
+        if next.needsReset(after: playback, forced: forceTimebaseReset) {
             player.reset(with: timebase)
         }
-        playbackData = nextData
-        playbackTimebase = timebase
+        playback = next
     }
 }
 

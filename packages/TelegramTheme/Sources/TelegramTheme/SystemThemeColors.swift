@@ -1,5 +1,5 @@
+import Foundation
 import PlatformServices
-import AppKit
 import ColorPalette
 import SwiftSignalKit
 import ThemeSettings
@@ -98,14 +98,12 @@ func systemThemeColorsSignal(notificationCenter: NotificationCenter, application
                 }
             }
         }
-        let observer = notificationCenter.addObserver(forName: NSColor.systemColorsDidChangeNotification, object: nil, queue: .main) { _ in
-            update()
-        }
+        let observer = application.map { notificationCenter.addObserver(forName: $0.notification(.didChangeSystemColors), object: nil, queue: .main) { _ in update() } }
         let appearanceObservation = application?.observeAppearance(update)
         subscriber.putNext(palette())
         return ActionDisposable {
             _ = disposed.swap(true)
-            notificationCenter.removeObserver(observer)
+            observer.map(notificationCenter.removeObserver)
             appearanceObservation?.cancel()
         }
     } |> distinctUntilChanged

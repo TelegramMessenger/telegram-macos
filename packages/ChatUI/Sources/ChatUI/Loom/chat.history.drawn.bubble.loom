@@ -11,21 +11,23 @@ component BubbleBackdrop(b, m = null) {
 
 func deliveryCheckScale(ins, previous, key) = !ins && previous && !previous[key] ? [0.1, 1] : []
 
-component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil) {
+component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil, fk = nil, now = 0) {
     ZStack(alignment: .topLeading) {
         if !b.list && !b.hosted && !(b.x5 && b.x5[0].k == "tornBackdrop") {
             BubblePaint(b: b, m: upd, fk: fk, selected: x != nil && x.ck != nil && x.ck.s == true)
-        } else if !b.list && b.x5 && b.x5[0].k == "tornBackdrop" {
-            TornBubble(b: b, cut: b.x5[0], m: upd)
         } else if !b.list {
-            BubbleBackdrop(b: b, m: upd)
-        }
-        if b.boxes || b.x5 || (x && (x.qh || x.sp)) {
-            for x, i in b.boxes key i {
-                ChromeBox(x: x, m: upd)
+            if b.x5 && b.x5[0].k == "tornBackdrop" {
+                TornBubble(b: b, cut: b.x5[0], m: upd)
+            } else {
+                BubbleBackdrop(b: b, m: upd)
             }
+        }
+        for x, i in b.boxes key i {
+            ChromeBox(x: x, m: upd)
+        }
+        if b.x5 || (x && (x.qh || x.sp)) {
             for e in b.x5 ?? [] key e.i {
-                RichElement(e: e, t: b.x5t, tk: tk)
+                RichElement(e: e, t: b.x5t, tk: tk, now: now)
             }
             if x && (x.qh || x.sp) {
                 DrawnSelection(x: x)

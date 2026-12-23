@@ -1,6 +1,7 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import FoundationUtils
+import InAppSettings
 import Postbox
 import TelegramCore
 import TelegramMedia
@@ -203,6 +204,72 @@ extension ChatHistoryMediaModeTests {
                 let base = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media]), .list), interaction: interaction, presentation: theme))
                 let row = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs), .list), interaction: interaction, presentation: theme))
                 XCTAssertGreaterThan(row.height, base.height)
+            }
+        }
+    }
+
+    func testRoundVideoMonoforumLeadingInsetMatchesCombinedForumGeometry() throws {
+        try cardContext { context, peer, interaction in
+            let size = CGSize(width: 460, height: 0)
+            let round = localTestFile(2, mime: "video/mp4", attributes: [.Video(duration: 6, size: PixelDimensions(width: 240, height: 240), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
+            let me = user(context.peerId, name: "Me")
+            func entry(_ message: Message, _ render: ChatItemRenderType, _ monoforum: MonoforumUIState?) -> ChatHistoryEntry {
+                .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil,
+                              .init(nil, .init(monoforumState: monoforum)))
+            }
+            func row(incoming: Bool, render: ChatItemRenderType, monoforum: MonoforumUIState?) throws -> ChatCompactMediaAudioItem {
+                let message = bubbleMessage(id: incoming ? 1 : 2, flags: incoming ? [.Incoming] : [], peer: peer, author: incoming ? peer : me, media: [round])
+                let item = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(message, render, monoforum), interaction: interaction, presentation: theme))
+                _ = item.makeSize(size.width, oldWidth: 0)
+                return item
+            }
+            let inset = ChatCompactRowGeometry.monoforumLeadingInset(vertical: true, isIncoming: true, isList: false)
+            XCTAssertEqual(inset, 89)
+            let base = try row(incoming: true, render: .bubble, monoforum: nil)
+            let vertical = try row(incoming: true, render: .bubble, monoforum: .vertical)
+            XCTAssertEqual(vertical.geometry.media.minX - base.geometry.media.minX, inset, accuracy: 0.5)
+            XCTAssertEqual(vertical.leftInset - base.leftInset, inset, accuracy: 0.5)
+            XCTAssertGreaterThanOrEqual(vertical.geometry.media.minX, ChatCompactRowGeometry.leftInset + inset)
+            let horizontal = try row(incoming: true, render: .bubble, monoforum: .horizontal)
+            XCTAssertEqual(horizontal.geometry.media.minX, base.geometry.media.minX, accuracy: 0.5)
+            XCTAssertEqual(horizontal.leftInset, base.leftInset, accuracy: 0.5)
+            let outgoingBase = try row(incoming: false, render: .bubble, monoforum: nil)
+            let outgoingVertical = try row(incoming: false, render: .bubble, monoforum: .vertical)
+            XCTAssertEqual(outgoingVertical.geometry.media.minX, outgoingBase.geometry.media.minX, accuracy: 0.5)
+            XCTAssertEqual(outgoingVertical.leftInset, outgoingBase.leftInset, accuracy: 0.5)
+            let listBase = try row(incoming: true, render: .list, monoforum: nil)
+            let listVertical = try row(incoming: true, render: .list, monoforum: .vertical)
+            XCTAssertEqual(listVertical.geometry.media.minX - listBase.geometry.media.minX, inset, accuracy: 0.5)
+            XCTAssertEqual(listVertical.leftInset - listBase.leftInset, inset, accuracy: 0.5)
+        }
+    }
+
+    func testGroupedAudioStaysClearOfTheTopicColumn() throws {
+        try cardContext { context, peer, interaction in
+            let me = user(context.peerId, name: "Me")
+            let info = MessageGroupInfo(stableId: 9)
+            func album(incoming: Bool, _ render: ChatItemRenderType, _ state: MonoforumUIState?) throws -> ChatCompactGroupedAudioItem {
+                let author = incoming ? peer : me
+                var peers: [PeerId: Peer] = [peer.id: peer]; peers[author.id] = author
+                let entries = [Int32(20), 21].map { id -> ChatHistoryEntry in
+                    let track = localTestFile(Int64(id), mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
+                    let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), groupingKey: Int64(info.stableId), groupInfo: info,
+                                                      timestamp: 1_800_000_000, flags: incoming ? [.Incoming] : [], author: author, media: [track], peers: SimpleDictionary(peers))
+                    return .MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(monoforumState: state)))
+                }
+                return try XCTUnwrap(ChatCompactGroupedAudioItem.make(CGSize(width: 700, height: 0), entry: .groupedPhotos(entries, groupInfo: info), interaction: interaction, presentation: theme))
+            }
+            for (incoming, inset) in [(true, CGFloat(89)), (false, 0)] {
+                let base = try album(incoming: incoming, .bubble, nil)
+                let vertical = try album(incoming: incoming, .bubble, .vertical)
+                let horizontal = try album(incoming: incoming, .bubble, .horizontal)
+                XCTAssertEqual(vertical.leftInset - base.leftInset, inset)
+                XCTAssertEqual(horizontal.leftInset, base.leftInset)
+                for width in [CGFloat(700), 640] {
+                    for item in [base, vertical, horizontal] { _ = item.makeSize(width, oldWidth: 0) }
+                    XCTAssertEqual(vertical.geometry.media.minX - base.geometry.media.minX, inset, accuracy: 0.5)
+                    XCTAssertEqual(horizontal.geometry.media.minX, base.geometry.media.minX, accuracy: 0.5)
+                }
             }
         }
     }

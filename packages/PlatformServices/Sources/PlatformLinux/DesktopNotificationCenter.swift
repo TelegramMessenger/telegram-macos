@@ -59,7 +59,12 @@ public final class DesktopNotificationCenter: PlatformNotifications {
         run { $0.connect() }
     }
 
-    deinit { observation?.cancel() }
+    deinit {
+        observation?.cancel()
+        waiting.forEach { body in deliver { body(nil) } }
+        queued.forEach { finish($0, .cancelled) }
+        sent.sorted { $0.key < $1.key }.forEach { finish($0.value, .cancelled) }
+    }
 
     public var isSupported: Bool { lock.withLock { supported } }
 
@@ -83,18 +88,20 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     }
 
     public func post(_ request: PlatformNotificationRequest, completion: ((Error?) -> Void)?) {
-        run { $0.submit(Post(request: request, completion: completion)) }
+        run(ifReleased: { completion?(DesktopNotificationError.cancelled) }) {
+            $0.submit(Post(request: request, completion: completion))
+        }
     }
 
     public func delivered(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run { center in
+        run(ifReleased: { completion([]) }) { center in
             let delivered = center.store.delivered
             center.deliver { completion(delivered) }
         }
     }
 
     public func pending(_ completion: @escaping ([PlatformDeliveredNotification]) -> Void) {
-        run { center in
+        run(ifReleased: { completion([]) }) { center in
             let queued = center.queued.map { PlatformDeliveredNotification(identifier: $0.request.identifier, userInfo: $0.request.userInfo) }
             let pending = center.store.pending + queued
             center.deliver { completion(pending) }
@@ -107,21 +114,22 @@ public final class DesktopNotificationCenter: PlatformNotifications {
 
     public func removePending(identifiers: [String]) {
         run { center in
-            center.store.removePending(identifiers: identifiers)
-            let removed = center.queued.filter { identifiers.contains($0.request.identifier) }
+            let removedSent = center.store.removePending(identifiers: identifiers).compactMap { center.sent.removeValue(forKey: $0) }
+            let removedQueued = center.queued.filter { identifiers.contains($0.request.identifier) }
             center.queued.removeAll { identifiers.contains($0.request.identifier) }
-            removed.forEach { center.finish($0, .cancelled) }
+            (removedSent + removedQueued).forEach { center.finish($0, .cancelled) }
         }
     }
 
-    private func run(_ body: @escaping (DesktopNotificationCenter) -> Void) {
-        isolate { [weak self] in
+    private func run(ifReleased fallback: (() -> Void)? = nil, _ body: @escaping (DesktopNotificationCenter) -> Void) {
+        isolate { [weak self, deliver] in
             if let self = self { body(self) }
+            else if let fallback = fallback { deliver(fallback) }
         }
     }
 
     private func whenConnected(_ body: @escaping (DesktopNotificationCapabilities?) -> Void) {
-        run { center in
+        run(ifReleased: { body(nil) }) { center in
             switch center.server {
             case .connecting: center.waiting.append(body)
             case let .ready(capabilities): center.deliver { body(capabilities) }
@@ -155,7 +163,10 @@ public final class DesktopNotificationCenter: PlatformNotifications {
     private func submit(_ post: Post) {
         switch server {
         case .connecting:
+            let key = DesktopNotificationStore.Key(post.request)
+            let previous = queued.firstIndex { DesktopNotificationStore.Key($0.request) == key }
             queued.append(post)
+            if let previous = previous { finish(queued.remove(at: previous), .cancelled) }
         case .unavailable:
             finish(post, .unavailable)
         case let .ready(capabilities):

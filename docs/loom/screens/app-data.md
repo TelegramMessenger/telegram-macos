@@ -357,7 +357,7 @@ A new page that reads app data and runs common actions is one `.loom` file, its 
    ])
    ```
    Format raw values in the document: `format.*`, `app.fullDate`, `app.formatPhone`, `l10n`. Use `ui.forward(id, state, tag)` to replace a modal and send `[tag, result]` back to its original presenter. Use `ui.publish(value)` to send an intermediate result to the presenter without closing the page. A sheet answers its bottom button with `on primary() { … ui.done() }` and its links with `on link(url)`; `passkeys.frozenaccount` is a complete example.
-3. Open it. From a document: `ui.push("<id>")` or `ui.open("<id>", state, "modal")`, with no registration. From Swift: add `LoomScreenRegistry.register("<id>", bundle: .module)` to the package's screens enum and call `LoomScreens.open("<id>", context: context, presentation: .modal)`.
+3. Open it. From a document: `ui.push("<id>")` or `ui.open("<id>", state, "modal")`, or from Swift: `LoomScreens.open("<id>", context: context, presentation: .modal)`.
 4. Append the strings to `Telegram-Mac/en.lproj/Localizable.strings` (UTF-16; append with Python, never as UTF-8) and run `python3 -B tools/l10n gen`.
 5. Fill the mock (`state`, `libraries` stubbing the sources you read, `scenarios`) and the `.test.loom` (tap each row id, expect the call). Look at it live: the first Debug build bundles the new file, and after that the running app re-renders every edit (`tgdev shot`). `loom shot <file> --all <dir>` draws every scenario day and night.
 

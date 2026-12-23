@@ -26,7 +26,6 @@ private struct SEHiddenChatsSharedData: Codable {
 }
 
 private let seHiddenChatsKey = applicationSpecificPreferencesKey(1101)
-private let seHiddenPeerIds = Atomic<Set<PeerId>>(value: Set())
 
 private func seHiddenChats(context: AccountContext) -> Signal<Set<PeerId>, NoError> {
     let userId = context.account.peerId.toInt64()
@@ -39,10 +38,7 @@ private func seHiddenChats(context: AccountContext) -> Signal<Set<PeerId>, NoErr
         let ids = entries.first(where: { $0.u == userId })?.s.p ?? []
         return Set(ids.map { PeerId($0) })
     }
-    return combineLatest(legacy, shared) |> map { $0.union($1) } |> take(1) |> map { value in
-        _ = seHiddenPeerIds.swap(value)
-        return value
-    }
+    return combineLatest(legacy, shared) |> map { $0.union($1) } |> distinctUntilChanged
 }
 
 private func seIsPeerVisible(_ peer: Peer, hidden: Set<PeerId>) -> Bool {
@@ -188,7 +184,7 @@ final class ShareExtensionImages: LoomImageSource {
             }
             let targetSize = size.width > 0 && size.height > 0 ? size : NSMakeSize(30, 30)
             let type: EmptyAvatartType = .icon(
-                colors: theme.colors.peerColors(5),
+                theme.colors.peerColors(5),
                 icon: icon,
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
                 cornerRadius: nil
@@ -256,14 +252,14 @@ final class ShareExtensionImages: LoomImageSource {
         }
         let update = load.update
         let targetSize = load.size.width > 0 && load.size.height > 0 ? load.size : NSMakeSize(30, 30)
-        let font: NSFont = targetSize.width <= 22 ? .avatar(8) : .avatar(12)
+        let font: LoomFont = targetSize.width <= 22 ? .avatar(8) : .avatar(12)
         let signal = Self.avatarSignal(peer: entry.peer, main: nil, account: entry.account, size: targetSize, scale: load.scale, font: font) |> deliverOnImageDisplayQueue
         load.disposable.set(signal.start(next: { image, animated in
             update(image, animated)
         }))
     }
 
-    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: NSFont) -> Signal<(CGImage?, Bool), NoError> {
+    private static func avatarSignal(peer: Peer, main: Peer?, account: Account, size: CGSize, scale: CGFloat, font: LoomFont) -> Signal<(CGImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
             return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
         }
@@ -271,7 +267,7 @@ final class ShareExtensionImages: LoomImageSource {
             let icon = theme.icons[.deletedAccount]
             let index = Int(abs(peer.id.id._internalGetInt64Value() % 7))
             let type: EmptyAvatartType = .icon(
-                colors: theme.colors.peerColors(index),
+                theme.colors.peerColors(index),
                 icon: icon,
                 iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, min(50, size.width - 20)), max(1, min(50, size.height - 20)))),
                 cornerRadius: nil
@@ -384,8 +380,6 @@ final class ShareExtensionLoomLibrary {
     private var accountRecordIds: [String: AccountRecordId] = [:]
     private let inSearchSelected: Atomic<[PeerId]> = Atomic(value: [])
     private var communityChildren: [String: [String]] = [:]
-    private var cachedCommunityPeers: [PeerId: [Peer]] = [:]
-    private var cachedForumTopics: [String: [EngineChatList.Item]] = [:]
     private var selectedPeerIds: [PeerId] = []
     private var readyDelivered = false
 
@@ -506,7 +500,7 @@ final class ShareExtensionLoomLibrary {
     private func updateSelection(_ peerIds: [Int64], threadIds: LoomRecord) {
         selectedPeerIds = peerIds.map { PeerId($0) }
         share.threadIds = threadIds.reduce(into: [:]) { result, entry in
-            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value) {
+            if let peerId = Int64(entry.key), let threadId = Int64(loomArgument: entry.value), images.peer(PeerId(peerId))?.isMonoForum != true {
                 result[PeerId(peerId)] = Int32(clamping: threadId)
             }
         }
@@ -518,29 +512,20 @@ final class ShareExtensionLoomLibrary {
             guard let self else { return }
             self.images.updateAccounts(result.accounts)
             var recordIds: [String: AccountRecordId] = [:]
-            let primaryId = result.primary.map { String($0.int64) } ?? ""
-            var primaryTitle = ""
-            let list: [Value] = result.accounts.map { info in
+            let accounts: [Value] = result.accounts.map { info in
                 let id = String(info.account.id.int64)
                 recordIds[id] = info.account.id
-                let isSelected = info.account.id == result.primary
-                if isSelected {
-                    primaryTitle = info.peer.displayTitle
-                }
-                return .record([
-                    "id": .string(id),
-                    "title": .string(info.peer.displayTitle),
-                    "avatar": .string(ShareExtensionImages.accountName(id)),
-                    "selected": .bool(isSelected),
-                ])
+                return [
+                    "id": id,
+                    "title": info.peer.displayTitle,
+                    "avatar": ShareExtensionImages.accountName(id),
+                ].loomValue
             }
             self.accountRecordIds = recordIds
-            update(.record([
-                "primary": .string(primaryId),
-                "avatar": .string(primaryId.isEmpty ? "" : ShareExtensionImages.accountName(primaryId)),
-                "title": .string(primaryTitle),
-                "accounts": .list(list),
-            ]))
+            update([
+                "primary": .string(result.primary.map { String($0.int64) } ?? ""),
+                "accounts": accounts.loomValue,
+            ].loomValue)
         })
         return { disposable.dispose() }
     }
@@ -557,13 +542,11 @@ final class ShareExtensionLoomLibrary {
 
     private func subscribeItems(mode: String, id: Int64, query: String, emit: LoomEmit) -> () -> Void {
         if mode == "forum" || mode == "monoforum" {
-            return subscribeForumTopics(peerId: PeerId(id), mode: mode, query: query, emit: emit)
+            return subscribeForumTopics(peerId: PeerId(id), mode: mode, emit: emit)
         }
-        cachedForumTopics.removeAll()
         if mode == "community" {
             return subscribeCommunityChats(peerId: PeerId(id), emit: emit)
         }
-        cachedCommunityPeers.removeAll()
         if mode == "search" {
             return subscribeSearch(query: query, emit: emit)
         }
@@ -577,6 +560,7 @@ final class ShareExtensionLoomLibrary {
         let inSearchSelected = self.inSearchSelected
 
         let signal = seHiddenChats(context: context)
+            |> take(1)
             |> mapToSignal { hidden -> Signal<(Set<PeerId>, EngineChatList, Peer), NoError> in
                 combineLatest(
                     chatListViewForLocation(chatListLocation: .chatList(groupId: .root), location: .Initial(100, nil), filter: filter, account: account) |> take(1),
@@ -596,7 +580,7 @@ final class ShareExtensionLoomLibrary {
             var contains: Set<PeerId> = Set()
             var entries: [(peer: Peer, index: ChatListIndex)] = []
 
-            for item in chatList.items {
+            for item in chatList.items where item.renderedPeer.peerId.namespace != Namespaces.Peer.SecretChat {
                 if let peer = item.renderedPeer.chatMainPeer?._asPeer() {
                     if !fromSetIds.contains(peer.id), !contains.contains(peer.id) {
                         if peer.canSendMessage(false) {
@@ -655,7 +639,7 @@ final class ShareExtensionLoomLibrary {
         }
 
         let signal = combineLatest(
-            seHiddenChats(context: context),
+            seHiddenChats(context: context) |> take(1),
             account.postbox.loadedPeerWithId(account.peerId),
             peersSignal
         ) |> deliverOnMainQueue
@@ -674,18 +658,7 @@ final class ShareExtensionLoomLibrary {
 
     private func subscribeCommunityChats(peerId: PeerId, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
-        let deliver: ([Peer]) -> Void = { [weak self] allowed in
-            guard let self else { return }
-            self.communityChildren[id] = allowed.map { String($0.id.toInt64()) }
-            emit(ShareItems(mode: "community", id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: allowed.map(self.peerRow), communityChildren: self.communityChildren))
-        }
-
-        if let cached = cachedCommunityPeers[peerId] {
-            deliver(cached)
-            return {}
-        }
-
-        emit(ShareItems(loading: true, communityChildren: communityChildren))
+        emit(ShareItems(loading: true, communityChildren: [:]))
         let context = self.context
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: peerId)
 
@@ -714,55 +687,20 @@ final class ShareExtensionLoomLibrary {
                 }
             }
         }
-        |> take(1)
-        |> deliverOnMainQueue
 
-        let disposable = childPeers.start(next: { [weak self] peers in
+        let signal = combineLatest(seHiddenChats(context: context), childPeers) |> deliverOnMainQueue
+        let disposable = signal.start(next: { [weak self] hidden, peers in
             guard let self else { return }
-            let hidden = seHiddenPeerIds.with { $0 }
             let allowed = peers.filter { !$0.isCommunity && $0.canSendMessage(false) && seIsPeerVisible($0, hidden: hidden) }
-            self.cachedCommunityPeers[peerId] = allowed
-            deliver(allowed)
+            self.communityChildren[id] = allowed.map { String($0.id.toInt64()) }
+            emit(ShareItems(mode: "community", id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: allowed.map(self.peerRow), communityChildren: self.communityChildren))
         })
         return { disposable.dispose() }
     }
 
-    private func subscribeForumTopics(peerId: PeerId, mode: String, query: String, emit: LoomEmit) -> () -> Void {
+    private func subscribeForumTopics(peerId: PeerId, mode: String, emit: LoomEmit) -> () -> Void {
         let id = String(peerId.toInt64())
-        let forumToken = id + "_" + mode
-        let deliver: ([EngineChatList.Item]) -> Void = { [weak self] allItems in
-            guard let self else { return }
-            let rows = allItems.map { item -> ShareRow in
-                let threadId: Int64
-                switch item.id {
-                case let .forum(id):
-                    threadId = id
-                case let .chatList(pid):
-                    threadId = pid.toInt64()
-                }
-                let peer = item.renderedPeer.chatMainPeer?._asPeer()
-                var row = ShareRow(id: "topic:" + String(threadId), peerId: id, title: peer?.displayTitle ?? "", kind: "topic", threadId: String(threadId))
-                if let info = item.threadData?.info {
-                    row.topicTitle = info.title
-                    row.iconColor = info.iconColor
-                    row.topicMedia = info.icon.map { "shareExt:topic:" + String($0) }
-                    row.avatar = info.icon == nil && threadId == 1 ? ShareExtensionImages.topicGeneralName : ""
-                } else if let peer {
-                    self.images.update([peer])
-                    row.avatar = ShareExtensionImages.peerName(peer.id, accountPeerId: self.context.account.peerId)
-                }
-                return row
-            }
-            emit(ShareItems(mode: mode, id: id, query: query, title: self.images.peer(peerId)?.displayTitle ?? "", rows: rows, communityChildren: self.communityChildren))
-        }
-
-        if let cached = cachedForumTopics[forumToken] {
-            deliver(cached)
-            return {}
-        }
-
         emit(ShareItems(loading: true, communityChildren: communityChildren))
-        let context = self.context
         let signal = chatListViewForLocation(
             chatListLocation: mode == "monoforum" ? .savedMessagesChats(peerId: peerId) : .forum(peerId: peerId),
             location: .Initial(100, nil),
@@ -780,8 +718,25 @@ final class ShareExtensionLoomLibrary {
 
         let disposable = signal.start(next: { [weak self] allItems in
             guard let self else { return }
-            self.cachedForumTopics[forumToken] = allItems
-            deliver(allItems)
+            let rows = allItems.map { item -> ShareRow in
+                let threadId = switch item.id {
+                case let .forum(id): id
+                case let .chatList(pid): pid.toInt64()
+                }
+                let peer = item.renderedPeer.chatMainPeer?._asPeer()
+                var row = ShareRow(id: "topic:" + String(threadId), peerId: id, title: peer?.displayTitle ?? "", kind: "topic", threadId: String(threadId))
+                if let info = item.threadData?.info {
+                    row.topicTitle = info.title
+                    row.iconColor = info.iconColor
+                    row.topicMedia = info.icon.map { "shareExt:topic:" + String($0) }
+                    row.avatar = info.icon == nil && threadId == 1 ? ShareExtensionImages.topicGeneralName : ""
+                } else if let peer {
+                    self.images.update([peer])
+                    row.avatar = ShareExtensionImages.peerName(peer.id, accountPeerId: self.context.account.peerId)
+                }
+                return row
+            }
+            emit(ShareItems(mode: mode, id: id, title: self.images.peer(peerId)?.displayTitle ?? "", rows: rows, communityChildren: self.communityChildren))
         })
         return { disposable.dispose() }
     }
@@ -796,7 +751,7 @@ final class ShareExtensionLoomLibrary {
             avatar: ShareExtensionImages.peerName(peer.id, accountPeerId: context.account.peerId),
             isSaved: peer.id == context.account.peerId,
             isCommunity: peer.isCommunity,
-            isForum: peer.isForumOrMonoForum,
+            isForum: peer.opensShareTopics,
             isMonoforum: peer.isMonoForum
         )
     }

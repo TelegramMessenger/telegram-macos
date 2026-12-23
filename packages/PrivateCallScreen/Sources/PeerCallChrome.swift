@@ -1,17 +1,16 @@
-import QuartzCore
-import LoomAppKit
-import Postbox
+import Foundation
+import LoomUI
+import LoomTelegram
 import TelegramCore
 import InputDataUI
 import LoomCore
-import LoomUI
 
 struct PeerCallSurfaceAppearance: Equatable {
     var metal: Bool
     var avatar: String
 }
 
-public struct PeerCallCaption: Equatable {
+public struct PeerCallCaption: Equatable, LoomEncodableRecord {
     public let id: Int64
     public let speaker: UInt32
     public let name: String
@@ -25,182 +24,148 @@ public struct PeerCallCaption: Equatable {
     }
 }
 
+enum PeerCallCommand {
+    case end, redial, accept, mute, screencast
+}
+
+private struct Contact: Encodable {
+    let id: Int64
+    let address: String?
+    var firstName, lastName, title: String?
+    var hasPhone = false
+    var isUser = false
+
+    init(_ peer: EnginePeer) {
+        id = peer.id.toInt64()
+        address = peer.addressName
+        switch peer {
+        case let .user(user):
+            isUser = true
+            firstName = user.firstName
+            lastName = user.lastName
+            hasPhone = user.phone != nil
+        case let .legacyGroup(group): title = group.title
+        case let .channel(channel): title = channel.title
+        case let .community(community): title = community.title
+        case .secretChat: break
+        }
+    }
+}
+
+private struct Status: Encodable {
+    let phase: String
+    let canBeRemoved: Bool
+    let account: Contact?
+    var ringing: Bool?
+    var startedAt, observedAt: Double?
+    var reception: Int32?
+    var emoji: String?
+    var ended: PeerCallSessionEndedType?
+    var failure: PeerCallSessionError?
+
+    init(_ state: PeerCallState) {
+        let external = state.externalState
+        account = state.accountPeer.map(Contact.init)
+        canBeRemoved = external.canBeRemoved
+        switch external.state {
+        case .waiting: phase = "waiting"
+        case .ringing: phase = "ringing"
+        case .connecting: phase = "connecting"
+        case let .requesting(value):
+            phase = "requesting"
+            ringing = value
+        case let .active(start, bars, key), let .reconnecting(start, bars, key):
+            if case .active = external.state { phase = "active" } else { phase = "reconnecting" }
+            startedAt = start.isFinite ? start : nil
+            observedAt = CFAbsoluteTimeGetCurrent()
+            reception = bars
+            emoji = key
+        case let .terminating(reason), let .terminated(reason):
+            if case .terminating = external.state { phase = "terminating" } else { phase = "terminated" }
+            switch reason {
+            case let .ended(value): ended = value
+            case let .error(value): failure = value
+            case nil: break
+            }
+        }
+    }
+}
+
+private struct CallFacts: LoomEncodableRecord {
+    let width, height, backingScale: Double
+    let peer: Contact?
+    let callStatus: Status
+    let participants: [Int64]
+    let videos: [PeerCallVideoFrames.Frame]
+    let remoteVideo: ExternalPeerCallState.RemoteVideoState
+    let camera: String
+    let cameraPermitted: Bool
+    let callStateKnown, remoteBatteryLow, outgoingVideoPaused, isScreenCapture, isMuted, remoteMuted: Bool
+    let isConference, supportsConferenceCalls, mouseInside, metal, animated: Bool
+    let avatar: String
+
+    init(_ state: PeerCallState, size: CGSize, animated: Bool, appearance: PeerCallSurfaceAppearance, videos: [PeerCallVideoFrames.Frame] = []) {
+        let external = state.externalState
+        width = size.width
+        height = size.height
+        backingScale = System.backingScale
+        peer = state.peer.map(Contact.init)
+        callStatus = Status(state)
+        participants = external.participants.map { $0.id.toInt64() }
+        remoteVideo = external.remoteVideoState
+        switch external.videoState {
+        case .notAvailable: (camera, cameraPermitted) = ("unavailable", false)
+        case let .active(allowed): (camera, cameraPermitted) = ("active", allowed)
+        case let .paused(allowed): (camera, cameraPermitted) = ("paused", allowed)
+        case let .inactive(allowed): (camera, cameraPermitted) = ("inactive", allowed)
+        }
+        callStateKnown = state.hasExternalState
+        remoteBatteryLow = external.remoteBatteryLevel == .low
+        outgoingVideoPaused = external.isOutgoingVideoPaused
+        isScreenCapture = external.isScreenCapture
+        isMuted = external.isMuted
+        remoteMuted = external.remoteAudioState == .muted
+        isConference = external.conferenceReference != nil
+        supportsConferenceCalls = external.supportsConferenceCalls
+        mouseInside = state.mouseInside
+        metal = appearance.metal
+        avatar = appearance.avatar
+        self.animated = animated
+        self.videos = videos
+    }
+}
+
 final class PeerCallChrome {
-    let imageSource: LoomImageSource
     private var arguments: Arguments?
-    private weak var screen: LoomScreenController?
+    weak var screen: LoomScreenController?
     private var captions: [PeerCallCaption] = []
     private var snapshot: Value?
 
-    init(avatars: (any PeerCallAvatarImages)?) {
-        var images: [String: CGImage] = [:]
-        for type in PeerCallActionType.all {
-            let artwork = peerCallActionImages(type)
-            let key = "peerCall:action:\(type.id):1"
-            images["\(key):normal"] = artwork.normal
-            if let active = artwork.active {
-                images["\(key):active"] = active
-                images["peerCall:actionMask:\(type.id):1"] = active
-            }
-        }
-        for (name, resource) in [("settings", PeerCallImageResource.icSettings), ("invite", .icAddPeople), ("micro", .icMicrophoneoff)] {
-            images["peerCall:\(name)"] = peerCallArtwork(resource.rawValue)
-        }
-        imageSource = LoomChainedImageSource(.prefix("peerCall:"), fallback: avatars, forwardsInlineMedia: false) { [images] name, _, _, _, update in
-            update(images[name], false)
-            return nil
-        }
-    }
-
-    func attach(_ screen: LoomScreenController) {
-        self.screen = screen
-        screen.onPublish = { [weak self] value in
-            guard case let .record(fields) = value, let arguments = self?.arguments else { return }
-            if let id = fields["action"]?.asString, let action = PeerCallActionType.all.first(where: { $0.id == id }) {
-                arguments.performAction(action)
-            } else if case let .bool(on)? = fields["setCamera"] {
-                arguments.setCamera(on)
-            } else if let title = fields["invite"]?.asString {
-                arguments.addMembers(title)
-            } else if fields["settings"] == .bool(true) {
-                arguments.openSettings()
-            } else if fields["openCameraSettings"] == .bool(true) {
-                arguments.openCameraSettings()
-            }
-        }
+    func bindings() -> LoomLibraries {
+        let libraries = LoomLibraries([LoomTelegramLibraries.library("peerCall")])
+        libraries.bind.peerCall.mute { [weak self] _ in self?.arguments?.performAction(.mute) }
+        libraries.bind.peerCall.screencast { [weak self] _ in self?.arguments?.performAction(.screencast) }
+        libraries.bind.peerCall.accept { [weak self] _ in self?.arguments?.performAction(.accept) }
+        libraries.bind.peerCall.redial { [weak self] _ in self?.arguments?.performAction(.redial) }
+        libraries.bind.peerCall.end { [weak self] _ in self?.arguments?.performAction(.end) }
+        libraries.bind.peerCall.camera { [weak self] on, _ in self?.arguments?.setCamera(on) }
+        libraries.bind.peerCall.invite { [weak self] title, _ in self?.arguments?.addMembers(title) }
+        libraries.bind.peerCall.settings { [weak self] _ in self?.arguments?.openSettings() }
+        libraries.bind.peerCall.cameraSettings { [weak self] _ in self?.arguments?.openCameraSettings() }
+        return libraries
     }
 
     func setCaptions(_ lines: [PeerCallCaption]) {
         guard captions != lines else { return }
         captions = lines
-        screen?.set("captions", .list(lines.map { line in
-            .record(["id": .string(String(line.id)), "own": .bool(line.speaker == 0), "name": .string(line.name), "text": .string(line.text)])
-        }))
+        screen?.set("captions", lines.loomValue)
     }
 
-    func update(_ state: PeerCallState, arguments: Arguments, size: NSSize, animated: Bool, appearance: PeerCallSurfaceAppearance) {
+    func update(_ state: PeerCallState, arguments: Arguments, size: CGSize, animated: Bool, appearance: PeerCallSurfaceAppearance, videos: [PeerCallVideoFrames.Frame] = []) {
         self.arguments = arguments
-        let next = Value.record(Self.record(state, size: size, animated: animated, appearance: appearance))
+        let next = CallFacts(state, size: size, animated: animated, appearance: appearance, videos: videos).loomValue
         guard snapshot != next else { return }
         snapshot = next
         screen?.handle("callChanged", [next])
-    }
-
-    private static func record(_ state: PeerCallState, size: NSSize, animated: Bool, appearance: PeerCallSurfaceAppearance) -> LoomRecord {
-        let external = state.externalState
-        return [
-            "width": .double(Double(size.width)),
-            "height": .double(Double(size.height)),
-            "backingScale": .double(Double(System.backingScale)),
-            "peer": peerFacts(state.peer),
-            "callStatus": callStatusFacts(state),
-            "remoteBatteryLow": .bool(external.remoteBatteryLevel == .low),
-            "participants": .list(external.participants.map { .string(String($0.id.toInt64())) }),
-            "callStateKnown": .bool(state.hasExternalState),
-            "videoAvailable": .bool(external.videoState != .notAvailable),
-            "videoActive": .bool(external.videoState == .active(true)),
-            "videoOff": .bool(external.videoState.isInactive),
-            "cameraPermitted": .bool(external.videoState.isPermitted),
-            "outgoingVideoPaused": .bool(external.isOutgoingVideoPaused),
-            "isScreenCapture": .bool(external.isScreenCapture),
-            "isMuted": .bool(external.isMuted),
-            "remoteMuted": .bool(external.remoteAudioState == .muted),
-            "isConference": .bool(state.externalState.conferenceReference != nil),
-            "supportsConferenceCalls": .bool(state.externalState.supportsConferenceCalls),
-            "mouseInside": .bool(state.mouseInside),
-            "secretKey": .string(state.secretKey ?? ""),
-            "metal": .bool(appearance.metal),
-            "avatar": .string(appearance.avatar),
-            "animated": .bool(animated),
-        ]
-    }
-
-    private static func callStatusFacts(_ state: PeerCallState) -> Value {
-        var facts: LoomRecord = [
-            "canBeRemoved": .bool(state.externalState.canBeRemoved),
-            "account": callAccountFacts(state.accountPeer),
-        ]
-        switch state.externalState.state {
-        case .waiting:
-            facts["phase"] = .string("waiting")
-        case .connecting:
-            facts["phase"] = .string("connecting")
-        case .ringing:
-            facts["phase"] = .string("ringing")
-        case let .requesting(ringing):
-            facts["phase"] = .string("requesting")
-            facts["ringing"] = .bool(ringing)
-        case let .active(startTime, reception, _):
-            facts["phase"] = .string("active")
-            facts["observedAt"] = .double(CFAbsoluteTimeGetCurrent())
-            facts["startedAt"] = startTime.isFinite ? .double(startTime) : .null
-            facts["reception"] = reception.map { .int(Int($0)) } ?? .null
-        case let .reconnecting(startTime, reception, _):
-            facts["phase"] = .string("reconnecting")
-            facts["observedAt"] = .double(CFAbsoluteTimeGetCurrent())
-            facts["startedAt"] = startTime.isFinite ? .double(startTime) : .null
-            facts["reception"] = reception.map { .int(Int($0)) } ?? .null
-        case let .terminating(reason):
-            facts["phase"] = .string("terminating")
-            facts["termination"] = callTerminationFact(reason)
-            facts["error"] = callErrorFact(reason)
-        case let .terminated(reason):
-            facts["phase"] = .string("terminated")
-            facts["termination"] = callTerminationFact(reason)
-            facts["error"] = callErrorFact(reason)
-        }
-        return .record(facts)
-    }
-
-    private static func callTerminationFact(_ reason: PeerCallSessionTerminationReason?) -> Value {
-        switch reason {
-        case .ended(.busy): .string("busy")
-        case .ended(.hungUp): .string("hungUp")
-        case .ended(.missed): .string("missed")
-        case .ended(.switchedToConference): .string("switchedToConference")
-        case .error: .string("error")
-        case nil: .null
-        }
-    }
-
-    private static func callErrorFact(_ reason: PeerCallSessionTerminationReason?) -> Value {
-        switch reason {
-        case .error(.disconnected): .string("disconnected")
-        case .error(.generic): .string("generic")
-        case .error(.privacyRestricted): .string("privacyRestricted")
-        case .error(.notSupportedByPeer): .string("notSupportedByPeer")
-        case .error(.serverProvided): .string("serverProvided")
-        case .ended, nil: .null
-        }
-    }
-
-    private static func peerFacts(_ peer: EnginePeer?) -> Value {
-        guard case let .user(user)? = peer else { return .record(["isUser": .bool(false)]) }
-        return .record([
-            "isUser": .bool(true),
-            "firstName": user.firstName.map(Value.string) ?? .null,
-            "lastName": user.lastName.map(Value.string) ?? .null,
-        ])
-    }
-
-    private static func callAccountFacts(_ account: EnginePeer?) -> Value {
-        guard let account else { return .null }
-        var result: LoomRecord = ["address": account.addressName.map(Value.string) ?? .null]
-        switch account {
-        case let .user(user):
-            result["isUser"] = .bool(true)
-            result["firstName"] = user.firstName.map(Value.string) ?? .null
-            result["lastName"] = user.lastName.map(Value.string) ?? .null
-            result["hasPhone"] = .bool(user.phone != nil)
-        case let .legacyGroup(group):
-            result["title"] = .string(group.title)
-        case let .channel(channel):
-            result["title"] = .string(channel.title)
-        case let .community(community):
-            result["title"] = .string(community.title)
-        case .secretChat:
-            result["title"] = .string("")
-        }
-        return .record(result)
     }
 }

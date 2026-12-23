@@ -8,6 +8,7 @@ meta height = 300
 meta returnKey = "primary"
 meta closable = "canClose"
 meta analytics = "gifts.sale"
+requires account
 
 import format
 import account
@@ -73,6 +74,11 @@ func noticeText() = notice == "listed" ? l10n("Gift.Resale.SetSuccess") : notice
 
 func tonInputText(nanotons) = formatUnits(nanotons, 9, 9, 0, ".", "")
 
+func payoutUnits(amount, share) {
+    let rest = amount % 10000
+    return round((amount - rest) / 10000) * share + floor(rest * share / 10000)
+}
+
 func quoteFor(raw, saleCurrency) {
     let ton = saleCurrency == "ton"
     let value = text.double(raw) ?? 0
@@ -80,7 +86,7 @@ func quoteFor(raw, saleCurrency) {
     let maximum = ton ? (tonMax ?? 1000000000000000) / 1000000000 : (starsMax ?? 100000)
     let amount = ton ? entryNanotons(substring(raw, 0, 1) == "." ? "0" + raw : raw) : parseInt(raw)
     let commission = commissionFor(ton)
-    let projected = floor(value * commission * (ton ? 1000000000 : 1))
+    let projected = amount != nil ? payoutUnits(amount, round(commission * 10000)) : floor(value * commission * (ton ? 1000000000 : 1))
     let percent = round(commission * 10000) / 100
     return [
         "amount": amount != nil && amount > 0 && value >= minimum && value <= maximum ? amount : nil,

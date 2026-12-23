@@ -1,5 +1,4 @@
-import Colors
-import Cocoa
+import Foundation; import Colors
 import Strings
 
 import Postbox
@@ -326,9 +325,9 @@ public class LocalBundleResource: TelegramMediaResource {
     
     public let name: String
     public let ext: String
-    public let color: NSColor?
+    public let color: PlatformColor?
     public let resize: Bool
-    public init(name: String, ext: String, color: NSColor? = nil, resize: Bool = true) {
+    public init(name: String, ext: String, color: PlatformColor? = nil, resize: Bool = true) {
         self.name = name
         self.ext = ext
         self.color = color
@@ -343,7 +342,7 @@ public class LocalBundleResource: TelegramMediaResource {
         self.name = decoder.decodeStringForKey("n", orElse: "")
         self.ext = decoder.decodeStringForKey("e", orElse: "")
         if let hexColor = decoder.decodeOptionalStringForKey("c") {
-            self.color = NSColor(hexString: hexColor)
+            self.color = PlatformColor(hexString: hexColor)
         } else {
             self.color = nil
         }
@@ -377,8 +376,8 @@ public class LocalBundleResource: TelegramMediaResource {
 
 struct ForumTopicIconResourceId {
     let title: String
-    let bgColors: [NSColor]
-    let strokeColors: [NSColor]
+    let bgColors: [PlatformColor]
+    let strokeColors: [PlatformColor]
     var uniqueId: String {
         return "forum-topic-icon-\(self.title)-\(self.bgColors.map { $0.hexString })-\(self.strokeColors.map { $0.hexString })"
     }
@@ -388,10 +387,10 @@ public class ForumTopicIconResource: TelegramMediaResource {
     
     public let title: String
     public let iconColor: Int32
-    public let bgColors: [NSColor]
-    public let strokeColors: [NSColor]
+    public let bgColors: [PlatformColor]
+    public let strokeColors: [PlatformColor]
 
-    public init(title: String, bgColors: [NSColor], strokeColors: [NSColor], iconColor: Int32) {
+    public init(title: String, bgColors: [PlatformColor], strokeColors: [PlatformColor], iconColor: Int32) {
         self.title = title
         self.bgColors = bgColors
         self.strokeColors = strokeColors

@@ -1,15 +1,9 @@
-import Cocoa
+import Foundation
 import ImageDecodeXPC
+import LoomAppKit
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
-
-func resolvedShimmerColor(_ color: NSColor) -> NSColor {
-    if color.type == .componentBased {
-        return color
-    }
-    return NSColor(cgColor: color.cgColor) ?? color
-}
+import Colors
 
 private final class StickerSilhouetteSource: LoomImageSource {
     private var data: Data?
@@ -26,7 +20,7 @@ private final class StickerSilhouetteSource: LoomImageSource {
         name.hasPrefix("silhouette:")
     }
 
-    func loadImage(_ _: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ _: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let data, size.width > 0, size.height > 0 else { return nil }
         let side = min(imageSize.width, imageSize.height) > 0 ? max(imageSize.width, imageSize.height) : 512
         let task = ImageDecodeClient.shared.stickerThumbnail(data, size: size, scale: scale, side: side) { update($0, false) }
@@ -40,8 +34,8 @@ private func shimmerHost(_ id: String, images: LoomImageSource) -> LoomLayerHost
     return LoomLayerHost(document: document, theme: InlineStickerLayerHooks.shared.loomTheme(), images: images, trust: .app, startsSources: false, rendersInitially: false)
 }
 
-private func shimmerColor(_ color: NSColor) -> String {
-    loomHexColor(resolvedShimmerColor(color))
+private func shimmerColor(_ color: PlatformColor) -> String {
+    loomHexColor(color)
 }
 
 public protocol StickerPlaceholder: AnyObject {
@@ -49,15 +43,13 @@ public protocol StickerPlaceholder: AnyObject {
 }
 
 public extension StickerPlaceholder {
-    var layer: CALayer? { host?.layer }
 
-    func place(in parent: CALayer, at origin: CGPoint) {
+    func place(in parent: SimpleLayer, at origin: CGPoint) {
         guard let layer = host?.layer else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if layer.superlayer !== parent { parent.addSublayer(layer) }
-        layer.position = origin
-        CATransaction.commit()
+        withoutLayerActions {
+            if layer.superlayer !== parent { parent.addSublayer(layer) }
+            layer.position = origin
+        }
     }
 
     func fadeOut() {
@@ -95,7 +87,7 @@ public final class StickerShimmer: StickerPlaceholder {
         publish()
     }
 
-    public func update(backgroundColor: NSColor?, foregroundColor: NSColor = NSColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: NSColor = NSColor(rgb: 0x748391, alpha: 0.35), data: Data?, size: CGSize, imageSize: NSSize, cornerRadius: CGFloat? = nil, gift: Bool = false) {
+    public func update(backgroundColor: PlatformColor?, foregroundColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.2), shimmeringColor: PlatformColor = PlatformColor(rgb: 0x748391, alpha: 0.35), data: Data?, size: CGSize, imageSize: NSSize, cornerRadius: CGFloat? = nil, gift: Bool = false) {
         spec["gift"] = .bool(gift)
         spec["width"] = .double(Double(size.width))
         spec["height"] = .double(Double(size.height))
@@ -128,10 +120,10 @@ final class StickerSilhouetteShimmer: StickerPlaceholder {
 
     init() {}
 
-    func update(foregroundColor: NSColor, shimmeringColor: NSColor, data: Data?, size: CGSize, imageSize: NSSize, blankCornerRadius: CGFloat? = nil) {
+    func update(foregroundColor: PlatformColor, shimmeringColor: PlatformColor, data: Data?, size: CGSize, imageSize: NSSize, blankCornerRadius: CGFloat? = nil) {
         guard let host else { return }
-        let foreground = resolvedShimmerColor(foregroundColor)
-        let shine = resolvedShimmerColor(shimmeringColor)
+        let foreground = foregroundColor
+        let shine = shimmeringColor
         host.theme = InlineStickerLayerHooks.shared.loomTheme()
         host.size = size
         host.set("silhouette", .record(LoomRecord([

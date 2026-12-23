@@ -2,7 +2,6 @@ import Foundation
 import CoreMedia
 import MediaDecodeXPC
 import TelegramMediaPlayer
-import LoomAppKit
 import ColorPalette
 private final class IsolatedVideoAvailability {
     private let lock = NSLock()
@@ -27,7 +26,7 @@ public final class IsolatedVideoSource {
     public let info: MediaDecodeInfo
     public let framerate: Int
     private let stream: MediaDecodeStream
-    private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame>
+    private let buffer: MediaDecodePrefetch<MediaDecodeVideoFrame, CMTime>
     private let availability = IsolatedVideoAvailability()
 
     private init(stream: MediaDecodeStream, first: MediaDecodeVideoFrame, capacity: Int) {
@@ -120,6 +119,50 @@ public final class IsolatedVideoSource {
         case .waiting:
             return (nil, CGFloat(info.rotationRadians), CGFloat(info.sampleAspectRatio), false, false)
         }
+    }
+
+    public func readLoopFrame(state: IsolatedVideoLoopState) -> (IsolatedVideoFrame?, CGFloat, CGFloat, Bool, Bool) {
+        let result = readFrame(maxPts: state.maxPts)
+        return (result.0.map(IsolatedVideoFrame.init), result.1, result.2, result.3, result.4)
+    }
+}
+
+public struct IsolatedVideoFrame {
+    public let trackFrame: MediaTrackFrame
+    public let endSeconds: Double
+
+    public init(_ trackFrame: MediaTrackFrame) {
+        self.trackFrame = trackFrame
+        self.endSeconds = trackFrame.position.seconds + trackFrame.duration.seconds
+    }
+
+    public func isEarlier(than other: IsolatedVideoFrame) -> Bool {
+        CMTimeCompare(trackFrame.position, other.trackFrame.position) < 0
+    }
+}
+
+public struct IsolatedVideoLoopState {
+    fileprivate var minPts: CMTime?
+    fileprivate var maxPts: CMTime?
+
+    public init() {}
+
+
+    public mutating func reset() {
+        minPts = nil
+        maxPts = nil
+    }
+
+    public mutating func record(_ frame: IsolatedVideoFrame) {
+        if minPts == nil || CMTimeCompare(minPts!, frame.trackFrame.position) < 0 {
+            let step = CMTimeAdd(frame.trackFrame.position, frame.trackFrame.duration)
+            minPts = CMTimeAdd(step, frame.trackFrame.duration)
+        }
+    }
+
+    public mutating func advanceLoop() {
+        maxPts = minPts
+        minPts = nil
     }
 }
 

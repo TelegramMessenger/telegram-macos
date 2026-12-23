@@ -1,7 +1,6 @@
-import CommonCrypto
-import Darwin
+import ContentDigest
+import DeveloperSocket
 import Foundation
-import Security
 
 public struct DeveloperBridgeError: LocalizedError {
     public let code: String
@@ -216,10 +215,8 @@ public final class DeveloperPairings {
         }
     }
 
-    private static func hash(_ bytes: [UInt8]) -> Data {
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256(bytes, CC_LONG(bytes.count), &digest)
-        return Data(digest)
+    static func hash(_ bytes: [UInt8]) -> Data {
+        Data(SHA256Digest.hash(bytes))
     }
 
     private func draftURL(_ tool: Tool) -> URL {
@@ -251,7 +248,7 @@ public final class DeveloperPairings {
         var updated = tools.filter { $0.name != name }
         guard DeveloperMethod.validName(name), updated.count < 32 else { throw DeveloperBridgeError("pairing_limit", "Invalid name or too many paired tools.") }
         var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+        guard loom_developer_random_bytes(&bytes, bytes.count) else {
             throw DeveloperBridgeError("random_failed", "Could not generate a pairing token.")
         }
         updated.append(Tool(name: name, date: Date(), hash: Self.hash(bytes), remembered: remember))

@@ -134,6 +134,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             return try savedCompiler(source, prelude, libraries, trust)
         }
         try resolver.writeOverride(id: id, source: firstSource)
+        func settle() { watcher.flush(); drainMainQueue() }
         watcher.flush()
         weak var released: LoomEmbeddedScreen?
         let rejected = try autoreleasepool {
@@ -149,8 +150,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(exported, bundledSource)
             screen?.view.runtime.set("selection", .int(42))
             try resolver.writeOverride(id: id, source: secondSource)
-            watcher.flush()
-            drainMainQueue()
+            settle()
             XCTAssertEqual(screen?.document, second)
             XCTAssertEqual(screen?.view.runtime.document, second)
             XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
@@ -159,8 +159,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             try resolver.removeOverride(id: id)
             let rejectedBinary = directory.appendingPathComponent("\(id).loomb")
             try second.encoded().write(to: rejectedBinary)
-            watcher.flush()
-            drainMainQueue()
+            settle()
             XCTAssertEqual(screen?.document, second)
             XCTAssertEqual(screen?.view.runtime.document, second)
             XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
@@ -168,16 +167,14 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(rejected.document, bundled)
             XCTAssertEqual(rejected.view.trust, .app)
             try resolver.removeOverride(id: id)
-            watcher.flush()
-            drainMainQueue()
+            settle()
             XCTAssertEqual(screen?.document, bundled)
             XCTAssertEqual(screen?.view.trust, .app)
             XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
             let originalRuntime = screen?.view.runtime
             let originalSwitches = screen?.view.themeStats.switches
             try bundled.encoded().write(to: rejectedBinary)
-            watcher.flush()
-            drainMainQueue()
+            settle()
             XCTAssertTrue(screen?.view.runtime === originalRuntime)
             XCTAssertEqual(screen?.view.themeStats.switches, originalSwitches)
             XCTAssertEqual(screen?.view.trust, .app)

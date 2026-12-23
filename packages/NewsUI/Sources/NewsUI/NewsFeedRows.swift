@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomAppKit
 import InputDataUI
 import TelegramUtils
 import TelegramContext
@@ -7,7 +8,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import LoomUI
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramMedia
 
@@ -64,7 +65,7 @@ final class NewsFeedRows {
     static func galleryElementId(_ key: Int) -> String { "news_gallery_\(key)" }
     static func tileElementId(_ key: Int, _ index: Int) -> String { "news_tile_\(key)_\(index)" }
     static func reactionElementId(_ key: Int, _ chip: String) -> String { "news_reaction_\(key)_\(chip)" }
-    static let avatarFont: (CGSize) -> NSFont = { .avatar($0.width <= NewsPostRowItem.avatarSize ? 8 : $0.width >= 36 ? 16 : 9) }
+    static let avatarFont: (CGSize) -> LoomFont = { .avatar($0.width <= NewsPostRowItem.avatarSize ? 8 : $0.width >= 36 ? 16 : 9) }
 
     static func rowKey(elementId id: String) -> Int? {
         id.hasPrefix(elementPrefix) ? Int(id.dropFirst(elementPrefix.count)) : nil
@@ -151,7 +152,7 @@ final class NewsFeedRows {
     }
 
     var scrolled: (() -> Void)? { didSet { attachScrollObserver() } }
-    var suppressesOpenAfterMenu: Bool { menuShown || CACurrentMediaTime() - menuClosedAt < Self.menuDismissGrace }
+    var suppressesOpenAfterMenu: Bool { menuShown || ProcessInfo.processInfo.systemUptime - menuClosedAt < Self.menuDismissGrace }
 
     func takeHeightChange() -> Bool {
         defer { heightChanged = false }
@@ -333,7 +334,7 @@ final class NewsFeedRows {
 
     private func isOutsideKeep(top: CGFloat, height: CGFloat) -> Bool {
         guard let keep = keepRange, top >= headKeep else { return false }
-        if let prepared = preparedRange, CACurrentMediaTime() < prepared.until, top + height > prepared.range.lowerBound, top < prepared.range.upperBound { return false }
+        if let prepared = preparedRange, ProcessInfo.processInfo.systemUptime < prepared.until, top + height > prepared.range.lowerBound, top < prepared.range.upperBound { return false }
         return top + height < keep.lowerBound || top > keep.upperBound
     }
 
@@ -420,7 +421,7 @@ final class NewsFeedRows {
         var nextRelease: Double?
         var refreshed = 0
         lock.lock()
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         for id in stableIds {
             guard let key = keys[id], !stubbedKeys.contains(key), let post = items[key] as? NewsPostRowItem, post.hasPayload,
                   let index = publishedIndex[key], index < published.count else { continue }
@@ -436,14 +437,14 @@ final class NewsFeedRows {
     }
 
     func fill(priority: [Int], budget: CFTimeInterval) -> [Value]? {
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         let currentTheme = ObjectIdentifier(theme)
         var filled = 0
         var processed = 0
         var nextRelease: Double?
         lock.lock()
         for key in priority {
-            if processed > 0, CACurrentMediaTime() - started >= budget { break }
+            if processed > 0, ProcessInfo.processInfo.systemUptime - started >= budget { break }
             if stubbedKeys.contains(key) {
                 guard let source = stubSources[key], source.post.hasPayload, let index = publishedIndex[key], index < published.count else { continue }
                 published[index] = buildPostRecord(key: key, source: source, theme: currentTheme)
@@ -451,7 +452,7 @@ final class NewsFeedRows {
                 processed += 1
             } else if lazyKeys.remove(key) != nil, let post = items[key] as? NewsPostRowItem, let index = publishedIndex[key], index < published.count {
                 processed += 1
-                if rebuildIfChanged(key: key, post: post, index: index, now: CACurrentMediaTime(), theme: currentTheme, nextRelease: &nextRelease) {
+                if rebuildIfChanged(key: key, post: post, index: index, now: ProcessInfo.processInfo.systemUptime, theme: currentTheme, nextRelease: &nextRelease) {
                     filled += 1
                 }
             }
@@ -492,7 +493,7 @@ final class NewsFeedRows {
         var live = Set<Int>()
         var order: [Int] = []
         var peers: [Peer] = []
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         var nextRelease: Double?
         var startedMorph = false
         let currentTheme = ObjectIdentifier(theme)
@@ -529,7 +530,7 @@ final class NewsFeedRows {
             if let feedback = item as? NewsPostFeedbackRowItem {
                 var times = rowState[key]?.feedbackTimes ?? NewsFeedbackTimes()
                 if let previous = items[key] as? NewsPostFeedbackRowItem, previous !== feedback {
-                    times.advance(from: previous, to: feedback, now: CACurrentMediaTime())
+                    times.advance(from: previous, to: feedback, now: ProcessInfo.processInfo.systemUptime)
                 }
                 rowState[key, default: RowEphemeral()].feedbackTimes = times
                 peers.append(feedback.post.peer)
@@ -606,7 +607,7 @@ final class NewsFeedRows {
                 if let previous = items[key] as? NewsInterestsRowItem, previous !== interests {
                     let tap = rowState[key]?.interestTap
                     rowState[key]?.interestTap = nil
-                    toggles.merge(interests.toggles(from: previous, now: CACurrentMediaTime(), tap: tap)) { $1 }
+                    toggles.merge(interests.toggles(from: previous, now: ProcessInfo.processInfo.systemUptime, tap: tap)) { $1 }
                 }
                 rowState[key, default: RowEphemeral()].interestToggles = toggles
                 ids.append(interests.record(key: key, width: rowWidth, toggles: toggles, cascade: cascade?.value ?? .null))
@@ -623,7 +624,7 @@ final class NewsFeedRows {
         deferredPosts.sort { $0.distance < $1.distance }
         var builtDeferred = false
         for deferred in deferredPosts {
-            if deferred.source.post.hasPayload, !builtDeferred || CACurrentMediaTime() - now < eagerBudget {
+            if deferred.source.post.hasPayload, !builtDeferred || ProcessInfo.processInfo.systemUptime - now < eagerBudget {
                 ids[deferred.index] = buildPostRecord(key: deferred.key, source: deferred.source, theme: currentTheme)
                 builtDeferred = true
             } else {
@@ -651,7 +652,7 @@ final class NewsFeedRows {
     }
 
     private func deferredState(key: Int, post: NewsPostRowItem) -> NewsPostRowState {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         var nextRelease: Double?
         let state = postState(key: key, post: post, now: now, firstTileVisible: true, nextRelease: &nextRelease)
         if let nextRelease { DispatchQueue.main.async { [weak self] in self?.scheduleRelease(at: nextRelease) } }
@@ -702,9 +703,9 @@ final class NewsFeedRows {
     }
 
     private func scheduleRelease(at time: Double) {
-        if let releaseAt, releaseAt <= time, releaseAt > CACurrentMediaTime() { return }
+        if let releaseAt, releaseAt <= time, releaseAt > ProcessInfo.processInfo.systemUptime { return }
         releaseAt = time
-        releaseTimer.schedule(after: max(0, time - CACurrentMediaTime()) + 0.02)
+        releaseTimer.schedule(after: max(0, time - ProcessInfo.processInfo.systemUptime) + 0.02)
     }
 
     private func postItem(_ key: Int) -> NewsPostRowItem? { row(forKey: key) as? NewsPostRowItem }
@@ -753,7 +754,7 @@ final class NewsFeedRows {
     }
 
     private func burst(_ key: Int, _ kind: String) {
-        changeRow(key) { $0.burst = NewsPostBurst(kind: kind, at: CACurrentMediaTime()) }
+        changeRow(key) { $0.burst = NewsPostBurst(kind: kind, at: ProcessInfo.processInfo.systemUptime) }
     }
 
     func showPostMenu(_ key: Int) {
@@ -763,7 +764,7 @@ final class NewsFeedRows {
         menuShown = true
         options.onClose = { [weak self] in
             self?.menuShown = false
-            self?.menuClosedAt = CACurrentMediaTime()
+            self?.menuClosedAt = ProcessInfo.processInfo.systemUptime
         }
         if case let .record(fields) = menu, fields["linkTarget"] == nil, item.isReader, item.swipes || item.feedback == nil {
             let reactions = reactionAccess.contextReactions(message: item.post.message, peerId: item.post.peer.id)
@@ -801,12 +802,12 @@ final class NewsFeedRows {
     }
 
     private func expectLanding(_ key: Int, reaction: MessageReaction.Reaction, from: NSRect?) {
-        landings[key] = NewsReactionLandingRequest(chip: NewsPostReactionChip.id(reaction), reaction: reaction, from: from, deadline: CACurrentMediaTime() + 1.5)
+        landings[key] = NewsReactionLandingRequest(chip: NewsPostReactionChip.id(reaction), reaction: reaction, from: from, deadline: ProcessInfo.processInfo.systemUptime + 1.5)
         landingTimer.scheduleIfIdle(after: 1.0 / 60.0)
     }
 
     private func checkLandings() {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         for (key, landing) in landings {
             guard now <= landing.deadline else { landings[key] = nil; continue }
             guard let item = postItem(key), item.expandedLayout?.reactions?.chips.contains(where: { $0.id == landing.chip && $0.chosen }) == true,
@@ -891,7 +892,7 @@ final class NewsFeedRows {
     }
 
     private func pulseReaction(_ key: Int, _ id: String) {
-        changeRow(key) { $0.reactionPulse = NewsReactionPulse(id: id, at: CACurrentMediaTime()) }
+        changeRow(key) { $0.reactionPulse = NewsReactionPulse(id: id, at: ProcessInfo.processInfo.systemUptime) }
     }
 
     func menuPick(_ key: Int, _ action: String) {
@@ -923,7 +924,7 @@ final class NewsFeedRows {
                 expectLanding(key, reaction: reaction, from: nil)
             }
         }
-        let anchor: NSView? = action == "shareExternally" ? (view?.interactionView(id: Self.blockElementId(key)) ?? view) : view
+        let anchor: PlatformHost? = action == "shareExternally" ? (view?.interactionView(id: Self.blockElementId(key)) ?? view) : view
         postItem(key)?.performMenu(action, anchor: anchor)
     }
 
@@ -984,13 +985,13 @@ final class NewsFeedRows {
     func isMorphing(_ stableId: AnyHashable) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > CACurrentMediaTime() } ?? false
+        return keys[stableId].flatMap { rowState[$0]?.morphUntil }.map { $0 > ProcessInfo.processInfo.systemUptime } ?? false
     }
 
     func stickyAvatarRecord(for item: NewsPostRowItem, owner: NewsPostRowItem, x: CGFloat, y: CGFloat) -> Value? {
         guard let itemKey = key(of: item), let ownerKey = key(of: owner) else { return nil }
         lock.lock()
-        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > CACurrentMediaTime() } ?? false
+        let morphing = rowState[ownerKey]?.morphUntil.map { $0 > ProcessInfo.processInfo.systemUptime } ?? false
         lock.unlock()
         var fields: [String: Value] = [:]
         fields["key"] = .int(itemKey)
@@ -1136,7 +1137,7 @@ final class NewsFeedRows {
         return layout.body
     }
 
-    func openLink(atWindowPoint point: NSPoint, in window: NSWindow) -> Bool {
+    func openLink(atWindowPoint point: NSPoint, in window: Window) -> Bool {
         slots.allObjects.contains { $0.openLink(atWindowPoint: point, in: window) }
     }
 
@@ -1147,14 +1148,14 @@ final class NewsFeedRows {
             if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") || source.hasPrefix(LoomStickerFiles.prefix) || source.hasPrefix("lottie:") {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
-            guard let content = self.slotContent(source) else { return nil }
-            let control = NewsPostSlotControl(content)
+            guard let content = self.slotContent(source), let makeView = content.makeView else { return nil }
+            let control = NewsPostSlotControl(content, makeView: makeView)
             self.slots.add(control)
             return control
         }
     }
 
-    private func galleryProxy(key: Int, index: Int) -> NSView? {
+    private func galleryProxy(key: Int, index: Int) -> LoomHost? {
         guard let view, view.window != nil, let tile = element(Self.tileElementId(key, index)) else { return nil }
         if let gallery = element(Self.galleryElementId(key)) {
             let viewport = view.rect(of: gallery)
@@ -1168,7 +1169,7 @@ final class NewsFeedRows {
     func allowsReveal() -> Bool {
         guard let view, let window = view.window else { return true }
         lock.lock()
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         if rowState.values.contains(where: { ($0.morphUntil ?? 0) > now }) {
             lock.unlock()
             return false
@@ -1200,9 +1201,9 @@ final class NewsFeedRows {
     }
 }
 
-final class NewsFollowingControl: LoomNativeControl {
+final class NewsFollowingControl: LoomHostProvider {
     private let control: LoomNativeControl
-    var view: NSView { control.view }
+    var nativeHost: LoomHost { control.view }
     var followsAncestorOpacity: Bool { true }
     var followsAncestorMotion: Bool { true }
 
@@ -1213,10 +1214,7 @@ final class NewsFollowingControl: LoomNativeControl {
         let followed = layer?.opacity
         control.update(element, theme: theme, animated: animated)
         if let layer, let followed, layer.opacity != followed {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.opacity = followed
-            CATransaction.commit()
+            withoutLayerActions { layer.opacity = followed }
         }
     }
 

@@ -3,6 +3,7 @@
   "services": {
     "workspace": 0,
     "pasteboard": 0,
+    "distributed-notifications": 0,
     "screens": 0,
     "cursor": 0,
     "haptics": 0,
@@ -10,6 +11,10 @@
     "notifications": 0,
     "file-panels": 0,
     "sharing": 0,
+    "media-controls": 0,
+    "capture-permissions": 0,
+    "location": 0,
+    "network": 0,
     "application": 0,
     "input": 0
   },

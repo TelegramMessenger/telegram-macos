@@ -1,7 +1,6 @@
 import InputTextView
 import LoomUI
 import TelegramContext
-import LoomAppKit
 import InputView
 
 final class GalleryMessageCaption {

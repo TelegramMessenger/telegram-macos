@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils
@@ -8,6 +8,19 @@ import TelegramCore
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
+
+public func confirmProxyBeforeSignIn(_ server: ProxyServerSettings, for window: Window, connect: @escaping () -> Void) {
+    var address = "\(server.host):\(server.port)"
+    var warning = ""
+    switch server.connection {
+    case .socks5: break
+    case .mtp: warning = "\n\n" + L.proxy.forceEnableMTPDesc
+    case .web: (address, warning) = (server.webProxyAddress ?? address, "\n\n" + L.proxySettings.webWarningText)
+    }
+    LoomAppUI.ask(address + "\n\n" + L.proxy.forceEnableText + warning, title: L.proxySettings.title, ok: L.proxy.forceEnableConnect, plain: true, for: window, reply: {
+        if $0.ok { connect() }
+    })
+}
 
 public final class AuthStepsHost {
     public let fields = AuthPhoneFields()
@@ -28,11 +41,11 @@ public final class AuthStepsHost {
         self.fallbackWindow = window
     }
 
-    public var presentationAnchor: NSWindow? {
-        stepHost?.view.window ?? fallbackWindow
+    public var presentationAnchor: Window? {
+        stepHost?.view.window as? Window ?? fallbackWindow
     }
 
-    var media: LoomNativeControlFactory {
+    private var media: LoomNativeControlFactory {
         { [weak self] element, _ in
             guard let self, element.style.image.hasPrefix("authStep:") else { return nil }
             guard let controller = self.steps[String(element.style.image.dropFirst("authStep:".count))] else { return nil }
@@ -42,20 +55,26 @@ public final class AuthStepsHost {
         }
     }
 
-    public func mount(backend: AnyObject) -> LoomScreenHost? {
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(theme) else { return nil }
-        let ids: [(String, String)] = [
-            ("loading", "auth.loading"), ("token", "auth.qr"), ("phone", "auth.phone"), ("code", "auth.code"),
-            ("password", "auth.password"), ("email", "auth.email"), ("awaitingReset", "auth.awaitingreset"),
-            ("signup", "auth.signup"), ("word", "auth.word"), ("emailSetup", "auth.emailsetup"),
+    public func makeScreen(environment: LoomUIEnvironment, backend: LoomScreenLibrary) -> LoomScreenController? {
+        let steps: [(name: String, id: String, environment: LoomUIEnvironment, images: LoomImageSource?)] = [
+            ("loading", "auth.loading", environment, nil), ("token", "auth.qr", environment, qrImages),
+            ("phone", "auth.phone", AuthPhoneFieldLoomControl.environment(environment, fields: fields), nil), ("code", "auth.code", environment, nil),
+            ("password", "auth.password", AuthFieldLoomControl.environment(environment, fields: ["password"]), nil),
+            ("email", "auth.email", environment, nil), ("awaitingReset", "auth.awaitingreset", environment, nil),
+            ("signup", "auth.signup", environment, signupPhotos.images), ("word", "auth.word", environment, nil),
+            ("emailSetup", "auth.emailsetup", AuthFieldLoomControl.environment(environment, fields: ["email"]), nil),
         ]
-        for (name, id) in ids {
-            let native: [String: Any] = ["host": self, "backend": backend]
-            if let screen = LoomScreens.controller(id, environment: environment, native: native) as? LoomScreenHost {
-                steps[name] = screen
-            }
+        for step in steps {
+            self.steps[step.name] = LoomScreens.controller(step.id, environment: step.environment, native: ["backend": backend, "layers": AuthLoomMedia.layers, "images": step.images as Any]) as? LoomScreenHost
         }
-        return LoomScreens.controller("auth.root", environment: environment, native: ["host": self, "backend": backend]) as? LoomScreenHost
+        (self.steps["phone"] as? LoomScreenController)?.hostedTextInputResponder = { [weak self] in
+            self.flatMap { ($0.steps["phone"] as? LoomScreenController)?.loomView?.textInputResponder(id: $0.fields.preferredID) }
+        }
+        (self.steps["signup"] as? LoomScreenController)?.hostedTextInputResponder = { [weak self] in
+            guard let view = (self?.steps["signup"] as? LoomScreenController)?.loomView else { return nil }
+            return view.textInputResponder(id: view.runtime.value(of: "first")?.text.isEmpty ?? true ? "first" : "last")
+        }
+        return LoomScreens.controller("auth.root", environment: environment, native: ["backend": backend, "media": media]) as? LoomScreenController
     }
 
     public func setCountries(_ countries: [Country]) {
@@ -187,12 +206,12 @@ public final class AuthStepsHost {
     }
 }
 
-private final class AuthStepControl: LoomNativeControl {
+private final class AuthStepControl: LoomHostProvider {
     private let controller: LoomScreenHost
     private weak var host: AuthStepsHost?
     private var started = false
 
-    var view: NSView { controller.view }
+    var nativeHost: LoomHost { controller.view }
 
     init(host: AuthStepsHost, controller: LoomScreenHost) {
         self.host = host

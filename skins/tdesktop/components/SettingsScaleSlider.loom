@@ -24,7 +24,7 @@ component SettingsScaleSlider(value, maximum, preview, avatar, author, reply, me
             let bubbleWidth = panelWidth - 40 * scale - min(40 * scale, 42)
             let lines = ceil(169 * scale / (bubbleWidth - 26 * scale))
             let panelHeight = (108 + (lines - 1) * 17) * scale
-            let center = clamp(fraction, min(0.5, (panelWidth / 2 - 55) / 294), max(0.5, 1 - (panelWidth / 2 - 55) / 294))
+            let center = clamp(fraction, min(0.5, (panelWidth / 2 - 55) / 262), max(0.5, 1 - (panelWidth / 2 - 55) / 262))
             HStack(spacing: 0, alignment: .center) {
                 if center > 0 { Rect().fill(.clear).frame(height: 1).grow(center) }
                 ZStack(alignment: .center) {
@@ -50,5 +50,5 @@ component SettingsScaleSlider(value, maximum, preview, avatar, author, reply, me
                 if center < 1 { Rect().fill(.clear).frame(height: 1).grow(1 - center) }
             }.fillWidth().pixelCenter("shares").hitThrough().accessibility(role: "none").transition("fade/0.15|fade/0.15")
         }
-    }.frame(height: 22).fillWidth()
+    }.frame(height: 22).fillWidth().margin(leading: -6)
 }

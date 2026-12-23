@@ -1,4 +1,5 @@
 import AppKit
+import EditorButtonColors
 import RichTextEditorCore
 
 @available(macOS 12, *)
@@ -71,71 +72,30 @@ public struct EditorAppearance: Equatable {
         self.buttonSuccess = buttonSuccess
     }
 
-    func resolvedButtonColors(color: ButtonColor?, isDisabled: Bool, isLink: Bool = false,
-                              isBlockPill: Bool = false) -> (fill: NSColor, label: NSColor) {
-        let choice = resolvedEditorButtonColors(color: color, isDisabled: isDisabled, isLink: isLink, isBlockPill: isBlockPill,
-                                                neutralLabel: buttonNeutralLabel != nil, neutralBlockFill: buttonNeutralBlockFill != nil,
-                                                neutralBlockLabel: buttonNeutralBlockLabel != nil, primaryFill: buttonPrimaryFill != nil,
-                                                primaryLabel: buttonPrimaryLabel != nil)
-        return (paint(choice.fill), paint(choice.label))
+    func unlinkedForeground(for ref: TextNodeRef) -> NSColor {
+        if case .caption = ref { return secondaryForeground }
+        return defaultForeground
     }
 
-    private func paint(_ choice: EditorButtonColorChoice) -> NSColor {
-        let color: NSColor
-        switch choice.role {
-        case .clear: color = .clear
-        case .white: color = .white
-        case .link: color = linkColor
-        case .foreground: color = defaultForeground
-        case .neutralFill: color = buttonNeutralFill
-        case .neutralLabel: color = buttonNeutralLabel ?? linkColor
-        case .neutralBlockFill: color = buttonNeutralBlockFill ?? buttonNeutralFill
-        case .neutralBlockLabel: color = buttonNeutralBlockLabel ?? defaultForeground
-        case .primaryFill: color = buttonPrimaryFill ?? linkColor
-        case .primaryLabel: color = buttonPrimaryLabel ?? .white
-        case .danger: color = buttonDanger
-        case .success: color = buttonSuccess
+    func resolvedButtonColors(color: ButtonColor?, isDisabled: Bool, isLink: Bool = false,
+                              isBlockPill: Bool = false) -> (fill: NSColor, label: NSColor) {
+        let palette: EditorButtonPalette<NSColor>
+        switch color {
+        case .none:
+            palette = .neutral(fill: buttonNeutralFill, label: buttonNeutralLabel,
+                               blockFill: buttonNeutralBlockFill, blockLabel: buttonNeutralBlockLabel)
+        case .primary:
+            palette = .primary(fill: buttonPrimaryFill, label: buttonPrimaryLabel)
+        case .danger:
+            palette = .tinted(buttonDanger)
+        case .success:
+            palette = .tinted(buttonSuccess)
         }
-        return choice.alpha == 1 ? color : color.withAlphaComponent(choice.alpha)
+        return palette.colors(isDisabled: isDisabled, isLink: isLink, isBlockPill: isBlockPill,
+                              link: linkColor, foreground: defaultForeground, clear: .clear, white: .white) {
+            $0.withAlphaComponent($1)
+        }
     }
 
     public static let `default` = EditorAppearance()
-}
-
-enum EditorButtonColorRole: Equatable {
-    case clear, white, link, foreground, neutralFill, neutralLabel, neutralBlockFill, neutralBlockLabel, primaryFill, primaryLabel, danger, success
-}
-
-struct EditorButtonColorChoice: Equatable {
-    var role: EditorButtonColorRole
-    var alpha: Double
-}
-
-func resolvedEditorButtonColors(color: ButtonColor?, isDisabled: Bool, isLink: Bool = false, isBlockPill: Bool = false,
-                                neutralLabel: Bool = false, neutralBlockFill: Bool = false, neutralBlockLabel: Bool = false,
-                                primaryFill: Bool = false, primaryLabel: Bool = false)
-    -> (fill: EditorButtonColorChoice, label: EditorButtonColorChoice) {
-    let fill: EditorButtonColorChoice
-    let label: EditorButtonColorChoice
-    if isLink {
-        fill = EditorButtonColorChoice(role: .clear, alpha: 1)
-        label = EditorButtonColorChoice(role: .link, alpha: 1)
-    } else {
-        switch color {
-        case .none:
-            fill = EditorButtonColorChoice(role: isBlockPill && neutralBlockFill ? .neutralBlockFill : .neutralFill, alpha: 1)
-            label = EditorButtonColorChoice(role: isBlockPill ? (neutralBlockLabel ? .neutralBlockLabel : .foreground)
-                                                              : (neutralLabel ? .neutralLabel : .link), alpha: 1)
-        case .primary:
-            fill = EditorButtonColorChoice(role: primaryFill ? .primaryFill : .link, alpha: 1)
-            label = EditorButtonColorChoice(role: primaryLabel ? .primaryLabel : .white, alpha: 1)
-        case .danger:
-            fill = EditorButtonColorChoice(role: .danger, alpha: 0.15)
-            label = EditorButtonColorChoice(role: .danger, alpha: 1)
-        case .success:
-            fill = EditorButtonColorChoice(role: .success, alpha: 0.15)
-            label = EditorButtonColorChoice(role: .success, alpha: 1)
-        }
-    }
-    return (fill, isDisabled ? EditorButtonColorChoice(role: label.role, alpha: 0.4) : label)
 }

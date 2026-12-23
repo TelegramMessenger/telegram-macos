@@ -1,5 +1,6 @@
 import InlineStickerLayer
-import Cocoa
+import Foundation
+import PlatformServices
 import AppAnalytics
 import InAppSettings
 import LoomAppKit; import FoundationUtils
@@ -23,9 +24,16 @@ func attachAccountPicker<Context: AccountContextProtocol>(_ context: Context, sc
     data.start()
 }
 
-public func settingsRootScreen<Context: AccountContextProtocol>(_ context: Context) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-          let screen = LoomScreens.make(settingsLoomScreen("settings.root"), environment: environment, account: context) as? LoomScreenController else { return nil }
+final class SettingsRootHost: LoomBoundLibrary {
+    private let context: any AccountContextProtocol
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+    }
+    func attach(_ screen: LoomScreenController) { attachSettingsRoot(context, screen) }
+}
+
+func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomScreenController) {
     let data = screen.hostObject("settings.root") { SettingsRootData(context: context) }
     let root = screen.hostObject("settings.sidebar") { SettingsRootLoom(context: context, data: data) }
     root.attach(screen)
@@ -59,7 +67,6 @@ public func settingsRootScreen<Context: AccountContextProtocol>(_ context: Conte
         default: break
         }
     }
-    return screen
 }
 final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionContentViewProtocol, LoomAppDataHost {
     let context: Context
@@ -73,7 +80,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private let searchKeyboard = SettingsSearchKeyboard()
     private let sidebarDisposable = MetaDisposable()
     private var folders: Value = .null
-    private var backingObserver: NSObjectProtocol?
+    private var backingObservation: PlatformObservation?
     private var headerVideo: TelegramMediaImage.VideoRepresentation?
     private var statusEffectSeq = 0
     private var statusEffectUpdate: ((Value) -> Void)?
@@ -162,7 +169,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }))
     }
 
-    func modalMorphSource(_ id: String) -> () -> NSView? {
+    func modalMorphSource(_ id: String) -> () -> LoomHost? {
         { [weak self] in self?.loomView?.interactionView(id: id) }
     }
 
@@ -269,22 +276,14 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
 
     private func observeBackingProperties() {
-        if let backingObserver {
-            NotificationCenter.default.removeObserver(backingObserver)
-            self.backingObserver = nil
-        }
-        guard let window = loomView?.window else { return }
-        backingObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: window, queue: .main) { [weak self] _ in
-            self?.updateBackingScale()
-        }
+        backingObservation?.cancel()
+        backingObservation = loomView?.window.map { Platform.current.application.observeWindow($0, [.scale]) { [weak self] _ in self?.updateBackingScale() } }
     }
 
     deinit {
         sidebarDisposable.dispose()
         peerPhotosDisposable.dispose()
-        if let backingObserver {
-            NotificationCenter.default.removeObserver(backingObserver)
-        }
+        backingObservation?.cancel()
         if isSearching {
             Analytics.shared.screens.hideStandalone(owner: self)
         }
@@ -333,7 +332,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             "hasPassport": .bool(source.hasPassport),
             "premiumBlocked": .bool(picker.premiumBlocked),
             "starsBlocked": .bool(source.starsBlocked),
-            "giftMarketBuild": .bool(SettingsRootSource.giftMarketBuild),
             "liteEmojiEffects": .bool(context.isLite(.emoji_effects)),
         ]
         record["monochrome"] = .bool(theme.colors.parent.isMonochrome)
@@ -521,13 +519,13 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         AppActions.perform(.settingsShowPhotosGallery, context, (peer.id, SettingsRootLoom.headerStableId, self))
     }
 
-    func contentInteractionView(for stableId: AnyHashable, animateIn: Bool) -> NSView? {
+    func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         guard stableId == SettingsRootLoom.headerStableId else { return nil }
-        return loomView?.interactionView(id: "info-avatar")
+        if animateIn { avatarVideoLayer?.seekToStart() }
+        return loomView?.interactionView(id: "info-avatar").map { InteractionContentAnchor(host: $0) }
     }
 
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {}
-    func addAccesoryOnCopiedView(for stableId: AnyHashable, view: NSView) { avatarVideoLayer?.seekToStart() }
 
     private func playStatusEffect() {
         guard let view = loomView, view.window != nil, let header = view.element(id: "info"),

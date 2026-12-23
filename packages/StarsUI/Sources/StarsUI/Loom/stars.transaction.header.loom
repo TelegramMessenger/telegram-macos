@@ -98,12 +98,13 @@ func giftDescription(m) {
     let text = g == nil ? (ton ? l10n("Star.Transaction.Ton.Description") : l10n("Stars.ExampleApps.Text"))
         : g.convertStars == nil ? l10n("Stars.StarGift.Text.KeepOrHide")
         : incoming && g.saved ? l10n(g.hasSender ? "Stars.StarGift.Text.KeptOnPage.Incoming.Gifts" : "Stars.StarGift.Text.KeptOnPage.Incoming")
-        : incoming && g.converted ? l10n(g.hasSender ? "Gift.View.KeepUpgradeOrConvertDescription.Channel" : "Stars.StarGift.Text.Converted.Incoming", stars)
-        : incoming ? l10n(g.hasSender ? "Gift.View.KeepOrConvertDescription.Channel" : "Stars.StarGift.Text.Incoming", stars)
+        : incoming && g.converted ? l10n("Stars.StarGift.Text.Converted.Incoming", stars)
+        : incoming && g.hasSender ? replace(l10n(g.canUpgrade ? "Gift.View.KeepUpgradeOrConvertDescription.Channel" : "Gift.View.KeepOrConvertDescription.Channel", stars), "https://telegram.org", "stars")
+        : incoming ? l10n("Stars.StarGift.Text.Incoming", stars)
         : g.saved ? l10n("Stars.StarGift.Text.KeptOnPage.Outgoing", peerNameMarker)
         : l10n(g.converted ? "Stars.StarGift.Text.Converted.Outgoing" : "Stars.StarGift.Text.Outgoing", peerNameMarker, stars)
     let suffix = g.convertStars != nil && g.hidden && incoming ? l10n("Star.Transaction.StarGift.Anonymous") : nil
-    let withLink = ton ? text : text + " " + l10n("Stars.StarGift.Text.Link")
+    let withLink = ton || indexOf(text, "](stars)") >= 0 ? text : text + " " + l10n("Stars.StarGift.Text.Link")
     return g.convertStars != nil && g.fromProfile ? nil
         : describedText(withLink, m.transactionPeer.name ?? m.peer.compact ?? "", "semibold", suffix)
 }
@@ -138,7 +139,8 @@ func transactionButton(m) {
         : g.hasSender ? "Star.Transaction.StarGift.Channel.DisplayOnMyPage" : "Star.Transaction.StarGift.DisplayOnMyPage"
     return !canChangeGift(m) ? done
         : managesGift(m) && g.canUpgrade ? ["key": (g.upgradeStars ?? 0) > 0 ? "Star.Transaction.Button.UpgradeFree" : "Star.Transaction.Button.Upgrade", "action": "upgrade"]
-        : managesGift(m) ? ["key": profileKey, "action": convertibleAmount(m) != nil ? "displayOnMyPage" : "done"]
+        : managesGift(m) && (!g.converted || g.fromProfile) ? ["key": profileKey, "action": m.hasReference ? "displayOnMyPage" : "done"]
+        : managesGift(m) ? done
         : g.hash != nil && g.canUpgrade ? ["key": "Star.Transaction.Button.GiftUpgrade", "action": g.generic.upgradeStars != nil ? "giftUpgrade" : "done"]
         : done
 }

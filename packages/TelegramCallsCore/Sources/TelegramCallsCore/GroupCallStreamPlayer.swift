@@ -1,5 +1,5 @@
 import BroadcastPlayback
-import QuartzCore
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import MediaPlayerCore
@@ -25,7 +25,7 @@ final class GroupCallStreamPlayer {
     private final class Environment: BroadcastPlaybackEnvironment {
         weak var owner: GroupCallStreamPlayer?
 
-        var now: Double { CACurrentMediaTime() }
+        var now: Double { ProcessInfo.processInfo.systemUptime }
 
         func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
             let token = Token()

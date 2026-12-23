@@ -12,66 +12,69 @@ import "./chat.history.drawn.reactions.loom"
 component PeerMediaDrawnRows(rows, ix, live, hover, retracting) {
     List(spacing: 0) {
         for row in rows key (row.k ?? row % 4294967296) {
-            let height = row.h ?? floor(row / 4294967296)
-            let b = app.rowData(row.k ?? row % 4294967296, row.r ?? 0)
-            let x = ix["\(row.k ?? row % 4294967296)"]
-            if b && b.hosted != true {
-                if b.kind == "unsupported" {
-                    UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
-                } else {
-                    InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height) {
-                        if b.svc || b.vm {
-                            if b.svc {
-                                ServiceRow(s: b, x: x, ins: row.ins)
-                            } else {
-                                VisualBubble(b: b, hovered: hover == row.k, x: x, ins: row.ins)
-                            }
-                        } else if b.audio || b.sticker == true || b.card {
-                            if b.card && !b.audio && b.sticker != true {
-                                let pending = contains(retracting, row.k ?? row % 4294967296)
-                                MessageCard(c: b, x: x, ins: row.ins, hovered: hover == row.k) {
-                                    slot selection(x) {
-                                        if x && (x.qh || x.sp) {
-                                            DrawnSelection(x: x)
-                                        }
-                                    }
-                                }.busy(pending)
-                                if pending {
-                                    RowSpinner().margin(leading: 12, top: 8).id("retract_\(row.k)")
-                                }
-                            } else if b.audio {
-                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hover == row.k, ins: row.ins, upd: row.upd)
-                                    .frame(height: row.h).fillWidth()
-                            } else {
-                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: hover == row.k).frame(height: row.h).fillWidth()
-                            }
-                        } else {
-                            TextBubble(b: b, hovered: hover == row.k, x: x, ins: row.ins, upd: row.upd)
-                        }
-                        if b.shimmer || b.reactions || b.reply {
-                            if b.shimmer {
-                                PollShimmer(e: b.shimmer)
-                            }
-                            DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: row.upd)
-                            if b.reply {
-                                DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck)
-                            }
-                        }
-                    }.onHover { if !b.svc { emit("peerMediaRowHover", row.k, hovering) } }
-                }
-            } else if b {
-                ZStack(alignment: .topLeading) {
-                    ZStack(alignment: .topLeading) {
-                        BubbleBackdrop(b: b)
-                    }.frame(height: height).fillWidth().opacity(0)
-                    Media("chathistory:\(row.k)").frame(height: height).fillWidth()
-                }.frame(height: height).fillWidth().id("m\(row.k)")
-            } else if row.spacer {
-                Spacer().frame(height: height).fillWidth().id("m\(row.k)")
-            } else {
-                Media("chathistory:\(row.k ?? row % 4294967296)").frame(height: height).fillWidth()
-                    .id("m\(row.k ?? row % 4294967296)")
-            }
+            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: hover, retracting: retracting)
         }
+    }
+}
+
+component PeerMediaDrawnRow(row, ix, live, hover, retracting) {
+    let height = row.h ?? floor(row / 4294967296)
+    let b = app.rowData(row.k ?? row % 4294967296, row.r ?? 0)
+    let x = ix["\(row.k ?? row % 4294967296)"]
+    if b && b.hosted != true {
+        if b.kind == "unsupported" {
+            UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
+        } else {
+            InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height) {
+                if b.svc || b.vm {
+                    if b.svc {
+                        ServiceRow(s: b, x: x, ins: row.ins)
+                    } else {
+                        VisualBubble(b: b, hovered: hover == row.k, x: x, ins: row.ins)
+                    }
+                } else if b.audio || b.sticker == true || b.card {
+                    if b.card && !b.audio && b.sticker != true {
+                        let pending = contains(retracting, row.k ?? row % 4294967296)
+                        MessageCard(c: b, x: x, ins: row.ins, hovered: hover == row.k) {
+                            slot selection(x) {
+                                if x && (x.qh || x.sp) {
+                                    DrawnSelection(x: x)
+                                }
+                            }
+                        }.busy(pending)
+                        if pending {
+                            RowSpinner().margin(leading: 12, top: 8).id("retract_\(row.k)")
+                        }
+                    } else if b.audio {
+                        AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hover == row.k, ins: row.ins, upd: row.upd)
+                            .frame(height: row.h).fillWidth()
+                    } else {
+                        DrawnSticker(b: b, x: x, ins: row.ins, hovered: hover == row.k).frame(height: row.h).fillWidth()
+                    }
+                } else {
+                    TextBubble(b: b, hovered: hover == row.k, x: x, ins: row.ins, upd: row.upd)
+                }
+                if b.shimmer || b.reactions || b.reply {
+                    if b.shimmer {
+                        PollShimmer(e: b.shimmer)
+                    }
+                    DrawnReactions(chips: b.reactions ?? [], row: row.k, selecting: x && x.ck, ins: row.ins, upd: row.upd)
+                    if b.reply {
+                        DrawnReply(reply: b.reply, key: row.k, selecting: x && x.ck)
+                    }
+                }
+            }.onHover { if !b.svc { emit("peerMediaRowHover", row.k, hovering) } }
+        }
+    } else if b {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                BubbleBackdrop(b: b)
+            }.frame(height: height).fillWidth().opacity(0)
+            EmbeddedScreenSlot(source: "chathistory:\(row.k)", id: "", height: height)
+        }.frame(height: height).fillWidth().id("m\(row.k)")
+    } else if row.spacer {
+        Spacer().frame(height: height).fillWidth().id("m\(row.k)")
+    } else {
+        EmbeddedScreenSlot(source: "chathistory:\(row.k ?? row % 4294967296)", id: "m\(row.k ?? row % 4294967296)", height: height)
     }
 }

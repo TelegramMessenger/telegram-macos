@@ -65,3 +65,19 @@ test "the grouped auto-delete row names the months chosen in the timer list" {
     set(defaultTimer: ["seconds": 365 * 86400])
     expect(globalTimer() == "1 year")
 }
+
+test "a new login email reloads the value shown in its row" {
+    scenario("neither")
+    tap("loginEmail")
+    expectCall("ui.modal", args: ["passkeys.setup_email", ["hasPattern": false], "loginEmailSet", ["source": "loginEmail"]])
+    handle("loginEmailSet", args: [true])
+    expectCall("account.refreshTwoStep", count: 1)
+}
+
+test "the sensitive content switch asks the age gate before it turns on" {
+    set(data: ["loaded": true, "canAdjustSensitiveContent": true, "sensitiveContentEnabled": false])
+    handle("toggle", args: ["sensitive"])
+    expectCall("dataStorage.setSensitive", args: [true, false], count: 1)
+    expectCall("account.setSensitiveContent", count: 0)
+    expect(!sensitiveOn())
+}

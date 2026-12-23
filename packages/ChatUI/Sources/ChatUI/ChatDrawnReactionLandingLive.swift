@@ -1,10 +1,12 @@
-import QuartzCore
+import LoomAppKit
+import Foundation
+import PlatformServices
 import HostedRows
 import LoomUI
 import ChatModeTypes
 import SceneEffects
 import TelegramCore
-import LoomAppKit
+import LoomCore
 
 extension ChatDrawnReactionLanding {
     static func candidates(updated: [(Int, HostedRowItem)], previous: (AnyHashable) -> HostedRowItem?) -> [Candidate] {
@@ -24,7 +26,7 @@ extension ChatDrawnReactionLanding {
 
 enum ChatDrawnReactionConceal {
     static let key = "drawnReactionLanding.conceal"
-    static let safety: CFTimeInterval = 4
+    static let safety: TimeInterval = 4
 
     static func hide(_ layers: [CALayer]) {
         LoomLayerConceal.hide(layers, key: key, safety: safety)

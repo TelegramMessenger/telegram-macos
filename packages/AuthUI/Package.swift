@@ -18,7 +18,7 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "TelegramHelpers", path: "../TelegramHelpers"),
-        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
@@ -33,7 +33,7 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramHelpers", package: "TelegramHelpers"),
                 .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/AuthUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -47,7 +47,7 @@ let package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/AuthUITests"),
     ]

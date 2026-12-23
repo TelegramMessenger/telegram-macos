@@ -1,4 +1,4 @@
-import ImageDecodeXPC
+import ImageDecodeXPC; import PlatformServices
 import Cocoa
 import LoomAppKit; import Colors; import FoundationUtils
 import LoomUI
@@ -159,7 +159,7 @@ final class EditImageCanvasMedia: LoomImageSource {
         if name == "photo" {
             update(photo, false)
         } else if name.hasPrefix("theme:") {
-            update(TelegramThemeImage(rawValue: String(name.dropFirst(6))).flatMap { TelegramThemeHooks.shared.image($0)._cgImage }, false)
+            update(TelegramThemeImage(rawValue: String(name.dropFirst(6))).flatMap { TelegramThemeHooks.shared.image($0).cgImage }, false)
         } else if name.hasPrefix("asset."), let key = name.split(separator: ".").dropFirst().first, let id = Int64(key),
                   let entity = entities.first(where: { $0.id == id }),
                   let suffix = name.split(separator: ":").last, let zoom = Double(suffix), zoom.isFinite, zoom > 0 {
@@ -461,10 +461,7 @@ final class EditImageCanvasArea {
 
     private func layoutContent() {
         let frame = contentFrame
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentLayer.frame = frame
-        CATransaction.commit()
+        withoutLayerActions { contentLayer.frame = frame }
         drawView.resize(frame.size)
     }
 
@@ -536,10 +533,10 @@ final class EditImageCanvasArea {
             let font = text.font.font(size: layout.metrics.dimension("size") * k)
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = text.alignment.nsAlignment
-            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: layout.color, .paragraphStyle: paragraph]
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: layout.color.nsColor, .paragraphStyle: paragraph]
             if case let .record(shade) = layout.metrics["shade"] {
                 let shadow = NSShadow()
-                shadow.shadowColor = NSColor.black.withAlphaComponent(shade.dimension("alpha"))
+                shadow.shadowColor = PlatformColor.black.withAlphaComponent(shade.dimension("alpha")).nsColor
                 shadow.shadowOffset = NSMakeSize(0, -shade.dimension("y") * k)
                 shadow.shadowBlurRadius = shade.dimension("blur") * k
                 attributes[.shadow] = shadow
@@ -553,7 +550,7 @@ final class EditImageCanvasArea {
             }
             editor.typingAttributes = attributes
             editor.alignment = text.alignment.nsAlignment
-            editor.insertionPointColor = layout.metrics.layoutName("cursor") == "accent" ? nightAccentPalette.accent : .white
+            editor.insertionPointColor = layout.metrics.layoutName("cursor") == "accent" ? nightAccentPalette.accent.nsColor : .white
             editor.textContainer?.lineFragmentPadding = layout.metrics.dimension("padding") * k
             if !resetString {
                 let length = (editor.string as NSString).length
@@ -684,7 +681,7 @@ final class EditImageCanvasArea {
         let point = CGPoint(x: location.x - frame.minX, y: location.y - frame.minY)
         let width = EditImageCanvasMetrics.strokeWidth(tool: tool, size: toolState.size / zoom, canvasSize: imageSize) * viewScale
         let color = tool.hasColor ? toolState.color : EditImageCanvasColor.white
-        drawView.activeTouch = EditImageDrawTouch(action: tool.action, point: point, canvasSize: frame.size, color: color.nsColor, width: width)
+        drawView.activeTouch = EditImageDrawTouch(action: tool.action, point: point, canvasSize: frame.size, color: color.platformColor, width: width)
         dragMode = .stroke
 
         let timer = Timer(timeInterval: 0.7, repeats: false) { [weak self] _ in
@@ -716,7 +713,7 @@ final class EditImageCanvasArea {
         default:
             action = .fill
         }
-        let fill = EditImageDrawTouch(action: action, point: touch.lines[0], canvasSize: touch.canvasSize, color: color.nsColor, width: touch.width)
+        let fill = EditImageDrawTouch(action: action, point: touch.lines[0], canvasSize: touch.canvasSize, color: color.platformColor, width: touch.width)
         drawView.activeTouch = nil
         dragMode = .none
         session.commitStroke(fill)
@@ -918,7 +915,7 @@ final class EditImageCanvasArea {
         })
     }
 
-    func release(event: NSEvent? = nil) {
+    func release(event: PlatformInputEvent? = nil) {
         fillTimer = nil
         guard let session else {
             dragMode = .none
@@ -963,7 +960,7 @@ final class EditImageCanvasArea {
         }
     }
 
-    func secondaryPress(at point: CGPoint, event: NSEvent?) {
+    func secondaryPress(at point: CGPoint, event: PlatformInputEvent?) {
         guard let session else {
             return
         }
@@ -1061,8 +1058,8 @@ final class EditImageCanvasArea {
         guard isolatedImagePasteboardHasImage(pasteboard) else { return }
         isolatedImage(pasteboard: pasteboard) { [weak self] image in
             guard let self, self.window != nil,
-                  let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-            self.session?.addSticker(cgImage)
+                  let image else { return }
+            self.session?.addSticker(image)
         }
     }
 

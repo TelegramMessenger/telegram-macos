@@ -1,6 +1,8 @@
 title "Stats.MessageTitle"
-meta analytics = "chat.message_stats"
+requires account, postId
+meta analytics = isStory ? "stories.stats" : "chat.message_stats"
 meta navigationTitleState = "barTitle"
+meta analyticsPeer = "peerId"
 
 import app
 import format
@@ -10,6 +12,7 @@ import stats
 state isStory = false
 state barTitle = ""
 state postId = ""
+state peerId = ""
 state data = ["ready": false, "charts": [], "forwards": []] from stats.post(postId)
 
 component OverviewTile(id, title = "", value = "", loading = false) {

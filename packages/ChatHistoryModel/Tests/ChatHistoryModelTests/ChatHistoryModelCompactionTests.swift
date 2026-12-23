@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import Postbox
 import SwiftSignalKit
@@ -171,8 +171,6 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(group.isFakeMessage && group.isBelow && group.isRevealed)
         XCTAssertEqual(group.index, m2.index)
         XCTAssertEqual(group.withUpdatedRenderType(.list).renderType, .list)
-        let action = TelegramMediaAction(action: .groupCreated(title: "x"))
-        XCTAssertEqual(e1.withUpdatedMessageMedia(action).message?.media.count, 1)
 
         let groupPeer = TelegramChannel(id: groupId, accessHash: nil, title: "G", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
         let a1 = makeMessage(1, peer: groupId, author: groupPeer, attributes: [AuthorSignatureMessageAttribute(signature: "One")], peers: [groupId: groupPeer])
@@ -186,6 +184,11 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         let feb10: Int32 = 1_707_566_400
         XCTAssertEqual(mediaDateId(for: jan1), mediaDateId(for: jan20))
         XCTAssertLessThan(mediaDateId(for: jan20), mediaDateId(for: feb10))
+    }
+
+    func testAudioWithoutMetadataFallsBackToFileName() {
+        let attributes = Sender.fileAttributes(for: "audio/mpeg", path: "/tmp/Track-Artist", metadata: nil, pending: nil, isMedia: true)
+        guard case .Audio(false, 0, "Track", "Artist", nil)? = attributes.first else { return XCTFail("Missing fallback audio tags") }
     }
 
     func testCacheVoiceTranscriptRemovalsAlbumsAndSpoiler() {

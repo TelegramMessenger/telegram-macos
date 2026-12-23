@@ -2,8 +2,11 @@ import AppKit
 import XCTest
 import LoomCompiler
 import LoomCore
+import PlatformMac
 @_spi(LoomTools) import LoomUI
 @testable import LoomWidgets
+
+extension LoomView: @retroactive MacWidgetSurface {}
 
 private final class CaptureWindow: NSWindow {
     override var isKeyWindow: Bool { true }
@@ -11,41 +14,32 @@ private final class CaptureWindow: NSWindow {
 }
 
 final class WidgetInputCaptureTests: XCTestCase {
-    private var locks = 0
-    private var unlocks = 0
-    private var savedCapture = LoomView.pointerCapture
-    private var savedActive = LoomView.appIsActive
-    private var windows: [NSWindow] = []
+    private var locks = 0, unlocks = 0
 
     override func setUp() {
         super.setUp()
         _ = NSApplication.shared
-        savedCapture = LoomView.pointerCapture
-        savedActive = LoomView.appIsActive
+        let capture = LoomView.pointerCapture, active = LoomView.appIsActive
+        addTeardownBlock {
+            LoomView.releaseActivePointerLock()
+            LoomView.pointerCapture = capture
+            LoomView.appIsActive = active
+            XCTAssertEqual(self.locks, self.unlocks)
+        }
         LoomView.pointerCapture = LoomPointerCapture(lock: { [weak self] in self?.locks += 1 }, unlock: { [weak self] in self?.unlocks += 1 })
         LoomView.appIsActive = { true }
     }
 
-    override func tearDown() {
-        LoomView.releaseActivePointerLock()
-        windows.forEach { $0.close() }
-        windows = []
-        LoomView.pointerCapture = savedCapture
-        LoomView.appIsActive = savedActive
-        XCTAssertEqual(locks, unlocks)
-        super.tearDown()
-    }
-
-    private func makeHost(_ source: String) throws -> (LoomWidgetHostView, LoomView, NSWindow, NSTextView) {
+    private func makeHost(_ source: String, theme: LoomTheme = .light) throws -> (LoomWidgetHostView, LoomView, NSWindow, NSTextView) {
         let window = CaptureWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 220), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        windows.append(window)
+        addTeardownBlock { window.close() }
         let content = try XCTUnwrap(window.contentView)
         let draft = NSTextView(frame: NSRect(x: 0, y: 0, width: 360, height: 40))
         content.addSubview(draft)
         let host = LoomWidgetHostView()
         let document = try LoomCompiler.compile(source, trust: .untrusted)
-        let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
+        let session = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
         let view = session.makeView(width: 360)
         view.frame = NSRect(x: 0, y: 44, width: 360, height: 160)
         content.addSubview(view)
@@ -93,24 +87,34 @@ final class WidgetInputCaptureTests: XCTestCase {
         return try XCTUnwrap(NSEvent(cgEvent: cg))
     }
 
-    private func number(_ view: LoomView, _ name: String) -> Double {
-        view.runtime.value(of: name)?.asDouble ?? .nan
+    private func magnify(_ amount: Double, phase: Int64, over view: NSView, at p: CGPoint) throws -> NSEvent {
+        let screenPoint = view.convert(p, to: nil)
+        let cg = try XCTUnwrap(CGEvent(source: nil))
+        cg.type = try XCTUnwrap(CGEventType(rawValue: 29))
+        cg.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 110)), value: 8)
+        cg.setDoubleValueField(try XCTUnwrap(CGEventField(rawValue: 113)), value: amount)
+        cg.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 132)), value: phase)
+        cg.location = CGPoint(x: screenPoint.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - screenPoint.y)
+        let event = try XCTUnwrap(NSEvent(cgEvent: cg))
+        XCTAssertEqual(event.type, .magnify)
+        return event
     }
 
+    private let game = """
+    state yaw = 0.0
+    state wheel = 0.0
+    state keys = ""
+    state playing = false
+    state held = false
+    on key(code) { keys = keys + code + ","; held = true }
+    on keyUp(code) { held = false }
+    Rect().frame(width: 360, height: 160).fill(.text)
+        .onLook { yaw = yaw + dx; playing = locked }
+        .onScroll { wheel = wheel + dy }
+    """
+
     func testAClickCapturesTheMouseAndOneEscapeReleasesEverything() throws {
-        let (host, view, window, draft) = try makeHost("""
-        state yaw = 0.0
-        state wheel = 0.0
-        state keys = ""
-        state playing = false
-        on key(code) { keys = keys + code + "," }
-        Rect().frame(width: 360, height: 160).fill("#223344")
-            .onLook {
-                yaw = yaw + dx
-                playing = locked
-            }
-            .onScroll { wheel = wheel + dy }
-        """)
+        let (host, view, window, draft) = try makeHost(game)
         try click(view)
         XCTAssertTrue(window.firstResponder === view)
         XCTAssertTrue(view.pointerLocked)
@@ -120,10 +124,10 @@ final class WidgetInputCaptureTests: XCTestCase {
         XCTAssertTrue(host.route(try move(5, 2)))
         XCTAssertTrue(host.route(try move(1, 0)))
         view.flushPointerLook()
-        XCTAssertEqual(number(view, "yaw"), 6, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(view.runtime.value(of: "yaw")?.asDouble), 6, accuracy: 0.001)
 
         XCTAssertTrue(host.route(try scroll(-3, phase: 1, over: view, at: CGPoint(x: 180, y: 80))))
-        XCTAssertNotEqual(number(view, "wheel"), 0)
+        XCTAssertNotEqual(try XCTUnwrap(view.runtime.value(of: "wheel")?.asDouble), 0)
 
         XCTAssertFalse(host.route(try key(0, "a", window, modifiers: .command)))
         XCTAssertTrue(view.pointerLocked)
@@ -139,47 +143,75 @@ final class WidgetInputCaptureTests: XCTestCase {
         XCTAssertEqual(unlocks, 1)
     }
 
-    func testFocusShowsTheHintAndLeavingTheViewportReleasesTheLock() throws {
-        let (host, view, window, _) = try makeHost("""
-        state yaw = 0.0
-        Rect().frame(width: 360, height: 160).onLook { yaw = yaw + dx }
-        """)
-        try click(view)
-        XCTAssertTrue(view.pointerLocked)
-        host.setInViewport(false)
-        XCTAssertFalse(view.pointerLocked)
-        XCTAssertFalse(window.firstResponder === view)
-
-        host.setInViewport(true)
-        try click(view)
-        XCTAssertTrue(view.pointerLocked)
-        XCTAssertFalse(host.route(try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: view.convert(CGPoint(x: 180, y: 80), to: nil), modifierFlags: [],
-                                                                  timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))))
-        XCTAssertFalse(view.pointerLocked)
-        XCTAssertTrue(window.firstResponder === view)
+    func testViewportControlsWidgetPlaybackAndFocusInBothThemes() throws {
+        for theme in [LoomTheme.light, .dark] {
+            let (host, view, window, _) = try makeHost(game, theme: theme)
+            XCTAssertTrue(view.playbackActive)
+            let image = try XCTUnwrap(view.snapshotImage(scale: 1))
+            let pixel = try XCTUnwrap(NSBitmapImageRep(cgImage: image).colorAt(x: 180, y: 80)?.usingColorSpace(.sRGB))
+            XCTAssertEqual(pixel.alphaComponent, 1, accuracy: 1.0 / 255)
+            for channel in [pixel.redComponent, pixel.greenComponent, pixel.blueComponent] {
+                XCTAssertEqual(channel, theme.isDark ? 1 : 0, accuracy: 1.0 / 255)
+            }
+            try click(view)
+            XCTAssertTrue(view.pointerLocked)
+            XCTAssertTrue(view.inputCaptureHintShown)
+            XCTAssertTrue(host.route(try key(0, "a", window)))
+            XCTAssertEqual(view.runtime.value(of: "held"), .bool(true))
+            host.setInViewport(false)
+            XCTAssertEqual(view.runtime.value(of: "held"), .bool(false))
+            XCTAssertFalse(view.playbackActive)
+            XCTAssertFalse(view.pointerLocked)
+            XCTAssertFalse(window.firstResponder === view)
+            host.setInViewport(true)
+            XCTAssertTrue(view.playbackActive)
+            try click(view)
+            XCTAssertTrue(view.pointerLocked)
+            XCTAssertFalse(host.route(try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: view.convert(CGPoint(x: 180, y: 80), to: nil), modifierFlags: [],
+                                                                      timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))))
+            XCTAssertFalse(view.pointerLocked)
+            XCTAssertTrue(window.firstResponder === view)
+        }
     }
 
-    func testGesturesOverAFocusedWidgetGoToItsHandlersAndOthersReachTheChat() throws {
+    private func gestureHost() throws -> (LoomWidgetHostView, LoomView) {
         let (host, view, window, _) = try makeHost("""
         state wheel = 0.0
+        state pinches = 0
         state presses = 0
         VStack(spacing: 0) {
-            Rect().frame(width: 360, height: 80).onScroll { wheel = wheel + dy }
+            Rect().frame(width: 360, height: 80).onScroll { wheel = wheel + dy }.onMagnify { pinches += 1 }
             Rect().frame(width: 360, height: 80).onTap { presses += 1 }
         }
         """)
-        try click(view, CGPoint(x: 180, y: 120))
+        try click(view, beside)
         XCTAssertTrue(window.firstResponder === view)
         XCTAssertFalse(view.pointerLocked)
-        let over = CGPoint(x: 180, y: 40)
-        let beside = CGPoint(x: 180, y: 120)
+        return (host, view)
+    }
+
+    private let over = CGPoint(x: 180, y: 40)
+    private let beside = CGPoint(x: 180, y: 120)
+
+    func testGesturesOverAFocusedWidgetGoToItsHandlersAndOthersReachTheChat() throws {
+        let (host, view) = try gestureHost()
         XCTAssertTrue(host.route(try scroll(-2, phase: 1, over: view, at: over)))
         XCTAssertTrue(host.route(try scroll(-2, phase: 2, over: view, at: beside)))
         XCTAssertTrue(host.route(try scroll(0, phase: 4, over: view, at: beside)))
         XCTAssertTrue(host.route(try scroll(-1, phase: 0, momentum: 2, over: view, at: beside)))
-        XCTAssertEqual(number(view, "wheel"), -5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(view.runtime.value(of: "wheel")?.asDouble), -5, accuracy: 0.001)
         XCTAssertFalse(host.route(try scroll(-2, phase: 1, over: view, at: beside)))
         XCTAssertFalse(host.route(try scroll(-2, phase: 2, over: view, at: over)))
-        XCTAssertEqual(number(view, "wheel"), -5, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(view.runtime.value(of: "wheel")?.asDouble), -5, accuracy: 0.001)
+    }
+
+    func testAPinchStaysWithTheWidgetItBeganOver() throws {
+        let (host, view) = try gestureHost()
+        XCTAssertTrue(host.route(try magnify(0.1, phase: 1, over: view, at: over)))
+        XCTAssertTrue(host.route(try magnify(0.1, phase: 2, over: view, at: beside)))
+        XCTAssertTrue(host.route(try magnify(0, phase: 4, over: view, at: beside)))
+        XCTAssertFalse(host.route(try magnify(0.1, phase: 1, over: view, at: beside)))
+        XCTAssertFalse(host.route(try magnify(0.1, phase: 2, over: view, at: over)))
+        XCTAssertGreaterThan(try XCTUnwrap(view.runtime.value(of: "pinches")?.asDouble), 0)
     }
 }

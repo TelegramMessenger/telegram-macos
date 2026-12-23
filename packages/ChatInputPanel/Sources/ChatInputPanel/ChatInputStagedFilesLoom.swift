@@ -1,20 +1,26 @@
-import QuartzCore
+import Foundation; import LoomAppKit
 import TelegramContext
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI
 import LoomCore
 import LoomUI
+import LoomTelegram
 import MediaDecodeXPC
 import TelegramCore
 import PlatformServices
 
 final class ChatInputStagedFilesProvider {
     static let height = ChatInputStagedFilesView.height
+    private struct File: LoomEncodableRecord {
+        let id: Int, image, local: Bool, thumb, name: String
+        var address: String?, coordinates: [Double]?, itemCount: Int?, duration: Double?, size: Int64?, `extension`: String?
+    }
+
     private static let timedExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif", "mp4", "mov", "m4v", "webm", "mkv", "avi"]
     private final class Images: LoomImageSource {
         var files: [Int: ChatCustomStagedFile] = [:]
-        let remove = ChatInputChipsView.symbol("xmark", color: .white, size: 9, weight: .bold)
+        let remove = symbolImage("xmark", color: .white, size: 9, weight: .bold)
         private var cache: [String: CGImage] = [:]
 
         func handles(_ name: String) -> Bool { name.hasPrefix("chatStaged:") }
@@ -99,31 +105,30 @@ final class ChatInputStagedFilesProvider {
     private static func record(_ files: [ChatCustomStagedFile], previousCount: Int, images: Images, duration: (ChatCustomStagedFile, String) -> Double? = { _, _ in nil }) -> Value {
         images.files = Dictionary(files.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var thumbs = Set<String>()
-        let records: [Value] = files.map { file in
+        let records = files.map { file in
             let key = Self.key(file)
             let thumb = "chatStaged:\(file.isImage ? "thumb" : "icon"):\(file.id):\(UInt(bitPattern: key.hashValue))"
             thumbs.insert(thumb)
-            var fields: LoomRecord = ["id": .int(file.id), "image": .bool(file.isImage), "local": .bool(file.isLocal),
-                                      "thumb": .string(thumb), "name": .string(file.name)]
-            if file.isImage { return .record(fields) }
+            var facts = File(id: file.id, image: file.isImage, local: file.isLocal, thumb: thumb, name: file.name)
+            if file.isImage { return facts }
             switch file.media {
             case let map as TelegramMediaMap:
-                fields["address"] = .string(map.venue?.address ?? "")
-                fields["coordinates"] = .list([.double(map.latitude), .double(map.longitude)])
-            case let todo as TelegramMediaTodo: fields["itemCount"] = .int(todo.items.count)
+                facts.address = map.venue?.address ?? ""
+                facts.coordinates = [map.latitude, map.longitude]
+            case let todo as TelegramMediaTodo: facts.itemCount = todo.items.count
             default:
-                if let seconds = duration(file, key), seconds.isFinite { fields["duration"] = .double(seconds) }
-                if file.size > 0 { fields["sizeText"] = .string(ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file)) }
-                fields["extension"] = .string((file.name as NSString).pathExtension)
+                facts.duration = duration(file, key).flatMap { $0.isFinite ? $0 : nil }
+                facts.size = file.size
+                facts.extension = file.name.portablePathExtension
             }
-            return .record(fields)
+            return facts
         }
         images.prune(thumbs)
         let removeSize = images.remove?.systemSize ?? .zero
         return [
-            "files": .list(records), "previousCount": .int(previousCount),
-            "bg": .string(ChatInputAccessoryLoomContent.color(theme.colors.grayText.withAlphaComponent(0.12))),
-            "infoColor": .string(ChatInputAccessoryLoomContent.color(theme.colors.grayText)),
+            "files": records.loomValue, "previousCount": .int(previousCount),
+            "bg": .string(ChatTextSpans.loomColor(theme.colors.grayText.withAlphaComponent(0.12))),
+            "infoColor": .string(ChatTextSpans.loomColor(theme.colors.grayText)),
             "remove": .string(images.remove == nil ? "" : "chatStaged:remove"),
             "removeW": loomD(removeSize.width), "removeH": loomD(removeSize.height)
         ]

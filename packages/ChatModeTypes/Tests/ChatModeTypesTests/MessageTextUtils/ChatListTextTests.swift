@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -10,6 +10,17 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual(chatListMediaLabelLength("\u{1F5BC} caption", caption: "caption"), 3)
         XCTAssertEqual(chatListMediaLabelLength("plain text", caption: "plain text"), 0)
         XCTAssertEqual(chatListMediaLabelLength("Self-destructing photo", caption: "secret"), 0)
+    }
+
+    func testPreviewPrefixDoesNotChangeWhichEmojiOverlapsASpoiler() {
+        var preview = ChatListPreviewText("📎 😀 ⠁⠂")
+        preview.embedEmoji([
+            .init(range: 0..<2, type: .CustomEmoji(stickerPack: nil, fileId: 1)),
+            .init(range: 3..<5, type: .CustomEmoji(stickerPack: nil, fileId: 2)),
+            .init(range: 3..<5, type: .Spoiler)
+        ], associatedMedia: [:], ignoreSpoiler: true, offset: "📎 ".utf16.count)
+        XCTAssertEqual(preview.text, "📎 \(ChatListPreviewText.clown) ⠁⠂")
+        XCTAssertEqual(preview.marks, [.init(location: 3, length: 2, style: .emoji(fileId: 1, text: "😀", file: nil))])
     }
 
     private func styles(_ text: ChatListPreviewText, at index: Int) -> [ChatListPreviewText.Style] {

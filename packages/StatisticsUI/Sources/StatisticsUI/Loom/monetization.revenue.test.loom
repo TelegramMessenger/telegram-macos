@@ -138,3 +138,25 @@ test "closing the Stars amount sheet does not start a withdrawal" {
     expect(withdrawal == 1500)
     expectCall("monetization.checkWithdrawal", count: 1)
 }
+
+test "ad proceeds dates use the Telegram language" {
+    set(revenue: [
+        "loaded": true, "isChannel": true, "isCreator": true, "isBot": false,
+        "graphs": [], "skeletonCharts": [],
+        "ton": ["amount": 5000, "nanos": 0, "text": "5", "usd": "$25"],
+        "totalTon": ["amount": 5000, "nanos": 0, "text": "5", "usd": "$25"],
+        "stars": nil, "totalStars": nil,
+        "canWithdrawTon": true, "canWithdrawStars": false, "unlockAt": 0, "clockOffset": 0,
+        "tonWithdrawal": true, "adsURL": "", "affiliate": false,
+        "hasStarsHistory": false, "tonLoading": false, "starsLoading": false, "moreTon": false, "moreStars": false,
+        "tonRows": [
+            ["id": "tx-proceeds", "source": "ads", "title": "", "date": 1795262400, "amount": "1.5", "amountValue": 1500000000, "amountNanos": 0, "isTon": true, "image": "", "paidMedia": false, "adsProceedsFromDate": 1795262400, "adsProceedsToDate": 1795694400]
+        ],
+        "starRows": []
+    ])
+    set(appLocale: ["language": "en"])
+    scroll(900)
+    expect(contains(element("tx-proceeds").text, formatDate(1795262400, "medium", "en") + " – " + formatDate(1795694400, "medium", "en")))
+    set(appLocale: ["language": "ru"])
+    expect(contains(element("tx-proceeds").text, formatDate(1795262400, "medium", "ru") + " – " + formatDate(1795694400, "medium", "ru")))
+}

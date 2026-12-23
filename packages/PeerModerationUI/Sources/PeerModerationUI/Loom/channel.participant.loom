@@ -1,4 +1,6 @@
 title "ChannelParticipant.Member"
+requires account, peerId
+meta host = "PeerModerationUI.TagPreviewMedia"
 meta presentation = "modal"
 meta button = "ChannelParticipant.EditTag"
 meta buttonState = "button"

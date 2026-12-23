@@ -93,8 +93,13 @@ func flightFrames(t) {
     return ["frames": frames, "progress": progress, "times": map(range(n + 1), i => i / n), "duration": t.duration, "since": t.since]
 }
 
-func flightCardTrack(f) = ["opacity": map(f.frames, v => v.alpha), "matrix": map(f.frames, v => v.matrix), "mask": map(f.frames, v => v.mask), "times": f.times, "duration": f.duration, "since": f.since]
-func flightButtonTrack(f, reduced) = ["y": map(f.frames, v => reduced ? 0 : 12 * (1 - v.button)), "opacity": map(f.frames, (v, i) => reduced ? f.progress[i] : clamp(v.button, 0, 1)), "times": f.times, "duration": f.duration, "since": f.since]
+func projectedCard(m) = [m[0], m[1], 0, m[3], m[4], m[5], 0, m[7], 0, 0, 1, 0, m[12], m[13], 0, 1]
+
+func flightCardTrack(f) = ["opacity": map(f.frames, v => v.alpha), "matrix": map(f.frames, v => projectedCard(v.matrix)), "mask": map(f.frames, v => v.mask), "times": f.times, "duration": f.duration, "since": f.since]
+func flightButtonTrack(f, reduced, sourced, dismissing) {
+    let reveal = map(f.frames, (v, i) => reduced ? f.progress[i] : sourced ? flightSmooth((f.progress[i] - (dismissing ? 0.56 : 0.32)) / 0.32) : clamp(v.button, 0, 1))
+    return ["y": map(reveal, value => reduced ? 0 : 18 * (1 - value)), "opacity": reveal, "times": f.times, "duration": f.duration, "since": f.since]
+}
 
 func flightCorner(card, m, a, b) = [(card[2] * a * m[0] + card[3] * b * m[4] + m[12]) / (card[2] * a * m[3] + card[3] * b * m[7] + m[15]), (card[2] * a * m[1] + card[3] * b * m[5] + m[13]) / (card[2] * a * m[3] + card[3] * b * m[7] + m[15])]
 func flightDistance(f) {

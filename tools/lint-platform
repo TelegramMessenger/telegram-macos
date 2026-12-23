@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import errno
 import json
 import os
 import re
@@ -14,11 +15,11 @@ SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
 EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
 PLATFORM_LAYER = ("packages/PlatformMac/",)
 POLICY = ("Owner rule (2026-12-18): platform services (NSWorkspace, NSPasteboard, NSScreen, NSCursor, NSHapticFeedbackManager, NSSound, "
-          "user notifications, open and save panels, sharing, application state, input and event monitors) go through the PlatformServices "
+          "user notifications, open and save panels, sharing, now playing and media keys, location, network state, application state, input and event monitors) go through the PlatformServices "
           "protocols (Platform.current) so the app can be ported; only PlatformMac calls them. "
           "--update-baseline only lowers ceilings; --accept-new records moved uses without letting a service's total grow.")
 HINT = ("Call the protocol instead: Platform.current.workspace, .accessibility, .pasteboard, .screens, .cursor, .haptics, .sounds, "
-        ".notifications, .filePanels, .sharing, .application, .input (packages/PlatformServices). A service the protocols lack goes into "
+        ".notifications, .filePanels, .sharing, .mediaControls, .location, .network, .userVerification, .application, .input (packages/PlatformServices). A service the protocols lack goes into "
         "PlatformServices with its AppKit implementation in PlatformMac.")
 
 WINDOW_MEMBERS = r"(?:keyWindow|mainWindow|modalWindow|window|windows|orderedWindows)\b"
@@ -49,6 +50,7 @@ class Service:
 SERVICES = (
     Service("workspace", "NSWorkspace", ("NSWorkspace", "NSRunningApplication"), r"\bNS(?:Workspace|RunningApplication)\b"),
     Service("pasteboard", "NSPasteboard", ("NSPasteboard", "draggingPasteboard"), r"\b(?:NSPasteboard(?:Item)?|draggingPasteboard)\b"),
+    Service("distributed-notifications", "DistributedNotificationCenter", ("DistributedNotificationCenter",), r"\bDistributedNotificationCenter\b"),
     Service("screens", "NSScreen", ("NSScreen",), r"\bNSScreen\b"),
     Service("cursor", "NSCursor", ("NSCursor",), r"\bNSCursor\b"),
     Service("haptics", "NSHapticFeedbackManager", ("NSHapticFeedback",), r"\bNSHapticFeedback(?:Manager|Performer)\b"),
@@ -59,6 +61,11 @@ SERVICES = (
             r"UNTextInputNotification\w*|NSUserNotification(?:Center(?:Delegate)?)?)\b"),
     Service("file-panels", "NSOpenPanel and NSSavePanel", ("NSOpenPanel", "NSSavePanel"), r"\bNS(?:Open|Save)Panel\b"),
     Service("sharing", "NSSharingService and NSSharingServicePicker", ("NSSharingService",), r"\bNSSharingService(?:Picker)?\b"),
+    Service("media-controls", "MPNowPlayingInfoCenter and MPRemoteCommandCenter", ("MPNowPlaying", "MPRemoteCommand"), r"\bMP(?:NowPlaying|RemoteCommand)\w*\b"),
+    Service("capture-permissions", "camera and microphone permissions", ("AVCaptureDevice",),
+            r"\bAVCaptureDevice\.(?:authorizationStatus|requestAccess)\b"),
+    Service("location", "CLLocationManager", ("CLLocationManager",), r"\bCLLocationManager(?:Delegate)?\b"),
+    Service("network", "NWPathMonitor and nw_path_monitor", ("NWPath", "nw_path"), r"\b(?:NWPath|nw_path_)\w*"),
     Service("application", "application services and lifecycle notifications", ("NSApp",),
             APP_SINGLETON + r"(?!" + WINDOW_MEMBERS + r"|currentEvent\b|postEvent\b)\w+|\bNSApplication\s*\.\s*\w+Notification\b"),
     Service("input", "input state, event posting and monitors", ("NSEvent", "NSApp"),
@@ -86,6 +93,8 @@ def masked_source(text):
             if token == "\n":
                 stack.pop()
         elif mode and mode != "(":
+            if mode.startswith("#") and token == r'\"':
+                token = '"'
             if token.lstrip("#") == mode.lstrip("#") and text.startswith(mode.rstrip('"'), marker.end()):
                 stack.pop()
             elif token == "\\" + mode.rstrip('"') + "(":
@@ -117,11 +126,31 @@ def counted(path):
     return "/Tests/" not in path and not path.endswith("Tests.swift")
 
 
+def windows_path(path):
+    if os.name == "nt":
+        path = os.path.normpath(path)
+        if path[:8].upper() == "\\\\?\\UNC\\":
+            return "\\\\" + path[8:]
+        if path.startswith("\\\\?\\") and path[5:7] == ":\\":
+            return path[4:]
+    return path
+
+
 def repo_path(root, path):
-    absolute = path if os.path.isabs(path) else os.path.join(root, path)
-    relative = os.path.relpath(os.path.normpath(absolute), root).replace(os.sep, "/")
+    root = windows_path(root)
+    absolute = windows_path(path if os.path.isabs(path) else os.path.join(root, path))
+    try:
+        relative = os.path.relpath(os.path.normpath(absolute), root).replace(os.sep, "/")
+    except ValueError:
+        return None
     if relative == ".." or relative.startswith("../"):
         return None
+    if os.name == "nt":
+        resolved = os.path.realpath(absolute)
+        resolved_root = os.path.realpath(root)
+        expected = os.path.normpath(os.path.join(resolved_root, relative))
+        if os.path.normcase(resolved) == os.path.normcase(expected):
+            relative = os.path.relpath(resolved, resolved_root).replace(os.sep, "/")
     return relative
 
 
@@ -142,12 +171,20 @@ def candidate_files(root, paths=None):
         command += ["-e", needle]
     if paths is None:
         command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
-    else:
-        selected = selected_paths(root, paths)
-        if not selected:
-            return []
-        command += ["--"] + selected
-    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return grep_files(command)
+    selected = [path for path in selected_paths(root, paths) if not os.path.isdir(os.path.join(root, path))]
+    return grep_files(command + ["--"], [":(literal)" + path for path in selected]) if selected else []
+
+
+def grep_files(command, paths=()):
+    try:
+        result = subprocess.run([*command, *paths], capture_output=True)
+    except OSError as error:
+        too_long = error.errno == errno.E2BIG or getattr(error, "winerror", None) == 206
+        if not too_long or len(paths) < 2:
+            raise
+        middle = len(paths) // 2
+        return sorted(set(grep_files(command, paths[:middle]) + grep_files(command, paths[middle:])))
     if result.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
     return [p for p in result.stdout.decode("utf-8", "replace").split("\0") if p and counted(p)]
@@ -282,14 +319,13 @@ def main(argv):
     parser.add_argument("--accept-new", action="store_true", help="with --update-baseline: also record moved uses; never lets a service's total grow")
     parser.add_argument("--paths", nargs="+", metavar="FILE", help="scan only these source files in a local run")
     args = parser.parse_args(argv)
-    root = os.path.abspath(args.root)
+    root = windows_path(os.path.abspath(args.root))
     if args.paths is not None and (args.ci or args.update_baseline or args.accept_new):
         print("error: --paths is a local scan; --ci and --update-baseline use the full scan")
         return 1
     started = time.time()
-    selected = selected_paths(root, args.paths) if args.paths is not None else None
     try:
-        uses = scan(root, selected)
+        uses = scan(root, args.paths)
         ceilings = load_baseline(root)
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
@@ -304,8 +340,9 @@ def main(argv):
     elif ceilings is None:
         print(f"error: {BASELINE} is missing; run python3 -B tools/lint-platform --update-baseline to create it")
         return 1
-    if selected is not None:
-        ceilings = {path: found for path, found in ceilings.items() if path in set(selected)}
+    if args.paths is not None and ceilings:
+        selected = selected_paths(root, args.paths)
+        ceilings = {path: ceilings[path] for path in selected if path in ceilings}
     current, new, fixed = evaluate(uses, ceilings)
     totals, limits = totals_of(current), totals_of(ceilings)
     seconds = time.time() - started
@@ -354,4 +391,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    if sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main(sys.argv[1:]))

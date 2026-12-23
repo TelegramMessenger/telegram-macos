@@ -1,32 +1,31 @@
-import Cocoa
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import Foundation
+import FoundationUtils; import Colors
 import LoomUI
 import LoomCore
 import TelegramTheme
 
-private final class QrStudioCodeShapes {
-    let layer = SimpleLayer()
-    let bodyLayer = LoomEffects.shapeLayer(scale: System.backingScale)
-    let framesLayer = LoomEffects.shapeLayer(scale: System.backingScale)
-    let ballsLayer = LoomEffects.shapeLayer(scale: System.backingScale)
-
-    var shapeLayers: [CAShapeLayer] { [self.bodyLayer, self.framesLayer, self.ballsLayer] }
-
-    init() {
-        self.framesLayer.fillRule = .evenOdd
-        for sublayer in self.shapeLayers { self.layer.addSublayer(sublayer) }
+private func qrStudioCodeMask(_ code: QrStudioCode) -> LoomLayerHost? {
+    LoomArtwork.document("qr.code", bundle: .module).map {
+        LoomArtwork.host("qr.code", document: $0, state: ["shape": code.shape, "side": .double(QrStudioCardMetrics.codeSide)], size: QrStudioCodeView.size, scale: System.backingScale)
     }
+}
 
-    func update(paths: QrStudioCodePaths?, color: CGColor, size: CGSize) {
-        let frame = CGRect(origin: .zero, size: size)
+private final class QrStudioCodeInk {
+    let layer = SimpleLayer()
+    let ink = SimpleLayer()
+    private var shape: LoomLayerHost?
+
+    init() { self.layer.addSublayer(self.ink) }
+
+    func update(code: QrStudioCode?, isChanged: Bool, color: CGColor) {
+        let frame = CGRect(origin: .zero, size: QrStudioCodeView.size)
         self.layer.frame = frame
-        for shapeLayer in self.shapeLayers {
-            shapeLayer.frame = frame
-            shapeLayer.fillColor = color
-        }
-        self.bodyLayer.path = paths?.body
-        self.framesLayer.path = paths?.frames
-        self.ballsLayer.path = paths?.balls
+        self.ink.frame = frame
+        self.ink.backgroundColor = color
+        self.ink.isHidden = code == nil
+        guard isChanged else { return }
+        self.shape = code.flatMap(qrStudioCodeMask)
+        self.ink.mask = self.shape?.layer
     }
 }
 
@@ -35,32 +34,35 @@ private final class QrStudioCodeSweep {
     let fillMask: LoomLayerHost
     let overlays: [LoomLayerHost]
     let ash: LoomLayerHost
+    let masks: [LoomLayerHost]
     let lifetime: Double
 
-    init?(side: CGFloat, oldPaths: QrStudioCodePaths, oldMatrix: QrCodeMatrix, newPaths: QrStudioCodePaths, ink: QrStudioColor) {
-        guard oldMatrix.size > 0, side > 0,
+    init?(old: QrStudioCode, new: QrStudioCode, ink: QrStudioColor) {
+        let oldMatrix = old.matrix, side = QrStudioCardMetrics.codeSide
+        guard oldMatrix.size > 0,
               let wipe = LoomArtwork.document("qr.sweep", bundle: .module),
               let particles = LoomArtwork.document("qr.ash", bundle: .module) else { return nil }
         let plan = qrStudioMotion("sweep", .double(side), .int(oldMatrix.size))
         guard let lifetime = plan["lifetime"]?.asDouble, let births = plan["births"] else { return nil }
         self.lifetime = lifetime
         let size = CGSize(width: side, height: side)
-        let palette: [String: Value] = ["side": .double(side), "ink": .string(qrStudioHex(ink)), "pastel": .string(qrStudioHex(ink.pastel))]
-        func surface(_ part: String, mask: QrStudioCodePaths? = nil) -> LoomLayerHost {
+        let palette: [String: Value] = ["side": .double(side), "ink": .string(ink.hex), "pastel": .string(ink.pastel.hex)]
+        var masks: [LoomLayerHost] = []
+        func surface(_ part: String, mask: QrStudioCode? = nil) -> LoomLayerHost {
             var state = palette
             state["part"] = .string(part)
             state["plan"] = .record(plan)
             let host = LoomArtwork.host("qr.sweep", document: wipe, state: state, size: size, scale: System.backingScale)
-            if let mask {
-                let shape = QrStudioCodeShapes()
-                shape.update(paths: mask, color: NSColor.black.cgColor, size: size)
+            if let shape = mask.flatMap(qrStudioCodeMask) {
+                masks.append(shape)
                 host.layer.mask = shape.layer
             }
             return host
         }
         codeMask = surface("new")
         fillMask = surface("new")
-        overlays = [surface("hot", mask: newPaths), surface("old", mask: oldPaths), surface("ember", mask: oldPaths), surface("line")]
+        overlays = [surface("hot", mask: new), surface("old", mask: old), surface("ember", mask: old), surface("line")]
+        self.masks = masks
         var cells: [Value] = []
         for y in 0 ..< oldMatrix.size {
             for x in 0 ..< oldMatrix.size where oldMatrix[x, y] {
@@ -82,7 +84,7 @@ private final class QrStudioCodeFill {
 
     init(colors: [QrStudioColor]) {
         self.colors = colors
-        self.layer.colors = qrStudioCardGradient(colors)
+        self.layer.colors = qrStudioCardGradientColors(colors).map(\.cgColor)
         self.layer.startPoint = .zero
         self.layer.endPoint = CGPoint(x: 1.0, y: 1.0)
     }
@@ -94,34 +96,30 @@ final class QrStudioCodeView {
     let layer = qrStudioMakeRootLayer(masksToBounds: false)
     let fillHost = SimpleLayer()
 
-    private let codeLayer = QrStudioCodeShapes()
+    private let codeLayer = QrStudioCodeInk()
     private let logoBackgroundLayer = SimpleLayer()
     private let planeLayer = QrStudioPlaneLayer()
     private let fillMask = SimpleLayer()
-    private let fillShapes = QrStudioCodeShapes()
+    private let fillShapes = QrStudioCodeInk()
     private let fillLogo = SimpleLayer()
 
-    private var matrix: QrCodeMatrix?
     private var appliedLink: String?
     private var fills: [QrStudioCodeFill] = []
     private var isRemovingFill = false
-    private(set) var paths: QrStudioCodePaths?
+    private(set) var code: QrStudioCode?
     private var ink: QrStudioColor?
-    private(set) var logoFrame = CGRect.zero
-    private(set) var planeFrame = CGRect.zero
     private var sweep: QrStudioCodeSweep?
-    var playsLogoDip: (([CALayer]) -> Void)?
+    var playsLogoDip: (([SimpleLayer]) -> Void)?
 
     var planeImage: CGImage? { self.planeLayer.sticker?.frames.first }
 
     init() {
-        self.fillShapes.update(paths: nil, color: NSColor.black.cgColor, size: .zero)
-        self.fillLogo.backgroundColor = NSColor.black.cgColor
+        self.fillLogo.backgroundColor = PlatformColor.black.cgColor
         self.fillMask.addSublayer(self.fillShapes.layer)
         self.fillMask.addSublayer(self.fillLogo)
         self.fillHost.mask = self.fillMask
         self.fillHost.isHidden = true
-        for sublayer in [self.codeLayer.layer, self.logoBackgroundLayer, self.fillHost, self.planeLayer] as [CALayer] {
+        for sublayer in [self.codeLayer.layer, self.logoBackgroundLayer, self.fillHost, self.planeLayer] {
             self.layer.addSublayer(sublayer)
         }
     }
@@ -135,17 +133,13 @@ final class QrStudioCodeView {
         self.sweep = nil
     }
 
-    private func startSweep(oldMatrix: QrCodeMatrix, oldPaths: QrStudioCodePaths, newPaths: QrStudioCodePaths, ink: QrStudioColor, side: CGFloat) {
+    private func startSweep(old: QrStudioCode, new: QrStudioCode, ink: QrStudioColor) {
         endSweep()
-        guard let sweep = QrStudioCodeSweep(side: side, oldPaths: oldPaths, oldMatrix: oldMatrix, newPaths: newPaths, ink: ink) else { return }
+        guard let sweep = QrStudioCodeSweep(old: old, new: new, ink: ink) else { return }
         self.sweep = sweep
         codeLayer.layer.mask = sweep.codeMask.layer
         fillShapes.layer.mask = sweep.fillMask.layer
-        var anchor: CALayer = codeLayer.layer
-        for host in sweep.overlays {
-            layer.insertSublayer(host.layer, above: anchor)
-            anchor = host.layer
-        }
+        for host in sweep.overlays.reversed() { layer.insertSublayer(host.layer, above: codeLayer.layer) }
         layer.addSublayer(sweep.ash.layer)
         playsLogoDip?([logoBackgroundLayer, fillLogo, planeLayer])
         DispatchQueue.main.asyncAfter(deadline: .now() + sweep.lifetime) { [weak self, weak sweep] in
@@ -155,8 +149,8 @@ final class QrStudioCodeView {
     }
 
     func exportPlanePixelSide(scale: CGFloat) -> Int? {
-        guard self.paths != nil else { return nil }
-        let side = Int(ceil(self.planeFrame.width * scale))
+        guard let code else { return nil }
+        let side = Int(ceil((code.logoDiameter + 8.0) * scale))
         return side > 0 ? side : nil
     }
 
@@ -216,55 +210,57 @@ final class QrStudioCodeView {
 
     func apply(link: String, ink: QrStudioColor, fillColors: [QrStudioColor]?, cardSize: CGSize, transition: ContainedViewLayoutTransition) {
         let animated = self.appliedLink != nil && transition.isAnimated
-        let size = Self.size, side = QrStudioCardMetrics.codeSide
-        let previousMatrix = self.matrix, previousPaths = self.paths
+        let size = Self.size
+        let previousCode = self.code
         if self.appliedLink != link {
             self.appliedLink = link
-            if !link.isEmpty, let matrix = qrCodeMatrix(string: link, ecl: "Q"), matrix != previousMatrix {
-                self.matrix = matrix
-                self.paths = QrStudioCodePaths(matrix: matrix, side: side)
+            if !link.isEmpty, let matrix = qrCodeMatrix(string: link, ecl: "Q"), matrix != previousCode?.matrix {
+                self.code = QrStudioCode(matrix: matrix)
             }
         }
         self.updateFill(colors: fillColors, cardSize: cardSize, animated: animated)
         let previousInk = self.ink
         self.ink = ink
-        let hasCode = self.paths != nil
-        let logoDiameter = self.paths?.logoDiameter ?? 0.0
+        let hasCode = self.code != nil, isChanged = self.code?.matrix != previousCode?.matrix
+        let logoDiameter = self.code?.logoDiameter ?? 0.0
         let planeSide = logoDiameter + 8.0
 
         qrStudioNoActions {
             let inkColor = ink.cgColor
             if let previousInk, previousInk != ink, animated {
                 let motion = Value.record(qrStudioMotion("ink"))
-                for layer in (self.codeLayer.shapeLayers as [CALayer]) + [self.logoBackgroundLayer] {
+                for layer in [self.codeLayer.ink, self.logoBackgroundLayer] {
                     LoomHostedKeyframes.run(motion, on: layer, key: "ink", color: { QrStudioColor.mixLab(previousInk, ink, $0).cgColor })
                 }
             }
-            self.codeLayer.update(paths: self.paths, color: inkColor, size: size)
-            self.fillShapes.update(paths: self.paths, color: NSColor.black.cgColor, size: size)
+            self.codeLayer.update(code: self.code, isChanged: isChanged, color: inkColor)
+            self.fillShapes.update(code: self.code, isChanged: isChanged, color: PlatformColor.black.cgColor)
             self.fillHost.frame = CGRect(origin: .zero, size: size)
             self.fillMask.frame = CGRect(origin: .zero, size: size)
 
-            let logoFrame = CGRect(x: (size.width - logoDiameter) * 0.5, y: (size.height - logoDiameter) * 0.5, width: logoDiameter, height: logoDiameter)
-            self.logoFrame = logoFrame
             for logoLayer in [self.logoBackgroundLayer, self.fillLogo] {
-                logoLayer.bounds = CGRect(origin: .zero, size: logoFrame.size)
-                logoLayer.position = CGPoint(x: logoFrame.midX, y: logoFrame.midY)
+                logoLayer.bounds = CGRect(x: 0.0, y: 0.0, width: logoDiameter, height: logoDiameter)
+                logoLayer.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                 logoLayer.cornerRadius = logoDiameter * 0.5
                 logoLayer.isHidden = !hasCode
             }
             self.logoBackgroundLayer.backgroundColor = inkColor
 
-            if let previousMatrix, let previousPaths, let paths = self.paths, previousMatrix != self.matrix {
-                self.startSweep(oldMatrix: previousMatrix, oldPaths: previousPaths, newPaths: paths, ink: ink, side: side)
+            if isChanged, let previousCode, let code {
+                self.startSweep(old: previousCode, new: code, ink: ink)
             }
 
-            let planeCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 1.0)
-            self.planeFrame = CGRect(x: planeCenter.x - planeSide * 0.5, y: planeCenter.y - planeSide * 0.5, width: planeSide, height: planeSide)
             self.planeLayer.bounds = CGRect(x: 0.0, y: 0.0, width: planeSide, height: planeSide)
-            self.planeLayer.position = planeCenter
+            self.planeLayer.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5 - 1.0)
             self.planeLayer.isHidden = !hasCode
         }
         self.planeLayer.update(pointSize: CGSize(width: planeSide, height: planeSide))
     }
+}
+
+func qrStudioClosedPath(_ points: [CGPoint]) -> CGPath {
+    let path = CGMutablePath()
+    path.addLines(between: points)
+    path.closeSubpath()
+    return path
 }

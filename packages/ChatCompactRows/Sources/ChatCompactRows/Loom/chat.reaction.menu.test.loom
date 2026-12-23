@@ -16,10 +16,9 @@ test "Filter and label actions follow selection and premium status" {
 }
 
 test "Reactors preserve order and custom emoji packs follow a divider" {
-    handle("people", args: [["names": ["Ab", "Cd"], "pack": false]])
-    expect(state("items") == [["custom": "peer", "index": 0, "title": "Ab"], ["custom": "peer", "index": 1, "title": "Cd"]])
-    handle("people", args: [["names": ["abcdefghijklmnopqrstuvwxyz"], "pack": true]])
-    expect(state("items")[0].title == "abcdefghijklmnopqrstuv...")
+    handle("people", args: [["count": 2, "pack": false]])
+    expect(state("items") == [["custom": "peer", "index": 0], ["custom": "peer", "index": 1]])
+    handle("people", args: [["count": 1, "pack": true]])
     expect(state("items")[1].separator)
-    expect(state("items")[2].custom == "pack")
+    expect(state("items")[2].id == "pack")
 }

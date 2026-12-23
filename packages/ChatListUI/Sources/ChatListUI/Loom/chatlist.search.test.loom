@@ -545,6 +545,25 @@ test "a skin's section height sizes the separator rows and leaves the others" {
     expect(state("results")[0].height == 20)
 }
 
+test "search overlay first becomes ready with top peers and recents" {
+    set(tokens: ["searchOverlay": 1])
+    handle("appear")
+    expectEvent("connect")
+    expect(!state("received"))
+    expect(!element("loading").exists)
+
+    handle("setResults", args: [[
+        ["id": "popular", "kind": "popular", "height": 84, "tiles": [["id": "12", "title": "Alice"]]],
+        ["id": "separator.0", "kind": "separator", "height": 20, "section": "recent"],
+        ["id": "recent.10", "kind": "peer", "height": 50, "title": "Bob", "token": 1]
+    ]])
+    expect(state("received"))
+    expect(element("popular").visible)
+    expect(element("recent.10").visible)
+    expect(!element("loading").exists)
+    expect(!state("searchWriting"))
+}
+
 test "The first response releases the page even when the query has no results" {
     expect(!state("received"))
     handle("setResults", args: [[]])
@@ -598,13 +617,13 @@ test "five and six global peers expand and collapse by section" {
     expect(count(state("results")) == 6)
     expect(state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "global.25")
-    tap("separator.10000", x: 320, y: 10)
+    tap("separator.10000.button")
     expect(state("revealed") == true)
     expect(count(state("results")) == 7)
     expect(state("results")[0].buttonState == "all")
     expect(state("results")[6].id == "global.26")
     expectEvent("revealSection", count: 0)
-    tap("separator.10000", x: 320, y: 10)
+    tap("separator.10000.button")
     expect(state("revealed") == false)
     expect(count(state("results")) == 6)
     expect(state("results")[0].buttonState == "short")
@@ -641,16 +660,23 @@ test "five and six joined channels expand and collapse by section" {
     expect(count(state("results")) == 6)
     expect(state("results")[0].id == "separator.-1" && state("results")[0].section == "channelsJoined" && state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "recent.35")
-    tap("separator.-1", x: 320, y: 10)
+    tap("separator.-1.button")
     expect(state("channelsRevealed") == true)
     expect(count(state("results")) == 7)
     expect(state("results")[0].buttonState == "all")
     expect(state("results")[6].id == "recent.36")
-    tap("separator.-1", x: 320, y: 10)
+    tap("separator.-1.button")
     expect(state("channelsRevealed") == false)
     expect(count(state("results")) == 6)
     expect(state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "recent.35")
+
+    handle("applyRaw", args: [mergeRecord(state("raw"), ["recommendedChannels": [state("raw").localChannels[5]]])])
+    expect(state("results")[6].section == "recommended" && state("results")[7].id == "recent.36")
+    tap("separator.-1.button")
+    expect(count(state("results")) == 7 && state("results")[6].id == "recent.36")
+    tap("separator.-1.button")
+    expect(state("results")[6].section == "recommended" && state("results")[7].id == "recent.36")
 }
 
 test "five and six recent apps expand and collapse by section" {
@@ -693,14 +719,22 @@ test "five and six recent apps expand and collapse by section" {
     ]])
     expect(state("results")[0].id == "separator.-1" && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "recent.105")
-    tap("separator.-1", x: 320, y: 10)
+    tap("separator.-1.button")
     expect(state("channelsRevealed") == true)
     expect(state("results")[0].buttonState == "all")
     expect(state("results")[6].id == "recent.106")
-    tap("separator.-1", x: 320, y: 10)
+    tap("separator.-1.button")
     expect(state("channelsRevealed") == false)
     expect(state("results")[0].buttonState == "short")
     expect(state("results")[5].id == "recent.105")
+
+    handle("applyRaw", args: [mergeRecord(state("raw"), ["recommendedBots": [state("raw").recentBots[5]]])])
+    expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
+    tap("separator.-1.button")
+    expect(count(state("results")) == 8 && state("results")[6].id == "recent.106")
+    expect(state("results")[7].id == "disclaimer")
+    tap("separator.-1.button")
+    expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
 }
 
 test "worker results emit the Loom section and ignore a stale token after the query changes" {
@@ -713,7 +747,7 @@ test "worker results emit the Loom section and ignore a stale token after the qu
         ["id": "global.24", "kind": "peer", "height": 50, "title": "G4", "token": 1],
         ["id": "global.25", "kind": "peer", "height": 50, "title": "G5", "token": 1]
     ]])
-    tap("separator.10000", x: 320, y: 10)
+    tap("separator.10000.button")
     expectEvent("revealSection", args: ["separator.10000", 1, "globalPeers"])
     expectEvent("separator", count: 0)
     expect(state("revealed") == false)
@@ -723,7 +757,7 @@ test "worker results emit the Loom section and ignore a stale token after the qu
         ["id": "separator.-1", "kind": "separator", "height": 20, "section": "channelsJoined", "buttonState": "short", "token": 2],
         ["id": "recent.31", "kind": "peer", "height": 50, "title": "Chan 1", "token": 2]
     ]])
-    tap("separator.-1", x: 320, y: 10)
+    tap("separator.-1.button")
     expectEvent("revealSection", args: ["separator.-1", 2, "channelsJoined"])
     expectEvent("revealSection", args: ["separator.10000", 1, "globalPeers"], count: 1)
 
@@ -731,7 +765,7 @@ test "worker results emit the Loom section and ignore a stale token after the qu
         ["id": "separator.-1", "kind": "separator", "height": 20, "section": "appsYouUse", "buttonState": "all", "token": 3],
         ["id": "recent.101", "kind": "peer", "height": 50, "title": "Bot 1", "token": 3]
     ]])
-    tap("separator.-1", x: 320, y: 10)
+    tap("separator.-1.button")
     expectEvent("revealSection", args: ["separator.-1", 3, "appsYouUse"])
 }
 
@@ -748,7 +782,7 @@ test "the message-source dropdown still opens its menu" {
         "loading": false
     ]])
     expect(state("results")[0].id == "separator.20000" && state("results")[0].section == "messages" && state("results")[0].dropdown == true)
-    tap("separator.20000", x: 320, y: 10)
+    tap("separator.20000.button")
     expectCall("ui.menu", args: ["messageSourcePick", [
         ["title": "All Chats", "id": ["separator.20000", 0, "allChats"], "checked": true],
         ["title": "Private Chats", "id": ["separator.20000", 0, "privateChats"], "checked": false],

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -61,13 +61,12 @@ extension ChatHistoryMediaModeTests {
                 (nil, .Initial(fadeIn: false), nil, .saveVisible(.upper, true)),
                 (nil, .Initial(fadeIn: false), .lower, .saveVisible(.lower, true)),
                 (nil, .Initial(fadeIn: true), nil, .saveVisible(.upper, false)),
-                (fromHistory, .Generic(type: .Generic), nil, .none(liveUpdate: false)),
+                (fromHistory, .Generic(type: .Generic), nil, .none(liveUpdate: true)),
                 (fromHistory, .Generic(type: .FillHole), nil, .saveVisible(.upper, false)),
                 (fromHistory, .Generic(type: .UpdateVisible), nil, .saveVisible(.upper, false))
             ]
             for (fromView, reason, side, expected) in scrollCases {
                 XCTAssertEqual(try XCTUnwrap(collectTransitions(from: fromView, to: history, interaction: interaction, scrollPosition: nil, reason: reason, side: side).first).0.state, expected)
-                XCTAssertEqual(try XCTUnwrap(collectTransitions(from: fromView, to: history, interaction: interaction, scrollPosition: nil, reason: reason, liveUpdate: true, side: side).first).0.state, expected == .none(liveUpdate: false) ? .none(liveUpdate: true) : expected)
             }
 
             let rowHeights: [CGFloat] = [52, 50, 40, 30, 1, 20]
@@ -109,10 +108,10 @@ extension ChatHistoryMediaModeTests {
             let sumTrans = collectTransitions(from: fromBase, to: makeHistoryView(summarized, interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic))
             XCTAssertEqual(sumTrans.count, 1)
             XCTAssertEqual(sumTrans[0].0.state, .saveVisible(.aroundIndex(summarized[11].stableId), true))
-            let split = collectTransitions(from: fromBase, to: makeHistoryView(build(25, suffix: " edited", version: 1), interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic), visibleRows: { NSRange(location: 0, length: 4) })
+            let split = collectTransitions(from: fromBase, to: makeHistoryView(build(25, suffix: " edited", version: 1), interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic), visibleRows: NSRange(location: 0, length: 4))
             XCTAssertEqual(split.map(\.0.updated.count), [12, 13])
             XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.bottom(theme)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .saveVisible(.lower, false))
-            XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.topThreadInset(20, base[0].index, .bubble)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .none(liveUpdate: false))
+            XCTAssertEqual(collectTransitions(from: fromBase, to: makeHistoryView(base + [.topThreadInset(20, base[0].index, .bubble)], interaction: interaction), interaction: interaction, scrollPosition: nil, reason: .Generic(type: .Generic)).first?.0.state, .none(liveUpdate: true))
         }
     }
 
@@ -120,12 +119,10 @@ extension ChatHistoryMediaModeTests {
         ChatHistoryView(originalView: nil, filteredEntries: entries.map { ChatWrappedEntry(appearance: .init(entry: $0, appearance: appAppearance), tag: nil, commentDiscussionGroupId: nil) }, theme: theme, locationInput: .init(content: .Initial(count: entries.count, scrollPosition: nil), chatLocation: interaction.chatLocation, tag: nil, id: 0))
     }
 
-    private func collectTransitions(from fromView: ChatHistoryView?, to toView: ChatHistoryView, interaction: ChatInteraction, scrollPosition: ChatHistoryViewScrollPosition?, reason: ChatHistoryViewUpdateType, liveUpdate: Bool = false, side: TableSavingSide? = nil, visibleRows: (() -> NSRange?)? = nil) -> [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] {
-        let completed = expectation(description: "Prepare transitions")
+    private func collectTransitions(from fromView: ChatHistoryView?, to toView: ChatHistoryView, interaction: ChatInteraction, scrollPosition: ChatHistoryViewScrollPosition?, reason: ChatHistoryViewUpdateType, side: TableSavingSide? = nil, visibleRows: NSRange? = nil) -> [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] {
         var emissions: [(ChatHistoryTransition, ChatHistoryOpeningPosition?)] = []
-        let disposable = prepareEntries(from: fromView, to: toView, timeDifference: 0, initialSize: NSSize(width: 460, height: 500), interaction: interaction, scrollPosition: scrollPosition, reason: reason, liveUpdate: liveUpdate, side: side, messagesViewQueue: .mainQueue(), visibleRows: visibleRows).start(next: { emissions.append($0) }, completed: { completed.fulfill() })
-        wait(for: [completed], timeout: 5)
-        disposable.dispose()
+        ChatHistoryRowBuilder(from: fromView, to: toView, change: .init(type: reason, scroll: scrollPosition, side: side), opens: fromView == nil, visible: visibleRows, size: CGSize(width: 460, height: 500), interaction: interaction)
+            .build { transition, opening, _ in emissions.append((transition, opening)) }
         return emissions
     }
 }

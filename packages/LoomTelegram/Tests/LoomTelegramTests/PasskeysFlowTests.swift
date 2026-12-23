@@ -180,7 +180,7 @@ final class PasskeysFlowTests: XCTestCase {
         XCTAssertTrue(runtime.handle("deletePicked", [.string("missing")]))
         XCTAssertTrue(calls.confirmations.isEmpty)
         XCTAssertTrue(runtime.handle("deletePicked", [.string("mac")]))
-        XCTAssertEqual(calls.confirmations, [[.string("deleteConfirmed"), .string("Passkeys.DeleteTitle"), .string("Passkeys.DeleteConfirmation"), .string("Passkeys.Delete"), .bool(false), .string("Modal.Cancel")]])
+        XCTAssertEqual(calls.confirmations, [[.string("deleteConfirmed"), .string("Passkeys.DeleteTitle"), .string("Passkeys.DeleteConfirmation"), .string("Passkeys.Delete"), .bool(true), .string("Modal.Cancel")]])
         XCTAssertTrue(calls.deletions.isEmpty)
 
         let outcomes: [(LoomRuntime) -> Void] = [

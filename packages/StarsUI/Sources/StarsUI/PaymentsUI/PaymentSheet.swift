@@ -11,9 +11,9 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 
-extension LoomMediaImages {
+public extension LoomMediaImages {
     static func invoice(context: any AccountContextProtocol, invoice: TelegramMediaInvoice) -> (state: [String: Value], images: LoomMediaImages) {
         let images = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         var state: [String: Value] = ["invoiceTitle": .string(invoice.title), "invoiceDescription": .string(invoice.description)]
@@ -28,11 +28,42 @@ extension LoomMediaImages {
     }
 }
 
-public final class PaymentSheet {
+extension PaymentSheet {
+    public convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let invoice: TelegramMediaInvoice = arguments.native("invoice"),
+              let source: BotPaymentInvoiceSource = arguments.state["slug"]?.asString.map({ .slug($0) }) ?? arguments.native("source") else { return nil }
+        self.init(context: context, source: source, invoice: invoice, analytics: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let preview = LoomMediaImages.invoice(context: context, invoice: invoice)
+        screen.state.merge(preview.state) { $1 }
+        (screen.libraries, screen.images) = (controls, preview.images)
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        screen.adoptAnalytics(analytics)
+        guard let modal = screen.hostModal else { return }
+        let lifetime = analytics.beginPresentation(), close = modal.onDeinit
+        modal.onDeinit = { close?(); lifetime.end() }
+        var deliver = screen.onResult
+        screen.onResult = { [analytics] result in
+            guard ["paid", "cancelled", "failed"].contains(result.text) else { return }
+            let delivery = analytics.beginPresentation()
+            defer { delivery.end() }
+            let callback = deliver
+            deliver = nil
+            callback?(result)
+        }
+    }
+}
+
+public final class PaymentSheet: LoomBoundLibrary {
     private let context: any AccountContextProtocol
     private let submission = CheckoutPaymentSubmission()
     let analytics: AnalyticsContext
     public let source: BotPaymentInvoiceSource
+    private let invoice: TelegramMediaInvoice
     public var form: BotPaymentForm?
     public var info: Value = .null
     public var shipping: Value = .null
@@ -42,8 +73,8 @@ public final class PaymentSheet {
     public var tokenized: ((String, String, Bool) -> Int)?
     public var password: ((String, LoomCall) -> Signal<Never, AuthorizationPasswordVerificationError>)?
 
-    init(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, analytics: AnalyticsContext) {
-        self.context = context
+    init(context: any AccountContextProtocol, source: BotPaymentInvoiceSource, invoice: TelegramMediaInvoice, analytics: AnalyticsContext) {
+        (self.context, self.invoice) = (context, invoice)
         self.source = source
         if case let .message(id) = source { self.analytics = analytics.restricting(peerId: id.peerId) }
         else { self.analytics = analytics }
@@ -100,10 +131,11 @@ public final class PaymentSheet {
     private func pickMethod(_ call: LoomCall) {
         guard let form else { return }
         func openWeb(_ url: String) {
-            present(PaymentWebInteractionController(context: context, url: url, intent: .addPaymentMethod { [weak self] token in
-                guard let version = self?.tokenized?(token.title, token.data, false) else { return }
+            let session = PaymentWebSession(url, analytics: analytics)
+            LoomScreens.open("payments.web", context: context, native: ["session": session], window: call.window(in: context)) { [weak self] result in
+                guard result == .bool(true), let token = session.token, let version = self?.tokenized?(token.title, token.data, false) else { return }
                 call.send("offerSave", [.int(version), .bool(form.canSaveCredentials), .bool(form.passwordMissing)])
-            }), call)
+            }
         }
         guard let (key, fields, provider) = parseRequestedPaymentMethod(paymentForm: form) else {
             if let url = form.url { openWeb(url) }
@@ -165,12 +197,11 @@ public final class PaymentSheet {
             endPayment()
             call.send("payment", [.string(success ? "paid" : "retry")])
         }
-        guard let modal = PaymentWebInteractionController(context: context, url: url, intent: .externalVerification(resolve)) else { return resolve(false) }
-        let previous = modal.onDeinit
-        modal.onDeinit = {
-            previous?()
-            resolve(false)
+        let session = PaymentWebSession(url, analytics: analytics, verification: true)
+        let modal = LoomScreens.open("payments.web", context: context, state: ["intent": "externalVerification"],
+            native: ["session": session], window: call.window(in: context), onClose: { resolve(false) }) { result in
+            resolve(result == .bool(true) && session.verified)
         }
-        present(modal, call)
+        if modal == nil { resolve(false) }
     }
 }

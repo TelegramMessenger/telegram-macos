@@ -47,6 +47,15 @@ test "the sender menu lists the current identity first with its ring, cut titles
     expect(senderMenu()[3].status == "group" && senderMenu()[2].status == "personal account" && senderMenu()[1].status == "3 subscribers")
 }
 
+test "the sender row describes the channel or account that posts the story" {
+    set(mode: "create", ready: true, expanded: true, privacy: ["selected": "everyone", "sendAs": "chan", "screenshots": true, "pin": true], account: ["self": "me", "senders": [
+        ["id": "me", "title": "Me", "avatar": "me", "kind": "user"],
+        ["id": "chan", "title": "News", "avatar": "chan", "kind": "channel", "subscribers": 3]]])
+    expect(contains(element("sender").text, "3 subscribers") && !contains(element("sender").text, "personal account"))
+    handle("setSender", args: ["me"])
+    expect(contains(element("sender").text, "personal account"))
+}
+
 test "A profile story targets its channel without replacing the default posting identity" {
     set(mode: "create", initialSender: "chan", saved: ["preferences": ["sendAs": "me"]], account: ["self": "me", "captionLimit": 200, "senders": [["id": "me"], ["id": "chan"]]], ready: false)
     handle("initialize")

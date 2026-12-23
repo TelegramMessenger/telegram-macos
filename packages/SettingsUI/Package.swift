@@ -3,6 +3,18 @@
 import PackageDescription
 import Foundation
 
+#if os(Linux)
+let package = Package(
+    name: "SettingsUI",
+    dependencies: [.package(path: "../Strings")],
+    targets: [
+        .target(name: "SettingsUI", dependencies: [.product(name: "Strings", package: "Strings")],
+                path: "Sources/SettingsUI/SearchRouting"),
+        .testTarget(name: "SettingsUIAccountResetTests", dependencies: ["SettingsUI"],
+                    path: "Tests/SettingsUIAccountResetTests/SearchRouting"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("AssistantStudio", "../AssistantStudio"),
@@ -37,7 +49,7 @@ let package = Package(
         .package(name: "InputTextView", path: "../InputTextView"),
         .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -55,7 +67,7 @@ let package = Package(
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "LoomDeveloperClient", package: "LoomStore"),
                 .product(name: "HiddenSpace", package: "HiddenChats"),
-                .product(name: "LoomDeveloperBridge", package: "LoomStore"),
+                .product(name: "LoomDeveloperBridge", package: "LoomStore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/SettingsUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -84,8 +96,9 @@ let package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "InputTextView", package: "InputTextView"),
-                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
+                .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/SettingsUIAccountResetTests"),
     ]
 )
+#endif

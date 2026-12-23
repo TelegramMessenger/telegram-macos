@@ -11,14 +11,7 @@ import LoomUI
 
 class PeerCallTestCase: XCTestCase {
     let environment = LoomUIEnvironment {
-        var context = LoomUIContext(theme: .light, localize: _NSLocalizedString)
-        let libraries = LoomLibraries([LoomLibrary(name: "ui", summary: "", functions: [LoomFunction("publish", ["value"], kind: .action, summary: "")])])
-        libraries.implementAction("ui.publish") { args, call in
-            guard let view = call.origin as? LoomView else { return }
-            LoomScreenController.owner(of: view)?.onPublish?(args[0])
-        }
-        context.libraries = context.libraries.merged(with: libraries)
-        return context
+        LoomUIContext(theme: .light, localize: _NSLocalizedString)
     }
 
     override class func setUp() {
@@ -102,6 +95,7 @@ extension PeerCallSurface {
         var videos = videos
         if faded {
             state.mouseInside = false
+            state.externalState.remoteVideoState = .active
             let view = MetalCallVideo()
             view.videoMetrics = .init(resolution: CGSize(width: 1280, height: 720), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
             videos = [.init(view: view, isIncoming: true)]
@@ -109,51 +103,7 @@ extension PeerCallSurface {
         update(PeerCallSurfaceUpdate(state: state, arguments: arguments, size: frame.size, animated: duration > 0, videos: videos))
     }
 
-    func update(duration: Double, incoming: CallVideo? = nil, outgoing: CallVideo? = nil, conference: Bool = false) {
-        let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""), conferenceReference: conference ? conferenceMessageId : nil)
-        let state = peerCallState(makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
-        let videos = [(incoming, true), (outgoing, false)].compactMap { view, isIncoming in view.map { PeerCallVideoFrames.Video(view: $0, isIncoming: isIncoming) } }
-        update(PeerCallSurfaceUpdate(state: state, arguments: Arguments(openSettings: {}, addMembers: { _ in }), size: frame.size, animated: duration > 0, videos: videos))
-    }
-
-    var videosSwapped: Bool { loomView?.runtime.value(of: "videosSwapped")?.isTruthy == true }
-    var previewCorner: String? { loomView?.runtime.value(of: "previewCorner")?.asString }
     var keyShown: Bool { loomView?.runtime.value(of: "keyShown")?.isTruthy == true }
-}
-
-extension CallVideo {
-    var hostedLayer: CALayer? { (self as? LoomHostedLayer)?.layer }
-
-    var owner: NSView? {
-        var layer = hostedLayer
-        while let current = layer {
-            if let view = current.delegate as? NSView { return view }
-            layer = current.superlayer
-        }
-        return nil
-    }
-
-    var frame: NSRect {
-        guard let hostedLayer, let owner, let root = owner.layer else { return .zero }
-        return hostedLayer.convert(hostedLayer.bounds, to: root)
-    }
-
-    func paintOrder(in loomView: LoomView) -> Int? {
-        loomView.layer?.paintOrder { $0 === hostedLayer }
-    }
-}
-
-extension CALayer {
-    func paintOrder(_ matches: (CALayer) -> Bool) -> Int? {
-        var index = 0
-        func visit(_ layer: CALayer) -> Int? {
-            if matches(layer) { return index }
-            index += 1
-            for child in layer.sublayers ?? [] { if let found = visit(child) { return found } }
-            return nil
-        }
-        return visit(self)
-    }
 }
 
 extension PeerCallPresenter {

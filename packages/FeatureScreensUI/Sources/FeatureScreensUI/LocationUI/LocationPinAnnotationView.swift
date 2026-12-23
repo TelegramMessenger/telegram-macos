@@ -1,4 +1,5 @@
 import LoomCore
+import LoomAppKit
 import LoomUI
 import MapKit
 import Postbox
@@ -245,11 +246,10 @@ final class LiveLocationMap: LocationMapView {
 
     private func updateMask() {
         let bounds = map.bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        mask.frame = bounds
-        mask.path = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        CATransaction.commit()
+        withoutLayerActions {
+            mask.frame = bounds
+            mask.path = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        }
     }
 
     override func layoutMap() {

@@ -1,12 +1,13 @@
 import ui
 
-meta title = "Telegram.WidgetController"
+requires account
+meta host = "FeatureScreensUI.WidgetCarousel"
 meta background = "clear"
 meta ready = "firstReady"
 meta structuralAnimation = 0
 
 state leadingCardCount = 0
-state includesAppIcon = false
+state available = []
 state initialSelection = 0
 state selected = 0
 state forward = true
@@ -23,7 +24,7 @@ on appear() {
 
 func cards() = map(range(leadingCardCount), index => "widgetCarousel:leading:" + str(index))
     + ["widgetCarousel:appearance"]
-    + (includesAppIcon ? ["widgetCarousel:appIcon"] : [])
+    + (contains(available, "appIcon") ? ["widgetCarousel:appIcon"] : [])
     + ["widgetCarousel:stickers", "widgetCarousel:recentPeers"]
 
 func stepped(index, delta, total) = (index + delta + total) % total

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,9 +28,9 @@ LOOM = [
     (re.compile(r"\bskinHeight\s*!=\s*\d+"), "branches on a skinned row height"),
 ]
 SWIFT = [
-    (re.compile(r"LoomSkinHost\.(?:chatListButtons|tabBarHidden|classicChrome|deprecatedBox)\b"), "reads a host skin switch"),
-    (re.compile(r"LoomSkinHost\.chrome\(screen:"), "passes skin layout choices to a document"),
-    (re.compile(r"LoomSkinHost\.chat\??\.(?:header|panels|composer|composerPanels|headerAvatar)\b"), "reads a skin layout choice"),
+    (re.compile(r"\bLoomSkinHost\s*\.\s*(?:chatListButtons|tabBarHidden|classicChrome|deprecatedBox)\b"), "reads a host skin switch"),
+    (re.compile(r"\bLoomSkinHost\s*\.\s*chrome\(\s*screen\s*:"), "passes skin layout choices to a document"),
+    (re.compile(r"\bLoomSkinHost\s*\.\s*chat\??\s*\.\s*(?:header|panels|composer|composerPanels|headerAvatar)\b"), "reads a skin layout choice"),
 ]
 SKIN_LAYER = (
     "packages/InputDataUI/Sources/InputDataUI/LoomSkinHost.swift",
@@ -39,8 +40,12 @@ SKIN_LAYER = (
 
 
 def files():
-    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, text=True, check=True).stdout
-    for path in listed.splitlines():
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--cached", "--others", "--exclude-standard",
+                             "-z", "--", "*.loom", "*.swift"], stdout=subprocess.PIPE, check=True).stdout
+    for raw in listed.split(b"\0"):
+        if not raw:
+            continue
+        path = os.fsdecode(raw)
         if path.startswith(("packages/Loom/", "skins/", "docs/")) or path.startswith(SKIN_LAYER):
             continue
         if path.endswith((".test.loom", ".mock.loom")) or "/Tests/" in path:
@@ -53,14 +58,17 @@ def scan():
     for path in files():
         patterns = LOOM if path.endswith(".loom") else SWIFT
         try:
-            text = (ROOT / path).read_text()
+            text = (ROOT / path).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         hits = []
         for pattern, reason in patterns:
             for match in pattern.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                hits.append((line, match.group(0).strip(), reason))
+                snippet = match.group(0).strip()
+                if patterns is SWIFT:
+                    snippet = "".join(snippet.split())
+                hits.append((line, snippet, reason))
         if hits:
             found[path] = sorted(hits)
     return found
@@ -103,4 +111,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.stdout.errors == "strict":
+        sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

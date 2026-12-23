@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public extension CGSize {
     func fitted(_ size: CGSize) -> CGSize {
@@ -24,24 +23,27 @@ public extension CGSize {
     }
 
     var bounds: CGRect {
-        return NSMakeRect(0, 0, width, height)
+        return CGRect(origin: CGPoint(x: 0, y: 0), size: self)
     }
 }
 
 public extension CGRect {
     var center: CGPoint {
-        return CGPoint(x: self.midX, y: self.midY)
+        return CGPoint(x: corner.x + extent.width / 2, y: corner.y + extent.height / 2)
     }
-    func focus(_ size:NSSize) -> NSRect {
-        var x:CGFloat = 0
-        var y:CGFloat = 0
-
-        x = CGFloat(round((self.width - size.width)/2.0))
-        y = CGFloat(round((self.height - size.height)/2.0))
-
-        return NSMakeRect(x, y, size.width, size.height)
+    func focus(_ size: CGSize) -> CGRect {
+        let extent = self.extent
+        let x = round((extent.width - size.width) / 2)
+        let y = round((extent.height - size.height) / 2)
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 
+    fileprivate var corner: CGPoint {
+        return CGPoint(x: min(origin.x, origin.x + size.width), y: min(origin.y, origin.y + size.height))
+    }
+    fileprivate var extent: CGSize {
+        return CGSize(width: abs(size.width), height: abs(size.height))
+    }
 }
 
 public extension CGPoint {
@@ -56,25 +58,22 @@ public extension CGSize {
     }
 
     func centered(in rect: CGRect) -> CGRect {
+        let extent = rect.extent
         let origin = CGPoint(
-            x: rect.origin.x + (rect.width - self.width) / 2,
-            y: rect.origin.y + (rect.height - self.height) / 2
+            x: rect.origin.x + (extent.width - self.width) / 2,
+            y: rect.origin.y + (extent.height - self.height) / 2
         )
         return CGRect(origin: origin, size: self)
     }
 }
 
-public extension NSRect {
-    func apply(multiplier: NSSize) -> NSRect {
-        return NSMakeRect(round(minX * multiplier.width), round(minY * multiplier.height), round(width * multiplier.width), round(height * multiplier.height))
+public extension CGRect {
+    func apply(multiplier: CGSize) -> CGRect {
+        return CGRect(origin: CGPoint(x: round(corner.x * multiplier.width), y: round(corner.y * multiplier.height)),
+                      size: CGSize(width: round(extent.width * multiplier.width), height: round(extent.height * multiplier.height)))
     }
 }
 
-public extension NSEdgeInsets {
-    init(left:CGFloat = 0, right:CGFloat = 0, top:CGFloat = 0, bottom:CGFloat = 0) {
-        self.init(top: top, left: left, bottom: bottom, right: right)
-    }
-}
 
 public func - (left: CGSize, right: CGSize) -> CGSize { return CGSize(width: left.width - right.width, height: left.height - right.height) }
 public func * (point: CGSize, scalar: CGFloat) -> CGSize { return CGSize(width: point.width * scalar, height: point.height * scalar) }

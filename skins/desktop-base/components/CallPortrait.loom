@@ -1,0 +1,25 @@
+component CallPortrait(image, index, metal, animating, level, canvas, clock, fade) {
+    ZStack(alignment: .topLeading) {
+        if metal {
+            let colors = peerCallColors[index]
+            MetalView("meshGradient", colors[0], colors[1], colors[2], colors[3], 0, [0.9, 1.1, 0.2], canvas,
+                      animated: animating, animatesArgs: true, clock: clock)
+                .frame(width: 170, height: 170)
+                .animation(duration: fade, curve: "easeInOut")
+                .mask {
+                    MetalView("blob", "#FFFFFF", [7], animated: animating).frame(width: 170, height: 170)
+                        .scale(1 + max(0, min(1, level)) * 0.1).animation(duration: 0.2, curve: "easeOut")
+                }
+                .margin(leading: (200 - 170) / 2, top: (200 - 170) / 2)
+                .accessibility(role: "none").id("callAvatarBlob")
+        } else {
+            VoiceLevel(level: level, animated: animating, color: peerCallColors[index][0]).frame(width: 200, height: 200)
+                .accessibility(role: "none").id("callAvatarBlob")
+        }
+        if image != "" {
+            Avatar(image: image, size: 120).margin(leading: 40, top: 40)
+                .accessibility(role: "none").id("callAvatar")
+        }
+    }
+    .frame(width: 200, height: 200)
+}

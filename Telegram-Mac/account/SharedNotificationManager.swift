@@ -6,7 +6,6 @@ import TelegramContext
 import BuildConfig
 import LoomAppKit; import FoundationUtils
 import LoomUI
-import ObjcUtils
 import FeatureScreensUI
 import PasscodeCore
 import WalletContext
@@ -38,10 +37,8 @@ struct LockNotificationsData : Equatable {
 
 final class SharedNotificationBindings {
     let navigate: (AccountRecordId, LaunchNavigation) -> Void
-    let applyMaxReadIndexInteractively:(MessageIndex)->Void
-    init(navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void, applyMaxReadIndexInteractively: @escaping (MessageIndex) -> Void) {
+    init(navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void) {
         self.navigate = navigate
-        self.applyMaxReadIndexInteractively = applyMaxReadIndexInteractively
     }
 }
 
@@ -158,9 +155,9 @@ final class SharedNotificationManager : NSObject {
 
         Platform.current.notifications.requestAuthorization { _ in }
         
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsLocked), name: NSNotification.Name(rawValue: "com.apple.screenIsLocked"), object: nil)
-        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenIsUnlocked), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
         self.workspaceObservations = [
+            Platform.current.workspace.observe(.screenDidLock) { [weak self] in self?.screenIsLocked() },
+            Platform.current.workspace.observe(.screenDidUnlock) { [weak self] in self?.screenIsUnlocked() },
             Platform.current.workspace.observe(.sessionDidResignActive) { [weak self] in self?.screenIsLocked() },
             Platform.current.workspace.observe(.sessionDidBecomeActive) { [weak self] in self?.sessionDidBecomeActive() },
         ]
@@ -191,7 +188,6 @@ final class SharedNotificationManager : NSObject {
                     context.sharedContext.closeCallWindowModals()
                     _ = context.sharedContext.getAudioPlayer()?.pause()
                     let unlocked = ValuePromise<Bool>(false)
-                    PasscodeLoomScreens.ensureRegistered()
                     let session = PasscodeLock(accountManager, useTouchId: settings.useTouchId, logoutImpl: self.logout)
                     guard let environment = InputDataUIHooks.shared.loomEnvironment(theme),
                           let controller = LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session], onResult: { if $0 == .bool(true) { unlocked.set(true) } }) else {
@@ -264,7 +260,7 @@ final class SharedNotificationManager : NSObject {
             }
             } |> map { timeout -> Bool in
                 if let timeout = timeout {
-                    return Int64(timeout) < SystemIdleTime()
+                    return Int64(timeout) < Int64(Platform.current.input.idleTime)
                 } else  {
                     return false
                 }
@@ -335,7 +331,7 @@ final class SharedNotificationManager : NSObject {
 
     static func relaunchAfterLocalWipe() {
         do {
-            try appRelaunchProcess().run()
+            try Platform.current.application.relaunchAfterExit()
         } catch {
             Logger.shared.log("LocalWipe", "relaunch failed: \(error)")
         }
@@ -343,7 +339,7 @@ final class SharedNotificationManager : NSObject {
     }
     
     
-    @objc func screenIsLocked() {
+    func screenIsLocked() {
         updatePasslock()
         updateLocked { (previous) -> LockNotificationsData in
             return previous.withUpdatedScreenLock(true)
@@ -351,7 +347,7 @@ final class SharedNotificationManager : NSObject {
         _isLockedValue.set(true)
     }
     
-    @objc func sessionDidBecomeActive() {
+    func sessionDidBecomeActive() {
         LocalAgentScreenLock.whenUnlocked { [weak self] in
             guard let self, self._lockedValue.screenLock else {
                 return
@@ -360,7 +356,7 @@ final class SharedNotificationManager : NSObject {
         }
     }
 
-    @objc func screenIsUnlocked() {
+    func screenIsUnlocked() {
         updateLocked { (previous) -> LockNotificationsData in
             return previous.withUpdatedScreenLock(false)
         }

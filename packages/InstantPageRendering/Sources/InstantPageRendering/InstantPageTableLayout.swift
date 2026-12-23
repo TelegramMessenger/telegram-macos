@@ -1,4 +1,4 @@
-import Cocoa
+import LoomCore; import Foundation; import PlatformServices
 import Postbox
 import TelegramCore
 
@@ -38,11 +38,11 @@ public struct InstantPageTableLayout {
 }
 
 extension TableHorizontalAlignment {
-    var textAlignment: NSTextAlignment {
+    var textAlignment: LoomTextAlignment {
         switch self {
-        case .left: return .left
+        case .left: return .leading
         case .center: return .center
-        case .right: return .right
+        case .right: return .trailing
         }
     }
 }
@@ -52,8 +52,7 @@ struct InstantPageTableColumns {
 
     mutating func place(_ cell: InstantPageTableCell, in row: Int, nextColumn: inout Int) -> Range<Int> {
         if let spans = rowSpans[row] {
-            for span in spans {
-                guard span.lowerBound == nextColumn else { break }
+            for span in spans.sorted(by: { $0.lowerBound < $1.lowerBound }) where span.lowerBound == nextColumn {
                 nextColumn = span.upperBound
             }
         }
@@ -94,8 +93,7 @@ struct InstantPageTableRowSpans<Cell> {
 
     func skipCoveredColumns(in row: Int, column: inout Int, x: inout CGFloat, columnWidths: [CGFloat]) {
         guard let rowSpans = spans[row] else { return }
-        for span in rowSpans {
-            guard span.column == column else { break }
+        for span in rowSpans.sorted(by: { $0.column < $1.column }) where span.column == column {
             x = tableSpanWidth(columnWidths, column: column, span: span.colspan, initial: x)
             column += span.colspan
         }
@@ -204,7 +202,7 @@ private struct PendingTableCell {
 
 }
 
-public let instantPageTableCellInsets = NSEdgeInsetsMake(14.0, 12.0, 14.0, 12.0)
+public let instantPageTableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
 let instantPageTableBorderWidth: CGFloat = 1.0
 
 private struct TableTextMetrics {
@@ -230,7 +228,7 @@ private func tableTextMetrics(_ item: InstantPageTextItem) -> TableTextMetrics? 
     return TableTextMetrics(lineHeight: lineAdvance, baselineShift: fontLineHeight - loomBaseline)
 }
 
-private func verticalTextOffset(_ verticalAlignment: TableVerticalAlignment, height: CGFloat, boundingHeight: CGFloat, insets: NSEdgeInsets) -> CGFloat {
+private func verticalTextOffset(_ verticalAlignment: TableVerticalAlignment, height: CGFloat, boundingHeight: CGFloat, insets: PlatformEdgeInsets) -> CGFloat {
     switch verticalAlignment {
     case .top:
         return insets.top
@@ -286,7 +284,7 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
     let borderWidth = bordered ? instantPageTableBorderWidth : 0.0
     let totalCellPadding = insets.left + insets.right
     let cellWidthLimit = boundingWidth - totalCellPadding
-    let columnCount = maxTableColumnCount(rows)
+    var columnCount = 0
     var minColumnWidths: [Int: CGFloat] = [:]
     var maxColumnWidths: [Int: CGFloat] = [:]
     var columnSpans: [Range<Int>: (CGFloat, CGFloat)] = [:]
@@ -313,12 +311,13 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
             if cell.colspan > 1 {
                 let span = columnSpans[columns]
                 columnSpans[columns] = (max(span?.0 ?? minimum, minimum), max(span?.1 ?? preferred, preferred))
-            } else if columns.lowerBound < columnCount {
+            } else {
                 let index = columns.lowerBound
                 minColumnWidths[index] = max(minColumnWidths[index] ?? 1.0, minimum)
                 maxColumnWidths[index] = max(maxColumnWidths[index] ?? 1.0, preferred)
             }
         }
+        columnCount = max(columnCount, nextColumn)
     }
 
     let maxContentWidth = boundingWidth - borderWidth

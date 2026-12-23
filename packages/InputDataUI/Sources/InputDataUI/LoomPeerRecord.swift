@@ -24,19 +24,12 @@ public enum LoomPeerRecord {
     }
 
     public static func name(_ peer: EnginePeer) -> LoomRecord {
-        var fields: [String: Value] = [:]
-        addName(peer, to: &fields)
-        return LoomRecord(fields)
-    }
-
-    @inlinable
-    public static func addName(_ peer: EnginePeer, to fields: inout [String: Value]) {
         switch peer {
-        case let .user(peer): fields["user"] = .record(user(peer))
-        case let .legacyGroup(peer): fields["title"] = .string(peer.title)
-        case let .channel(peer): fields["title"] = .string(peer.title)
-        case let .community(peer): fields["title"] = .string(peer.title)
-        case .secretChat: break
+        case let .user(peer): return ["user": .record(user(peer))]
+        case let .legacyGroup(peer): return ["title": .string(peer.title)]
+        case let .channel(peer): return ["title": .string(peer.title)]
+        case let .community(peer): return ["title": .string(peer.title)]
+        case .secretChat: return [:]
         }
     }
 }

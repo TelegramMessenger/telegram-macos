@@ -10,10 +10,6 @@ enum L {
         static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
     }
 
-    enum channel {
-        static var eventLogOriginalMessage: String { Localization.translate(key: "Channel.EventLog.OriginalMessage", hash: 0xe6dd59525e63a7cd) }
-    }
-
     enum chat {
         static var sendMessageErrorFlood: String { Localization.translate(key: "Chat.SendMessageErrorFlood", hash: 0x559dcd13a4f4d47d) }
         static var sendMessageSlowmodeError: String { Localization.translate(key: "Chat.SendMessageSlowmodeError", hash: 0xde2663fde5373615) }
@@ -29,7 +25,6 @@ enum L {
         static var filterIncludeLimitReached: String { Localization.translate(key: "ChatList.Filter.Include.LimitReached", hash: 0xc22d787aa6d3222d) }
         static func filterIncludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Include.LimitReached.New", hash: 0x4c91138b2f4f077a, [p1]) }
         static var filterNewTitle: String { Localization.translate(key: "ChatList.Filter.NewTitle", hash: 0x9d93325b48ef17b3) }
-        static var filterTitle: String { Localization.translate(key: "ChatList.Filter.Title", hash: 0x89c8ac77366f94db) }
     }
 
     enum coldStart {
@@ -48,13 +43,8 @@ enum L {
         static var title: String { Localization.translate(key: "CrashRecovery.Title", hash: 0xf1b27ce07109649b) }
     }
 
-    enum eventLog {
-        static func serviceShowMore(_ p1: Int) -> String { Localization.translate(key: "EventLog.Service.ShowMore_other", pluralHashes: .init(zeroHolder: 0x908fe68dd30b4262, zero: 0xdf85e88bd22f5a31, one: 0xc389d2a675741a0a, two: 0x3eed4461a9f5bf2b, few: 0xfe3c7c6008876120, many: 0x61b59cad9351de28, other: 0x245df14f34d97c23), [p1]) }
-    }
-
     enum giveaway {
         static var channelsAddSelectChannel: String { Localization.translate(key: "Giveaway.Channels.Add.SelectChannel", hash: 0x3867b70dfc31bed0) }
-        static var starChooseRandomly: String { Localization.translate(key: "Giveaway.Star.ChooseRandomly", hash: 0x2255df47c892802d) }
         static var typeSpecificModalSelectUsers: String { Localization.translate(key: "Giveaway.Type.Specific.Modal.SelectUsers", hash: 0x409e316f2c3bab0a) }
     }
 
@@ -107,6 +97,5 @@ enum L {
 
     enum voiceOver {
         static var commonLocation: String { Localization.translate(key: "VoiceOver.Common.Location", hash: 0xac6aef8d5fba7039) }
-        static var commonVolume: String { Localization.translate(key: "VoiceOver.Common.Volume", hash: 0x36955108677e1f2b) }
     }
 }

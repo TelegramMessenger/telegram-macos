@@ -1,6 +1,7 @@
-import Cocoa
+import LoomAppKit; import PlatformServices
 import PlatformMac
 import InputDataUI
+import LoomAppKit
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -79,7 +80,7 @@ final class NewsReaderController {
     private var switchReturn: SwitchReturn?
     private let warm = Atomic<Warm?>(value: nil)
     private let pageAnchors = Atomic<[Int: String]>(value: [:])
-    private let readingTicker = NewsDisplayLink()
+    private let readingTicker = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var visualSample: (offset: CGFloat, time: CFTimeInterval)?
     private let preparers: [NewsReaderPreparer]
     private var jumpUntil: CFTimeInterval = 0
@@ -88,7 +89,7 @@ final class NewsReaderController {
     private var jumpSerial = 0
     private var jumpMotion: JumpMotion?
     private var jumpGestureBegan = false
-    private let jumpTicker = NewsDisplayLink()
+    private let jumpTicker = DisplayTicker(beforeTick: NewsViewUpdates.joinRunLoopCommit)
     private var pageHolds: [Int: (anchor: CGFloat, shift: CGFloat)] = [:]
     private var readingHold: (anchor: CGFloat, shift: CGFloat)? {
         get { pageHolds[front.page] }
@@ -109,11 +110,11 @@ final class NewsReaderController {
     private var shownFeed: Int?
     private var deferred: [[NewsFeedUpdate]] = [[], []]
     var headerActions: NewsHomeActions?
-    private let createdAt = CACurrentMediaTime()
+    private let createdAt = ProcessInfo.processInfo.systemUptime
     private var tracedFirstRows = false
     private var latestSelection: Selection?
     private weak var model: NewsFeedModel?
-    private weak var screen: LoomScreenController?
+    private(set) var screen: LoomScreenController?
     private var frameObserver: NSObjectProtocol?
     private var restoredState: [String: Value] = [:]
     private var restoredReading: Value = .null
@@ -127,8 +128,8 @@ final class NewsReaderController {
     private let landingTimer = NewsDeadlineTimer()
 
     private var frontPage: NewsFeedPage { pages[front.page] }
-    private var isSliding: Bool { CACurrentMediaTime() < slideUntil }
-    private var isJumping: Bool { CACurrentMediaTime() < jumpUntil }
+    private var isSliding: Bool { ProcessInfo.processInfo.systemUptime < slideUntil }
+    private var isJumping: Bool { ProcessInfo.processInfo.systemUptime < jumpUntil }
     var rowsWidth: CGFloat { frontPage.feed.frame.width }
     var hasQuery: Bool { screen?.currentState["query"]?.text.isEmpty == false }
 
@@ -191,7 +192,7 @@ final class NewsReaderController {
             let rows = self.pages.indices.contains(scope) ? self.pages[scope].feed.rows : self.frontPage.feed.rows
             if rows.suppressesOpenAfterMenu { return true }
             if item.isExpanded, item.expandedLayout?.hasMore == true { item.open() }
-            else if let event = Platform.current.input.nativeEvent, let window = event.window, event.type == .leftMouseUp || event.type == .leftMouseDown,
+            else if let event = Platform.current.input.nativeEvent, let window = event.window as? Window, event.type == .leftMouseUp || event.type == .leftMouseDown,
                     rows.openLink(atWindowPoint: event.locationInWindow, in: window) { return true }
             else { item.arguments.open(item.post) }
             return true
@@ -240,7 +241,7 @@ final class NewsReaderController {
 
         func preparePage(_ page: Int, entries: [NewsEntry], feed: Int, appearance: Appearance, mode: NewsDisplayMode,
                          anchor: String?, near: String?, visible: Set<String>, bandAnchor: String?, restoreEnabled: Bool) -> (prepared: NewsReaderPrepared, elapsed: Double)? {
-            let started = CACurrentMediaTime()
+            let started = ProcessInfo.processInfo.systemUptime
             let restoreAnchor = restoreEnabled ? restores.with { $0[page] } : nil
             var priority = NewsReaderPriority()
             priority.anchor = restoreAnchor.flatMap { $0.isEmpty ? nil : $0 } ?? anchor
@@ -254,12 +255,12 @@ final class NewsReaderController {
             }
             if restoreAnchor != nil { _ = restores.modify { var p = $0; p[page] = nil; return p } }
             basis[page] = WarmBasis(mode: mode, appearance: appearance, pending: prepared.pending)
-            return (prepared, (CACurrentMediaTime() - started) * 1000)
+            return (prepared, (ProcessInfo.processInfo.systemUptime - started) * 1000)
         }
 
         let signal = combineLatest(queue: newsReaderQueue, model.statePromise.get(), selection.get(), appearanceSignal, prepareRequests.get())
         |> map { state, selection, appearance, _ -> [Prepared] in
-            let prepareStarted = CACurrentMediaTime()
+            let prepareStarted = ProcessInfo.processInfo.systemUptime
             let current = state.tab.index
             let entries: [NewsEntry]
             let feed: Int
@@ -281,7 +282,7 @@ final class NewsReaderController {
             let visible = visibleIdentities.with { $0 }
             guard let primary = preparePage(current, entries: entries, feed: feed, appearance: appearance, mode: state.readerMode,
                                             anchor: selection?.identity, near: near, visible: visible, bandAnchor: readingIdentity.with { $0 } ?? near, restoreEnabled: feed == current) else {
-                NewsFeedTrace.log(String(format: "reader prepare mode \(state.readerMode) superseded after %.1f ms", (CACurrentMediaTime() - prepareStarted) * 1000))
+                NewsFeedTrace.log(String(format: "reader prepare mode \(state.readerMode) superseded after %.1f ms", (ProcessInfo.processInfo.systemUptime - prepareStarted) * 1000))
                 return []
             }
             let prepared = primary.prepared
@@ -363,14 +364,14 @@ final class NewsReaderController {
         let prepared = result.prepared
         let transition = prepared.update
         let feed = prepared.feed
-        let mergeStarted = CACurrentMediaTime()
+        let mergeStarted = ProcessInfo.processInfo.systemUptime
         let wasRestoring = page.feed.isRestoring
         pendingRows = prepared.pending
         defer {
             if index == front.page, !page.feed.isRestoring {
                 if wasRestoring { publishCurrentReading() } else { republishMovedReading() }
             }
-            NewsFeedTrace.log("reader merge page \(index) mode \(result.mode)\(prepared.switchesMode ? " switch" : "") pending \(prepared.pending) \(NewsFeedTrace.ms(from: mergeStarted)) ms\(modeTapAt.map { String(format: " since tap %.1f ms", (CACurrentMediaTime() - $0) * 1000) } ?? "")")
+            NewsFeedTrace.log("reader merge page \(index) mode \(result.mode)\(prepared.switchesMode ? " switch" : "") pending \(prepared.pending) \(NewsFeedTrace.ms(from: mergeStarted)) ms\(modeTapAt.map { String(format: " since tap %.1f ms", (ProcessInfo.processInfo.systemUptime - $0) * 1000) } ?? "")")
             if prepared.switchesMode {
                 modeTapAt = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + NewsMorphMotion.modeDuration + Self.shadowSettle) { [weak self] in self?.requestFullPrepare() }
@@ -470,7 +471,7 @@ final class NewsReaderController {
         let prepared = result.prepared
         let transition = prepared.update
         let wasEmpty = page.feed.count == 0 && !page.feed.isRestoring
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         if isSliding, !wasEmpty {
             if transition.changesRows { deferred[index].append(transition) }
         } else if index != front.page, !wasEmpty {
@@ -508,7 +509,7 @@ final class NewsReaderController {
         guard let runtime = screen?.loomView?.runtime, runtime.value(of: "reduceMotion")?.isTruthy == false,
               let duration = runtime.value(of: "slideDuration")?.asDouble, duration > 0 else { return }
         let hold = duration + (runtime.value(of: "motionSettle")?.asDouble ?? 0)
-        slideUntil = CACurrentMediaTime() + hold
+        slideUntil = ProcessInfo.processInfo.systemUptime + hold
         slideTimer.schedule(after: hold)
     }
 
@@ -546,14 +547,14 @@ final class NewsReaderController {
 
     private func focusPendingSelection() {
         let page = frontPage
-        if pendingFocus != nil, CACurrentMediaTime() > pendingFocusUntil {
+        if pendingFocus != nil, ProcessInfo.processInfo.systemUptime > pendingFocusUntil {
             NewsFeedTrace.log("reader selection focus expired")
             pendingFocus = nil
         }
         guard let selection = latestSelection, pendingFocus == selection.sequence, let item = page.feed.item(stableId: selection.identity) else { return }
         page.feed.noteProgrammaticScroll("selection focus")
         if let key = page.feed.rows.key(of: item), screen?.handle("focusPost", [.int(key)]) == true {
-            NewsFeedTrace.log("reader focus selection key \(key) after \(String(format: "%.2f", CACurrentMediaTime() - (pendingFocusUntil - Self.focusWindow))) s")
+            NewsFeedTrace.log("reader focus selection key \(key) after \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - (pendingFocusUntil - Self.focusWindow))) s")
             pendingFocus = nil
             page.feed.republishRows()
         }
@@ -597,14 +598,14 @@ final class NewsReaderController {
         prepareRequests.set(prepareRequestCount)
     }
 
-    private func swallowsWheel(_ event: NSEvent) -> Bool {
-        if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+    private func swallowsWheel(_ event: PlatformInputEvent) -> Bool {
+        if event.scrollPhase == .began || event.scrollPhase == .mayBegin {
             swallowsMomentum = false
             momentumActive = false
             return false
         }
-        let momentum = !event.momentumPhase.isEmpty
-        let ending = event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled)
+        let momentum = event.momentumScrollPhase != .none
+        let ending = event.momentumScrollPhase == .ended || event.momentumScrollPhase == .cancelled
         momentumActive = momentum && !ending
         guard momentum, swallowsMomentum else { return false }
         if ending { swallowsMomentum = false }
@@ -662,7 +663,7 @@ final class NewsReaderController {
     }
 
     private func scheduleShadow(after wait: Double) {
-        let due = CACurrentMediaTime() + wait
+        let due = ProcessInfo.processInfo.systemUptime + wait
         guard due < shadowDue else { return }
         shadowDue = due
         shadowTimer.schedule(after: wait)
@@ -691,8 +692,7 @@ final class NewsReaderController {
         }
     }
 
-    func makeScreen(context: any AccountContextProtocol) -> LoomScreenController? {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+    func attachScreen(context: any AccountContextProtocol) -> Bool {
         let actions = NewsHomeActions(
             selectTab: { [weak self] index in
                 guard let self else { return }
@@ -705,8 +705,8 @@ final class NewsReaderController {
             },
             setMode: { [weak self] mode in
                 guard let self else { return }
-                self.modeTapAt = CACurrentMediaTime()
-                _ = self.modeTapTime.swap(CACurrentMediaTime())
+                self.modeTapAt = ProcessInfo.processInfo.systemUptime
+                _ = self.modeTapTime.swap(ProcessInfo.processInfo.systemUptime)
                 NewsFeedTrace.log("reader mode tap \(mode) rows \(self.frontPage.feed.count) shadow \(self.lastShadow.map { "\($0.rows) rows \($0.pending) pending" } ?? "none")")
                 self.headerActions?.setMode(mode)
             },
@@ -719,11 +719,10 @@ final class NewsReaderController {
         })
         var state = restoredState
         state["now"] = .int(Int(context.timestamp))
-        guard let screen = LoomScreens.make(.bundled(id: "news.reader", bundle: .module), environment: environment, account: context, state: state, media: feeds.media, layers: NewsRefreshDropMedia.layers, images: feeds.imageSource, hostTextRegistry: feeds.hostText, aboveNativesInScrolls: true) as? LoomScreenController else { return nil }
-        _ = screen.hostObject("news.feed") { host }
+        guard let screen = LoomScreens.controller("news.reader", context: context, state: state, native: ["host": host]) as? LoomScreenController else { return false }
         screen.barHeight = 0
         self.screen = screen
-        return screen
+        return true
     }
 
     func clearQuery() { _ = screen?.handle("clearReaderQuery") }
@@ -776,7 +775,7 @@ final class NewsReaderController {
         pages.forEach { $0.feed.placeRestored() }
         viewResized()
         if pages.contains(where: { $0.feed.isRestoring }), preparedInbox.with({ $0.isEmpty }) {
-            let waited = CACurrentMediaTime()
+            let waited = ProcessInfo.processInfo.systemUptime
             let landed = firstPrepared.wait(timeout: .now() + Self.restoreLandingWait) == .success
             NewsFeedTrace.log("reader restore waited \(NewsFeedTrace.ms(from: waited)) ms for the first rows, \(landed ? "landed" : "timed out")")
         }
@@ -806,7 +805,7 @@ final class NewsReaderController {
         readingHold = nil
         sequence += 1
         pendingFocus = focuses ? sequence : nil
-        pendingFocusUntil = CACurrentMediaTime() + Self.focusWindow
+        pendingFocusUntil = ProcessInfo.processInfo.systemUptime + Self.focusWindow
         selection.set(Selection(sequence: sequence, identity: identity, searchPosts: searchPosts))
     }
 
@@ -814,12 +813,12 @@ final class NewsReaderController {
         let model = Self.scrollOffset(of: feed)
         guard let (view, scroll) = Self.scrollView(of: feed), let content = view.scrollContentLayers(of: scroll).first,
               content.animationKeys()?.isEmpty == false, let presented = content.presentation() else {
-            visualSample = (model, CACurrentMediaTime())
+            visualSample = (model, ProcessInfo.processInfo.systemUptime)
             return (model, false)
         }
         let visual = model + (-presented.position.y - scroll.scrollOffset.y)
         guard let target else { return (visual, true) }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         var offset = visual
         if target > now, let last = visualSample, now - last.time > 0.002, now - last.time < 0.05 {
             let velocity = (visual - last.offset) / CGFloat(now - last.time)
@@ -963,13 +962,12 @@ final class NewsReaderController {
     private func resetReadingFramesForGlide() {
         let feed = frontPage.feed
         guard let (view, scroll) = Self.scrollView(of: feed), let content = view.scrollContentLayers(of: scroll).first,
-              let glide = content.animation(forKey: LoomView.glideAnimationKey) as? CAKeyframeAnimation, glide.calculationMode == .discrete,
-              let values = glide.values, let keyTimes = glide.keyTimes, !values.isEmpty, keyTimes.count >= values.count, reading != nil else { return }
-        let begin = content.convertTime(glide.beginTime, to: nil)
+              let glide = content.glide, reading != nil else { return }
+        let begin = content.convertTime(glide.begin, to: nil)
         readingTicker.stop()
-        newsJumpNote("\(feed.scrollId) reading glide false keys \(values.count)")
+        newsJumpNote("\(feed.scrollId) reading glide false keys \(glide.offsets.count)")
         if NewsFeedTrace.enabled {
-            NewsFeedTrace.log("reading glide false keys \(values.count) begin \(String(format: "%.4f", begin - CACurrentMediaTime())) duration \(String(format: "%.3f", glide.duration))")
+            NewsFeedTrace.log("reading glide false keys \(glide.offsets.count) begin \(String(format: "%.4f", begin - ProcessInfo.processInfo.systemUptime)) duration \(String(format: "%.3f", glide.duration))")
         }
     }
 
@@ -977,7 +975,7 @@ final class NewsReaderController {
         releaseReadingHoldIfPassed()
         if let view = frontPage.feed.rows.view { attachGlide(view) }
         let starting = !readingTicker.isRunning
-        let reading = readingScrollOffset(frontPage.feed, at: starting ? CACurrentMediaTime() + frameInterval() : nil)
+        let reading = readingScrollOffset(frontPage.feed, at: starting ? ProcessInfo.processInfo.systemUptime + frameInterval() : nil)
         if reading.residual, !isJumping, let view = frontPage.feed.rows.view {
             if starting { publishReading(readingAt(scrollOffset: reading.offset, jump: false)) }
             readingTicker.start(on: view) { [weak self] target in
@@ -1050,11 +1048,11 @@ final class NewsReaderController {
 
     @discardableResult
     private func jump(to target: NewsRow) -> Bool {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
+        Platform.current.compositor.begin(animated: nil)
+        defer { Platform.current.compositor.commit() }
         let feed = frontPage.feed
         guard let (view, scroll) = Self.scrollView(of: feed), let targetIndex = feed.index(of: target), scroll.frame.height > 0 else { return false }
-        let started = CACurrentMediaTime()
+        let started = ProcessInfo.processInfo.systemUptime
         let viewport = scroll.frame.height
         pendingJump = nil
         landing = nil
@@ -1068,7 +1066,7 @@ final class NewsReaderController {
         let modelTravel = modelFinal - currentScroll
         let jumpDuration = view.runtime.value(of: "jumpDuration")?.asDouble ?? 0
         let animates = jumpDuration > 0 && view.runtime.value(of: "reduceMotion")?.isTruthy == false && abs(modelTravel) > 0.5
-        if animates { feed.holdAvatarsWithRows(until: CACurrentMediaTime() + jumpDuration) }
+        if animates { feed.holdAvatarsWithRows(until: ProcessInfo.processInfo.systemUptime + jumpDuration) }
         let margin = Self.bandMargin
         let finalBand = (modelFinal - margin) ..< (modelFinal + viewport + margin)
         var restBand: Range<CGFloat>?
@@ -1080,7 +1078,7 @@ final class NewsReaderController {
             feed.realize(documentRange: (start - margin) ..< (start + viewport + margin))
             restBand = finalBand
         }
-        let firstMs = (CACurrentMediaTime() - started) * 1000
+        let firstMs = (ProcessInfo.processInfo.systemUptime - started) * 1000
         let laidTop = feed.laidOutTop(index: targetIndex)
         let targetTop = laidTop ?? modelTop
         let finalScroll = finalOffset(top: targetTop)
@@ -1090,8 +1088,8 @@ final class NewsReaderController {
         NewsFeedTrace.log("jump build 0 rows \(String(format: "%.1f", firstMs)) ms travel \(Int(travel)) stretch \(Int(stretch))")
         let duration = stretch > 0.5 ? jumpDuration : 0
         let hold = duration > 0 ? duration + (view.runtime.value(of: "motionSettle")?.asDouble ?? 0) : 0
-        jumpUntil = CACurrentMediaTime() + max(hold, Self.jumpGuard)
-        feed.holdWork(until: CACurrentMediaTime() + hold)
+        jumpUntil = ProcessInfo.processInfo.systemUptime + max(hold, Self.jumpGuard)
+        feed.holdWork(until: ProcessInfo.processInfo.systemUptime + hold)
         stopJumpMotion()
         watchReaderWheel()
         jumpGestureBegan = false
@@ -1100,7 +1098,7 @@ final class NewsReaderController {
         let from = duration > 0 && abs(travel) > viewport ? (travel > 0 ? finalScroll - viewport : finalScroll + viewport) : (duration > 0 ? scroll.scrollOffset.y : finalScroll)
         view.scroll(scroll, toOffset: from, animated: false)
         if duration > 0 {
-            jumpMotion = JumpMotion(target: target, from: targetTop - scroll.scrollOffset.y, to: targetTop - finalScroll, start: CACurrentMediaTime(), duration: duration)
+            jumpMotion = JumpMotion(target: target, from: targetTop - scroll.scrollOffset.y, to: targetTop - finalScroll, start: ProcessInfo.processInfo.systemUptime, duration: duration)
             jumpTicker.start(on: view) { [weak self] time in self?.jumpFrame(time); return true }
         }
         landing = Landing(target: target, top: targetTop - finalScroll)
@@ -1111,11 +1109,11 @@ final class NewsReaderController {
         NewsFeedTrace.log("jump pass \(NewsFeedTrace.ms(from: started)) ms")
         DispatchQueue.main.async { [weak self, weak feed] in
             guard let self, let feed, self.jumpSerial == serial else { return }
-            let restStarted = CACurrentMediaTime()
-            CATransaction.begin()
+            let restStarted = ProcessInfo.processInfo.systemUptime
+            Platform.current.compositor.begin(animated: nil)
             if let restBand { feed.realize(documentRange: restBand) }
             if self.isJumping { self.publishReading(landingReading) }
-            CATransaction.commit()
+            Platform.current.compositor.commit()
             NewsFeedTrace.log("jump rest \(NewsFeedTrace.ms(from: restStarted)) ms")
         }
         let stableId = target.stableId
@@ -1131,7 +1129,7 @@ final class NewsReaderController {
         stopJumpMotion()
         readingTicker.stop()
         readingHold = nil
-        jumpUntil = CACurrentMediaTime() + Self.latestDuration
+        jumpUntil = ProcessInfo.processInfo.systemUptime + Self.latestDuration
         feed.scrollToTop(animated: true)
         feed.noteProgrammaticScroll("latest")
         let reading = readingAt(scrollOffset: Self.scrollOffset(of: feed), jump: true)
@@ -1172,10 +1170,10 @@ final class NewsReaderController {
         }
     }
 
-    private func noteReaderWheel(_ event: NSEvent) {
+    private func noteReaderWheel(_ event: PlatformInputEvent) {
         guard jumpMotion != nil else { return }
-        if event.phase.contains(.began) || event.phase.contains(.mayBegin) { jumpGestureBegan = true }
-        guard (event.phase.isEmpty && event.momentumPhase.isEmpty) || (jumpGestureBegan && event.phase.contains(.changed)) else { return }
+        if event.scrollPhase == .began || event.scrollPhase == .mayBegin { jumpGestureBegan = true }
+        guard (event.scrollPhase == .none && event.momentumScrollPhase == .none) || (jumpGestureBegan && event.scrollPhase == .active && (event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0)) else { return }
         stopJumpMotion()
         NewsFeedTrace.log("jump motion stopped by the user")
     }

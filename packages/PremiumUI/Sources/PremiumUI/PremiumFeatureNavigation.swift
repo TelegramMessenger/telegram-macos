@@ -7,15 +7,13 @@ public extension PremiumAppActions {
     static func installBoarding() {
         AppActions.register(.featureShowPremiumBoarding) { context, input in
             let (window, source, openFeatures, presentation, analyticsContext) = input
-            prem(with: PremiumBoardingController(context: context, source: (source ?? .settings).logSource, openFeatures: openFeatures, presentation: presentation ?? theme, analyticsContext: analyticsContext), for: window)
+            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["openFeatures": .bool(openFeatures)], native: ["source": (source ?? .settings).logSource, "theme": presentation ?? theme, "analytics": analyticsContext as Any]), for: window)
         }
         AppActions.register(.featureShowProfilePremiumBoarding) { context, peerId in
-            if let controller = PremiumBoardingController(context: context, source: .profile(peerId)) as? ModalPresentable {
-                LoomScreens.present(controller, for: context.window)
-            }
+            LoomScreens.open("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.profile(peerId)])
         }
         AppActions.register(.featureShowSavedTagsPremiumBoarding) { context, input in
-            prem(with: PremiumBoardingController(context: context, source: .saved_tags, openFeatures: true, analyticsContext: input.0), for: context.window, morphSource: input.1)
+            prem(with: LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "savedTags", "openFeatures": .bool(true)], native: ["analytics": input.0 as Any]), for: context.window, morphSource: input.1)
         }
     }
 
@@ -26,7 +24,7 @@ public extension PremiumAppActions {
             let presentation = analyticsContext.beginPresentation()
             if context.isPremium {
                 withExtendedLifetime(presentation) { showPremiumLimit(context: context, type: kind) }
-            } else if let controller = LoomScreens.modal("premium.limit", context: context, native: ["type": kind, "analyticsContext": analyticsContext]) {
+            } else if let controller = LoomScreens.modal("premium.limit", context: context, state: ["limit": premiumLimitState(kind, context: context)]) {
                 controller.analyticsContext = analyticsContext
                 let onDeinit = controller.onDeinit
                 controller.onDeinit = { onDeinit?(); presentation.end() }

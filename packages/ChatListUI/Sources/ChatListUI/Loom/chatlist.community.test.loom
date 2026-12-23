@@ -321,11 +321,11 @@ test "An empty search pages only when an incomplete result has arrived" {
     expect(state("page") == 1)
 }
 
-test "Unread, mention and reaction badges sit beside the preview" {
+test "Unread, mention, reaction and poll badges sit beside the preview" {
     set(data: [
         "title": "Community", "ready": true, "selected": nil, "frozen": false, "compact": false,
         "isCreator": false, "hasAdminRights": false, "bansLinkManagement": true,
-        "linkedCount": 3, "linkedLimit": 100, "pending": nil, "collapsed": nil,
+        "linkedCount": 4, "linkedLimit": 100, "pending": nil, "collapsed": nil,
         "folders": ["hasFilters": false, "sidebar": false],
         "items": [
             ["id": "201", "avatar": "peer:201", "title": "Games",
@@ -342,7 +342,12 @@ test "Unread, mention and reaction badges sit beside the preview" {
              "text": "All read", "date": "22:00", "threadId": nil, "pinned": false, "muted": false,
              "member": true, "bot": false, "previewCount": 1, "timestamp": 100,
              "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
-             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false, "badgeWidth": 20, "mention": false, "reaction": false]
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false, "badgeWidth": 20, "mention": false, "reaction": false],
+            ["id": "204", "avatar": "peer:204", "title": "Books",
+             "text": "Voted", "date": "21:00", "threadId": nil, "pinned": false, "muted": false,
+             "member": true, "bot": false, "previewCount": 1, "timestamp": 50,
+             "isForum": false, "forumAsTabs": true, "canViewHistory": true, "hasAddress": false, "linkVisible": true, "canUnhide": false,
+             "members": 0, "unread": 0, "markedUnread": false, "badgeMuted": false, "badgeWidth": 20, "mention": false, "reaction": false, "poll": true]
         ]
     ])
     handle("change", args: ["data"])
@@ -353,6 +358,8 @@ test "Unread, mention and reaction badges sit beside the preview" {
     expect(!element("badges-203").exists)
     expect(element("mention-201").frame.x > element("201").frame.x + 200)
     expect(element("reaction-202").frame.x > element("202").frame.x + 200)
+    expect(element("poll-204").exists && !element("poll-203").exists)
+    expect(element("poll-204").frame.x > element("204").frame.x + 200)
 }
 
 test "Group previews name their sender above a one-line preview" {

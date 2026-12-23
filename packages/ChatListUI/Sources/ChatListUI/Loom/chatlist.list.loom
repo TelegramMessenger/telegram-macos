@@ -151,11 +151,14 @@ component ChatTitleLine(chat, active, date, dense = false) {
             ChatListText(text: chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, role: chat.monoforum ? "titleMonoforum" : "title", active: active, smooth: chat.monoforum && smoothText, ink: chat.titleColor)
                 .lineLimit(1).alignSelf(chat.monoforum ? .top : .center)
         }
-        if status != "" { Media(status).value(active ? 1 : 0).frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
-        else if mark != "" { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
-        if chat.muted && dense {
-            ChatMutedGlyph(active: active).margin(leading: 4)
-        } else if chat.muted { Icon(name: active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
+        if status != "" || mark != "" {
+            if status != "" { Media(status).value(active ? 1 : 0).frame(width: chat.peerStatus.width, height: 16).margin(leading: 3) }
+            else { Icon(name: active ? mark + "Active" : mark).margin(leading: 3).offset(x: mark == "icon.peerVerified" ? -1 : 0) }
+        }
+        if chat.muted {
+            if dense { ChatMutedGlyph(active: active).margin(leading: 4) }
+            else { Icon(name: active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
+        }
         if chat.monoforum {
             let holder = chat.monoforum
             ZStack(alignment: .topLeading) {
@@ -164,7 +167,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
             }.frame(width: holder.width, height: 17).margin(leading: monoForumInset(chat, status, mark))
         }
         Spacer()
-        if gap > 0 { Spacer().frame(width: gap) }
+        Spacer().frame(width: gap)
         if chat.closed { Icon(name: active ? "icon.chatListTopicClosedActive" : "icon.chatListTopicClosed").margin(trailing: 4).offset(y: -1) }
         if state != "" { marks.Delivery(image: state, active: active).margin(leading: state == "icon.chatListSent" ? 2 : 0, trailing: state == "icon.chatListSent" || state == "icon.chatListRead" ? 2 : 4) }
         ChatListText(text: dense && denseTopicRow(chat) ? topicDate(chat, date) : date, role: dense && denseTopicRow(chat) ? "topicDate" : dense ? "dateDense" : "date", active: active).lineLimit(1).priority(1)
@@ -208,7 +211,7 @@ component ChatPreviewThumbnail(media) {
     ChatListMediaPreview(image: media.image, spoiler: media.spoiler, protected: media.protected, play: media.play, videoLayout: media.videoLayout)
 }
 
-component ChatPreviewMessage(chat, active, lines, write = false) {
+component ChatPreviewMessage(chat, active, lines) {
     let media = chat.mediaPreviews ?? []
     let mediaCount = min(3, count(media))
     let indent = (rowFields.storyReply(chat) ? 20 : 0) + (mediaCount > 0 ? mediaCount * 18 + 3 : 0)
@@ -254,14 +257,13 @@ component MeasuredTopicPreview(chat, active, fade, animated, reveal) {
     }
 }
 
-component ChatPreview(chat, active, topicsActive, hasTags, sender, write = false) {
-    let hasSender = count(sender) > 0
+component ChatPreview(chat, active, topicsActive, hasTags, sender, hasSender = false) {
     if chat.typing != "" {
         let kind = chat.activity.kind ?? 1
         let width = kind == 4 ? 24 : 26
         let tint = active ? "listSelectionText" : "grayIcon"
         HStack(spacing: 0, alignment: .top) {
-            TypingIndicator(kind: kind, color: tint, base: active && !savedMessages ? "#000000" : "card", still: reduceMotion)
+            TypingIndicator(kind: kind, color: tint, base: active && !savedMessages ? "clear" : "card", still: reduceMotion)
                 .offset(y: kind == 4 ? -1 : -4).id(reduceMotion && kind == 1 ? "chatlist-typing-dots:" + chat.id : "chatlist-activity:" + chat.id)
             ChatListText(text: chat.activity.text, role: .activity, active: active, smooth: smoothText)
                 .lineLimit(1).grow()
@@ -288,13 +290,11 @@ component ChatPreview(chat, active, topicsActive, hasTags, sender, write = false
         if hasTags {
             HStack(spacing: 3, alignment: .top) {
                 if hasSender { SenderLine(chat: chat, sender: sender, active: active) }
-                ZStack(alignment: .topLeading) {
-                    ChatPreviewMessage(chat: chat, active: active, lines: 1, write: write)
-                }.grow()
+                ChatPreviewMessage(chat: chat, active: active, lines: 1).grow()
             }.margin(top: hasSender ? 1 : 0).fillWidth()
         } else {
             if hasSender { ZStack(alignment: .topLeading) { SenderLine(chat: chat, sender: sender, active: active) }.frame(height: 17).margin(top: 1) }
-            ChatPreviewMessage(chat: chat, active: active, lines: hasSender ? 1 : 2, write: write)
+            ChatPreviewMessage(chat: chat, active: active, lines: hasSender ? 1 : 2)
         }
     }
 }
@@ -305,7 +305,7 @@ func badgeState(chat, active) = active ? "selected" : (rowFields.badgeMuted(chat
 
 func chatLabel(chat) = rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless)
 
-func hasUnreadMarks(chat) = chat.badge != "" || chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
+func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
 func previewReserve(chat) =
     (chat.badge != "" ? rowFields.badgeWidth(chat.badge) + 5 : (chat.pinned ? 20 : 0)) +
     (chat.mention || chat.gram ? 24 : 0) + (chat.reaction ? 24 : 0) +
@@ -314,11 +314,13 @@ func previewReserve(chat) =
 
 component ChatBadges(chat, active, unread, dense = false) {
     HStack(spacing: tokens.chatRowMarkGap ?? 4, alignment: .center) {
-        if chat.assistant { marks.AssistantBadge(active: active, muted: chat.archived) }
-        if chat.poll { Icon(name: markIcon("icon.chatListPoll", active, chat.archived)) }
-        if chat.reaction { Icon(name: markIcon("icon.chatListReaction", active, chat.archived)) }
-        if chat.gram { marks.GramBadge(active: active, muted: rowFields.badgeMuted(chat)) }
-        else if chat.mention { Icon(name: markIcon("icon.chatListMention", active, chat.archived)).offset(x: chat.badge != "" && !chat.reaction ? -(tokens.chatRowMentionShift ?? 5) : 0) }
+        if hasUnreadIcons(chat) {
+            if chat.assistant { marks.AssistantBadge(active: active, muted: chat.archived) }
+            if chat.poll { Icon(name: markIcon("icon.chatListPoll", active, chat.archived)) }
+            if chat.reaction { Icon(name: markIcon("icon.chatListReaction", active, chat.archived)) }
+            if chat.gram { marks.GramBadge(active: active, muted: rowFields.badgeMuted(chat)) }
+            else if chat.mention { Icon(name: markIcon("icon.chatListMention", active, chat.archived)).offset(x: chat.badge != "" && !chat.reaction ? -(tokens.chatRowMentionShift ?? 5) : 0) }
+        }
         if chat.badge != "" && dense {
             UnreadCount(variant: .dense, text: chat.badge, state: badgeState(chat, active))
                 .onTap { if chat.canPreview { emit("preview", chat.id) } else { app.activateRow(chat.id, "open") } }
@@ -333,9 +335,10 @@ component ChatBadges(chat, active, unread, dense = false) {
             Spacer().frame(width: chat.miniAppButton.width, height: 20)
                 .margin(leading: chat.pinned ? 7 : 12, trailing: chat.pinned ? 1 : 0)
         }
-        if chat.pinned && !unread && dense {
-            ChatPinnedGlyph(active: active)
-        } else if chat.pinned && !unread { Icon(name: active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
+        if chat.pinned && !unread {
+            if dense { ChatPinnedGlyph(active: active) }
+            else { Icon(name: active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
+        }
     }
 }
 
@@ -376,7 +379,7 @@ component ChatCompact(chat, active, lit, selectedRow = false, lottie = "", ring 
         if !chat.hidden { Spacer() }
         ZStack(alignment: .topLeading) {
             if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)) }
-            if chat.stack { Media("chatlist-stack").frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true) }
+            if chat.stack { CommunityAvatarStack(size: 50).margin(leading: 7, top: 7) }
             if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: 17, top: 17) }
             else if ring != "" { ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active).margin(leading: 7, top: 7) }
             else if lottie != "" { Media(lottie).value(chat.animate ? 1 : 0).frame(width: 50, height: 50).margin(leading: 7, top: 7).disabled(true).accessibility(role: "none") }
@@ -407,7 +410,7 @@ component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", 
         HStack(spacing: 0) {
             if rail { Spacer().frame(width: floor((tokens.forumRailWidth - side) / 2)) } else { Spacer() }
             ZStack(alignment: .topLeading) {
-                if chat.stack { Media("chatlist-stack").frame(width: side, height: side).disabled(true) }
+                if chat.stack { CommunityAvatarStack(size: side) }
                 if (chat.topicIcon ?? "") != "" { TopicIcon(chat: chat, active: active, size: 30).margin(leading: (side - 30) / 2, top: (side - 30) / 2) }
                 else if ring != "" {
                     marks.StoryRing(ring: ring, loading: storyLoading == chat.id, active: active, size: side).id("ring-" + chat.id)
@@ -490,7 +493,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
     let sender = rowFields.sender(chat, tokens)
     let hasSender = count(sender) > 0
     let basePreview = chat.typing == "" && !chat.topics && !hasTags && !hasSender
-    let unread = hasUnreadMarks(chat)
+    let unread = chat.badge != "" || hasUnreadIcons(chat)
     let showBadges = unread || chat.pinned || chat.miniApp
     let measuredTopic = full && chat.topics && chat.typing == "" && chat.chipsBlockPlate != nil
     let topicsActive = chat.chipsTop != nil ? selectedRow && !chat.forumOpen : active
@@ -545,7 +548,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                                 if chat.typing != "" {
                                     HStack(spacing: 0) {
                                         let kind = chat.activity.kind ?? 1
-                                        TypingIndicator(kind: kind, color: active ? "listSelectionGray" : "accent", base: active && !savedMessages ? "#000000" : "card")
+                                        TypingIndicator(kind: kind, color: active ? "listSelectionGray" : "accent", base: active && !savedMessages ? "clear" : "card")
                                             .offset(y: (kind == 4 ? -1 : -4) + 2 - (tokens.chatRowTypingLift ?? 0)).id("chatlist-activity:" + chat.id)
                                         ChatListText(text: chat.activity.text, role: .preview, active: active, ink: "accent").lineLimit(1)
                                     }
@@ -597,7 +600,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 if chat.topicIcon != "" {
                     if shown { TopicIcon(chat: chat, active: active, size: chat.hidden || chat.short != true ? 30 : 16).margin(leading: chat.hidden ? 20 : 12, top: chat.hidden ? 20 : chat.short == true ? 12 : 15) }
                 } else if shown {
-                    if chat.stack && !prefill(fill) { Media("chatlist-stack").frame(width: 50, height: 50).margin(leading: 10, top: 10).disabled(true) }
+                    if chat.stack && !prefill(fill) { CommunityAvatarStack(size: 50).margin(leading: 10, top: 10) }
                     if rowFields.storyRing(chat) != "" {
                         if full { if !prefill(fill) { ChatAvatarRing(chat: chat, active: active) } }
                         else { ChatRingAvatar(chat: chat, active: active).margin(leading: 10, top: 10) }
@@ -608,7 +611,9 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 if rowFields.online(chat) && shown {
                     marks.OnlineDot(active: active, visible: !peek && (full || chat.badge == "")).margin(leading: 45, top: 48).opacity(prefill(fill) ? 0 : 1).id("folder-drag-mark-online-" + chat.id)
                 }
-                if shown && !prefill(fill) { ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow) }
+                if shown && !prefill(fill) && (chat.timer != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
+                    ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow)
+                }
                 if shown && (chat.hidden || unhiding) && chat.badge != "" {
                     ZStack(alignment: .bottomTrailing) {
                         UnreadCount(variant: .avatar, text: chat.badge, state: badgeState(chat, active)).margin(trailing: 7, bottom: 7)
@@ -618,15 +623,18 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                     ChatRowSummary(inset: chat.inset, fade: fade, animated: hideAnimated, reveal: textMask(fill)) {
                         ChatTitleLine(chat: chat, active: active, date: chat.dateContext == nil ? chat.date : rowFields.dateOverride(chat.dateContext, chat.date))
                         HStack(spacing: basePreview ? 0 : 3, alignment: .top) {
-                            VStack(spacing: 0, alignment: .leading) {
-                                ChatPreview(chat: chat, active: active, topicsActive: topicsActive, hasTags: hasTags, sender: sender)
-                            }.grow()
-                            if showBadges || !basePreview {
-                                VStack(spacing: 0, alignment: .trailing) {
-                                    Spacer()
+                            if basePreview && !rowFields.storyReply(chat) && count(chat.mediaPreviews) == 0 && count(chat.text) > 0 {
+                                ChatListRichText(spans: rowFields.preview(chat, active), role: .preview, active: active, smooth: smoothText).lineLimit(2).grow()
+                            } else {
+                                VStack(spacing: 0, alignment: .leading) {
+                                    ChatPreview(chat: chat, active: active, topicsActive: topicsActive, hasTags: hasTags, sender: sender, hasSender: hasSender)
+                                }.grow()
+                            }
+                            if showBadges || (!basePreview && miniApp != nil) {
+                                ZStack(alignment: .bottomTrailing) {
                                     ChatBadges(chat: chat, active: active, unread: unread).margin(leading: basePreview && !unread ? -3 : 0, bottom: -1)
                                 }.padding(trailing: 3).frame(minWidth: basePreview || miniApp != nil ? previewReserve(chat) : nil).fillHeight()
-                            }
+                            } else if !basePreview { Spacer().frame(width: 3) }
                         }.frame(height: 32).fillWidth()
                     }.keyframes(path: textWipe(fill), duration: penDuration(fill), curve: "easeIn")
                     if chat.monoforum {
@@ -655,7 +663,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                             }.margin(leading: 70, bottom: 7)
                         }.fillWidth().fillHeight().opacity(fade)
                     }
-                    if !active && !lit && !edge && !selectedRow && chat.id != revealing { VStack(spacing: 0) { Spacer(); Separator() }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
+                    if !active && !lit && !edge && !selectedRow && chat.id != revealing { ZStack(alignment: .bottomLeading) { Separator() }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().opacity(fade).transition("none") }
                 }
             }
         }

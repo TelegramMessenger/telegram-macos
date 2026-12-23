@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils
-import TelegramContext
+import TelegramContext; import ChatModeTypes
 import InputDataUI
 import AssistantStudio
 import Localization
@@ -37,7 +37,7 @@ public struct LoomDeveloperDictatorState: Equatable, Encodable {
 public enum LoomDeveloperHooks {
     public static var externalToolsEnabled = false
     public static var runHost: ((any AccountContextProtocol) -> LoomDeveloperRunHost?)?
-    public static var makeAssistant: ((any AccountContextProtocol, Window, LoomDeveloperAssistantRequest) -> LoomScreenHost?)?
+    public static var assistantContents: ((any AccountContextProtocol, Window, LoomDeveloperAssistantRequest) -> any ChatCustomContentsProtocol)?
     public static var dictatorState: (() -> Signal<LoomDeveloperDictatorState, NoError>)?
     public static var dictatorAction: ((any AccountContextProtocol, Window, String) -> Void)?
     public static var linkStudioProject: ((any AccountContextProtocol, String?, URL?, @escaping ([String], [String: Data], [String: Data]) -> Void) -> Void)?
@@ -54,24 +54,22 @@ public enum LoomDeveloperHooks {
     }
 }
 
-final class LoomDeveloperHostedView: LoomNativeControl {
-    let view: NSView
+final class LoomDeveloperHostedView: LoomHostProvider {
+    let nativeHost: LoomHost
 
-    init(_ view: NSView) {
-        self.view = view
-    }
+    init(_ host: LoomHost) { nativeHost = host }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
-private final class LoomDeveloperAssistantControl: LoomNativeControl {
-    let view: NSView
+private final class LoomDeveloperAssistantControl: LoomHostProvider {
+    let nativeHost: LoomHost
     private let controller: LoomScreenHost
     private var didRequestFocus = false
 
     init(_ controller: LoomScreenHost) {
         self.controller = controller
-        self.view = controller.view
+        nativeHost = controller.view
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
@@ -475,7 +473,7 @@ final class LoomDeveloperWorkspace {
     }
 
     func refreshAssistant() {
-        guard let window, let key, active != nil, assistantKey != key, let make = LoomDeveloperHooks.makeAssistant else { return }
+        guard let window, let key, active != nil, assistantKey != key, let contents = LoomDeveloperHooks.assistantContents else { return }
         assistantKey = key
         if let project {
             let projectKey = project.key
@@ -488,8 +486,7 @@ final class LoomDeveloperWorkspace {
         let title = feedbackRuntime?.value(of: "text")?.asString ?? ""
         let request = LoomDeveloperAssistantRequest(
             key: "loom-developer:" + key,
-            title: title,
-            chipLabel: title,
+            title: title, chipLabel: title,
             context: { [weak self] in self?.assistantContext() },
             run: { [weak self] in self?.run() },
             stop: { [weak self] in self?.active?.stop() },
@@ -505,7 +502,8 @@ final class LoomDeveloperWorkspace {
         assistantController?.view.removeFromSuperview()
         assistantController = nil
         assistantRevision += 1
-        guard let controller = make(context, window, request) else { return }
+        guard let page = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "assistant": true], native: ["contents": contents(context, window, request)]) as? LoomScreenController else { return }
+        let controller = LoomNavigationHost(page, context.window)
         let frame = CGRect(origin: .zero, size: previousSize)
         controller.loadViewIfNeeded(frame)
         controller.view.frame = frame

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import XCTest
 import Postbox
@@ -46,18 +46,18 @@ final class ChatLoomDrawnWebpageTests: XCTestCase {
     }
 
     func testActionGeometryRegistryTokensAndWaveforms() throws {
-        let plain = ChatLoomDrawnWebpage.actionGeometry(width: 300, textSize: NSMakeSize(101, 17), iconSize: nil)
+        let plain = ChatLoomDrawnWebpage.actionGeometry(width: 300, textSize: CGSize(width: 101, height: 17), iconSize: nil)
         XCTAssertEqual(plain.border, CGRect(x: 0, y: 0, width: 300, height: 1))
         XCTAssertEqual(plain.text, CGPoint(x: round((300 - 101) / 2), y: floor((36 - 17) / 2)))
         XCTAssertNil(plain.icon)
-        XCTAssertEqual(ChatLoomDrawnWebpage.actionGeometry(width: 80, textSize: NSMakeSize(120, 17), iconSize: nil).text.x, 0)
-        let withIcon = ChatLoomDrawnWebpage.actionGeometry(width: 300, textSize: NSMakeSize(100, 17), iconSize: NSMakeSize(14, 14))
+        XCTAssertEqual(ChatLoomDrawnWebpage.actionGeometry(width: 80, textSize: CGSize(width: 120, height: 17), iconSize: nil).text.x, 0)
+        let withIcon = ChatLoomDrawnWebpage.actionGeometry(width: 300, textSize: CGSize(width: 100, height: 17), iconSize: CGSize(width: 14, height: 14))
         let icon = try XCTUnwrap(withIcon.icon)
         XCTAssertEqual(withIcon.text.x, icon.maxX + 6)
-        XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnWebpage.actionGeometry(width: 100, textSize: NSMakeSize(100, 17), iconSize: NSMakeSize(14, 14)).icon).minX, 0)
+        XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnWebpage.actionGeometry(width: 100, textSize: CGSize(width: 100, height: 17), iconSize: CGSize(width: 14, height: 14)).icon).minX, 0)
 
-        let small = TransformImageArguments(corners: LoomImageOptions(radius: 4), imageSize: NSMakeSize(300, 300), boundingSize: NSMakeSize(54, 54))
-        let large = TransformImageArguments(corners: LoomImageOptions(radius: 4), imageSize: NSMakeSize(300, 300), boundingSize: NSMakeSize(300, 300))
+        let small = TransformImageArguments(corners: LoomImageOptions(radius: 4), imageSize: CGSize(width: 300, height: 300), boundingSize: CGSize(width: 54, height: 54))
+        let large = TransformImageArguments(corners: LoomImageOptions(radius: 4), imageSize: CGSize(width: 300, height: 300), boundingSize: CGSize(width: 300, height: 300))
         let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)test:1", .transform(signal: { _ in .never() }, arguments: small))
         guard case .transform? = ChatLoomDrawnWebpage.entry(name) else { return XCTFail("missing entry") }
         XCTAssertNil(ChatLoomDrawnWebpage.entry("\(ChatLoomDrawnWebpage.imagePrefix)missing"))
@@ -98,23 +98,34 @@ final class ChatLoomDrawnWebpageTests: XCTestCase {
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(localImg, parent: localMsg, parameters: ChatMediaGalleryParameters(isWebpage: true, media: localImg, automaticDownload: true), hidden: false))
     }
 
-    func testSensitiveSpoilerMultiplyAndVisualElements() throws {
-        let ctx = try XCTUnwrap(CGContext(data: nil, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
-        ctx.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-        let tinted = try XCTUnwrap(ChatLoomDrawnWebpageMedia.multiply(try XCTUnwrap(ctx.makeImage()), NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)))
-        XCTAssertEqual(Array((try XCTUnwrap(tinted.dataProvider?.data as Data?)).prefix(8)), [255, 0, 0, 255, 0, 0, 0, 0])
+    func testPatternRecoloursOneImageAndNeverShowsAStaleOne() throws {
+        let solid = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 1), soft = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 1, alpha: 0.5)
+        let view = try ChatDecorationProbe.view("state n = \"solid\"\nstate c = \"#ff0000\"\nZStack(alignment: .topLeading) { NamePattern(image: n, color: c, x: 100) }", images: { ["solid": solid, "soft": soft][$0] })
+        view.images = ChatLoomDrawnChromeAvatars()
+        for scale: CGFloat in [1, 2] {
+            for (color, channel, name, alpha) in [("#ff0000", 0, "solid", 0.26), ("#0000ff", 2, "solid", 0.26), ("#0000ff", 2, "soft", 0.13)] {
+                view.runtime.set("n", .string(name)); view.runtime.set("c", .string(color)); view.updateNow()
+                let ink = try ChatDecorationProbe.pixels(view, scale: scale)
+                let strongest = (0 ..< 3).map { c in stride(from: c, to: ink.bytes.count, by: 4).map { ink.bytes[$0] }.max() ?? 0 }
+                XCTAssertTrue(abs(Double(strongest[channel]) / 255 - alpha) < 0.03 && strongest.enumerated().allSatisfy { $0.offset == channel || $0.element == 0 }, "\(color) \(strongest)")
+                for missing in ["", "peer:1"] {
+                    view.runtime.set("n", .string(missing)); view.updateNow(); XCTAssertEqual(try ChatDecorationProbe.pixels(view, scale: scale).bytes.max(), 0)
+                }
+            }
+        }
+    }
 
+    func testSensitiveSpoilerAndVisualElements() throws {
         XCTAssertEqual(ChatLoomDrawnWebpageMedia.shimmerElement("s", frame: CGRect(x: 0, y: 0, width: 100, height: 160)).custom, "wpShimmer")
-        XCTAssertEqual(ChatLoomDrawnWebpageMedia.wallpaperElement("w", colors: [.red, .green, .blue], frame: CGRect(x: 0, y: 0, width: 200, height: 200)).custom, "wpWall")
+        XCTAssertEqual(ChatLoomDrawnWebpageMedia.wallpaperElement("w", colors: [PlatformColor(0xff0000), PlatformColor(0x00ff00), PlatformColor(0x0000ff)], frame: CGRect(x: 0, y: 0, width: 200, height: 200)).custom, "wpWall")
 
-        let pill = ChatLoomDrawnWebpageMedia.sensitivePill(in: NSMakeSize(300, 200), textSize: NSMakeSize(120, 16), iconSize: NSMakeSize(14, 14))
+        let pill = ChatLoomDrawnWebpageMedia.sensitivePill(in: CGSize(width: 300, height: 200), textSize: CGSize(width: 120, height: 16), iconSize: CGSize(width: 14, height: 14))
         XCTAssertEqual(pill.frame, CGRect(x: round((300 - 159) / 2), y: round((200 - 30) / 2), width: 159, height: 30))
         let corners = LoomImageOptions(topLeft: 5, topRight: 5, bottomLeft: 12, bottomRight: 5)
         let spoiler = ChatLoomDrawnWebpageMedia.spoilerElement("s", frame: CGRect(x: 0, y: 0, width: 200, height: 120), corners: corners, pill: pill, icon: nil)
         XCTAssertTrue(spoiler.custom == "wpSpoiler" && spoiler.corners == .init(5, 5, 12, 5) && spoiler.extra["pw"] == .double(159))
         XCTAssertEqual(ChatLoomDrawnWebpageMedia.spoilerElement("s", frame: CGRect(x: 0, y: 0, width: 200, height: 120), corners: corners, pill: nil, icon: nil).extra["pw"], .double(0))
-        XCTAssertEqual(ChatLoomDrawnWebpageMedia.countAccessory(imageSize: NSMakeSize(260, 180), textSize: NSMakeSize(30, 12), scale: 2).frame, CGRect(x: 210, y: 10, width: 40, height: 18))
+        XCTAssertEqual(ChatLoomDrawnWebpageMedia.countAccessory(imageSize: CGSize(width: 260, height: 180), textSize: CGSize(width: 30, height: 12), scale: 2).frame, CGRect(x: 210, y: 10, width: 40, height: 18))
     }
 
     func testWebpageHostedLayersVideosAndStickers() {

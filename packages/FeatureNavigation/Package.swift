@@ -12,7 +12,7 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "AppAnalytics", path: "../AppAnalytics"),
-        .package(name: "Loom", path: "../Loom"),
+        .package(name: "Loom", path: "../Loom"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(name: "FeatureNavigation", dependencies: [
@@ -21,7 +21,7 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
-            .product(name: "LoomUI", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
         .testTarget(name: "FeatureNavigationTests", dependencies: [
             "FeatureNavigation",
@@ -29,7 +29,7 @@ let package = Package(
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
             .product(name: "AppAnalytics", package: "AppAnalytics"),
-            .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomAppKit", package: "LoomAppKit"),
         ])
     ]
 )

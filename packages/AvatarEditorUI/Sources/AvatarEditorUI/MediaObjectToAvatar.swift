@@ -2,16 +2,14 @@ import ImageDecodeXPC
 import Foundation
 import TelegramCore
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils; import TelegramTheme
+import FoundationUtils; import LoomUI; import TelegramTheme
 import Postbox
 import ColorPalette
 import ThemeSettings
-import ObjcUtils
 import LottiePlayer
 import TelegramMediaImages
 import TelegramMedia
 import TelegramContext
-import LoomUI
 
 private func avatarPatternBackground(_ signal: Signal<ImageDataTransformation, NoError>, arguments: TransformImageArguments) -> Signal<CGImage, NoError> {
     signal |> filter { $0.data.fullSizeComplete } |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> mapToSignal { value in
@@ -129,12 +127,7 @@ private final class StickerToMp4Context {
             self.finish(path: nil)
             return
         }
-        guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: thumbPath) as CFURL, kUTTypeJPEG, 1, nil) else {
-            self.finish(path: nil)
-            return
-        }
-        CGImageDestinationAddImage(destination, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else {
+        guard writeCachedImage(thumbnail, to: URL(fileURLWithPath: thumbPath), quality: 0.6) else {
             self.finish(path: nil)
             return
         }
@@ -152,7 +145,7 @@ private final class StickerToMp4Context {
                 return .failed
             }
             previousFrame = rendered
-            guard let pixelBuffer = avatarPixelBuffer(from: image, zoom: self.zoom, offset: self.offset, background: background) else { return .failed }
+            guard let still = avatarCompositedImage(from: image, zoom: self.zoom, offset: self.offset, background: background), let pixelBuffer = avatarPixelBuffer(still) else { return .failed }
             self.status = .converting(sample.progress)
             return .frame(pixelBuffer, sample.time)
         }, completed: { [weak self] path in
@@ -231,40 +224,9 @@ private final class StickerToMp4 {
 }
 
 
-private final class FetchVideoToFile {
-    private let statusValue = ValuePromise<Result<AvatarPreparedVideo, AvatarMediaPreparationError>>()
-    var status: Signal<Result<AvatarPreparedVideo, AvatarMediaPreparationError>, NoError> {
-        self.statusValue.get() |> take(1)
-    }
-    private let context: any AccountContextProtocol
-    private let file: TelegramMediaFile
-    private let disposable = MetaDisposable()
-    private var started = false
-
-    init(context: any AccountContextProtocol, file: TelegramMediaFile) {
-        self.context = context
-        self.file = file
-    }
-
-    deinit {
-        self.disposable.dispose()
-    }
-
-    func start() {
-        guard !self.started else { return }
-        self.started = true
-        self.disposable.set((avatarMediaResourcePath(context: self.context, fileReference: .standalone(media: self.file)) |> deliverOn(StickerToMp4Context.queue)).start(next: { [weak self] path in
-            guard let self else { return }
-            self.statusValue.set(AvatarPreparedVideo.prepare(path: path))
-        }, error: { [weak self] _ in
-            self?.statusValue.set(.failure(.generic))
-        }))
-    }
-}
-
 private final class FetchStickerToImage {
-    private let statusValue = ValuePromise<Result<NSImage, AvatarMediaPreparationError>>()
-    var status: Signal<Result<NSImage, AvatarMediaPreparationError>, NoError> {
+    private let statusValue = ValuePromise<Result<CGImage, AvatarMediaPreparationError>>()
+    var status: Signal<Result<CGImage, AvatarMediaPreparationError>, NoError> {
         self.statusValue.get() |> take(1)
     }
     private let context: any AccountContextProtocol
@@ -302,7 +264,7 @@ private final class FetchStickerToImage {
                 self.finish(.failure(.generic))
                 return
             }
-            self.finish(.success(NSImage(cgImage: image, size: image.size)))
+            self.finish(.success(image))
         }, error: { [weak self] _ in
             self?.finish(.failure(.generic))
         }, completed: { [weak self] in
@@ -310,7 +272,7 @@ private final class FetchStickerToImage {
         }))
     }
 
-    private func finish(_ result: Result<NSImage, AvatarMediaPreparationError>) {
+    private func finish(_ result: Result<CGImage, AvatarMediaPreparationError>) {
         guard !self.completed else { return }
         self.completed = true
         self.statusValue.set(result)
@@ -355,7 +317,7 @@ public final class MediaObjectToAvatar {
             case failed
         }
         public enum Result {
-            case image(NSImage)
+            case image(CGImage)
             case video(String, String)
         }
         public var status: Status?
@@ -366,7 +328,6 @@ public final class MediaObjectToAvatar {
     
     private var animated_c:StickerToMp4?
 
-    private var fetch_v: FetchVideoToFile?
     private var fetch_i: FetchStickerToImage?
 
     public let object: Object
@@ -404,7 +365,8 @@ public final class MediaObjectToAvatar {
     }
 
     private func generate() -> Signal<Result, NoError> {
-        guard avatarDrawingFrame(size: CGSize(width: 640, height: 640), zoom: self.object.foreground.zoom, offset: self.object.foreground.offset) != nil else {
+        let foreground = self.object.foreground
+        guard foreground.zoom.isFinite, foreground.zoom > 0, foreground.offset.x.isFinite, foreground.offset.y.isFinite else {
             return .single(.init(status: .failed, result: nil))
         }
         let background: Signal<CGImage, NoError>
@@ -451,35 +413,20 @@ public final class MediaObjectToAvatar {
             stickerToMp4.start()
         case let .emoji(text, fontSize):
             signal = background |> mapToSignal { value in
-                let emoji = avatarDrawingImage(size: CGSize(width: 640, height: 640), flipped: true) { size, ctx in
-                    ctx.setFillColor(.white)
-                    ctx.fill(size.bounds)
-                    
-                    ctx.draw(value, in: size.bounds)
-                    let layout = LoomCoreTextBackend.LabelLayout(.init(text, font: .avatar(fontSize), color: .white), alignment: .center)
-                    let rect = size.bounds.focus(layout.size).offsetBy(dx: 0, dy: 4)
-                    if !System.supportsTransparentFontDrawing { ctx.setFillColor(.white); ctx.fill(rect) }
-                    let filter = presentation.contentFilter
-                    layout.drawFirstLine(in: ctx, at: rect.origin, filter: filter.isIdentity ? nil : .init(id: filter, applyBGRA: filter.applyBGRA))
-                    return true
-                }
-                guard let emoji else { return .single(.init(status: .failed, result: nil)) }
-                return .single(.init(status: nil, result: .image(NSImage(cgImage: emoji, size: emoji.size))))
+                guard let emoji = avatarMonogramImage(text, size: fontSize, background: value) else { return .single(.init(status: .failed, result: nil)) }
+                return .single(.init(status: nil, result: .image(emoji)))
             }
             
         case let .gif(file):
-            let fetch_v = FetchVideoToFile(context: context, file: file)
-            self.fetch_v = fetch_v
-            signal = fetch_v.status |> map { result in
-                switch result {
-                case let .success(video):
-                    let files = video.takeFiles()
-                    return .init(status: nil, result: .video(files.video, files.thumbnail))
-                case .failure:
-                    return .init(status: .failed, result: nil)
+            let queue = StickerToMp4Context.queue
+            signal = avatarMediaResourcePath(context: context, fileReference: .standalone(media: file))
+                |> deliverOn(queue)
+                |> mapToSignal { path in AvatarVideoFiles.prepare(path: path, identity: file.resource.id.stringRepresentation, queue: queue) }
+                |> map { files -> Result in
+                    files.transfer()
+                    return .init(status: nil, result: .video(files.videoPath, files.thumbnailPath))
                 }
-            }
-            fetch_v.start()
+                |> `catch` { _ in .single(.init(status: .failed, result: nil)) }
         case let .sticker(file):
             let fetch_i = FetchStickerToImage(context: context, background: background, zoom: object.foreground.zoom, offset: object.foreground.offset, file: file)
             self.fetch_i = fetch_i

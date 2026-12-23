@@ -1,8 +1,8 @@
 import ChatCore
 import ImageDecodeXPC
 import AppAnalytics
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import LoomUI; import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -235,14 +235,14 @@ private func copyImageToPasteboard(path: String, completion: @escaping (Bool) ->
             return
         }
         let url = NSURL(fileURLWithPath: path)
-        let image = NSImage(isolatedContentsOf: url as URL)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let image = isolatedCGImage(contentsOf: url as URL)
         DispatchQueue.main.async {
             let pasteboard = Platform.current.pasteboard
             guard pasteboard.changeCount == pasteboardChange else {
                 completion(false)
                 return
             }
-            completion(pasteboard.write(fileURLs: [url as URL], images: image.map { [$0] } ?? []))
+            completion(pasteboard.write(fileURLs: [url as URL], images: image.map { [PlatformImage($0)] } ?? []))
         }
     }
 }
@@ -371,7 +371,7 @@ func chatContentsName(_ kind: ChatCustomContentsKind) -> String {
     }
 }
 
-private func buildChatMenuItems(
+func buildChatMenuItems(
     data: ChatMenuItemsData,
     selectedMessages: [Message],
     entry: ChatHistoryEntry?,
@@ -394,7 +394,7 @@ private func buildChatMenuItems(
     let storyMention = (data.message.media.first as? TelegramMediaStory)?.isMention == true
     let isService = data.message.extendedMedia is TelegramMediaAction || mode.isSavedMode || mode == .preview || chatInteraction.isLogInteraction || storyMention
     let isEphemeralNamespace = Namespaces.Message.allEphemeral.contains(data.message.id.namespace)
-    let canReplyToEphemeral = ChatCompactVisibilityBadge.allowsReply(data.message, accountPeerId: context.peerId)
+    let canReplyToEphemeral = ChatMessageEligibility.allowsPrivateReply(data.message, accountPeerId: context.peerId)
     let copyLinkKind = chatMessageCopyLinkKind(messageId: messageId, peer: peer, getPeer: { message.peers[$0] }, isService: isService)
 
     var facts: [String: Value] = [
@@ -581,13 +581,13 @@ private func buildChatMenuItems(
             }
             ChatNavigationHooks.shared.reportSponsoredAd(context, adAttribute.opaqueId, {
                 chatInteraction.removeAd(adAttribute.opaqueId)
-            }, context.window)
+            })
         }
         actions["adWhat"] = {
             let link = L.chat.messageAdUrl
             let text = L.chat.messageMenuItemsSponsoredInfo
             let info = text.replacingOccurrences(of: "[url]", with: "[\(link)](\(link))")
-            let data = ModalAlertData(title: L.chat.messageSponsoredWhat, info: info, alignment: .left, width: 400, showCloseButton: true)
+            let data = ModalAlertData(title: L.chat.messageSponsoredWhat, info: info, alignment: .leading, width: 400, showCloseButton: true)
             showModalAlert(for: context.window, data: data, completion: { _ in })
         }
         actions["hideAd"] = {
@@ -736,7 +736,7 @@ private func buildChatMenuGeneralFacts(
         }
         actions["todoEdit"] = { [weak chatInteraction] in
             if let chatInteraction {
-                ChatNavigationHooks.shared.showNewTodo(chatInteraction, .edit(message, taskId: taskId), context.window, nil)
+                ChatNavigationHooks.shared.showNewTodo(chatInteraction, .edit(message, taskId: taskId), nil)
             }
         }
         actions["todoDelete"] = {
@@ -763,9 +763,13 @@ private func buildChatMenuGeneralFacts(
 
     if data.canViewAuthor {
         customRows["author"] = { _ in
-            [MessageAuthorMenuItem(handler: { [weak chatInteraction] peerId in
-                chatInteraction?.openInfo(peerId, false, nil, nil)
-            }, messageId: data.message.id, context: context)]
+            let item = LoomMenuHostLiveItem(document: "chat.peer.menu", bundle: .module)
+            item.update(["name": .null], handler: "sender", pick: { _ in })
+            item.contextObject = (context.engine.messages.requestMessageAuthor(id: data.message.id) |> deliverOnMainQueue).start(next: { [weak item, weak chatInteraction] peer in
+                guard let peer = peer?._asPeer() else { return }
+                item?.update(["name": .string(peer.displayTitle)], handler: "sender", pick: { _ in chatInteraction?.openInfo(peer.id, false, nil, nil) })
+            })
+            return [item]
         }
     }
 
@@ -797,7 +801,7 @@ private func buildChatMenuGeneralFacts(
         facts["repliesAuthor"] = .string(author.isUser ? "user" : "group")
         actions["blockAuthor"] = {
             let spec = messageMenuPresentation(["kind": .string("blockAuthor"), "user": .bool(author.isUser), "name": .string(author.displayTitle)])
-            ChatSendPresentation.present(spec, for: context.window) { answer in
+            ChatSendPresentation.present(spec, in: context) { answer in
                 if answer.selected[0] == true {
                     let block: Signal<Never, NoError> = context.blockedPeersContext.add(peerId: author.id) |> `catch` { _ in return .complete() }
                     _ = data.chatInteraction.messageWait(combineLatest(context.engine.peers.reportPeerMessages(messageIds: [messageId], reason: .spam, message: ""), block), on: messageId)?.start()
@@ -810,7 +814,7 @@ private func buildChatMenuGeneralFacts(
 
     actions["sendNow"] = {
         if data.message.pendingProcessingAttribute != nil {
-            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), for: context.window) { _ in
+            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in
                 _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
             }
         } else {
@@ -880,7 +884,7 @@ private func buildChatMenuGeneralFacts(
         }
         actions["stopPoll"] = { [weak chatInteraction] in
             let spec = messageMenuPresentation(["kind": .string("stopPoll"), "quiz": .bool(poll.isQuiz)])
-            ChatSendPresentation.present(spec, for: context.window) { [weak chatInteraction] _ in
+            ChatSendPresentation.present(spec, in: context) { [weak chatInteraction] _ in
                 chatInteraction?.closePoll(messageId)
             }
         }
@@ -1009,11 +1013,7 @@ private func buildChatMenuGeneralFacts(
         references = references.uniqueElements
         let sources: [ChatMediaStickerPackPreviewSource] = references.map { .emoji($0) }
         facts["emojiPacks"] = .int(sources.count)
-        customRows["packs"] = { fields in
-            [MessageContainsPacksMenuItem(title: fields["title"]?.text ?? "", handler: {
-                ChatMediaUIHooks.shared.showStickerPack(context, peerId, sources)
-            })]
-        }
+        actions["packs"] = { ChatMediaUIHooks.shared.showStickerPack(context, peerId, sources) }
     }
 
     if let edited = message.editedAttribute {
@@ -1033,9 +1033,9 @@ private func buildChatMenuGeneralFacts(
             "date": .int(Int(date)),
         ])
         customRows["addedBy"] = { fields in
-            [ReactionPeerMenu(title: fields["title"]?.text ?? "", handler: { [weak chatInteraction] in
+            [ChatPeerMenuItem(addedPeer, title: fields["title"]?.text, context: context, message: nil, wrap: 200) { [weak chatInteraction] in
                 chatInteraction?.openInfo(addedBy, false, nil, nil)
-            }, peer: addedPeer, context: context, reaction: nil, removeTail: false, overrideWidth: 200, selfSaved: false)]
+            }]
         }
     }
 
@@ -1311,7 +1311,7 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
             data.chatInteraction.updatePinned(messageId, unpin, plan["silent"] == .bool(true), false)
             return
         }
-        ChatSendPresentation.present(plan["spec"], for: context.window) { response in
+        ChatSendPresentation.present(plan["spec"], in: context) { response in
             let key = response.selected[0] == true ? "checked" : "unchecked"
             guard case let .record(choice)? = plan[key] else { return }
             data.chatInteraction.updatePinned(messageId, unpin, choice["silent"] == .bool(true), choice["peerOnly"] == .bool(true))
@@ -1341,17 +1341,11 @@ private func buildChatMenuForwardFacts(
         return
     }
 
+    let destination = ChatPeerMenuItem.Forward(perform: { forwardingAction.forward(forwardObject, peerId: $0, threadId: $1) }, allows: forwardObject.possibilityPerformTo)
     func makeItem(_ peer: Peer) -> ContextMenuItem {
-        let title = messageMenuPresentation(["kind": .string("forwardTitle"), "isSelf": .bool(peer.id == context.peerId), "title": .string(peer.displayTitle)])?.asString ?? peer.displayTitle
-        return ReactionPeerMenu(title: title, handler: {
-            if !peer.isCommunity {
-                forwardingAction.forward(forwardObject, peerId: peer.id, threadId: nil)
-            }
-        }, peer: peer, context: context, reaction: nil, message: message, destination: .forward(callback: { destinationPeerId, threadId in
-            forwardingAction.forward(forwardObject, peerId: destinationPeerId, threadId: threadId)
-        }, canSelect: { destinationPeer in
-            return !destinationPeer.isCommunity && forwardObject.possibilityPerformTo(destinationPeer)
-        }))
+        ChatPeerMenuItem(peer, context: context, selfSaved: true, message: message, forward: destination) {
+            forwardingAction.forward(forwardObject, peerId: peer.id, threadId: nil)
+        }
     }
 
     var peers: [PeerId: Peer] = [data.accountPeer.id: data.accountPeer]

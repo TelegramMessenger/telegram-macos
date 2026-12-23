@@ -1,6 +1,5 @@
 import Foundation
 import AVFoundation
-import AudioToolbox
 import CoreImage
 import SwiftSignalKit
 import TelegramMediaImages
@@ -249,6 +248,28 @@ enum EditVideoRenderer {
             return result
         }
         return output.transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+    }
+
+    static func oriented(_ still: CGImage, _ orientation: EditVideoOrientation) -> CGImage? {
+        let image = orient(CIImage(cgImage: still), orientation)
+        return context.createCGImage(image, from: image.extent)
+    }
+
+    private static func downscaled(_ image: CGImage, maxSide: CGFloat) -> CGImage {
+        let side = CGFloat(max(image.width, image.height))
+        guard side > maxSide else { return image }
+        let scale = maxSide / side
+        let scaled = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return context.createCGImage(scaled, from: scaled.extent) ?? image
+    }
+
+    static func stillRenderer(_ still: CGImage, maxSide: CGFloat) -> (EditVideoRenderSpec) -> CGImage? {
+        let still = CIImage(cgImage: downscaled(still, maxSide: maxSide))
+        let enhance = still.autoAdjustmentFilters(options: [.redEye: false])
+        return { spec in
+            let output = render(still, spec: spec, enhance: enhance, outputSize: nil)
+            return context.createCGImage(output, from: output.extent)
+        }
     }
 
     static func orient(_ image: CIImage, _ orientation: EditVideoOrientation) -> CIImage {

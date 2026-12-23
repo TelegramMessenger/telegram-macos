@@ -7,12 +7,52 @@ on:
     branches: [loom]
     paths:
       - 'packages/*XPC/**'
+      - 'packages/ApiCredentials/**'
+      - 'packages/AvatarEditorUI/**'
       - 'packages/BoundedInflate/**'
+      - 'packages/ChatCore/**'
+      - 'packages/ChatDrawnRows/**'
+      - 'packages/ChatExportUI/**'
+      - 'packages/ChatHeaderPanels/**'
+      - 'packages/ChatHistoryPosition/**'
+      - 'packages/ChatListUI/**'
+      - 'packages/ChatMessageContent/**'
+      - 'packages/ChatModeTypes/**'
+      - 'packages/ColorPalette/**'
+      - 'packages/CurrencyFormat/**'
+      - 'packages/EntertainmentUI/**'
+      - 'packages/GalleryUI/**'
+      - 'packages/HLSPlayback/**'
+      - 'packages/HTMLBubbles/**'
+      - 'packages/HotKey/**'
+      - 'packages/ImageCanvasUI/**'
+      - 'packages/ImageDecodePortable/**'
+      - 'packages/InputTextView/**'
+      - 'packages/InstantPageRendering/**'
+      - 'packages/LottiePlayer/**'
+      - 'packages/MediaDecodeXPC/**'
+      - 'packages/MediaRecorder/**'
+      - 'packages/ModelPreviewUI/**'
+      - 'packages/NumberPluralization/**'
+      - 'packages/PeerInfoUI/**'
+      - 'packages/StatisticsUI/**'
+      - 'packages/Strings/**'
+      - 'packages/Svg/**'
+      - 'packages/SwiftMath/**'
+      - 'packages/TelegramCallsCore/**'
+      - 'packages/TelegramMedia/**'
+      - 'packages/TelegramMediaImages/**'
+      - 'packages/UniqueGiftRenderer/**'
+      - 'packages/WebAppUI/**'
       - 'packages/LiveCaptions/**'
       - 'packages/Loom'
+      - 'packages/LoomStore/**'
       - 'packages/LoomTelegram/Sources/LoomTelegram/*.swift'
       - 'packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json'
       - 'packages/LoomTelegramAPI/**'
+      - 'packages/RichTextEditorViews/**'
+      - 'packages/PlatformIsolation/**'
+      - 'packages/PlatformServices/**'
       - 'core-xprojects/libwebp/*.tar.gz'
       - 'submodules/*'
       - 'tools/loom-bindings'
@@ -30,6 +70,10 @@ concurrency:
 jobs:
   test:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     timeout-minutes: 45
     defaults:
       run:
@@ -46,11 +90,14 @@ jobs:
           swift-build: 6.4.4-RELEASE
       - name: Parser sources
         run: |
-          mapfile -t modules < <(python tools/test-linux-parsers --submodules | tr -d '\r')
-          for try in 1 2 3 4; do
-            git submodule update --init --depth 1 -- "${modules[@]}" && break
-            [ $try = 4 ] && exit 1
-            sleep $((try * 10))
-          done
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          mapfile -t modules < <(python tools/test-linux-parsers --submodules --shard ${{ matrix.shard }} --shards 4 | tr -d '\r')
+          if [ ${#modules[@]} -ne 0 ]; then
+            for try in 1 2 3 4; do
+              git submodule update --init --depth 1 -- "${modules[@]}" && break
+              [ $try = 4 ] && exit 1
+              sleep $((try * 10))
+            done
+          fi
       - name: Build and test
-        run: python tools/test-linux-parsers
+        run: python tools/test-linux-parsers --shard ${{ matrix.shard }} --shards 4

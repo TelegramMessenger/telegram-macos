@@ -101,16 +101,11 @@ final class Auth_CountryManager {
         var list = self.list
         list.append(Self.global)
 
-        return list.filter( { value in
-            for code in value.countryCodes {
-                if code.code == codeNumber {
-                    return true
-                } else if checkAll {
-                    return code.code.hasPrefix(codeNumber)
-                }
+        return list.filter { value in
+            value.countryCodes.contains { code in
+                code.code == codeNumber || (checkAll && code.code.hasPrefix(codeNumber))
             }
-            return false
-        })
+        }
     }
 
     func match(digits: String, code: String? = nil, preferred: [String: String] = [:]) -> Auth_CountryMatch? {

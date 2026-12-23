@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputTextView
 import LoomAppKit; import Colors; import FoundationUtils
 import XCTest
@@ -13,17 +13,17 @@ final class ChatWalletCommentCaptionTests: XCTestCase {
         applyMacEnglishStrings()
     }
 
-    private func transfer(comment: String? = nil, encrypted: Bool = false, color: NSColor = .black) -> Transfer {
+    private func transfer(comment: String? = nil, encrypted: Bool = false, color: PlatformColor = .black) -> Transfer {
         Transfer(amount: 1, isIncoming: true, transactionId: "", comment: comment, commentEncrypted: encrypted, peer: nil, peerAddress: "", name: "",
                  textColor: color)
     }
 
     func testEncryptedCommentKeepsItsMeasuresAndHidesTheWholeText() throws {
-        let color = NSColor(srgbRed: 1, green: 0.5, blue: 0, alpha: 0.4)
+        let color = PlatformColor(red: 1, green: 0.5, blue: 0, alpha: 0.4)
         let data = transfer(comment: "ignored", encrypted: true, color: color)
         let caption = try XCTUnwrap(data.captionLayout)
         XCTAssertEqual(caption.attributedString.string, "Encrypted comment")
-        XCTAssertEqual(caption.layoutSize, NSSize(width: 123, height: 16))
+        XCTAssertEqual(caption.layoutSize, CGSize(width: 123, height: 16))
         XCTAssertEqual(caption.lineCount, 1)
         XCTAssertEqual(caption.drawnOrigins[0].x, 0.337, accuracy: 0.01)
         XCTAssertEqual(caption.drawnOrigins[0].y, 13)
@@ -59,6 +59,6 @@ final class ChatWalletCommentCaptionTests: XCTestCase {
         let view = text.view
         XCTAssertEqual(view.frame.size, caption.layoutSize)
         XCTAssertTrue(text.label === caption)
-        XCTAssertNil(view.hitTest(NSPoint(x: 10, y: 8)))
+        XCTAssertNil(view.hitTest(CGPoint(x: 10, y: 8)))
     }
 }

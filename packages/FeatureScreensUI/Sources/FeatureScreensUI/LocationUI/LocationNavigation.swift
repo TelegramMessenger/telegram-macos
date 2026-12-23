@@ -1,5 +1,5 @@
 import FeatureNavigation
-import InputDataUI
+import InputDataUI; import LoomUI
 import MapKit
 import LoomCore
 import SwiftSignalKit
@@ -32,9 +32,13 @@ public enum LocationNavigation {
     }
     public static func preview(_ context: any AccountContextProtocol, address: String) -> Signal<ModalPresentable?, NoError> {
         geocodeLocation(address: address) |> deliverOnMainQueue |> map { coordinates in
-            guard let (latitude, longitude) = coordinates else { return nil }
+            guard let coordinates else { return nil }
+            let latitude = coordinates.latitude, longitude = coordinates.longitude
             let venue: Value = ["latitude": .double(latitude), "longitude": .double(longitude), "title": .string(address), "address": .null]
-            return LoomScreens.modal("location.preview", context: context, state: ["venue": venue])
+            let media: LoomNativeControlFactory = { element, changed in
+                element.style.image.hasPrefix("venue-preview:") ? LocationMapView(pin: CLLocationCoordinate2D(latitude: latitude, longitude: longitude), changed: changed) : nil
+            }
+            return LoomScreens.modal("location.preview", context: context, state: ["venue": venue], native: ["media": media])
         }
     }
 }

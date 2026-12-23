@@ -1,6 +1,5 @@
-import AppKit
-import CoreText
-import LoomAppKit; import FoundationUtils; import TelegramTheme; import Colors
+import Foundation; import LoomCore
+import FoundationUtils; import TelegramTheme; import Colors
 import InputView
 import LoomUI
 
@@ -45,7 +44,7 @@ public final class TelegramTextLayout {
     public private(set) var mayItems = true
     public private(set) var alwaysStaticItems = false
     public private(set) var strokeLinks = false
-    public private(set) var spoilerColor: NSColor? = presentation.colors.text
+    public private(set) var spoilerColor: PlatformColor? = presentation.colors.text
     public private(set) var selectText = presentation.colors.selectText
     public final class Selection {
         public var selectedRange = (range: NSRange(location: NSNotFound, length: 0), anchor: 0)
@@ -53,8 +52,8 @@ public final class TelegramTextLayout {
     public private(set) lazy var selection = Selection()
 
     public func selectable(interactions: TextViewInteractions = .init(), mayItems: Bool = true, alwaysStaticItems: Bool = false,
-                           strokeLinks: Bool = false, spoilerColor: NSColor? = presentation.colors.text,
-                           selectText: NSColor = presentation.colors.selectText, replacing previous: TelegramTextLayout? = nil) -> TelegramTextLayout {
+                           strokeLinks: Bool = false, spoilerColor: PlatformColor? = presentation.colors.text,
+                           selectText: PlatformColor = presentation.colors.selectText, replacing previous: TelegramTextLayout? = nil) -> TelegramTextLayout {
         self.interactions = interactions
         self.mayItems = mayItems
         self.alwaysStaticItems = alwaysStaticItems
@@ -77,25 +76,29 @@ public final class TelegramTextLayout {
     public var hasCutout: Bool { cutouts.topLeading != nil || cutouts.topTrailing != nil || cutouts.bottomTrailing != nil }
     public var isTruncated: Bool { shape.truncated }
 
-    public convenience init(_ label: LoomCoreTextBackend.Label, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: NSTextAlignment = .left,
-                truncation: CTLineTruncationType = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
-                truncationColor: NSColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
+    public convenience init(_ label: LoomCoreTextBackend.Label, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
+                truncation: LoomTextTruncation = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
+                truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
         self.init(label, paragraph: .init(label), embedded: [], width: width, lineLimit: lineLimit, alignment: alignment, truncation: truncation, cutouts: cutouts,
                   lineSpacing: lineSpacing, truncationColor: truncationColor, isBigEmoji: isBigEmoji, centersOnlyFirstLine: centersOnlyFirstLine, value: value)
     }
 
     init(_ label: LoomCoreTextBackend.Label, paragraph: TextSystem.AttributedParagraph, embedded: [Any],
-         width: CGFloat, lineLimit: Int = 0, alignment: NSTextAlignment = .left,
-         truncation: CTLineTruncationType = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
-         truncationColor: NSColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false,
+         width: CGFloat, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
+         truncation: LoomTextTruncation = .end, cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
+         truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false,
          value: ChatTextValue? = nil, quote: ((Shape.Block) -> Quote)? = nil) {
         var options = TextSystem.AttributedParagraphOptions()
         options.rules = .textView
         options.lineLimit = lineLimit
         options.lineSpacing = lineSpacing
         options.cutouts = cutouts
-        options.truncation = truncation
-        options.truncationColor = truncationColor
+        switch truncation {
+        case .start: options.truncation = .start
+        case .middle: options.truncation = .middle
+        case .end: options.truncation = .end
+        }
+        options.truncationColor = truncationColor?.cgColor
         options.penFlush = Self.flush(alignment)
         options.embeddedPixelScale = System.backingScale
         if label.length > 0, label.firstFont == nil {
@@ -112,7 +115,7 @@ public final class TelegramTextLayout {
         if let value, value.string.utf16.elementsEqual(label.string.utf16) {
             self.value = value
         } else {
-            self.value = ChatPlainTextValue(label.string, foreground: label.foreground)
+            self.value = ChatPlainTextValue(label.string, foreground: { label.foreground(at: $0).map { PlatformColor($0) } })
         }
         self.quotes = quote.map { shape.blocks.map($0) } ?? []
         self.embeddedItems = shape.embeddedItems.compactMap { item in
@@ -125,7 +128,7 @@ public final class TelegramTextLayout {
     }
 
     public convenience init(_ quoted: LoomCoreTextBackend.QuotedParagraph, embedded: [Any], width: CGFloat,
-                lineLimit: Int = 0, cutouts: Cutouts = .init(), alignment: NSTextAlignment = .left, isBigEmoji: Bool = false,
+                lineLimit: Int = 0, cutouts: Cutouts = .init(), alignment: LoomTextAlignment = .leading, isBigEmoji: Bool = false,
                 centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
         self.init(quoted.label, paragraph: quoted.paragraph, embedded: embedded, width: width, lineLimit: lineLimit, alignment: alignment,
                   cutouts: cutouts, isBigEmoji: isBigEmoji, centersOnlyFirstLine: centersOnlyFirstLine, value: value) { block in
@@ -135,8 +138,8 @@ public final class TelegramTextLayout {
         }
     }
 
-    public func ink(at index: Int) -> NSColor? {
-        label.foreground(at: index)
+    public func ink(at index: Int) -> PlatformColor? {
+        label.foreground(at: index).map { PlatformColor($0) }
     }
 
     public func glyphOrigins(drawingSize: CGSize? = nil) -> [CGPoint] {
@@ -153,10 +156,10 @@ public final class TelegramTextLayout {
         return origins
     }
 
-    private static func flush(_ alignment: NSTextAlignment) -> CGFloat {
+    private static func flush(_ alignment: LoomTextAlignment) -> CGFloat {
         switch alignment {
         case .center: return 0.5
-        case .right: return 1
+        case .trailing: return 1
         default: return 0
         }
     }

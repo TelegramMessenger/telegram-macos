@@ -32,7 +32,8 @@ on dismiss() {
 
 ZStack {
     PendingBadge(chrome: chrome(), cancellable: data.cancellable)
-        .accessibility(l10n("VoiceOver.Common.Loading"), role: "button", help: data.cancellable ? l10n("Modal.Cancel") : "")
+        .accessibility(l10n("VoiceOver.Common.Loading"), role: data.cancellable ? "button" : "progressIndicator", help: data.cancellable ? l10n("Modal.Cancel") : "")
+        .disabled(!data.cancellable)
         .onTap { if data.cancellable { emit("cancel") } }
         .id("pending")
 }

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import InputDataUI
@@ -19,7 +19,7 @@ public final class ChatLoomAttachmentPreview {
     private static let source = LoomScreenSource.bundled(id: ChatLoomMediaView.documentId, bundle: .module)
     private static let document = try? source.bundledDocument()
     private static let blankDocument = Document(nodes: [.init(kind: .spacer)])
-    static let identifier = NSUserInterfaceItemIdentifier("chat.attachment.preview")
+    static let identifier = "chat.attachment.preview"
     private static let key = 0
     private static var nextStableId: UInt32 = 1
 
@@ -63,7 +63,7 @@ public final class ChatLoomAttachmentPreview {
                         context: Self.withMediaImages(initialContext, owner: owner), frame: .zero,
                         images: owner.imageChain(context: context, base: provider?.loomImages),
                         trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
-        view.identifier = Self.identifier
+        view.identifier = .init(Self.identifier)
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.hitTestRegions = []

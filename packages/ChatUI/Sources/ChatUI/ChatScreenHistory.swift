@@ -1,6 +1,7 @@
-import CoreGraphics
+import PlatformServices
+import Foundation
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import LoomCore; import LoomUI; import FoundationUtils
 import ChatMessageContent
 import Postbox
 import TelegramCore
@@ -76,26 +77,19 @@ extension ChatControllerView {
         }
     }
 
-    func updateHeaderInsets(_ frames: ChatScreenLoomLayout.Frames, animated: Bool) {
-        let stick = frames.stick
-        let content = frames.content
-        guard previousHeaderInsets?.stick != stick || previousHeaderInsets?.content != content else {
-            return
-        }
-        previousHeaderInsets = (stick, content)
-        history.updateStickInset(stick, animated: animated)
-        if history.contentInsets.top != content {
-            history.contentInsets = .init(top: content)
-        }
+    func updateHeaderInsets(_ screen: LoomRecord, animated: Bool) {
+        history.updateStickInset(screen.number("stick"), animated: animated)
+        let content = screen.number("content")
+        if history.contentInsets.top != content { history.contentInsets = .init(top: content) }
     }
 
-    func mountHistory(_ screen: ChatScreenLoomLayout.Frames, previousHeight: CGFloat?, height: CGFloat, transition: ContainedViewLayoutTransition) {
+    func mountHistory(_ screen: LoomRecord, previousHeight: CGFloat?, height: CGFloat, transition: ContainedViewLayoutTransition) {
         updateHeaderInsets(screen, animated: transition.isAnimated)
-        let historyRect = screen.history
+        guard let historyRect = screen.rect("history") else { return }
         if historyRect != history.frame {
             let contentTopBefore = loomHistoryList.surfaceContentTop
             let accessories = transition.isAnimated ? history.mountedViewportAccessories.map { view in
-                (view: view, position: LoomHostMotion.visualPosition(of: view.layer?.presentation() ?? view.layer))
+                (view: view, position: (view.layer?.presentation() ?? view.layer)?.loomPosition)
             } : []
             let origin = screenHost.slots.viewportOrigin
             let previousOrigin = history.view.frame.origin
@@ -106,7 +100,7 @@ extension ChatControllerView {
             }
             if case let .animated(duration, curve) = transition {
                 for accessory in accessories {
-                    guard let layer = accessory.view.layer, let from = accessory.position, let to = LoomHostMotion.visualPosition(of: layer), accessory.view.superview != nil else { continue }
+                    guard let layer = accessory.view.layer, let from = accessory.position, case let to = layer.loomPosition, accessory.view.superview != nil else { continue }
                     let offset = CGPoint(x: from.x - to.x, y: from.y - to.y)
                     if offset != .zero {
                         LoomHostMotion.host.play("slideFrom", [.double(Double(offset.x)), .double(Double(offset.y)), .double(duration), .string(curve.loomMotionCurve)], [.play("slide", on: layer)])
@@ -117,7 +111,7 @@ extension ChatControllerView {
                let contentTopBefore, let contentTopAfter = loomHistoryList.surfaceContentTop {
                 let shift = contentTopBefore - contentTopAfter
                 loomHistoryList.list.loomView?.followViewportSlides(floatingPhotosView)
-                loomHistoryList.slideContent(by: shift, duration: duration, curve: curve)
+                loomHistoryList.slideContent(by: shift, duration: duration, curve: PlatformCurve(curve))
             }
         }
     }

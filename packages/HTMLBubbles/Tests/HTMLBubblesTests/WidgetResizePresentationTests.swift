@@ -19,14 +19,6 @@ final class WidgetResizePresentationTests: NovaTestCase {
         func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] { slots }
     }
 
-    private func pump(until done: () -> Bool) {
-        let end = Date().addingTimeInterval(5)
-        while !done() && Date() < end {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
-        }
-        XCTAssertTrue(done())
-    }
-
     func testHotelWidgetRetainsRenderedContentAcrossAnimatedResizes() throws {
         _ = NSApplication.shared
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../third-party/widget-sandbox/corpus/resize/3-grows-down/03-show-more.html").standardized

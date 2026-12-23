@@ -16,7 +16,7 @@ final class PushedTitleTests: XCTestCase {
                 update(["qr": ""])
                 return {}
             }
-            let source = try XCTUnwrap(LoomScreenRegistry.bundledProxyEditor)
+            let source = settingsLoomScreen("proxy.edit")
             let screen = try XCTUnwrap(LoomScreens.make(source, environment: environment, account: nil, state: ["kind": .string(kind)], libraries: libraries) as? LoomScreenController)
             _ = screen.view
             XCTAssertEqual(screen.defaultBarTitle, title)
@@ -60,13 +60,5 @@ final class PushedTitleTests: XCTestCase {
         screen.viewWillAppear(true)
         screen.viewDidAppear(true)
         XCTAssertEqual(focused, [true])
-    }
-}
-
-private extension LoomScreenRegistry {
-    static var bundledProxyEditor: LoomScreenSource? {
-        ProxyLoomScreens.register()
-        defer { unregister("proxy.edit") }
-        return entry("proxy.edit")?.source
     }
 }

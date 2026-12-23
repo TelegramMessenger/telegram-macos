@@ -1,10 +1,13 @@
 import LoomAssetWire
+import LoomAssetHelper
+import LoomCMSHelperServer
 import LoomCMSVerifierServer
 import AppKit
-import CryptoKit
+import ContentDigest
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
+import PlatformServices
 import LoomStore
 @_spi(LoomTools) import LoomUI
 import Security
@@ -21,7 +24,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
     }
 
-    private func signed(_ files: [String: Data], key: Curve25519.Signing.PrivateKey,
+    private func signed(_ files: [String: Data], key: Ed25519.SigningKey,
                         id: String = LoomPluginInstallTrust.publisherKeyID) throws -> [String: Data] {
         var contents = files
         let digest = try XCTUnwrap(LoomPluginArchive.digestBytes(LoomPluginPackage.hash(files)))
@@ -36,9 +39,10 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let entry = LoomPluginRepository.Entry(id: manifest.id, name: manifest.name, author: manifest.author,
                                                version: manifest.version, digest: LoomPluginPackage.hash(files))
         let payload = try JSONEncoder().encode(LoomPluginRepository.Index(format: 1, entries: [entry]))
-        let publisher = Curve25519.Signing.PrivateKey()
-        let unrelated = Curve25519.Signing.PrivateKey()
-        let trust = LoomPluginInstallTrust(publisherKey: publisher.publicKey.rawRepresentation)
+        let publisher = Ed25519.SigningKey()
+        let unrelated = Ed25519.SigningKey()
+        let trust = LoomPluginInstallTrust(publisherKey: publisher.publicKey)
+        XCTAssertNil(LoomPluginInstallTrust(publisherKey: publisher.publicKey.dropLast()).official)
         let base = URL(string: "https://plugins.example.com/releases")!
         let root = try pluginTestDirectory()
         let index = root.appendingPathComponent("index.json")
@@ -56,9 +60,9 @@ final class PluginInstallationTests: PluginArchiveTestCase {
             })
             return {}
         }
-        func writeIndex(_ data: Data, signedBy key: Curve25519.Signing.PrivateKey, signedPayload: Data? = nil) throws {
+        func writeIndex(_ data: Data, signedBy key: Ed25519.SigningKey, signedPayload: Data? = nil) throws {
             let input = LoomPluginRepository.indexSignatureInput(signedPayload ?? data)
-            let signature = try LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: key.signature(for: input))
+            let signature = LoomPluginSignature(keyID: LoomPluginInstallTrust.publisherKeyID, signature: key.signature(for: input))
             try JSONEncoder().encode(LoomPluginRepository.Envelope(payload: data, signature: signature)).write(to: index)
         }
         func readIndex() throws -> [LoomPluginRepository.Entry] {
@@ -167,8 +171,8 @@ final class PluginInstallationTests: PluginArchiveTestCase {
 
     func testLocalArchivesAndDeveloperCMSVerificationUsePinnedKeys() throws {
         let files = try fixture()
-        let publisher = Curve25519.Signing.PrivateKey()
-        let rogue = Curve25519.Signing.PrivateKey()
+        let publisher = Ed25519.SigningKey()
+        let rogue = Ed25519.SigningKey()
         let folder = try pluginTestDirectory()
         let digest = try XCTUnwrap(LoomPluginArchive.digestBytes(LoomPluginPackage.hash(files)))
         try digest.write(to: folder.appendingPathComponent("digest"))
@@ -192,9 +196,10 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let (_, ecKey) = try certAndKey("ec")
         let goodSignature = try sign("app")
         let otherSignature = try sign("other")
+        let verifier = HeadlessIsolatedHelpers.service(.cmsVerifier, work: LoomCMSHelperService.answer)
         let trust = LoomPluginInstallTrust(official: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: publisher.publicKey]), developer: { signature, signedDigest in
-            guard LoomCMSVerifier.verifySignature(signature.signature, digest: signedDigest, certificate: SecCertificateCopyData(appCert) as Data),
-                  let record = LoomCMSSignerExtractor.record(signature.signature).flatMap({ LoomCMSSignerRecord.decode($0.encoded) }),
+            guard let request = LoomCMSRequest(signature: signature.signature, digest: signedDigest, certificate: SecCertificateCopyData(appCert) as Data),
+                  let record = verifier.signerRecord(request),
                   LoomPluginDeveloperVerifier.accepts(record, digest: signedDigest, key: appKey) else {
                 throw LoomPluginInstallFailure.localSignature
             }
@@ -261,8 +266,8 @@ final class PluginInstallationTests: PluginArchiveTestCase {
     }
 
     func testSignedUpdateReviewsAllGrantsAndRejectsStaleApproval() throws {
-        let key = Curve25519.Signing.PrivateKey()
-        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let key = Ed25519.SigningKey()
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(), verifier: trust.verifier,
                                               requireTrustedInstall: true, compile: compile)
         let unsigned = try LoomPluginPackage(files: fixture(grants: ["messages.read"]), compile: compile)
@@ -307,8 +312,8 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         _ = NSApplication.shared
         let folder = try pluginTestDirectory()
         let fixture = try LoomPluginPackage.readFiles(fixtures.appendingPathComponent("ReviewNetwork"))
-        let key = Curve25519.Signing.PrivateKey()
-        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let key = Ed25519.SigningKey()
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)
         let store = LoomStore(backend: LoomStoreMemoryBackend())
         let registry = try LoomPluginRegistry(root: folder.appendingPathComponent("registry"), store: { store },
                                               verifier: trust.verifier, requireTrustedInstall: true, compile: compile)

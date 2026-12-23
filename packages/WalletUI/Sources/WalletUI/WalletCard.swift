@@ -1,12 +1,13 @@
-import Cocoa
+import Foundation
 import TelegramTheme
-import ImageIO
 import InputDataUI
 import Localization
+import LoomAppKit
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Metal
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import InlineStickerLayer
 import TelegramCore
 import SwiftSignalKit
@@ -14,15 +15,11 @@ import TelegramContext
 import SceneEffects
 import WalletContext
 
-func walletCardFrameTime() -> CFTimeInterval {
-    return CACurrentMediaTime()
-}
-
 @available(macOS 10.15, *)
 enum WalletCardAssets {
     private static let patternPrefix = "walletCardPattern:"
     private static let patternLimit = 4
-    private static var patterns: [(name: String, image: CGImage)] = []
+    private static var patterns: [(name: String, image: LoomPixelImage)] = []
     private static var patternCount = 0
 
     static let shadersRegistered: Bool = {
@@ -32,13 +29,11 @@ enum WalletCardAssets {
         return true
     }()
 
-    private static let images: [String: CGImage] = {
-        var images: [String: CGImage] = [:]
+    private static let images: [String: LoomPixelImage] = {
+        var images: [String: LoomPixelImage] = [:]
         for name in ["WalletCardBrush", "WalletCardGlyph"] {
-            if let url = Bundle.module.url(forResource: name, withExtension: "png"),
-               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-                images[name] = image
+            if let url = Bundle.module.url(forResource: name, withExtension: "png"), let data = try? Data(contentsOf: url) {
+                images[name] = LoomImage(data: data)?.cgImage
             }
         }
         for name in ["Wallet_CardGram", "Wallet_CardInfo"] {
@@ -47,12 +42,12 @@ enum WalletCardAssets {
         return images
     }()
 
-    static func image(_ name: String) -> CGImage? {
+    static func image(_ name: String) -> LoomPixelImage? {
         if name.hasPrefix(patternPrefix) { return patterns.first(where: { $0.name == name })?.image }
         return images[name]
     }
 
-    static func patternName(_ image: CGImage) -> String {
+    static func patternName(_ image: LoomPixelImage) -> String {
         if let known = patterns.first(where: { $0.image === image }) { return known.name }
         patternCount += 1
         let name = patternPrefix + String(patternCount)
@@ -70,15 +65,15 @@ enum WalletCardAssets {
 @available(macOS 10.15, *)
 private final class WalletCardStickerImages: LoomImageSource {
     static let prefix = "walletCardStickerArt:"
-    private var frames: [String: CGImage] = [:]
-    private var listeners: [String: [Int: (inset: Double, update: (CGImage?, Bool) -> Void)]] = [:]
+    private var frames: [String: LoomPixelImage] = [:]
+    private var listeners: [String: [Int: (inset: Double, update: (LoomPixelImage?, Bool) -> Void)]] = [:]
     private var nextListener = 0
 
     func handles(_ name: String) -> Bool {
         name.hasPrefix(Self.prefix)
     }
 
-    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2, let inset = Double(parts[0]) else {
             update(nil, true)
@@ -98,11 +93,11 @@ private final class WalletCardStickerImages: LoomImageSource {
         nil
     }
 
-    private func image(_ id: String, inset: Double) -> CGImage? {
+    private func image(_ id: String, inset: Double) -> LoomPixelImage? {
         frames[id] ?? WalletCollectibleArtworks.shared.art(id, inset: inset)
     }
 
-    func show(_ frame: CGImage?, for id: String) {
+    func show(_ frame: LoomPixelImage?, for id: String) {
         frames[id] = frame
         for listener in listeners[id]?.values ?? [:].values {
             listener.update(image(id, inset: listener.inset), false)
@@ -111,48 +106,27 @@ private final class WalletCardStickerImages: LoomImageSource {
 }
 
 @available(macOS 10.15, *)
-private final class WalletCardStickerPlayer: LoomHostedLayer {
+private final class WalletCardStickerPlayer: WalletCollectibleModelHost {
     static let prefix = "walletCardPlayer:"
-    let layer = CALayer()
     private let id: String
     private let images: WalletCardStickerImages
-    private let player: InlineStickerItemLayer
+    private let inset: Double
     private var outlining = false
-    private var pending: CGImage?
-    private let inset: CGFloat
+    private var pending: LoomPixelImage?
 
-    init(id: String, side: CGFloat, inset: CGFloat, file: TelegramMediaFile, account: Account, images: WalletCardStickerImages, card: LoomView?, finished: @escaping () -> Void) {
-        self.id = id
-        self.images = images
-        self.inset = inset
-        let box = side * (1 - inset * 2)
-        let size = file.dimensions?.size.aspectFitted(NSMakeSize(box, box)) ?? NSMakeSize(box, box)
-        player = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: .onceEnd, ignorePreview: true)
-        player.frame = CGRect(origin: .zero, size: size)
-        player.opacity = 0
-        player.contentDidUpdate = { [weak self] frame in
-            self?.outline(frame)
-        }
-        player.triggerOnState = (.finished, { _ in finished() })
-        layer.addSublayer(player)
-        player.superview = card
-        player.isPlayable = true
+    init(id: String, inset: Double, file: TelegramMediaFile, account: Account, images: WalletCardStickerImages, finished: @escaping () -> Void) {
+        (self.id, self.images, self.inset) = (id, images, inset)
+        super.init(account: account)
+        draws = false
+        self.finished = finished
+        set(file)
     }
 
     deinit {
-        player.contentDidUpdate = nil
-        player.triggerOnState = nil
-        player.removeFromSuperlayer()
-        let images = self.images
-        let id = self.id
-        DispatchQueue.main.async {
-            images.show(nil, for: id)
-        }
+        DispatchQueue.main.async { [images, id] in images.show(nil, for: id) }
     }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
-
-    private func outline(_ frame: CGImage) {
+    override func shown(_ frame: LoomPixelImage) {
         guard !outlining else {
             pending = frame
             return
@@ -160,157 +134,45 @@ private final class WalletCardStickerPlayer: LoomHostedLayer {
         outlining = true
         let inset = self.inset
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            let side = WalletCollectibleArtworks.artSide
-            let image = TelegramThemeInk.collectible.bitmap(frame, state: ["side": .int(side), "inset": .double(inset)])
+            let image = TelegramThemeInk.collectible.bitmap(frame, state: ["side": .int(WalletCollectibleArtworks.artSide), "inset": .double(inset)])
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.outlining = false
-                if let image {
-                    self.images.show(image, for: self.id)
-                }
+                if let image { self.images.show(image, for: self.id) }
                 if let next = self.pending {
                     self.pending = nil
-                    self.outline(next)
+                    self.shown(next)
                 }
             }
         }
     }
-}
 
-#if arch(arm64)
-private final class WalletCardView {
-    let gramDiamondView = InteractiveDiamondView(frame: NSZeroRect)
-}
-
-@available(macOS 10.15, *)
-private final class WalletCardMediaControl: LoomNativeSnapshotControl {
-    private let host = WalletCardView()
-    private weak var card: LoomView?
-    private var stopObserving: (() -> Void)?
-    private var snapshot: LoomElementSnapshot?
-    private var state = LoomRecord()
-    private var spins = 0
-
-    init(card: LoomView?, changed: @escaping (Value) -> Void) {
-        self.card = card
-        diamond.slot.view.setAccessibilityElement(false)
-        diamond.onExpansionChanged = { [weak self] _ in
-            self?.updateRefraction()
-        }
-        diamond.onMotionUpdated = { motion in
-            changed(.list([motion.map { .double(Double($0.rotation)) } ?? .null, .double(walletCardFrameTime())]))
-        }
-        stopObserving = card?.observePointer { [weak self] in
-            self?.updateTilt()
-        }
-    }
-
-    deinit {
-        stopObserving?()
-    }
-
-    var view: NSView { host.gramDiamondView.slot.view }
-    var followsAncestorTransforms: Bool { true }
-    var drawsOutsideFrame: Bool { true }
-
-    private var diamond: InteractiveDiamondView { host.gramDiamondView }
-
-    private func numbers(_ name: String) -> [CGFloat] {
-        state[name]?.asList?.compactMap { $0.asDouble.map { CGFloat($0) } } ?? []
-    }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard case let .record(next) = element.style.embedState, next != state else { return }
-        state = next
-        let card = numbers("card"), frame = numbers("frame")
-        guard card.count == 2, frame.count == 4, let width = state["width"]?.asDouble else { return }
-        let isShown = state["rendering"]?.isTruthy == true
-        diamond.isRenderingEnabled = isShown
-        diamond.slot.view.isHidden = !isShown
-        diamond.starContainer = CGRect(x: -frame[0], y: -frame[1], width: card[0], height: card[1])
-        diamond.update(size: CGSize(width: frame[2], height: frame[3]), diamondWidth: CGFloat(width), isVisible: isShown, lightBackground: false, appearance: .white, expansionStyle: .wallet, tapToSpin: true)
-        let isInteractive = state["interactive"]?.isTruthy == true
-        if diamond.isInteractionEnabled != isInteractive {
-            diamond.isInteractionEnabled = isInteractive
-        }
-        let tint = numbers("tint")
-        diamond.setTint(tint.count == 4 ? NSColor(srgbRed: tint[0], green: tint[1], blue: tint[2], alpha: 1) : nil, amount: tint.count == 4 ? tint[3] : 0)
-        let spin = numbers("spin")
-        if spin.count == 2, Int(spin[1]) != spins {
-            spins = Int(spin[1])
-            diamond.spin(Float(spin[0]), decay: Float(state["decay"]?.asDouble ?? 0))
-        }
-        updateTilt()
-    }
-
-    func snapshotChanged(_ snapshot: LoomElementSnapshot?) {
-        self.snapshot = snapshot
-        if diamond.isExpanded {
-            updateRefraction()
-        }
-    }
-
-    private func updateTilt() {
-        guard let leftInset = state["leftInset"]?.asDouble else { return }
-        let limit = CGFloat(state["tilt"]?.asDouble ?? 0)
-        let pointer = limit > 0 ? card?.pointerState(of: "face") ?? LoomPointerState() : LoomPointerState()
-        diamond.updateWalletTilt(pitch: -CGFloat(pointer.y) * limit, roll: CGFloat(pointer.x) * limit + CGFloat(pointer.roll), scale: 1, leftInset: CGFloat(leftInset))
-    }
-
-    private func updateRefraction() {
-        guard diamond.isExpanded, let snapshot, let image = snapshot.image, let texture = walletDiamondRefractionTexture(image) else {
-            diamond.updateRefractionSource(nil)
-            return
-        }
-        let rect = snapshot.rect.offsetBy(dx: -diamond.slot.view.bounds.midX, dy: -diamond.slot.view.bounds.midY)
-        diamond.updateRefractionSource(InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: rect, preservesColors: true))
+    override func fitted(_ size: CGSize, _ file: TelegramMediaFile) -> CGSize {
+        let box = CGSize(width: size.width * (1 - inset * 2), height: size.width * (1 - inset * 2))
+        return file.dimensions?.size.aspectFitted(box) ?? box
     }
 }
-#endif
 
 @available(macOS 10.15, *)
 final class WalletCardSession {
-    struct Geometry: Equatable {
-        let x: Double
-        let y: Double
-        let angle: Double
-        let scale: Double
-
-        fileprivate init?(_ values: ArraySlice<Value>) {
-            let numbers = values.compactMap(\.asDouble)
-            guard numbers.count == 4 else { return nil }
-            x = numbers[0]
-            y = numbers[1]
-            angle = numbers[2]
-            scale = numbers[3]
-        }
-
-        func applied(to sticker: WalletContext.CardSticker) -> WalletContext.CardSticker {
-            sticker.updated(x: x, y: y, angle: angle, scale: scale, geometryVersion: 1)
-        }
-    }
-
-    enum EditOutcome: String {
-        case fits
-        case moved
-        case reverted
-    }
-
     struct StickerSpot {
         let center: CGPoint
         let scale: CGFloat
     }
 
-    enum StickerEvent {
-        case pick(String, CGPoint, CGFloat)
-        case move(CGPoint)
-        case release(CGPoint)
-        case pinch(magnification: CGFloat, degrees: CGFloat)
-        case grabbed
-        case detach(String, CGPoint, Geometry, CGFloat)
-        case edited(String, Geometry, EditOutcome)
-        case menu(String, Value)
-        case editing
+    private struct Sticker: LoomEncodableRecord {
+        struct Style: Encodable { let inner, outer, pattern: Int32 }
+        let id: String
+        let x, y, width, aspect, angle: Double
+        var style: Style?
+        var image = ""
+        var imageAspect: Double?
+        var hasArt = false, playable = false, canStyle = false, gift = false
+        var points: [[Double]]?
+
+        init(_ sticker: WalletContext.CardSticker) {
+            (id, x, y, width, aspect, angle) = (sticker.gift.address, sticker.x, sticker.y, sticker.renderedWidthFraction, sticker.aspectRatio ?? 1, sticker.angle)
+        }
     }
 
     enum StickerMode: String {
@@ -321,7 +183,6 @@ final class WalletCardSession {
     }
 
     static let documentName = "wallet.card"
-    private static let document = try? LoomScreenSource.bundled(id: documentName, bundle: .module).bundledDocument()
     private static let libraries = LoomLibraries.standard
 
     private(set) weak var view: LoomView?
@@ -332,7 +193,6 @@ final class WalletCardSession {
     private var artwork: [String: Disposable] = [:]
 
     deinit { for item in artwork.values { item.dispose() } }
-
     func render(_ source: WalletCard?, balance: Int64?, name: String, rates: Value, context: any AccountContextProtocol) {
         show(balance: balance, fiatRates: rates, name: name, address: source?.address ?? "", peerCard: true)
         let items = source?.placements ?? []
@@ -349,12 +209,12 @@ final class WalletCardSession {
     private var canStyle: (String) -> Bool = { _ in false }
     private var hint: Value = .null
     private var colours = false
-    private var pattern: (WalletContext.CardSticker) -> CGImage? = { WalletCollectibleArtworks.shared.current($0.gift.address).pattern }
+    private var pattern: (WalletContext.CardSticker) -> LoomPixelImage? = { WalletCollectibleArtworks.shared.current($0.gift.address).pattern }
     private var isInteracting = false
 
     var receive: (() -> Void)?
     var transferInfo: (() -> Void)?
-    var stickerEvent: ((StickerEvent) -> Void)?
+    var stickerEvent: ((String, [Value]) -> Void)?
     var attached: (() -> Void)?
 
     init(account: Account? = nil) {
@@ -368,17 +228,14 @@ final class WalletCardSession {
     }
 
     func childDocument() -> LoomChildDocument? {
-        guard WalletCardAssets.shadersRegistered, let document = Self.document else { return nil }
+        guard WalletCardAssets.shadersRegistered, let document = try? LoomScreenSource.bundled(id: Self.documentName, bundle: .module).bundledDocument() else { return nil }
         var context = LoomUIContext(theme: .light, localize: _NSLocalizedString)
         context.libraries = Self.libraries
-        let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(Self.hasDiamond)], configure: { [weak self] view in
+        let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(WalletCardDiamond.isSupported)], configure: { [weak self] view in
             self?.attach(view)
         })
         child.media = { [weak self] element, changed in
-            #if arch(arm64)
-            if element.style.image == "wallet.card.diamond" { return WalletCardMediaControl(card: self?.view, changed: changed) }
-            #endif
-            return nil
+            element.style.image == WalletCardDiamond.name ? WalletCardDiamond(InteractiveDiamondView(frame: .zero), card: self?.view, changed: changed) : nil
         }
         child.layers = { [weak self] element in
             self?.player(element)
@@ -393,14 +250,6 @@ final class WalletCardSession {
     func install(in parent: LoomView) {
         guard parent.childDocuments[Self.documentName] == nil, let child = childDocument() else { return }
         parent.childDocuments[Self.documentName] = child
-    }
-
-    private static var hasDiamond: Bool {
-        #if arch(arm64)
-        return true
-        #else
-        return false
-        #endif
     }
 
     private func attach(_ view: LoomView) {
@@ -442,32 +291,19 @@ final class WalletCardSession {
     }
 
     private func handle(_ name: String, _ arguments: [Value]) {
-        let id = arguments.first?.asString
-        func point(_ index: Int) -> CGPoint {
-            CGPoint(x: arguments.count > index ? arguments[index].asDouble ?? 0 : 0, y: arguments.count > index + 1 ? arguments[index + 1].asDouble ?? 0 : 0)
-        }
         switch name {
         case "receive": if view?.window != nil { receive?() }
         case "info": transferInfo?()
-        case "stickerPick": if let id, arguments.count > 3, let scale = arguments[3].asDouble { stickerEvent?(.pick(id, point(1), CGFloat(scale))) }
-        case "stickerMove": stickerEvent?(.move(point(0)))
-        case "stickerRelease": stickerEvent?(.release(point(0)))
-        case "stickerPinch": stickerEvent?(.pinch(magnification: point(0).x, degrees: point(0).y))
-        case "stickerGrabbed": stickerEvent?(.grabbed)
-        case "stickerDetach": if let id, arguments.count > 7, let scale = arguments[7].asDouble, let geometry = Geometry(arguments[3...6]) { stickerEvent?(.detach(id, point(1), geometry, CGFloat(scale))) }
-        case "stickerEdited": if let id, arguments.count > 5, let outcome = EditOutcome(rawValue: arguments[5].asString ?? ""), let geometry = Geometry(arguments[1...4]) { stickerEvent?(.edited(id, geometry, outcome)) }
-        case "stickerMenu": if let id, arguments.count > 1 { stickerEvent?(.menu(id, arguments[1])) }
-        case "stickerEditing": stickerEvent?(.editing)
-        default: break
+        default: stickerEvent?(name, arguments)
         }
     }
 
     private func player(_ element: Element) -> LoomHostedLayer? {
         let name = element.style.image
-        guard name.hasPrefix(WalletCardStickerPlayer.prefix), let account, case let .record(state) = element.style.embedState, let run = state["run"], let side = state["side"]?.asDouble, let inset = state["inset"]?.asDouble else { return nil }
+        guard name.hasPrefix(WalletCardStickerPlayer.prefix), let account, case let .record(state) = element.style.embedState, let run = state["run"], let inset = state["inset"]?.asDouble else { return nil }
         let id = String(name.dropFirst(WalletCardStickerPlayer.prefix.count))
         guard let data = modelFile(id), let file = walletDecodedMediaFile(data) else { return nil }
-        return WalletCardStickerPlayer(id: id, side: CGFloat(side), inset: CGFloat(inset), file: file, account: account, images: stickerImages, card: view, finished: { [weak self] in
+        return WalletCardStickerPlayer(id: id, inset: inset, file: file, account: account, images: stickerImages, finished: { [weak self] in
             self?.send("stickerPlayed", [run])
         })
     }
@@ -497,7 +333,7 @@ final class WalletCardSession {
         send(handler, arguments)
     }
 
-    func update(stickers: [WalletContext.CardSticker], stage: Value = .record([:]), settling: String? = nil, animated: Bool? = nil, canStyle: ((String) -> Bool)? = nil, pattern: ((WalletContext.CardSticker) -> CGImage?)? = nil) {
+    func update(stickers: [WalletContext.CardSticker], stage: Value = .record([:]), settling: String? = nil, animated: Bool? = nil, canStyle: ((String) -> Bool)? = nil, pattern: ((WalletContext.CardSticker) -> LoomPixelImage?)? = nil) {
         self.stickers = stickers
         self.stage = stage
         if let canStyle { self.canStyle = canStyle }
@@ -512,46 +348,26 @@ final class WalletCardSession {
     }
 
     private func stickerRecords() -> Value {
-        .list(stickers.map { sticker in
-            let id = sticker.gift.address
-            let image = sticker.style == nil ? nil : pattern(sticker)
-            return .record([
-                "id": .string(id),
-                "x": .double(sticker.x),
-                "y": .double(sticker.y),
-                "width": .double(sticker.renderedWidthFraction),
-                "aspect": .double(sticker.aspectRatio ?? 1),
-                "angle": .double(sticker.angle),
-                "hasArt": .bool(WalletCollectableImages.art(id) != nil),
-                "playable": .bool(modelFile(id) != nil),
-                "style": Self.record(sticker.style),
-                "image": .string(image.map(WalletCardAssets.patternName) ?? ""),
-                "imageAspect": image.flatMap { $0.height > 0 ? .double(Double($0.width) / Double($0.height)) : nil } ?? .null,
-                "canStyle": .bool(canStyle(id)),
-                "gift": .bool(sticker.gift.kind == .gift),
-            ])
-        })
+        stickers.map { sticker in
+            let artwork = WalletCollectibleArtworks.shared.current(sticker.gift.address)
+            var facts = Sticker(sticker)
+            facts.hasArt = artwork.art != nil
+            facts.playable = (sticker.modelFile ?? artwork.modelFile) != nil
+            facts.canStyle = canStyle(facts.id)
+            facts.gift = sticker.gift.kind == .gift
+            if let style = sticker.style {
+                facts.style = .init(inner: style.innerColor, outer: style.outerColor, pattern: style.patternColor)
+                if let image = pattern(sticker) { (facts.image, facts.imageAspect) = (WalletCardAssets.patternName(image), Double(image.width) / Double(max(1, image.height))) }
+            }
+            return facts
+        }.loomValue
     }
 
     func setStickerHint(_ sticker: WalletContext.CardSticker?, outline: [CGPoint]?) {
-        if let sticker, let outline, outline.count > 2 {
-            hint = .record([
-                "x": .double(sticker.x),
-                "y": .double(sticker.y),
-                "width": .double(sticker.renderedWidthFraction),
-                "aspect": .double(sticker.aspectRatio ?? 1),
-                "angle": .double(sticker.angle),
-                "points": .list(outline.map { .list([.double(Double($0.x)), .double(Double($0.y))]) }),
-            ])
-        } else {
-            hint = .null
-        }
+        var facts = sticker.map(Sticker.init)
+        facts?.points = outline?.map { [$0.x, $0.y] }
+        hint = facts.flatMap { $0.points?.count ?? 0 > 2 ? $0 : nil }.loomValue
         send("setStickerHint", [hint])
-    }
-
-    private static func record(_ style: WalletContext.CardGiftStyle?) -> Value {
-        guard let style else { return .null }
-        return .record(["inner": .int(Int(style.innerColor)), "outer": .int(Int(style.outerColor)), "pattern": .int(Int(style.patternColor))])
     }
 
     var selectedSticker: String? { view?.runtime.value(of: "selectedSticker")?.asString }
@@ -572,7 +388,6 @@ final class WalletCardSession {
         send("cancelEdit")
     }
 
-    var window: NSWindow? { view?.window }
     var surfaceSize: CGSize { view?.frame.size ?? .zero }
 
     var acceptsStickers: Bool {
@@ -615,16 +430,15 @@ final class WalletCardSession {
         return Set(kept.compactMap(\.asString))
     }
 
-    func stickerCenter(_ sticker: WalletContext.CardSticker) -> NSPoint {
-        let size = surfaceSize
-        return NSMakePoint(CGFloat(sticker.x) * size.width, CGFloat(sticker.y) * size.height)
+    func stickerCenter(_ sticker: WalletContext.CardSticker) -> CGPoint {
+        CGPoint(x: sticker.x * surfaceSize.width, y: sticker.y * surfaceSize.height)
     }
 
     func stickerSide(_ sticker: WalletContext.CardSticker) -> CGFloat {
         surfaceSize.width * CGFloat(sticker.renderedWidthFraction)
     }
 
-    func windowPoint(_ point: CGPoint) -> NSPoint? {
+    func windowPoint(_ point: CGPoint) -> CGPoint? {
         guard let view, view.window != nil else { return nil }
         return view.convert(point, to: nil)
     }
@@ -633,9 +447,9 @@ final class WalletCardSession {
         guard let view, view.frame.width > 0 else { return nil }
         let local = stickerCenter(sticker)
         let center = target.convert(local, from: view)
-        let probe = target.convert(NSMakePoint(local.x + 10, local.y), from: view)
+        let probe = target.convert(CGPoint(x: local.x + 10, y: local.y), from: view)
         let k = hypot(probe.x - center.x, probe.y - center.y) / 10
-        return WalletStickerPose(center: center, side: stickerSide(sticker) * k, angle: CGFloat(sticker.angle) + atan2(probe.y - center.y, probe.x - center.x))
+        return WalletStickerPose(x: center.x, y: center.y, side: stickerSide(sticker) * k, angle: sticker.angle + atan2(probe.y - center.y, probe.x - center.x))
     }
 }
 
@@ -663,9 +477,11 @@ public final class WalletCardMedia {
     @available(macOS 10.15, *)
     init(card: WalletCardSession, context: any AccountContextProtocol, wallet: WalletContext, id: Int64, name: String) {
         card.stickerMode = .play
-        let live = id == context.peerId.toInt64() && WalletConfiguration.with(appConfiguration: context.appConfiguration).isStakingAvailable
-        let updates = live ? wallet.staking.beginUpdates() : nil
-        let position: Signal<WalletStakingInfo?, NoError> = live ? wallet.staking.info : .single(nil)
+        let own = id == context.peerId.toInt64()
+        let updates = own ? wallet.staking.beginUpdates() : nil
+        let available = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
+        |> map { WalletConfiguration.with(appConfiguration: $0).isStakingAvailable } |> distinctUntilChanged
+        let position: Signal<WalletStakingInfo?, NoError> = own ? (combineLatest(wallet.staking.info, available) |> map { $1 ? $0 : nil }) : .single(nil)
         let state = combineLatest(queue: .mainQueue(), wallet.state, position)
         |> map { ($0.walletAddress, walletFiatRates($0), $1?.staked, $1?.monthlyProfit) }
         |> afterDisposed { updates?.dispose() }

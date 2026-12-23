@@ -1,10 +1,10 @@
+import Foundation
 import PlatformServices
-import AppKit
 import Postbox
 import TelegramCore
 
 public final class NewsRecommendationVisit {
-    private static let activeVisits = NSMapTable<NSWindow, NewsRecommendationVisit>.weakToWeakObjects()
+    private static let activeVisits = NSMapTable<AnyObject, NewsRecommendationVisit>.weakToWeakObjects()
 
     private let recommendation: EngineFeedRecommendation?
     private let uptime: () -> TimeInterval
@@ -47,7 +47,7 @@ public final class NewsRecommendationVisit {
         self.backgroundedAt = nil
     }
 
-    static func enterChannel(in window: NSWindow, visit: NewsRecommendationVisit?) {
+    static func enterChannel(in window: PlatformWindow, visit: NewsRecommendationVisit?) {
         if let previous = self.activeVisits.object(forKey: window), previous !== visit {
             previous.ended = true
         }

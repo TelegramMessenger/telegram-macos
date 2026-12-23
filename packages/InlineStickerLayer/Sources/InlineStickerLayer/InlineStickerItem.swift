@@ -1,5 +1,5 @@
 import Foundation
-import CoreGraphics
+import LoomCore
 import Strings
 import TelegramUtils
 import TelegramCore
@@ -7,13 +7,13 @@ import Postbox
 import InputView
 import LottiePlayer
 
-public final class InlineStickerItem : NSObject {
+public final class InlineStickerItem {
 
     public enum Source : ValueEquatable {
         case attribute(TextInputTextCustomEmojiAttribute)
         case reference(StickerPackItem)
         case avatar(EnginePeer)
-        case rendered(CGImage)
+        case rendered(LoomPixelImage)
 
         public func isValueEqual(to rhs: Source) -> Bool {
             let lhs = self
@@ -42,7 +42,6 @@ public final class InlineStickerItem : NSObject {
     public init(source: Source, playPolicy: LottiePlayPolicy? = nil) {
         self.source = source
         self.playPolicy = playPolicy
-        super.init()
     }
 }
 

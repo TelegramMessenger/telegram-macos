@@ -1,19 +1,19 @@
-import Cocoa
-import LoomAppKit
+import Foundation
+import LoomCore; import PlatformServices
 import LoomUI
+import TelegramContext
 import TelegramCore
 
 public protocol ChatModelPreviewView: AnyObject {
-    var slot: LoomViewSlot { get }
     func open(_ request: ChatModelPreviewOpenRequest)
     var openHandler: (() -> Void)? { get set }
     var fetchHandler: (() -> Void)? { get set }
     var fallbackHandler: (() -> Void)? { get set }
-    func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: NSColor, foregroundColor: NSColor, isDark: Bool)
+    func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: PlatformColor, foregroundColor: PlatformColor, isDark: Bool)
 }
 
 public struct ChatModelPreviewOpenRequest {
-    public let window: Window
+    public let context: any AccountContextProtocol
     public let path: String
     public let fileName: String?
     public let mimeType: String
@@ -22,8 +22,8 @@ public struct ChatModelPreviewOpenRequest {
     public let showInFinder: (() -> Void)?
     public let saveAs: (() -> Void)?
 
-    public init(window: Window, path: String, fileName: String?, mimeType: String, fileSize: Int64, canOpenExternally: Bool, showInFinder: (() -> Void)?, saveAs: (() -> Void)?) {
-        self.window = window
+    public init(context: any AccountContextProtocol, path: String, fileName: String?, mimeType: String, fileSize: Int64, canOpenExternally: Bool, showInFinder: (() -> Void)?, saveAs: (() -> Void)?) {
+        self.context = context
         self.path = path
         self.fileName = fileName
         self.mimeType = mimeType
@@ -36,12 +36,9 @@ public struct ChatModelPreviewOpenRequest {
 
 public struct ChatModelPreviewHooks {
     public let canPreview: (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool
-    public let makeView: () -> ChatModelPreviewView
 
-    public init(canPreview: @escaping (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool,
-                makeView: @escaping () -> ChatModelPreviewView) {
+    public init(canPreview: @escaping (_ fileName: String?, _ mimeType: String, _ fileSize: Int64?) -> Bool) {
         self.canPreview = canPreview
-        self.makeView = makeView
     }
 
     public private(set) static var shared: ChatModelPreviewHooks?

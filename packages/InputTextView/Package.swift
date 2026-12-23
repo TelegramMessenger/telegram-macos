@@ -2,6 +2,7 @@
 
 import PackageDescription
 
+#if os(macOS)
 let package = Package(
     name: "InputTextView",
     platforms: [.macOS(.v10_13)],
@@ -22,8 +23,11 @@ let package = Package(
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
+        .target(name: "RichTextPasteCore"),
+        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
         .target(
             name: "TGModernGrowingTextView",
             dependencies: [],
@@ -33,6 +37,7 @@ let package = Package(
             name: "InputTextView",
             dependencies: [
                 "TGModernGrowingTextView",
+                "RichTextPasteCore",
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "AppAnalytics", package: "AppAnalytics", condition: nil),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
@@ -45,7 +50,7 @@ let package = Package(
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Sources/InputTextView",
             exclude: ["Loom"],
@@ -54,6 +59,7 @@ let package = Package(
             name: "InputTextViewTests",
             dependencies: [
                 "InputTextView",
+                "RichTextPasteCore",
                 "TGModernGrowingTextView",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
@@ -61,7 +67,16 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
     ]
 )
+#else
+let package = Package(
+    name: "InputTextView",
+    targets: [
+        .target(name: "RichTextPasteCore"),
+        .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
+    ]
+)
+#endif

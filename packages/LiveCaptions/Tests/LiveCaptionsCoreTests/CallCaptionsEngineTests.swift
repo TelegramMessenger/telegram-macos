@@ -40,6 +40,50 @@ private func int16(_ samples: [Float]) -> Data {
 }
 
 final class CaptionResamplerTests: XCTestCase {
+    func testUnevenChunksPreserveFilterHistoryAndPhase() throws {
+        for rate in [8_000, 16_000, 44_100, 48_000, 192_000] {
+            let input = tone(frequency: 700, rate: rate, seconds: 0.1, amplitude: 0.3)
+            var whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let expected = whole.process(input)
+            var chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            var output: [Float] = []
+            var offset = 0
+            for size in [1, 7, 45, 193, 479, input.count] {
+                let end = min(offset + size, input.count)
+                output += chunked.process(Array(input[offset ..< end]))
+                offset = end
+            }
+            XCTAssertEqual(output.count, expected.count, "\(rate)")
+            for (a, b) in zip(output, expected) {
+                XCTAssertEqual(a, b, accuracy: 0.00001, "\(rate)")
+            }
+        }
+    }
+
+    func testFractionalRatesWaitForTheNextInterpolationWindow() throws {
+        for (rate, lookahead, expected) in [(44_100, 49, 480), (22_050, 33, 960), (11_025, 1, 1_920)] {
+            let input = [Float](repeating: 0.25, count: 3 * 441 + lookahead)
+            var whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            var chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let reference = whole.process(input)
+            var output: [Float] = []
+            for start in stride(from: 0, to: input.count, by: 441) {
+                output += chunked.process(Array(input[start...].prefix(441)))
+            }
+            XCTAssertEqual(reference.count, expected, "\(rate)")
+            XCTAssertEqual(output.count, expected, "\(rate)")
+            let nextCount = rate < CaptionResampler.outputRate ? 2 : 1
+            XCTAssertEqual(whole.process([0]).count, nextCount, "\(rate)")
+            XCTAssertEqual(chunked.process([0]).count, nextCount, "\(rate)")
+        }
+    }
+
+    func testRMSIncludesSilenceAndBothPolarities() {
+        XCTAssertEqual(CaptionResampler.rms([]), 0)
+        XCTAssertEqual(CaptionResampler.rms([0, 0, 0]), 0)
+        XCTAssertEqual(CaptionResampler.rms([-0.5, 0, 0.5, 0]), Float(0.125).squareRoot(), accuracy: 0.000001)
+    }
+
     func testDecimationKeepsSpeechBandAndRemovesAliases() {
         for rate in [48_000, 32_000, 44_100, 24_000] {
             let speech = self.resample(tone(frequency: 1_000, rate: rate, seconds: 1, amplitude: 0.5), rate: rate)
@@ -116,6 +160,41 @@ final class CallCaptionsEngineTests: XCTestCase {
             XCTAssertEqual(provider.streams.count, 1)
             XCTAssertGreaterThan(provider.streams[0].samples.count, 6_000)
             XCTAssertLessThanOrEqual(provider.streams[0].samples.count, Int(0.4 * 16_000) + 3_200)
+        }
+    }
+
+    func testOpeningBufferFollowsTheFullPreroll() {
+        for limit in [0, 2] {
+            let provider = FakeProvider()
+            var configuration = CallCaptionsEngine.Configuration()
+            configuration.prerollSeconds = Double(limit) / 16_000
+            let engine = self.makeEngine(provider, configuration: configuration)
+            self.queue.sync {
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([0, 0, 0]))
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([0.5, -0.5, 0.25]))
+                engine.push(speaker: 7, sampleRate: 16_000, int16: int16([-0.25]))
+                XCTAssertEqual(provider.streams.first?.samples, [Float](repeating: 0, count: limit) + [0.5, -0.5, 0.25, -0.25])
+            }
+        }
+    }
+
+    func testExpiredPrerollIsNotReplayedButRecentPrerollIsKept() {
+        let provider = FakeProvider()
+        var configuration = CallCaptionsEngine.Configuration()
+        configuration.idleCloseSeconds = 2
+        let engine = self.makeEngine(provider, configuration: configuration)
+        self.queue.sync {
+            let quiet = int16([0.001953125])
+            engine.push(speaker: 1, sampleRate: 16_000, int16: quiet)
+            self.time = 1
+            engine.push(speaker: 2, sampleRate: 16_000, int16: quiet)
+            self.time = 2
+            engine.tick()
+            XCTAssertTrue(provider.streams.isEmpty)
+            for speaker: UInt32 in [1, 2] {
+                engine.push(speaker: speaker, sampleRate: 16_000, int16: int16([0.25]))
+            }
+            XCTAssertEqual(provider.streams.map(\.samples), [[0.25], [0.001953125, 0.25]])
         }
     }
 

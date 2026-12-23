@@ -8,13 +8,64 @@ public protocol PlatformServicing: AnyObject {
     var cursor: PlatformCursor { get }
     var haptics: PlatformHaptics { get }
     var sounds: PlatformSounds { get }
+    var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
+    var mapSnapshots: PlatformMapSnapshots { get }
     var filePanels: PlatformFilePanels { get }
+    var filePreviews: PlatformFilePreviews? { get }
+    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     var sharing: PlatformSharing { get }
+    var mediaControls: PlatformMediaControls { get }
+    var capturePermissions: PlatformCapturePermissions { get }
+    var location: PlatformLocation { get }
+    var userVerification: PlatformUserVerification { get }
     var application: PlatformApplication { get }
     var input: PlatformInput { get }
     var glass: PlatformGlassFactory { get }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder?
+    var fonts: PlatformFonts { get }
+    var formulaFonts: PlatformFormulaFonts { get }
+    var compositor: PlatformCompositor { get }
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
+    func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
+    func distanceString(meters: Double) -> String
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
+    var geocoder: PlatformGeocoder { get }
+    var biometricsAvailable: Bool { get }
+    var passkeys: PlatformPasskeys { get }
+    var store: PlatformStore? { get }
+    var network: PlatformNetwork { get }
+    func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
+    var languageRecognition: PlatformLanguageRecognition { get }
+    var secrets: PlatformSecrets { get }
+    var verifiedSecrets: PlatformVerifiedSecrets { get }
+    var processUsage: PlatformProcessUsage { get }
+}
+
+public extension PlatformServicing {
+    func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
+    func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
+    var geocoder: PlatformGeocoder { UnavailableGeocoder() }
+    var biometricsAvailable: Bool { false }
+    var filePreviews: PlatformFilePreviews? { nil }
+    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
+    var passkeys: PlatformPasskeys { UnavailablePasskeys() }
+    var store: PlatformStore? { nil }
+    var network: PlatformNetwork { UnknownNetwork() }
+    var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
+    func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
+    func distanceString(meters: Double) -> String {
+        #if canImport(ObjectiveC)
+        let formatter = MeasurementFormatter()
+        (formatter.unitStyle, formatter.unitOptions, formatter.numberFormatter.maximumSignificantDigits) = (.long, .naturalScale, 2)
+        return formatter.string(from: Measurement(value: meters, unit: UnitLength.meters))
+        #else
+        return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
+        #endif
+    }
+    func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { nil }
 }
 
 public protocol PlatformServicesProvider: AnyObject {
@@ -36,15 +87,24 @@ public enum Platform {
     public static var current: PlatformServicing {
         lock.withLock {
             if let installed { return installed }
-            let provider = providerClassNames.lazy.compactMap { NSClassFromString($0) as? PlatformServicesProvider.Type }.first
-            let found = provider?.makePlatformServices() ?? HeadlessPlatform()
+            let found = linkedProvider?.makePlatformServices() ?? HeadlessPlatform()
             installed = found
             return found
         }
     }
 
-    public static func headless(windows: HeadlessWindows) -> PlatformServicing {
-        HeadlessPlatform(windows: windows)
+    static var linkedProvider: PlatformServicesProvider.Type? {
+        #if canImport(ObjectiveC)
+        return providerClassNames.lazy.compactMap { NSClassFromString($0) as? PlatformServicesProvider.Type }.first
+        #else
+        return nil
+        #endif
+    }
+
+    public static func headless(windows: HeadlessWindows = HeadlessWindows(),
+                                isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
+                                speech: PlatformSpeech = HeadlessSpeech()) -> PlatformServicing {
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech)
     }
 
     public static func install(_ services: PlatformServicing) {
@@ -71,4 +131,48 @@ public final class PlatformBlockObservation: PlatformObservation {
             return onCancel
         }?()
     }
+}
+
+public protocol PlatformWindow: AnyObject {
+    var frame: CGRect { get }
+    var isKeyWindow: Bool { get }
+    var canBecomeKey: Bool { get }
+    var windowNumber: Int { get }
+    var backingScaleFactor: CGFloat { get }
+    var visibleScreenFrame: CGRect? { get }
+    var contentHost: PlatformHost? { get }
+    func hasFocus(in host: PlatformHost) -> Bool
+    func orderFrontRegardless()
+    @discardableResult func setCaptureExclusion(_ rect: CGRect?) -> Bool
+    func convertToScreen(_ rect: CGRect) -> CGRect
+    func convertFromScreen(_ rect: CGRect) -> CGRect
+    var pointerLocation: CGPoint { get }
+    var isExposed: Bool { get }
+    func host(at point: CGPoint) -> PlatformHost?
+}
+
+public protocol PlatformScrollBoundary: PlatformHost {}
+
+public protocol PlatformBoundsSource: AnyObject {
+    func observeOwnBounds(_ changed: @escaping () -> Void) -> PlatformObservation
+}
+
+public protocol PlatformHost: AnyObject {
+    var frame: CGRect { get set }
+    var bounds: CGRect { get }
+    var exposedBounds: CGRect { get }
+    var isConcealed: Bool { get }
+    var isFlipped: Bool { get }
+    var hostWindow: PlatformWindow? { get }
+    func isWithin(_ ancestor: PlatformHost) -> Bool
+    var parentHost: PlatformHost? { get }
+    var isHidden: Bool { get set }
+    func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint
+    func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint
+    func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect
+    func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect
+    func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?)
+    func removeFromSuperview()
+    func deliver(_ event: PlatformInputEvent)
+    func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation
 }

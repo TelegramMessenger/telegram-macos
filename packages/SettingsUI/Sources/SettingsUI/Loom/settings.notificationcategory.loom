@@ -3,6 +3,8 @@ meta navigationTitleState = "barTitle"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
+meta confirmLayout = "fullHeader"
+requires account
 
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
@@ -15,6 +17,7 @@ state stories = false
 state category = "privateChats"
 state focus = ""
 state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []] from notifications.category(category)
+state appSounds = ["cloud": nil] from notifications.sounds(["kind": "app"])
 state barTitle = ""
 state menuId = ""
 state menuHidesContent = false
@@ -29,6 +32,7 @@ func unmatched(peers, ids) = filter(peers, p => !contains(ids, p.id))
 func explicitExceptions() = exceptions.orderedExceptions(settings.exceptions, settings.category ?? (stories ? "stories" : "privateChats"))
 func exceptionIds() = map(explicitExceptions(), "id")
 func suggestedPeers() = slice(settings.automatic ?? [], 0, 5)
+func suggested(id) = stories && contains(map(suggestedPeers(), "id"), id)
 func rows() {
     let explicit = explicitExceptions()
     let suggestions = stories && settings.loaded && settings.storyMute == "default" ? unmatched(suggestedPeers(), map(explicit, "id")) : []
@@ -37,7 +41,7 @@ func rows() {
 func categoryPreviews() = stories ? settings.hideSender != "hide" : settings.displayPreviews
 func mutedNow(e) = e.muteUntil > settings.now
 func parts(list) = join(filter(list, s => s != ""), ", ")
-func storyStatus(e) = e.storyMute == "muted" ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([e.storyMute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : "", e.hideSender == "show" ? l10n("NotificationSettings.Exceptions.ShowName") : e.hideSender == "hide" ? l10n("NotificationSettings.Exceptions.HideName") : ""])
+func storyStatus(e) = e.storyMute == "muted" ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([e.storyMute == "unmuted" ? l10n("NotificationSettings.Exceptions.AlwaysOn") : "", (e.storySound ?? "default") != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.hideSender == "show" ? l10n("NotificationSettings.Exceptions.ShowName") : e.hideSender == "hide" ? l10n("NotificationSettings.Exceptions.HideName") : ""])
 func muteStatus(e) = mutedNow(e) ? l10n("NotificationSettings.Exceptions.MutedUntil", mediumDate(e.muteUntil, settings.now, nil, nil)) : e.mute == "default" ? "" : l10n("NotificationSettings.Exceptions.AlwaysOn")
 func messageStatus(e) = e.muteUntil >= 2147483646 ? l10n("NotificationSettings.Exceptions.AlwaysOff") : parts([muteStatus(e), e.tone != "default" ? l10n("NotificationSettings.Exceptions.CustomSound") : "", e.previews == "show" ? l10n("NotificationSettings.Exceptions.ShowPreview") : e.previews == "hide" ? l10n("NotificationSettings.Exceptions.HidePreview") : ""])
 func status(e) = e.automatic ? l10n("NotificationSettings.Exceptions.Automatic", l10n("NotificationSettings.Exceptions.AlwaysOn")) : stories ? storyStatus(e) : messageStatus(e)
@@ -52,7 +56,7 @@ func muteItems() = [
     ["title": l10n("ChatList.Mute.Forever"), "id": "muteForever", "icon": "menu_mute"]
 ]
 func storyItems(e) = [
-    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": e.storyMute == "unmuted" || e.automatic ? "menu_check_selected" : "menu_unmuted"],
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": e.storyMute == "unmuted" || e.automatic || (e.storyMute == "default" && settings.storyMute == "default" && suggested(e.id)) ? "menu_check_selected" : "menu_unmuted"],
     ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": e.storyMute == "muted" ? "menu_check_selected" : "menu_mute"],
     ["title": menuHidesContent ? l10n("NotificationSettings.Exceptions.HideName") : l10n("NotificationSettings.Exceptions.ShowName"), "id": "sender", "icon": "menu_eye"]
 ]
@@ -97,11 +101,11 @@ on exceptionMenu(value) {
 
 let pickerKinds = ["privateChats": ["contacts", "remote", "bots"], "groupChats": ["groups", "remote"], "channels": ["channels", "remote"], "stories": ["contacts", "remote"]]
 
-func showException(id, chat, isNew, automatic) {
-    ui.open("settings.notificationexception", ["peer": id, "chat": chat, "stories": stories, "isNew": isNew, "automatic": automatic, "category": category], "modal")
+func showException(id, chat, isNew) {
+    ui.open("settings.notificationexception", ["peer": id, "chat": chat, "stories": stories, "isNew": isNew, "automatic": suggested(id), "category": category], "modal")
 }
 
-on exceptionPicked(id, chat) { showException(id, chat, true, contains(map(suggestedPeers(), "id"), id)) }
+on exceptionPicked(id, chat) { showException(id, chat, true) }
 
 on muteUntil(seconds) { notifications.muteExceptionUntil(untilId, seconds) }
 
@@ -128,12 +132,12 @@ SettingsPage(ready: settings.ready, sections: [
     ["hidden": !separateSound(), "header": separateSound() ? l10n("NotificationSettings.CategoryTitle." + category) : nil, "rows": [
         ["kind": "categorySwitch", "id": "enabled", "title": l10n("NotificationSettings.EnableCategory"), "on": settings.enabled],
         ["kind": "categorySwitch", "id": "audible", "title": l10n("NotificationSettings.Category.Sound"), "hidden": !settings.enabled, "on": settings.tone != "none"],
-        ["kind": "categoryTone", "id": "sound", "title": l10n("NotificationSettings.NotificationTone"), "hidden": !settings.enabled || settings.tone == "none", "value": settings.tone == "default" ? l10n("NotificationSettings.Tone.Default") : tones.categoryTitle(settings.tone, settings.toneLegacy, settings)],
+        ["kind": "categoryTone", "id": "sound", "title": l10n("NotificationSettings.NotificationTone"), "hidden": !settings.enabled || settings.tone == "none", "value": settings.tone == "default" ? l10n("NotificationSettings.Tone.Default") : tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)],
         ["kind": "switch", "id": "previews", "title": l10n("NotificationSettings.MessagesPreview"), "hidden": !settings.enabled, "on": categoryPreviews()]]],
     ["hidden": stories || separateSound(), "rows": [["kind": "switch", "id": "enabled", "title": l10n("NotificationSettings.Category.ShowNotifications"), "on": settings.enabled]]],
     ["hidden": separateSound() || (!notifying() && count(explicitExceptions()) == 0), "header": l10n("NotificationSettings.Options"), "rows": [
         ["kind": "switch", "id": "previews", "title": stories ? l10n("NotificationSettings.Category.ShowSender") : l10n("NotificationSettings.MessagesPreview"), "on": categoryPreviews()],
-        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.tone, settings.toneLegacy, settings)]]],
+        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.tone, settings.toneLegacy, settings, appSounds.cloud)]]],
     ["id": "exceptions", "header": largeExceptions ? nil : l10n("NotificationSettings.Exceptions.Header")],
     ["hidden": !largeExceptions || count(explicitExceptions()) == 0, "rows": [["kind": "clearExceptions", "id": "deleteAll", "title": l10n("NotificationSettings.Exceptions.DeleteAll"), "color": "red"]]],
     ["hidden": largeExceptions || count(explicitExceptions()) == 0, "rows": [["kind": "action", "id": "deleteAll", "title": l10n("NotificationSettings.Exceptions.DeleteAll"), "color": "red"]]]
@@ -176,7 +180,7 @@ SettingsPage(ready: settings.ready, sections: [
             List(spacing: 0) {
                 for r, i in list key r.id {
                     RowSeparator(inset: i == 0 ? 52 : 42)
-                    PeerRow(id: r.id, avatar: "peer:" + r.id, title: peerTitle(r), status: status(r), height: largeExceptions ? 56 : 46, photo: largeExceptions ? 42 : 32, inset: largeExceptions ? 16 : 14).onTap { showException(r.id, r, false, r.automatic == true) }
+                    PeerRow(id: r.id, avatar: "peer:" + r.id, title: peerTitle(r), status: status(r), height: largeExceptions ? 56 : 46, photo: largeExceptions ? 42 : 32, inset: largeExceptions ? 16 : 14).onTap { showException(r.id, r, false) }
                 }
             }
         }

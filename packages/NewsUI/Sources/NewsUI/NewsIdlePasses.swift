@@ -1,5 +1,4 @@
-import Foundation
-import QuartzCore
+import Foundation; import PlatformServices
 
 public final class NewsIdlePasses {
     public static let quietInput: CFTimeInterval = 1.5
@@ -15,7 +14,6 @@ public final class NewsIdlePasses {
     #endif
     private static let deadline: CFTimeInterval = 20
     private static let waitLogInterval: CFTimeInterval = 5
-    private static let inputs: [CGEventType] = [.scrollWheel, .leftMouseDown, .leftMouseDragged, .rightMouseDown, .otherMouseDragged, .keyDown]
     private static var lastStepAt: CFTimeInterval = 0
     private static let stepSpacing: CFTimeInterval = 0.25
 
@@ -40,12 +38,10 @@ public final class NewsIdlePasses {
     }
 
     public static func runGated(_ name: String, _ steps: [() -> Bool], quiet: CFTimeInterval = NewsIdlePasses.quietInput, settle: CFTimeInterval = 0) {
-        NewsIdlePasses(name, steps, quiet: quiet, notBefore: CACurrentMediaTime() + settle).schedule()
+        NewsIdlePasses(name, steps, quiet: quiet, notBefore: ProcessInfo.processInfo.systemUptime + settle).schedule()
     }
 
-    private static var secondsSinceInput: CFTimeInterval {
-        inputs.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .greatestFiniteMagnitude
-    }
+    private static var secondsSinceInput: CFTimeInterval { Platform.current.input.interactionIdleTime }
 
     private var medianLateness: CFTimeInterval? {
         guard lateness.count >= NewsIdlePasses.lateWindow else { return nil }
@@ -54,7 +50,7 @@ public final class NewsIdlePasses {
 
     private func schedule() {
         guard !steps.isEmpty else { return }
-        scheduledAt = CACurrentMediaTime() + NewsIdlePasses.pollInterval
+        scheduledAt = ProcessInfo.processInfo.systemUptime + NewsIdlePasses.pollInterval
         DispatchQueue.main.asyncAfter(deadline: .now() + NewsIdlePasses.pollInterval) {
             self.runNext()
         }
@@ -62,7 +58,7 @@ public final class NewsIdlePasses {
 
     private func runNext() {
         guard !steps.isEmpty else { return }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         lateness.append(max(0, now - scheduledAt))
         if lateness.count > NewsIdlePasses.lateWindow {
             lateness.removeFirst(lateness.count - NewsIdlePasses.lateWindow)
@@ -91,7 +87,7 @@ public final class NewsIdlePasses {
             steps.removeFirst()
             waitingSince = 0
         }
-        NewsIdlePasses.lastStepAt = CACurrentMediaTime()
+        NewsIdlePasses.lastStepAt = ProcessInfo.processInfo.systemUptime
         schedule()
     }
 }

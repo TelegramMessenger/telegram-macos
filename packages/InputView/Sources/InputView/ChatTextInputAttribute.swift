@@ -1,4 +1,4 @@
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import LoomAppKit; import FoundationUtils
 import AppKit
 import TelegramCore
 import Postbox
@@ -18,12 +18,11 @@ public final class TextInputTextUrlAttribute: NSObject {
         super.init()
     }
     
+    override public var hash: Int { url.hashValue }
+
     override public func isEqual(_ object: Any?) -> Bool {
-        if let other = object as? TextInputTextUrlAttribute {
-            return self.url == other.url
-        } else {
-            return false
-        }
+        guard let other = object as? TextInputTextUrlAttribute else { return false }
+        return url.utf8.elementsEqual(other.url.utf8)
     }
 }
 
@@ -71,9 +70,9 @@ public final class TextInputTextCustomEmojiAttribute: NSObject, Codable {
     public let fileId: Int64
     public let file: TelegramMediaFile?
     public let emoji: String
-    public let color: NSColor?
+    public let color: PlatformColor?
     
-    public init(collectionId: ItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String, color: NSColor? = nil) {
+    public init(collectionId: ItemCollectionId? = nil, fileId: Int64, file: TelegramMediaFile?, emoji: String, color: PlatformColor? = nil) {
         self.collectionId = collectionId
         self.fileId = fileId
         self.file = file
@@ -130,7 +129,7 @@ extension Updated_ChatTextInputState {
         self.init(string: storage.string, attributes: chatTextAttributes(from: storage), selectionRange: selectionRange)
     }
 
-    public func storageText(fontSize: CGFloat, textColor: NSColor, accentTextColor: NSColor, spoilersRevealed: Bool, reusing live: NSAttributedString? = nil) -> NSAttributedString {
+    public func storageText(fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, spoilersRevealed: Bool, reusing live: NSAttributedString? = nil) -> NSAttributedString {
         textAttributedStringForStateText(chatInputStateText(string, attributes: attributes, reusing: live), fontSize: fontSize, textColor: textColor, accentTextColor: accentTextColor, writingDirection: nil, spoilersRevealed: spoilersRevealed, availableEmojis: [])
     }
 }
@@ -147,7 +146,7 @@ public struct ChatTextFontAttributes: OptionSet {
     public static let monospace = ChatTextFontAttributes(rawValue: 1 << 2)
 }
 
-private func composerFont(_ attributes: ChatTextFontAttributes, size: CGFloat) -> NSFont {
+private func composerFont(_ attributes: ChatTextFontAttributes, size: CGFloat) -> LoomFont {
     switch attributes {
     case [.bold, .italic, .monospace]: return .semiboldItalicMonospace(size)
     case [.bold, .monospace]: return .semiboldMonospace(size)
@@ -160,12 +159,12 @@ private func composerFont(_ attributes: ChatTextFontAttributes, size: CGFloat) -
     }
 }
 
-public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: NSColor, accentTextColor: NSColor, writingDirection: NSWritingDirection?, spoilersRevealed: Bool, availableEmojis _: Set<String>) -> NSAttributedString {
+public func textAttributedStringForStateText(_ stateText: NSAttributedString, fontSize: CGFloat, textColor: PlatformColor, accentTextColor: PlatformColor, writingDirection: NSWritingDirection?, spoilersRevealed: Bool, availableEmojis _: Set<String>) -> NSAttributedString {
     let result = NSMutableAttributedString(string: stateText.string)
     let fullRange = NSRange(location: 0, length: result.length)
     
-    result.addAttribute(NSAttributedString.Key.font, value: NSFont.normal(fontSize), range: fullRange)
-    result.addAttribute(NSAttributedString.Key.foregroundColor, value: textColor, range: fullRange)
+    result.addAttribute(NSAttributedString.Key.font, value: LoomFont.normal(fontSize), range: fullRange)
+    result.addAttribute(NSAttributedString.Key.foregroundColor, value: textColor.nsColor, range: fullRange)
     let style = NSMutableParagraphStyle()
     if let writingDirection = writingDirection {
         style.baseWritingDirection = writingDirection
@@ -181,8 +180,8 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 result.addAttribute(key, value: true as NSNumber, range: range)
             } else if key == TextInputAttributes.textMention || key == TextInputAttributes.textUrl {
                 result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor, range: range)
-                if accentTextColor.isEqual(textColor) {
+                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.nsColor, range: range)
+                if accentTextColor == textColor {
                     result.addAttribute(NSAttributedString.Key.underlineStyle, value: NSUnderlineStyle.single.rawValue as NSNumber, range: range)
                 }
             } else if key == TextInputAttributes.bold {
@@ -206,7 +205,7 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
             } else if key == TextInputAttributes.spoiler {
                 result.addAttribute(key, value: (spoilersRevealed ? 0 : 1) as NSNumber, range: range)
                 if spoilersRevealed {
-                    result.addAttribute(NSAttributedString.Key.backgroundColor, value: textColor.withAlphaComponent(0.15), range: range)
+                    result.addAttribute(NSAttributedString.Key.backgroundColor, value: textColor.withAlphaComponent(0.15).nsColor, range: range)
                 } else {
                     hidesText = true
                 }
@@ -217,8 +216,8 @@ public func textAttributedStringForStateText(_ stateText: NSAttributedString, fo
                 result.addAttribute(key, value: value, range: range)
             } else if key == TextInputAttributes.formattedDate {
                 result.addAttribute(key, value: value, range: range)
-                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor, range: range)
-                if accentTextColor.isEqual(textColor) {
+                result.addAttribute(NSAttributedString.Key.foregroundColor, value: accentTextColor.nsColor, range: range)
+                if accentTextColor == textColor {
                     result.addAttribute(NSAttributedString.Key.underlineStyle, value: NSUnderlineStyle.single.rawValue as NSNumber, range: range)
                 }
             }
@@ -466,8 +465,8 @@ private func refreshBlockQuotes(text: NSString, attributedText: NSMutableAttribu
 }
 
 struct ComposerAttributeStyle: Equatable {
-    let primary: NSColor
-    let accent: NSColor
+    let primary: PlatformColor
+    let accent: PlatformColor
     let fontSize: CGFloat
     let family: ThemeFontFamily
     let spoilersRevealed: Bool
@@ -477,9 +476,9 @@ public func refreshTextInputAttributes(_ textView: any ComposerEditor, theme: In
     refreshTextInputAttributes(textView: textView, primaryTextColor: theme.textColor, accentTextColor: theme.accentColor, baseFontSize: theme.fontSize, spoilersRevealed: spoilersRevealed, availableEmojis: availableEmojis)
 }
 
-func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: NSColor, accentTextColor: NSColor, baseFontSize: CGFloat, spoilersRevealed: Bool, availableEmojis _: Set<String>) {
+func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: PlatformColor, accentTextColor: PlatformColor, baseFontSize: CGFloat, spoilersRevealed: Bool, availableEmojis _: Set<String>) {
     
-    let normalFont = NSFont.normal(baseFontSize)
+    let normalFont = LoomFont.normal(baseFontSize)
     guard let textStorage = textView.textStorage, textStorage.length > 0 else {
         textView.font = normalFont
         var typing = textView.typingAttributes
@@ -494,7 +493,7 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
     func matchesSubstitution(_ current: Any?, for expected: NSFont, in range: NSRange) -> Bool {
         guard let current = current as? NSFont, current.pointSize == expected.pointSize else { return false }
         let string = text.substring(with: range)
-        let cacheable = expected == normalFont && range.length <= 32
+        let cacheable = expected == normalFont as NSFont && range.length <= 32
         if cacheable, let cached = normalFontSubstitutions[string as NSString] {
             return current == cached
         }
@@ -511,7 +510,7 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
     }
 
     let singleLine = NSUnderlineStyle.single.rawValue as NSNumber
-    let underlineLinks = accentTextColor.isEqual(primaryTextColor)
+    let underlineLinks = accentTextColor == primaryTextColor
     textStorage.beginEditing()
     refreshTextMentions(text: text, attributedText: textStorage, fullRange: fullRange)
     refreshBlockQuotes(text: text, attributedText: textStorage, fullRange: fullRange)
@@ -569,12 +568,12 @@ func refreshTextInputAttributes(textView: any ComposerEditor, primaryTextColor: 
 
         let hasEmoji = emoji is TextInputTextCustomEmojiAttribute
         let hidden = (spoiler != nil && !spoilersRevealed) || hasEmoji
-        let expectedFont = font.isEmpty ? normalFont : composerFont(font, size: baseFontSize)
+        let expectedFont = (font.isEmpty ? normalFont : composerFont(font, size: baseFontSize)) as NSFont
         if !expectedFont.isEqual(currentFont), !matchesSubstitution(currentFont, for: expectedFont, in: range) {
             textStorage.addAttribute(.font, value: expectedFont, range: range)
         }
-        update(.foregroundColor, foreground, hidden ? NSColor.clear : (link ? accentTextColor : primaryTextColor))
-        update(.backgroundColor, background, spoiler != nil && spoilersRevealed ? primaryTextColor.withAlphaComponent(0.15) : nil)
+        update(.foregroundColor, foreground, hidden ? NSColor.clear : (link ? accentTextColor : primaryTextColor).nsColor)
+        update(.backgroundColor, background, spoiler != nil && spoilersRevealed ? primaryTextColor.withAlphaComponent(0.15).nsColor : nil)
         update(.underlineStyle, currentUnderline, underline || (link && underlineLinks) ? singleLine : nil)
         update(.strikethroughStyle, currentStrike, strikethrough ? singleLine : nil)
         if let spoiler {

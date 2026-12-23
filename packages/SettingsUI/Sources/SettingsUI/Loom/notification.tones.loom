@@ -48,8 +48,12 @@ func defaultTitle(id) {
 func fileStem(name) = regexMatches(name, "[^./][^/]*\\.[^./ ]+$") ? substring(name, 0, count(name) - count(last(split(name, "."))) - 1) : name
 func cloudTitle(file) = (file.fileName ?? "") != "" ? fileStem(file.fileName) : file.voice ? l10n("NotificationSound.Tone.Voice") : file.fileName ?? "#"
 func title(id, file) = id == "default" ? l10n("PeerInfo.NotificationsDefault") : substring(id, 0, 6) == "cloud." ? (file == nil ? l10n("PeerInfo.NotificationsDefault") : cloudTitle(file)) : name(id)
-func categoryTitle(id, legacy, settings) {
+func inheritedTitle(id, files) {
+    let file = find(files ?? [], f => f.id == id)
+    return file == nil ? defaultTitle(id) : l10n("PeerInfo.NotificationsDefaultSound", cloudTitle(file))
+}
+func categoryTitle(id, legacy, settings, files) {
     let tone = selectedId(id, legacy)
     return tone == "default" || tone == settings.defaultCloud
-        ? defaultTitle(selectedId(settings.appTone, settings.appToneLegacy)) : title(tone, settings.file)
+        ? inheritedTitle(selectedId(settings.appTone, settings.appToneLegacy), files) : title(tone, settings.file)
 }

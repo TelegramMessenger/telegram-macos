@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -62,7 +62,7 @@ extension PeerInfoSession {
         }
     }
 
-    func showBotProfileWidgetMenu(_ event: NSEvent) -> Bool {
+    func showBotProfileWidgetMenu(_ event: PlatformInputEvent) -> Bool {
         let bar = surface.navigationBar
         let anchor = bar.interactionView(id: "navigation.action.botMore") ?? bar
         guard let peerView = self.peerView.with({ $0 }), let user = peerViewMainPeer(peerView) as? TelegramUser else {

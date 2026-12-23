@@ -1,4 +1,4 @@
-import AppKit
+import Colors
 import Localization
 import Postbox
 import SwiftSignalKit
@@ -23,8 +23,7 @@ final class PeerStatusTests: XCTestCase {
         wait(for: [first], timeout: 5)
         setup.dispose()
 
-        let font = NSFont.systemFont(ofSize: 13)
-        let style = PeerStatusStringTheme(titleFont: font, titleColor: .black, statusFont: font, statusColor: .gray, highlightColor: .blue)
+        let style = PeerStatusStringTheme(titleColor: .black, statusColor: PlatformColor(white: 0.5, alpha: 1), highlightColor: PlatformColor(0x0000ff))
         let cases = [
             (group, Int32(1), TelegramUtils.L.peer.statusMember(42)),
             (group, Int32(3), TelegramUtils.L.peer.statusMember(42) + ", " + TelegramUtils.L.peer.statusMemberOnline(3)),

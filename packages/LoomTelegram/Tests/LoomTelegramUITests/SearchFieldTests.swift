@@ -342,13 +342,17 @@ final class SearchFieldTests: XCTestCase {
         """)
         let s = try XCTUnwrap(search(view))
         XCTAssertFalse(s.isLoading)
+        XCTAssertTrue(s.spinner.isHidden)
         XCTAssertEqual(s.layer.borderWidth, 1)
         XCTAssertEqual(s.layer.borderColor?.alpha ?? 0, 0.75, accuracy: 0.001)
         view.runtime.set("busy", .bool(true))
         view.updateNow()
         XCTAssertTrue(s.isLoading)
         s.change(state: .focus, animated: false)
-        XCTAssertTrue(s.showsSpinner)
+        XCTAssertFalse(s.spinner.isHidden)
+        view.runtime.set("busy", .bool(false))
+        view.updateNow()
+        XCTAssertTrue(s.spinner.isHidden)
         w.close()
     }
 
@@ -376,8 +380,8 @@ final class SearchFieldTests: XCTestCase {
         """)
         let plain = try XCTUnwrap(search(view, "q"))
         let tinted = try XCTUnwrap(search(view, "t"))
-        let text = try XCTUnwrap(NSColor(cgColor: try XCTUnwrap(LoomTheme.light.colors["text"])))
-        let secondary = try XCTUnwrap(NSColor(cgColor: try XCTUnwrap(LoomTheme.light.colors["secondary"])))
+        let text = try XCTUnwrap(LoomTheme.light.colors["text"])
+        let secondary = try XCTUnwrap(LoomTheme.light.colors["secondary"])
         XCTAssertEqual(tinted.style.placeholderColor, text)
         XCTAssertEqual(plain.style.placeholderColor, secondary)
         XCTAssertNotEqual(tinted.style.searchImage.dataProvider?.data as Data?, plain.style.searchImage.dataProvider?.data as Data?)
@@ -385,7 +389,7 @@ final class SearchFieldTests: XCTestCase {
         view.update(context: LoomUIContext(theme: .dark, localize: { $0 }))
         view.updateNow()
         let dark = try XCTUnwrap(search(view, "t"))
-        XCTAssertEqual(dark.style.placeholderColor, NSColor(cgColor: try XCTUnwrap(LoomTheme.dark.colors["secondary"])))
+        XCTAssertEqual(dark.style.placeholderColor, try XCTUnwrap(LoomTheme.dark.colors["secondary"]))
         w.close()
     }
 }

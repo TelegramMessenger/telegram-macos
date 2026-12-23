@@ -1,5 +1,5 @@
-import Cocoa
 import LoomAppKit
+import Foundation
 import PlatformServices
 import TelegramTheme
 import TelegramContext
@@ -10,20 +10,6 @@ import InputDataUI
 import Localization
 import LoomCore
 import LoomUI
-
-private final class ChatActionChipsEmojiLayer: LoomHostedLayer {
-    var layer: CALayer { sticker }
-    var playsMedia: Bool { true }
-    private let sticker: InlineStickerItemLayer
-
-    init(context: any AccountContextProtocol, fileId: Int64, emoji: String, size: CGFloat) {
-        sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: emoji), size: NSMakeSize(size, size))
-    }
-
-    func hosted(in view: NSView?) { sticker.superview = view }
-    func setPlayable(_ playable: Bool) { sticker.isPlayable = playable }
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
-}
 
 private final class ChatActionChipsPopup: Window {
     var strip: ChatActionChipsLoom?
@@ -74,7 +60,7 @@ final class ChatActionChipsLoom: NSObject {
         weak var owner: ChatActionChipsLoom?
         guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.actionchips", bundle: .module), environment: environment, frame: .zero, state: [:], layers: { element in
             guard let owner, let chip = owner.emojiByMedia[element.style.image], let id = chip.iconFileId else { return nil }
-            return ChatActionChipsEmojiLayer(context: owner.context, fileId: id, emoji: chip.icon, size: owner.emojiSize)
+            return LoomAnimatedEmoji(InlineStickerItemLayer(account: owner.context.account, inlinePacksContext: owner.context.inlinePacksContext, emoji: TextInputTextCustomEmojiAttribute(fileId: id, file: nil, emoji: chip.icon), size: NSMakeSize(owner.emojiSize, owner.emojiSize)), respectsLiteMode: false)
         }), screen.canAttach else { return nil }
         self.screen = screen
         super.init()
@@ -91,7 +77,7 @@ final class ChatActionChipsLoom: NSObject {
                 chip.tap(anchor)
             } else if name == "partMenu" {
                 let items = chip.menu(anchor)
-                guard !items.isEmpty, let event = self.screen.menuEvent ?? Platform.current.input.nativeEvent else { return }
+                guard !items.isEmpty, let event = self.screen.menuEvent ?? Platform.current.input.currentEvent else { return }
                 LoomMenuHost.present(items, event: event, for: anchor.view)
             }
         }
@@ -126,12 +112,12 @@ final class ChatActionChipsLoom: NSObject {
         contentSize.width <= size.width
     }
 
-    func top(in view: NSView) -> CGFloat? {
+    func top(in view: PlatformHost) -> CGFloat? {
         let rect: NSRect
         if let standalone = screen.standaloneView, let superview = standalone.superview, standalone.frame.size != .zero {
-            rect = view.convert(standalone.frame, from: superview)
+            rect = view.rect(standalone.frame, fromHost: superview)
         } else if let presenter = screen.presenter, presenter.view.window != nil, let element = presenter.view.element(id: presenter.prefix + "chips.root") {
-            rect = view.convert(presenter.view.rect(of: element), from: presenter.view)
+            rect = view.rect(presenter.view.rect(of: element), fromHost: presenter.view)
         } else {
             return nil
         }
@@ -206,7 +192,7 @@ final class ChatActionChipsLoom: NSObject {
         updateLayout(size: frame.size, transition: transition)
     }
 
-    func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: NSColor?)] {
+    func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: PlatformColor?)] {
         records.compactMap { chip in
             guard let id = chip["id"]?.asString, let x = chip["x"]?.asDouble, let y = chip["y"]?.asDouble,
                   let w = chip["w"]?.asDouble, let h = chip["h"]?.asDouble else { return nil }
@@ -232,10 +218,7 @@ final class ChatActionChipsLoom: NSObject {
         ]))
         guard value != last else { return }
         last = value
-        CATransaction.begin()
-        CATransaction.setDisableActions(!transition.isAnimated)
-        _ = screen.handle("update", [value])
-        CATransaction.commit()
+        Platform.current.compositor.batch(animated: transition.isAnimated) { _ = screen.handle("update", [value]) }
         transition = .immediate
     }
 

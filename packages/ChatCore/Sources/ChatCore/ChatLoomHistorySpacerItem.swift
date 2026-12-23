@@ -1,4 +1,4 @@
-import AppKit
+import Foundation; import Colors
 import ChatHistoryModel
 import SwiftSignalKit
 import LoomCore
@@ -35,7 +35,7 @@ public final class ChatLoomHistorySpacerItem: HostedRowItem {
         case let .threadInset(height):
             facts = ["thread": .double(height)]
         case let .bottom(inset, readingSpace):
-            facts = ["bottom": .double(inset.with { $0 }), "reading": .double(readingSpace.with { $0 })]
+            facts = ["bottom": .double(Double(inset.with { $0 })), "reading": .double(Double(readingSpace.with { $0 }))]
         }
         guard let plan = ChatPresentationDocument.historyHeader.record("spacing", facts) else { preconditionFailure("Missing history spacing plan") }
         return plan.dimension("height")
@@ -62,6 +62,6 @@ public final class ChatLoomHistorySpacerItem: HostedRowItem {
 
     public override var canBeAnchor: Bool { false }
     public override var instantlyResize: Bool { true }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityIsSpacer: Bool { true }
 }

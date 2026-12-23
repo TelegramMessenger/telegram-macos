@@ -1,9 +1,7 @@
-import Cocoa
+import PlatformServices
 
 public struct WindowAttachment {
-    public private(set) weak var window: NSWindow?
+    public private(set) weak var window: PlatformWindow?
 
-    public init(window: NSWindow? = nil) {
-        self.window = window
-    }
+    public init(window: PlatformWindow? = nil) { self.window = window }
 }

@@ -1,10 +1,51 @@
+import json
 import os
-from pathlib import Path
 import runpy
+import tempfile
 import time
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import Mock, patch
 
-send = runpy.run_path(str(Path(__file__).with_name("tgdev")))["send"]
+tgdev = runpy.run_path(str(Path(__file__).with_name("tgdev")))
+send = tgdev["send"]
+
+
+class FlingTests(unittest.TestCase):
+    def test_events_file_is_written_in_both_output_modes(self) -> None:
+        events = {
+            "log": [{"phase": "began"}],
+            "samples": [{"rows": []}],
+            "viewport": [0, 0, 640, 480],
+        }
+        response = {"ok": True, **events}
+        main = tgdev["main"]
+
+        for raw in (False, True):
+            with self.subTest(raw=raw), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "events.json"
+                argv = ["tgdev", *(["--json"] if raw else []), "fling", "--sample", "--events", str(path)]
+                stdout = StringIO()
+                with (
+                    patch("sys.argv", argv),
+                    patch.dict(main.__globals__, send=Mock(return_value=response.copy())),
+                    redirect_stdout(stdout),
+                ):
+                    main()
+
+                expected = response
+                if not raw:
+                    expected = {
+                        "ok": True,
+                        "viewport": events["viewport"],
+                        "eventsPath": os.path.abspath(path),
+                        "sampleCount": 1,
+                    }
+                self.assertEqual(json.loads(stdout.getvalue()), expected)
+                self.assertTrue(path.is_file())
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8")), events)
 
 
 def inspect(cmd, **args):

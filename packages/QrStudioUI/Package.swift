@@ -2,6 +2,13 @@
 
 import PackageDescription
 
+let loom: Package.Dependency = .package(name: "Loom", path: "../Loom")
+let model: [Target] = [
+    .target(name: "QrStudioModel", dependencies: [.product(name: "LoomGeometry", package: "Loom")]),
+    .testTarget(name: "QrStudioModelTests", dependencies: ["QrStudioModel"]),
+]
+
+#if os(macOS)
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -20,18 +27,19 @@ let package = Package(
         .library(name: "QrStudioUI", targets: ["QrStudioUI"]),
     ],
     dependencies: [
-        .package(name: "Loom", path: "../Loom"),
+        loom,
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: model + [
         .target(
             name: "QrStudioUI",
             dependencies: [
+                "QrStudioModel",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/QrStudioUI",
             exclude: ["Loom"], resources: [.copy("Resources/QrStudioNoGifts.tgs")], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
@@ -43,3 +51,6 @@ let package = Package(
         ]),
     ]
 )
+#else
+let package = Package(name: "QrStudioUI", dependencies: [loom], targets: model)
+#endif

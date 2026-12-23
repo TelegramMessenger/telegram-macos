@@ -1,8 +1,9 @@
 import TelegramCore
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
-import AVKit
+import LoomUI; import PlatformServices; import FoundationUtils
+import Foundation
+import LoomCore
 import TelegramMedia
 import LottiePlayer
 import TelegramTheme
@@ -24,14 +25,18 @@ class MGalleryVideoItem: MGalleryItem {
         playback.isLoaded ? playback.mediaPlayer.videoQualityState() : nil
     }
 
-    override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: NSSize) {
+    override init(_ context: any AccountContextProtocol, _ entry: GalleryEntry, _ pagerSize: CGSize) {
         playback = SVideoController(context: context, reference: entry.reference(for: entry.file!), message: entry.message, isProtected: entry.isProtected, isControlsLimited: entry.message?.adAttribute != nil)
         super.init(context, entry, pagerSize)
 
         rotateDisposable.set((rotate.get() |> deliverOnMainQueue).start(next: { [weak self] orientation in
             guard let self, orientation != nil || self.playback.isLoaded else { return }
             let view = self.playback.view
-            self.applyMediaRotation(orientation, to: view) { view.rotation = $0 }
+            self.applyMediaRotation(orientation, to: view) { turn in
+                view.rotation = GalleryVideoRotation(degrees: turn?.viewRotationDegrees ?? 0) { image in
+                    turn.flatMap { LoomImageTransform.undoOrientation($0, of: image) } ?? image
+                }
+            }
         }))
 
         playback.togglePictureInPictureImpl = { [weak self] enter, control in
@@ -51,17 +56,18 @@ class MGalleryVideoItem: MGalleryItem {
         [updateMagnifyDisposable, rotateDisposable, dimensionsDisposable].forEach { $0.dispose() }
     }
 
-    override func singleView() -> NSView { playback.view }
+    override func singleView() -> LoomHost { playback.view }
     override var maxMagnify: CGFloat { min(pagerSize.width / sizeValue.width, pagerSize.height / sizeValue.height) }
     override var status: Signal<MediaResourceStatus, NoError> { media.isStreamable ? .single(.Local) : realStatus }
     override var realStatus: Signal<MediaResourceStatus, NoError> { resourceFileStatus(media) }
     var media: TelegramMediaFile { entry.file! }
     var dimensions: CGSize? { examinatedSize ?? media.dimensions?.size ?? media.previewRepresentations.last?.dimensions.size }
-    override var notFittedSize: NSSize { dimensions?.fitted(pagerSize) ?? pagerSize }
-    override var sizeValue: NSSize { galleryVideoSize(dimensions) }
+    override var notFittedSize: CGSize { dimensions?.fitted(pagerSize) ?? pagerSize }
+    override var sizeValue: CGSize { galleryVideoSize(dimensions) }
     var isFullscreen: Bool { playback.isFullscreen }
     override func toggleFullScreen() { playback.toggleFullScreen() }
     override func togglePlayerOrPause() { playback.playOrPause() }
+    func pause() { playback.pause() }
 
     private func releasePlayerIfDistant() {
         let playback = self.playback
@@ -77,7 +83,7 @@ class MGalleryVideoItem: MGalleryItem {
         if let timestamp = playbackRetention.restore() { playback.restorePlayer(resumeAt: timestamp) }
     }
 
-    override func appear(for view: NSView?) {
+    override func appear(for view: PlatformHost?) {
         super.appear(for: view)
         pausepip()
         isPausedGlobalPlayer = GalleryHooks.shared.pauseGlobalAudio(context)
@@ -95,7 +101,7 @@ class MGalleryVideoItem: MGalleryItem {
         if !playback.isPictureInPicture { playback.deactivateMediaControls() }
     }
 
-    override func disappear(for view: NSView?) {
+    override func disappear(for view: PlatformHost?) {
         super.disappear(for: view)
         deactivateMediaControls()
         if isPausedGlobalPlayer { GalleryHooks.shared.resumeGlobalAudio(context) }
@@ -112,7 +118,7 @@ class MGalleryVideoItem: MGalleryItem {
         dimensionsDisposable.set((context.account.postbox.mediaBox.resourceData(media.resource)
             |> filter { $0.complete }
             |> take(1)
-            |> mapToSignal { [weak self] resource -> Signal<(CGImage?, CGSize?), NoError> in
+            |> mapToSignal { [weak self] resource -> Signal<(LoomPixelImage?, CGSize?), NoError> in
                 guard let self else { return .single((nil, nil)) }
                 var sourceSize: CGSize?
                 return isolatedMediaThumbnail(path: resource.storagePath, maximumSize: CGSize(width: 800, height: 800), identity: self.media.resource.id.stringRepresentation, sourceSize: { sourceSize = $0 })
@@ -122,7 +128,7 @@ class MGalleryVideoItem: MGalleryItem {
                 guard let self, self.hasRequested, let image, let sourceSize else { return }
                 self.examinatedSize = sourceSize
                 self.size.set(.single(self.sizeValue))
-                self.image.set(.single(.image(NSImage(cgImage: image, size: self.sizeValue), nil)))
+                self.image.set(.single(self.orientedPreview(image, orientation: nil, size: self.sizeValue, preserveNilOrientation: false)))
             }))
     }
 
@@ -143,7 +149,7 @@ class MGalleryVideoItem: MGalleryItem {
         let signal = chatMessageVideo(account: context.account, fileReference: entry.reference(for: media), scale: System.backingScale, synchronousLoad: true, noVideoCover: true)
         let size = sizeValue
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, resizeMode: .none)
-        let result = signal |> mapToThrottled { data -> Signal<CGImage?, NoError> in
+        let result = signal |> mapToThrottled { data -> Signal<LoomPixelImage?, NoError> in
             Signal<ImageDataTransformation, NoError> { subscriber in
                 let prepared = {
                     subscriber.putNext(data)

@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import LoomUI; import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
@@ -12,18 +12,18 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     let wantsFullFrameRate = false
 
     private let contentLayer = qrStudioMakeRootLayer(masksToBounds: false)
-    private let baseColor: NSColor
+    private let baseColor: PlatformColor
     private let wallpaperDisposable = MetaDisposable()
     private var mode: TableBackgroundMode = .plain
     private var size = CGSize.zero
-    private var gradientLayer: CAGradientLayer?
-    private var previewLayer: CALayer?
-    private var tileLayers: [CALayer] = []
-    private var gradientColors: [NSColor] = []
+    private let gradientLayer = LoomEffects.gradientLayer(scale: System.backingScale)
+    private let previewLayer = SimpleLayer()
+    private var tileLayers: [SimpleLayer] = []
+    private var gradientColors: [CGColor] = []
     private var gradientRotation: Int32?
 
     init(context: any AccountContextProtocol, theme: QrStudioTheme) {
-        self.baseColor = theme.colors.first?.nsColor ?? .white
+        self.baseColor = theme.colors.first?.platformColor ?? .white
         self.layer.backgroundColor = self.baseColor.cgColor
         self.layer.addSublayer(self.contentLayer)
 
@@ -31,7 +31,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         let emoticonThemes = accountEmoticonThemes(for: context)
         switch wallpaper {
         case .image, .file, .custom:
-            let fallback: TableBackgroundMode = theme.colors.count > 1 ? .gradient(colors: theme.colors.map(\.nsColor), rotation: nil) : .color(color: self.baseColor)
+            let fallback: TableBackgroundMode = theme.colors.count > 1 ? .gradient(colors: theme.colors.map { $0.platformColor.cgColor }, rotation: nil) : .color(color: self.baseColor.cgColor)
             self.setMode(fallback, animated: false)
             self.wallpaperDisposable.set(((AppActions.perform(.qrStudioMoveWallpaperToCache, context, wallpaper) ?? .single(wallpaper))
             |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
@@ -56,10 +56,8 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     }
 
     private func clearSublayers() {
-        self.gradientLayer?.removeFromSuperlayer()
-        self.gradientLayer = nil
-        self.previewLayer?.removeFromSuperlayer()
-        self.previewLayer = nil
+        self.gradientLayer.removeFromSuperlayer()
+        self.previewLayer.removeFromSuperlayer()
         for tile in self.tileLayers { tile.removeFromSuperlayer() }
         self.tileLayers = []
         self.gradientColors = []
@@ -72,7 +70,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
             self.contentLayer.backgroundColor = nil
             switch self.mode {
             case let .color(color):
-                self.contentLayer.backgroundColor = color.withAlphaComponent(1.0).cgColor
+                self.contentLayer.backgroundColor = color.copy(alpha: 1.0)
             case let .gradient(colors, rotation):
                 self.buildGradient(colors: colors, rotation: rotation)
             case let .background(_, _, colors, rotation):
@@ -90,19 +88,18 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         let size = self.size
         let bounds = CGRect(origin: .zero, size: size)
         self.contentLayer.frame = bounds
-        if let plane = self.previewLayer {
-            plane.contents = self.gradientPreview(side: 16.0)
-            plane.frame = bounds
-        }
-        if let gradient = self.gradientLayer {
-            gradient.frame = bounds
+        if self.gradientColors.count > 2 {
+            self.previewLayer.contents = self.gradientPreview(side: 16.0)
+            self.previewLayer.frame = bounds
+        } else {
+            self.gradientLayer.frame = bounds
             let angle = CGFloat(self.gradientRotation ?? 0) * CGFloat.pi / 180.0
             let x = size.width * sin(angle) / size.height, y = cos(angle)
             let length = x * x + y * y
             if length > 0.0 {
                 let dx = x / length / 2.0, dy = y / length / 2.0
-                gradient.startPoint = CGPoint(x: 0.5 - dx, y: 0.5 + dy)
-                gradient.endPoint = CGPoint(x: 0.5 + dx, y: 0.5 - dy)
+                self.gradientLayer.startPoint = CGPoint(x: 0.5 - dx, y: 0.5 + dy)
+                self.gradientLayer.endPoint = CGPoint(x: 0.5 + dx, y: 0.5 - dy)
             }
         }
         if case let .background(image, intensity, _, _) = self.mode {
@@ -116,23 +113,18 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
     }
 
     private var gradientEndpoints: [CGColor] {
-        [self.gradientColors.last, self.gradientColors.first].compactMap { $0?.cgColor }
+        [self.gradientColors.last, self.gradientColors.first].compactMap { $0 }
     }
 
-    private func buildGradient(colors: [NSColor], rotation: Int32?) {
-        let scale = System.backingScale
-        self.gradientColors = colors.map { $0.withAlphaComponent(1.0) }
+    private func buildGradient(colors: [CGColor], rotation: Int32?) {
+        self.gradientColors = colors.map { $0.copy(alpha: 1.0) ?? $0 }
         self.gradientRotation = rotation
         if colors.count > 2 {
-            let plane = CALayer()
-            plane.contentsGravity = .resize
-            plane.contentsScale = scale
-            self.contentLayer.addSublayer(plane)
-            self.previewLayer = plane
+            self.contentLayer.addSublayer(self.previewLayer)
             return
         }
-        let gradient = CAGradientLayer()
-        gradient.contentsScale = scale
+        let gradient = self.gradientLayer
+        (gradient.colors, gradient.locations) = (nil, nil)
         let cgColors = self.gradientEndpoints
         if let first = cgColors.first, let last = cgColors.last {
             let space = CGColorSpaceCreateDeviceRGB()
@@ -160,7 +152,6 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
             }
         }
         self.contentLayer.addSublayer(gradient)
-        self.gradientLayer = gradient
     }
 
     private var shouldTile: Bool { self.gradientColors.count > 1 }
@@ -179,14 +170,13 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
         return [CGRect(x: round((frame.width - filled.width) / 2.0), y: round((frame.height - filled.height) / 2.0), width: filled.width, height: filled.height)]
     }
 
-    private func layoutTiles(image: NSImage, intensity: Int32?) {
-        let parent = self.previewLayer ?? self.gradientLayer ?? self.contentLayer
+    private func layoutTiles(image: LoomImage, intensity: Int32?) {
+        let parent = self.gradientColors.isEmpty ? self.contentLayer : self.gradientColors.count > 2 ? self.previewLayer : self.gradientLayer
         let rects = self.patternRects(imageSize: image.size)
         while self.tileLayers.count > rects.count { self.tileLayers.removeLast().removeFromSuperlayer() }
         while self.tileLayers.count < rects.count {
             let tile = SimpleLayer()
-            tile.contents = image
-            tile.contentsScale = System.backingScale
+            tile.contents = image.identity
             if self.shouldTile {
                 tile.compositingFilter = "softLightBlendMode"
                 tile.opacity = Float(abs(intensity ?? 50)) / 100.0
@@ -225,7 +215,7 @@ final class QrStudioThemeBackgroundView: QrStudioBackgroundContent {
                 context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0.0, y: size.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
                 context.restoreGState()
             }
-            if case let .background(image, intensity, _, _) = self.mode, let pattern = image._cgImage {
+            if case let .background(image, intensity, _, _) = self.mode, let pattern = image.cgImage {
                 context.clip(to: bounds)
                 context.setBlendMode(self.shouldTile ? .softLight : .normal)
                 context.setAlpha(self.shouldTile ? CGFloat(abs(intensity ?? 50)) / 100.0 : 1.0)

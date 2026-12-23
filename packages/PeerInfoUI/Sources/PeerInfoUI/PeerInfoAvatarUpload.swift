@@ -1,5 +1,5 @@
-import FeatureNavigation
-import Cocoa
+import LoomCore; import FeatureNavigation; import PlatformServices
+import Foundation
 import ImageDecodeXPC
 import InputDataUI
 import Postbox
@@ -8,10 +8,10 @@ import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 extension PeerInfoManagedArguments {
-    func selectAvatar(_ custom: NSImage?, event: NSEvent?) {
+    func selectAvatar(_ custom: LoomPixelImage?, event: PlatformInputEvent?) {
         let context = self.context
         let photo = peerInfoAvatarPhotoEditor(owner: self, context: context, confirm: nil, removesTemporaryFile: true) { owner, url in
             owner.updatePhoto(url.path)
@@ -24,13 +24,13 @@ extension PeerInfoManagedArguments {
         let select = peerInfoAvatarFilePicker(context: context, photo: photo, video: video, prompt: {
             self.isBroadcastInfo ? L.videoAvatar.chooseDescChannel : L.videoAvatar.chooseDescGroup
         }, confirm: nil)
-        if let event, let anchor = event.window?.contentView {
+        if let event, let anchor = event.hostWindow?.contentHost {
             LoomMenuHost.show("peer.info.avatar.menu", bundle: .module, data: ["mode": .string("upload")], event: event, for: anchor, account: context) { id in
                 switch id {
                 case "select":
                     select()
                 case "customize":
-                    LoomScreens.present("avatar.constructor", context: context, native: ["photo": photo, "video": video])
+                    PeerInfoUIHooks.shared.showAvatarConstructor(context, photo, video)
                 default:
                     break
                 }
@@ -80,7 +80,7 @@ extension PeerInfoManagedArguments {
 
     private func trackAvatarUpload(
         clearsOnValue: Bool,
-        _ makeSignal: (@escaping (NSImage?) -> Void) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>
+        _ makeSignal: (@escaping (LoomPixelImage?) -> Void) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>
     ) {
         manageStep?(.changePhoto)
         let clear: () -> Void = { [weak self] in self?.updateAvatarPreview { _ in nil } }
@@ -90,7 +90,7 @@ extension PeerInfoManagedArguments {
         }
         let signal = makeSignal { [weak self] image in
             self?.updateAvatarPreview { _ in
-                PeerInfoUpdatingPhotoState(progress: 0, image: image?._cgImage, cancel: cancel)
+                PeerInfoUpdatingPhotoState(progress: 0, image: image, cancel: cancel)
             }
         }
 
@@ -107,10 +107,10 @@ extension PeerInfoManagedArguments {
 
 func peerInfoUploadAvatarVideo(
     _ source: Signal<PeerInfoVideoAvatarState, NoError>, includeCompletedPreview: Bool = false,
-    preview: ((NSImage?, Float) -> Void)?,
+    preview: ((LoomPixelImage?, Float) -> Void)?,
     upload: @escaping (LocalFileReferenceMediaResource, LocalFileReferenceMediaResource, Double?) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>
 ) -> Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError> {
-    let prepared = preview == nil ? source |> map { ($0, nil as NSImage?) }
+    let prepared = preview == nil ? source |> map { ($0, nil as LoomPixelImage?) }
         : peerInfoPrepareAvatarVideoImages(source, includeCompleted: includeCompletedPreview)
     return prepared |> castError(UploadPeerPhotoError.self) |> mapToSignal { state, image in
         switch state {
@@ -130,8 +130,8 @@ func peerInfoUploadAvatarVideo(
     }
 }
 
-private func peerInfoPrepareAvatarVideoImages(_ signal: Signal<PeerInfoVideoAvatarState, NoError>, includeCompleted: Bool) -> Signal<(PeerInfoVideoAvatarState, NSImage?), NoError> {
-    return signal |> mapToQueue { state -> Signal<(PeerInfoVideoAvatarState, NSImage?), NoError> in
+private func peerInfoPrepareAvatarVideoImages(_ signal: Signal<PeerInfoVideoAvatarState, NoError>, includeCompleted: Bool) -> Signal<(PeerInfoVideoAvatarState, LoomPixelImage?), NoError> {
+    return signal |> mapToQueue { state -> Signal<(PeerInfoVideoAvatarState, LoomPixelImage?), NoError> in
         let path: String?
         switch state {
         case let .start(value):
@@ -153,24 +153,25 @@ typealias PeerInfoAvatarConfirmation = (Signal<URL, NoError>, @escaping () -> Vo
 func peerInfoAvatarPhotoEditor<Owner: AnyObject>(
     owner: Owner, context: any AccountContextProtocol, confirm: PeerInfoAvatarConfirmation?, removesTemporaryFile: Bool,
     selected: @escaping (Owner, URL) -> Void
-) -> (Signal<NSImage, NoError>) -> Void {
+) -> (Signal<LoomPixelImage, NoError>) -> Void {
     { [weak owner] images in
         let paths = images |> mapToSignal { putToTemp(image: $0, compress: true) } |> deliverOnMainQueue
         _ = paths.start(next: { [weak owner] path in
-            PeerInfoUIHooks.shared.loadSquareAvatarImageEditor(URL(fileURLWithPath: path), context, confirm, { [weak owner] url in
-                if let owner { selected(owner, url) }
-            }, {
-                if removesTemporaryFile { removeFile(at: path) }
-            }) { [weak owner] controller in
-                guard owner != nil, let controller else { return }
-                LoomScreens.present(controller, for: context.window, style: .alert)
+            let url = URL(fileURLWithPath: path)
+            isolatedEditorImage(contentsOf: url) { [weak owner] image in
+                let close = { if removesTemporaryFile { removeFile(at: path) } }
+                guard let image, owner != nil else { return close() }
+                let editor = LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": url, "image": image, "confirm": confirm as Any], style: .alert, onClose: close) { [weak owner] result in
+                    if let owner, let output = result.fileURL { selected(owner, output) }
+                }
+                if editor == nil { close() }
             }
         })
     }
 }
 
 func peerInfoAvatarFilePicker(
-    context: any AccountContextProtocol, photo: @escaping (Signal<NSImage, NoError>) -> Void,
+    context: any AccountContextProtocol, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void,
     video: @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void,
     prompt: @escaping () -> String, confirm: PeerInfoAvatarConfirmation?
 ) -> () -> Void {

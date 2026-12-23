@@ -12,13 +12,99 @@ final class PlatformRegistryTests: XCTestCase {
     }
 
     func testWithoutAProviderTheRegistryFallsBackToHeadless() {
-        XCTAssertNil(NSClassFromString(Platform.providerClassNames[0]))
+        XCTAssertNil(Platform.linkedProvider)
+        XCTAssertNil(Platform.headless().makeExternalVideoPlayer())
         XCTAssertTrue(Platform.current is HeadlessPlatform)
+        XCTAssertNil(Platform.current.application.competingWindow(excluding: nil))
+
+        XCTAssertEqual(Platform.current.sounds.outputLatency, 0)
+        let recognition = Platform.current.languageRecognition
+        XCTAssertEqual(recognition.languages, [])
+        XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. Two."])
+        XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 4), [:])
+        XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
+        Platform.current.application.showDefinition("word", at: .zero, in: NSObject())
         let factory = Platform.current.glass
         factory.enabled = true
         XCTAssertFalse(factory.available)
         XCTAssertFalse(factory.enabled)
         XCTAssertNil(factory.makeGroup(flipped: true, spacing: 5))
+        XCTAssertNil(Platform.headless().cameraVideoRecorder(queue: .main))
+    }
+
+    func testConcurrentCallersShareOneProviderAndItsNamedPasteboards() {
+        let previous = Platform.current, installed = HeadlessPlatform(), lock = NSLock()
+        defer { Platform.install(previous) }
+        var found = Set<ObjectIdentifier>(), boards = Set<ObjectIdentifier>()
+        DispatchQueue.concurrentPerform(iterations: 400) { index in
+            if index % 8 == 0 { Platform.install(installed) }
+            let current = Platform.current, board = installed.pasteboard(named: "\(index % 4)")
+            board.setString("\(index)", forType: PlatformPasteboardType("\(index)"))
+            lock.withLock { found.insert(ObjectIdentifier(current)); boards.insert(ObjectIdentifier(board)) }
+        }
+        XCTAssertTrue(found.isSubset(of: [ObjectIdentifier(previous), ObjectIdentifier(installed)]))
+        XCTAssertTrue(Platform.current === installed)
+        XCTAssertEqual(boards.count, 4)
+        for index in 0..<400 {
+            XCTAssertEqual(installed.pasteboard(named: "\(index % 4)").string(forType: PlatformPasteboardType("\(index)")), "\(index)")
+        }
+    }
+
+    func testFallbackScreensAndGlassAcceptPortableValues() {
+        let platform = HeadlessPlatform()
+        XCTAssertNil(platform.screens.main)
+        XCTAssertNil(platform.screens.primary)
+        XCTAssertTrue(platform.screens.all.isEmpty)
+        XCTAssertNil(platform.screens.screen(for: CGRect(x: 0, y: 0, width: 10, height: 10)))
+        func style(_ alpha: CGFloat) -> PlatformGlassStyle {
+            PlatformGlassStyle(cornerRadius: 8, hasShadow: true, hasBorder: true, tintAlpha: 0.3, forceAppearance: nil,
+                               customTint: PlatformColor(red: 1, green: 0, blue: 0, alpha: alpha), forceBlur: false,
+                               background: PlatformColor(space: .displayP3, components: [1, 1, 1, 1]), dark: false, darkBorder: false)
+        }
+        XCTAssertEqual(style(0.5), style(0.5))
+        XCTAssertNotEqual(style(0.5), style(0))
+        XCTAssertNil(platform.glass.makeSurface(style(0.5)))
+    }
+
+    func testImagesKeepPixelsScaleAndRejectWrongSizes() throws {
+        let pixels = PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 64, 0, 64]))
+        let image = try XCTUnwrap(PlatformImage(width: 2, height: 1, scale: 2, pixels: pixels))
+        XCTAssertEqual(image.pixels, pixels)
+        XCTAssertEqual(image.size, CGSize(width: 1, height: 0.5))
+        XCTAssertNil(PlatformImage(width: 2, height: 2, pixels: pixels))
+        XCTAssertNil(PlatformImage(width: .max, height: 2, pixels: pixels))
+        XCTAssertNil(PlatformImage(width: 0, height: 0, pixels: PlatformPixels(premultipliedRGBA: Data())))
+    }
+
+    func testImagesAverageDownAndRepeatUpWithoutPlatformStorage() throws {
+        let image = try XCTUnwrap(PlatformImage(width: 2, height: 2, pixels: PlatformPixels(premultipliedRGBA: Data([0, 0, 0, 0, 100, 0, 0, 100, 0, 40, 0, 100, 0, 0, 80, 200]))))
+        XCTAssertEqual(image.pixels(width: 1, height: 1)?.premultipliedRGBA, Data([25, 10, 20, 100]))
+        XCTAssertEqual(image.resized(width: 4, height: 2)?.pixels?.premultipliedRGBA.prefix(16), Data([0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100]))
+        XCTAssertNil(image.pixels(width: 0, height: 1))
+        XCTAssertNil(image.pixels(width: 1, height: 1, colorSpace: .displayP3))
+    }
+
+    func testHeadlessInputKnowsNoLayoutAndMayNotMonitor() {
+        let input = HeadlessPlatform().input
+        XCTAssertNil(input.latinCharacter(forKeyCode: 0))
+        input.requestMonitoringPermission()
+        XCTAssertFalse(input.hasMonitoringPermission)
+    }
+
+    func testHeadlessFontsCountOneGlyphPerCharacter() {
+        let typeface = HeadlessPlatform().fonts.typeface(named: nil, size: 10)
+        XCTAssertEqual(typeface.glyphCount(in: "a👩🏽‍🚀"), 2)
+        XCTAssertEqual(typeface.width(of: "ab"), 20)
+        XCTAssertTrue(typeface.renders("a") && !typeface.renders(""))
+    }
+
+    func testUnsupportedImageCopyKeepsThePreviousContents() {
+        let board: PlatformPasteboard = MemoryPasteboard()
+        XCTAssertTrue(board.copy("keep"))
+        let before = board.changeCount
+        XCTAssertFalse(board.copyImage(.empty))
+        XCTAssertEqual(board.changeCount, before)
+        XCTAssertEqual(board.string(forType: .string), "keep")
     }
 
     func testMemoryPasteboardCopiesTextAndCountsChanges() {
@@ -75,7 +161,6 @@ final class PlatformRegistryTests: XCTestCase {
 
 private final class FixedScreens: PlatformScreens {
     let all: [PlatformScreen]
-
     init(_ all: [PlatformScreen]) { self.all = all }
     var main: PlatformScreen? { all.first }
     func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }

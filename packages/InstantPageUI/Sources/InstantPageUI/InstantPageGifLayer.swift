@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import FoundationUtils
 import LoomCore
 import LoomUI
@@ -7,15 +7,14 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-
-final class InstantPageGifLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class InstantPageGifLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true
     private let surface = GIFPlayerSurface()
     private let dataDisposable = MetaDisposable()
     private var data: AVGifData?
     private var playable = false
-    private weak var host: NSView?
+    private weak var host: PlatformHost?
     private lazy var windowWatch = PlatformWindowWatch([.focus]) { [weak self] _ in self?.refresh() }
 
     private(set) var playing: AVGifData? { didSet { surface.set(data: playing) } }
@@ -39,16 +38,14 @@ final class InstantPageGifLayer: LoomHostedLayer {
         dataDisposable.dispose()
     }
 
-    func hosted(in view: NSView?) {
-        host = view
+    func attached(to view: LoomHost?) {
+        host = view as? PlatformHost
         refresh()
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
-        if surface.layer.frame != bounds {
-            surface.layer.frame = bounds
-        }
+        if surface.layer.frame != bounds { surface.layer.frame = bounds }
         observeWindow()
     }
 
@@ -58,7 +55,7 @@ final class InstantPageGifLayer: LoomHostedLayer {
     }
 
     private func observeWindow() {
-        let window = host?.window
+        let window = host?.hostWindow
         if let window, window !== windowWatch.window { surface.allowImmediateRetry() }
         windowWatch.watch(window)
     }

@@ -837,6 +837,9 @@ final class AccountContext {
     }
 
     func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+        #if !SHARE
+        UNUserNotifications.current?.clearNotifies(location.peerId, maxId: messageIndex.id, accountId: account.id)
+        #endif
         switch location {
         case .peer:
             let _ = self.engine.messages.applyMaxReadIndexInteractively(index: messageIndex).start()
@@ -928,11 +931,9 @@ func downloadAndApplyCloudTheme(context: AccountContext, theme cloudTheme: Teleg
                             }, error: { _ in subscriber.putCompletion() }))
                         }
                     case let .gradient(_, colors, settings):
-                        let values = colors.map { $0.rgb }
+                        let values = colors.map { $0 & 0xffffff }
                         let gradient = WallpaperSettings(colors: values, rotation: settings.rotation)
                         cache(.gradient(.init(id: nil, colors: values, settings: gradient)), palette: palette, settings: gradient)
-                    default:
-                        apply(palette)
                     }
                 }
                 #else

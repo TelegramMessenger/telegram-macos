@@ -47,31 +47,16 @@ public enum ChatExportLoomScreens {
         return ["folder": .record(["path": .string(path)])]
     }
 
-    public static func register() {
-        LoomScreenRegistry.registerScreen("chat.export", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context, let peerId = arguments.native("peerId", as: PeerId.self)
-                ?? arguments.state["peerId"]?.asInt.map({ PeerId(Int64($0)) })
-                ?? arguments.state["peerId"]?.asString.flatMap(Int64.init).map({ PeerId($0) }) else {
-                return nil
-            }
-            let peerTitle = arguments.native("peerTitle", as: String.self)
-                ?? arguments.state["peerTitle"]?.asString
-                ?? ""
-            return LoomScreenConfiguration(onResult: { value in
-                guard case let .record(result) = value, let settings = settings(result) else { return }
-                startChatExport(context: context, peerId: peerId, peerTitle: peerTitle, settings: settings)
-            })
-        }
-        LoomScreenRegistry.registerScreen("export.account", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context else { return nil }
-            return LoomScreenConfiguration(onResult: { value in
-                guard case let .record(result) = value, let options = settings(result),
-                      let sections = result["sections"]?.asList,
-                      let format = result["format"]?.asInt.flatMap(Int32.init(exactly:)).flatMap(ExportFormat.init(rawValue:)) else { return }
-                let settings = FullExportSettings(sections: FullExportSections(sections.compactMap { sectionsById[$0.text] }), mediaTypes: options.mediaTypes, sizeLimit: options.sizeLimit, path: options.path, format: format, encrypted: options.encrypted)
-                beginFullExport(context: context, settings: settings)
-            })
-        }
+    static func exportChat(_ context: any AccountContextProtocol, peer: Peer, _ value: Value) {
+        guard case let .record(result) = value, let settings = settings(result) else { return }
+        startChatExport(context: context, peerId: peer.id, peerTitle: peer.displayTitle, settings: settings)
+    }
+
+    static func exportAccount(_ context: any AccountContextProtocol, _ value: Value) {
+        guard case let .record(result) = value, let options = settings(result), let sections = result["sections"]?.asList,
+              let format = result["format"]?.asInt.flatMap(Int32.init(exactly:)).flatMap(ExportFormat.init(rawValue:)) else { return }
+        let settings = FullExportSettings(sections: FullExportSections(sections.compactMap { sectionsById[$0.text] }), mediaTypes: options.mediaTypes, sizeLimit: options.sizeLimit, path: options.path, format: format, encrypted: options.encrypted)
+        beginFullExport(context: context, settings: settings)
     }
 
     private static func settings(_ result: LoomRecord) -> ChatExportSettings? {

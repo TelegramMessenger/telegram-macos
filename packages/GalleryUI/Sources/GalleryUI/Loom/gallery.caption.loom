@@ -4,10 +4,19 @@ import ui
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta keepsTimers = true
 
 state caption = ["sections": [], "photo": [], "photoWidth": 0, "photoHeight": 0, "spoken": ""]
 state box = ["top": 0, "bottom": 0]
 state offset = 0
+
+state idleTimer = nil
+
+on waitForIdle(pointerOnMedia) {
+    idleTimer.cancel()
+    idleTimer = after(pointerOnMedia ? 5 : 1.5) { emit("captionRested") }
+}
+on captionIdle(pointerOnCaption) { emit("captionOpacity", pointerOnCaption ? 1 : 0) }
 
 on scrollTo(y) { scroll.toOffset("captionScroll", y, false) }
 
@@ -89,6 +98,7 @@ ZStack(alignment: .topLeading) {
         .padding(leading: 5, top: 5 + box.top, trailing: 5, bottom: 5)
     }
     .elastic("none").scrollIndicators(false).fillWidth().fillHeight()
+    .hidden(count(caption.sections) == 0 && count(caption.photo) == 0 && offset == 0)
     .id("captionScroll")
 }
 .fillWidth().fillHeight()

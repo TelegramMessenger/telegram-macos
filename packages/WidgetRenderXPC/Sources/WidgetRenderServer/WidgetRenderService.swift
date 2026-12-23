@@ -1,6 +1,6 @@
 import PlatformMac
 import Foundation
-import Security
+import ServiceSandbox
 import WidgetRenderXPC
 
 public final class WidgetRenderService: NSObject, NSXPCListenerDelegate {
@@ -32,7 +32,7 @@ public final class WidgetRenderService: NSObject, NSXPCListenerDelegate {
 
     public func renderSession(for connection: NSXPCConnection) -> (session: NSObject & WidgetRenderServiceXPC, close: () -> Void) {
         let client = connection.remoteObjectProxyWithErrorHandler { _ in } as? WidgetRenderClientXPC
-        let session = WidgetRenderSession(client: client, permitted: !requiresSandbox || WidgetRenderSandbox.isSandboxed)
+        let session = WidgetRenderSession(client: client, permitted: !requiresSandbox || ServiceSandbox.isActive)
         let key = ObjectIdentifier(connection)
         connectionsLock.lock()
         connections[key] = connection
@@ -56,18 +56,5 @@ public final class WidgetRenderService: NSObject, NSXPCListenerDelegate {
         connection.interruptionHandler = made.close
         connection.resume()
         return true
-    }
-}
-
-enum WidgetRenderSandbox {
-    static let isSandboxed: Bool = {
-        return hasSandboxEntitlement && ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-    }()
-
-    static var hasSandboxEntitlement: Bool {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) else {
-            return false
-        }
-        return (value as? Bool) == true
     }
 }

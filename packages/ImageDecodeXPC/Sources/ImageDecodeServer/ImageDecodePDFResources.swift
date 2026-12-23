@@ -1,36 +1,40 @@
-import CoreGraphics
 import Foundation
-import ImageIO
 import BoundedMemory
 import ImageDecodeCore
 import ImageDecodeNative
+import ImageDecodeValidation
 
 final class ImageDecodePDFResources {
+    private static let flateFactor = 1032
+    private static let parsedObjectFactor = 256
     private static let scanners = CallbackContexts<ImageDecodePDFResources>()
 
     private let workingSet: ImageDecodeWorkingSet
-    private let data: Data
+    private let scan: ImageDecodePDFStreamScan
     private let inputBytes: Int
-    private var encodedStreamSizes: [UInt: Int] = [:]
+    private var encodedStreams: [UInt: CFData] = [:]
     private var dictionaries = Set<UInt>()
     private var contentDictionaries = Set<UInt>()
     private var contentIdentities = Set<UInt>()
     private var streams = Set<UInt>()
     private var contentStreams: [CGPDFStreamRef] = []
+    private var structureEnd = 0
     private var objects = 0
     private var currentContentBytes = 0
     private var failure: Error?
 
-    init(data: Data, workingSet: ImageDecodeWorkingSet) {
-        self.data = data
+    init(data: Data, workingSet: ImageDecodeWorkingSet) throws {
         self.inputBytes = data.count
         self.workingSet = workingSet
+        try workingSet.reserve(data.count * 3)
+        guard let scan = ImageDecodePDFStreamScan(data) else { throw ImageDecodeWorkingSet.Failure.limit }
+        self.scan = scan
+        for structure in scan.structures { try reserve(structure, of: data as CFData) }
     }
 
     func reserve(page: CGPDFPage) throws {
         guard let dictionary = page.dictionary else { throw ImageDecodeWorkingSet.Failure.limit }
-        try workingSet.reserve(inputBytes * 3)
-        encodedStreamSizes = ImageDecodePDFEncodedStreams(data: data)?.bounds(page: page) ?? [:]
+        encodedStreams = encodedStreams(page) ?? [:]
         try visit(dictionary, depth: 0, content: false, skipParent: true)
         var ancestor = dictionary
         var inherited = Set<UInt>()
@@ -74,6 +78,38 @@ final class ImageDecodePDFResources {
             guard CGPDFScannerScan(scanner) else { throw failure ?? ImageDecodeWorkingSet.Failure.limit }
             if let failure = failure { throw failure }
         }
+    }
+
+    private func encodedStreams(_ page: CGPDFPage) -> [UInt: CFData]? {
+        guard let provider = CGDataProvider(data: scan.hidden as CFData),
+              let document = CGPDFDocument(provider), !document.isEncrypted, page.document?.isEncrypted == false,
+              let other = document.page(at: page.pageNumber),
+              let dictionary = page.dictionary, let otherDictionary = other.dictionary else { return nil }
+        return withExtendedLifetime((document, other)) {
+            ImageDecodePDFPageMatch(reader: ImageDecodePDFPageReader(), inputBytes: inputBytes).streams(page: dictionary, other: otherDictionary)
+        }
+    }
+
+    private func reserve(_ structure: ImageDecodePDFStreamScan.Structure, of data: CFData) throws {
+        guard structure.start >= structureEnd else { throw ImageDecodeWorkingSet.Failure.limit }
+        switch structure.filter {
+        case .none: return
+        case .other: throw ImageDecodeWorkingSet.Failure.limit
+        case .flate:
+            let measured = try measure(data, offset: structure.start, factor: Self.parsedObjectFactor)
+            structureEnd = structure.start + measured.consumed
+            guard !scan.hides(within: structure.start ..< structureEnd) else { throw ImageDecodeWorkingSet.Failure.limit }
+            let expanded = measured.complete ? measured.length : max(measured.length, ImageDecodePDFStreamScan.encodedBytes(structure, in: data as Data) * Self.flateFactor)
+            try workingSet.reserve(expanded * Self.parsedObjectFactor + 4096)
+        }
+    }
+
+    private func measure(_ data: CFData, offset: Int = 0, factor: Int = 2) throws -> (length: Int, consumed: Int, complete: Bool) {
+        let limit = workingSet.remainingBytes / factor
+        var length = 0, consumed = 0
+        let complete = ImageDecodeFlateMeasure(data, offset, limit, &length, &consumed)
+        guard !complete || length <= limit else { throw ImageDecodeWorkingSet.Failure.limit }
+        return (length, consumed, complete)
     }
 
     private func visit(_ object: CGPDFObjectRef, depth: Int, content: Bool) throws {
@@ -144,7 +180,8 @@ final class ImageDecodePDFResources {
             try workingSet.reserve(rasterBytes)
         }
         do {
-            var expanded = inline ? currentContentBytes : (encodedStreamSizes[identity] ?? inputBytes)
+            let encoded = inline ? nil : encodedStreams[identity]
+            var expanded = inline ? currentContentBytes : (encoded.map(CFDataGetLength) ?? inputBytes)
             guard expanded >= 0, expanded <= ImageDecodeWorkingSet.maximumBytes / 2 else { throw ImageDecodeWorkingSet.Failure.limit }
             let filters = try filters(dictionary)
             for (index, filter) in filters.enumerated() {
@@ -152,7 +189,13 @@ final class ImageDecodePDFResources {
                 try reservePredictor(parameters)
                 let factor: Int
                 switch filter {
-                case "FlateDecode", "Fl": factor = 1032
+                case "FlateDecode", "Fl":
+                    if index == 0, let encoded = encoded, !ImageDecodePDFStreamScan.hidesFilter(in: encoded as Data), case let measured = try measure(encoded), measured.complete {
+                        expanded = measured.length + (CFDataGetLength(encoded) - measured.consumed) * Self.flateFactor
+                        factor = 1
+                    } else {
+                        factor = Self.flateFactor
+                    }
                 case "LZWDecode", "LZW": factor = 4096
                 case "RunLengthDecode", "RL": factor = 128
                 case "ASCIIHexDecode", "AHx", "ASCII85Decode", "A85": factor = 1
@@ -182,14 +225,8 @@ final class ImageDecodePDFResources {
             if filterNames.contains(where: { ["DCTDecode", "DCT", "JPXDecode"].contains($0) }) {
                 var format = CGPDFDataFormat.raw
                 guard let data = CGPDFStreamCopyData(stream, &format), format != .raw,
-                      let source = CGImageSourceCreateWithData(data, [kCGImageSourceShouldCache: false] as CFDictionary),
-                      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
-                      let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
-                      let height = properties[kCGImagePropertyPixelHeight as String] as? Int,
-                      (1 ... 65536).contains(width), (1 ... 65536).contains(height) else { throw ImageDecodeWorkingSet.Failure.limit }
-                let depth = (properties[kCGImagePropertyDepth as String] as? Int) ?? 16
-                guard (1 ... 32).contains(depth) else { throw ImageDecodeWorkingSet.Failure.limit }
-                try workingSet.reserve(max(0, ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: false, bitsPerComponent: depth) - rasterBytes))
+                      let header = ImageDecodePDFImageHeader(data as Data) else { throw ImageDecodeWorkingSet.Failure.limit }
+                try workingSet.reserve(max(0, ImageDecodeWorkingSet.rasterBytes(width: header.width, height: header.height, webP: false, bitsPerComponent: header.bitsPerComponent) - rasterBytes))
             }
         }
     }
@@ -245,6 +282,74 @@ final class ImageDecodePDFResources {
         return try (0 ..< CGPDFArrayGetCount(array)).map { index in
             guard let value = ImageDecodePDFArrayCopyName(array, index) else { throw ImageDecodeWorkingSet.Failure.limit }
             return String(decoding: value as Data, as: UTF8.self)
+        }
+    }
+}
+
+struct ImageDecodePDFPageReader: ImageDecodePDFReader {
+    typealias Value = ImageDecodePDFValue<CGPDFDictionaryRef, CGPDFArrayRef, CGPDFStreamRef>
+
+    func identity(_ dictionary: CGPDFDictionaryRef) -> UInt { UInt(bitPattern: dictionary.rawValue) }
+    func identity(_ stream: CGPDFStreamRef) -> UInt { UInt(bitPattern: stream.rawValue) }
+    func count(_ dictionary: CGPDFDictionaryRef) -> Int { CGPDFDictionaryGetCount(dictionary) }
+    func count(_ list: CGPDFArrayRef) -> Int { CGPDFArrayGetCount(list) }
+    func dictionary(_ stream: CGPDFStreamRef) -> CGPDFDictionaryRef? { CGPDFStreamGetDictionary(stream) }
+
+    func forEach(_ dictionary: CGPDFDictionaryRef, _ body: (String, Value?) -> Void) {
+        ImageDecodePDFDictionaryApply(dictionary) { key, object in body(String(decoding: key as Data, as: UTF8.self), value(object)) }
+    }
+
+    func value(_ dictionary: CGPDFDictionaryRef, _ key: String) -> Value? {
+        var object: CGPDFObjectRef?
+        return CGPDFDictionaryGetObject(dictionary, key, &object) ? object.flatMap(value) : nil
+    }
+
+    func value(_ list: CGPDFArrayRef, _ index: Int) -> Value? {
+        var object: CGPDFObjectRef?
+        return CGPDFArrayGetObject(list, index, &object) ? object.flatMap(value) : nil
+    }
+
+    func integer(_ dictionary: CGPDFDictionaryRef, _ key: String) -> Int? {
+        var value: CGPDFInteger = 0
+        return CGPDFDictionaryGetInteger(dictionary, key, &value) ? value : nil
+    }
+
+    func rawContent(_ stream: CGPDFStreamRef) -> (content: CFData, count: Int)? {
+        var format = CGPDFDataFormat.raw
+        guard let data = CGPDFStreamCopyData(stream, &format), format == .raw else { return nil }
+        return (data, CFDataGetLength(data))
+    }
+
+    private func value(_ object: CGPDFObjectRef) -> Value? {
+        switch CGPDFObjectGetType(object) {
+        case .dictionary:
+            var value: CGPDFDictionaryRef?
+            return CGPDFObjectGetValue(object, .dictionary, &value) ? value.map(Value.dictionary) : nil
+        case .array:
+            var value: CGPDFArrayRef?
+            return CGPDFObjectGetValue(object, .array, &value) ? value.map(Value.array) : nil
+        case .stream:
+            var value: CGPDFStreamRef?
+            return CGPDFObjectGetValue(object, .stream, &value) ? value.map(Value.stream) : nil
+        case .name:
+            return ImageDecodePDFObjectCopyName(object).map { .name($0 as Data) }
+        case .string:
+            var value: CGPDFStringRef?
+            guard CGPDFObjectGetValue(object, .string, &value), let value = value else { return nil }
+            return ImageDecodePDFStringCopyBytes(value).map { .string($0 as Data) }
+        case .integer:
+            var value: CGPDFInteger = 0
+            return CGPDFObjectGetValue(object, .integer, &value) ? .integer(value) : nil
+        case .real:
+            var value: CGPDFReal = 0
+            return CGPDFObjectGetValue(object, .real, &value) ? .real(Double(value)) : nil
+        case .boolean:
+            var value: CGPDFBoolean = 0
+            return CGPDFObjectGetValue(object, .boolean, &value) ? .boolean(value != 0) : nil
+        case .null:
+            return .null
+        @unknown default:
+            return nil
         }
     }
 }

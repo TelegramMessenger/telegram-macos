@@ -1,45 +1,95 @@
-import Cocoa
+import Foundation
 import HostedRows
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramCore
 import TelegramContext
 import Postbox
 import SwiftSignalKit
 import SceneEffects
+import HiddenChats
+import ChatHistoryModel
 import ChatModeTypes
 import TelegramUtils
 import InputDataUI
 
-func chatHasCoveringModal(_ window: Window) -> Bool {
+func chatHasCoveringModal(_ context: any AccountContextProtocol) -> Bool {
+    let window = context.window
     guard LoomModals.has(in: window) else { return false }
     return LoomModals.controllers(in: window).contains { modal in
         modal.isFullScreen || modal.isVisualEffectBackground || modal.background.alphaComponent > 0
     }
 }
 
-func chatCoveringModalSignal(_ window: Window) -> Signal<Bool, NoError> {
-    return Signal<Bool, NoError> { [weak window] subscriber in
-        guard let window else {
-            subscriber.putNext(false)
-            subscriber.putCompletion()
-            return EmptyDisposable
-        }
-        subscriber.putNext(chatHasCoveringModal(window))
-        let observer = NotificationCenter.default.addObserver(forName: LoomModals.stackDidChange, object: window, queue: .main, using: { [weak window] _ in
-            guard let window else { return }
-            subscriber.putNext(chatHasCoveringModal(window))
-        })
-        return ActionDisposable {
-            NotificationCenter.default.removeObserver(observer)
-        }
+func chatCoveringModalSignal(_ context: any AccountContextProtocol) -> Signal<Bool, NoError> {
+    Signal { [weak context] subscriber in
+        let update: (Notification?) -> Void = { _ in subscriber.putNext(context.map(chatHasCoveringModal) ?? false) }
+        update(nil)
+        let observer = NotificationCenter.default.addObserver(forName: LoomModals.stackDidChange, object: context?.window, queue: .main, using: update)
+        return ActionDisposable { NotificationCenter.default.removeObserver(observer) }
     } |> distinctUntilChanged
 }
 
+struct ChatReadMark {
+    var visible: MessageIndex?
+    private var applied: [MessageId.Namespace: MessageIndex] = [:]
+
+    mutating func next(canRead: Bool, keepsReadState: Bool) -> MessageIndex? {
+        guard let visible else { return nil }
+        guard keepsReadState else {
+            applied = [:]
+            return nil
+        }
+        guard canRead, applied[visible.id.namespace].map({ $0 < visible }) ?? true else { return nil }
+        applied[visible.id.namespace] = visible
+        return visible
+    }
+}
+
 extension ChatController {
+    func followReading(_ page: LoomScreenController) {
+        guard mode != .preview else { return }
+        let isLocked = ChatUIHooks.shared.appIsLocked() ?? .single(false)
+        let hidesUnread = chatInteraction.hiddenChatsFloor == nil ? .single(false) : HiddenChatsContext.context(for: context.account).hasUnread(peerId: chatLocation.peerId)
+        let canRead = combineLatest(queue: .mainQueue(), isLocked, page.isKeyWindow.get(), chatCoveringModalSignal(context), hidesUnread)
+            |> map { !$0 && $1 && !$2 && !$3 } |> distinctUntilChanged
+        show(canRead) { chat, canRead in
+            chat.interactiveReadEnabled = canRead
+            chat.updateInteractiveReading()
+            chat.advanceReadMark()
+            if canRead { chat.genericView.history.notifyScrollHandlers() }
+        }
+    }
+
+    func advanceReadMark(to newest: MessageIndex? = nil) {
+        let location = chatLocation
+        guard let view = uiState.header.peer, historyView?.locationInput.chatLocation == location else { return }
+        readMark.visible = newest ?? readMark.visible
+        let keepsReadState = chatHistoryKeepsReadState(peer: view.peers[location.peerId], chatLocation: location)
+        guard let index = readMark.next(canRead: interactiveReadEnabled && !chatHasCoveringModal(context), keepsReadState: keepsReadState) else { return }
+        ChatUIHooks.shared.clearNotifies(location.peerId, index.id)
+        context.applyMaxReadIndex(for: location, contextHolder: chatLocationContextHolder, messageIndex: index)
+    }
+
+    func followGroupMembers() {
+        guard mode != .scheduled, mode != .pinned else { return }
+        let members = context.peerChannelMemberCategoriesContextsManager, peerId = chatInteraction.peerId
+        let isGroup = peerView.get() |> map { view -> Bool in
+            if case .group? = (view.peers[view.peerId] as? TelegramChannel)?.info { return true }
+            return false
+        } |> distinctUntilChanged
+        show(isGroup) { chat, isGroup in
+            guard isGroup else { return chat.cancel(.members) }
+            let contexts = DisposableSet()
+            contexts.add(members.recent(peerId: peerId, updated: { _ in }).0)
+            contexts.add(members.admins(peerId: peerId, updated: { _ in }).0)
+            chat.run(.members, contexts)
+        }
+    }
+
     func stopInteractiveReading() {
         self.installedInteractiveReadingKey = nil
-        self.interactiveReadingDisposable.set(nil)
-        self.interactiveReadReactionsDisposable.set(nil)
+        self.cancel(.reading)
+        self.cancel(.readingReactions)
     }
 
     func updateInteractiveReading() {
@@ -53,14 +103,14 @@ extension ChatController {
             return
         }
         self.installedInteractiveReadingKey = key
-        self.interactiveReadingDisposable.set(context.engine.messages.installInteractiveReadMessagesAction(peerId: key.peerId, threadId: key.threadId))
+        self.run(.reading, context.engine.messages.installInteractiveReadMessagesAction(peerId: key.peerId, threadId: key.threadId))
         guard key.threadId == nil else {
-            self.interactiveReadReactionsDisposable.set(nil)
+            self.cancel(.readingReactions)
             return
         }
 
         let visibleMessageRange = self.visibleMessageRange
-        self.interactiveReadReactionsDisposable.set(context.engine.messages.installInteractiveReadReactionsAction(peerId: key.peerId, getVisibleRange: {
+        self.run(.readingReactions, context.engine.messages.installInteractiveReadReactionsAction(peerId: key.peerId, getVisibleRange: {
             return visibleMessageRange.with { $0 }
         }, didReadReactionsInMessages: { [weak self] idsAndReactions in
             Queue.mainQueue().after(0.1, {
@@ -69,98 +119,29 @@ extension ChatController {
         }))
     }
 
-    func checkMessageDeletions(_ previous: ChatHistoryView?, _ currentView: ChatHistoryView, deleted: [Int]) {
-        if deleted.isEmpty || TelegramUtilsHooks.shared.isLite(.animations) {
-            return
+    func dissolveRemovedRows(_ indices: [Int], keeping view: ChatHistoryView) {
+        let window = context.window, history = genericView.history, list = genericView.loomHistoryList.list
+        guard !indices.isEmpty, window.isKeyWindow, DustLayer.isAvailable, !TelegramUtilsHooks.shared.isLite(.animations), !LoomModals.has(in: window) else { return }
+        let kept = Set(view.filteredEntries.map(\.entry.stableId)), contents = mode.customChatContents, now = Int32(context.timestamp)
+        let removed = indices.compactMap { index -> (row: ChatHistoryMessageRow, message: Message)? in
+            guard index < history.count, let row = history.item(at: index) as? ChatHistoryMessageRow, row.height < 300, !kept.contains(row.entry.stableId),
+                  let message = row.entry.firstMessage else { return nil }
+            return (row, message)
         }
-        if LoomModals.has(in: context.window) || !context.window.isKeyWindow || !DustLayer.isAvailable {
-            return
-        }
-        
-        CATransaction.begin()
-        
-
-        var expiredMessageStableIds = Set<ChatHistoryEntryId>()
-        var dissolvedStableIds = Set<ChatHistoryEntryId>()
-        if let previousHistoryView = previous {
-            var existingStableIds = Set<ChatHistoryEntryId>()
-            for entry in currentView.filteredEntries {
-                switch entry.entry {
-                case .MessageEntry, .groupedPhotos:
-                    existingStableIds.insert(entry.entry.stableId)
-                default:
-                    break
-                }
-            }
-            let currentTimestamp = Int32(context.timestamp)
-            let customContents = self.mode.customChatContents
-            var maybeRemovedInteractivelyMessageIds: [(ChatHistoryEntryId, EngineMessage.Id)] = []
-            func noteRemoved(_ message: Message, stableId: ChatHistoryEntryId) {
-                if let autoremoveAttribute = message.autoremoveAttribute, let countdownBeginTime = autoremoveAttribute.countdownBeginTime,
-                   ChatReadingHelpers.isAutoremoveExpired(countdownBeginTime: countdownBeginTime, timeout: autoremoveAttribute.timeout, currentTimestamp: currentTimestamp) {
-                    expiredMessageStableIds.insert(stableId)
-                } else {
-                    maybeRemovedInteractivelyMessageIds.append((stableId, message.id))
-                }
-            }
-            for entry in previousHistoryView.filteredEntries {
-                let entryStableId = entry.entry.stableId
-                switch entry.entry {
-                case let .MessageEntry(message, _, _, _, _, _, _):
-                    if !existingStableIds.contains(entryStableId) {
-                        if customContents?.dissolvesOnRemoval(message.id) == true {
-                            expiredMessageStableIds.insert(entryStableId)
-                            dissolvedStableIds.insert(entryStableId)
-                        } else {
-                            noteRemoved(message, stableId: entryStableId)
-                        }
-                    }
-                case let .groupedPhotos(entries, _):
-                    let isRemoved = !existingStableIds.contains(entryStableId)
-                    if isRemoved, let message = entries.first?.message {
-                        noteRemoved(message, stableId: entryStableId)
-                    }
-                default:
-                    break
-                }
-            }
-            
-            if !maybeRemovedInteractivelyMessageIds.isEmpty {
-                let deletedIds = self.context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: maybeRemovedInteractivelyMessageIds.map { $0.1 })
-                ChatReadingHelpers.matchInteractivelyDeletedStableIds(candidates: maybeRemovedInteractivelyMessageIds, deletedIds: deletedIds, into: &expiredMessageStableIds)
+        let deleted = Set(context.engine.messages.synchronouslyIsMessageDeletedInteractively(ids: removed.map(\.message.id)))
+        let rows = removed.filter { deleted.contains($0.message.id) || $0.message.isAutoremoved(at: now) || contents?.dissolvesOnRemoval($0.message.id) == true }.map(\.row)
+        for row in rows where row.view == nil && !(row is ChatHistoryServiceRow) {
+            _ = list.drawnDustSnapshot(for: row)?.start { frame, image in
+                guard let dust = ApplyDustAnimation(in: window, frame: frame, image: image, superview: dustLayerView) else { return false }
+                dustLayerView = dust
+                return true
             }
         }
-        self.currentDeleteAnimationCorrelationIds.formUnion(expiredMessageStableIds)
-
-        if !self.currentDeleteAnimationCorrelationIds.isEmpty {
-            var foundItemViews: [NSView] = []
-            let loomHistory = self.genericView.loomHistoryList
-            let history = self.genericView.history
-            for index in deleted where (0 ..< history.count).contains(index) {
-                guard let item = history.item(at: index) as? ChatHistoryMessageRow, item.height < 300,
-                      self.currentDeleteAnimationCorrelationIds.contains(item.entry.stableId),
-                      item.view == nil, !(item is ChatHistoryServiceRow),
-                      let snapshot = loomHistory.list.drawnDustSnapshot(for: item) else { continue }
-                if snapshot.start({ frame, image in
-                    guard let dust = ApplyDustAnimation(in: self.context.window, frame: frame, image: image, superview: self.dustLayerView) else { return false }
-                    self.dustLayerView = dust
-                    return true
-                }) {
-                    self.currentDeleteAnimationCorrelationIds.remove(item.entry.stableId)
-                }
-            }
-            if #available(macOS 10.15, *) {
-                for entry in ChatLoomDrawnService.walletTransferEntries(in: self.genericView.history.view) where entry.item.height < 300 && self.currentDeleteAnimationCorrelationIds.contains(entry.item.entry.stableId) {
-                    self.currentDeleteAnimationCorrelationIds.remove(entry.item.entry.stableId)
-                    foundItemViews.append(entry.view)
-                }
-            }
-            if let dust = ApplyDustAnimations(for: foundItemViews, superview: self.dustLayerView) {
-                self.dustLayerView = dust
-            }
+        if #available(macOS 10.15, *) {
+            let ids = Set(rows.map(\.entry.stableId))
+            let cards = ChatLoomDrawnService.walletTransferEntries(in: history.view).filter { ids.contains($0.item.entry.stableId) }
+            dustLayerView = ApplyDustAnimations(for: cards.map(\.view), superview: dustLayerView) ?? dustLayerView
         }
-        self.currentDeleteAnimationCorrelationIds.subtract(dissolvedStableIds)
-        CATransaction.commit()
     }
 
     func updateVisibleRange(_ range: NSRange) -> Void {
@@ -177,21 +158,10 @@ extension ChatController {
     }
 
     func visibleMessageIdsForReading(_ messageIds: Set<MessageId>) -> Set<MessageId> {
-        guard self.interactiveReadEnabled, self.context.window.isKeyWindow,
-              ChatUIHooks.shared.appIsLockedValue() != true,
-              !self.genericView.history.isAnimateScrolling else {
-            return []
-        }
-        var visibleIds = Set<MessageId>()
-        self.genericView.history.enumerateVisibleItems(with: { item in
-            if let item = item as? ChatHistoryMessageRow, self.genericView.history.visibleHeight(of: item) > 0 {
-                for message in item.messages where message.id.namespace == Namespaces.Message.Cloud && messageIds.contains(message.id) {
-                    visibleIds.insert(message.id)
-                }
-            }
-            return true
-        })
-        return visibleIds
+        let history = genericView.history
+        guard interactiveReadEnabled, context.window.isKeyWindow, ChatUIHooks.shared.appIsLockedValue() != true, !history.isAnimateScrolling else { return [] }
+        let visible = historyMessages().filter { history.visibleHeight(of: $0) > 0 }.flatMap(\.messages)
+        return Set(visible.map(\.id).filter { $0.namespace == Namespaces.Message.Cloud && messageIds.contains($0) })
     }
 
     func scrollToPendingUnread() {
@@ -231,22 +201,11 @@ enum ChatReadingHelpers {
             return nil
         }
     }
+}
 
-    static func isAutoremoveExpired(countdownBeginTime: Int32, timeout: Int32, currentTimestamp: Int32) -> Bool {
-        Int64(countdownBeginTime) + Int64(timeout) <= Int64(currentTimestamp) - 1
-    }
-
-    static func matchInteractivelyDeletedStableIds(candidates: [(ChatHistoryEntryId, EngineMessage.Id)], deletedIds: [EngineMessage.Id], into expired: inout Set<ChatHistoryEntryId>) {
-        guard !candidates.isEmpty, !deletedIds.isEmpty else { return }
-        var firstStableIdByMessageId: [EngineMessage.Id: ChatHistoryEntryId] = [:]
-        firstStableIdByMessageId.reserveCapacity(candidates.count)
-        for (stableId, messageId) in candidates where firstStableIdByMessageId[messageId] == nil {
-            firstStableIdByMessageId[messageId] = stableId
-        }
-        for id in deletedIds {
-            if let stableId = firstStableIdByMessageId[id] {
-                expired.insert(stableId)
-            }
-        }
+extension Message {
+    func isAutoremoved(at now: Int32) -> Bool {
+        guard let attribute = autoremoveAttribute, let begin = attribute.countdownBeginTime else { return false }
+        return Int64(begin) + Int64(attribute.timeout) < Int64(now)
     }
 }

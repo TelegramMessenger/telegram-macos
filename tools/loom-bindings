@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json"
 GENERATED_PREFIX = "LoomBindings+"
-USE = re.compile(r"\bbind\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b")
+BIND_WORD = re.compile(r"\bbind\b")
 ARITY = {"action": 7, "async": 6, "source": 4, "pure": 4}
 BIND = {"action": "bindAction", "async": "bindAsync", "source": "bindSource", "pure": "bindPure"}
 RAW = {"action": "implementAction", "async": "implementAsync", "source": "implementSource", "pure": "implement"}
@@ -69,13 +69,12 @@ def method_name(library, function):
     return short
 
 
-def render_function(library, function, twins):
+def render_function(library, function, method):
     kind = function.get("kind", "pure")
     full = function["name"] if function["name"].startswith(library + ".") else f"{library}.{function['name']}"
     short = full[len(library) + 1:]
     if "." in short or not re.fullmatch(r"[A-Za-z_]\w*", short):
         return None
-    method = short + "Async" if kind == "async" and short in twins else short
     parameters = function.get("parameters", [])
     types = function.get("parameterTypes", [])
     optional = function.get("optional", 0)
@@ -102,26 +101,25 @@ def render_function(library, function, twins):
 
 
 def render(libraries, used=None):
-    if used is not None:
-        libraries = [dict(library, functions=[f for f in library["functions"] if method_name(library, f) in used.get(library["name"], set())]) for library in libraries]
-    needs_postbox = any("peerId" in t for library in libraries for f in library["functions"] for t in f.get("parameterTypes", []))
+    selected = []
+    for library in libraries:
+        name = library["name"]
+        methods = [(method_name(library, f), f) for f in library["functions"]]
+        if used is not None:
+            methods = [(method, f) for method, f in methods if method in used.get(name, set())]
+        selected.append((name, methods))
+    needs_postbox = any("peerId" in t for _, methods in selected for _, f in methods for t in f.get("parameterTypes", []))
     out = ["import LoomCore\n", "import LoomTelegram\n"]
     if needs_postbox:
         out.append("import Postbox\n")
     out.append("\nextension LoomBind {\n")
-    for index, library in enumerate(libraries):
-        name = library["name"]
-        kinds = {}
-        for function in library["functions"]:
-            short = function["name"].split(".")[-1]
-            kinds.setdefault(short, set()).add(function.get("kind", "pure"))
-        twins = {short for short, found in kinds.items() if "async" in found and len(found) > 1}
+    for index, (name, methods) in enumerate(selected):
         if index:
             out.append("\n")
         out.append(f"    var {swift_name(name)}: {library_type(name)} {{ {library_type(name)}(libraries: libraries) }}\n\n")
         out.append(f"    struct {library_type(name)} {{\n        let libraries: LoomLibraries\n\n")
-        for function in library["functions"]:
-            line = render_function(name, function, twins)
+        for method, function in methods:
+            line = render_function(name, function, method)
             if line:
                 out.append(line)
         out.append("    }\n")
@@ -133,23 +131,35 @@ def generated_path(target):
     return target.swift_dir / f"{GENERATED_PREFIX}{target.name}.generated.swift"
 
 
+def binding_uses(tokens):
+    for index, token in enumerate(tokens):
+        for expression in token.interpolation:
+            yield from binding_uses(expression)
+        if token.kind != "word" or token.text.strip("`") != "bind" or index + 4 >= len(tokens):
+            continue
+        first, library, second, function = tokens[index + 1:index + 5]
+        if (first.kind == second.kind == "symbol" and first.text == second.text == "."
+                and library.kind == function.kind == "word"):
+            yield library.text.strip("`"), function.text.strip("`")
+
+
 def plan(root):
-    from l10n_source import find_targets
-    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text())}
+    from l10n_source import _tokenize, find_targets
+    catalog = {library["name"]: library for library in json.loads(CATALOG.read_text(encoding="utf-8"))}
     outputs = {}
     stale = []
     for target in find_targets(root):
         used = {}
         for source in target.sources:
-            if source.name.startswith(GENERATED_PREFIX):
+            if source.suffix != ".swift" or source.name.startswith(GENERATED_PREFIX):
                 continue
             try:
                 text = source.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if "bind." not in text:
+            if not BIND_WORD.search(text):
                 continue
-            for library, function in USE.findall(text):
+            for library, function in binding_uses(_tokenize(text)[0]):
                 if library in catalog:
                     used.setdefault(library, set()).add(function)
         path = generated_path(target)
@@ -172,20 +182,23 @@ def main():
     outputs, stale = plan(ROOT)
     problems = []
     for path, text in sorted(outputs.items()):
-        current = path.read_text() if path.exists() else None
+        current = path.read_text(encoding="utf-8") if path.exists() else None
         if current == text:
             continue
+        relative = path.relative_to(ROOT).as_posix()
         if args.check:
-            problems.append(str(path.relative_to(ROOT)))
+            problems.append(relative)
         else:
-            path.write_text(text)
-            print("wrote", path.relative_to(ROOT))
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            print("wrote", relative)
     for path in stale:
+        relative = path.relative_to(ROOT).as_posix()
         if args.check:
-            problems.append(str(path.relative_to(ROOT)) + " (no longer used)")
+            problems.append(relative + " (no longer used)")
         else:
             path.unlink()
-            print("removed", path.relative_to(ROOT))
+            print("removed", relative)
     if problems:
         print("Stale Loom bindings; run python3 -B tools/loom-bindings gen:\n  " + "\n  ".join(problems))
         return 1

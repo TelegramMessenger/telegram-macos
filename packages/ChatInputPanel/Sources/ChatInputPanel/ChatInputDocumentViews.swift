@@ -1,4 +1,3 @@
-import Cocoa
 import LoomAppKit
 import InputTextView
 import LoomCore
@@ -27,27 +26,25 @@ final class ChatInputDocumentImages: LoomImageSource {
     }
 }
 
-private final class ChatInputDocumentScrollControl: ChatInputHostedView, LoomHostFramedControl {
-    override var followsAncestorOpacity: Bool { true }
-}
+private final class ChatInputDocumentScrollControl: LoomHostedControl, LoomHostFramedControl {}
 
-final class ChatInputDocumentTextControl: LoomNativeTextInput {
+final class ChatInputDocumentTextControl: LoomHostedControl, LoomNativeTextInput {
     let editor: InputEditingSession
     let surface: LoomView
     var onSubmit: ((String) -> Void)?
     private var restoresFocus = false
 
     init?(editor: InputEditingSession) {
-        let scrollControl = ChatInputDocumentScrollControl(editor.scrollView)
+        let scrollControl = ChatInputDocumentScrollControl(editor.scrollView, opacity: true)
         guard let surface = editor.makeLoomSurface(nativeControl: scrollControl) else { return nil }
         self.editor = editor
         self.surface = surface
+        super.init(surface)
         surface.passesThroughUnpainted = true
         surface.keepsLayoutOnResize = true
         surface.layer?.masksToBounds = true
         surface.onWindowWillChange = { [weak self] _ in
-            guard let self, let window = self.surface.window, let responder = window.firstResponder as? NSView,
-                  responder.isDescendant(of: self.surface) else { return }
+            guard let self, self.surface.window?.hasFocus(in: self.surface) == true else { return }
             self.restoresFocus = true
         }
         surface.onWindowChange = { [weak self] change in
@@ -57,12 +54,9 @@ final class ChatInputDocumentTextControl: LoomNativeTextInput {
         }
     }
 
-    var view: NSView { surface }
-    var responder: NSResponder? { editor.responder }
+    var responder: PlatformResponder? { editor.responder }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
-
-    func frame(for rect: CGRect) -> CGRect { surface.frame.isEmpty ? rect : surface.frame }
+    override func frame(for rect: CGRect) -> CGRect { surface.frame.isEmpty ? rect : surface.frame }
 
     func updateEditor(frame: NSRect, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
         editor.updateLayout(frame: frame, textHeight: textHeight, transition: transition)

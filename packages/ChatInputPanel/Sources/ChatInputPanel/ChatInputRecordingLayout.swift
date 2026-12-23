@@ -1,45 +1,7 @@
-import Foundation
-import QuartzCore
-import LoomAppKit
-import LoomUI
-
-final class RecordingTimerClock {
-    var onValue: ((Int) -> Void)?
-    private var base: Double = 0, baseTimestamp: Double = 0
-    private var displayed: Double = 0
-    private var value = -1
-    private var animator: LoomFrameLink?
-
-    func update(duration: TimeInterval, running: Bool) {
-        if duration < base { displayed = duration }
-        base = duration
-        baseTimestamp = CACurrentMediaTime()
-        if !running { stop() }
-        else if animator == nil { animator = LoomScreenFrames.shared.link { [weak self] _ in self?.render() } }
-        render()
-    }
-
-    func stop() {
-        animator?.isPaused = true
-        animator = nil
-    }
-
-    private func render() {
-        let elapsed = animator != nil ? max(0, CACurrentMediaTime() - baseTimestamp) : 0
-        displayed = max(displayed, base + elapsed)
-        let seconds = Int(displayed)
-        let value = seconds * 100 + Int((displayed - TimeInterval(seconds)) * 100)
-        guard value != self.value else { return }
-        self.value = value
-        onValue?(value)
-    }
-
-    deinit { stop() }
-}
+import Foundation; import LoomAppKit
 
 enum RecordingTrimGeometry {
     static let cropInset: CGFloat = 0.15
-    static let trimmableDuration: Double = 2
 
     static func thumbnailRequest(size: NSSize) -> (size: NSSize, pixel: NSSize, count: Int)? {
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }

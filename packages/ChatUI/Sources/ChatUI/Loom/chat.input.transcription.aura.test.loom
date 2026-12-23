@@ -4,3 +4,9 @@ test "Gradient wraps its final stop without a seam" {
     expect(auraPresentation(["w": 80, "h": 60, "level": 1, "colors": ["a", "b", "a"]]).side == 100)
     expect(auraPresentation(["w": 80, "h": 60, "level": 1, "colors": ["a", "b", "a"]]).glows[0].w == 26)
 }
+
+test "The glow follows the field and stays outside it" {
+    set(a: ["on": false, "w": 160, "h": 100, "pad": 30, "level": 0, "colors": ["a", "b", "a"]])
+    expect(auraPresentation(a).field.startsWith("M50 30L110 30C") && auraPresentation(a).field.endsWith("Z"))
+    expect(auraPresentation(a).exterior == "M0 0L160 0L160 100L0 100Z" + auraPresentation(a).field)
+}

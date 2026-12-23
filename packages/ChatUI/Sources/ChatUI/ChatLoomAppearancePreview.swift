@@ -1,10 +1,12 @@
-import AppKit
+import Foundation
+import PlatformServices
+import ChatDrawnRows
 import ChatHistoryModel
 import InlineStickerLayer
 import InputTextView
 import InputDataUI
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -94,7 +96,7 @@ public final class ChatLoomAppearancePreview {
         }
     }
 
-    private final class Control: LoomNativeControl {
+    private final class Control: LoomHostedControl {
         private let preview: ChatLoomAppearancePreview
         private let owner: ChatLoomDrawnRows
         private let loom: LoomView
@@ -108,8 +110,6 @@ public final class ChatLoomAppearancePreview {
         private let sampleMenu = MetaDisposable()
         private weak var shownSampleMenu: LoomMenuHost?
 
-        var view: NSView { loom }
-
         init(preview: ChatLoomAppearancePreview, document: Document) {
             self.preview = preview
             let families: ChatLoomBubbleFamilies = preview.layout == .wallpaper ? .all : .configured
@@ -122,6 +122,7 @@ public final class ChatLoomAppearancePreview {
                                     owner?.mediaControl(source: element.style.image, size: element.frame.size)
                                 }, trust: .app, rendersInitially: false, hostTextRegistry: owner.registry)
             self.loom = loom
+            super.init(loom)
             owner.installHostedLayers(on: loom)
             loom.backgroundToken = "clear"
             loom.acceptsFocus = preview.layout == .wallpaper
@@ -160,7 +161,7 @@ public final class ChatLoomAppearancePreview {
             sampleMenu.dispose()
         }
 
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
             let size = element.frame.size
             guard size.width > 0, size.height > 0, let presentation = preview.presentation else { return }
             let editor = preview.layout == .editor && presentation.bubbled ? EditorViewport(element) : nil
@@ -295,7 +296,7 @@ public final class ChatLoomAppearancePreview {
             "wallpaperMessageBody\(index)"
         }
 
-        private func sampleMenuText(_ body: ChatHostSelectableText?, index: Int, event: NSEvent) -> ChatDrawnSelectableText? {
+        private func sampleMenuText(_ body: ChatHostSelectableText?, index: Int, event: PlatformInputEvent) -> ChatDrawnSelectableText? {
             guard preview.layout == .wallpaper, let body,
                   let element = loom.element(id: Self.wallpaperBodyID(index)),
                   loom.hasTextSelection(in: element), let range = loom.selectedTextRange,
@@ -309,7 +310,7 @@ public final class ChatLoomAppearancePreview {
         }
 
         private func showSampleMenu(for message: Message, entry: ChatHistoryEntry, text: ChatDrawnSelectableText?,
-                                    actions: ChatHistoryRowActions, index: Int, event: NSEvent) {
+                                    actions: ChatHistoryRowActions, index: Int, event: PlatformInputEvent) {
             guard preview.offersSampleMenus, let window = loom.window else { return }
             let revision = preview.revision
             let items = chatMenuItems(for: message, entry: entry, textLayout: text.map { ($0, nil) },
@@ -318,7 +319,8 @@ public final class ChatLoomAppearancePreview {
             let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: actions.menuAdditionView(), side: actions.menuSideView())
             sampleMenu.set(sources.start(next: { [weak self, weak window] items, topWindow, sideWindow in
                 guard let self, let window, self.loom.window === window else { return }
-                LoomMenuHost.present(items, event: event, for: self.loom, presentation: actions.menuPresentation, topWindow: topWindow, sideWindow: sideWindow) { menu in
+                LoomMenuHost.present(items, event: event, for: self.loom, presentation: actions.menuPresentation) { menu in
+                    ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, sideWindow)
                     menu.options.onShow = { [weak self, weak menu] in
                         guard let self, let menu, self.preview.revision == revision else { return }
                         self.shownSampleMenu = menu

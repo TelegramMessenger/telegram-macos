@@ -116,8 +116,53 @@ test "the sheen passes each point of the card at the iOS time" {
 
 test "the document sets how hard an arriving diamond spins and a highlighted one is pushed" {
     handle("diamondArrived")
-    expectEvent("spinDiamond", args: [4.5, 0.7], count: 1)
+    expect(diamondState().spin == [4.5, 1] && diamondState().decay == 0.7 && diamondState().push == [0, 0])
     handle("setShimmer", args: [true, false, false])
     advance(200)
-    expectEvent("pushDiamond", args: [1.5], count: 1)
+    expect(diamondState().push == [1.5, 1] && diamondState().spin == [4.5, 1])
+}
+
+test "both cards hand the diamond the same facts" {
+    expect(sorted(keys(diamondState())) == sorted(keys(cardDiamondState(["side": 1, "width": 1]))))
+    expect(diamondState().appearance == "cool" && diamondState().card == nil && diamondState().tilt == 0)
+}
+
+test "the sheen follows the diamond only while motion is allowed and no flight is awaited" {
+    set(reduceMotion: false)
+    handle("diamondMotion", args: [1, 10, nil])
+    expect(state("motionActive"))
+    handle("diamondMotion", args: [nil, nil, nil])
+    expect(!state("motionActive"))
+    handle("diamondMotion", args: [1, 10.1, nil])
+    set(reduceMotion: true)
+    handle("diamondMotion", args: [1.4, 10.2, nil])
+    expect(!state("motionActive"))
+    set(reduceMotion: false)
+    handle("awaitFlight", args: [true, false])
+    handle("diamondMotion", args: [2, 10.3, nil])
+    expect(!state("motionActive"))
+}
+
+test "a finished transfer spins the diamond out once and a reset card forgets it" {
+    handle("transferState", args: [true, true, false])
+    expect(diamondState().sending && !diamondState().completes)
+    handle("transferState", args: [false, false, true])
+    expect(!diamondState().sending && diamondState().completes)
+    handle("resetTransfer")
+    expect(!diamondState().sending && !diamondState().completes)
+}
+
+test "a Mac without the diamond keeps the 48-point animation, and it loops only while sending" {
+    set(diamond: false)
+    expect(iconSide() == 48 && !element("diamond-0").exists)
+    expect(element("gram_animation").exists)
+    set(diamond: true)
+    expect(element("diamond-0").exists && !element("gram_animation").exists)
+}
+
+test "the host's transfer facts, size and cover reach the card" {
+    handle("party", args: [true, "Alice", "UQAR"])
+    handle("resize", args: [216, 148, 1])
+    handle("cover", args: [true])
+    expect(state("incoming") && state("name") == "Alice" && state("address") == "UQAR" && state("scale") == 1 && state("covered"))
 }

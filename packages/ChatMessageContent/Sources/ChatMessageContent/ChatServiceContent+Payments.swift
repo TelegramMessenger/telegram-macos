@@ -1,5 +1,5 @@
 import ChatCore
-import Cocoa
+import Foundation
 import LoomAppKit
 import TelegramCore
 import Postbox
@@ -59,7 +59,7 @@ extension ChatServiceContent {
                         })
                         
                     } else {
-                        ChatNavigationHooks.shared.showPaymentsReceipt(context, message.id, media, context.window, nil)
+                        ChatNavigationHooks.shared.showPaymentsReceipt(context, message.id, media, nil)
                     }
                 }), for: composer.range, color: grayTextColor)
             }
@@ -91,7 +91,7 @@ extension ChatServiceContent {
             guard let text = ChatServicePresentation.text("giveawayResults", [
                 "winners": .int(Int(winners)), "unclaimed": .int(Int(unclaimed)), "stars": .bool(stars)
             ]) else { return }
-            composer.append(string: text, color: grayTextColor, font: NSFont.normal(theme.fontSize))
+            composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
             composer.detectBoldColorInString(with: .medium(theme.fontSize))
             
             let messageId: MessageId? = message.replyAttribute?.messageId
@@ -167,7 +167,7 @@ extension ChatServiceContent {
                 let range = NSRange(location: start, length: length)
                 let link = ChatHistoryLink.peerInfo(link: "", peerId: message.id.peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
                 composer.add(link: link, for: range, color: grayTextColor)
-                composer.setFont(NSFont.medium(theme.fontSize), range: range)
+                composer.setFont(LoomFont.medium(theme.fontSize), range: range)
             }
         default:
             break
@@ -180,7 +180,7 @@ extension ChatServiceContent {
     }
 
     private func currencyGift(heading: String, info: String, source: ChatServicePayloads.GiftData.Source) -> ChatServicePayloads.GiftData {
-        let header = LoomCoreTextBackend.Label(heading, font: .medium(theme.fontSize + 1), color: grayTextColor)
+        let header = LoomCoreTextBackend.Label(heading, font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
         let description = ChatTextComposer(boldMarked: info, color: grayTextColor, font: .normal(theme.fontSize), bold: .medium(theme.fontSize))
         return .init(from: authorId ?? message.id.peerId, to: message.id.peerId,
                      text: header, info: description.spans(color: grayTextColor),

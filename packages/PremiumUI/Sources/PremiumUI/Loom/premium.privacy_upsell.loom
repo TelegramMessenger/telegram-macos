@@ -2,6 +2,7 @@ title "Premium.ShowStatus.ShowYourLastSeen"
 meta presentation = "modal"
 meta closeButton = true
 meta titleState = "heading"
+requires account
 
 import premiumPrivacy
 import peers

@@ -1,3 +1,18 @@
+test "a peer with only a story sound counts once in Stories" {
+    set(prefs: ["exceptions": [["kind": "user", "mute": "default", "sound": "default", "storyMute": "default", "storyHideSender": "default", "storySound": "none"],
+        ["kind": "user", "mute": "default", "sound": "default", "storyMute": "default", "storyHideSender": "default"]]])
+    expect(storyExceptions() == 1 && exceptionCount("privateChats") == 0)
+}
+
+test "the reactions shortcut enables contacts like the detail switch" {
+    set(prefs: ["reactionMessages": "nobody"])
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("notifications.setReactions", args: ["contacts"], count: 1)
+    set(prefs: ["reactionMessages": "everyone"])
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("notifications.setReactions", args: ["nobody"], count: 1)
+}
+
 test "top rows reach the same calls" {
     scenario("denied")
     tap("turnOn")

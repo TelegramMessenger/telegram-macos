@@ -1,6 +1,5 @@
 import Foundation
-import QuartzCore
-import simd
+import LoomAppKit
 
 final class AIDuckRig {
     static var reducesMotion: () -> Bool = { false }
@@ -77,12 +76,11 @@ final class AIDuckRig {
         }
     }
 
-    let layer = CALayer()
+    let layer = SimpleLayer()
 
     init() {
         layer.isOpaque = false
         layer.needsDisplayOnBoundsChange = false
-        layer.actions = ["contents": NSNull()]
     }
 
     deinit {
@@ -124,10 +122,7 @@ final class AIDuckRig {
             return
         }
         beak = frame.beak
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.contents = image
-        CATransaction.commit()
+        withoutLayerActions { layer.contents = image }
         drawn = true
     }
 
@@ -195,7 +190,7 @@ final class AIDuckRig {
     }
 
     func look(toward vector: CGVector?, moved: Bool) {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         if moved {
             lastMove = now
         }
@@ -227,7 +222,7 @@ final class AIDuckRig {
         guard count > 0, hasContent, !isPaused, !AIDuckRig.reducesMotion() else {
             return
         }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let gap = max(spacing, AIDuckRig.wordSpacing)
         words.removeAll { now - $0.start > AIDuckRig.wordOpen + AIDuckRig.wordHold + AIDuckRig.wordClose }
         let first = max(now + delay, (words.last?.start ?? 0) + gap)
@@ -241,7 +236,7 @@ final class AIDuckRig {
         guard hasContent, !isPaused, !AIDuckRig.reducesMotion() else {
             return
         }
-        happyUntil = CACurrentMediaTime() + Self.smileDuration
+        happyUntil = ProcessInfo.processInfo.systemUptime + Self.smileDuration
         wake()
     }
 
@@ -256,7 +251,7 @@ final class AIDuckRig {
         guard link == nil, !isPaused, hasContent else {
             return
         }
-        lastTick = CACurrentMediaTime()
+        lastTick = ProcessInfo.processInfo.systemUptime
         let timer = Timer(timeInterval: 1 / min(max(displayRate, 60), 120), repeats: true) { [weak self] _ in
             self?.tick()
         }
@@ -270,7 +265,7 @@ final class AIDuckRig {
     }
 
     private func tick() {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let dt = min(max(now - lastTick, 0), 0.1)
         lastTick = now
         var moving = advance(dt)
@@ -380,7 +375,7 @@ final class AIDuckRig {
             guard let self, self.holding, self.duckPose == .rest else {
                 return
             }
-            self.blinkStart = CACurrentMediaTime()
+            self.blinkStart = ProcessInfo.processInfo.systemUptime
             self.wake()
             self.scheduleBlink()
         }

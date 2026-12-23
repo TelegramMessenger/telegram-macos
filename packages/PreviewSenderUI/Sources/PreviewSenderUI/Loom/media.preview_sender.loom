@@ -10,6 +10,8 @@ meta background = "card"
 meta ready = "session"
 meta returnKey = "returnPressed"
 meta analytics = "chat.media_composer"
+meta host = "PreviewSenderUI.AttachmentComposer"
+requires account
 
 import messages
 import app
@@ -113,6 +115,7 @@ func captionPlaceholder(rows) = l10n(count(rows) == 1 && (rows[0].album || rows[
 func effectiveSort() = session.mode == "media" && session.captionAbove ? "up" : "down"
 func eligibleAttachments() = session.spoilerAttachments ?? []
 func spoilerItem(id) = first(filter(eligibleAttachments(), item => item.id == id))
+func sessionCanReorderRows() = count(session.rows) > 1 && count(session.rows) == session.totalCount && !(session.mode == "media" && session.isCollage)
 func sessionCanCollage() = canCollageState(session.isAppFile, session.mode, session.urlsCanCollage, session.mediaOnlyOptions)
 func sessionCanSpoiler() = canSpoilerState(session.isAppFile, session.canMedia, session.mode, session.isSecretChat, session.payAmount != nil, count(eligibleAttachments()))
 func sessionIsSpoiler() = isSpoilerState(count(eligibleAttachments()), count(filter(eligibleAttachments(), item => item.spoiler)))
@@ -577,7 +580,7 @@ ScreenFill(fill: .card) {
                 let row = session.rows[0]
                 AttachmentRow(row: row, source: "previewSender.photo:" + row.key)
             } else {
-                if count(session.rows) > 1 && !(session.mode == "media" && session.isCollage) {
+                if sessionCanReorderRows() {
                     for row in session.rows key row.id {
                         AttachmentRow(row: row, source: "previewSender.row:" + row.key)
                     }.onMove {

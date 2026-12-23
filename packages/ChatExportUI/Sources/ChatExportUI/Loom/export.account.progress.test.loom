@@ -1,6 +1,24 @@
 test "cancel a running export" {
-    set(data: ["ready": true, "phase": "progress", "failed": []])
+    set(data: ["phase": "progress", "failed": []])
     handle("primary")
     expectCall("ui.publish", args: ["cancel"], count: 1)
     expectCall("ui.done", count: 1)
+}
+
+test "each stage uses the name of its export setting" {
+    expect(preparationLine(["phase": "progress", "stage": "personalInfo", "total": 0]) == "Account information")
+    expect(preparationLine(["phase": "progress", "stage": "contacts", "total": 0]) == "Contacts list")
+    expect(preparationLine(["phase": "progress", "stage": "stories", "total": 0]) == "Story archive")
+    expect(preparationLine(["phase": "progress", "stage": "sessions", "total": 0]) == "Active sessions")
+    expect(preparationLine(["phase": "progress", "stage": "other", "total": 0]) == "Miscellaneous data")
+    expect(preparationLine(["phase": "progress", "stage": "chats", "total": 0]) == "Chats")
+    expect(preparationLine(["phase": "progress", "stage": "stories", "processed": 2, "total": 5]) == "Story archive — 2 of 5")
+    expect(preparationLine(["phase": "preparing"]) == "Preparing…")
+}
+
+test "a failed export and a failed chat explain what went wrong" {
+    set(data: ["phase": "failed", "failure": ["kind": "insufficientSpace", "required": 2000000000, "available": 45000000], "failed": []])
+    expect(element("failure").text == "Not enough free space to save the encrypted export. It needs about 2 GB, but only 45 MB is available.")
+    set(data: ["phase": "completed", "failed": [["peerId": "102", "reason": ["kind": "unverified"]]]])
+    expect(element("failure.102").text == "Could not check this chat")
 }

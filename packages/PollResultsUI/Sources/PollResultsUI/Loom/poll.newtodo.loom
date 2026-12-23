@@ -7,6 +7,7 @@ meta buttonState = "button"
 meta returnKey = "returnPressed"
 meta ready = "data"
 meta analytics = "chat.checklist_create"
+requires account
 
 import "./poll.text.loom"
 import account

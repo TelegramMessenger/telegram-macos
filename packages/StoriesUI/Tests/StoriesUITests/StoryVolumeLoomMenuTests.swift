@@ -29,10 +29,7 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         let view = StoryVolumeLoomMenu.makeContent(document, context: context, value: 0.25) { amounts.append($0) }
         let size = LoomMenuLayout.measure(view, maxHeight: 600, screenHeight: 880)
         XCTAssertEqual(size, CGSize(width: 200, height: 38))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        defer { window.close() }
+        let window = show(view)
         view.updateNow()
 
         let track = try XCTUnwrap(view.element(id: "track"))
@@ -69,10 +66,7 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
     func testNamedVolumePanelDoesNotPauseTheStory() throws {
         let document = try bundledDocument()
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 500))
-        let window = NSWindow(contentRect: host.bounds, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        defer { window.close() }
+        let window = show(host)
         let presenter = LoomMenuPresenter(entries: [.init(title: "", enabled: false)],
             style: .init(backdrop: .veil, dark: false, fill: CGColor(gray: 1, alpha: 1))) { _ in
             StoryVolumeLoomMenu.makeContent(document, context: .init(theme: .light, localize: { $0 }), value: 0.5) { _ in }

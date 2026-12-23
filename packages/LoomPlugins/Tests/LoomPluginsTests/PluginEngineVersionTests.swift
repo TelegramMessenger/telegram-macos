@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 @testable import LoomPlugins
 
@@ -26,7 +26,6 @@ final class PluginEngineVersionTests: XCTestCase {
             XCTAssertEqual(($0 as? LoomPluginEngineTooOld)?.engine.description, "1.2.0")
         }
 
-        _ = NSApplication.shared
         let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-plugin-engine-"))
         try registry.install(registry.prepare(LoomPluginPackage(files: files())), consent: [])
         XCTAssertThrowsError(try registry.prepare(LoomPluginPackage(files: files(engine: "9.0.0", version: "2.0.0"))))

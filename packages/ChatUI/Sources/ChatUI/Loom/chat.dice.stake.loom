@@ -5,6 +5,8 @@ meta width = 340
 meta height = 300
 meta analytics = "chat.dice_stake"
 meta returnKey = "primary"
+meta host = "ChatUI.DiceStakeImages"
+requires account
 
 import account
 import format
@@ -46,7 +48,8 @@ func trimCents(s) {
     return end >= count(s) ? s : substring(s, 0, end)
 }
 func usdLabel(input) {
-    let value = format.double((text.double(input) ?? 0) * (usdRate ?? 3))
+    let usd = (text.double(input) ?? 0) * (usdRate ?? 3)
+    let value = abs(usd) < 0.01 ? "0" : format.double(usd)
     return value == nil ? nil : trimCents(value)
 }
 func nextSticker(seed, current) {

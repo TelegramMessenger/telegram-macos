@@ -3,6 +3,7 @@ import argparse
 import bisect
 import json
 import os
+import posixpath
 import re
 import runpy
 import subprocess
@@ -509,6 +510,12 @@ class Parser:
                 self.next()
                 self.next()
                 self.expr()
+            elif self.ident_at(0, "requires") and self.ident_at(1):
+                self.next()
+                self.ident()
+                while self.sym(","):
+                    self.next()
+                    self.ident()
             elif (self.ident_at(0, "type") or self.ident_at(0, "enum")) and self.ident_at(1):
                 self.next()
                 self.next()
@@ -707,14 +714,14 @@ def load_documents(root, paths):
 def host_module_path(module):
     if not module.startswith(HOST_SCHEME):
         return None
-    return os.path.join(HOST_MODULES, module[len(HOST_SCHEME):] + ".loom")
+    return posixpath.join(HOST_MODULES, module[len(HOST_SCHEME):] + ".loom")
 
 
 def host_module_paths(root):
     folder = os.path.join(root, HOST_MODULES)
     if not os.path.isdir(folder):
         return []
-    return sorted(os.path.join(HOST_MODULES, name) for name in os.listdir(folder) if name.endswith(".loom") and not name.endswith(SKIPPED))
+    return sorted(posixpath.join(HOST_MODULES, name) for name in os.listdir(folder) if name.endswith(".loom") and not name.endswith(SKIPPED))
 
 
 def is_module_import(module):
@@ -725,7 +732,7 @@ def module_target(path, module):
     host = host_module_path(module)
     if host is not None:
         return host
-    return os.path.normpath(os.path.join(os.path.dirname(path), module))
+    return posixpath.normpath(posixpath.join(posixpath.dirname(path), module))
 
 
 def module_components(documents, path):

@@ -9,7 +9,7 @@ meta widthState = "viewWidth"
 
 state viewWidth = 960
 
-state data = ["phase": "hidden", "entry": nil, "entryCanShare": true, "galleryCanShare": true, "author": nil, "zoom": nil]
+state data = ["entry": nil, "entryCanShare": true, "galleryCanShare": true, "author": nil, "zoom": nil]
 state person = nil from peers.peer(data.author.id)
 state strip = ["items": [], "selectedKey": nil, "revision": 0, "animated": false]
 state shown = ["zoom": true, "rotate": true, "fastSave": true]
@@ -17,7 +17,9 @@ state hover = ""
 state reduceMotion = false from motion.reduced()
 state idle = false
 state overBar = false
-state phase = ""
+state phase = "hidden"
+state phaseTimer = nil
+state idleTimer = nil
 
 func isImageOrVideo(media) = media.kind == "image" || media.video == true
 
@@ -48,23 +50,39 @@ func updateButtons(entry) {
     }
 }
 
+func onScreen() = phase == "entering" || phase == "visible"
+func hidesIdle() = data.chrome.idle > 0
+
 func revealBar() {
+    idleTimer.cancel()
     idle = false
-    if data.chrome.idle > 0 && data.phase == "in" {
-        debounce("viewerIdle", data.chrome.idle) {
-            if data.phase == "in" && !overBar { idle = true }
-        }
+    if hidesIdle() && onScreen() {
+        idleTimer = after(data.chrome.idle) { if onScreen() && !overBar { idle = true } }
     }
 }
 
+func moveTo(passing, settled) {
+    phaseTimer.cancel()
+    phase = passing
+    if barDuration() > 0 {
+        phaseTimer = after(barDuration()) { phase = settled }
+    } else {
+        phase = settled
+    }
+    revealBar()
+}
+
+on show() { if !onScreen() { moveTo("entering", "visible") } }
+on hide() { if onScreen() { moveTo("exiting", "hidden") } }
+
 on pointerMoved(inside) {
-    if data.chrome.idle > 0 {
+    if hidesIdle() {
         overBar = inside
         revealBar()
     }
 }
 
-on appear() { refreshControls() }
+on appear() { updateButtons(data.entry) }
 
 on stripChanged(value) {
     strip = value
@@ -74,23 +92,14 @@ on stripChanged(value) {
 }
 
 on controlsChanged(value) {
-    data = value
-    refreshControls()
-}
-
-func refreshControls() {
+    data = [...data, ...value]
     updateButtons(data.entry)
-    if phase != data.phase {
-        phase = data.phase
-        revealBar()
-    }
 }
 
-func barDuration() = reduceMotion ? 0 : data.phase != "in" || !(data.chrome.idle > 0) ? (data.chrome.fade ?? 0.2)
+func barDuration() = reduceMotion ? 0 : !onScreen() || !hidesIdle() ? (data.chrome.fade ?? 0.2)
     : idle ? data.chrome.hide : data.chrome.show
 
 func barHeight() = data.chrome.height ?? 150
-func onScreen() = data.phase == "in"
 func ad() = data.entry.ad == true
 func canShare() = data.entryCanShare && data.galleryCanShare && !ad()
 func canZoomIn() = data.zoom == nil || data.zoom.value < data.zoom.max
@@ -108,11 +117,12 @@ func mediaTitle(entry, index, total) {
 }
 
 func authorPeer() = data.author.id != nil && person.id == data.author.id ? person : nil
-func author() {
-    let peer = authorPeer()
-    let title = peer.title ?? ""
-    return ["heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3, "name": shortName(title), "title": title, "avatar": peer.avatar ?? "", "date": peer == nil ? "" : authorDate(data.author)]
-}
+func authorTitle() = authorPeer().title ?? ""
+func author() = [
+    "heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3,
+    "name": shortName(authorTitle()), "title": authorTitle(), "avatar": authorPeer().avatar ?? "",
+    "date": authorPeer() == nil ? "" : authorDate(data.author)
+]
 func tools() = ["zoom": shown.zoom, "zoomIn": canZoomIn(), "zoomOut": canZoomOut(), "rotate": shown.rotate, "save": shown.fastSave, "share": canShare(), "more": !ad()]
 
 func actionRow(id, title, icon) = ["id": id, "title": title, "icon": icon]
@@ -234,9 +244,11 @@ component Thumbs() {
                 if count(strip.items) > 1 {
                     for item in strip.items key item.id {
                         MediaStripThumb(selected: item.id == strip.selectedKey) {
-                            Picture(name: item.hasImage ? "media:" + item.id : "").frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
-                                .offset(x: item.id == strip.selectedKey ? 0 : -20)
-                                .animation(strip.animated ? "snappy" : 0)
+                            if item.hasImage {
+                                Picture(name: "media:" + item.id).frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
+                                    .offset(x: item.id == strip.selectedKey ? 0 : -20)
+                                    .animation(strip.animated ? "snappy" : 0)
+                            }
                             if item.id == strip.selectedKey {
                                 Spacer().frame(width: 80, height: 80).id("selection.\(strip.revision)")
                             }
@@ -244,7 +256,7 @@ component Thumbs() {
                         .id(item.id).pressOpacity(1).transition(.fade)
                         .animation(strip.animated ? "snappy" : 0)
                         .onTap { ui.publish(["select": item.id]) }
-                        Spacer().frame(width: 4, height: 80)
+                        .margin(trailing: 4)
                     }
                 }
             }.fillWidth().frame(height: 80).layoutDirection(.leftToRight)
@@ -253,9 +265,9 @@ component Thumbs() {
         .animation(duration: strip.animated ? 0.2 : 0, curve: "easeOut")
 }
 
-GalleryControlsBar(author: author(), tools: tools(), hover: data.phase == "hidden" ? "" : hover) {
+GalleryControlsBar(author: author(), tools: tools(), hover: phase == "hidden" ? "" : hover) {
     Thumbs().id("thumbs")
 }
 .fillWidth().frame(height: barHeight())
-.opacity(onScreen() && !idle ? 1 : 0).offset(y: data.phase == "hidden" ? barHeight() : 0)
+.opacity(onScreen() && !idle ? 1 : 0).offset(y: phase == "hidden" ? barHeight() : 0)
 .animation(duration: barDuration(), curve: "easeInOut")

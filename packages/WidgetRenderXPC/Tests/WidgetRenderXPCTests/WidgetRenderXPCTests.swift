@@ -179,7 +179,8 @@ final class WidgetRenderXPCTests: XCTestCase {
         XCTAssertTrue(spin(until: { renderer.framesShown > 0 && self.element(self.agentState(renderer), id: "count") != nil }))
         let rect = try XCTUnwrap(element(agentState(renderer), id: "count"))
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let before = renderer.snapshot()?.tiffRepresentation
+        let picture = renderer.snapshot()
+        let before = picture?.tiffRepresentation
         XCTAssertNotNil(before)
         let view = renderer.view
         let location = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
@@ -193,6 +194,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         }
         XCTAssertTrue(spin(until: { (self.agentState(renderer)?["text"] as? String)?.contains("Count 1") == true }, timeout: 10), "the click didn't reach the widget: \(String(describing: agentState(renderer)?["text"]))")
         XCTAssertTrue(spin(until: { renderer.snapshot()?.tiffRepresentation != before }, timeout: 5), "the change was not drawn into a new frame")
+        XCTAssertEqual(picture?.tiffRepresentation, before, "a snapshot keeps its own pixels")
         host.destroy()
     }
 
@@ -556,7 +558,7 @@ final class WidgetRenderXPCTests: XCTestCase {
             sent.signal()
         }
         XCTAssertEqual(sent.wait(timeout: .now() + 30), .success)
-        XCTAssertLessThanOrEqual(receiver.budget.pending.blocks, MainBudget.maxBlocks, "the main queue backlog grew past the budget")
+        XCTAssertLessThanOrEqual(receiver.budget.pending.blocks, WidgetMainBudget.maxBlocks, "the main queue backlog grew past the budget")
         let watch = MainWatch()
         watch.start()
         _ = spin(until: { died != nil && receiver.budget.pending.blocks == 0 }, timeout: 10)
@@ -1176,7 +1178,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         let pending = receiver.budget.pending
         let worst = drainMainGap(1.5)
         XCTAssertTrue(receiver.budget.isTripped)
-        XCTAssertLessThanOrEqual(pending.blocks, MainBudget.maxBlocks)
+        XCTAssertLessThanOrEqual(pending.blocks, WidgetMainBudget.maxBlocks)
         XCTAssertLessThan(worst, 0.25)
     }
 
@@ -1205,7 +1207,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         for _ in 0..<6 {
             let qid = Mirror(reflecting: host).children.first { $0.label == "qid" }?.value as? Int ?? 0
             let answers = (qid ... qid + 3).map { "{\"type\":\"result\",\"qid\":\($0),\"result\":[\(padding),0]}" }
-            XCTAssertLessThanOrEqual(RendererInbound.cost(of: answers[0]), MainBudget.maxBytes)
+            XCTAssertLessThanOrEqual(RendererInbound.cost(of: answers[0]), WidgetMainBudget.maxBytes)
             DispatchQueue.global(qos: .userInitiated).async {
                 for answer in answers { autoreleasepool { receiver.message(answer) } }
             }
@@ -1220,7 +1222,7 @@ final class WidgetRenderXPCTests: XCTestCase {
         defer { renderer.destroy() }
         let receiver = renderer.receiver
         let event = "{\"type\":\"event\",\"trusted\":false,\"ev\":{\"type\":\"pointermove\"}}"
-        for _ in 0..<(InboundRate.maxMessagesPerSecond + 10) { receiver.message(event) }
+        for _ in 0..<(WidgetInboundRate.maxMessagesPerSecond + 10) { receiver.message(event) }
         XCTAssertTrue(receiver.budget.isTripped)
         _ = drainMainGap(0.3)
     }

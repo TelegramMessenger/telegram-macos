@@ -1,15 +1,14 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatModeTypes
 import ColorPalette
-import CoreText
+import LoomCore; import LoomUI; import PlatformServices
 import TelegramHelpers
 import Postbox
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import LoomAppKit
 import InputView
 
 public struct ChatCompactContactCard {
@@ -57,7 +56,7 @@ public struct ChatCompactContactCard {
         return build(contact: contact, message: message, peer: peer, color: color, textColor: presentation.chat.bubble(isIncoming, isBubbled).text)
     }
 
-    public static func build(contact: TelegramMediaContact, message: Message, peer: Peer, color: PeerNameColors.Colors, textColor: NSColor) -> Self? {
+    public static func build(contact: TelegramMediaContact, message: Message, peer: Peer, color: PeerNameColors.Colors, textColor: PlatformColor) -> Self? {
         let name = displayName(contact)
         let nameString = ChatTextSpans(name, color: contact.peerId != nil ? color.main : textColor, font: .medium(.text))
         let formattedPhone = formatPhoneNumber(contact.phoneNumber)
@@ -86,7 +85,7 @@ public struct ChatCompactContactCard {
 
     public var phoneWidth: CGFloat {
         guard let last = phone?.host.lines.last else { return 0 }
-        return CGFloat(CTLineGetTypographicBounds(last, nil, nil, nil))
+        return last.width
     }
 
     public func fitted(blockWidth: CGFloat) -> Self? {

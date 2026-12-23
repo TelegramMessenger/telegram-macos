@@ -9,10 +9,6 @@ public extension AppAction where Input == (Window, String?, ChatTextInputState, 
     static var inputTextViewShowTranslate: Self { .init("inputTextView.showTranslate") }
 }
 
-public extension AppAction where Input == ((Updated_ChatTextInputState) -> Void), Output == LoomScreenHost? {
-    static var inputTextViewMakeEmojiPicker: Self { .init("inputTextView.makeEmojiPicker") }
-}
-
 public extension AppAction where Input == (ChatTextInputState, Bool), Output == Range<String.Index>? {
     static var inputTextViewContextQueryRange: Self { .init("inputTextView.contextQueryRange") }
 }

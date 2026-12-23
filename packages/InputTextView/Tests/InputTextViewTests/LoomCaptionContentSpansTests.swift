@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InlineStickerLayer
 import InputView
 import LoomAppKit; import Colors; import TelegramTheme
@@ -10,29 +10,29 @@ final class LoomCaptionContentSpansTests: XCTestCase {
     private typealias Span = LoomCoreTextBackend.Label.Span
 
     private func caption() -> LoomCaptionSpans {
-        let text = NSColor(srgbRed: 0.9, green: 0.9, blue: 0.9, alpha: 1)
-        let link = NSColor(srgbRed: 0.2, green: 0.5, blue: 1, alpha: 1)
-        let code = NSColor(srgbRed: 0.9, green: 0.3, blue: 0.5, alpha: 1)
+        let text = PlatformColor(red: 0.9, green: 0.9, blue: 0.9, alpha: 1)
+        let link = PlatformColor(red: 0.2, green: 0.5, blue: 1, alpha: 1)
+        let code = PlatformColor(red: 0.9, green: 0.3, blue: 0.5, alpha: 1)
         let pieces: [Span] = [
-            Span("Bold ", font: .boldSystemFont(ofSize: 15), color: text),
-            Span("both ", font: NSFont(name: "Helvetica-BoldOblique", size: 15), color: text),
-            Span("code", font: .monospacedSystemFont(ofSize: 15, weight: .regular), color: code),
-            Span(" ", font: .systemFont(ofSize: 15), color: text),
-            Span("li", font: .systemFont(ofSize: 15), color: link),
-            Span("nk", font: .boldSystemFont(ofSize: 15), color: link),
-            Span(" spoiler ", font: .systemFont(ofSize: 15), color: text),
-            Span("🤡", font: .systemFont(ofSize: 15), color: text),
-            Span(" quote line\nsecond strike under ", font: .systemFont(ofSize: 15), color: text),
-            Span("https://telegram.org", font: .systemFont(ofSize: 15), color: link),
-            Span(" end\nplain code\nblock", font: .monospacedSystemFont(ofSize: 15, weight: .regular), color: text),
-            Span(" tail tail tail tail tail tail tail tail tail tail", font: .systemFont(ofSize: 15), color: text),
+            Span("Bold ", font: .boldSystemFont(ofSize: 15), color: text.cgColor),
+            Span("both ", font: LoomFont.named("Helvetica-BoldOblique", size: 15), color: text.cgColor),
+            Span("code", font: .monospacedSystemFont(ofSize: 15, weight: .regular), color: code.cgColor),
+            Span(" ", font: .systemFont(ofSize: 15), color: text.cgColor),
+            Span("li", font: .systemFont(ofSize: 15), color: link.cgColor),
+            Span("nk", font: .boldSystemFont(ofSize: 15), color: link.cgColor),
+            Span(" spoiler ", font: .systemFont(ofSize: 15), color: text.cgColor),
+            Span("🤡", font: .systemFont(ofSize: 15), color: text.cgColor),
+            Span(" quote line\nsecond strike under ", font: .systemFont(ofSize: 15), color: text.cgColor),
+            Span("https://telegram.org", font: .systemFont(ofSize: 15), color: link.cgColor),
+            Span(" end\nplain code\nblock", font: .monospacedSystemFont(ofSize: 15, weight: .regular), color: text.cgColor),
+            Span(" tail tail tail tail tail tail tail tail tail tail", font: .systemFont(ofSize: 15), color: text.cgColor),
         ]
         let string = pieces.map(\.text).joined() as NSString
         func range(_ part: String) -> NSRange { string.range(of: part) }
         let emoji = TextInputTextCustomEmojiAttribute(fileId: 42, file: nil, emoji: "🙂")
-        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: .systemGreen), space: 4, collapsable: true)
-        let header = LoomCoreTextBackend.LabelLayout(LoomCoreTextBackend.Label("copy", font: .systemFont(ofSize: 12), color: .gray))
-        let block = TextViewBlockQuoteData(id: 2, colors: .init(main: .systemOrange), isCode: true, space: 4, header: header)
+        let quote = TextViewBlockQuoteData(id: 1, colors: .init(main: link.cgColor), space: 4, collapsable: true)
+        let header = LoomCoreTextBackend.LabelLayout(LoomCoreTextBackend.Label("copy", font: .systemFont(ofSize: 12), color: text.cgColor))
+        let block = TextViewBlockQuoteData(id: 2, colors: .init(main: code.cgColor), isCode: true, space: 4, header: header)
         let formats: [(range: NSRange, format: LoomCaptionSpans.Format)] = [
             (range("Bold both"), .bold),
             (range("both"), .italic),

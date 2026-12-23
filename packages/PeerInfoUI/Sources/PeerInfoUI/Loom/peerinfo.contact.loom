@@ -15,11 +15,12 @@ import peers
 import ui
 
 state peerId = ""
-state draft = [:]
+state draft = nil
 state phone = ""
 state shownPhone = ""
 state birthday = false
-state personal = false
+state personalPhoto = false
+state profilePhoto = false
 state paid = false
 state user = nil from peers.peer(peerId)
 state first = ""
@@ -32,17 +33,16 @@ state focused = ""
 state modalSize = [400, 780]
 
 on windowSize(w, h) {
-    let natural = 780 + (paid ? -211 : (personal ? 44 : 0) - (birthday ? 44 : 0))
+    let natural = 780 + (paid ? -211 : (resettable() ? 44 : 0) - (birthday ? 44 : 0))
     modalSize = [min(400, max(1, w - 32)), min(natural, max(1, h - 80))]
 }
 on appear() {
     shownPhone = displayPhone(phone)
-    first = draft.firstName ?? ""
-    last = draft.lastName ?? ""
-    note = draft.note ?? ""
-    entities = draft.entities ?? []
+    if draft == nil { draft = ["firstName": first, "lastName": last, "note": note, "entities": entities] }
 }
 on appeared() { ui.focus(first == "" && last == "" ? "firstName" : "lastName") }
+on saved() { ui.done() }
+on deleted() { ui.done() }
 on failed() {
     saving = false
     ui.alert(l10n("UnknownError"))
@@ -57,24 +57,24 @@ on primary() {
     let changed = note != (draft.note ?? "") || entities != (draft.entities ?? [])
     if !rename && !changed { ui.done(); return }
     saving = true
-    emit("save", rename ? (a == "" ? b : a) : nil, rename ? (a == "" ? "" : b) : nil, changed ? note : nil, entities)
+    app.contactSave(rename ? (a == "" ? b : a) : nil, rename ? (a == "" ? "" : b) : nil, changed ? note : nil, entities)
 }
 on cancel() { if !saving { ui.done() } }
 on perform(action) {
     if saving { return }
-    if action == "delete" { emit("delete") }
-    if action == "birthday" { emit("birthday") }
-    if action == "suggest" { emit("suggest") }
-    if action == "set" { emit("set") }
-    if action == "reset" { emit("reset") }
+    if action == "delete" { app.contactDelete() }
+    if action == "birthday" { app.contactBirthday() }
+    if action == "suggest" || action == "set" { app.contactPhoto(action == "suggest") }
+    if action == "reset" { app.contactPhotoReset() }
 }
 
+func resettable() = personalPhoto && profilePhoto
 func contactActions(name) = (paid ? [] : (
     (birthday ? [] : [["id": "birthday", "title": l10n("ContactEditor.Birthday")]])
     + [["id": "suggest", "title": l10n("UserInfo.SuggestPhoto", name)], ["id": "set", "title": l10n("UserInfo.SetPhoto", name)]]
-    + (personal ? [["id": "reset", "title": l10n("UserInfo.ResetPhoto")]] : [])))
+    + (resettable() ? [["id": "reset", "title": l10n("UserInfo.ResetPhoto")]] : [])))
 
-func contactName() = draft.firstName ?? draft.lastName ?? ""
+func contactName() = draft.firstName == "" ? draft.lastName : draft.firstName
 func contactLabels() = ["firstName": l10n("ContactEditor.FirstName"), "lastName": l10n("ContactEditor.LastName"), "note": l10n("ContactEditor.Note")]
 func displayPhone(number) = number == "" ? l10n("NewContact.Phone.Hidden") : (app.formatPhone(number) ?? "") == "" ? number : app.formatPhone(number)
 

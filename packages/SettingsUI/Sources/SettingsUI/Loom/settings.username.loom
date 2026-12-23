@@ -6,6 +6,8 @@ meta ready = "seeded"
 meta priority = "medium"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta confirmLayout = "fullHeader"
+requires account
 
 import account
 import navigate
@@ -47,10 +49,12 @@ func cleanName(text) = regexExtract(text, "[\\p{L}\\p{M}\\p{N}_]((.|\\n|\\r)*[\\
 on change(slot) {
     if slot == "usernames" {
         pending = [:]
-        if !seeded && usernames.items != nil {
+        if usernames.items != nil {
             seeded = true
-            let editable = find(usernames.items, u => u.editable)
-            name = editable != nil ? editable.username : ownName()
+            if query == nil {
+                let editable = find(usernames.items, u => u.editable)
+                name = editable != nil ? editable.username : ownName()
+            }
         }
     }
     canSave = saveable(current())

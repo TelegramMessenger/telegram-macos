@@ -1,4 +1,5 @@
 import Foundation
+@_exported import LiveCaptionsContract
 
 public protocol CaptionStreamSink: AnyObject {
     func append(_ samples: [Float])
@@ -7,15 +8,6 @@ public protocol CaptionStreamSink: AnyObject {
 
 public protocol CaptionStreamProvider: AnyObject {
     func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink
-}
-
-extension LiveCaptionStream: CaptionStreamSink {
-}
-
-extension LiveCaptionsClient: CaptionStreamProvider {
-    public func openCaptionStream(languages: [String], handler: @escaping ([CaptionEvent]) -> Void) -> CaptionStreamSink {
-        return self.openStream(languages: languages, handler: handler)
-    }
 }
 
 public struct CallCaptionLine: Equatable {
@@ -72,7 +64,7 @@ public final class CallCaptionsEngine {
     private var nextId: Int64 = 1
     private var closed = false
 
-    public init(provider: CaptionStreamProvider, languages: [String], configuration: Configuration = Configuration(), queue: DispatchQueue = DispatchQueue(label: "CallCaptionsEngine", qos: .userInitiated), now: @escaping () -> Double = { CFAbsoluteTimeGetCurrent() }, update: @escaping ([CallCaptionLine]) -> Void) {
+    public init(provider: CaptionStreamProvider, languages: [String], configuration: Configuration = Configuration(), queue: DispatchQueue = DispatchQueue(label: "CallCaptionsEngine", qos: .userInitiated), now: @escaping () -> Double = { Date.timeIntervalSinceReferenceDate }, update: @escaping ([CallCaptionLine]) -> Void) {
         self.provider = provider
         self.languages = languages
         self.configuration = configuration
@@ -120,21 +112,25 @@ public final class CallCaptionsEngine {
             return
         }
         speaker.preroll.append(contentsOf: floats)
+        if voiced, self.makeRoom(at: time) {
+            self.open(key: key, speaker: speaker)
+            return
+        }
         let prerollLimit = Int(self.configuration.prerollSeconds * Double(CaptionResampler.outputRate))
         if speaker.preroll.count > prerollLimit {
             speaker.preroll.removeFirst(speaker.preroll.count - prerollLimit)
         }
-        guard voiced, self.makeRoom(at: time) else {
-            return
-        }
-        self.open(key: key, speaker: speaker)
     }
 
     public func tick() {
         dispatchPrecondition(condition: .onQueue(self.queue))
         let time = self.now()
-        for (_, speaker) in self.speakers where speaker.stream != nil && time - speaker.lastVoice >= self.configuration.idleCloseSeconds {
-            self.closeStream(speaker)
+        for (key, speaker) in self.speakers {
+            if speaker.stream != nil && time - speaker.lastVoice >= self.configuration.idleCloseSeconds {
+                self.closeStream(speaker)
+            } else if speaker.streamToken == nil && time - speaker.lastAudio >= self.configuration.idleCloseSeconds {
+                self.speakers.removeValue(forKey: key)
+            }
         }
         for (_, speaker) in self.speakers {
             guard let stream = speaker.stream, time - speaker.lastAudio >= self.configuration.silenceFillAfterSeconds else {

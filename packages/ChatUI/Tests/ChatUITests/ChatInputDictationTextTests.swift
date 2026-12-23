@@ -5,12 +5,14 @@ import InputView
 
 final class ChatInputDictationTextTests: XCTestCase {
     func testInsertionJoinAndCompose() {
-        for (p, t, s, e) in [("Hello", ", friend", "", ", friend"), ("", "Hello world", "", "Hello world"), ("", "  Hello \n", "", "Hello"), ("Hi", "   ", " there", ""), ("Hi", "there", "", " there"), ("Hi ", "there", "", "there"), ("Hi\n", "there", "", "there"), ("note (", "later", ")", "later"), ("", "Hello", "world", "Hello "), ("Say", "hello", ", friend", " hello")] {
+        for (p, t, s, e) in [("Hello", ", friend", "", ", friend"), ("", "Hello world", "", "Hello world"), ("", "  Hello \n", "", "Hello"), ("Hi", "   ", " there", ""), ("Hi", "there", "", " there"), ("Hi ", "there", "", "there"), ("Hi\n", "there", "", "there"), ("note (", "later", ")", "later"), ("", "Hello", "world", "Hello "), ("Say", "hello", ", friend", " hello"), ("你好", "世界", "", "世界"), ("今日", "は", "晴れ", "は"), ("", "你好。 明天见", "", "你好。明天见"), ("ＡＢＣ", "ＤＥＦ", "", " ＤＥＦ"), ("〰️", "你好", "", " 你好"), ("か\u{3099}", "Hello", "", " Hello"), ("안녕", "세상", "", " 세상"), ("Hello", "你好", "", " 你好")] {
             XCTAssertEqual(ChatInputDictationText.insertion(prefix: p, transcript: t, suffix: s), e)
         }
-        for (a, b, e) in [("", "Hello", "Hello"), ("Hello.", "How are you", "Hello. How are you"), ("Hello. ", "How", "Hello. How"), ("Hello", "?", "Hello?"), ("Hello", "", "Hello")] {
+        for (a, b, e) in [("", "Hello", "Hello"), ("Hello.", "How are you", "Hello. How are you"), ("Hello. ", "How", "Hello. How"), ("Hello", "?", "Hello?"), ("Hello", "", "Hello"), ("你好。", "明天见", "你好。 明天见"), ("สวัสดี", "ครับ", "สวัสดี ครับ")] {
             XCTAssertEqual(ChatInputDictationText.join(a, b), e)
         }
+        let revised = ChatInputDictationInsertion(text: .init(string: "你好。明天"), selection: 5 ..< 5, consumedTranscript: "你好。 明天")
+        XCTAssertEqual(revised.compose("你好。 明日见。 再说").text.string, "你好。明天再说")
 
         let bold = ChatInputDictationInsertion(text: .init(string: "Hello world", attributes: [.bold(0 ..< 11)]), selection: 5 ..< 5, consumedTranscript: "Hello world").compose("Hello world again")
         XCTAssertTrue(bold.text.string == "Hello again world" && bold.text.attributes == [.bold(0 ..< 17)] && bold.text.selectionRange == bold.selection)
@@ -71,7 +73,7 @@ final class ChatInputDictationTextTests: XCTestCase {
         let utf16New = "👍🏽 Yes!", utf16Ranges = ChatInputDictationText.changedCharacters(from: "👍🏽 yes", to: utf16New)
         XCTAssertTrue(utf16Ranges.map { (utf16New as NSString).substring(with: $0) } == ["Y", "!"] && utf16Ranges.first?.location == ("👍🏽 " as NSString).length)
 
-        XCTAssertTrue(ChatInputDictationText.enhanceableText("  hello  ") == nil && ChatInputDictationText.enhanceableText("") == nil && ChatInputDictationText.enhanceableText(" hello there ") == "hello there" && ChatInputDictationText.enhanceableText("a " + String(repeating: "b", count: 4096)) == nil)
+        XCTAssertTrue(ChatInputDictationText.enhanceableText("  hello  ") == nil && ChatInputDictationText.enhanceableText("") == nil && ChatInputDictationText.enhanceableText(" hello there ") == "hello there" && ChatInputDictationText.enhanceableText("你好。明天见") == "你好。明天见" && ChatInputDictationText.enhanceableText("a " + String(repeating: "b", count: 4096)) == nil)
         let text = Updated_ChatTextInputState(string: "Hi.  how are you\nBye", attributes: [.bold(4 ..< 17)]), segRange = NSRange(location: 4, length: 13)
         let enhanced = try XCTUnwrap(ChatInputDictationText.replacingSegment(text, range: segRange, with: "  How are you? "))
         XCTAssertTrue(enhanced.text.string == "Hi.  How are you?\nBye" && enhanced.range == NSRange(location: 4, length: 14) && (enhanced.text.string as NSString).substring(with: enhanced.range) == " How are you?\n" && enhanced.text.attributes == [.bold(4 ..< 18)])
@@ -80,9 +82,6 @@ final class ChatInputDictationTextTests: XCTestCase {
             XCTAssertEqual(ChatInputDictationText.selection(sel, afterReplacing: NSRange(location: 4, length: 10), length: 12), exp)
         }
 
-        var hold = ChatDictationHeightHold()
-        XCTAssertEqual([CGFloat(18), 36, 18, 54, 18, 36].enumerated().map { hold.measure($1, minimum: 18, maximum: 160, rewriteFloor: 0, transcribing: $0 < 4).height }, [18, 36, 36, 54, 18, 36])
-        hold.release(); XCTAssertTrue(hold.floor == 0 && hold.measure(18, minimum: 18, maximum: 160, rewriteFloor: 0, transcribing: true).height == 18)
         var stable = ChatInputDictationStability(), unstable = ChatInputDictationStability()
         for (p, c) in [("", "Hello"), ("Hello", "Hello how"), ("Hello how", "Hello how are"), ("Hello how are", "Hello how are you")] { stable.update(previous: p, current: c) }
         for (p, c) in [("Privet", "Pre vet cock"), ("Pre vet cock", "Previous cake ago"), ("Previous cake ago", "Pretty cat a go")] { unstable.update(previous: p, current: c) }

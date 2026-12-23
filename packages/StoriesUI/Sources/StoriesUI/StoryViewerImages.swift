@@ -1,4 +1,3 @@
-import AppKit
 import AppAnalytics
 import InlineStickerLayer
 import FeatureNavigation
@@ -14,7 +13,7 @@ import TelegramMedia
 
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
+import PlatformServices
 
 public struct StoryViewerInput {
     public let peerId: PeerId
@@ -25,82 +24,82 @@ public struct StoryViewerInput {
     public let visible: () -> [PeerId]
 }
 
-func storyViewersScreen<Context: AccountContextProtocol>(context: Context, list: EngineStoryViewListContext, peerId: PeerId, isChannel: Bool, story: EngineStoryItem, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext? = nil) -> LoomScreenConfiguration? {
-    guard let environment = InputDataUIHooks.shared.loomEnvironment(presentation) else { return nil }
-    let session = StoryViewerImages(context: context)
-    let input = StoryViewerInput(peerId: peerId, story: story, isChannel: isChannel, list: list,
-        images: { [weak session] in session?.update($0) ?? [:] }, visible: { [weak session] in session?.visible() ?? [] })
-    guard let source = StoriesHooks.shared.storyViewers?(context, input) else { return nil }
-    let lifetime = StorySourceLifetime(close: source.close)
-    let analytics = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-    return LoomScreenConfiguration(environment: environment, state: ["source": .string(source.key)], layers: session.layer(for:), images: session.avatars,
-        onClose: { lifetime.stop() }, configure: { controller in
-            guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-            controller.analyticsContext = analytics
-            screen.analyticsContext = analytics
-            bind(screen)
-        })
-
-    func bind(_ screen: LoomScreenController) {
-        session.screen = screen
-        screen.onPublish = { [weak screen] value in
-            guard let args = value.asList, let action = args.first?.asString else { return }
-            let id = args.count == 2 ? args[1].text : ""
-            switch action {
-            case "openStory":
-                guard session.opening != id else { return }
-                guard let item = session.rows[id], item.storyStats != nil else {
-                    _ = screen?.handle("storyOpened", [.string(id)])
-                    return
-                }
-                let viewer = item.peer.id
-                session.openProgress.set(nil)
-                if let previous = session.opening {
-                    _ = screen?.handle("storyOpened", [.string(previous)])
-                }
-                session.opening = id
-                let initial = StoryInitialIndex(peerId: viewer, id: nil, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
-                    view?.interactionView(id: "avatar-" + id).map(ObjectIdentifier.init)
-                }, setProgress: { [weak session] signal in
-                    guard let session else { return }
-                    session.openProgress.set((signal |> deliverOnMainQueue).start(completed: { [weak session] in
-                        session?.opening = nil
-                        _ = screen?.handle("storyOpened", [.string(id)])
-                    }))
-                })
-                StoryModalController<Context>.ShowStories(context: context, isHidden: false, initialId: initial, singlePeer: true, analyticsContext: analytics)
-            case "openRepost":
-                guard let item = session.rows[id], let story = item.story else { return }
-                let storyId = StoryId(peerId: item.peer.id, id: story.id)
-                let initial = StoryInitialIndex(peerId: storyId.peerId, id: storyId.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
-                    view?.interactionView(id: "repost-" + id).map(ObjectIdentifier.init)
-                })
-                StoryModalController<Context>.ShowSingleStory(context: context, storyId: storyId, initialId: initial, analyticsContext: analytics)
-            case "openPremium":
-                FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.window, .storyViewers, true, presentation, analyticsContext: analytics)
-            default: break
-            }
-        }
-    }
-}
-
-private final class StoryViewerImages {
-    let context: any AccountContextProtocol
-    weak var screen: LoomScreenController?
-    let avatars: any LoomPeerAvatarSource
-    let thumbnails: LoomMediaImages
-    let openProgress = MetaDisposable()
-    var opening: String?
-    private(set) var rows: [String: EngineStoryViewListContext.Item] = [:]
+final class StoryViewerImages: LoomScreenLibrary {
+    private let context: any AccountContextProtocol, presentation: TelegramPresentationTheme
+    let analytics: AnalyticsContext
+    private weak var screen: LoomScreenController?
+    private let avatars: any LoomPeerAvatarSource
+    private let thumbnails: LoomMediaImages
+    private let openProgress = MetaDisposable()
+    private var opening: String?
+    private var rows: [String: EngineStoryViewListContext.Item] = [:]
     private var previewKeys: Set<String> = []
+    private var source: (key: String, close: () -> Void)?
 
-    init(context: any AccountContextProtocol) {
-        self.context = context
+    init(context: any AccountContextProtocol, list: EngineStoryViewListContext, peerId: PeerId, isChannel: Bool, story: EngineStoryItem, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
+        (self.context, self.presentation) = (context, presentation)
+        analytics = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
         thumbnails = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
         avatars = LoomPeerAvatars.make(account: context.account, fallback: thumbnails) { size in .avatar(size.width < 36 ? 10 : 12) }
+        source = StoriesHooks.shared.storyViewers?(context, StoryViewerInput(peerId: peerId, story: story, isChannel: isChannel, list: list,
+            images: { [weak self] in self?.update($0) ?? [:] }, visible: { [weak self] in self?.visible() ?? [] }))
     }
 
-    deinit { openProgress.dispose() }
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.environment = InputDataUIHooks.shared.loomEnvironment(presentation)
+        (screen.layers, screen.images) = (layer(for:), avatars)
+        if let source { screen.state["source"] = .string(source.key) }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.onPublish = { [weak self] in self?.open($0) }
+    }
+
+    func close() {
+        source?.close()
+        source = nil
+    }
+
+    private func open(_ value: Value) {
+        guard let args = value.asList, let action = args.first?.asString else { return }
+        let id = args.count == 2 ? args[1].text : ""
+        switch action {
+        case "openStory":
+            guard opening != id else { return }
+            guard let item = rows[id], item.storyStats != nil else {
+                screen?.handle("storyOpened", [.string(id)])
+                return
+            }
+            openProgress.set(nil)
+            if let opening { screen?.handle("storyOpened", [.string(opening)]) }
+            opening = id
+            let initial = StoryInitialIndex(peerId: item.peer.id, id: nil, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
+                view?.interactionView(id: "avatar-" + id).map(ObjectIdentifier.init)
+            }, setProgress: { [weak self] signal in
+                self?.openProgress.set((signal |> deliverOnMainQueue).start(completed: { [weak self] in
+                    self?.opening = nil
+                    self?.screen?.handle("storyOpened", [.string(id)])
+                }))
+            })
+            StoryViewerLoomLibrary.showStories(context: context, isHidden: false, initialId: initial, singlePeer: true, analyticsContext: analytics)
+        case "openRepost":
+            guard let item = rows[id], let story = item.story else { return }
+            let storyId = StoryId(peerId: item.peer.id, id: story.id)
+            let initial = StoryInitialIndex(peerId: storyId.peerId, id: storyId.id, messageId: nil, transitionSlot: { [weak view = screen?.loomView] _, _, _ in
+                view?.interactionView(id: "repost-" + id).map(ObjectIdentifier.init)
+            })
+            StoryViewerLoomLibrary.showSingleStory(context: context, storyId: storyId, initialId: initial, readGlobally: true, emptyCallback: nil, analyticsContext: analytics, waiting: nil)
+        case "openPremium":
+            FeatureNavigationAppActions.showPremiumBoardingObserved(context, context.window, .storyViewers, true, presentation, analyticsContext: analytics)
+        default: break
+        }
+    }
+
+    deinit {
+        close()
+        openProgress.dispose()
+    }
 
     func update(_ entries: [(String, EngineStoryViewListContext.Item)]) -> [String: (title: String, short: String, avatar: String, ring: String?, preview: String?, mark: String?, width: Int)] {
         rows.removeAll(keepingCapacity: true)
@@ -132,7 +131,7 @@ private final class StoryViewerImages {
         if let image = media as? TelegramMediaImage {
             let imageReference = ImageMediaReference.story(peer: reference, id: repost.id, media: image)
             return .init(media: image, dimensions: image.representations.first?.dimensions.size) { scale in
-                chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: NSMakeSize(10_000, 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
+                chatMessagePhoto(account: account, imageReference: imageReference, toRepresentationSize: CGSize(width: 10_000, height: 10_000), scale: scale, synchronousLoad: false, autoFetchFullSize: true)
             }
         }
         if let file = media as? TelegramMediaFile {
@@ -160,13 +159,13 @@ private final class StoryViewerImages {
         case "mark":
             return LoomEmojiStatusLayer(peer: item.peer._asPeer(), account: context.account, context: context, isBig: false, selected: false)
         case "reaction":
-            return StoryViewerArtwork { size, _ in self.reactionLayer(item, size: size).map { ($0, nil) } }
+            return StoryViewerArtwork { size, _ in self.reactionLayer(item, size: size) }
         default:
             return nil
         }
     }
 
-    private func reactionLayer(_ item: EngineStoryViewListContext.Item, size: CGSize) -> CALayer? {
+    private func reactionLayer(_ item: EngineStoryViewListContext.Item, size: CGSize) -> InlineStickerItemLayer? {
         let layer: InlineStickerItemLayer
         switch item.reaction {
         case let .custom(id):
@@ -183,35 +182,5 @@ private final class StoryViewerImages {
         }
         layer.isPlayable = false
         return layer
-    }
-}
-
-final class StoryViewerArtwork: LoomHostedLayer {
-    let layer = CALayer()
-    private let makeLayer: (CGSize, NSView?) -> (layer: CALayer, setVisibilityView: ((NSView?) -> Void)?)?
-    private var setVisibilityView: ((NSView?) -> Void)?
-    private weak var view: NSView?
-    private var currentSize: CGSize = .zero
-
-    init(_ makeLayer: @escaping (CGSize, NSView?) -> (layer: CALayer, setVisibilityView: ((NSView?) -> Void)?)?) {
-        self.makeLayer = makeLayer
-    }
-
-    func hosted(in view: NSView?) {
-        self.view = view
-        self.setVisibilityView?(view)
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard size != currentSize, size.width > 0, size.height > 0 else { return }
-        currentSize = size
-        layer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        setVisibilityView = nil
-        if let result = makeLayer(size, view) {
-            result.setVisibilityView?(view)
-            result.layer.frame = CGRect(origin: .zero, size: size)
-            layer.addSublayer(result.layer)
-            setVisibilityView = result.setVisibilityView
-        }
     }
 }

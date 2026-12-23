@@ -75,7 +75,7 @@ class Document:
                 if target not in documents:
                     raise ValueError(f"{self.file}: unresolved import {path}")
             else:
-                target = Path(coverage["module_target"](self.file, path))
+                target = Path(coverage["module_target"](self.file.as_posix(), path))
                 root = next(parent for parent in self.file.parents if parent.name == "Loom")
                 if target not in documents or root not in target.parents:
                     raise ValueError(f"{self.file}: unresolved import {path}")
@@ -166,10 +166,10 @@ def reached_screens(screens, modules, changed):
     for path in changed:
         target = (ROOT / path).resolve() if not Path(path).is_absolute() else Path(path).resolve()
         suffix = next((suffix for suffix in SCREEN_SUFFIXES if target.name.endswith(suffix)), None)
-        if suffix is None or "Loom" not in target.parts:
+        if suffix is None:
             return list(screens)
         document = target.with_name(target.name[:-len(suffix)] + ".loom")
-        if document not in modules and target.exists():
+        if document not in modules and ("Loom" not in target.parts or target.exists()):
             return list(screens)
         reached |= owners.get(document, set())
     return [file for file in screens if file in reached]
@@ -292,7 +292,9 @@ def check_shots(file, skin, out, profiles, reference=None):
     env["LOOM_SHOT_TREE"] = "1"
     failures = []
     shots = {}
-    with tempfile.TemporaryDirectory() as scratch:
+    cache = tree_cache_directory()
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as scratch:
         code, output = run([env["LOOM_BIN"], "shot", file, *screen_arguments(file, profiles), "--all", scratch], env)
         if code:
             return [f"{screen}: loom shot failed\n{output.strip()[-800:]}"], shots
@@ -323,15 +325,11 @@ def check_shots(file, skin, out, profiles, reference=None):
                     if digest_before != digest:
                         previous_tree = old.with_suffix(".png.json")
                         print(label + " changed since Git reference" + explain_trees([previous_tree, sidecar]))
-                        destination = tree_cache(digest_before)
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        os.replace(previous_tree, destination)
+                        os.replace(previous_tree, tree_cache(digest_before))
             if layout.exists():
                 failures.extend(layout_gate.compare_shot(screen, skin, png.stem, json.loads(layout.read_text()), old_issues))
             if sidecar.exists():
-                destination = tree_cache(digest)
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(sidecar, destination)
+                os.replace(sidecar, tree_cache(digest))
             if out:
                 keep = Path(out) / skin / screen
                 keep.mkdir(parents=True, exist_ok=True)
@@ -404,8 +402,12 @@ def recorded_counts(skins):
     return counts
 
 
+def tree_cache_directory():
+    return ROOT / ".build" / "skin-trees"
+
+
 def tree_cache(digest):
-    return ROOT / ".build" / "skin-trees" / (digest + ".json")
+    return tree_cache_directory() / (digest + ".json")
 
 
 def explain_pixels(before, after):
@@ -435,8 +437,11 @@ def compare(skin, update, out, problems, report, shots, only=None):
         GOLDENS.mkdir(parents=True, exist_ok=True)
         recorded = shots
         if only is not None and path.exists():
-            kept = json.loads(path.read_text()).get("shots", {})
+            previous = json.loads(path.read_text())
+            kept = previous.get("shots", {})
             recorded = {key: value for key, value in kept.items() if key.split("/", 1)[0] not in only}
+            if recorded and previous.get("macOS") != system:
+                return problems + [f"{skin}: cannot keep shots from macOS {previous.get('macOS')} on {system}; run a full --update"]
             recorded.update(shots)
         path.write_text(json.dumps({"macOS": system, "chain": report.get("chain", []), "shots": recorded}, indent=2, sort_keys=True) + "\n")
         print(f"{skin}: recorded {len(shots)} golden shots in {path.relative_to(ROOT)}")

@@ -2,6 +2,7 @@ import AppKit
 import LoomCore
 import LoomTelegram
 import LoomUI
+import Postbox
 import TelegramCore
 import TelegramTheme
 import XCTest
@@ -71,6 +72,31 @@ final class ChatListLoomSelectionTests: XCTestCase {
         XCTAssertEqual(hi.scroll.scrollOffset.y, 910)
         ChatListKeyboardSelection.reveal("chat-13", in: hi.view, topInset: 90, highlightDirection: -1, previous: "chat-14")
         XCTAssertEqual(hi.scroll.scrollOffset.y, 370)
+    }
+
+    func testVisibleCountersIncludeTheForumAndOnlyItsOnscreenTopicsEvenAtZero() throws {
+        let list = try KeyboardList(selected: 1, height: 140)
+        let users = ChatListLoomBench.sampleUsers(5)
+        let topics = ChatListLoomBench.sampleTopicItems(users, base: 1_700_000_000)
+        let forum = PeerAndThreadId(peerId: topics[0].renderedPeer.peerId, threadId: nil)
+        var items = Dictionary(uniqueKeysWithValues: zip(list.keys, topics))
+        func visible() -> Set<PeerAndThreadId> {
+            ChatListMessageCounters.visibleThreads(in: list.view) { items[$0] }
+        }
+        func topic(_ index: Int) -> PeerAndThreadId {
+            PeerAndThreadId(peerId: forum.peerId, threadId: topics[index].messages[0].threadId)
+        }
+        XCTAssertEqual(visible(), [forum, topic(0), topic(1)])
+        list.view.scroll(list.scroll, toOffset: 175, animated: false)
+        XCTAssertEqual(visible(), [forum, topic(2), topic(3), topic(4)])
+        let chats = ChatListLoomBench.sampleItems(users, base: 1_700_000_000)
+        items = Dictionary(uniqueKeysWithValues: zip(list.keys, chats))
+        XCTAssertEqual(visible(), Set(chats[2...4].map { PeerAndThreadId(peerId: $0.renderedPeer.peerId, threadId: nil) }))
+        list.view.scrollerInsets.top = 35
+        list.view.setScrollInsets(top: 0, bottom: 35)
+        XCTAssertEqual(visible(), [PeerAndThreadId(peerId: chats[3].renderedPeer.peerId, threadId: nil)])
+        items.removeAll()
+        XCTAssertTrue(visible().isEmpty)
     }
 
     func testDropResolutionAndLiveTrackpadSwipeOffsets() throws {

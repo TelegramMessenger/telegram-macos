@@ -1,10 +1,10 @@
 import InputDataUI
-import AppKit
+import Foundation; import PlatformServices
 import ChatHistoryModel
 import LoomUI
 import Postbox
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import LoomCore; import FoundationUtils
 
 enum ChatLoomDrawnRegionActions {
     @discardableResult
@@ -14,7 +14,7 @@ enum ChatLoomDrawnRegionActions {
             return true
         }
         if let run = target.textRuns.last(where: { $0.region == region && $0.frame.contains(local) }) {
-            return run.perform(item: target.item, window: root.window as? Window)
+            return run.perform(item: target.item, window: root.hostWindow)
         }
         if region == .reply, let reply = target.item.compactReply {
             ChatCompactReply.activate(target.item, model: reply.model)
@@ -91,7 +91,7 @@ enum ChatLoomDrawnRegionActions {
         return ChatLoomDrawnRowActions.chrome(region, target: target, local: local, root: root)
     }
 
-    static func showMenu(target: ChatLoomDrawnRowTarget, local: CGPoint, event: NSEvent, root: LoomView) -> Bool {
+    static func showMenu(target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) -> Bool {
         guard target.region(at: local) == .avatar else { return false }
         let avatar: (row: any ChatFloatingAvatarRow, peer: Peer)?
         if let compact = target.item as? ChatCompactStickerLocationRow, let peer = compact.peer {
@@ -146,7 +146,7 @@ enum ChatLoomDrawnRegionActions {
             guard let root, let current = host?.drawnTarget(key: key), current.item.stableId == stableId,
                   let frame = frame(current) else { return nil }
             let rect = current.rootRect(frame)
-            guard rect.width >= 1, rect.height >= 1, root.bounds.intersects(rect) else { return nil }
+            guard rect.width >= 1, rect.height >= 1, (root as PlatformHost).bounds.intersects(rect) else { return nil }
             return ModalMorphRegion(view: root, rect: rect)
         }
     }

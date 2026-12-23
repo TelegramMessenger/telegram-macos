@@ -1,4 +1,4 @@
-import WebKit
+import WebKit; import Colors
 
 extension WKWebView {
     func setUnderPageBackground(_ color: CGColor) {

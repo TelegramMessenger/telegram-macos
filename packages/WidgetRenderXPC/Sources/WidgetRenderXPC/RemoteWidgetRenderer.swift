@@ -2,7 +2,6 @@ import PlatformServices
 import BoundedMemory
 import LoomAssetWire
 import AppKit
-import QuartzCore
 import IOSurface
 import WidgetSandbox
 import WidgetSandboxProtocol
@@ -83,6 +82,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     private var sentVisible: Bool?
     private var sentGeometry: (width: Double, height: Double, scale: Double)?
     private var surfaces: [Int: WidgetSurfaceAllocation] = [:]
+    private var clientFrames = WidgetClientFrames()
     private var shownAllocation: WidgetSurfaceAllocation?
     var shownSurface: IOSurface? { shownAllocation?.surface }
     private var shownSize = CGSize.zero
@@ -274,9 +274,9 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         surfaceLayout = nil
         heldRelease?.cancel()
         heldRelease = nil
-        heldSizes.removeAll()
-        heldHostAnswers.removeAll()
+        held = WidgetHeldSizes()
         surfaces.removeAll()
+        clientFrames.resetSlots()
         shownAllocation = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -378,19 +378,10 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         guard !destroyed else {
             return
         }
-        let now = CACurrentMediaTime()
-        lastInput = now
-        switch input.kind {
-        case .down:
-            lastPress = now
-            press = Press(time: now)
-        case .drag, .up:
-            lastPress = now
-            press?.time = now
-        case .move, .exit, .scroll:
-            break
+        trust.receive(input.kind, now: ProcessInfo.processInfo.systemUptime)
+        if let encoded = WidgetRenderWire.encodeInput(input) {
+            proxy?.input(encoded)
         }
-        proxy?.input(WidgetRenderXPCInterface.encode(input))
     }
 
     func scrolls(at point: CGPoint) -> Bool {
@@ -429,14 +420,11 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
         switch request.call {
         case .agentClick:
-            lastInput = CACurrentMediaTime()
-            lastPress = lastInput
-            press = Press(time: lastInput)
+            trust.receive(.down, now: ProcessInfo.processInfo.systemUptime)
         case .agentPress:
-            lastInput = CACurrentMediaTime()
-            lastPress = lastInput
+            trust.receiveKeys(now: ProcessInfo.processInfo.systemUptime)
         case .menuClick:
-            menuGrant = CACurrentMediaTime()
+            trust.grantMenu(now: ProcessInfo.processInfo.systemUptime)
         default:
             break
         }
@@ -484,31 +472,17 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         }
     }
 
-    private var heldSizes: [(index: Int, message: RendererInbound)] = []
-    private var heldHostAnswers: [RendererInbound] = []
+    private var held = WidgetHeldSizes<RendererInbound>()
+    private var trust = WidgetInputTrust()
     private var contentReady = false
     private var contentTimer: DispatchWorkItem?
     static let contentSettle: TimeInterval = 0.25
-    private var sizesReceived = 0
-    private var lastInput: CFTimeInterval = -.infinity
-    private var lastPress: CFTimeInterval = -.infinity
-    private var press: Press?
-    private var menuGrant: CFTimeInterval = -.infinity
     static let maxPlainMessageBytes = 1 << 20
 
-    struct Press {
-        var time: CFTimeInterval
-        var position = -1
-        var gestured = false
-    }
-
-    static let activationOrder = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"]
-
     func revokeMenuGrant() {
-        menuGrant = -.infinity
+        trust.revokeMenuGrant()
     }
-    static let trustWindow: CFTimeInterval = 1
-    static let maxHeldSizes = 64
+
     private var heldRelease: DispatchWorkItem?
     static let sizeHoldLimit: TimeInterval = 0.1
 
@@ -516,16 +490,12 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         guard !destroyed else {
             return
         }
-        guard let message = admit(message, now: CACurrentMediaTime()) else {
+        guard let message = admit(message, now: ProcessInfo.processInfo.systemUptime) else {
             onDiag?("render-service", "dropped an input event no press of the app's asked for")
             return
         }
         if message.type == "size" {
-            sizesReceived += 1
-            heldSizes.append((sizesReceived, message))
-            if heldSizes.count > RemoteWidgetRenderer.maxHeldSizes {
-                heldSizes.removeFirst(heldSizes.count - RemoteWidgetRenderer.maxHeldSizes)
-            }
+            held.hold(size: message)
             if heldRelease == nil {
                 let release = DispatchWorkItem { [weak self] in
                     self?.heldRelease = nil
@@ -536,8 +506,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             }
             return
         }
-        if !heldSizes.isEmpty, message.isHostQueryAnswer {
-            heldHostAnswers.append(message)
+        if message.isHostQueryAnswer, held.hold(answer: message) {
             return
         }
         deliver(message)
@@ -559,70 +528,30 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         guard let message = RendererInbound(json: json) else {
             return nil
         }
-        return admit(message, now: CACurrentMediaTime())?.json
+        return admit(message, now: ProcessInfo.processInfo.systemUptime)?.json
     }
 
     func admit(_ message: RendererInbound, now: CFTimeInterval) -> RendererInbound? {
-        let pressed = press.map { now - $0.time <= RemoteWidgetRenderer.trustWindow } ?? false
-        if message.type == "gesture" {
-            guard pressed, var current = press, !current.gestured, current.position < 0 else {
-                return nil
-            }
-            current.gestured = true
-            press = current
+        switch trust.admit(type: message.type, eventType: message.eventType, trusted: message.trusted, now: now) {
+        case .deliver:
             return message
-        }
-        guard message.type == "event" else {
-            return message
-        }
-        if let type = message.eventType, let position = RemoteWidgetRenderer.activationOrder.firstIndex(of: type) {
-            let clickPosition = RemoteWidgetRenderer.activationOrder.firstIndex(of: "click") ?? 4
-            let followsClick = type != "dblclick" || press?.position == clickPosition
-            if pressed, message.trusted, followsClick, var current = press, position > current.position {
-                current.position = position
-                press = current
-                return message
-            }
-            if type == "pointerdown" {
-                return nil
-            }
-            return message.trusted ? message.untrusted : message
-        }
-        if message.eventType == "contextmenu" {
-            guard now - menuGrant <= RemoteWidgetRenderer.trustWindow else {
-                return nil
-            }
-            menuGrant = -.infinity
-            return message
-        }
-        guard message.trusted else {
-            return message
-        }
-        if now - lastPress <= RemoteWidgetRenderer.trustWindow {
-            return message
-        }
-        guard now - lastInput <= RemoteWidgetRenderer.trustWindow else {
+        case .deliverUntrusted:
+            return message.untrusted
+        case .drop:
             return nil
         }
-        return message.untrusted
     }
 
     private func releaseSizes(upTo index: Int = .max) {
-        let ready = heldSizes.filter { $0.index <= index }
-        heldSizes.removeAll { $0.index <= index }
-        if heldSizes.isEmpty {
+        let ready = held.releaseSizes(upTo: index)
+        if held.isEmpty {
             heldRelease?.cancel()
             heldRelease = nil
         }
-        for entry in ready where !destroyed {
-            deliver(entry.message)
+        for message in ready where !destroyed {
+            deliver(message)
         }
-        guard heldSizes.isEmpty, !heldHostAnswers.isEmpty else {
-            return
-        }
-        let answers = heldHostAnswers
-        heldHostAnswers.removeAll()
-        for answer in answers where !destroyed {
+        for answer in held.releaseAnswers() where !destroyed {
             deliver(answer)
         }
     }
@@ -633,18 +562,19 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
 
     fileprivate func receivedReset() {
         surfaces.removeAll()
+        clientFrames.resetSlots()
         surfaceResets += 1
     }
 
     fileprivate func received(allocation: WidgetSurfaceAllocation, slot: Int) {
-        guard !destroyed, WidgetRenderLimits.accepts(slot: slot) else { return }
+        guard !destroyed, clientFrames.registerSlot(slot, pixelWidth: allocation.width, pixelHeight: allocation.height, bytesPerRow: allocation.bytesPerRow, allocationBytes: allocation.bytes) else { return }
         surfaces[slot] = allocation
         surfacesReceived += 1
     }
 
     fileprivate func received(frame number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
         guard !destroyed, let allocation = surfaces[slot],
-              let geometry = WidgetFrameGeometry(width: width, height: height, top: top, pixelWidth: allocation.width, pixelHeight: allocation.height) else {
+              let geometry = clientFrames.acceptFrame(number: number, slot: slot, width: width, height: height, top: top, sizes: sizes) else {
             return
         }
         let surface = allocation.surface
@@ -727,7 +657,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     private var menuOpen = false
 
     func received(menu: WidgetRemoteMenu, reply: @escaping (Int) -> Void) {
-        guard !destroyed, !menuOpen, remoteView.window != nil, CACurrentMediaTime() - lastPress <= RemoteWidgetRenderer.trustWindow, let menu = menu.bounded(within: remoteView.bounds.size) else {
+        guard !destroyed, !menuOpen, remoteView.window != nil, trust.allowsMenu(now: ProcessInfo.processInfo.systemUptime), let menu = menu.bounded(within: remoteView.bounds.size) else {
             return reply(-1)
         }
         let anchor: CGRect
@@ -845,74 +775,6 @@ struct RendererInbound {
     }
 }
 
-final class InboundRate {
-    static let maxMessagesPerSecond = 2000
-    static let maxBytesPerSecond = 32 << 20
-    private var windowStart: CFTimeInterval = 0
-    private var messages = 0
-    private var bytes = 0
-
-    func allows(_ size: Int, now: CFTimeInterval) -> Bool {
-        if now - windowStart >= 1 {
-            windowStart = now
-            messages = 0
-            bytes = 0
-        }
-        messages += 1
-        bytes += size
-        return messages <= InboundRate.maxMessagesPerSecond && bytes <= InboundRate.maxBytesPerSecond
-    }
-}
-
-final class MainBudget {
-    static let maxBlocks = 1024
-    static let maxBytes = 64 << 20
-    private let lock = NSLock()
-    private var blocks = 0
-    private var bytes = 0
-    private var tripped = false
-
-    func trip() {
-        lock.lock()
-        tripped = true
-        lock.unlock()
-    }
-
-    func take(_ size: Int) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !tripped else {
-            return false
-        }
-        guard blocks + 1 <= MainBudget.maxBlocks, bytes + size <= MainBudget.maxBytes else {
-            tripped = true
-            return false
-        }
-        blocks += 1
-        bytes += size
-        return true
-    }
-
-    func give(_ size: Int) {
-        lock.lock()
-        blocks -= 1
-        bytes -= size
-        lock.unlock()
-    }
-
-    var isTripped: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return tripped
-    }
-
-    var pending: (blocks: Int, bytes: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        return (blocks, bytes)
-    }
-}
-
 final class Receiver: NSObject, WidgetRenderClientXPC {
     weak var owner: RemoteWidgetRenderer?
     weak var connection: NSXPCConnection?
@@ -924,7 +786,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         connection?.invalidate()
         return true
     }
-    let budget = MainBudget()
+    let budget = WidgetMainBudget()
     private let lock = NSLock()
     private var reportedOverload = false
     private var pendingFrame: (number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int, generation: Int)?
@@ -933,8 +795,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
     private var pendingDiags = 0
     static let maxPendingDiags = 32
     static let maxDiagsPerSecond = 50
-    private var diagWindowStart: CFTimeInterval = 0
-    private var diagsInWindow = 0
+    private var diagRate = WidgetInboundRate(maxMessages: Receiver.maxDiagsPerSecond)
     static let smallBlock = 256
 
     private func onMain(_ size: Int = Receiver.smallBlock, after delay: TimeInterval = 0, _ body: @escaping (RemoteWidgetRenderer) -> Void) {
@@ -950,7 +811,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             }
             self?.budget.give(size)
             if let meter = owner?.mainMeter {
-                meter.record(MainTimeMeter.threadCPUTime() - started, now: CACurrentMediaTime())
+                meter.record(MainTimeMeter.threadCPUTime() - started, now: ProcessInfo.processInfo.systemUptime)
             }
         }
         if delay > 0 {
@@ -978,7 +839,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         lock.lock()
         let last = lastVisual
         lock.unlock()
-        let delay = max(0, last + 1 / Receiver.maxFrameRate - CACurrentMediaTime())
+        let delay = max(0, last + 1 / Receiver.maxFrameRate - ProcessInfo.processInfo.systemUptime)
         onMain(after: delay) { [weak self] owner in
             guard let self = self else {
                 return
@@ -991,7 +852,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             self.pendingSurfacesBySlot.removeAll()
             self.pendingFrame = nil
             self.visualScheduled = false
-            let now = CACurrentMediaTime()
+            let now = ProcessInfo.processInfo.systemUptime
             let interval = 1 / Receiver.maxFrameRate
             self.lastVisual = max(self.lastVisual + interval, now - interval)
             self.lock.unlock()
@@ -1030,13 +891,13 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         }
     }
 
-    private let rate = InboundRate()
+    private var rate = WidgetInboundRate()
     private let rateLock = NSLock()
     static let maxEventBytes = 64 << 10
 
     private func admitRate(_ size: Int) -> Bool {
         rateLock.lock()
-        let allowed = rate.allows(size, now: CACurrentMediaTime())
+        let allowed = rate.allows(size, now: ProcessInfo.processInfo.systemUptime)
         rateLock.unlock()
         if !allowed {
             budget.trip()
@@ -1049,12 +910,12 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
         let limits = LoomAssetValuePayload.Limits.widgetRenderMessage
         guard !orphaned, !budget.isTripped, (1...limits.inputBytes).contains(sourceBytes),
               payload.count <= limits.replyBytes, admitRate(max(sourceBytes, payload.count)),
-              max(sourceBytes, payload.count) * 4 <= MainBudget.maxBytes,
+              max(sourceBytes, payload.count) * 4 <= WidgetMainBudget.maxBytes,
               let value = try? LoomAssetValuePayload.decode(payload, limits: limits) else { return }
         var nodes = 0
         let minimumSourceBytes = Receiver.minimumSourceBytes(value, nodes: &nodes)
         let cost = max(sourceBytes, payload.count) * 4 + nodes * 64
-        guard sourceBytes >= minimumSourceBytes, cost <= MainBudget.maxBytes,
+        guard sourceBytes >= minimumSourceBytes, cost <= WidgetMainBudget.maxBytes,
               let object = value.foundationObject as? [String: Any] else { return }
         enqueue(RendererInbound(json: nil, object: object), size: sourceBytes, cost: cost)
     }
@@ -1082,7 +943,7 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             return
         }
         let cost = RendererInbound.cost(of: json)
-        guard cost <= MainBudget.maxBytes, let message = RendererInbound(json: json) else {
+        guard cost <= WidgetMainBudget.maxBytes, let message = RendererInbound(json: json) else {
             return
         }
         enqueue(message, size: size, cost: cost)
@@ -1130,13 +991,8 @@ final class Receiver: NSObject, WidgetRenderClientXPC {
             return
         }
         lock.lock()
-        let now = CACurrentMediaTime()
-        if now - diagWindowStart >= 1 {
-            diagWindowStart = now
-            diagsInWindow = 0
-        }
-        diagsInWindow += 1
-        guard pendingDiags < Receiver.maxPendingDiags, diagsInWindow <= Receiver.maxDiagsPerSecond else {
+        let allowed = diagRate.allows(0, now: ProcessInfo.processInfo.systemUptime)
+        guard allowed, pendingDiags < Receiver.maxPendingDiags else {
             lock.unlock()
             return
         }

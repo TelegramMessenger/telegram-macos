@@ -1,5 +1,6 @@
+import LoomUI; import Colors
 import ChatCore
-import Cocoa
+import Foundation
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -47,7 +48,7 @@ public final class ChatCompactEmbeddedCardItem: HostedRowItem {
         CGRect(x: layout.x, y: layout.padding, width: layout.width, height: contentHeight)
     }
 
-    public func embeddedView() -> NSView {
+    public func embeddedView() -> LoomView? {
         card.view(width: embeddedFrame.width)
     }
 
@@ -55,7 +56,7 @@ public final class ChatCompactEmbeddedCardItem: HostedRowItem {
         contentHeight + layout.padding * 2
     }
 
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
 
     public override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)

@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import LoomCore
 import LoomUI
 
@@ -50,7 +49,7 @@ public enum LoomArtwork {
         return value
     }
 
-    public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, colors: [String: CGColor] = [:]) -> LoomLayerHost {
+    public static func host(_ id: String, document: Document, state: [String: Value], size: CGSize, scale: CGFloat, images: LoomImageSource? = nil, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, colors: [String: LoomColor] = [:]) -> LoomLayerHost {
         let value = resolve(id, document)
         lock.lock()
         let dark = isDark
@@ -76,10 +75,10 @@ public enum LoomArtwork {
         return document
     }
 
-    public static func image(_ id: String, bundle: Bundle, state: [String: Value], colors: [String: CGColor] = [:], images: LoomImageSource? = nil, scale: CGFloat, space: CGColorSpace) -> CGImage? {
+    public static func image(_ id: String, bundle: Bundle, state: [String: Value], colors: [String: LoomColor] = [:], images: LoomImageSource? = nil, scale: CGFloat, space: LoomColorSpace) -> LoomPixelImage? {
         guard let document = document(id, bundle: bundle) else { return nil }
         let host = host(id, document: document, state: state, size: .zero, scale: scale, images: images, rendersInitially: false, colors: colors)
-        func render(_ host: LoomLayerHost) -> CGImage? {
+        func render(_ host: LoomLayerHost) -> LoomPixelImage? {
             host.sizesToFit = true
             host.updateNow()
             return LoomLayerSnapshot.image(of: host, space: space)

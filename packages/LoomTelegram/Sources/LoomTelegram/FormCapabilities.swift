@@ -69,16 +69,15 @@ public struct LoomMenuItem: Equatable {
 public struct LoomMenuSlider: Equatable {
     public let min, max, value: Double
     public let mid: Double?
-    public let icon, iconOff, line: String
+    public let icon, iconOff: String
 
-    public init(min: Double, max: Double, value: Double, mid: Double? = nil, icon: String = "", iconOff: String = "", line: String = "") {
+    public init(min: Double, max: Double, value: Double, mid: Double? = nil, icon: String = "", iconOff: String = "") {
         self.min = min
         self.max = max
         self.value = Swift.min(Swift.max(value, min), max)
         self.mid = mid.map { Swift.min(Swift.max($0, min), max) }
         self.icon = icon
         self.iconOff = iconOff.isEmpty ? icon : iconOff
-        self.line = line
     }
 
     public static func parse(_ value: Value) -> LoomMenuSlider? {
@@ -88,15 +87,14 @@ public struct LoomMenuSlider: Equatable {
         guard min.isFinite, max.isFinite, max > min else { return nil }
         let current = fields["value"]?.asFiniteDouble ?? min
         let mid = fields["mid"]?.asFiniteDouble
-        return LoomMenuSlider(min: min, max: max, value: current, mid: mid, icon: fields["icon"]?.text ?? "", iconOff: fields["iconOff"]?.text ?? fields["mutedIcon"]?.text ?? "", line: fields["line"]?.text ?? "")
+        return LoomMenuSlider(min: min, max: max, value: current, mid: mid, icon: fields["icon"]?.text ?? "", iconOff: fields["iconOff"]?.text ?? fields["mutedIcon"]?.text ?? "")
     }
 
-    public func record(line fallback: String) -> Value {
+    public var record: Value {
         var fields: [String: Value] = [
             "min": .double(min),
             "max": .double(max),
             "value": .double(value),
-            "line": .string(line.isEmpty ? fallback : line),
         ]
         if let mid { fields["mid"] = .double(mid) }
         return .record(LoomRecord(fields))

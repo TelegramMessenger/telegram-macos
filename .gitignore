@@ -57,5 +57,3 @@ skins/*/*/hosts/
 tools/perflab/
 tools/**/results/
 tools/**/build/
-
-/TelegramShare/Loom/*.loomb

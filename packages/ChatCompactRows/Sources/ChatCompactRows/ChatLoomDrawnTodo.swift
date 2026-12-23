@@ -1,8 +1,8 @@
 import Foundation
-import CoreGraphics
+import LoomCore; import PlatformServices
 import ChatDrawnRows
 import TelegramTheme
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 
 extension ChatCompactTodoCard {
     private func selectionImage(_ option: Option, presentation: TelegramPresentationTheme) -> CGImage {

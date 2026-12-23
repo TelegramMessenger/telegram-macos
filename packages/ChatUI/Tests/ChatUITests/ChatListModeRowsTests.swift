@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import XCTest
 import Postbox
 import TelegramCore
@@ -84,7 +84,7 @@ final class ChatListModeRowsTests: XCTestCase {
         XCTAssertTrue(ChatCompactChrome.hostsListAvatar(user(203, "Video", premium: true, videoAvatar: true), hasStories: false))
         XCTAssertFalse(ChatCompactChrome.hostsListAvatar(user(204, "NoPremium", videoAvatar: true), hasStories: false))
 
-        let cache = ChatCompactListHeaderCache(), font = NSFont.systemFont(ofSize: 13), link = NSObject()
+        let cache = ChatCompactListHeaderCache(), font = LoomFont.systemFont(ofSize: 13), link = NSObject()
         let key = ChatCompactListHeaderCache.Key(peerId: user(201, "Author").id, text: "Author", color: .black, font: font, openChat: false)
         let source = ChatTextSpans(segments: [.init(key.text, link: link)], color: key.color, font: font)
         let line = try XCTUnwrap(cache.line(key) { source })

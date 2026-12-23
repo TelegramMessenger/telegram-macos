@@ -1,5 +1,4 @@
-import Cocoa
-import LoomCore
+import Foundation; import LoomCore
 import LoomUI
 import LoomAppKit; import Colors
 
@@ -29,7 +28,7 @@ extension LoomScreenController {
     func syncScrollElasticity() {
         guard meta["scrollElasticity"] != nil || meta["scrollElasticityState"] != nil else { return }
         let name = meta["scrollElasticityState"]?.asString.flatMap { slotValue($0)?.asString }.flatMap { $0.isEmpty ? nil : $0 } ?? meta["scrollElasticity"]?.asString
-        let next: NSScrollView.Elasticity = name == "none" ? .none : .automatic
+        let next: LoomScrollElasticity = name == "none" ? .none : .automatic
         if scrollElasticity != next { scrollElasticity = next }
     }
 
@@ -46,7 +45,7 @@ extension LoomScreenController {
             hostState.openingObserver = nil
             guard isLoaded(), view.window != nil else { return }
             view.layoutSubtreeIfNeeded()
-            let now = CACurrentMediaTime()
+            let now = ProcessInfo.processInfo.systemUptime
             publishOpening(started: now, ends: LoomModalMorph.reduceMotion() ? now : transitionEnd(from: now))
         }
         hostState.openingObserver = observer
@@ -55,7 +54,7 @@ extension LoomScreenController {
 
     func shortenOpening(closing: Bool = false) {
         guard openingSlot != nil, let opening = hostState.opening else { return }
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         guard now < opening.ends else { return }
         let ends = closing ? now : min(opening.ends, transitionEnd(from: now))
         if opening.ends - ends > 0.02 { publishOpening(started: opening.started, ends: ends) }
@@ -94,18 +93,18 @@ extension LoomScreenController {
         guard pressFocusSlot != nil else { return }
         hostState.pressWindow?.removeAllHandlers(for: hostState.pressOwner)
         hostState.pressWindow = window
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            window.set(mouseHandler: { [weak self] event in self?.pressFocus(event); return .rejected }, with: hostState.pressOwner, for: type, priority: .supreme)
-        }
+        window.set(mouseHandler: { [weak self] event in self?.pressFocus(in: event.hostWindow); return .rejected }, with: hostState.pressOwner, for: .mouseDown, priority: .supreme)
+        window.set(mouseHandler: { [weak self] _ in self?.releaseFocus(); return .rejected }, with: hostState.pressOwner, for: .mouseUp, priority: .supreme)
     }
 
-    func pressFocus(_ event: NSEvent) {
+    func pressFocus(in window: PlatformWindow?) {
         guard let slot = pressFocusSlot, let loomView else { return }
-        if event.type == .leftMouseDown {
-            writeHostState(slot, .string(event.window === loomView.window ? loomView.focusedFieldId ?? "" : ""))
-        } else {
-            DispatchQueue.main.async { [weak self] in self?.writeHostState(slot, .string("")) }
-        }
+        writeHostState(slot, .string(window === loomView.window ? loomView.focusedFieldId ?? "" : ""))
+    }
+
+    func releaseFocus() {
+        guard let slot = pressFocusSlot, loomView != nil else { return }
+        DispatchQueue.main.async { [weak self] in self?.writeHostState(slot, .string("")) }
     }
 
     func stopFollowingFocus() {

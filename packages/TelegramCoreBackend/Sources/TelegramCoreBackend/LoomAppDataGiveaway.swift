@@ -10,9 +10,8 @@ extension LoomAppDataAccountHooks {
     public typealias GiveawayHost = (
         initData: (LoomCall) -> (peerId: PeerId, prepaid: PrepaidGiveaway?, isGroup: Bool)?,
         storeProducts: () -> Signal<[GiveawayStoreItem], NoError>,
-        pickRecipients: (PeerId, Set<PeerId>, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
+        pickRecipients: (PeerId, Set<PeerId>, Bool, LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
         pickChannel: (Bool, [PeerId], LoomCall, @escaping ([PeerId]) -> Void) -> Disposable,
-        pickCountries: ([String], LoomCall, @escaping ([String]) -> Void) -> Void,
         presentCheckout: (BotPaymentInvoiceSource, TelegramMediaInvoice, LoomCall, @escaping (Bool) -> Void) -> Bool,
         buyInApp: (String, Int32, AppStoreTransactionPurpose, Signal<Bool, NoError>, LoomCall, @escaping (String) -> Void) -> Disposable,
         celebrate: (LoomCall) -> Void
@@ -180,9 +179,9 @@ extension LoomAppDataAccountBackend {
             session.picker.set(sig.start(next: next))
         }
         switch requestAction.fields {
-        case .giveawayPickRecipients(let event, let inputRecipients):
+        case .giveawayPickRecipients(let event, let inputRecipients, let random):
             let selected = Set((inputRecipients).compactMap { Int64($0.text).map(PeerId.init) })
-            session.picker.set(host.pickRecipients(session.peerId, selected, call) { [weak self] ids in
+            session.picker.set(host.pickRecipients(session.peerId, selected, random == true, call) { [weak self] ids in
                 if ids.isEmpty { call.send(event, [.list([])]); return }
                 fetchPeers(ids) { peers in
                     guard let self else { return }
@@ -198,10 +197,6 @@ extension LoomAppDataAccountBackend {
                     call.send(event, [self.giveawayPeerRecord(peer)])
                 }
             })
-        case .giveawayPickCountries(let event, let inputIds):
-            host.pickCountries((inputIds).map(\.text), call) { codes in
-                call.send(event, [.list(codes.map(Value.string))])
-            }
         case .giveawayPurchase(let event, let inputDraft):
             guard !session.purchasing else { return }
             guard let draft = GiveawayDraft(Value.record(inputDraft), sponsor: session.peerId) else { call.send(event, ["failed"]); return }

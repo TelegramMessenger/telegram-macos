@@ -87,7 +87,7 @@
     "fontSize": 13,
     "rowFontSize": 14,
     "modalCornerRadius": 9,
-    "modalHeaderHeight": 62,
+    "modalHeaderHeight": 56,
     "modalFooterHeight": 54,
     "alertWidth": 320,
     "alertOptionsWidth": 320,
@@ -241,7 +241,7 @@
   "fontFamily": "openSans",
   "presentations": {
     "*": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
-    "settings.root": {"kind": "layer", "width": 431, "margin": 53, "top": [24, 22, 44], "animation": "fade", "dim": "#0000007F"},
+    "settings.root": {"kind": "layer", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
     "peerinfo.root": {"kind": "layer", "width": 431, "margin": 53, "top": [24, 22, 44], "animation": "fade", "dim": "#0000007F"},
     "audio.profileplayer": {"kind": "modal", "width": 344, "height": 290, "animation": "fade", "dim": "#00000000"},
     "settings.privacy.messages": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},

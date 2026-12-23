@@ -70,6 +70,12 @@ test "the quote validates the resale limits and writes the estimate and payout" 
     expect(quoteFor(".5", "ton").amount == 500000000)
     expect(quoteFor("2.5", "ton").proceeds == "2 TON")
     expect(quoteFor("2.5", "ton").usd == "~$7.5")
+    expect(quoteFor("1.15", "ton").proceeds == "0.92 TON")
+    expect(quoteFor("2.3", "ton").proceeds == "1.84 TON")
+    expect(quoteFor("1.149999999", "ton").proceeds == "0.91 TON")
+    expect(payoutUnits(1150000000, 8000) == 920000000)
+    expect(payoutUnits(20408163, 9800) == 19999999)
+    expect(payoutUnits(1000000000000000, 9800) == 980000000000000)
 }
 
 test "an address owner requires TON unless the platform restricts trading to Stars" {
@@ -101,6 +107,8 @@ test "the payout follows live configuration updates and a wallet gift's fee" {
     set(starsMin: 350)
     expect(quoteFor("340", "stars").amount == nil)
     expect(quoteFor("", "stars").proceeds == "90%")
+    set(starsCommission: 700)
+    expect(contains(quoteFor("330", "stars").proceeds, "231"))
     set(sale: ["addressOwner": true, "feeBps": 450])
     expect(quoteFor("", "ton").proceeds == "95.5%")
 }

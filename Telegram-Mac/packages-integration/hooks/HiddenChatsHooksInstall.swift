@@ -21,7 +21,6 @@ final class HiddenChatsCoordinator {
     private static let idleEventTypes: [CGEventType] = [.keyDown, .flagsChanged, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .leftMouseDragged]
 
     private var transition: HiddenSpaceRevealTransition?
-    private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var workspaceObservations: [PlatformObservation] = []
     private let passcodeDisposable = MetaDisposable()
     private let hideDisposable = MetaDisposable()
@@ -62,16 +61,11 @@ final class HiddenChatsCoordinator {
             _ = hidden.deleteSpace(store: store).start()
             self?.leave(context: hidden, animated: true)
         }
-        for event: PlatformWorkspaceEvent in [.willSleep, .screensDidSleep, .sessionDidResignActive] {
+        for event: PlatformWorkspaceEvent in [.willSleep, .screensDidSleep, .sessionDidResignActive, .screenDidLock] {
             self.workspaceObservations.append(Platform.current.workspace.observe(event) { [weak self] in
                 self?.leaveAll()
             })
         }
-        let distributed = DistributedNotificationCenter.default()
-        let lockObserver = distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: { [weak self] _ in
-            self?.leaveAll()
-        })
-        self.observers.append((distributed, lockObserver))
         self.passcodeDisposable.set((isPasscodeLocked |> deliverOnMainQueue).start(next: { [weak self] locked in
             if locked {
                 self?.leaveAll()
@@ -79,8 +73,8 @@ final class HiddenChatsCoordinator {
         }))
     }
 
-    private func enter(account: Account, slot: any HiddenChatsSpaceSlot, origin: NSView) {
-        guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account, let window = origin.window else {
+    private func enter(account: Account, slot: any HiddenChatsSpaceSlot, origin: PlatformHost) {
+        guard let appContext = appDelegate?.currentApplicationContext, appContext.context.account === account, let window = origin.hostWindow as? Window else {
             return
         }
         let hidden = HiddenChatsContext.context(for: account)
@@ -166,8 +160,7 @@ final class HiddenChatsCoordinator {
         if let song = context.sharedContext.getAudioPlayer()?.currentSong, case let .song(message) = song.entry, peerIds.contains(message.id.peerId) {
             context.sharedContext.endInlinePlayer(animated: false)
         }
-        let navigation = context.bindings.mainViewController.navigation
-        if let list = PeerListSession.binding(navigation.controller), list.mode.isForumLike {
+        if let navigation = context.bindings.mainViewController?.navigation, let list = PeerListSession.binding(navigation.controller), list.mode.isForumLike {
             navigation.close(animated: false)
         }
     }
@@ -181,9 +174,9 @@ final class HiddenChatsCoordinator {
         var leaveTransition: HiddenSpaceRevealTransition?
         if animated, let appContext = appDelegate?.currentApplicationContext, appContext.context.account.id == hidden.accountId {
             let context = appContext.context
-            let searchView = context.bindings.mainViewController.chatList.pane.searchView.searchView
-            let origin: NSView = searchView.window === context.window ? searchView : (context.window.contentView ?? searchView)
-            leaveTransition = HiddenSpaceRevealTransition(context: context, window: context.window, origin: origin)
+            let searchView = context.bindings.mainViewController?.chatList.pane.searchView.searchView
+            let origin: NSView? = searchView?.window === context.window ? searchView : (context.window.contentView ?? searchView)
+            leaveTransition = origin.flatMap { HiddenSpaceRevealTransition(context: context, window: context.window, origin: $0) }
         }
         let hiddenPeerIds = hidden.current.hiddenPeerIds
         hidden.leavePrivate()
@@ -290,11 +283,11 @@ private func scrubHiddenChatTraces(context: AccountContext, peerIds: Set<PeerId>
         let numeric = String(peerId.toInt64())
         exact.insert("\(described)_m_muted")
         exact.insert("\(described)_monoforum_state")
-        exact.insert("\(described)_kConfirmWebApp")
         exact.insert("promo_\(described)_1")
         exact.insert("pendingRequests2_\(described)")
         exact.insert("qrStudioLook_\(numeric)")
         prefixes.append("\(described)_confirm_paid_")
+        prefixes.append("\(described)_kConfirmWebApp")
         prefixes.append("_biometric_bot_\(numeric)_")
         suffixed.append((prefix: "wk2_bot_access_", suffix: "_\(numeric)"))
         suffixed.append((prefix: "qrStudioLook_", suffix: "_\(numeric)"))

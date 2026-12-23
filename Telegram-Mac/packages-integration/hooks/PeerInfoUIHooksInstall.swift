@@ -197,8 +197,8 @@ extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive P
     }
 }
 
-private func storyMediaHex(_ color: NSColor) -> String {
-    guard let rgb = color.usingColorSpace(.sRGB) else { return "text" }
+private func storyMediaHex(_ color: PlatformColor) -> String {
+    let rgb = color.sRGB
     let r = Int((rgb.redComponent * 255).rounded()), g = Int((rgb.greenComponent * 255).rounded()), b = Int((rgb.blueComponent * 255).rounded()), a = Int((rgb.alphaComponent * 255).rounded())
     return String(format: "#%02x%02x%02x%02x", r, g, b, a)
 }
@@ -261,7 +261,8 @@ public extension PeerInfoMediaChatInteraction where Self: ChatInteraction {
     }
 }
 
-private func peerMediaProfileColors(_ colors: Signal<PeerInfoMediaColors?, NoError>) -> Signal<PeerMediaProfileColors?, NoError> {
+func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
+    let colors: Signal<PeerInfoMediaColors?, NoError> = arguments.native("colors") ?? .single(nil)
     return colors |> map { value in
         value.map {
             PeerMediaProfileColors(
@@ -347,13 +348,9 @@ private func installPeerInfoChannelAppActions() {
         guard let store = (context as? AccountContext)?.loomAppData.inviteLinkStore(peerId, adminId: nil) else { return nil }
         return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
     }
-    AppActions.register(.channelSettingsMakeCustomChatController) { context, input in
-        ChatController.makePage(context: context as! AccountContext, chatLocation: .peer(input.0), mode: .customChatContents(contents: input.1))
-    }
 }
 
-func previewPaintInputs(_ args: LoomScreenArguments) -> (EditedImageData, EditImageCanvasOptions)? {
-    guard let request: PreviewSenderPaintRequest = args.native("paint") else { return nil }
+private func makePreviewPaintEditor(_ request: PreviewSenderPaintRequest) -> LoomScreenModal? {
     let data = request.existingData?.unwrap(as: EditedImageData.self) ?? EditedImageData(originalUrl: request.url)
     let options = EditImageCanvasOptions(
         onCancelled: request.onCancelled,
@@ -405,19 +402,17 @@ func previewPaintInputs(_ args: LoomScreenArguments) -> (EditedImageData, EditIm
         alone: true,
         analyticsContext: request.analyticsContext
     )
-    return (data, options)
+    return makeImageCanvas(request.image, context: request.context, actions: data.paintings, entities: data.entities, options: options) { _, _ in } as? LoomScreenModal
 }
 
 private func installPreviewSenderEditorAppActions() {
     var previewImageEditorHooks = PreviewSenderImageEditorHooks()
     previewImageEditorHooks.originalUrl = { $0.unwrap(as: EditedImageData.self)?.originalUrl }
-    PreviewSenderImageEditorHooks.install(previewImageEditorHooks)
-    AppActions.register(.previewSenderLoadEditImageModal) { context, input in
-        let settings: EditControllerSettings = input.1.map { .disableSizes(dimensions: $0, circle: false) } ?? .plain
-        loadEditImageModalController(input.0, context: context, settings: settings, analyticsContext: input.2, onResult: { url, editedData in
-            input.3(url, editedData.map(OpaqueEditedImageData.init))
-        }, onCancelled: input.4, onClose: input.5, completion: input.6)
+    previewImageEditorHooks.paint = makePreviewPaintEditor
+    previewImageEditorHooks.editVideo = { context, url, edited, analytics, cancelled, completion in
+        makeVideoEditor(context: context, url: url, edited: edited as? EditedVideoData, analytics: analytics, onCancelled: cancelled, completion: completion)
     }
+    PreviewSenderImageEditorHooks.install(previewImageEditorHooks)
 }
 
 func installPeerInfoUIHooks() {
@@ -476,43 +471,16 @@ func installPeerInfoUIHooks() {
         }.start()
     }
     hooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
-    hooks.makeMediaPhotosController = { context, chatInteraction, threadInfo, peerId, tags, isEmbeddedInProfile, page, profileTheme in
-        PeerMediaPhotosController(context: context, chatInteraction: PeerMediaUIHooks.shared.adaptChatInteraction(chatInteraction, context, peerId), threadInfo: threadInfo as? ThreadInfo, peerId: peerId, tags: tags, isEmbeddedInProfile: isEmbeddedInProfile, page: page as! PeerMediaPhotosPage, profileTheme: peerMediaProfileColors(profileTheme))
-    }
-    hooks.makeMediaListController = { context, peerId, threadInfo, tags, chatInteraction, profileTheme, analyticsContext in
-        let search = PeerMediaListSearch()
-        let controller = PeerMediaListLoomController(context: context, peerId: peerId, threadInfo: threadInfo as? ThreadInfo, tags: tags, chatInteraction: PeerMediaUIHooks.shared.adaptChatInteraction(chatInteraction, context, peerId), search: search, profileTheme: peerMediaProfileColors(profileTheme), analyticsContext: analyticsContext)
-        return (controller, search)
-    }
-    hooks.makeMediaSavedMessagesController = { PeerMediaSavedMessagesController(context: $0 as! AccountContext, peerId: $1, isEmbeddedInProfile: $2, profileTheme: peerMediaProfileColors($3), analyticsContext: $4) }
-    hooks.makeMediaPollsController = { PeerMediaPollsController(context: $0 as! AccountContext, peerId: $1, isEmbeddedInProfile: $2, profileTheme: peerMediaProfileColors($3), analyticsContext: $4) }
-
-    hooks.makeSavedPeersController = SavedPeersController
     hooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
-    hooks.showPremiumBoarding = { prem(with: PremiumBoardingController(context: $0, source: premiumLogEventsSource($1), openFeatures: $2, analyticsContext: $3), for: $0.window) }
+    hooks.showPremiumBoarding = { prem(with: LoomScreens.controller("premium.boarding", context: $0, state: ["openFeatures": .bool($2)], native: ["source": premiumLogEventsSource($1), "analytics": $3 as Any]), for: $0.window) }
     hooks.selectReportReason = reportReasonSelector(context:)
-    hooks.loadSquareAvatarImageEditor = { url, context, confirm, onResult, onClose, completion in
-        loadEditImageModalController(url, context: context, settings: .avatar, confirm: confirm, onResult: { editedUrl, _ in onResult(editedUrl) }, onClose: onClose, completion: completion)
-    }
     hooks.selectVideoAvatar = { context, path, localize, signal, confirm in
         selectVideoAvatar(context: context, path: path, localize: localize, signal: { signal($0 |> map(peerInfoVideoAvatarState)) }, confirm: confirm)
     }
-    AvatarConstructor.register { args, object in
-        guard let photo: (Signal<NSImage, NoError>) -> Void = args.native("photo"), let video: (Signal<PeerInfoVideoAvatarState, NoError>) -> Void = args.native("video") else { return }
-        makeAvatarVideo(object, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) })
+    hooks.showAvatarConstructor = { context, photo, video in
+        presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(peerInfoVideoAvatarState)) }) }
     }
     hooks.showStories = { StoryModalController.ShowStories(context: $0 as! AccountContext, isHidden: false, initialId: $1, singlePeer: true, analyticsContext: $2) }
-    hooks.makeStandaloneArchivedStoriesController = { StoryMediaSession.make(context: $0 as! AccountContext, peerId: $1, listContext: $2, standalone: true, isArchived: true) }
-    hooks.makeStoryMediaController = { context, peerId, listContext, isArchived, isEmbeddedInProfile in
-        StoryMediaSession.make(context: context as! AccountContext, peerId: peerId, listContext: listContext, isArchived: isArchived, isEmbeddedInProfile: isEmbeddedInProfile)
-    }
-    hooks.makeMediaGiftsController = { context, peerId, starGiftsProfile, isEmbeddedInProfile, externalArguments in
-        PeerMediaGiftsController(context: context, peerId: peerId, starGiftsProfile: starGiftsProfile, isEmbeddedInProfile: isEmbeddedInProfile, externalArguments: {
-            externalArguments(PeerInfoMediaGiftsExternalArguments(setAlbum: $0.setAlbum, setProfileColors: $0.setProfileColors, menuItems: $0.menuItems))
-        })
-    }
-    hooks.makeChatController = { ChatController.makePage(context: $0 as! AccountContext, chatLocation: .peer($1), initialAction: $2) }
-    hooks.makeChatAdditionController = { ChatController.makePage(context: $0 as! AccountContext, chatLocation: .peer($1), focusTarget: .init(messageId: $2), initialAction: $3, additional: true) }
     hooks.isChatControllerForPeer = { controller, peerId, requireNoThread in
         guard let chat = ChatController.binding(controller) else { return false }
         return requireNoThread ? (chat.chatLocation.peerId == peerId && chat.chatLocation.threadId == nil) : chat.chatInteraction.peerId == peerId
@@ -541,12 +509,13 @@ func installPeerInfoUIHooks() {
     hooks.selectVerifyAccount = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.bots, .channels, .groups, .remote], excludePeerIds: [$2]), limit: 1, confirmation: $3) }
     hooks.selectGroupOrChannel = { LoomPeerPicker.present(window: $0.window, context: $0, title: $1, source: .chats(settings: [.groups, .channels]), limit: 1) }
     hooks.presentBotInvitePicker = LoomPeerPicker.presentBotInvite(context:window:bot:)
-    hooks.addCaptureExclusion = { accountCaptureExclusionManager(for: $0)?.addExclusion(for: $1, view: $2) }
-    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: $2) } }
+    hooks.addCaptureExclusion = { if let window = $1 as? NSWindow, let view = ($2 as? LoomHost)?.appKitView { accountCaptureExclusionManager(for: $0)?.addExclusion(for: window, view: view) } else { nil } }
+    hooks.removeCaptureExclusion = { if let token = $1 as? CaptureExclusionManager.Token, let window = $2 as? NSWindow { accountCaptureExclusionManager(for: $0)?.removeExclusion(token, for: window) } }
     hooks.diceAnimationEffect = { $0.diceCache.animationEffect(for: $1) }
-    hooks.detachedWindowReservedWidth = DetachedWindowControls.reservedWidth(in:)
     PeerInfoUIHooks.install(hooks)
     installPeerInfoChannelAppActions()
     installPreviewSenderChatHooks()
     installPreviewSenderEditorAppActions()
 }
+
+extension GiftAlbumAssets: PeerInfoGiftAlbums {}

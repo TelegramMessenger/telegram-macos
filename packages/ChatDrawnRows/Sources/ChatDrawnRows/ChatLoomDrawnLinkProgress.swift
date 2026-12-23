@@ -1,5 +1,6 @@
-import Cocoa
+import Foundation
 import ChatCore
+import LinkProgressHit
 import LoomCore
 import LoomUI
 import TelegramTheme
@@ -7,9 +8,9 @@ import PlatformServices
 
 public enum ChatLoomDrawnLinkProgress {
     public enum Part: Equatable {
-        case text(CGRect, color: NSColor)
-        case block(CGRect, color: NSColor)
-        case button(CGRect, color: NSColor)
+        case text(CGRect, color: PlatformColor)
+        case block(CGRect, color: PlatformColor)
+        case button(CGRect, color: PlatformColor)
     }
 
     public static var motion: Bool {
@@ -30,18 +31,17 @@ public enum ChatLoomDrawnLinkProgress {
     }
 
     static func anchorPart(_ target: ChatLoomDrawnRowTarget, local: CGPoint, pressed: CGPoint) -> Part? {
-        guard let anchor = target.anchors.last(where: { $0.frame.contains(local) }), anchor.frame.contains(pressed) else { return nil }
+        guard let hit = LinkProgressHit.resolve(target.anchors, local: local, pressed: pressed) else { return nil }
         let item = target.item
-        if anchor.id == "webpage" || anchor.id == "webpage:action" || anchor.id == "webpage:media" {
-            guard let block = target.anchors.last(where: { $0.id == "webpage" && $0.frame.contains(local) }), let message = item.message else { return nil }
+        switch hit {
+        case let .block(frame):
+            guard let message = item.message else { return nil }
             let color = item.presentation.chat.webPreviewActivity(item.context.peerNameColors, message: message, account: item.context.account, bubbled: item.isBubbled).main
-            return .block(block.frame, color: color)
-        }
-        if anchor.id.hasPrefix("markup:") {
+            return .block(frame, color: color)
+        case let .button(frame):
             let presentation = item.presentation
-            return .button(anchor.frame, color: presentation.controllerBackgroundMode.hasWallpaper ? presentation.chatServiceItemTextColor : presentation.colors.text)
+            return .button(frame, color: presentation.controllerBackgroundMode.hasWallpaper ? presentation.chatServiceItemTextColor : presentation.colors.text)
         }
-        return nil
     }
 
     static func regionPart(_ region: ChatLoomTextBubble.Region, target: ChatLoomDrawnRowTarget) -> Part? {

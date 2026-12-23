@@ -3,6 +3,7 @@ import HostedRows
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
+import LoomTelegram
 import LoomUI
 import XCTest
 @testable import PeerInfoUI
@@ -135,12 +136,50 @@ final class PeerInfoLoomPageTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 35.5)
     }
 
+    func testPersonalChannelStatusLoadsCurrentPeerKeyAcrossReuseAndThemes() throws {
+        func data(peerId: String, status: Bool, dark: Bool) -> Value {
+            let row: Value = .record([
+                "id": "r0", "index": 0, "kind": "personalChannel", "height": 98, "cardY": 29,
+                "layoutWidth": 280, "leftInset": 14, "rightInset": 14, "loading": false,
+                "avatar": .record(["image": .string("peer:" + peerId)]),
+                "header": .record(["text": "PERSONAL CHANNEL", "spans": .list([.record(["text": "PERSONAL CHANNEL"])]), "width": 140, "height": 14]),
+                "title": .record(["text": "Channel", "spans": .list([.record(["text": "Channel"])]), "width": 90, "height": 16]),
+                "status": status ? .record(["peerId": .string(peerId), "width": 20, "height": 20]) : .null,
+                "subscribers": .null, "preview": .null, "date": .null,
+            ])
+            return .record([
+                "rows": .list([row]), "width": 280, "resizeDuration": 0, "icon": dark ? "white" : "",
+                "fill": dark ? "#1c1c1eff" : "#ffffffff", "separator": dark ? "#ffffff26" : "#eaeaeaff",
+            ])
+        }
+
+        let first = "9007199254740993", second = "9007199254740999"
+        let runtime = LoomRuntime(document: try PeerInfoLoomRowsItem.source.bundledDocument(),
+                                  initialState: ["data": data(peerId: first, status: true, dark: false)],
+                                  libraries: LoomLibraries([LoomTelegramLibraries.ui]), trust: .app)
+        runtime.activateSources()
+
+        func statusElement() -> Element? {
+            _ = runtime.flush()
+            var found: Element?
+            runtime.root.forEachDescendant { if $0.style.id == "status:r0" { found = $0 } }
+            return found
+        }
+
+        XCTAssertEqual(try XCTUnwrap(statusElement()).style.image, "peerStatus:\(first):big:tint=accent")
+        for (peerId, dark) in [(first, true), (second, true), (second, false), (first, false)] {
+            runtime.set("data", data(peerId: peerId, status: true, dark: dark))
+            XCTAssertEqual(try XCTUnwrap(statusElement()).style.image, "peerStatus:\(peerId):big:tint=accent")
+        }
+        runtime.set("data", data(peerId: first, status: false, dark: false))
+        XCTAssertNil(statusElement())
+    }
+
     func testPeerRowHexColors() {
-        let samples: [(NSColor, String)] = [
-            (NSColor(srgbRed: 1, green: 0, blue: 0.5, alpha: 0.8), "#ff0080cc"),
-            (NSColor(srgbRed: -0.2, green: 1.5, blue: 0, alpha: 1), "#00ff00ff"),
+        let samples: [(PlatformColor, String)] = [
+            (PlatformColor(red: 1, green: 0, blue: 0.5, alpha: 0.8), "#ff0080cc"),
+            (PlatformColor(red: -0.2, green: 1.5, blue: 0, alpha: 1), "#00ff00ff"),
             (.white, "#ffffffff"), (.black, "#000000ff"), (.clear, "#00000000"),
-            (NSColor(patternImage: NSImage(size: NSSize(width: 2, height: 2))), "#00000000"),
         ]
         for (color, expected) in samples { XCTAssertEqual(PeerInfoLoomRowsItem.hex(color), expected) }
     }

@@ -13,5 +13,5 @@ scenario "closed" {
 scenario "files" {
     width(720)
     height(120)
-    state(s: ["files": [["id": 1, "image": false, "thumb": "", "name": "a.long.word.document.with.many.parts.pdf", "sizeText": "150 KB"], ["id": 2, "image": false, "thumb": "", "name": "短.mp4", "sizeText": "8 KB"], ["id": 3, "image": false, "thumb": "", "name": "ملف التقرير.docx", "sizeText": "2 KB"]], "bg": "#80808033", "infoColor": "grayText", "remove": "", "removeW": 0, "removeH": 0, "previousCount": 3])
+    state(s: ["files": [["id": 1, "image": false, "thumb": "", "name": "a.long.word.document.with.many.parts.pdf", "size": 153600], ["id": 2, "image": false, "thumb": "", "name": "短.mp4", "size": 8192], ["id": 3, "image": false, "thumb": "", "name": "ملف التقرير.docx", "size": 2048]], "bg": "#80808033", "infoColor": "grayText", "remove": "", "removeW": 0, "removeH": 0, "previousCount": 3])
 }

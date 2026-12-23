@@ -48,7 +48,14 @@ public final class AuthPhoneInputModel {
     }
 
     static func digits(_ text: String) -> String {
-        text.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+        withLatinDigits(text).components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+    }
+
+    private static func withLatinDigits(_ text: String) -> String {
+        text.unicodeScalars.map { scalar in
+            guard scalar.properties.numericType == .decimal, let value = scalar.properties.numericValue else { return String(scalar) }
+            return String(Int(value))
+        }.joined()
     }
 
     public func setCountries(_ countries: [Country]) {
@@ -86,6 +93,7 @@ public final class AuthPhoneInputModel {
 
     func selectCountry(id: String) -> Bool {
         guard let country = manager.item(bySmallCountryName: id), !country.hidden else { return false }
+        hasChanges = true
         select(country, updateCode: true)
         if let countryCode = selectedCode {
             preferredCountryIdForCode[countryCode.code] = country.id
@@ -95,9 +103,8 @@ public final class AuthPhoneInputModel {
 
     func setExternal(_ value: String) -> AuthPhoneInputChange? {
         guard !hasChanges else { return nil }
-        code = value
         number = ""
-        return codeEdited(code)
+        return codeEdited(value)
     }
 
     func handle(_ event: AuthPhoneInputEvent, locked: Bool) -> AuthPhoneInputChange? {
@@ -121,7 +128,7 @@ public final class AuthPhoneInputModel {
 
     func codeEdited(_ text: String) -> AuthPhoneInputChange {
         hasChanges = true
-        code = text
+        code = Self.withLatinDigits(text)
         return processCode()
     }
 

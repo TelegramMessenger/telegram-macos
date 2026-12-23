@@ -1,8 +1,7 @@
 import Foundation
-import CoreText
 import ChatCore
 import ChatDrawnRows
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramCore
 import Postbox
 import ChatModeTypes
@@ -96,7 +95,7 @@ final class ChatLoomHistoryDateMount {
     private var inkVersion = 0
     private var published: Value = .null
     private var pointer: CGPoint?
-    private var titleInk: (line: CTLine?, palette: Int?) = (nil, nil)
+    private var titleInk: (line: AnyObject?, palette: Int?) = (nil, nil)
     private var titleSpans: Value = .list([])
     private var countLocation: SearchMessagesLocation?
     private let countRequest = MetaDisposable()

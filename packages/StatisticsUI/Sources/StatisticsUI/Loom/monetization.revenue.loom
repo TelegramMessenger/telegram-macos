@@ -1,8 +1,14 @@
 import "./monetization.transactions.loom"
 title "Stats.Monetization"
-meta analytics = "peer_info.monetization"
+requires account
+meta title = onlyTon ? l10n("Stats.Ton") : nil
+meta analytics = amountEntry ? "peer_info.stars_balance.withdraw" : "peer_info.monetization"
+meta presentation = amountEntry ? "modal" : "push"
+meta header = amountEntry ? false : nil
+meta returnKey = amountEntry ? "primary" : nil
 meta priority = "medium"
 
+import app
 import format
 import monetization
 import navigate
@@ -21,6 +27,7 @@ state withdrawal = nil
 state checking = false
 state finished = false
 state currency = "TON"
+state appLocale = nil from app.locale()
 state revenue = nil from monetization.revenue(amountEntry ? "" : revenuePeerId, onlyTon)
 state ads = nil from monetization.adControls(revenuePeerId, revenue.loaded && revenue.isChannel)
 state countdown = false
@@ -188,8 +195,8 @@ component BalanceAmount(balance, logo, isTon) {
 }
 
 func adsProceedsDate(fromDate, toDate) {
-    let start = formatDate(fromDate ?? toDate, "medium")
-    let end = formatDate(toDate ?? fromDate, "medium")
+    let start = formatDate(fromDate ?? toDate, "medium", appLocale.language)
+    let end = formatDate(toDate ?? fromDate, "medium", appLocale.language)
     return start == end ? start : start + " – " + end
 }
 

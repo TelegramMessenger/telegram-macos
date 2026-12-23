@@ -9,7 +9,9 @@ meta returnKey = "primary"
 meta analytics = "wallet.transfer.comment"
 meta headerContentInset = 56
 meta activePageChrome = true
+requires account
 
+import walletTheme
 import ui
 import "./wallet.transfer.loom"
 

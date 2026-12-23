@@ -1,17 +1,18 @@
 import Colors
-import Cocoa
+import Foundation
+import PlatformServices
 import Strings
 
 public final class InputViewTheme: ValueEquatable {
     public final class Quote: ValueEquatable {
         public let foreground: PeerNameColors.Colors
-        public let icon: NSImage
-        public let collapse: NSImage
-        public let expand: NSImage
+        public let icon: PlatformImage
+        public let collapse: PlatformImage
+        public let expand: PlatformImage
         public init(foreground: PeerNameColors.Colors,
-                    icon: NSImage,
-                    collapse: NSImage,
-                    expand: NSImage
+                    icon: PlatformImage,
+                    collapse: PlatformImage,
+                    expand: PlatformImage
         ) {
             self.foreground = foreground
             self.collapse = collapse
@@ -25,14 +26,14 @@ public final class InputViewTheme: ValueEquatable {
     }
     
     public let quote: Quote
-    public let indicatorColor: NSColor
-    public let backgroundColor: NSColor
-    public let selectingColor: NSColor
-    public let textColor: NSColor
-    public let accentColor: NSColor
+    public let indicatorColor: PlatformColor
+    public let backgroundColor: PlatformColor
+    public let selectingColor: PlatformColor
+    public let textColor: PlatformColor
+    public let accentColor: PlatformColor
     public let fontSize: CGFloat
-    public let grayTextColor: NSColor
-    public init(quote: Quote, indicatorColor: NSColor, backgroundColor: NSColor, selectingColor: NSColor, textColor: NSColor, accentColor: NSColor, grayTextColor: NSColor, fontSize: CGFloat) {
+    public let grayTextColor: PlatformColor
+    public init(quote: Quote, indicatorColor: PlatformColor, backgroundColor: PlatformColor, selectingColor: PlatformColor, textColor: PlatformColor, accentColor: PlatformColor, grayTextColor: PlatformColor, fontSize: CGFloat) {
         self.quote = quote
         self.indicatorColor = indicatorColor
         self.backgroundColor = backgroundColor
@@ -48,7 +49,7 @@ public final class InputViewTheme: ValueEquatable {
             && textColor == rhs.textColor && fontSize == rhs.fontSize && grayTextColor == rhs.grayTextColor && accentColor == rhs.accentColor
     }
 
-    private func copy(quote: PeerNameColors.Colors? = nil, textColor: NSColor? = nil, grayTextColor: NSColor? = nil, fontSize: CGFloat? = nil) -> InputViewTheme {
+    private func copy(quote: PeerNameColors.Colors? = nil, textColor: PlatformColor? = nil, grayTextColor: PlatformColor? = nil, fontSize: CGFloat? = nil) -> InputViewTheme {
         return InputViewTheme(
             quote: Quote(foreground: quote ?? self.quote.foreground, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand),
             indicatorColor: indicatorColor, backgroundColor: backgroundColor, selectingColor: selectingColor, textColor: textColor ?? self.textColor,
@@ -57,23 +58,27 @@ public final class InputViewTheme: ValueEquatable {
     }
 
     private static let currentLock = NSLock()
-    private static var currentValue = InputViewTheme(quote: .init(foreground: .init(main: NSColor.accent), icon: NSImage(size: NSSize(width: 1, height: 1)), collapse: NSImage(size: NSSize(width: 1, height: 1)), expand: NSImage(size: NSSize(width: 1, height: 1))), indicatorColor: NSColor.accent, backgroundColor: NSColor.grayBackground, selectingColor: NSColor.selectText, textColor: NSColor.textColor, accentColor: NSColor.accent, grayTextColor: NSColor.grayText, fontSize: 13)
+    private static var currentValue = InputViewTheme(quote: .init(foreground: .init(main: PlatformColor.accent), icon: PlatformImage.empty, collapse: PlatformImage.empty, expand: PlatformImage.empty), indicatorColor: PlatformColor.accent, backgroundColor: PlatformColor.grayBackground, selectingColor: PlatformColor.selectText, textColor: PlatformColor.text, accentColor: PlatformColor.accent, grayTextColor: PlatformColor.grayText, fontSize: 13)
     public static var current: InputViewTheme {
         get { currentLock.lock(); defer { currentLock.unlock() }; return currentValue }
         set { currentLock.lock(); currentValue = newValue; currentLock.unlock() }
     }
     public func withUpdatedQuote(_ colors: PeerNameColors.Colors) -> InputViewTheme { copy(quote: colors) }
-    public func withUpdatedPlaceholderColor(_ color: NSColor) -> InputViewTheme { copy(grayTextColor: color) }
+    public func withUpdatedPlaceholderColor(_ color: PlatformColor) -> InputViewTheme { copy(grayTextColor: color) }
     public func withUpdatedFontSize(_ fontSize: CGFloat) -> InputViewTheme { copy(fontSize: fontSize) }
 }
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+
 public struct SearchTheme {
-    public let backgroundColor: NSColor
+    public let backgroundColor: PlatformColor
     public let searchImage:CGImage
     public let clearImage:CGImage
     public let placeholder:()->String
-    public let textColor: NSColor
-    public let placeholderColor: NSColor
-    public init(_ backgroundColor: NSColor, _ searchImage:CGImage, _ clearImage:CGImage, _ placeholder:@escaping()->String, _ textColor: NSColor, _ placeholderColor: NSColor) {
+    public let textColor: PlatformColor
+    public let placeholderColor: PlatformColor
+    public init(_ backgroundColor: PlatformColor, _ searchImage:CGImage, _ clearImage:CGImage, _ placeholder:@escaping()->String, _ textColor: PlatformColor, _ placeholderColor: PlatformColor) {
         self.backgroundColor = backgroundColor
         self.searchImage = searchImage
         self.clearImage = clearImage
@@ -81,14 +86,14 @@ public struct SearchTheme {
         self.textColor = textColor
         self.placeholderColor = placeholderColor
     }
-    
 }
+#endif
 
 public enum PaletteWallpaper : Equatable {
     case none
     case url(String)
     case builtin
-    case color(NSColor)
+    case color(PlatformColor)
     public init?(_ string: String) {
         switch string {
         case "none":
@@ -98,7 +103,7 @@ public enum PaletteWallpaper : Equatable {
         default:
             if string.hasPrefix("t.me/bg/") || string.hasPrefix("https://t.me/bg/") || string.hasPrefix("http://t.me/bg/") {
                 self = .url(string)
-            } else if let color = NSColor(hexString: string) {
+            } else if let color = PlatformColor(hexString: string) {
                 self = .color(color)
             } else {
                 return nil
@@ -133,9 +138,9 @@ public struct PaletteAccentColor : ValueEquatable {
         return lhs.accent.argb == rhs.accent.argb && lhs.messages == rhs.messages
     }
     
-    public let accent: NSColor
-    public let messages: [NSColor]?
-    public init(_ accent: NSColor, _ messages: [NSColor]? = nil) {
+    public let accent: PlatformColor
+    public let messages: [PlatformColor]?
+    public init(_ accent: PlatformColor, _ messages: [PlatformColor]? = nil) {
         self.accent = accent.withAlphaComponent(1.0)
         self.messages = messages?.map {
             $0.withAlphaComponent(1.0)
@@ -218,14 +223,16 @@ public class ColorPalette : ValueEquatable {
     public let parent: TelegramBuiltinTheme
     public let wallpaper: PaletteWallpaper
     public let colorSignature: UInt64
-    public let listSelectionBackground: NSColor
-    public let elevatedBackground: NSColor
-    @usableFromInline let colors: ContiguousArray<NSColor>
-    let outgoing: [NSColor]
+    public var listSelectionBackground: PlatformColor {
+        parent.isMonochrome ? monochromeGray(isDark ? 0.38 : 0.91) : accentSelect
+    }
+    public let elevatedBackground: PlatformColor
+    @usableFromInline let colors: ContiguousArray<PlatformColor>
+    let outgoing: [PlatformColor]
     @usableFromInline let isLive: Bool
-    private let storedUnderSelectedColor: NSColor
+    private let storedUnderSelectedColor: PlatformColor
 
-    init(_ info: PaletteInfo, colors: [NSColor], outgoing: [NSColor], live lookup: ((PaletteColor) -> NSColor)? = nil) {
+    init(_ info: PaletteInfo, colors: [PlatformColor], outgoing: [PlatformColor], live lookup: ((PaletteColor) -> PlatformColor)? = nil) {
         precondition(colors.count == PaletteColor.all.count)
         self.isNative = info.isNative
         self.isDark = info.isDark
@@ -243,48 +250,46 @@ public class ColorPalette : ValueEquatable {
         let background = color(.background)
         self.storedUnderSelectedColor = ColorPalette.underSelectedColor(accent: color(.accent), background: background, parent: info.parent)
         if info.parent.isMonochrome {
-            self.listSelectionBackground = monochromeGray(info.isDark ? 0.38 : 0.91)
             self.elevatedBackground = info.isDark ? monochromeGray(0.26) : background
         } else {
-            self.listSelectionBackground = color(.accentSelect)
-            self.elevatedBackground = info.isDark ? background.blended(withFraction: 0.06, of: color(.text)) ?? background : background
+            self.elevatedBackground = info.isDark ? background.blended(withFraction: 0.06, of: color(.text)) : background
         }
     }
 
     public convenience init(
         isNative: Bool, isDark: Bool, tinted: Bool, name: String, parent: TelegramBuiltinTheme, wallpaper: PaletteWallpaper, copyright: String,
-        accentList: [PaletteAccentColor], basicAccent: NSColor, background: NSColor, text: NSColor, grayText: NSColor, link: NSColor,
-        accent: NSColor, redUI: NSColor, greenUI: NSColor, blackTransparent: NSColor, grayTransparent: NSColor, grayUI: NSColor,
-        darkGrayText: NSColor, accentSelect: NSColor, selectText: NSColor, border: NSColor, grayBackground: NSColor, grayForeground: NSColor,
-        grayIcon: NSColor, accentIcon: NSColor, badgeMuted: NSColor, badge: NSColor, indicatorColor: NSColor, selectMessage: NSColor,
-        monospacedPre: NSColor, monospacedCode: NSColor, monospacedPreBubble_incoming: NSColor, monospacedPreBubble_outgoing: NSColor,
-        monospacedCodeBubble_incoming: NSColor, monospacedCodeBubble_outgoing: NSColor, selectTextBubble_incoming: NSColor,
-        selectTextBubble_outgoing: NSColor, bubbleBackground_incoming: NSColor, bubbleBackground_outgoing: [NSColor], bubbleBorder_incoming: NSColor,
-        bubbleBorder_outgoing: NSColor, grayTextBubble_incoming: NSColor, grayTextBubble_outgoing: NSColor, grayIconBubble_incoming: NSColor,
-        grayIconBubble_outgoing: NSColor, accentIconBubble_incoming: NSColor, accentIconBubble_outgoing: NSColor, linkBubble_incoming: NSColor,
-        linkBubble_outgoing: NSColor, textBubble_incoming: NSColor, textBubble_outgoing: NSColor, selectMessageBubble: NSColor,
-        fileActivityBackground: NSColor, fileActivityForeground: NSColor, fileActivityBackgroundBubble_incoming: NSColor,
-        fileActivityBackgroundBubble_outgoing: NSColor, fileActivityForegroundBubble_incoming: NSColor,
-        fileActivityForegroundBubble_outgoing: NSColor, waveformBackground: NSColor, waveformForeground: NSColor,
-        waveformBackgroundBubble_incoming: NSColor, waveformBackgroundBubble_outgoing: NSColor, waveformForegroundBubble_incoming: NSColor,
-        waveformForegroundBubble_outgoing: NSColor, webPreviewActivity: NSColor, webPreviewActivityBubble_incoming: NSColor,
-        webPreviewActivityBubble_outgoing: NSColor, redBubble_incoming: NSColor, redBubble_outgoing: NSColor, greenBubble_incoming: NSColor,
-        greenBubble_outgoing: NSColor, chatReplyTitle: NSColor, chatReplyTextEnabled: NSColor, chatReplyTextDisabled: NSColor,
-        chatReplyTitleBubble_incoming: NSColor, chatReplyTitleBubble_outgoing: NSColor, chatReplyTextEnabledBubble_incoming: NSColor,
-        chatReplyTextEnabledBubble_outgoing: NSColor, chatReplyTextDisabledBubble_incoming: NSColor, chatReplyTextDisabledBubble_outgoing: NSColor,
-        groupPeerNameRed: NSColor, groupPeerNameOrange: NSColor, groupPeerNameViolet: NSColor, groupPeerNameGreen: NSColor,
-        groupPeerNameCyan: NSColor, groupPeerNameLightBlue: NSColor, groupPeerNameBlue: NSColor, peerAvatarRedTop: NSColor,
-        peerAvatarRedBottom: NSColor, peerAvatarOrangeTop: NSColor, peerAvatarOrangeBottom: NSColor, peerAvatarVioletTop: NSColor,
-        peerAvatarVioletBottom: NSColor, peerAvatarGreenTop: NSColor, peerAvatarGreenBottom: NSColor, peerAvatarCyanTop: NSColor,
-        peerAvatarCyanBottom: NSColor, peerAvatarBlueTop: NSColor, peerAvatarBlueBottom: NSColor, peerAvatarPinkTop: NSColor,
-        peerAvatarPinkBottom: NSColor, bubbleBackgroundHighlight_incoming: NSColor, bubbleBackgroundHighlight_outgoing: NSColor,
-        chatDateActive: NSColor, chatDateText: NSColor, revealAction_neutral1_background: NSColor, revealAction_neutral1_foreground: NSColor,
-        revealAction_neutral2_background: NSColor, revealAction_neutral2_foreground: NSColor, revealAction_destructive_background: NSColor,
-        revealAction_destructive_foreground: NSColor, revealAction_constructive_background: NSColor, revealAction_constructive_foreground: NSColor,
-        revealAction_accent_background: NSColor, revealAction_accent_foreground: NSColor, revealAction_warning_background: NSColor,
-        revealAction_warning_foreground: NSColor, revealAction_inactive_background: NSColor, revealAction_inactive_foreground: NSColor,
-        chatBackground: NSColor, listBackground: NSColor, listGrayText: NSColor, grayHighlight: NSColor, focusAnimationColor: NSColor,
-        premium: NSColor, vibrant: NSColor
+        accentList: [PaletteAccentColor], basicAccent: PlatformColor, background: PlatformColor, text: PlatformColor, grayText: PlatformColor, link: PlatformColor,
+        accent: PlatformColor, redUI: PlatformColor, greenUI: PlatformColor, blackTransparent: PlatformColor, grayTransparent: PlatformColor, grayUI: PlatformColor,
+        darkGrayText: PlatformColor, accentSelect: PlatformColor, selectText: PlatformColor, border: PlatformColor, grayBackground: PlatformColor, grayForeground: PlatformColor,
+        grayIcon: PlatformColor, accentIcon: PlatformColor, badgeMuted: PlatformColor, badge: PlatformColor, indicatorColor: PlatformColor, selectMessage: PlatformColor,
+        monospacedPre: PlatformColor, monospacedCode: PlatformColor, monospacedPreBubble_incoming: PlatformColor, monospacedPreBubble_outgoing: PlatformColor,
+        monospacedCodeBubble_incoming: PlatformColor, monospacedCodeBubble_outgoing: PlatformColor, selectTextBubble_incoming: PlatformColor,
+        selectTextBubble_outgoing: PlatformColor, bubbleBackground_incoming: PlatformColor, bubbleBackground_outgoing: [PlatformColor], bubbleBorder_incoming: PlatformColor,
+        bubbleBorder_outgoing: PlatformColor, grayTextBubble_incoming: PlatformColor, grayTextBubble_outgoing: PlatformColor, grayIconBubble_incoming: PlatformColor,
+        grayIconBubble_outgoing: PlatformColor, accentIconBubble_incoming: PlatformColor, accentIconBubble_outgoing: PlatformColor, linkBubble_incoming: PlatformColor,
+        linkBubble_outgoing: PlatformColor, textBubble_incoming: PlatformColor, textBubble_outgoing: PlatformColor, selectMessageBubble: PlatformColor,
+        fileActivityBackground: PlatformColor, fileActivityForeground: PlatformColor, fileActivityBackgroundBubble_incoming: PlatformColor,
+        fileActivityBackgroundBubble_outgoing: PlatformColor, fileActivityForegroundBubble_incoming: PlatformColor,
+        fileActivityForegroundBubble_outgoing: PlatformColor, waveformBackground: PlatformColor, waveformForeground: PlatformColor,
+        waveformBackgroundBubble_incoming: PlatformColor, waveformBackgroundBubble_outgoing: PlatformColor, waveformForegroundBubble_incoming: PlatformColor,
+        waveformForegroundBubble_outgoing: PlatformColor, webPreviewActivity: PlatformColor, webPreviewActivityBubble_incoming: PlatformColor,
+        webPreviewActivityBubble_outgoing: PlatformColor, redBubble_incoming: PlatformColor, redBubble_outgoing: PlatformColor, greenBubble_incoming: PlatformColor,
+        greenBubble_outgoing: PlatformColor, chatReplyTitle: PlatformColor, chatReplyTextEnabled: PlatformColor, chatReplyTextDisabled: PlatformColor,
+        chatReplyTitleBubble_incoming: PlatformColor, chatReplyTitleBubble_outgoing: PlatformColor, chatReplyTextEnabledBubble_incoming: PlatformColor,
+        chatReplyTextEnabledBubble_outgoing: PlatformColor, chatReplyTextDisabledBubble_incoming: PlatformColor, chatReplyTextDisabledBubble_outgoing: PlatformColor,
+        groupPeerNameRed: PlatformColor, groupPeerNameOrange: PlatformColor, groupPeerNameViolet: PlatformColor, groupPeerNameGreen: PlatformColor,
+        groupPeerNameCyan: PlatformColor, groupPeerNameLightBlue: PlatformColor, groupPeerNameBlue: PlatformColor, peerAvatarRedTop: PlatformColor,
+        peerAvatarRedBottom: PlatformColor, peerAvatarOrangeTop: PlatformColor, peerAvatarOrangeBottom: PlatformColor, peerAvatarVioletTop: PlatformColor,
+        peerAvatarVioletBottom: PlatformColor, peerAvatarGreenTop: PlatformColor, peerAvatarGreenBottom: PlatformColor, peerAvatarCyanTop: PlatformColor,
+        peerAvatarCyanBottom: PlatformColor, peerAvatarBlueTop: PlatformColor, peerAvatarBlueBottom: PlatformColor, peerAvatarPinkTop: PlatformColor,
+        peerAvatarPinkBottom: PlatformColor, bubbleBackgroundHighlight_incoming: PlatformColor, bubbleBackgroundHighlight_outgoing: PlatformColor,
+        chatDateActive: PlatformColor, chatDateText: PlatformColor, revealAction_neutral1_background: PlatformColor, revealAction_neutral1_foreground: PlatformColor,
+        revealAction_neutral2_background: PlatformColor, revealAction_neutral2_foreground: PlatformColor, revealAction_destructive_background: PlatformColor,
+        revealAction_destructive_foreground: PlatformColor, revealAction_constructive_background: PlatformColor, revealAction_constructive_foreground: PlatformColor,
+        revealAction_accent_background: PlatformColor, revealAction_accent_foreground: PlatformColor, revealAction_warning_background: PlatformColor,
+        revealAction_warning_foreground: PlatformColor, revealAction_inactive_background: PlatformColor, revealAction_inactive_foreground: PlatformColor,
+        chatBackground: PlatformColor, listBackground: PlatformColor, listGrayText: PlatformColor, grayHighlight: PlatformColor, focusAnimationColor: PlatformColor,
+        premium: PlatformColor, vibrant: PlatformColor
     ) {
         let info = PaletteInfo(isNative: isNative, isDark: isDark, tinted: tinted, name: name, parent: parent, wallpaper: wallpaper, copyright: copyright, accentList: accentList)
         let colors = [
@@ -314,14 +319,14 @@ public class ColorPalette : ValueEquatable {
         self.init(normalizing: info, colors: colors, outgoing: bubbleBackground_outgoing)
     }
 
-    convenience init(normalizing info: PaletteInfo, colors: [NSColor], outgoing: [NSColor]) {
+    convenience init(normalizing info: PaletteInfo, colors: [PlatformColor], outgoing: [PlatformColor]) {
         var colors = colors
         for key in PaletteColor.all where key.isOpaque {
             colors[key.rawValue] = colors[key.rawValue].withAlphaComponent(1.0)
         }
         let outgoing = outgoing.map { $0.withAlphaComponent(1.0) }
-        let blendedOutgoing = outgoing.reduce(outgoing.first!) { $0.blended(withFraction: 0.5, of: $1)! }
-        func keepReadable(_ keys: [PaletteColor], on background: NSColor, replacement: NSColor) {
+        let blendedOutgoing = outgoing.reduce(outgoing.first!) { $0.blended(withFraction: 0.5, of: $1) }
+        func keepReadable(_ keys: [PaletteColor], on background: PlatformColor, replacement: PlatformColor) {
             for key in keys where colors[key.rawValue].isTooCloseHSV(to: background) {
                 colors[key.rawValue] = replacement.brightnessAdjustedColor
             }
@@ -333,23 +338,14 @@ public class ColorPalette : ValueEquatable {
                       .accentIconBubble_incoming, .accentIconBubble_outgoing], on: blendedOutgoing, replacement: blendedOutgoing)
         for key in PaletteColor.all where !key.keepsAlpha {
             let color = colors[key.rawValue]
-            colors[key.rawValue] = color.withAlphaComponent(max(0.6, color.alpha))
+            colors[key.rawValue] = color.withAlphaComponent(max(0.6, color.alphaComponent))
         }
         self.init(info, colors: colors, outgoing: outgoing)
     }
 
-    private static func signature(_ colors: [NSColor], _ outgoing: [NSColor]) -> UInt64 {
+    private static func signature(_ colors: [PlatformColor], _ outgoing: [PlatformColor]) -> UInt64 {
         var signature: UInt64 = 0xcbf29ce484222325
-        var argbByObject: [ObjectIdentifier: UInt32] = [:]
-        argbByObject.reserveCapacity(colors.count + outgoing.count)
-        func argb(_ color: NSColor, _ known: inout UInt32?) -> UInt32 {
-            let argb = known ?? color.argb
-            known = argb
-            return argb
-        }
-        func combine(_ color: NSColor) {
-            signature = (signature ^ UInt64(argb(color, &argbByObject[ObjectIdentifier(color)]))) &* 0x100000001b3
-        }
+        func combine(_ color: PlatformColor) { signature = (signature ^ UInt64(color.argb)) &* 0x100000001b3 }
         for key in PaletteColor.all {
             combine(colors[key.rawValue])
             if key == .bubbleBackground_incoming {
@@ -363,154 +359,154 @@ public class ColorPalette : ValueEquatable {
         return PaletteInfo(isNative: isNative, isDark: isDark, tinted: tinted, name: name, parent: parent, wallpaper: wallpaper, copyright: copyright, accentList: accentList)
     }
 
-    @inlinable public final subscript(key: PaletteColor) -> NSColor {
+    @inlinable public final subscript(key: PaletteColor) -> PlatformColor {
         return isLive ? liveColor(key) : colors[key.rawValue]
     }
 
-    @usableFromInline func liveColor(_ key: PaletteColor) -> NSColor {
+    @usableFromInline func liveColor(_ key: PaletteColor) -> PlatformColor {
         return colors[key.rawValue]
     }
 
-    public var bubbleBackground_outgoing: [NSColor] {
+    public var bubbleBackground_outgoing: [PlatformColor] {
         return outgoing
     }
 
-    @inlinable public final var basicAccent: NSColor { self[.basicAccent] }
-    @inlinable public final var background: NSColor { self[.background] }
-    @inlinable public final var text: NSColor { self[.text] }
-    @inlinable public final var grayText: NSColor { self[.grayText] }
-    @inlinable public final var link: NSColor { self[.link] }
-    @inlinable public final var accent: NSColor { self[.accent] }
-    @inlinable public final var redUI: NSColor { self[.redUI] }
-    @inlinable public final var greenUI: NSColor { self[.greenUI] }
-    @inlinable public final var blackTransparent: NSColor { self[.blackTransparent] }
-    @inlinable public final var grayTransparent: NSColor { self[.grayTransparent] }
-    @inlinable public final var grayUI: NSColor { self[.grayUI] }
-    @inlinable public final var darkGrayText: NSColor { self[.darkGrayText] }
-    @inlinable public final var accentSelect: NSColor { self[.accentSelect] }
-    @inlinable public final var selectText: NSColor { self[.selectText] }
-    @inlinable public final var border: NSColor { self[.border] }
-    @inlinable public final var grayBackground: NSColor { self[.grayBackground] }
-    @inlinable public final var grayForeground: NSColor { self[.grayForeground] }
-    @inlinable public final var grayIcon: NSColor { self[.grayIcon] }
-    @inlinable public final var accentIcon: NSColor { self[.accentIcon] }
-    @inlinable public final var badgeMuted: NSColor { self[.badgeMuted] }
-    @inlinable public final var badge: NSColor { self[.badge] }
-    @inlinable public final var indicatorColor: NSColor { self[.indicatorColor] }
-    @inlinable public final var selectMessage: NSColor { self[.selectMessage] }
-    @inlinable public final var monospacedPre: NSColor { self[.monospacedPre] }
-    @inlinable public final var monospacedCode: NSColor { self[.monospacedCode] }
-    @inlinable public final var monospacedPreBubble_incoming: NSColor { self[.monospacedPreBubble_incoming] }
-    @inlinable public final var monospacedPreBubble_outgoing: NSColor { self[.monospacedPreBubble_outgoing] }
-    @inlinable public final var monospacedCodeBubble_incoming: NSColor { self[.monospacedCodeBubble_incoming] }
-    @inlinable public final var monospacedCodeBubble_outgoing: NSColor { self[.monospacedCodeBubble_outgoing] }
-    @inlinable public final var selectTextBubble_incoming: NSColor { self[.selectTextBubble_incoming] }
-    @inlinable public final var selectTextBubble_outgoing: NSColor { self[.selectTextBubble_outgoing] }
-    @inlinable public final var bubbleBackground_incoming: NSColor { self[.bubbleBackground_incoming] }
-    @inlinable public final var bubbleBorder_incoming: NSColor { self[.bubbleBorder_incoming] }
-    @inlinable public final var bubbleBorder_outgoing: NSColor { self[.bubbleBorder_outgoing] }
-    @inlinable public final var grayTextBubble_incoming: NSColor { self[.grayTextBubble_incoming] }
-    @inlinable public final var grayTextBubble_outgoing: NSColor { self[.grayTextBubble_outgoing] }
-    @inlinable public final var grayIconBubble_incoming: NSColor { self[.grayIconBubble_incoming] }
-    @inlinable public final var grayIconBubble_outgoing: NSColor { self[.grayIconBubble_outgoing] }
-    @inlinable public final var accentIconBubble_incoming: NSColor { self[.accentIconBubble_incoming] }
-    @inlinable public final var accentIconBubble_outgoing: NSColor { self[.accentIconBubble_outgoing] }
-    @inlinable public final var linkBubble_incoming: NSColor { self[.linkBubble_incoming] }
-    @inlinable public final var linkBubble_outgoing: NSColor { self[.linkBubble_outgoing] }
-    @inlinable public final var textBubble_incoming: NSColor { self[.textBubble_incoming] }
-    @inlinable public final var textBubble_outgoing: NSColor { self[.textBubble_outgoing] }
-    @inlinable public final var selectMessageBubble: NSColor { self[.selectMessageBubble] }
-    @inlinable public final var fileActivityBackground: NSColor { self[.fileActivityBackground] }
-    @inlinable public final var fileActivityForeground: NSColor { self[.fileActivityForeground] }
-    @inlinable public final var fileActivityBackgroundBubble_incoming: NSColor { self[.fileActivityBackgroundBubble_incoming] }
-    @inlinable public final var fileActivityBackgroundBubble_outgoing: NSColor { self[.fileActivityBackgroundBubble_outgoing] }
-    @inlinable public final var fileActivityForegroundBubble_incoming: NSColor { self[.fileActivityForegroundBubble_incoming] }
-    @inlinable public final var fileActivityForegroundBubble_outgoing: NSColor { self[.fileActivityForegroundBubble_outgoing] }
-    @inlinable public final var waveformBackground: NSColor { self[.waveformBackground] }
-    @inlinable public final var waveformForeground: NSColor { self[.waveformForeground] }
-    @inlinable public final var waveformBackgroundBubble_incoming: NSColor { self[.waveformBackgroundBubble_incoming] }
-    @inlinable public final var waveformBackgroundBubble_outgoing: NSColor { self[.waveformBackgroundBubble_outgoing] }
-    @inlinable public final var waveformForegroundBubble_incoming: NSColor { self[.waveformForegroundBubble_incoming] }
-    @inlinable public final var waveformForegroundBubble_outgoing: NSColor { self[.waveformForegroundBubble_outgoing] }
-    @inlinable public final var webPreviewActivity: NSColor { self[.webPreviewActivity] }
-    @inlinable public final var webPreviewActivityBubble_incoming: NSColor { self[.webPreviewActivityBubble_incoming] }
-    @inlinable public final var webPreviewActivityBubble_outgoing: NSColor { self[.webPreviewActivityBubble_outgoing] }
-    @inlinable public final var redBubble_incoming: NSColor { self[.redBubble_incoming] }
-    @inlinable public final var redBubble_outgoing: NSColor { self[.redBubble_outgoing] }
-    @inlinable public final var greenBubble_incoming: NSColor { self[.greenBubble_incoming] }
-    @inlinable public final var greenBubble_outgoing: NSColor { self[.greenBubble_outgoing] }
-    @inlinable public final var chatReplyTitle: NSColor { self[.chatReplyTitle] }
-    @inlinable public final var chatReplyTextEnabled: NSColor { self[.chatReplyTextEnabled] }
-    @inlinable public final var chatReplyTextDisabled: NSColor { self[.chatReplyTextDisabled] }
-    @inlinable public final var chatReplyTitleBubble_incoming: NSColor { self[.chatReplyTitleBubble_incoming] }
-    @inlinable public final var chatReplyTitleBubble_outgoing: NSColor { self[.chatReplyTitleBubble_outgoing] }
-    @inlinable public final var chatReplyTextEnabledBubble_incoming: NSColor { self[.chatReplyTextEnabledBubble_incoming] }
-    @inlinable public final var chatReplyTextEnabledBubble_outgoing: NSColor { self[.chatReplyTextEnabledBubble_outgoing] }
-    @inlinable public final var chatReplyTextDisabledBubble_incoming: NSColor { self[.chatReplyTextDisabledBubble_incoming] }
-    @inlinable public final var chatReplyTextDisabledBubble_outgoing: NSColor { self[.chatReplyTextDisabledBubble_outgoing] }
-    @inlinable public final var groupPeerNameRed: NSColor { self[.groupPeerNameRed] }
-    @inlinable public final var groupPeerNameOrange: NSColor { self[.groupPeerNameOrange] }
-    @inlinable public final var groupPeerNameViolet: NSColor { self[.groupPeerNameViolet] }
-    @inlinable public final var groupPeerNameGreen: NSColor { self[.groupPeerNameGreen] }
-    @inlinable public final var groupPeerNameCyan: NSColor { self[.groupPeerNameCyan] }
-    @inlinable public final var groupPeerNameLightBlue: NSColor { self[.groupPeerNameLightBlue] }
-    @inlinable public final var groupPeerNameBlue: NSColor { self[.groupPeerNameBlue] }
-    @inlinable public final var peerAvatarRedTop: NSColor { self[.peerAvatarRedTop] }
-    @inlinable public final var peerAvatarRedBottom: NSColor { self[.peerAvatarRedBottom] }
-    @inlinable public final var peerAvatarOrangeTop: NSColor { self[.peerAvatarOrangeTop] }
-    @inlinable public final var peerAvatarOrangeBottom: NSColor { self[.peerAvatarOrangeBottom] }
-    @inlinable public final var peerAvatarVioletTop: NSColor { self[.peerAvatarVioletTop] }
-    @inlinable public final var peerAvatarVioletBottom: NSColor { self[.peerAvatarVioletBottom] }
-    @inlinable public final var peerAvatarGreenTop: NSColor { self[.peerAvatarGreenTop] }
-    @inlinable public final var peerAvatarGreenBottom: NSColor { self[.peerAvatarGreenBottom] }
-    @inlinable public final var peerAvatarCyanTop: NSColor { self[.peerAvatarCyanTop] }
-    @inlinable public final var peerAvatarCyanBottom: NSColor { self[.peerAvatarCyanBottom] }
-    @inlinable public final var peerAvatarBlueTop: NSColor { self[.peerAvatarBlueTop] }
-    @inlinable public final var peerAvatarBlueBottom: NSColor { self[.peerAvatarBlueBottom] }
-    @inlinable public final var peerAvatarPinkTop: NSColor { self[.peerAvatarPinkTop] }
-    @inlinable public final var peerAvatarPinkBottom: NSColor { self[.peerAvatarPinkBottom] }
-    @inlinable public final var bubbleBackgroundHighlight_incoming: NSColor { self[.bubbleBackgroundHighlight_incoming] }
-    @inlinable public final var bubbleBackgroundHighlight_outgoing: NSColor { self[.bubbleBackgroundHighlight_outgoing] }
-    @inlinable public final var chatDateActive: NSColor { self[.chatDateActive] }
-    @inlinable public final var chatDateText: NSColor { self[.chatDateText] }
-    @inlinable public final var revealAction_neutral1_background: NSColor { self[.revealAction_neutral1_background] }
-    @inlinable public final var revealAction_neutral1_foreground: NSColor { self[.revealAction_neutral1_foreground] }
-    @inlinable public final var revealAction_neutral2_background: NSColor { self[.revealAction_neutral2_background] }
-    @inlinable public final var revealAction_neutral2_foreground: NSColor { self[.revealAction_neutral2_foreground] }
-    @inlinable public final var revealAction_destructive_background: NSColor { self[.revealAction_destructive_background] }
-    @inlinable public final var revealAction_destructive_foreground: NSColor { self[.revealAction_destructive_foreground] }
-    @inlinable public final var revealAction_constructive_background: NSColor { self[.revealAction_constructive_background] }
-    @inlinable public final var revealAction_constructive_foreground: NSColor { self[.revealAction_constructive_foreground] }
-    @inlinable public final var revealAction_accent_background: NSColor { self[.revealAction_accent_background] }
-    @inlinable public final var revealAction_accent_foreground: NSColor { self[.revealAction_accent_foreground] }
-    @inlinable public final var revealAction_warning_background: NSColor { self[.revealAction_warning_background] }
-    @inlinable public final var revealAction_warning_foreground: NSColor { self[.revealAction_warning_foreground] }
-    @inlinable public final var revealAction_inactive_background: NSColor { self[.revealAction_inactive_background] }
-    @inlinable public final var revealAction_inactive_foreground: NSColor { self[.revealAction_inactive_foreground] }
-    @inlinable public final var chatBackground: NSColor { self[.chatBackground] }
-    @inlinable public final var listBackground: NSColor { self[.listBackground] }
-    @inlinable public final var listGrayText: NSColor { self[.listGrayText] }
-    @inlinable public final var grayHighlight: NSColor { self[.grayHighlight] }
-    @inlinable public final var focusAnimationColor: NSColor { self[.focusAnimationColor] }
-    @inlinable public final var premium: NSColor { self[.premium] }
-    @inlinable public final var vibrant: NSColor { self[.vibrant] }
+    @inlinable public final var basicAccent: PlatformColor { self[.basicAccent] }
+    @inlinable public final var background: PlatformColor { self[.background] }
+    @inlinable public final var text: PlatformColor { self[.text] }
+    @inlinable public final var grayText: PlatformColor { self[.grayText] }
+    @inlinable public final var link: PlatformColor { self[.link] }
+    @inlinable public final var accent: PlatformColor { self[.accent] }
+    @inlinable public final var redUI: PlatformColor { self[.redUI] }
+    @inlinable public final var greenUI: PlatformColor { self[.greenUI] }
+    @inlinable public final var blackTransparent: PlatformColor { self[.blackTransparent] }
+    @inlinable public final var grayTransparent: PlatformColor { self[.grayTransparent] }
+    @inlinable public final var grayUI: PlatformColor { self[.grayUI] }
+    @inlinable public final var darkGrayText: PlatformColor { self[.darkGrayText] }
+    @inlinable public final var accentSelect: PlatformColor { self[.accentSelect] }
+    @inlinable public final var selectText: PlatformColor { self[.selectText] }
+    @inlinable public final var border: PlatformColor { self[.border] }
+    @inlinable public final var grayBackground: PlatformColor { self[.grayBackground] }
+    @inlinable public final var grayForeground: PlatformColor { self[.grayForeground] }
+    @inlinable public final var grayIcon: PlatformColor { self[.grayIcon] }
+    @inlinable public final var accentIcon: PlatformColor { self[.accentIcon] }
+    @inlinable public final var badgeMuted: PlatformColor { self[.badgeMuted] }
+    @inlinable public final var badge: PlatformColor { self[.badge] }
+    @inlinable public final var indicatorColor: PlatformColor { self[.indicatorColor] }
+    @inlinable public final var selectMessage: PlatformColor { self[.selectMessage] }
+    @inlinable public final var monospacedPre: PlatformColor { self[.monospacedPre] }
+    @inlinable public final var monospacedCode: PlatformColor { self[.monospacedCode] }
+    @inlinable public final var monospacedPreBubble_incoming: PlatformColor { self[.monospacedPreBubble_incoming] }
+    @inlinable public final var monospacedPreBubble_outgoing: PlatformColor { self[.monospacedPreBubble_outgoing] }
+    @inlinable public final var monospacedCodeBubble_incoming: PlatformColor { self[.monospacedCodeBubble_incoming] }
+    @inlinable public final var monospacedCodeBubble_outgoing: PlatformColor { self[.monospacedCodeBubble_outgoing] }
+    @inlinable public final var selectTextBubble_incoming: PlatformColor { self[.selectTextBubble_incoming] }
+    @inlinable public final var selectTextBubble_outgoing: PlatformColor { self[.selectTextBubble_outgoing] }
+    @inlinable public final var bubbleBackground_incoming: PlatformColor { self[.bubbleBackground_incoming] }
+    @inlinable public final var bubbleBorder_incoming: PlatformColor { self[.bubbleBorder_incoming] }
+    @inlinable public final var bubbleBorder_outgoing: PlatformColor { self[.bubbleBorder_outgoing] }
+    @inlinable public final var grayTextBubble_incoming: PlatformColor { self[.grayTextBubble_incoming] }
+    @inlinable public final var grayTextBubble_outgoing: PlatformColor { self[.grayTextBubble_outgoing] }
+    @inlinable public final var grayIconBubble_incoming: PlatformColor { self[.grayIconBubble_incoming] }
+    @inlinable public final var grayIconBubble_outgoing: PlatformColor { self[.grayIconBubble_outgoing] }
+    @inlinable public final var accentIconBubble_incoming: PlatformColor { self[.accentIconBubble_incoming] }
+    @inlinable public final var accentIconBubble_outgoing: PlatformColor { self[.accentIconBubble_outgoing] }
+    @inlinable public final var linkBubble_incoming: PlatformColor { self[.linkBubble_incoming] }
+    @inlinable public final var linkBubble_outgoing: PlatformColor { self[.linkBubble_outgoing] }
+    @inlinable public final var textBubble_incoming: PlatformColor { self[.textBubble_incoming] }
+    @inlinable public final var textBubble_outgoing: PlatformColor { self[.textBubble_outgoing] }
+    @inlinable public final var selectMessageBubble: PlatformColor { self[.selectMessageBubble] }
+    @inlinable public final var fileActivityBackground: PlatformColor { self[.fileActivityBackground] }
+    @inlinable public final var fileActivityForeground: PlatformColor { self[.fileActivityForeground] }
+    @inlinable public final var fileActivityBackgroundBubble_incoming: PlatformColor { self[.fileActivityBackgroundBubble_incoming] }
+    @inlinable public final var fileActivityBackgroundBubble_outgoing: PlatformColor { self[.fileActivityBackgroundBubble_outgoing] }
+    @inlinable public final var fileActivityForegroundBubble_incoming: PlatformColor { self[.fileActivityForegroundBubble_incoming] }
+    @inlinable public final var fileActivityForegroundBubble_outgoing: PlatformColor { self[.fileActivityForegroundBubble_outgoing] }
+    @inlinable public final var waveformBackground: PlatformColor { self[.waveformBackground] }
+    @inlinable public final var waveformForeground: PlatformColor { self[.waveformForeground] }
+    @inlinable public final var waveformBackgroundBubble_incoming: PlatformColor { self[.waveformBackgroundBubble_incoming] }
+    @inlinable public final var waveformBackgroundBubble_outgoing: PlatformColor { self[.waveformBackgroundBubble_outgoing] }
+    @inlinable public final var waveformForegroundBubble_incoming: PlatformColor { self[.waveformForegroundBubble_incoming] }
+    @inlinable public final var waveformForegroundBubble_outgoing: PlatformColor { self[.waveformForegroundBubble_outgoing] }
+    @inlinable public final var webPreviewActivity: PlatformColor { self[.webPreviewActivity] }
+    @inlinable public final var webPreviewActivityBubble_incoming: PlatformColor { self[.webPreviewActivityBubble_incoming] }
+    @inlinable public final var webPreviewActivityBubble_outgoing: PlatformColor { self[.webPreviewActivityBubble_outgoing] }
+    @inlinable public final var redBubble_incoming: PlatformColor { self[.redBubble_incoming] }
+    @inlinable public final var redBubble_outgoing: PlatformColor { self[.redBubble_outgoing] }
+    @inlinable public final var greenBubble_incoming: PlatformColor { self[.greenBubble_incoming] }
+    @inlinable public final var greenBubble_outgoing: PlatformColor { self[.greenBubble_outgoing] }
+    @inlinable public final var chatReplyTitle: PlatformColor { self[.chatReplyTitle] }
+    @inlinable public final var chatReplyTextEnabled: PlatformColor { self[.chatReplyTextEnabled] }
+    @inlinable public final var chatReplyTextDisabled: PlatformColor { self[.chatReplyTextDisabled] }
+    @inlinable public final var chatReplyTitleBubble_incoming: PlatformColor { self[.chatReplyTitleBubble_incoming] }
+    @inlinable public final var chatReplyTitleBubble_outgoing: PlatformColor { self[.chatReplyTitleBubble_outgoing] }
+    @inlinable public final var chatReplyTextEnabledBubble_incoming: PlatformColor { self[.chatReplyTextEnabledBubble_incoming] }
+    @inlinable public final var chatReplyTextEnabledBubble_outgoing: PlatformColor { self[.chatReplyTextEnabledBubble_outgoing] }
+    @inlinable public final var chatReplyTextDisabledBubble_incoming: PlatformColor { self[.chatReplyTextDisabledBubble_incoming] }
+    @inlinable public final var chatReplyTextDisabledBubble_outgoing: PlatformColor { self[.chatReplyTextDisabledBubble_outgoing] }
+    @inlinable public final var groupPeerNameRed: PlatformColor { self[.groupPeerNameRed] }
+    @inlinable public final var groupPeerNameOrange: PlatformColor { self[.groupPeerNameOrange] }
+    @inlinable public final var groupPeerNameViolet: PlatformColor { self[.groupPeerNameViolet] }
+    @inlinable public final var groupPeerNameGreen: PlatformColor { self[.groupPeerNameGreen] }
+    @inlinable public final var groupPeerNameCyan: PlatformColor { self[.groupPeerNameCyan] }
+    @inlinable public final var groupPeerNameLightBlue: PlatformColor { self[.groupPeerNameLightBlue] }
+    @inlinable public final var groupPeerNameBlue: PlatformColor { self[.groupPeerNameBlue] }
+    @inlinable public final var peerAvatarRedTop: PlatformColor { self[.peerAvatarRedTop] }
+    @inlinable public final var peerAvatarRedBottom: PlatformColor { self[.peerAvatarRedBottom] }
+    @inlinable public final var peerAvatarOrangeTop: PlatformColor { self[.peerAvatarOrangeTop] }
+    @inlinable public final var peerAvatarOrangeBottom: PlatformColor { self[.peerAvatarOrangeBottom] }
+    @inlinable public final var peerAvatarVioletTop: PlatformColor { self[.peerAvatarVioletTop] }
+    @inlinable public final var peerAvatarVioletBottom: PlatformColor { self[.peerAvatarVioletBottom] }
+    @inlinable public final var peerAvatarGreenTop: PlatformColor { self[.peerAvatarGreenTop] }
+    @inlinable public final var peerAvatarGreenBottom: PlatformColor { self[.peerAvatarGreenBottom] }
+    @inlinable public final var peerAvatarCyanTop: PlatformColor { self[.peerAvatarCyanTop] }
+    @inlinable public final var peerAvatarCyanBottom: PlatformColor { self[.peerAvatarCyanBottom] }
+    @inlinable public final var peerAvatarBlueTop: PlatformColor { self[.peerAvatarBlueTop] }
+    @inlinable public final var peerAvatarBlueBottom: PlatformColor { self[.peerAvatarBlueBottom] }
+    @inlinable public final var peerAvatarPinkTop: PlatformColor { self[.peerAvatarPinkTop] }
+    @inlinable public final var peerAvatarPinkBottom: PlatformColor { self[.peerAvatarPinkBottom] }
+    @inlinable public final var bubbleBackgroundHighlight_incoming: PlatformColor { self[.bubbleBackgroundHighlight_incoming] }
+    @inlinable public final var bubbleBackgroundHighlight_outgoing: PlatformColor { self[.bubbleBackgroundHighlight_outgoing] }
+    @inlinable public final var chatDateActive: PlatformColor { self[.chatDateActive] }
+    @inlinable public final var chatDateText: PlatformColor { self[.chatDateText] }
+    @inlinable public final var revealAction_neutral1_background: PlatformColor { self[.revealAction_neutral1_background] }
+    @inlinable public final var revealAction_neutral1_foreground: PlatformColor { self[.revealAction_neutral1_foreground] }
+    @inlinable public final var revealAction_neutral2_background: PlatformColor { self[.revealAction_neutral2_background] }
+    @inlinable public final var revealAction_neutral2_foreground: PlatformColor { self[.revealAction_neutral2_foreground] }
+    @inlinable public final var revealAction_destructive_background: PlatformColor { self[.revealAction_destructive_background] }
+    @inlinable public final var revealAction_destructive_foreground: PlatformColor { self[.revealAction_destructive_foreground] }
+    @inlinable public final var revealAction_constructive_background: PlatformColor { self[.revealAction_constructive_background] }
+    @inlinable public final var revealAction_constructive_foreground: PlatformColor { self[.revealAction_constructive_foreground] }
+    @inlinable public final var revealAction_accent_background: PlatformColor { self[.revealAction_accent_background] }
+    @inlinable public final var revealAction_accent_foreground: PlatformColor { self[.revealAction_accent_foreground] }
+    @inlinable public final var revealAction_warning_background: PlatformColor { self[.revealAction_warning_background] }
+    @inlinable public final var revealAction_warning_foreground: PlatformColor { self[.revealAction_warning_foreground] }
+    @inlinable public final var revealAction_inactive_background: PlatformColor { self[.revealAction_inactive_background] }
+    @inlinable public final var revealAction_inactive_foreground: PlatformColor { self[.revealAction_inactive_foreground] }
+    @inlinable public final var chatBackground: PlatformColor { self[.chatBackground] }
+    @inlinable public final var listBackground: PlatformColor { self[.listBackground] }
+    @inlinable public final var listGrayText: PlatformColor { self[.listGrayText] }
+    @inlinable public final var grayHighlight: PlatformColor { self[.grayHighlight] }
+    @inlinable public final var focusAnimationColor: PlatformColor { self[.focusAnimationColor] }
+    @inlinable public final var premium: PlatformColor { self[.premium] }
+    @inlinable public final var vibrant: PlatformColor { self[.vibrant] }
 
-    public var blendedOutgoingColors: NSColor {
+    public var blendedOutgoingColors: PlatformColor {
         let first = bubbleBackground_outgoing.first!
         return bubbleBackground_outgoing.reduce(first, {
-            $0.blended(withFraction: 0.5, of: $1.withAlphaComponent(1))!
+            $0.blended(withFraction: 0.5, of: $1.withAlphaComponent(1))
         })
     }
 
-    public var underSelectedColor: NSColor {
+    public var underSelectedColor: PlatformColor {
         return storedUnderSelectedColor
     }
 
-    public var listSelectionText: NSColor {
+    public var listSelectionText: PlatformColor {
         return parent.isMonochrome ? text : underSelectedColor
     }
 
-    public var listSelectionGrayText: NSColor {
+    public var listSelectionGrayText: PlatformColor {
         return parent.isMonochrome ? darkGrayText : underSelectedColor
     }
 
@@ -518,22 +514,22 @@ public class ColorPalette : ValueEquatable {
         return parent.isMonochrome
     }
 
-    static func underSelectedColor(accent: NSColor, background: NSColor, parent: TelegramBuiltinTheme) -> NSColor {
+    static func underSelectedColor(accent: PlatformColor, background: PlatformColor, parent: TelegramBuiltinTheme) -> PlatformColor {
         if parent.isMonochrome, abs(accent.lightness - background.lightness) > 0.5 {
             return background
         }
         return onFill(accent)
     }
 
-    public func onFillColor(_ fill: NSColor) -> NSColor {
+    public func onFillColor(_ fill: PlatformColor) -> PlatformColor {
         return ColorPalette.onFill(fill)
     }
 
-    private static func onFill(_ fill: NSColor) -> NSColor {
-        func apcaContrast(text: NSColor, background: NSColor) -> CGFloat {
-            func apcaLuminance(_ color: NSColor) -> CGFloat {
-                let rgb = color.usingColorSpace(.sRGB) ?? color
-                let y = 0.2126729 * pow(rgb.redComponent, 2.4) + 0.7151522 * pow(rgb.greenComponent, 2.4) + 0.0721750 * pow(rgb.blueComponent, 2.4)
+    private static func onFill(_ fill: PlatformColor) -> PlatformColor {
+        func apcaContrast(text: PlatformColor, background: PlatformColor) -> CGFloat {
+            func apcaLuminance(_ color: PlatformColor) -> CGFloat {
+                let color = color.sRGB
+                let y = 0.2126729 * pow(color.redComponent, 2.4) + 0.7151522 * pow(color.greenComponent, 2.4) + 0.0721750 * pow(color.blueComponent, 2.4)
                 return y < 0.022 ? y + pow(0.022 - y, 1.414) : y
             }
 
@@ -550,15 +546,15 @@ public class ColorPalette : ValueEquatable {
             return sapc > -0.1 ? 0 : (sapc + 0.027) * 100
         }
 
-        let white = NSColor(0xffffff)
-        let black = NSColor(0x000000)
+        let white = PlatformColor(0xffffff)
+        let black = PlatformColor(0x000000)
         let onWhite = abs(apcaContrast(text: white, background: fill))
         let onBlack = abs(apcaContrast(text: black, background: fill))
         return onWhite < 45 && onBlack > onWhite + 15 ? black : white
     }
 
-    public func peerColors(_ index: Int) -> (top: NSColor, bottom: NSColor) {
-        let colors: [(top: NSColor, bottom: NSColor)] = [
+    public func peerColors(_ index: Int) -> (top: PlatformColor, bottom: PlatformColor) {
+        let colors: [(top: PlatformColor, bottom: PlatformColor)] = [
             (peerAvatarRedTop, peerAvatarRedBottom),
             (peerAvatarOrangeTop, peerAvatarOrangeBottom),
             (peerAvatarVioletTop, peerAvatarVioletBottom),
@@ -571,7 +567,7 @@ public class ColorPalette : ValueEquatable {
         return colors[abs(index) % colors.count]
     }
 
-    public var namedColors: [(name: String, color: NSColor)] {
+    public var namedColors: [(name: String, color: PlatformColor)] {
         let derived = [("underSelectedColor", storedUnderSelectedColor), ("listSelectionBackground", listSelectionBackground), ("elevatedBackground", elevatedBackground)]
         return PaletteColor.exportOrder.map { ($0.stringValue, colors[$0.rawValue]) } + derived
     }
@@ -623,9 +619,9 @@ public class ColorPalette : ValueEquatable {
         }
     }
 
-    public func withMediaBubbleColors(fill: NSColor, text: NSColor, accent: NSColor) -> ColorPalette {
-        let highlight = fill.blended(withFraction: 0.12, of: text) ?? fill
-        let colors = PaletteColor.all.map { key -> NSColor in
+    public func withMediaBubbleColors(fill: PlatformColor, text: PlatformColor, accent: PlatformColor) -> ColorPalette {
+        let highlight = fill.blended(withFraction: 0.12, of: text)
+        let colors = PaletteColor.all.map { key -> PlatformColor in
             switch key {
             case .background, .bubbleBackground_incoming, .bubbleBorder_incoming, .bubbleBorder_outgoing, .fileActivityForegroundBubble_incoming,
                  .fileActivityForegroundBubble_outgoing, .chatBackground, .listBackground:
@@ -663,18 +659,18 @@ public class ColorPalette : ValueEquatable {
 
     public func withAccentColor(_ color: PaletteAccentColor, disableTint: Bool = false) -> ColorPalette {
         let accent = color.accent
-        let hsv = accent.hsv
-        let adjusted = NSColor(hue: hsv.0, saturation: hsv.1, brightness: max(hsv.2, 0.18), alpha: 1)
+        let hsb = accent.hsb
+        let adjusted = PlatformColor(hue: hsb.0, saturation: hsb.1, brightness: max(hsb.2, 0.18), alpha: 1)
 
-        let outgoing: [NSColor]
-        let blended: NSColor
+        let outgoing: [PlatformColor]
+        let blended: PlatformColor
         if let messages = color.messages, let first = messages.first {
             outgoing = messages
-            blended = messages.reduce(first) { $0.blended(withFraction: 0.5, of: $1)! }
+            blended = messages.reduce(first) { $0.blended(withFraction: 0.5, of: $1) }
         } else {
             if parent == .dayClassic {
                 let hsb = adjusted.hsb
-                blended = NSColor(hue: hsb.0, saturation: hsb.1 > 0 && hsb.2 > 0 ? 0.14 : 0, brightness: 0.79 + hsb.2 * 0.21, alpha: 1)
+                blended = PlatformColor(hue: hsb.0, saturation: hsb.1 > 0 && hsb.2 > 0 ? 0.14 : 0, brightness: 0.79 + hsb.2 * 0.21, alpha: 1)
             } else {
                 blended = accent
             }
@@ -683,14 +679,14 @@ public class ColorPalette : ValueEquatable {
 
         let first = outgoing[0]
         let light = first.lightness > 0.75
-        let white = NSColor(rgb: 0xffffff)
-        let text = light ? NSColor(rgb: 0) : white
+        let white = PlatformColor(rgb: 0xffffff)
+        let text = light ? PlatformColor(rgb: 0) : white
         let shade = light
             ? first.withMultiplied(hue: 1.344 * 0.75, saturation: 4.554 * 1.1, brightness: 0.549)
             : text.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
         let secondary = light ? shade.withAlphaComponent(0.8) : shade
         let backgroundActivity = light ? secondary.withAlphaComponent(1) : white
-        let silentWaveform = NSColor(0xffffff, 0)
+        let silentWaveform = PlatformColor(0xffffff, 0)
 
         let tintColors = tinted && !disableTint ? TintedPaletteColors(adjusted) : nil
         let replacements = PaletteAccentColors(
@@ -711,23 +707,23 @@ public class ColorPalette : ValueEquatable {
 
 
 private struct PaletteAccentColors {
-    let accent: NSColor
-    let white: NSColor
-    let primaryText: NSColor
-    let secondaryText: NSColor
-    let backgroundActivity: NSColor
-    let link: NSColor
-    let fileForeground: NSColor
-    let replyText: NSColor
-    let incomingWaveform: NSColor
-    let waveformForeground: NSColor
-    let waveformBackground: NSColor
-    let border: NSColor
-    let highlight: NSColor
-    let selection: NSColor?
+    let accent: PlatformColor
+    let white: PlatformColor
+    let primaryText: PlatformColor
+    let secondaryText: PlatformColor
+    let backgroundActivity: PlatformColor
+    let link: PlatformColor
+    let fileForeground: PlatformColor
+    let replyText: PlatformColor
+    let incomingWaveform: PlatformColor
+    let waveformForeground: PlatformColor
+    let waveformBackground: PlatformColor
+    let border: PlatformColor
+    let highlight: PlatformColor
+    let selection: PlatformColor?
     let tint: TintedPaletteColors?
 
-    func color(for key: PaletteColor) -> NSColor? {
+    func color(for key: PaletteColor) -> PlatformColor? {
         switch key {
         case .link, .accent, .accentSelect, .accentIcon, .badge, .fileActivityBackground, .fileActivityBackgroundBubble_incoming, .waveformForeground,
              .waveformForegroundBubble_incoming, .webPreviewActivity, .chatReplyTitle, .chatReplyTitleBubble_incoming:
@@ -783,18 +779,18 @@ private struct PaletteAccentColors {
 }
 
 private struct TintedPaletteColors {
-    let background: NSColor
-    let border: NSColor
-    let graySurface: NSColor
-    let incomingBubble: NSColor
-    let incomingBorder: NSColor
-    let chatBackground: NSColor
-    let selection: NSColor
-    let listBackground: NSColor
-    let grayHighlight: NSColor
+    let background: PlatformColor
+    let border: PlatformColor
+    let graySurface: PlatformColor
+    let incomingBubble: PlatformColor
+    let incomingBorder: PlatformColor
+    let chatBackground: PlatformColor
+    let selection: PlatformColor
+    let listBackground: PlatformColor
+    let grayHighlight: PlatformColor
 
-    init(_ accent: NSColor) {
-        func color(_ saturation: CGFloat, _ brightness: CGFloat) -> NSColor {
+    init(_ accent: PlatformColor) {
+        func color(_ saturation: CGFloat, _ brightness: CGFloat) -> PlatformColor {
             accent.withMultiplied(hue: 1.024, saturation: saturation, brightness: brightness)
         }
         background = color(0.585, 0.25)
@@ -812,8 +808,8 @@ private struct TintedPaletteColors {
 public func makeThemePalette(
     isNative: Bool, isDark: Bool, tinted: Bool, name: String, parent: TelegramBuiltinTheme,
     wallpaper: PaletteWallpaper?, copyright: String, accentList: [PaletteAccentColor],
-    outgoingColors: [NSColor], from source: ColorPalette? = nil,
-    color: (String) throws -> NSColor?
+    outgoingColors: [PlatformColor], from source: ColorPalette? = nil,
+    color: (String) throws -> PlatformColor?
 ) rethrows -> ColorPalette {
     let gradient = try outgoingColors.isEmpty ? [color("bubbleBackgroundTop_outgoing"), color("bubbleBackgroundBottom_outgoing")].compactMap { $0 } : outgoingColors
     let fallback = source ?? parent.palette
@@ -892,29 +888,13 @@ public let dayClassicPalette = PaletteFile.builtin("dayClassic")
 public let darkPalette = PaletteFile.builtin("dark")
 public let monochromePalette = PaletteFile.builtin("monochrome")
 public let monochromeDarkPalette = PaletteFile.builtin("monochromeDark")
-public let systemPalette: ColorPalette = {
-    let palette = PaletteFile.builtin("system")
-    if #available(macOS 10.14, *) {
-        return LiveSystemPalette(palette)
-    }
-    return palette
-}()
+public let systemPalette: ColorPalette = LiveSystemPalette(PaletteFile.builtin("system"))
 
-private func monochromeGray(_ lightness: CGFloat) -> NSColor {
+private func monochromeGray(_ lightness: CGFloat) -> PlatformColor {
     let linear = lightness * lightness * lightness
     let encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055
     let value = UInt32(max(0, min(255, (encoded * 255).rounded())))
-    return NSColor(value << 16 | value << 8 | value)
+    return PlatformColor(value << 16 | value << 8 | value)
 }
 
-public extension ColorPalette {
-    var appearance: NSAppearance {
-        guard parent == .system || isDark else {
-            return NSAppearance(named: .aqua)!
-        }
-        if #available(macOS 10.14, *) {
-            return NSAppearance(named: .darkAqua)!
-        }
-        return NSAppearance(named: .vibrantDark)!
-    }
-}
+public extension ColorPalette { var appearance: PlatformAppearance { parent == .system || isDark ? .dark : .light } }

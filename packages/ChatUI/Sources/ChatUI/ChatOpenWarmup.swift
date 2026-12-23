@@ -1,13 +1,14 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatInputPanel
 import InputDataUI
 import InputTextView
 import InputView
+import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import LoomAppKit
+import PlatformServices
 
 public enum ChatOpenWarmup {
     private static let launchDelay: TimeInterval = 1
@@ -17,7 +18,7 @@ public enum ChatOpenWarmup {
     private static var pending: [() -> Void] = []
     private static var retained: AnyObject?
 
-    private static let inputParts = ["chat.input", ChatInputDocumentKinds.recordingPanelID, "chat.input.fieldbuttons", "chat.input.sendcluster", "chat.input.iconbutton", "chat.input.accessory"]
+    private static let inputParts = ["chat.input", ChatInputDocumentKinds.recordingPanelID, "chat.input.iconbutton", "chat.input.accessory"]
     private static let iconGroups = 9
 
     private static var documents: [LoomScreenSource] {
@@ -65,17 +66,7 @@ public enum ChatOpenWarmup {
 
     private static func steps(sources: [LoomScreenSource], environment: LoomUIEnvironment?) -> [() -> Void] {
         var steps: [() -> Void] = [
-            {
-                let storage = NSTextStorage(string: " ")
-                let layout = NSLayoutManager()
-                let container = NSTextContainer(size: NSMakeSize(100, 100))
-                storage.addLayoutManager(layout)
-                layout.addTextContainer(container)
-                layout.ensureLayout(for: container)
-            },
-            { retained = NSTextView(frame: NSMakeRect(0, 0, 100, 40)) },
-            { (retained as? NSTextView)?.isRichText = false },
-            { retained = nil },
+            { _ = LoomTypesetter.Text(" ").layoutSize },
             { retained = ScrollView(frame: NSMakeRect(0, 0, 100, 40)) },
             { retained = nil },
             { retained = ChatInputTextView(frame: NSMakeRect(0, 0, 100, 40)) },

@@ -1,7 +1,6 @@
 import ChatDrawnRows
-import CoreMedia
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore
 import TelegramMedia
 import Postbox
@@ -26,7 +25,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
     private var currentMessage:Message? = nil
     private var scrollTime: TimeInterval = CFAbsoluteTimeGetCurrent()
     private var isShown:Bool = false
-    private var __window: Window
+    private lazy var window = Optional(context.window)
     private var presentationGeneration: UInt64 = 0
     private var displayedMessageId: MessageId?
     private var displayedResourceId: MediaResourceId?
@@ -37,18 +36,18 @@ final class InstantVideoPIP: NSObject, APDelegate {
     private var playback: APState?
     private var dragStart: NSPoint?
 
-    private var timebase: CMTimebase? = nil {
-        didSet {
-            if oldValue !== timebase {
-                video.reset(with: timebase)
-            }
-        }
+    private var clock: AnyObject?
+
+    private func follow(_ source: APController?) {
+        let timebase = source?.timebase
+        guard timebase !== clock else { return }
+        clock = timebase
+        video.reset(with: timebase)
     }
     
-    init(_ controller:APController, context: any AccountContextProtocol, window:Window) {
+    init(_ controller:APController, context: any AccountContextProtocol) {
         self.controller = controller
         self.context = context
-        self.__window = window
         super.init()
         listener = TableScrollListener({ [weak self] _ in
             self?.updateScrolled()
@@ -56,8 +55,6 @@ final class InstantVideoPIP: NSObject, APDelegate {
         controller.add(listener: self)
         observe(navigation: context.bindings.rootNavigation())
     }
-
-    private var window: Window? { __window }
 
     private func observe(navigation: LoomNavigationHost?) {
         navigationObserver?.dispose()
@@ -84,11 +81,9 @@ final class InstantVideoPIP: NSObject, APDelegate {
         }
     }
 
-    private func loadPage() -> LoomScreenController? {
-        if let page {
-            return page
-        }
-        guard let page = ChatLoomScreens.page("chat.instant_video_pip", context: context, state: ["ring": Self.playbackRecord(playback)]) else { return nil }
+    private func loadPage() {
+        guard page == nil, let page = LoomScreens.controller("chat.instant_video_pip", context: context,
+            state: ["ring": Self.playbackRecord(playback)]) as? LoomScreenController else { return }
         page.onEvent = { [weak self, weak page] name, args in
             guard let self, page?.trust == .app else { return }
             switch name {
@@ -120,7 +115,6 @@ final class InstantVideoPIP: NSObject, APDelegate {
             return self?.video
         }
         self.page = page
-        return page
     }
 
     private var contentSize: (Value, Value) {
@@ -187,7 +181,9 @@ final class InstantVideoPIP: NSObject, APDelegate {
     }
 
     func showIfNeeded(animated: Bool = true) {
-        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let contentView = window?.contentView, let page = loadPage() else { return }
+        guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let contentView = window?.contentView else { return }
+        loadPage()
+        guard let page else { return }
         let wasShown = isShown
         isShown = true
         if !wasShown || displayedMessageId != message.id || displayedResourceId != media.resource.id {
@@ -216,7 +212,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
 
             dataDisposable.set(data.start(next: { [weak self] data in
                 guard let self, self.isShown, self.presentationGeneration == generation else { return }
-                self.video.set(data: data, timebase: self.timebase)
+                self.video.set(data: data, timebase: self.clock == nil ? nil : self.controller.timebase)
             }))
         }
 
@@ -235,21 +231,21 @@ final class InstantVideoPIP: NSObject, APDelegate {
             let (width, height) = self.contentSize
             page.handle("pointerUp", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY)), width, height])
             return .invoked
-        }, with: self, for: .leftMouseUp, priority: .high)
+        }, with: self, for: .mouseUp, priority: .high)
 
         window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
             guard let self, let page = self.page, page.view.superview != nil, page.view._mouseInside() else { return .rejected }
             self.dragStart = self.window?.mouseLocationOutsideOfEventStream
             page.handle("pointerDown", [.double(Double(page.view.frame.minX)), .double(Double(page.view.frame.minY))])
             return .invoked
-        }, with: self, for: .leftMouseDown, priority: .high)
+        }, with: self, for: .mouseDown, priority: .high)
 
         window?.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
             guard let self, let start = self.dragStart, let current = self.window?.mouseLocationOutsideOfEventStream, let page = self.page else { return .rejected }
             let (width, height) = self.contentSize
             page.handle("pointerDrag", [.double(Double(current.x - start.x)), .double(Double(current.y - start.y)), width, height])
             return .invoked
-        }, with: self, for: .leftMouseDragged, priority: .high)
+        }, with: self, for: .mouseDragged, priority: .high)
     }
 
     func hide(_ animated:Bool = true) {
@@ -282,10 +278,10 @@ final class InstantVideoPIP: NSObject, APDelegate {
 
     private func updateHistory(_ history: ChatHistoryViewport?, context: any AccountContextProtocol) {
         let navigation = self.context === context ? listenerNavigation : context.bindings.rootNavigation()
-        if context.window !== __window {
+        if context.window !== window {
             hide(false)
             self.currentMessage = nil
-            self.timebase = nil
+            follow(nil)
         }
         if listenerNavigation !== navigation {
             observe(navigation: navigation)
@@ -293,7 +289,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
         self.loomHistory?.removeScroll(listener: listener)
         self.loomHistory = history
         self.context = context
-        self.__window = context.window
+        self.window = context.window
         self.loomHistory?.addScroll(listener: listener)
         if let song = controller.currentSong {
             songDidChanged(song: song, for: controller, animated: false)
@@ -301,7 +297,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             songDidChangedState(song: song, for: controller, animated: false)
         } else {
             currentMessage = nil
-            timebase = nil
+            follow(nil)
             updateScrolled()
         }
     }
@@ -327,7 +323,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             currentMessage = msg
         } else {
             currentMessage = nil
-            self.timebase = nil
+            follow(nil)
         }
         updateScrolled()
     }
@@ -345,7 +341,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             return
         }
         if let currentMessage, song.entry.isEqual(to: currentMessage) {
-            self.timebase = controller.timebase
+            follow(controller)
         }
     }
 
@@ -354,7 +350,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             return
         }
         currentMessage = nil
-        timebase = nil
+        follow(nil)
         hide(animated)
         if InstantVideoPIP.loomPip === self {
             InstantVideoPIP.loomPip = nil
@@ -368,7 +364,7 @@ final class InstantVideoPIP: NSObject, APDelegate {
             current.hide(false)
             loomPip = nil
         }
-        let pip = loomPip ?? InstantVideoPIP(controller, context: context, window: context.window)
+        let pip = loomPip ?? InstantVideoPIP(controller, context: context)
         loomPip = pip
         pip.updateHistory(history, context: context)
     }

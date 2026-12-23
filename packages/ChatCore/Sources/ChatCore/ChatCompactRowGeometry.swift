@@ -1,6 +1,5 @@
+import LoomCore; import LoomUI; import PlatformServices
 import Foundation
-import LoomCore
-import LoomUI
 
 public struct ChatCompactRowGeometry: Equatable {
     public struct Right: Equatable {
@@ -54,7 +53,7 @@ public struct ChatCompactRowGeometry: Equatable {
         public init(_ text: LoomHostTextLayout) {
             size = text.size
             lastLine = ChatCompactRowGeometry.lastLine(text)
-            forcesLine = text.lines.last.map { !ChatCompactRowGeometry.timeFollows(lineIsRTL: $0.chatFirstRunIsRTL) } ?? false
+            forcesLine = text.lines.last.map { !ChatCompactRowGeometry.timeFollows(lineIsRTL: $0.isRightToLeft) } ?? false
         }
     }
 
@@ -238,8 +237,8 @@ public struct ChatCompactRowGeometry: Equatable {
     }
 
     public static func lastLine(_ text: LoomHostTextLayout) -> (width: CGFloat, single: Bool)? {
-        guard let line = text.lines.last, timeFollows(lineIsRTL: line.chatFirstRunIsRTL) else { return nil }
-        return (line.chatTrimmedWidth, text.lines.count == 1)
+        guard let line = text.lines.last, timeFollows(lineIsRTL: line.isRightToLeft) else { return nil }
+        return (ceil(line.trimmedWidth), text.lines.count == 1)
     }
 
     public static func timeFollows(lineIsRTL: Bool) -> Bool {

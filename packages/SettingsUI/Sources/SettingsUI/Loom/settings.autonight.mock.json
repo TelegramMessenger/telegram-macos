@@ -10,6 +10,7 @@
     "sunrise": {"state": {"night": {"ready": true, "schedule": {"kind": "sunrise", "latitude": 25.2, "longitude": 55.3, "geo": "Dubai"}, "system": false, "sun": {"sunset": 1765810000, "sunrise": 1765850000}}}},
     "sunriseUnknown": {"state": {"night": {"ready": true, "schedule": {"kind": "sunrise", "latitude": 0, "longitude": 0}, "system": false, "sun": null}}},
     "system": {"state": {"night": {"ready": true, "schedule": null, "system": true, "sun": null}}},
-    "locate-pending": {"state": {"night": {"ready": true, "schedule": {"kind": "sunrise", "latitude": 25.2, "longitude": 55.3, "geo": "Dubai", "from": 22, "to": 8}, "system": false, "sun": {"sunset": 1700000000, "sunrise": 1700040000}}, "locating": true}}
+    "locate-pending": {"state": {"night": {"ready": true, "schedule": {"kind": "sunrise", "latitude": 25.2, "longitude": 55.3, "geo": "Dubai", "from": 22, "to": 8}, "system": false, "sun": {"sunset": 1700000000, "sunrise": 1700040000}}, "locating": true}},
+    "locateFails": {"state": {"night": {"ready": true, "schedule": {"kind": "hours", "from": 22, "to": 7}, "system": false, "sun": null}}, "libraries": {"account.locateNight": {"error": "unavailable"}}}
   }
 }

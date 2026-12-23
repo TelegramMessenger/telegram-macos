@@ -1,5 +1,5 @@
 import ChatCore
-import CoreGraphics
+import Foundation
 
 struct ChatInputReplyKeyboardAppearance {
     let shown, toggle: Bool

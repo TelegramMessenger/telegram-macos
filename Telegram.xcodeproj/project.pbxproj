@@ -21,6 +21,7 @@
 		2718920E2B0DD1550008B238 /* grammars.dat in Resources */ = {isa = PBXBuildFile; fileRef = 2718920D2B0DD1550008B238 /* grammars.dat */; };
 		4D742E7310758E9989CFA62D /* SharedCore in Copy Files */ = {isa = PBXBuildFile; productRef = 50A9F4F6C4D604961D7B4B92 /* SharedCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */ = {isa = PBXBuildFile; productRef = BCF7EB00F72E1C39D7CE69BA /* SharedCore */; };
+		72987C22D5F6EA94A649C690 /* MTProtoRustEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 755D0B1D97E784CB7C6ECA2C /* MTProtoRustEngine */; };
 		0B787DAAFD4917764E314DC4 /* SharedCore in Frameworks */ = {isa = PBXBuildFile; productRef = 50A9F4F6C4D604961D7B4B92 /* SharedCore */; };
 		C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */ = {isa = PBXBuildFile; productRef = C21D16A00100000000000002 /* OnDeviceSpeech */; };
 		97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 72E3134846D7B74BE912DE59 /* LocalAgent */; };
@@ -379,8 +380,6 @@
 		27CEA34B27AD9CFA00472CB1 /* TelegramVoip in Frameworks */ = {isa = PBXBuildFile; productRef = 27CEA34A27AD9CFA00472CB1 /* TelegramVoip */; };
 		27CEA34D27B2A31B00472CB1 /* SupportAccountContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */; };
 		27CFB0232B3FFD0A00221DE7 /* single_voice_fire.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 27CFB0222B3FFD0A00221DE7 /* single_voice_fire.tgs */; };
-		27D11D832F8439D100D19D3E /* Lock.json in Resources */ = {isa = PBXBuildFile; fileRef = 27D11D7F2F8439D100D19D3E /* Lock.json */; };
-		27D11D842F8439D100D19D3E /* LockWait.json in Resources */ = {isa = PBXBuildFile; fileRef = 27D11D812F8439D100D19D3E /* LockWait.json */; };
 		27D43D9A27917641006968A6 /* libvpx.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2754D29827909668000DDAD3 /* libvpx.a */; };
 		27D43D9F279176DC006968A6 /* libavcodec.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 27D43D9B279176C2006968A6 /* libavcodec.a */; };
 		27D43DA0279176DE006968A6 /* libavformat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 27D43D9D279176C3006968A6 /* libavformat.a */; };
@@ -493,6 +492,9 @@
 		B1D7EAFC2F064C633E223507 /* AuthUI in Frameworks */ = {isa = PBXBuildFile; productRef = 76598EE4D43D0B420129171B /* AuthUI */; };
 		B1FA9B51E5E4F05E194C4934 /* TelegramUtilsShare in Frameworks */ = {isa = PBXBuildFile; productRef = F3DD5977041CBCE33A98E464 /* TelegramUtilsShare */; };
 		A7C1E5B2D94F3A6C8E0B1D42 /* PlatformServices in Frameworks */ = {isa = PBXBuildFile; productRef = A7C1E5B2D94F3A6C8E0B1D41 /* PlatformServices */; };
+		C3D85E7A1B9F42608D7E5144 /* LoomAppKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3D85E7A1B9F42608D7E5143 /* LoomAppKit */; };
+		C3D85E7A1B9F42608D7E5244 /* InputView in Frameworks */ = {isa = PBXBuildFile; productRef = C3D85E7A1B9F42608D7E5243 /* InputView */; };
+		C3D85E7A1B9F42608D7E5344 /* LoomAppKit in Frameworks */ = {isa = PBXBuildFile; productRef = C3D85E7A1B9F42608D7E5343 /* LoomAppKit */; };
 		A7C1E5B2D94F3A6C8E0B1D44 /* PlatformMac in Frameworks */ = {isa = PBXBuildFile; productRef = A7C1E5B2D94F3A6C8E0B1D43 /* PlatformMac */; };
 		BB78705B9150B29EB2F50D4E /* PaymentsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3EBE4DBE4891EF6D05DB56D /* PaymentsHooksInstall.swift */; };
 		BD5ACD58E28E88F7076ED086 /* StarsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4E8355E827939C5A984998FD /* StarsUI */; };
@@ -620,6 +622,7 @@
 		B2AA55C3F6BB8E617D45D7B0 /* ChatInterfaceHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */; };
 		5EFFE51089EB5E2E256A0424 /* SelectPeersHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */; };
 		60EC1573674723565258146E /* AppActionsInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */; };
+		6DCB4879C6F331129C3908BC /* LoomAlertsBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBF83B9E609D8BC28E38586 /* LoomAlertsBackend.swift */; };
 		C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */; };
 		AD9D0CFE05492E86569792B3 /* HiddenChatsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */; };
 		1A5020AA2A29D601CE328725 /* HostedRows in Frameworks */ = {isa = PBXBuildFile; productRef = 203CEE96C94DA8D9DB43739E /* HostedRows */; };
@@ -677,8 +680,8 @@
 		080A395E05534DCB825CE428 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3B021D71A0C464A8C160CD2 /* main.swift */; };
 		A6D34605E23AAB352C0BE1B2 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = E089F82BD035B71A28C7D145 /* main.swift */; };
 		D86DA7718F9FE95882F99009 /* ModelPreviewImport in Frameworks */ = {isa = PBXBuildFile; productRef = FB26C576BD5C1F58F0027397 /* ModelPreviewImport */; };
-		E2C00C52945E40049F3A1279 /* LoomAssetServer in Frameworks */ = {isa = PBXBuildFile; productRef = F3E4166845804F9583302634 /* LoomAssetServer */; };
-		C426CABA568E456E973DA730 /* LoomCMSVerifierServer in Frameworks */ = {isa = PBXBuildFile; productRef = 7A9EB4D86DCF42F8B35E3085 /* LoomCMSVerifierServer */; };
+		E2C00C52945E40049F3A1279 /* LoomAssetHelperServer in Frameworks */ = {isa = PBXBuildFile; productRef = F3E4166845804F9583302634 /* LoomAssetHelperServer */; };
+		C426CABA568E456E973DA730 /* LoomCMSHelperServer in Frameworks */ = {isa = PBXBuildFile; productRef = 7A9EB4D86DCF42F8B35E3085 /* LoomCMSHelperServer */; };
 		74B4AC0D2716FEAD61BE748A /* AudioDecodeServer in Frameworks */ = {isa = PBXBuildFile; productRef = 522B9563EAA132687D934933 /* AudioDecodeServer */; };
 		E03A10625CA8D594E52BD5CA /* ModelPreviewService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = BA0F7C5D0E2393517FE68382 /* ModelPreviewService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CDB7319B566043FCBBBF3C86 /* LoomAssetService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = EE33B7C73BDB4C46953F275B /* LoomAssetService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -710,6 +713,7 @@
 		8957B2149D2A120B82920B5E /* WidgetService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 29073723FC54A8553D47BE5E /* WidgetService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AB43812C4595323370148413 /* WidgetEngineXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 44ADA01DFCFE7374EA00FD45 /* WidgetEngineXPC */; };
 		F559A8A10A00C6505351DA8E /* LottieRenderXPC in Frameworks */ = {isa = PBXBuildFile; productRef = B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */; };
+		7C1E5A90B3D24F68A0E1C760 /* LoomAssetHelper in Frameworks */ = {isa = PBXBuildFile; productRef = 7C1E5A91B3D24F68A0E1C760 /* LoomAssetHelper */; };
 		54B89C79357F9F95DE333F12 /* LoomCompilerXPC in Frameworks */ = {isa = PBXBuildFile; productRef = 3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */; };
 		C3EDE8478F24C4F6180B9946 /* LoomStore in Frameworks */ = {isa = PBXBuildFile; productRef = A6951EF05913346868E8EFC9 /* LoomStore */; };
 		CC2E46984824DA635E76B87A /* LoomUpdates in Frameworks */ = {isa = PBXBuildFile; productRef = E0BDAC9CDA195524044827DC /* LoomUpdates */; };
@@ -1348,7 +1352,6 @@
 		00C346B630594F8B0029C765 /* menu_globe.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_globe.tgs; sourceTree = "<group>"; };
 		277DFE6B2784846200F78396 /* menu_moon.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_moon.tgs; sourceTree = "<group>"; };
 		277E228528EB330900001689 /* menu_add_member.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_add_member.tgs; sourceTree = "<group>"; };
-		277E8291273A805F0037118C /* MtProtoKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MtProtoKit; path = "submodules/telegram-ios/submodules/MtProtoKit"; sourceTree = "<group>"; };
 		27803BD427A3E936007B0FA9 /* menu_folder_like.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_folder_like.tgs; sourceTree = "<group>"; };
 		27803BD527A3E936007B0FA9 /* menu_folder_lamp.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_folder_lamp.tgs; sourceTree = "<group>"; };
 		27803BD627A3E937007B0FA9 /* menu_folder_all_chats.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_folder_all_chats.tgs; sourceTree = "<group>"; };
@@ -1503,8 +1506,6 @@
 		27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportAccountContext.swift; sourceTree = "<group>"; };
 		27CEA34E27B676B700472CB1 /* menu_translate.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_translate.tgs; sourceTree = "<group>"; };
 		27CFB0222B3FFD0A00221DE7 /* single_voice_fire.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = single_voice_fire.tgs; sourceTree = "<group>"; };
-		27D11D7F2F8439D100D19D3E /* Lock.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Lock.json; sourceTree = "<group>"; };
-		27D11D812F8439D100D19D3E /* LockWait.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = LockWait.json; sourceTree = "<group>"; };
 		27D29AA127F1DE8E00D4BC64 /* menu_reload.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_reload.tgs; sourceTree = "<group>"; };
 		27D29AA627F329A200D4BC64 /* menu_note_download.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_note_download.tgs; sourceTree = "<group>"; };
 		27D43D9B279176C2006968A6 /* libavcodec.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libavcodec.a; path = "core-xprojects/ffmpeg/build/ffmpeg/lib/libavcodec.a"; sourceTree = "<group>"; };
@@ -1703,6 +1704,7 @@
 		554B601E15396C04F91A9E21 /* ChatInterfaceHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ChatInterfaceHooksInstall.swift; sourceTree = "<group>"; };
 		75518E9F34A5024836602165 /* SelectPeersHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SelectPeersHooksInstall.swift; sourceTree = "<group>"; };
 		E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppActionsInstall.swift; sourceTree = "<group>"; };
+		9FBF83B9E609D8BC28E38586 /* LoomAlertsBackend.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomAlertsBackend.swift; sourceTree = "<group>"; };
 		4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationListenerHooksInstall.swift; sourceTree = "<group>"; };
 		041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HiddenChatsHooksInstall.swift; sourceTree = "<group>"; };
 		C209C37C1F2628D7009231FE /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
@@ -2012,6 +2014,8 @@
 			files = (
 				B1FA9B51E5E4F05E194C4934 /* TelegramUtilsShare in Frameworks */,
 				A7C1E5B2D94F3A6C8E0B1D42 /* PlatformServices in Frameworks */,
+				C3D85E7A1B9F42608D7E5144 /* LoomAppKit in Frameworks */,
+				C3D85E7A1B9F42608D7E5244 /* InputView in Frameworks */,
 				A7C1E5B2D94F3A6C8E0B1D44 /* PlatformMac in Frameworks */,
 				7BAC95BB797C634F43C1600E /* ChatPermissions in Frameworks */,
 				72C71783A0E1779049B81298 /* TelegramContextShare in Frameworks */,
@@ -2025,6 +2029,7 @@
 				6E9796E9A0F103C536E203F4 /* LoomUI in Frameworks */,
 				5E5D5EB4BEAA32DAE1A9B748 /* LoomTelegram in Frameworks */,
 				5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */,
+				72987C22D5F6EA94A649C690 /* MTProtoRustEngine in Frameworks */,
 				DECA1B6EC0DE000000000002 /* ApiCredentials in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2037,6 +2042,7 @@
 				6A1C0E5B2D4F4B7A9E3C1D22 /* LoomAppsCore in Frameworks */,
 				AB43812C4595323370148413 /* WidgetEngineXPC in Frameworks */,
 				F559A8A10A00C6505351DA8E /* LottieRenderXPC in Frameworks */,
+				7C1E5A90B3D24F68A0E1C760 /* LoomAssetHelper in Frameworks */,
 				54B89C79357F9F95DE333F12 /* LoomCompilerXPC in Frameworks */,
 				C3EDE8478F24C4F6180B9946 /* LoomStore in Frameworks */,
 				CC2E46984824DA635E76B87A /* LoomUpdates in Frameworks */,
@@ -2192,6 +2198,7 @@
 				27D9131128353E58007CF40F /* StoreKit.framework in Frameworks */,
 				C253A9671D92E3AF00CDC850 /* AVFoundation.framework in Frameworks */,
 				273C04052C2B75E900AF2751 /* MediaPlayer.framework in Frameworks */,
+				C3D85E7A1B9F42608D7E5344 /* LoomAppKit in Frameworks */,
 				0B787DAAFD4917764E314DC4 /* SharedCore in Frameworks */,
 				DECA1B6EC0DE000000000001 /* ApiCredentials in Frameworks */,
 			);
@@ -2209,7 +2216,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E2C00C52945E40049F3A1279 /* LoomAssetServer in Frameworks */,
+				E2C00C52945E40049F3A1279 /* LoomAssetHelperServer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2217,7 +2224,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C426CABA568E456E973DA730 /* LoomCMSVerifierServer in Frameworks */,
+				C426CABA568E456E973DA730 /* LoomCMSHelperServer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2820,7 +2827,6 @@
 				279FD29E273C10AD004F08A1 /* BuildConfig */,
 				279FD29C273C106C004F08A1 /* minizip */,
 				2700B21F273ADC08003E4018 /* HotKey */,
-				277E8291273A805F0037118C /* MtProtoKit */,
 				27B6D0452739379900C785C7 /* Postbox */,
 				27E5C3BE27397C5200C52BA0 /* sqlcipher */,
 				27E5C3BB273975D600C52BA0 /* MurMurHash32 */,
@@ -3107,8 +3113,6 @@
 				27D91312283646CA007CF40F /* text_to_voice.tgs */,
 				27DBCD952E7C63F6000A2EA6 /* birthday_cake.tgs */,
 				273AF9932CCB7E4F00C2067E /* improving_video.tgs */,
-				27D11D7F2F8439D100D19D3E /* Lock.json */,
-				27D11D812F8439D100D19D3E /* LockWait.json */,
 				2711C8642F7C3A8A0004099F /* menu_bookmark.tgs */,
 				2711C8652F7C3A8A0004099F /* menu_music_add.tgs */,
 				2729C3CB2D8023A200BD64CC /* freeze_duck.tgs */,
@@ -3400,6 +3404,7 @@
 				F0FBEF6A73A2A8EABDCC2720 /* TelegramThemeHooksInstall.swift */,
 				B7331CC3BDF80D053699D742 /* WallpaperHooksInstall.swift */,
 				E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */,
+				9FBF83B9E609D8BC28E38586 /* LoomAlertsBackend.swift */,
 				4268BA30618546549436BE9F /* NotificationListenerHooksInstall.swift */,
 				041F49DC8FD1E55CAC0565BB /* HiddenChatsHooksInstall.swift */,
 			);
@@ -3713,6 +3718,8 @@
 			packageProductDependencies = (
 				F3DD5977041CBCE33A98E464 /* TelegramUtilsShare */,
 				A7C1E5B2D94F3A6C8E0B1D41 /* PlatformServices */,
+				C3D85E7A1B9F42608D7E5143 /* LoomAppKit */,
+				C3D85E7A1B9F42608D7E5243 /* InputView */,
 				A7C1E5B2D94F3A6C8E0B1D43 /* PlatformMac */,
 				ACA017BF15CD92CACABD2B19 /* ChatPermissions */,
 				44E83C8CAD7652510D91ABEA /* TelegramContextShare */,
@@ -3724,6 +3731,7 @@
 				491F9D6DA4915D69F215059A /* LoomUI */,
 				6A4758EE6C544936348875EB /* LoomTelegram */,
 				BCF7EB00F72E1C39D7CE69BA /* SharedCore */,
+				755D0B1D97E784CB7C6ECA2C /* MTProtoRustEngine */,
 				DECA1B6EC0DE000000000004 /* ApiCredentials */,
 			);
 			productName = TelegramShare;
@@ -3780,6 +3788,7 @@
 				6A1C0E5B2D4F4B7A9E3C1D21 /* LoomAppsCore */,
 				44ADA01DFCFE7374EA00FD45 /* WidgetEngineXPC */,
 				B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */,
+				7C1E5A91B3D24F68A0E1C760 /* LoomAssetHelper */,
 				3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */,
 				A6951EF05913346868E8EFC9 /* LoomStore */,
 				E0BDAC9CDA195524044827DC /* LoomUpdates */,
@@ -3883,6 +3892,7 @@
 				273C04022C2B75E400AF2751 /* TelegramMediaPlayer */,
 				27BE52412D9AC72600F40837 /* TdBinding */,
 				279737C42FA0E651006E25B4 /* SwiftMath */,
+				C3D85E7A1B9F42608D7E5343 /* LoomAppKit */,
 				50A9F4F6C4D604961D7B4B92 /* SharedCore */,
 				DECA1B6EC0DE000000000003 /* ApiCredentials */,
 			);
@@ -3924,7 +3934,7 @@
 			);
 			name = LoomAssetService;
 			packageProductDependencies = (
-				F3E4166845804F9583302634 /* LoomAssetServer */,
+				F3E4166845804F9583302634 /* LoomAssetHelperServer */,
 			);
 			productName = LoomAssetService;
 			productReference = EE33B7C73BDB4C46953F275B /* LoomAssetService.xpc */;
@@ -3944,7 +3954,7 @@
 			);
 			name = LoomCMSVerifier;
 			packageProductDependencies = (
-				7A9EB4D86DCF42F8B35E3085 /* LoomCMSVerifierServer */,
+				7A9EB4D86DCF42F8B35E3085 /* LoomCMSHelperServer */,
 			);
 			productName = LoomCMSVerifier;
 			productReference = 2A94B69D079C41C19D323EE8 /* LoomCMSVerifier.xpc */;
@@ -4566,8 +4576,6 @@
 				D0A75F2C2449B689001F84A0 /* dart_idle.tgs in Resources */,
 				27D91322283BC0EB007CF40F /* particles.png in Resources */,
 				A76C8A9E2420FFE500FDB071 /* folder_empty.tgs in Resources */,
-				27D11D832F8439D100D19D3E /* Lock.json in Resources */,
-				27D11D842F8439D100D19D3E /* LockWait.json in Resources */,
 				D0830FC424127473006198E7 /* new_folder.tgs in Resources */,
 				2773A56225FA4E2300AB45E9 /* voice_chat_raise_hand_5.tgs in Resources */,
 				27D91315283646CA007CF40F /* voice_to_text.tgs in Resources */,
@@ -5080,6 +5088,7 @@
 				B2AA55C3F6BB8E617D45D7B0 /* ChatInterfaceHooksInstall.swift in Sources */,
 				5EFFE51089EB5E2E256A0424 /* SelectPeersHooksInstall.swift in Sources */,
 				60EC1573674723565258146E /* AppActionsInstall.swift in Sources */,
+				6DCB4879C6F331129C3908BC /* LoomAlertsBackend.swift in Sources */,
 				C66EE0C30FDB4353A7C1C2C9 /* NotificationListenerHooksInstall.swift in Sources */,
 				AD9D0CFE05492E86569792B3 /* HiddenChatsHooksInstall.swift in Sources */,
 				4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */,
@@ -5477,7 +5486,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -5509,7 +5518,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -5601,7 +5610,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 278481;
 				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_BITCODE = NO;
 				ENABLE_DEBUG_DYLIB = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
@@ -5677,7 +5686,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 278481;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
 				FRAMEWORK_SEARCH_PATHS = "";
@@ -5730,7 +5739,7 @@
 				CURRENT_PROJECT_VERSION = 278481;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
 				FRAMEWORK_SEARCH_PATHS = "";
@@ -5844,7 +5853,7 @@
 				CURRENT_PROJECT_VERSION = 278481;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_BITCODE = NO;
 				ENABLE_DEBUG_DYLIB = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
@@ -5915,7 +5924,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -5946,7 +5955,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -5977,7 +5986,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6008,7 +6017,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6040,7 +6049,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6077,7 +6086,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6114,7 +6123,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6151,7 +6160,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6187,7 +6196,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6219,7 +6228,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6251,7 +6260,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6283,7 +6292,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6315,7 +6324,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6346,7 +6355,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6378,7 +6387,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6410,7 +6419,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6442,7 +6451,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6480,7 +6489,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6518,7 +6527,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6556,7 +6565,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6594,7 +6603,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6631,7 +6640,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6669,7 +6678,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6707,7 +6716,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6740,7 +6749,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				HEADER_SEARCH_PATHS = "$(SDKROOT)/usr/include/libxml2";
@@ -6760,7 +6769,7 @@
 			buildSettings = {
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				HEADER_SEARCH_PATHS = "$(SDKROOT)/usr/include/libxml2";
@@ -6786,7 +6795,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
@@ -6819,7 +6828,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ENABLE_DEBUG_DYLIB = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GCC_OPTIMIZATION_LEVEL = s;
@@ -6853,7 +6862,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Telegram-Mac/DocumentFastService/DocumentFastService.entitlements";
 				ENABLE_DEBUG_DYLIB = NO;
 				VALID_ARCHS = "arm64 x86_64";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = ru.keepcoder.Telegram.DocumentFast;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -6885,7 +6894,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Telegram-Mac/DocumentRecognitionService/DocumentRecognitionService.entitlements";
 				ENABLE_DEBUG_DYLIB = NO;
 				VALID_ARCHS = "arm64 x86_64";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = ru.keepcoder.Telegram.DocumentRecognition;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -6917,7 +6926,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Telegram-Mac/DocumentFastService/DocumentFastService.entitlements";
 				ENABLE_DEBUG_DYLIB = NO;
 				VALID_ARCHS = "arm64 x86_64";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = ru.keepcoder.Telegram.DocumentFast;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -6955,7 +6964,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Telegram-Mac/DocumentRecognitionService/DocumentRecognitionService.entitlements";
 				ENABLE_DEBUG_DYLIB = NO;
 				VALID_ARCHS = "arm64 x86_64";
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 6N38VWS5BX;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = ru.keepcoder.Telegram.DocumentRecognition;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -7264,6 +7273,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = SharedCore;
 		};
+		755D0B1D97E784CB7C6ECA2C /* MTProtoRustEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MTProtoRustEngine;
+		};
 		50A9F4F6C4D604961D7B4B92 /* SharedCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SharedCore;
@@ -7482,6 +7495,18 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = PlatformServices;
 		};
+		C3D85E7A1B9F42608D7E5143 /* LoomAppKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomAppKit;
+		};
+		C3D85E7A1B9F42608D7E5243 /* InputView */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = InputView;
+		};
+		C3D85E7A1B9F42608D7E5343 /* LoomAppKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomAppKit;
+		};
 		A7C1E5B2D94F3A6C8E0B1D43 /* PlatformMac */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PlatformMac;
@@ -7662,13 +7687,13 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = ModelPreviewImport;
 		};
-		F3E4166845804F9583302634 /* LoomAssetServer */ = {
+		F3E4166845804F9583302634 /* LoomAssetHelperServer */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LoomAssetServer;
+			productName = LoomAssetHelperServer;
 		};
-		7A9EB4D86DCF42F8B35E3085 /* LoomCMSVerifierServer */ = {
+		7A9EB4D86DCF42F8B35E3085 /* LoomCMSHelperServer */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = LoomCMSVerifierServer;
+			productName = LoomCMSHelperServer;
 		};
 		522B9563EAA132687D934933 /* AudioDecodeServer */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7713,6 +7738,10 @@
 		B4A096E9CB00017C7C8872F4 /* LottieRenderXPC */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LottieRenderXPC;
+		};
+		7C1E5A91B3D24F68A0E1C760 /* LoomAssetHelper */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoomAssetHelper;
 		};
 		3F1F110E1FBDB14184F1E6C1 /* LoomCompilerXPC */ = {
 			isa = XCSwiftPackageProductDependency;

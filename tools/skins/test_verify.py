@@ -5,7 +5,7 @@ import os
 import platform
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 
 loader = importlib.machinery.SourceFileLoader("skin_verify", str(Path(__file__).with_name("verify")))
@@ -26,7 +26,7 @@ class MatrixTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         self.folder = self.root / "packages/Feature/Sources/Feature/Loom"
         self.prelude = self.root / verify.coverage["PRELUDE"]
         self.prelude.parent.mkdir(parents=True)
@@ -35,6 +35,23 @@ class MatrixTests(unittest.TestCase):
         settings = patch.multiple(verify, ROOT=self.root, GOLDENS=self.root / "goldens", CONTRACTS=registry)
         settings.start()
         self.addCleanup(settings.stop)
+
+    @patch.object(platform, "mac_ver", return_value=("15.4", (), ""))
+    def test_partial_update_does_not_relabel_other_versions(self, _):
+        path = verify.golden_path("child")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        old = {"one/a": "old", "two/b": "keep"}
+        path.write_text(json.dumps({"macOS": "14", "shots": old}))
+        before = path.read_bytes()
+        shots = {"one/a": "new"}
+        errors = verify.compare("child", True, None, [], {}, shots, {"one"})
+        self.assertTrue(any("--update" in error for error in errors))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(verify.compare("child", True, None, [], {}, old), [])
+        self.assertEqual(verify.compare("child", True, None, [], {}, shots, {"one"}), [])
+        recorded = json.loads(path.read_text())
+        self.assertEqual(recorded["macOS"], "15")
+        self.assertEqual(recorded["shots"], {"one/a": "new", "two/b": "keep"})
 
     def screen(self, name, source, folder=None):
         file = (folder or self.folder) / (name + ".loom")
@@ -69,6 +86,14 @@ VStack { rows.Body() Cell() labels.Cell() }''')
         self.screen("empty", 'import "./labels.loom"\nText("empty")')
         self.assertEqual(self.screens(), {file: ("Icon", "Label")})
 
+    def test_relative_import_from_a_windows_document(self):
+        folder = PureWindowsPath("C:/repo/Feature/Loom")
+        page = verify.Document(folder / "page.loom", 'import "./parts/icons.loom"')
+        icons = verify.Document(folder / "parts/icons.loom", "component Cell() { Icon() }")
+        with patch.object(verify, "Path", PureWindowsPath):
+            page.link({icons.file: icons})
+        self.assertEqual(page.imported["Cell"], (icons, "Cell"))
+
     def test_host_modules_resolve_from_the_telegram_resources(self):
         modules = self.root / verify.coverage["HOST_MODULES"]
         self.screen("dates", "func short(t) = str(t)\ncomponent Stamp() { Icon() }", modules)
@@ -77,6 +102,19 @@ VStack { rows.Body() Cell() labels.Cell() }''')
         self.screen("missing", 'import "telegram:absent"\nRow()')
         with self.assertRaisesRegex(ValueError, "unresolved import telegram:absent"):
             self.screens()
+
+    def test_changed_host_module_reaches_direct_and_transitive_importers(self):
+        folder = self.root / verify.coverage["HOST_MODULES"]
+        dates = self.screen("dates", "component Stamp() { Icon() }", folder)
+        self.screen("rows", 'import "telegram:dates"\ncomponent Entry() { Stamp() }', folder)
+        direct = self.screen("a", 'import "telegram:dates"\nStamp()')
+        indirect = self.screen("b", 'import rows from "telegram:rows"\nrows.Entry()')
+        other = self.screen("c", "Icon()")
+        screens, modules = verify.matrix()
+        for path in (dates, dates.relative_to(self.root), folder / "dates.test.loom"):
+            self.assertEqual(verify.reached_screens(screens, modules, [path]), [direct, indirect])
+        for path in (folder / "missing.loom", self.prelude):
+            self.assertEqual(verify.reached_screens(screens, modules, [dates, path]), [direct, indirect, other])
 
     def test_unused_declarations_strings_comments_and_non_views(self):
         self.screen("text", r'''let title = "Label(\"test\") and \(str("Icon()"))"
@@ -271,6 +309,25 @@ Text(title).onTap { emit("Separator()") }''')
         self.assertEqual(results, {"child": []})
         self.assertCountEqual(profiles.values(), [self.root, root])
         self.assertCountEqual(calls, [self.root, root] * 2)
+
+    def test_shot_trees_are_staged_on_the_cache_volume(self):
+        file = self.screen("plain", "Page()")
+        digest = verify.hashlib.sha256(b"fixture").hexdigest()
+        cached = verify.tree_cache(digest)
+        folders = []
+
+        def run(command, env):
+            folder = Path(command[-1])
+            folders.append(folder)
+            (folder / "day.png").write_bytes(b"fixture")
+            (folder / "day.png.json").write_text("[]")
+            return 0, ""
+
+        with patch.dict(os.environ, LOOM_BIN="loomc-telegram"), patch.object(verify, "run", side_effect=run):
+            self.assertEqual(verify.check_shots(file, "builtin", None, None), ([], {"plain/day.png": digest}))
+        self.assertEqual(cached.read_text(), "[]")
+        self.assertEqual(folders[0].parent, cached.parent)
+        self.assertFalse(folders[0].exists())
 
     def test_pixel_only_requires_two_trees_and_a_successful_comparison(self):
         before, after = "a" * 64, "b" * 64

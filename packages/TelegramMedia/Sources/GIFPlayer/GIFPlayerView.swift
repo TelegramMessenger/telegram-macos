@@ -1,7 +1,8 @@
 import LottiePlayer
+import GIFTiming
 import Strings
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import PlatformServices; import FoundationUtils
 import LoomUI
 import LoomCore
 import AVFoundation
@@ -27,9 +28,9 @@ public struct AVGifData : ValueEquatable {
     
 }
 
-public final class GIFPlayerMirror: LoomHostedLayer {
+public final class GIFPlayerMirror: LoomLayerProvider {
     fileprivate let display = AVSampleBufferDisplayLayer()
-    public var layer: CALayer { display }
+    public var nativeContent: LoomHostLayer { display }
     public init(protected: Bool) {
         if protected, #available(macOS 10.15, *) { display.preventsCapture = true }
         display.videoGravity = .resizeAspect
@@ -57,7 +58,7 @@ public final class GIFPlayerSurface {
         sampleLayer.actions = ["onOrderIn":NSNull(),"sublayers":NSNull(),"bounds":NSNull(),"frame":NSNull(),"position":NSNull(),"contents":NSNull(),"opacity":NSNull(), "transform": NSNull()
         ]
         sampleLayer.videoGravity = .resizeAspect
-        sampleLayer.backgroundColor = NSColor.clear.cgColor
+        sampleLayer.backgroundColor = PlatformColor.clear.cgColor
     }
     
     public var controlTimebase: CMTimebase? { sampleLayer.controlTimebase }
@@ -137,7 +138,7 @@ public final class GIFPlayerSurface {
     }
 }
 
-public final class GIFPlayer: LoomHostedLayer {
+public final class GIFPlayer: LoomLayerProvider {
     
     public let surface: GIFPlayerSurface
     public let thumbnailLayer = LoomImageLoad()
@@ -146,7 +147,7 @@ public final class GIFPlayer: LoomHostedLayer {
         return surface.layer
     }
     
-    public let layer = CALayer()
+    public let nativeContent: LoomHostLayer = SimpleLayer()
     public lazy var slot: LoomLayerSlot = {
         let slot = LoomLayerSlot()
         thumbnailLayer.didDisplay = { [weak host = slot.view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
@@ -302,23 +303,19 @@ final class GIFPlaybackState {
     var source: (any GIFPlaybackSource)?
     var timebase: CMTimebase?
     var timer: DispatchSourceTimer?
-    let needReset = Atomic<Bool>(value: false)
+    var clock = GIFLoopClock(duration: 0)
     let swapNext = Atomic<Bool>(value: true)
     let waitingForData = Atomic<Bool>(value: false)
     var stopped = true
-    var ended = false
+    var ended: Bool { clock.ended }
     var needsRewind = false
     var feed: (() -> Void)?
 }
 
-func removeLoopTimer(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget) {
-    if let timer = playback.timer {
-        playback.timer = nil
-        if let controlTimebase = layer.controlTimebase, let dispatchSource = timer as? DispatchSource {
-            CMTimebaseRemoveTimerDispatchSource(controlTimebase, timerSource: dispatchSource)
-        }
-        timer.cancel()
-    }
+func removeLoopTimer(_ playback: GIFPlaybackState) {
+    playback.clock.stop()
+    playback.timer?.cancel()
+    playback.timer = nil
 }
 
 func resetPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, timebase: CMTimebase?, resetImage: Bool) {
@@ -334,7 +331,7 @@ func stopPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget) {
     playback.feed = nil
     _ = playback.waitingForData.swap(false)
     layer.stopRequestingMediaData()
-    removeLoopTimer(playback, layer: layer)
+    removeLoopTimer(playback)
     layer.controlTimebase = nil
     layer.flushAndRemoveImage()
     playback.mirror?.flushAndRemoveImage()
@@ -342,35 +339,32 @@ func stopPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget) {
     playback.source?.setOnAvailable(nil)
     playback.source = nil
     playback.timebase = nil
-    playback.ended = false
     playback.needsRewind = false
-    _ = playback.needReset.swap(false)
     _ = playback.swapNext.swap(false)
 }
 
 func startPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource, layer: any GIFDisplayTarget, queue: DispatchQueue, isCurrent: @escaping () -> Bool, failure: @escaping () -> Void) {
     playback.source = source
     playback.feed = { [weak playback, weak layer] in
-        guard let playback, let layer, isCurrent() else { return }
+        guard let playback, let layer else { return }
         feedPlayback(playback, layer: layer, queue: queue, isCurrent: isCurrent, failure: failure)
     }
     source.setOnAvailable { [weak playback, weak layer] in
         guard let playback, let layer, playback.waitingForData.swap(false) else { return }
         queue.async {
-            guard isCurrent() else { return }
             feedPlayback(playback, layer: layer, queue: queue, isCurrent: isCurrent, failure: failure)
         }
     }
     layer.requestMediaDataWhenReady(on: queue, using: { [weak playback, weak layer] in
-        guard let playback, let layer, isCurrent() else { return }
+        guard let playback, let layer else { return }
         feedPlayback(playback, layer: layer, queue: queue, isCurrent: isCurrent, failure: failure)
     })
 }
 
 func feedPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, queue: DispatchQueue, isCurrent: @escaping () -> Bool, failure: @escaping () -> Void) {
-    guard !playback.stopped, let source = playback.source else { return }
+    guard isCurrent(), !playback.stopped, let source = playback.source else { return }
     if playback.swapNext.swap(false) {
-        guard restartPlayback(playback, source: source, layer: layer, queue: queue, isCurrent: isCurrent, failure: failure) else {
+        guard restartPlayback(playback, source: source, layer: layer, queue: queue) else {
             failure()
             return
         }
@@ -397,18 +391,15 @@ func feedPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, que
             case .end:
                 _ = playback.waitingForData.swap(false)
                 playback.needsRewind = true
-                playback.ended = true
-                if playback.timer == nil {
-                    _ = playback.needReset.swap(true)
-                }
+                playback.clock.finishDecoding()
             case .failed:
                 _ = playback.waitingForData.swap(false)
                 failure()
                 return
             }
         }
-        if !restarted, playback.ended, playback.needReset.swap(false) {
-            guard restartPlayback(playback, source: source, layer: layer, queue: queue, isCurrent: isCurrent, failure: failure) else {
+        if !restarted, playback.clock.readyToLoop {
+            guard restartPlayback(playback, source: source, layer: layer, queue: queue) else {
                 failure()
                 return
             }
@@ -442,31 +433,37 @@ func startGIFTimebase(_ requested: CMTimebase?, needsRewind: inout Bool, seek: (
     return timebase
 }
 
-func restartPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource, layer: any GIFDisplayTarget, queue: DispatchQueue, isCurrent: @escaping () -> Bool, failure: @escaping () -> Void) -> Bool {
-    removeLoopTimer(playback, layer: layer)
+func restartPlayback(_ playback: GIFPlaybackState, source: any GIFPlaybackSource, layer: any GIFDisplayTarget, queue: DispatchQueue) -> Bool {
+    removeLoopTimer(playback)
     guard let timebase = startGIFTimebase(playback.timebase, needsRewind: &playback.needsRewind, seek: source.seek) else {
         return false
     }
     playback.timebase = nil
-    playback.ended = false
-    _ = playback.needReset.swap(false)
-
     let duration = source.duration
-    if duration.isValid, duration.seconds > 0 {
+    let clock = GIFLoopClock(duration: duration.seconds)
+    playback.clock = clock
+    if clock.needsTimer {
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        if let dispatchSource = timer as? DispatchSource {
-            timer.setEventHandler { [weak playback, weak layer] in
-                guard let playback, let layer, isCurrent() else { return }
-                _ = playback.needReset.swap(true)
-                feedPlayback(playback, layer: layer, queue: queue, isCurrent: isCurrent, failure: failure)
+        playback.timer = timer
+        timer.setEventHandler { [weak playback, weak clock] in
+            guard let playback, let clock, playback.clock === clock else { return }
+            if clock.needsTimer {
+                if let delay = clock.nextCheck(position: CMTimebaseGetTime(timebase).seconds, rate: CMTimebaseGetEffectiveRate(timebase)) {
+                    playback.timer?.schedule(deadline: .now() + delay)
+                    return
+                }
+            } else {
+                clock.timerFired()
             }
-            playback.timer = timer
-            CMTimebaseAddTimerDispatchSource(timebase, timerSource: dispatchSource)
-            CMTimebaseSetTimerDispatchSourceNextFireTime(timebase, timerSource: dispatchSource, fireTime: duration, flags: 0)
-            timer.resume()
-        } else {
-            timer.cancel()
+            playback.feed?()
         }
+        if let dispatchSource = timer as? DispatchSource {
+            _ = clock.install(attach: { CMTimebaseAddTimerDispatchSource(timebase, timerSource: dispatchSource) == 0 }, arm: {
+                CMTimebaseSetTimerDispatchSourceNextFireTime(timebase, timerSource: dispatchSource, fireTime: duration, flags: 0) == 0
+            }, remove: { CMTimebaseRemoveTimerDispatchSource(timebase, timerSource: dispatchSource) })
+        }
+        if clock.needsTimer { timer.schedule(deadline: .now()) }
+        timer.resume()
     }
     layer.setAffineTransform(source.displayTransform.inverted())
     playback.mirror?.flush()

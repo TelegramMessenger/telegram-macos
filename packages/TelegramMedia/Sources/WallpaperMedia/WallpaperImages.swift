@@ -1,16 +1,14 @@
 import ImageDecodeXPC
 import TelegramMediaImages
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import ObjcUtils
 import Postbox
-import LoomAppKit; import Colors
-import Accelerate
+import LoomUI; import Colors
 import ColorPalette
 import ThemeSettings
 import RangeSet
-import ImageIO
 import FoundationUtils
 import TelegramUtils
 import TelegramContext
@@ -36,37 +34,19 @@ public func settingsBuiltinWallpaperImage(account _: Account, scale: CGFloat = S
 }
 
 func drawSettingsBuiltinWallpaperImage(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-
-    var fullSizeImage: CGImage?
-    if let data = data.fullSizeData, let image = isolatedDrawSvgImageNano(data, arguments.drawingSize, nil) {
-        fullSizeImage = image._cgImage
+    arguments.bitmap(scale: scale) { context in
+        guard let image = data.fullSizeData.flatMap({ isolatedDrawSvgImageNano($0, arguments.drawingSize) }) else { return }
+        let rect = arguments.centered(snappedToBoundingSize(image.size.aspectFilled(arguments.boundingSize), arguments), scale: scale)
+        context.draw(patternGradient([0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884].map { PlatformColor(argb: $0) }, arguments), in: rect)
+        context.interpolationQuality = .medium
+        context.setBlendMode(.softLight)
+        context.setAlpha(0.25)
+        context.draw(image, in: rect)
     }
-    if let fullSizeImage = fullSizeImage {
-        let drawingRect = arguments.drawingRect
-        var fittedSize = snappedToBoundingSize(fullSizeImage.size.aspectFilled(drawingRect.size), arguments)
+}
 
-        let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-
-        context.withFlippedContext { c in
-
-
-            let preview = LoomWallpaperGradient.preview(size: arguments.drawingSize.fitted(.init(width: 30, height: 30)), colors: [0xdbddbb, 0x6ba587, 0xd5d88d, 0x88b884].map { .init(argb: $0) })
-
-            c.setBlendMode(.normal)
-            c.draw(preview, in: fittedRect)
-
-            c.interpolationQuality = .medium
-            c.setBlendMode(.softLight)
-            c.setAlpha(0.25)
-            c.draw(fullSizeImage, in: fittedRect)
-        }
-    }
-
-    addCorners(context, arguments: arguments, scale: scale)
-
-    return context
+private func patternGradient(_ colors: [PlatformColor], _ arguments: TransformImageArguments) -> CGImage {
+    LoomWallpaperGradient.preview(size: arguments.drawingSize.fitted(CGSize(width: 30, height: 30)), colors: colors.map(\.cgColor))
 }
 
 private func chatWallpaperDatas(account: Account, representations: [TelegramMediaImageRepresentation], file: TelegramMediaFile? = nil, webpage: TelegramMediaWebpage? = nil, autoFetchFullSize: Bool = false, isBlurred: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
@@ -175,17 +155,8 @@ public func crossplatformPreview(accountContext: any AccountContextProtocol, pal
     
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
-            
-            let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
             let preview = MediaRenderHooks.shared.themePreview(palette, wallpaper, generateBackgroundMode(wallpaper, palette: palette, maxSize: WallpaperDimensions.aspectFilled(NSMakeSize(600, 600)), emoticonThemes: accountEmoticonThemes(for: accountContext)))
-            
-            context.withContext { ctx in
-                ctx.draw(preview, in: arguments.drawingRect)
-            }
-            
-            addCorners(context, arguments: arguments, scale: arguments.scale)
-            
-            return context
+            return arguments.bitmap(scale: scale) { $0.draw(preview, in: arguments.drawingRect) }
         })
     }
 }
@@ -195,23 +166,12 @@ public func wallpaperPreview(accountContext: any AccountContextProtocol, palette
     
     return signal |> map { wallpaper in
         return ImageDataTransformation(data: ImageRenderData(nil, nil, false), execute: { arguments, data in
-            
-            let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
             let preview = generateBackgroundMode(wallpaper, palette: palette, maxSize: WallpaperDimensions.aspectFilled(arguments.boundingSize), emoticonThemes: accountEmoticonThemes(for: accountContext))
-            
-            
-            context.withContext { ctx in
-                ctx.translateBy(x: arguments.drawingSize.width / 2.0, y: arguments.drawingSize.height / 2.0)
-                ctx.rotate(by: 180 * CGFloat.pi / -180.0)
-                ctx.scaleBy(x: -1, y: 1)
-                ctx.translateBy(x: -arguments.drawingSize.width / 2.0, y: -arguments.drawingSize.height / 2.0)
-                
-                MediaRenderHooks.shared.drawBackground(preview, palette, true, arguments.drawingRect, ctx)
+            return arguments.bitmap(scale: scale) { context in
+                context.translateBy(x: 0, y: arguments.drawingSize.height)
+                context.scaleBy(x: 1, y: -1)
+                MediaRenderHooks.shared.drawBackground(preview, palette, true, arguments.drawingRect, context)
             }
-            
-            addCorners(context, arguments: arguments, scale: arguments.scale)
-            
-            return context
         })
     }
 }
@@ -378,169 +338,58 @@ func chatWallpaperInternal(_ signal: Signal<ImageRenderData, NoError>, prominent
             case .obsolete:
                 return nil
             }
-            var fullSizeImage = images.fullSize
-            if fullSizeImage == nil, let fullSizeData = data.fullSizeData, data.fullSizeComplete {
-
-                if prominent {
-                    let options = NSMutableDictionary()
-                    options.setValue(960 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                    options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil, sourceIdentity: data.fullSizeIdentity), let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options) {
-                        fullSizeImage = image
+            let image = images.fullSize ?? (data.fullSizeComplete ? data.fullSizeData : nil).flatMap { bytes in
+                prominent ? decodeMediaImage(bytes, identity: data.fullSizeIdentity, complete: true, maxPixelSize: 960) : decodeFullMediaImage(bytes, identity: data.fullSizeIdentity)
+            }
+            let colors: [PlatformColor], intensity: CGFloat, rotation: Int32?
+            switch arguments.emptyColor {
+            case nil:
+                let thumbnail = images.thumbnail ?? data.thumbnailData.flatMap { decodeFullMediaImage($0, identity: data.thumbnailIdentity) }
+                return drawMediaThumbnail(thumbnail, image: image, isHighQuality: image != nil, arguments: arguments, scale: scale)
+            case let .color(color):
+                (colors, intensity, rotation) = ([PlatformColor(color).withAlphaComponent(1)], color.alpha, nil)
+            case let .gradient(gradient, opacity, angle):
+                (colors, intensity, rotation) = (gradient.reversed().map { PlatformColor($0).withAlphaComponent(1) }, opacity, angle)
+            default:
+                fatalError()
+            }
+            let bounds = arguments.drawingRect
+            return arguments.bitmap(scale: scale) { context in
+                if !drawPatternOnly {
+                    if palette.isDark, let image {
+                        let rect = bounds.focus(image.size.aspectFilled(bounds.size))
+                        context.setFillColor(PlatformColor.black.cgColor)
+                        context.fill(rect)
+                        context.clip(to: rect, mask: image)
+                        context.clear(rect)
+                        context.setFillColor(PlatformColor.black.withAlphaComponent(0.7).cgColor)
+                        context.fill(rect)
                     }
-                } else {
-                    let options = NSMutableDictionary()
-                    options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-                    if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, nil, sourceIdentity: data.fullSizeIdentity), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
-                        fullSizeImage = image
+                    if colors.count > 2 {
+                        context.saveGState()
+                        context.translateBy(x: 0, y: bounds.height)
+                        context.scaleBy(x: 1, y: -1)
+                        context.draw(patternGradient(colors, arguments), in: bounds)
+                        context.restoreGState()
+                    } else if colors.count == 2, let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map(\.cgColor) as CFArray, locations: nil) {
+                        context.saveGState()
+                        context.translateBy(x: bounds.midX, y: bounds.midY)
+                        context.rotate(by: CGFloat(rotation ?? 0) * CGFloat.pi / -180)
+                        context.translateBy(x: -bounds.midX, y: -bounds.midY)
+                        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: bounds.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                        context.restoreGState()
+                    } else if let color = colors.first {
+                        context.setFillColor(color.cgColor)
+                        context.fill(bounds)
                     }
                 }
-            }
-
-            let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-            
-            let thumbnailData = data.thumbnailData
-            
-            let drawingRect = arguments.drawingRect
-            var fittedSize = snappedToBoundingSize(arguments.imageSize, arguments)
-            
-            let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-        
-            
-            var thumbnailImage = images.thumbnail
-            let options = NSMutableDictionary()
-            options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-            
-            if thumbnailImage == nil, let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
-                thumbnailImage = image
-            }
-            
-            var blurredThumbnailImage: CGImage?
-            if let thumbnailImage = thumbnailImage {
-                let thumbnailSize = CGSize(width: thumbnailImage.width, height: thumbnailImage.height)
-                let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 150.0, height: 150.0))
-                let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-                thumbnailContext.withFlippedContext { c in
-                    c.interpolationQuality = .none
-                    c.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-                }
-                telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-                
-                blurredThumbnailImage = thumbnailContext.makeImage()
-            }
-            
-            
-            if let combinedColor = arguments.emptyColor {
-                
-                let colors:[NSColor]
-                let intensity: CGFloat
-                let rotation: Int32?
-                switch combinedColor {
-                case let .color(combinedColor):
-                    let color = combinedColor.withAlphaComponent(1.0)
-                    intensity = combinedColor.alpha
-                    colors = [color]
-                    rotation = nil
-                case let .gradient(_colors, _intensity, _rotation):
-                    intensity = _intensity
-                    colors = _colors.reversed().map { $0.withAlphaComponent(1.0) }
-                    rotation = _rotation
-                default:
-                    fatalError()
-                }
-                
-                let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-                context.withFlippedContext { c in
-                    c.setBlendMode(.normal)
-
+                if let image, !palette.isDark {
                     if !drawPatternOnly {
-                        
-                        if palette.isDark, let image = fullSizeImage {
-                            let size = image.size.aspectFilled(arguments.drawingRect.size)
-                            let rect = arguments.drawingRect.focus(size)
-
-                            c.clear(rect)
-                            c.setFillColor(NSColor.black.cgColor)
-                            c.fill(rect)
-                            c.clip(to: rect, mask: image)
-                            
-                            c.clear(rect)
-                            c.setFillColor(NSColor.black.withAlphaComponent(0.7).cgColor)
-                            c.fill(rect)
-                        }
-                        
-                        if !colors.isEmpty {
-                            if colors.count == 1, let color = colors.first {
-                                c.setFillColor(color.cgColor)
-                                c.fill(arguments.drawingRect)
-                            } else {
-                                if colors.count <= 2 {
-                                    let gradientColors = colors.map { $0.cgColor } as CFArray
-                                    let delta: CGFloat = 1.0 / (CGFloat(colors.count) - 1.0)
-
-                                    var locations: [CGFloat] = []
-                                    for i in 0 ..< colors.count {
-                                        locations.append(delta * CGFloat(i))
-                                    }
-                                    let colorSpace = CGColorSpaceCreateDeviceRGB()
-                                    let gradient = CGGradient(colorsSpace: colorSpace, colors: gradientColors, locations: &locations)!
-                                    
-                                    c.saveGState()
-                                    c.translateBy(x: arguments.drawingSize.width / 2.0, y: arguments.drawingSize.height / 2.0)
-                                    c.rotate(by: CGFloat(rotation ?? 0) * CGFloat.pi / -180.0)
-                                    c.translateBy(x: -arguments.drawingSize.width / 2.0, y: -arguments.drawingSize.height / 2.0)
-                                    
-                                    c.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: arguments.drawingSize.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-                                    c.restoreGState()
-                                } else {
-                                    let preview = LoomWallpaperGradient.preview(size: arguments.drawingSize.fitted(.init(width: 30, height: 30)), colors: colors)
-
-                                    c.saveGState()
-                                    c.translateBy(x: arguments.drawingSize.width / 2.0, y: arguments.drawingSize.height / 2.0)
-                                    c.scaleBy(x: 1.0, y: -1.0)
-                                    c.translateBy(x: -arguments.drawingSize.width / 2.0, y: -arguments.drawingSize.height / 2.0)
-                                    c.draw(preview, in: arguments.drawingSize.bounds)
-                                    c.restoreGState()
-                                }
-                            }
-                        }
+                        context.setBlendMode(.softLight)
+                        context.setAlpha(intensity)
                     }
-                    
-                    if let fullSizeImage = fullSizeImage, !palette.isDark {
-                        if !drawPatternOnly {
-                            c.setBlendMode(.softLight)
-                            c.setAlpha(intensity)
-                        }
-                        c.draw(fullSizeImage, in: fittedRect)
-                    }
-                    
+                    context.draw(image, in: arguments.centered(snappedToBoundingSize(arguments.imageSize, arguments), scale: scale))
                 }
-                addCorners(context, arguments: arguments, scale: scale)
-                return context
-               
-            } else {
-                context.withFlippedContext(isHighQuality: fullSizeImage != nil, { c in
-                    c.setBlendMode(.copy)
-                    if arguments.imageSize.width < arguments.boundingSize.width || arguments.imageSize.height < arguments.boundingSize.height {
-                        c.fill(arguments.drawingRect)
-                    }
-                    
-                    c.setBlendMode(.copy)
-                    if let blurredThumbnailImage = blurredThumbnailImage {
-                        c.interpolationQuality = .low
-                        c.draw(blurredThumbnailImage, in: fittedRect)
-                        c.setBlendMode(.normal)
-                    }
-                    
-                    if let fullSizeImage = fullSizeImage {
-                        c.interpolationQuality = .medium
-                        c.draw(fullSizeImage, in: fittedRect)
-                    }
-                })
-                
-                addCorners(context, arguments: arguments, scale: scale)
-                
-                return context
             }
         })
     }
@@ -563,18 +412,13 @@ public func chatWallpaper(account: Account, representations: [TelegramMediaImage
     return chatWallpaperInternal(signal, prominent: false, scale: scale, drawPatternOnly: drawPatternOnly, palette: palette)
 }
 
-public func patternColor(for color: NSColor, intensity: CGFloat, prominent: Bool = false) -> NSColor {
-    var hue:  CGFloat = 0.0
-    var saturation: CGFloat = 0.0
-    var brightness: CGFloat = 0.0
-    var alpha: CGFloat = 0.0
-    color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+public func patternColor(for color: PlatformColor, intensity: CGFloat, prominent: Bool = false) -> PlatformColor {
+    var (hue, saturation, brightness) = color.hsb
     if brightness > 0.5 {
         brightness = max(0.0, brightness * 0.65)
     } else {
         brightness = max(0.0, min(1.0, 1.0 - brightness * 0.65))
     }
     saturation = min(1.0, saturation + 0.05 + 0.1 * (1.0 - saturation))
-    alpha = (prominent ? 0.5 : 0.4) * intensity
-    return NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: alpha)
+    return PlatformColor(hue: hue, saturation: saturation, brightness: brightness, alpha: (prominent ? 0.5 : 0.4) * intensity)
 }

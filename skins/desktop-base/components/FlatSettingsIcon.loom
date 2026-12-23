@@ -12,5 +12,5 @@ component FlatSettingsIcon(name) {
     let glyph = glyphs[name] ?? name
     let side = startsWith(glyph, "td_menu_") ? 32 : 24
     ZStack { Image(glyph).tint("text").frame(width: side, height: side).accessibility(role: "none") }
-        .frame(width: 24, height: 24).offset(x: side == 24 ? 2 : -2).margin(trailing: 14)
+        .frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14)
 }

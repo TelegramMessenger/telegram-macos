@@ -1,42 +1,33 @@
-import Cocoa
+import Foundation
 import HeaderStackFacts
 import LoomCore
 import LoomUI
-struct ChatHeaderDocumentSlot: Equatable {
-    let key: String, kind: String, tags: String
-    let height: CGFloat
-    init(key: String, kind: String, tags: String = "", height: CGFloat) {
-        self.key = key; self.kind = kind; self.tags = tags; self.height = height
-    }
-    init(_ slot: HeaderStackSlot) {
-        self.init(key: slot.key, kind: slot.kind, tags: slot.tags, height: CGFloat(slot.height))
-    }
-    var portable: HeaderStackSlot { HeaderStackSlot(key: key, kind: kind, tags: tags, height: Double(height)) }
+
+typealias ChatHeaderDocumentSlot = HeaderStackSlot
+typealias ChatHeaderLoomMotion = HeaderStackMotion
+
+private extension HeaderStackSlot {
     var entry: Value { .record(["key": .string(key), "kind": .string(kind), "tags": .string(tags)]) }
 }
 extension HeaderStackBounds {
-    init(_ rect: NSRect) { self.init(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.height)) }
+    init(_ rect: NSRect) { self.init(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.size.height)) }
     var rect: NSRect { NSRect(x: x, y: y, width: width, height: height) }
-}
-extension ChatHeaderLoomMotion {
-    init(_ motion: HeaderStackMotion) { self.init(duration: motion.duration, curve: motion.curve) }
-    var portable: HeaderStackMotion { HeaderStackMotion(duration: duration, curve: curve) }
 }
 struct ChatHeaderDocumentStack: Equatable {
     let slots: [ChatHeaderDocumentSlot]
     let frame: NSRect?
     let motion: ChatHeaderLoomMotion
     let animated: Bool
-    init(_ slots: [ChatHeaderDocumentSlot] = [], frame: NSRect? = nil, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
-        let facts = HeaderStackFacts(slots: slots.map(\.portable), bounds: frame.map(HeaderStackBounds.init), motion: motion.portable, animated: animated)
-        self.slots = facts.visibleSlots.map(ChatHeaderDocumentSlot.init)
-        self.frame = facts.visibleBounds?.rect
-        self.motion = ChatHeaderLoomMotion(facts.visibleMotion)
+    init(_ slots: [ChatHeaderDocumentSlot] = [], frame: NSRect? = nil, relativeTo origin: NSPoint = .zero, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
+        let facts = HeaderStackFacts(slots: slots, bounds: frame.map(HeaderStackBounds.init), motion: motion, animated: animated)
+        self.slots = facts.visibleSlots
+        self.frame = facts.visibleBounds?.rect.offsetBy(dx: -origin.x, dy: -origin.y)
+        self.motion = facts.visibleMotion
         self.animated = facts.animated
     }
     var record: Value {
         let entries: [Value] = slots.map { slot in
-            .record(["key": .string(slot.key), "kind": .string(slot.kind), "tags": .string(slot.tags), "h": .double(Double(slot.height))])
+            .record(["key": .string(slot.key), "kind": .string(slot.kind), "tags": .string(slot.tags), "h": .double(slot.height)])
         }
         return .record([
             "shown": .bool(frame != nil),
@@ -55,7 +46,7 @@ struct ChatHeaderDocumentInline: Equatable {
     let animated: Bool
     init(_ slot: ChatHeaderDocumentSlot? = nil, frame: NSRect? = nil, motion: ChatHeaderLoomMotion = .none, animated: Bool) {
         if let slot, let frame {
-            self.slot = ChatHeaderDocumentSlot(key: slot.key, kind: slot.kind, tags: slot.tags, height: frame.height)
+            self.slot = ChatHeaderDocumentSlot(key: slot.key, kind: slot.kind, tags: slot.tags, height: Double(frame.height))
             self.frame = frame; self.motion = motion
         } else {
             self.slot = nil; self.frame = nil; self.motion = .none
@@ -87,7 +78,7 @@ struct ChatHeaderDocumentRegions {
 }
 final class ChatHeaderDocumentAnchors {
     private var anchors: [String: (view: LoomPresentationHost, id: String)] = [:]
-    func anchor(for id: String, slot: String, in screen: LoomView) -> NSView? {
+    func anchor(for id: String, slot: String, in screen: LoomView) -> LoomPresentationHost? {
         guard let element = screen.element(id: id) else { return nil }
         let view: LoomPresentationHost
         if let existing = anchors[slot]?.view {

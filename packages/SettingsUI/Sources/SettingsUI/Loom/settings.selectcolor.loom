@@ -4,6 +4,7 @@ meta doneState = "bar"
 meta analytics = "settings.account.color"
 meta ready = "data"
 meta widthState = "screenWidth"
+requires account
 
 import navigate
 import selectColor
@@ -104,10 +105,10 @@ func boostForSave() {
         ["reason": "wallpaper", "level": data.wallpaperKind == "emoticon" ? levels.wallpaper : levels.customWallpaper,
             "changed": data.wallpaperEdited && data.wallpaperKind != nil],
         ["reason": "nameColor", "level": data.source == "channel" ? colorLevel(levels, picks().nameColor) : 0, "changed": pickedField("nameColor")],
-        ["reason": "nameIcon", "level": levels.nameIcon, "changed": pickedField("nameIcon")],
-        ["reason": "profileColor", "level": colorLevel(levels, picks().profileColor), "changed": pickedField("profileColor")],
-        ["reason": "profileIcon", "level": levels.profileIcon, "changed": pickedField("profileIcon")],
-        ["reason": "emojiStatus", "level": levels.emojiStatus, "changed": pickedField("status")],
+        ["reason": "nameIcon", "level": levels.nameIcon, "changed": pickedField("nameIcon") && (picks().nameIcon ?? "") != ""],
+        ["reason": "profileColor", "level": colorLevel(levels, picks().profileColor), "changed": pickedField("profileColor") && (picks().profileColor ?? "") != ""],
+        ["reason": "profileIcon", "level": levels.profileIcon, "changed": pickedField("profileIcon") && (picks().profileIcon ?? "") != ""],
+        ["reason": "emojiStatus", "level": levels.emojiStatus, "changed": pickedField("status") && (picks().status ?? "") != ""],
         ["reason": "emojiPack", "level": levels.emojiPack, "changed": data.emojiPackEdited]
     ]
     return find(requirements, r => r.changed && badgeLevel(r.level) > 0)

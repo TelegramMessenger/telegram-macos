@@ -1,3 +1,4 @@
+import BrowserFind
 import Foundation
 import Strings
 import LockdownMode
@@ -8,10 +9,9 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
-import WebKit
 
 public protocol BrowserPage {
-    var findWebView: WKWebView? { get }
+    var findTarget: (any BrowserPageFindTarget)? { get }
     func menuItems() -> Value
     func menuPick(_ id: Value)
     func backButtonPressed()
@@ -24,7 +24,7 @@ public protocol BrowserPage {
 }
 
 public extension BrowserPage {
-    var findWebView: WKWebView? { nil }
+    var findTarget: (any BrowserPageFindTarget)? { nil }
     func cancelPendingInvoices() {}
     func cancelPendingPageActions() { cancelPendingInvoices() }
     func fullscreenChanged(_ isFullscreen: Bool) {}

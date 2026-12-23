@@ -1,8 +1,8 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit; import PlatformLoom; import FoundationUtils; import TelegramTheme
 
 public final class DetachedWindowControls {
-    private static let registry = NSMapTable<NSWindow, DetachedWindowControls>.weakToStrongObjects()
+    private static let registry = NSMapTable<Window, DetachedWindowControls>.weakToStrongObjects()
 
     @discardableResult
     public static func install(on window: Window) -> DetachedWindowControls {
@@ -12,9 +12,8 @@ public final class DetachedWindowControls {
         return controls
     }
 
-    public static func reservedWidth(in window: NSWindow?) -> CGFloat {
-        guard let window, let controls = registry.object(forKey: window) else { return 0 }
-        return controls.reservedWidth
+    public static func reservedWidth(in window: PlatformWindow?) -> CGFloat {
+        (window as? Window).flatMap { registry.object(forKey: $0)?.reservedWidth } ?? 0
     }
     private weak var window: Window?
     private let glass = Platform.current.glass.group(frame: .zero, flipped: true, spacing: 5)
@@ -27,24 +26,24 @@ public final class DetachedWindowControls {
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        let toolbar = NSToolbar(identifier: "detached-window")
-        (toolbar.allowsUserCustomization, toolbar.showsBaselineSeparator) = (false, false)
-        window.toolbar = toolbar
+        window.toolbar = .init(identifier: "detached-window")
+        window.toolbar?.allowsUserCustomization = false
+        window.toolbar?.showsBaselineSeparator = false
         if #available(macOS 11.0, *) { window.toolbarStyle = .unified }
         glass.addGhost(capsule)
         place()
         window.set(mouseHandler: { [weak self] event in
             guard let self, let window = self.window, self.startsDrag(event) else { return .rejected }
-            window.performDrag(with: event)
+            window.performDrag(event)
             return .invoked
-        }, with: glass, for: .leftMouseDown)
+        }, with: glass, for: .mouseDown)
         let notifications = NotificationCenter.default
-        observers.append(notifications.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+        observers.append(notifications.addObserver(forName: Platform.current.application.notification(.windowWillEnterFullScreen), object: window, queue: .main) { [weak self] _ in
             self?.fullScreenTransition = true
             self?.glass.isHidden = true
             self?.notifyReservedWidth()
         })
-        observers.append(notifications.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+        observers.append(notifications.addObserver(forName: Platform.current.application.notification(.windowDidExitFullScreen), object: window, queue: .main) { [weak self] _ in
             self?.fullScreenTransition = false
             self?.glass.isHidden = false
             self?.notifyReservedWidth()
@@ -53,10 +52,10 @@ public final class DetachedWindowControls {
     }
     deinit {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
-        window?.remove(object: glass, for: .leftMouseDown)
+        window?.remove(object: glass, for: .mouseDown)
         glass.removeFromSuperview()
     }
-    private func startsDrag(_ event: NSEvent) -> Bool {
+    private func startsDrag(_ event: PlatformInputEvent) -> Bool {
         guard glass.superview != nil, !glass.isHidden, let frameView = window?.contentView?.superview,
               let hit = frameView.hitTest(frameView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow) else { return false }
         return hit === glass || hit.isDescendant(of: glass)
@@ -75,11 +74,11 @@ public final class DetachedWindowControls {
     private func place() {
         guard let window, let contentView = window.contentView else { return }
         contentView.superview?.layoutSubtreeIfNeeded()
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let buttons = [Window.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
         guard let titlebar = buttons.first?.superview else { return }
         let height = window.frame.height
-        let topLeft: (NSRect) -> NSRect = { rect in return NSRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height) }
-        let buttonsFrame = buttons.map { $0.convert($0.bounds, to: nil) }.reduce(NSRect.null) { $0.union($1) }
+        let topLeft: (CGRect) -> CGRect = { rect in return CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height) }
+        let buttonsFrame = buttons.map { $0.convert($0.bounds, to: nil) }.reduce(CGRect.null) { $0.union($1) }
         let layout = DetachedWindowHeaderLayout(buttonsFrame: topLeft(buttonsFrame), titlebarFrame: topLeft(titlebar.convert(titlebar.bounds, to: nil)))
         self.layout = layout
         window.setTrafficLightsInset(layout.buttonsOffset)
@@ -88,7 +87,7 @@ public final class DetachedWindowControls {
             glass.frame = capsuleFrame
             glass.autoresizingMask = [.maxXMargin, .maxYMargin]
         } else {
-            glass.frame = NSRect(x: capsuleFrame.minX, y: contentView.bounds.height - capsuleFrame.maxY, width: capsuleFrame.width, height: capsuleFrame.height)
+            glass.frame = CGRect(x: capsuleFrame.minX, y: contentView.bounds.height - capsuleFrame.maxY, width: capsuleFrame.width, height: capsuleFrame.height)
             glass.autoresizingMask = [.maxXMargin, .minYMargin]
         }
         glass.layout(size: glass.bounds.size)

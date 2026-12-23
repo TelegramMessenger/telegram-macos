@@ -1,8 +1,8 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit
+import PlatformServices
 import SwiftSignalKit
 import Postbox
 import ChatModeTypes
@@ -12,16 +12,16 @@ import TelegramContext
 import InlineStickerLayer
 
 public struct ChatAccessoryPresentation {
-    public fileprivate(set) var background: NSColor
+    public fileprivate(set) var background: PlatformColor
     public let colors: PeerNameColors.Colors
-    public let enabledText: NSColor
-    public let disabledText: NSColor
-    public let quoteIcon: CGImage
+    public let enabledText: PlatformColor
+    public let disabledText: PlatformColor
+    public let quoteIcon: LoomPixelImage
     public let pattern: Int64?
     public let giftEmojiFileId: Int64?
     public let app: TelegramPresentationTheme
 
-    public init(background: NSColor, colors: PeerNameColors.Colors, enabledText: NSColor, disabledText: NSColor, quoteIcon: CGImage, pattern: Int64?, giftEmojiFileId: Int64?, app: TelegramPresentationTheme) {
+    public init(background: PlatformColor, colors: PeerNameColors.Colors, enabledText: PlatformColor, disabledText: PlatformColor, quoteIcon: LoomPixelImage, pattern: Int64?, giftEmojiFileId: Int64?, app: TelegramPresentationTheme) {
         self.background = background
         self.colors = colors
         self.enabledText = enabledText
@@ -124,7 +124,7 @@ open class ChatAccessoryModel: NSObject {
     public private(set) var measuredInset: CGFloat = 0
 
     open var modelType: ModelType { .modern }
-    open var quoteIcon: CGImage? { nil }
+    open var quoteIcon: LoomPixelImage? { nil }
     open var updatedMedia: Media? { nil }
     open var cutout: TextSystem.AttributedParagraphOptions.Cutouts? { updatedMedia != nil ? plate.cutout : .init() }
     open var leftInset: CGFloat { plate.leading }
@@ -137,7 +137,7 @@ open class ChatAccessoryModel: NSObject {
     open var sizeToFit: Bool = false
     public var topOffset: CGFloat { 0 }
 
-    open var backgroundColor: NSColor {
+    open var backgroundColor: PlatformColor {
         didSet { presentation.background = backgroundColor }
     }
 

@@ -1,4 +1,4 @@
-import Cocoa
+import Colors; import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -29,7 +29,7 @@ public final class AuthPhoneFields {
 
     public var codeWidth: CGFloat {
         let field = Self.measurer
-        field.font = .code(.title)
+        field.font = LoomFont.code(.title)
         field.stringValue = model.code
         field.sizeToFit()
         return field.frame.width
@@ -124,9 +124,9 @@ public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NST
     private let field = NSTextField()
     private var windowObservation: NSKeyValueObservation?
     private var applying = false
-    private var appliedInk: NSColor?
+    private var appliedInk: PlatformColor?
     private var appliedPlaceholder: String?
-    private var appliedPlaceholderColor: NSColor?
+    private var appliedPlaceholderColor: PlatformColor?
 
     public var view: NSView { field }
     public var responder: NSResponder? { field.currentEditor() ?? field }
@@ -176,25 +176,25 @@ public final class AuthPhoneFieldLoomControl: NSObject, LoomNativeTextInput, NST
 
     public func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         let style = element.style
-        let font = NSFont.code(.title)
+        let font = LoomFont.code(.title)
         if field.font != font {
             field.font = font
         }
-        let ink = NSColor(cgColor: theme.color(element.effectiveForeground, default: "text"))
+        let ink = PlatformColor(theme.color(element.effectiveForeground, default: "text"))
         if appliedInk != ink {
             appliedInk = ink
-            field.textColor = ink
+            field.textColor = ink.nsColor
         }
         let editable = !style.disabled
         field.isEditable = editable
         (field.currentEditor() as? NSTextView)?.isEditable = editable
         field.cell?.setAccessibilityLabel(style.accessibilityLabel)
         if role == .code {
-            let secondary = NSColor(cgColor: theme.color(nil, default: "secondary")) ?? .gray
+            let secondary = PlatformColor(theme.color(nil, default: "secondary"))
             if appliedPlaceholder != style.placeholder || appliedPlaceholderColor != secondary {
                 appliedPlaceholder = style.placeholder
                 appliedPlaceholderColor = secondary
-                LoomCoreTextBackend.Label(style.placeholder, font: .normal(.header), color: secondary).applyPlaceholder(to: field)
+                LoomCoreTextBackend.Label(style.placeholder, font: .normal(.header), color: secondary.cgColor).applyPlaceholder(to: field)
             }
         } else {
             fields.placeholder = style.placeholder

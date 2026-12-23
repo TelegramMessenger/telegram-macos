@@ -1,0 +1,268 @@
+import ClientPlatform
+import Foundation
+import LoomCore
+import Postbox
+import TelegramCore
+
+final class ClientLabels {
+    private let strings: Environment
+    private let account: PeerId
+    private let time = DateFormatter()
+    private let weekday = DateFormatter()
+    private let short = DateFormatter()
+    private let day = DateFormatter()
+    private let year = DateFormatter()
+
+    init(_ strings: Environment, account: PeerId) {
+        self.strings = strings
+        self.account = account
+        for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy"), (day, "MMMM d"), (year, "MMMM d, yyyy")] {
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = format
+        }
+    }
+
+    static func useSystemTimeZone() {
+        client_time_zone_prepare {
+            NSTimeZone.resetSystemTimeZone()
+            NSTimeZone.default = .current
+            _ = TimeZone.current
+        }
+    }
+
+    private func date(_ timestamp: Int32) -> Date { Date(timeIntervalSince1970: Double(timestamp)) }
+
+    func text(_ key: String, _ arguments: String...) -> String {
+        arguments.isEmpty ? strings.localized(key) : strings.formatted(key, arguments.map { .string($0) }) ?? strings.localized(key)
+    }
+
+    func photoCount(_ count: Int) -> String { strings.formatted("PeerInfo.MediaList.Photos", [.int(count)]) ?? text("Chat.List.Photo") }
+
+    func clock(_ timestamp: Int32) -> String { time.string(from: date(timestamp)) }
+
+    func brief(_ timestamp: Int32) -> String {
+        let at = date(timestamp)
+        if Calendar.current.isDateInToday(at) { return time.string(from: at) }
+        return (Date().timeIntervalSince(at) < 6 * 86400 ? weekday : short).string(from: at)
+    }
+
+    func heading(_ timestamp: Int32) -> String {
+        let at = date(timestamp)
+        if Calendar.current.isDateInToday(at) { return text("Date.Today") }
+        return (Calendar.current.isDate(at, equalTo: Date(), toGranularity: .year) ? day : year).string(from: at)
+    }
+
+    func title(_ peer: Peer?) -> String {
+        guard let peer else { return text("Peer.DeletedUser") }
+        if peer.id == account { return text("Peer.SavedMessages") }
+        let title = EnginePeer(peer).displayTitle(strings: strings)
+        return title.isEmpty ? text("Peer.DeletedUser") : title
+    }
+
+    func isGroup(_ peer: Peer?) -> Bool {
+        if let channel = peer as? TelegramChannel, case .group = channel.info { return true }
+        return peer is TelegramGroup
+    }
+
+    func person(_ peer: Peer?) -> String { peer.map { EnginePeer($0).displayTitle(strings: strings) }.flatMap { $0.isEmpty ? nil : $0 } ?? text("Peer.DeletedUser") }
+
+    private func actor(_ peer: Peer?) -> String { peer?.id == account ? text("Chat.Service.You") : person(peer) }
+
+    func span(_ seconds: Int32) -> String {
+        if let name = [86_400: "Day1", 604_800: "Week1", 2_592_000: "Month1", 2_678_400: "Month1"][seconds] { return text("AutoremoveMessages." + name).lowercased() }
+        for (name, size) in [("Years", 31_536_000), ("Months", 2_592_000), ("Weeks", 604_800), ("Days", 86_400), ("Hours", 3600), ("Minutes", 60)] as [(String, Int32)] where seconds >= size {
+            return strings.formatted("Timer.\(name)", [.int(Int(seconds / size))]) ?? ""
+        }
+        return strings.formatted("Timer.Seconds", [.int(Int(seconds))]) ?? ""
+    }
+
+    func bytes(_ size: Int64) -> String {
+        var value = Double(max(0, size)), units = ["B", "KB", "MB", "GB", "TB"][...]
+        while units.count > 1, value >= 1024 || (Double(String(format: "%.1f", value)) ?? 0) >= 1024 {
+            value /= 1024
+            units.removeFirst()
+        }
+        return String(format: value == value.rounded() ? "%.0f " : "%.1f ", value) + (units.first ?? "")
+    }
+
+    func length(_ seconds: Int32) -> String { "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + String(seconds % 60) }
+
+    func length(_ seconds: Double) -> String { length(Int32(min(max(0, seconds.rounded()), 359_999))) }
+
+    func service(_ message: Message) -> String? {
+        guard let action = message.media.lazy.compactMap({ $0 as? TelegramMediaAction }).first else { return nil }
+        let author = actor(message.author), own = message.author?.id == account
+        let group = isGroup(message.peers[message.id.peerId]), channel = !group && message.peers[message.id.peerId] is TelegramChannel
+        func names(_ ids: [PeerId]) -> String { ids.map { actor(message.peers[$0]) }.joined(separator: ", ") }
+        switch action.action {
+        case let .groupCreated(title): return text("Chat.Service.Group.Created1", author, title)
+        case let .addedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.AddedSelf", author) : text("Chat.Service.Group.AddedMembers1", author, names(ids))
+        case let .removedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.RemovedSelf", author) : text("Chat.Service.Group.RemovedMembers1", author, names(ids))
+        case let .photoUpdated(image):
+            let key = image == nil ? "RemovedPhoto" : "UpdatedPhoto"
+            return channel ? text("Chat.Service.Channel." + key) : text("Chat.Service.Group." + key, author)
+        case let .titleUpdated(title): return channel ? text("Chat.Service.Channel.UpdatedTitle", title) : text("Chat.Service.Group.UpdatedTitle1", author, title)
+        case .pinnedMessageUpdated:
+            let pinned = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId] }
+            return text("Chat.Service.Group.UpdatedPinnedMessage1", author, pinned.map { brief($0) } ?? text("Messages.DeletedMessage"))
+        case .joinedByLink: return text("Chat.Service.Group.JoinedByLink", author)
+        case .joinedByRequest: return text("Chat.Service.Group.AddedSelf", author)
+        case .channelMigratedFromGroup, .groupMigratedToChannel: return text("Chat.Service.Group.MigratedToSupergroup")
+        case .historyScreenshot: return text("Chat.Service.Group.TookScreenshot", author)
+        case let .messageAutoremoveTimeoutUpdated(period, _):
+            if group || channel {
+                let key = "Chat.Service." + (channel ? "Channel." : "Group.")
+                return period > 0 ? text(key + "SetTimer", span(period)) : text(key + "DisabledTimer")
+            }
+            if own { return period > 0 ? text("Chat.Service.SecretChat.SetTimer.Self1", span(period)) : text("Chat.Service.SecretChat.DisabledTimer.Self1") }
+            return period > 0 ? text("Chat.Service.SecretChat.SetTimer1", author, span(period)) : text("Chat.Service.SecretChat.DisabledTimer1", author)
+        case let .phoneCall(_, reason, duration, video):
+            let key = video ? "ChatList.Service.VideoCall." : "ChatList.Service.Call."
+            if let duration, duration > 0 { return text(key + (own ? "outgoing" : "incoming"), length(duration)) }
+            return text(key + (own || reason != .missed ? "Cancelled" : "Missed"))
+        case let .customText(value, _, _): return value
+        case .peerJoined: return text("Chat.Service.PeerJoinedTelegram", author)
+        case let .botDomainAccessGranted(domain): return text("Chat.Service.BotPermissionAllowed", domain)
+        case let .groupPhoneCall(_, _, scheduled, duration):
+            if let duration {
+                if channel { return text("Chat.Service.VoiceChatFinished.Channel1", length(duration)) }
+                return own ? text("Chat.Service.VoiceChatFinishedYou", length(duration)) : text("Chat.Service.VoiceChatFinished", author, length(duration))
+            }
+            if let scheduled {
+                let at = heading(scheduled) + ", " + clock(scheduled)
+                return channel ? text("ChatList.Service.VoiceChatScheduled.Channel1", at) : own ? text("ChatList.Service.VoiceChatScheduledYou", author, at) : text("ChatList.Service.VoiceChatScheduled", author, at)
+            }
+            return channel ? text("ChatList.Service.VoiceChatStarted.Channel1") : own ? text("ChatList.Service.VoiceChatStartedYou") : text("ChatList.Service.VoiceChatStarted", author)
+        case let .inviteToGroupPhoneCall(_, _, ids):
+            if own { return text("ChatList.Service.VoiceChatInvitationByYou", names(ids)) }
+            return ids == [account] ? text("ChatList.Service.VoiceChatInvitationForYou", author) : text("ChatList.Service.VoiceChatInvitation", author, names(ids))
+        case let .topicCreated(title, _, _): return text("Chat.Service.Group.TopicCreated", "", title)
+        case let .topicEdited(components):
+            let key = "Chat.Service.Group.TopicEdited." + (own ? "You." : "")
+            for component in components {
+                switch component {
+                case let .title(title): return own ? text(key + "Title", title) : text(key + "Title", author, title)
+                case let .isClosed(closed): return text(key + (closed ? "Paused" : "Resumed"), author)
+                case let .isHidden(hidden): return text(key + (hidden ? "Hided" : "Unhided"), author)
+                case .iconFileId: continue
+                }
+            }
+            return text("ChatList.UnsupportedMessage")
+        default: return text("ChatList.UnsupportedMessage")
+        }
+    }
+
+    private func brief(_ message: Message) -> String {
+        let line = preview(message).replacingOccurrences(of: "\n", with: " ")
+        return line.count > 40 ? line.prefix(40) + "…" : line
+    }
+
+    func kind(_ peer: Peer?) -> String { peer is TelegramGroup ? "group" : isGroup(peer) ? "supergroup" : peer is TelegramChannel ? "channel" : "user" }
+
+    func birthday(_ birthday: TelegramBirthday) -> String {
+        let at = Calendar(identifier: .gregorian).date(from: DateComponents(year: Int(birthday.year ?? 2000), month: Int(birthday.month), day: Int(birthday.day))) ?? Date()
+        return (birthday.year == nil ? day : year).string(from: at)
+    }
+
+    func isOnline(_ view: PeerView) -> Bool {
+        guard let peer = peerViewMainPeer(view), peer.id != account, case let .present(until)? = (view.peerPresences[peer.id] as? TelegramUserPresence)?.status else { return false }
+        return until > Int32(Date().timeIntervalSince1970)
+    }
+
+    func presence(_ view: PeerView, _ peer: Peer) -> String {
+        if (peer as? TelegramUser)?.botInfo != nil { return text("Presence.bot") }
+        return peer.id == account ? text("Peer.Status.online") : presence(view.peerPresences[peer.id] as? TelegramUserPresence)
+    }
+
+    func status(_ view: PeerView) -> String {
+        guard let peer = peerViewMainPeer(view), peer.id != account else { return "" }
+        if let group = peer as? TelegramGroup { return strings.formatted("Peer.Status.Member", [.int(group.participantCount)]) ?? "" }
+        if let channel = peer as? TelegramChannel {
+            guard let count = (view.cachedData as? CachedChannelData)?.participantsSummary.memberCount else { return text(isGroup(channel) ? "Peer.Status.group" : "Peer.Status.channel") }
+            return strings.formatted(isGroup(channel) ? "Peer.Status.Member" : "Peer.Status.Subscribers", [.int(Int(count))]) ?? ""
+        }
+        if (peer as? TelegramUser)?.botInfo != nil { return text("Presence.bot") }
+        return presence(view.peerPresences[peer.id] as? TelegramUserPresence)
+    }
+
+    func presence(_ presence: TelegramUserPresence?) -> String {
+        switch presence?.status {
+        case let .present(until):
+            let gone = Int(Date().timeIntervalSince1970) - Int(until)
+            if gone < 0 { return text("Peer.Status.online") }
+            if gone < 60 { return text("Peer.Status.justNow") }
+            if gone < 3600 { return strings.formatted("Peer.Status.minAgo", [.int(gone / 60)]) ?? "" }
+            let at = date(until), day = Calendar.current.isDateInToday(at) ? text("Peer.Status.Today") : Calendar.current.isDateInYesterday(at) ? text("Peer.Status.Yesterday") : short.string(from: at)
+            return text("Peer.Status.LastSeenAt", day, time.string(from: at))
+        case .lastWeek: return text("Peer.Status.lastWeek")
+        case .lastMonth: return text("Peer.Status.lastMonth")
+        case .recently: return text("Peer.Status.recently")
+        default: return text("Peer.Status.longTimeAgo")
+        }
+    }
+
+    func activity(_ active: [(Peer?, PeerInputActivity)], group: Bool) -> String {
+        guard let (peer, first) = active.first(where: { Self.verb($0.1) != nil }), let verb = Self.verb(first) else { return "" }
+        guard group else { return text("Peer.Activity.User." + verb) }
+        let others = active.count - 1
+        return others > 0 ? text("Peer.Activity.Chat.Multi.\(verb)1", person(peer), String(others)) : text("Peer.Activity.Chat." + verb, person(peer))
+    }
+
+    private static func verb(_ activity: PeerInputActivity) -> String? {
+        switch activity {
+        case .typingText: return "TypingText"
+        case .uploadingFile: return "SendingFile"
+        case .recordingVoice: return "RecordingAudio"
+        case .uploadingPhoto: return "SendingPhoto"
+        case .uploadingVideo, .uploadingInstantVideo: return "SendingVideo"
+        case .playingGame: return "PlayingGame"
+        case .recordingInstantVideo: return "RecordingVideo"
+        case .choosingSticker: return "ChoosingSticker"
+        case .speakingInGroupCall, .interactingWithEmoji, .seeingEmojiInteraction: return nil
+        }
+    }
+
+    func media(_ message: Message) -> String? {
+        for media in message.media {
+            switch media {
+            case is TelegramMediaImage: return text("Chat.List.Photo")
+            case let file as TelegramMediaFile:
+                if file.isSticker || file.isAnimatedSticker || file.isVideoSticker { return text("Chat.List.Sticker", "").trimmingCharacters(in: .whitespaces) }
+                if file.isVoice { return text("Chat.List.Voice") }
+                if file.isInstantVideo { return text("Chat.List.InstantVideo") }
+                if file.isAnimated { return text("Chat.List.GIF") }
+                if file.isVideo { return text("Chat.List.Video") }
+                return file.fileName ?? text("ChatList.UnsupportedMessage")
+            case is TelegramMediaMap: return text("Chat.List.Map")
+            case is TelegramMediaContact: return text("Chat.List.Contact")
+            case is TelegramMediaWebpage, is TelegramMediaAction: continue
+            default: return text("ChatList.UnsupportedMessage")
+            }
+        }
+        return nil
+    }
+
+    func preview(_ message: Message) -> String {
+        if let service = service(message) { return service }
+        guard let media = media(message) else { return message.text.isEmpty ? text("ChatList.UnsupportedMessage") : message.text }
+        return message.text.isEmpty ? media : media + ", " + message.text
+    }
+}
+
+extension EnginePeer {
+    func displayTitle(strings: Environment) -> String {
+        switch self {
+        case let .user(user): return [user.firstName, user.lastName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        case let .legacyGroup(group): return group.title
+        case let .channel(channel): return channel.title
+        default: return ""
+        }
+    }
+}
+
+extension TelegramPeerNotificationSettings {
+    var isMuted: Bool {
+        guard case let .muted(until) = muteState else { return false }
+        return until > Int32(Date().timeIntervalSince1970)
+    }
+}

@@ -124,6 +124,22 @@ let package = Package(name: "X", targets: [.target(name: "X", dependencies: list
             with self.subTest(text=text), self.assertRaises(ManifestError):
                 evaluate(text)
 
+    def test_portable_package_mutations_are_checked_only_in_reachable_branches(self):
+        manifest = '''let package = Package(name: "Loom", targets: [.target(name: "Desktop")])
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+if portableOnly {
+    package.targets = package.targets.filter { portableTargets.contains($0.name) }
+    package.targets.append(.testTarget(name: "PortableTests"))
+    package.products = package.products.filter { portableTargets.contains($0.name) }
+}
+'''
+        targets = evaluate(manifest)["package"].arg("targets").values()
+        self.assertEqual([target.arg("name") for target in targets], ["Desktop"])
+        for condition in ("true", "unknown"):
+            for mutation in ("package.targets = []", "package.products = []", 'package.targets.append(.target(name: "X"))'):
+                with self.subTest(condition=condition, mutation=mutation), self.assertRaises(ManifestError):
+                    evaluate(f"if {condition} {{ {mutation} }}")
+
     def test_os_conditions_keep_the_macos_branch(self):
         env = evaluate('''let first = "kept"
 #if !os(macOS)
@@ -141,6 +157,37 @@ let last = "kept"
         self.assertEqual(env["first"], "kept")
         self.assertEqual(env["other"], "mac")
         self.assertEqual(env["last"], "kept")
+
+    def test_manifest_directives_inside_block_comments_are_ignored(self):
+        env = evaluate('''/* example
+/* nested */
+#if DEBUG
+*/
+#if os(Linux)
+let π = 3
+#else
+let name = "mac"
+#endif
+''')
+        self.assertEqual(env["name"], "mac")
+
+    def test_manifest_directives_inside_multiline_strings_are_literal(self):
+        for hashes in ("", "##"):
+            with self.subTest(hashes=hashes):
+                literal = '"""\n#if os(Linux)\nexample\n#endif\n"""'
+                env = evaluate(f'let sample = {hashes}{literal}{hashes}\n')
+                self.assertEqual(env["sample"], "\n#if os(Linux)\nexample\n#endif\n")
+
+    def test_trailing_comments_on_os_conditions(self):
+        env = evaluate('''#if !os(macOS) // other platforms
+let name = "other"
+#elseif os(macOS) // desktop
+let name = "mac"
+#endif
+''')
+        self.assertEqual(env["name"], "mac")
+        with self.assertRaises(ManifestError):
+            evaluate("#if os(macOS) && DEBUG // unsupported\n#endif\n")
 
     def test_qualified_calls_and_raw_strings(self):
         env = evaluate('''let flag = #"-I\\(root)"#
@@ -231,6 +278,8 @@ class RuleTests(unittest.TestCase):
         result = repo.analyze()
         self.assertIn(("Feature", "Base"), found(result, "undeclared"))
         self.assertTrue(result["details"][("undeclared", "Feature", "Base")]["transitive"])
+        self.assertEqual(result["details"][("undeclared", "Feature", "Base")]["file"],
+                         "packages/Feature/Sources/Feature/Feature.swift")
 
     def test_undeclared_member_suggests_shared_core(self):
         self.core()
@@ -250,6 +299,23 @@ class RuleTests(unittest.TestCase):
         result = repo.analyze()
         self.assertFalse([pair for pair in found(result, "undeclared") if pair[0] == "Feature"])
         self.assertNotIn(("Feature", "Lib"), found(result, "unused"))
+
+    def test_known_elseif_exhausts_unknown_condition(self):
+        repo = self.repo
+        for name in ("DebugLib", "MacLib", "Other"):
+            repo.package(name, simple(name), repo.swift(name))
+        source = """#if CUSTOM
+import DebugLib
+#elseif os(macOS)
+import MacLib
+#else
+import Other
+#endif
+"""
+        repo.package("Feature", simple("Feature", ["DebugLib", "MacLib"]), {"Sources/Feature/Feature.swift": source})
+        result = repo.analyze()
+        self.assertNotIn(("Feature", "Other"), found(result, "undeclared"))
+        self.assertFalse(found(result, "unused"))
 
     def test_screen_to_screen_is_baselined(self):
         repo = self.repo
@@ -274,10 +340,12 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
 
     def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
-        self.core()
+        self.core(("LoomAppKit",))
         repo = self.repo
+        repo.package("LoomNative", simple("LoomNative", ["LoomAppKit"]),
+                     repo.swift("LoomNative", extra="@_exported import LoomAppKit\n"))
         repo.package("Colors", simple("Colors"), repo.swift("Colors"))
-        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomNative", "Colors"))
+        repo.package("FoundationUtils", simple("FoundationUtils", ["SharedCore", "Colors"]), repo.swift("FoundationUtils", "LoomAppKit", "Colors"))
         repo.package("ThingXPC", simple("ThingXPC", ["LoomNative"]), repo.swift("ThingXPC", "LoomNative"))
         result = repo.analyze()
         self.assertEqual(found(result, "foundation_ui"), {("FoundationUtils", "SharedCore")})
@@ -337,11 +405,112 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(found(result, "core_member"), {("Feature", "LoomNative")})
         self.assertTrue(result["details"][("core_member", "Feature", "LoomNative")]["redundant"])
 
+    def test_packages_below_shared_core_declare_its_members_directly(self):
+        self.core()
+        repo = self.repo
+        repo.package("Below", simple("Below", ["LoomNative"]), repo.swift("Below", "LoomNative"))
+        graph = lint_deps.Graph(repo.root)
+        self.assertEqual("Below" in lint_deps.packages_below(graph, "SharedCore"), False)
+        self.assertEqual(found(repo.analyze(), "core_member"), {("Below", "LoomNative")})
+        repo.package("LoomNative", simple("LoomNative", ["Below"]), repo.swift("LoomNative"))
+        self.assertIn("Below", lint_deps.packages_below(lint_deps.Graph(repo.root), "SharedCore"))
+        self.assertEqual(found(repo.analyze(), "core_member"), set())
+
     def test_duplicate_declarations(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
         repo.package("Feature", simple("Feature", ["Lib", "Lib"]), repo.swift("Feature", "Lib"))
         self.assertIn(("Feature", "Lib"), found(repo.analyze(), "duplicate"))
+
+
+class LottieIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo(self)
+        self.xpc = self.repo.package("TelegramXPC", '''
+let package = Package(name: "TelegramXPC", products: [
+    .library(name: "TLottie", targets: ["TLottie"]),
+    .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
+    .library(name: "LottieRenderServer", targets: ["LottieRenderServer"])
+], targets: [
+    .target(name: "TLottie", linkerSettings: [.linkedLibrary("tlottie")]),
+    .target(name: "LottieRenderCore"),
+    .target(name: "LottieRenderXPC", dependencies: ["LottieRenderCore"]),
+    .target(name: "LottieRenderServer", dependencies: ["LottieRenderXPC", "TLottie"]),
+    .testTarget(name: "LottieRenderXPCTests", dependencies: ["TLottie"])
+])
+''')
+
+    def project(self, app="LottieRenderXPC", share="LottieRenderXPC"):
+        blocks = []
+        for index, (target, product) in enumerate([
+            ("Telegram", app), ("TelegramShare", share), ("LottieRenderService", "LottieRenderServer")
+        ]):
+            ref = f"A{index:023X}"
+            blocks.append(f"""
+\t\t{ref} /* {product} */ = {{
+\t\t\tisa = XCSwiftPackageProductDependency;
+\t\t\tproductName = {product};
+\t\t}};
+\t\tB{index:023X} /* {target} */ = {{
+\t\t\tisa = PBXNativeTarget;
+\t\t\tname = {target};
+\t\t\tpackageProductDependencies = ({ref} /* {product} */,);
+\t\t}};
+""")
+        self.repo.write("Telegram.xcodeproj/project.pbxproj", "".join(blocks))
+
+    def test_clients_and_embedded_service_are_separate_roots(self):
+        self.project()
+        code, output = self.repo.run("--ci")
+        self.assertEqual(code, 0, output)
+
+    def test_direct_engine_link_fails_for_each_host(self):
+        for slot, host in [("app", "Telegram"), ("share", "TelegramShare")]:
+            with self.subTest(host=host):
+                self.project(**{slot: "TLottie"})
+                code, output = self.repo.run("--ci")
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"{host} -> TLottie", output)
+                self.assertNotIn("LottieRenderService ->", output)
+
+    def test_product_alias_and_transitive_server_link_report_the_chain(self):
+        self.repo.package("Feature", '''
+let package = Package(name: "Feature",
+    products: [.library(name: "FeatureKit", targets: ["Feature"])],
+    dependencies: [.package(path: "../TelegramXPC")],
+    targets: [.target(name: "Feature", dependencies: [
+        .product(name: "LottieRenderServer", package: "TelegramXPC")
+    ])])
+''', self.repo.swift("Feature", "LottieRenderServer"))
+        self.project(share="FeatureKit")
+        self.repo.write(lint_deps.BASELINE, {"edges": {"Feature": ["LottieRenderServer"]}})
+        code, output = self.repo.run("--ci", "--json")
+        self.assertEqual(code, 1, output)
+        rules = json.loads(output)["rules"]
+        self.assertEqual([name for name, rule in rules.items() if rule["new"]], ["lottie_isolation"])
+        self.assertIn("TelegramShare -> FeatureKit -> Feature -> LottieRenderServer -> TLottie",
+                      rules["lottie_isolation"]["new"][0]["message"])
+
+    def test_client_cannot_pull_in_the_engine_even_if_baselined(self):
+        self.project()
+        manifest = self.xpc / "Package.swift"
+        manifest.write_text(manifest.read_text().replace('dependencies: ["LottieRenderCore"]',
+                                                         'dependencies: ["LottieRenderCore", "TLottie"]'))
+        self.repo.write(lint_deps.BASELINE, {"lottie_isolation": {"Telegram": ["TLottie"], "TelegramShare": ["TLottie"]}})
+        code, output = self.repo.run("--ci")
+        self.assertEqual(code, 1, output)
+        self.assertIn("Telegram -> LottieRenderXPC -> TLottie", output)
+        self.assertIn("TelegramShare -> LottieRenderXPC -> TLottie", output)
+
+    def test_native_library_link_in_client_fails(self):
+        self.repo.package("Client", '''
+let package = Package(name: "Client", products: [.library(name: "Client", targets: ["Client"])],
+    targets: [.target(name: "Client", linkerSettings: [.linkedLibrary("tlottie")])])
+''')
+        self.project(app="Client")
+        code, output = self.repo.run("--ci")
+        self.assertEqual(code, 1, output)
+        self.assertIn("Telegram -> Client -> libtlottie", output)
 
 
 class NewEdgeTests(unittest.TestCase):
@@ -417,6 +586,7 @@ class FixUnusedTests(unittest.TestCase):
         repo = self.repo
         directory = repo.package("Feature", simple("Feature", ["Lib", "Other"]), repo.swift("Feature", "Lib"))
         code, out = repo.run("--fix-unused")
+        self.assertIn("--- a/packages/Feature/Package.swift\n+++ b/packages/Feature/Package.swift", out)
         self.assertIn('-    ("Other", "../Other"),', out)
         text = (directory / "Package.swift").read_text()
         self.assertNotIn("Other", text)
@@ -531,6 +701,10 @@ class SourceScanTests(unittest.TestCase):
         text = 'import A\nlet s = """\nimport B\n#if X\n"""\n/* import C\n*/\nlet x = "a/*b"\nimport D\n'
         self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "D"])
 
+    def test_joined_imports_count_and_other_statements_do_not(self):
+        text = 'import A; import B; @testable import C\nlet s = "x; import Fake"\n// note; import Commented\n'
+        self.assertEqual([entry[2] for entry in lint_deps.swift_imports(text)], ["A", "B", "C"])
+
     def test_manifest_is_not_a_source(self):
         repo = Repo(self)
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
@@ -557,6 +731,11 @@ let important = "import Fake"
         self.assertEqual(modules, ["Foundation", "Feature", "Kit", "Old", "Open", "Tools", "Debug"])
         self.assertEqual([entry[0] for entry in entries if entry[0]], ["#if", "#endif"])
 
+    def test_imports_sharing_a_line(self):
+        text = 'import A; import B;@testable import C\nlet a = 1; import D\n// see; import E\nlet s = "x; import F"\n'
+        modules = [module for _, _, module, _ in lint_deps.swift_imports(text) if module]
+        self.assertEqual(modules, ["A", "B", "C", "D"])
+
     def test_conditions(self):
         self.assertIs(lint_deps._condition("SHARE", {"SHARE"}, {"SHARE"}), True)
         self.assertIs(lint_deps._condition("!SHARE", set(), {"SHARE"}), True)
@@ -564,6 +743,14 @@ let important = "import Fake"
         self.assertIs(lint_deps._condition("os(macOS) && !SHARE", set(), {"SHARE"}), True)
         self.assertIs(lint_deps._condition("os(iOS) || os(visionOS)", set(), set()), False)
         self.assertIs(lint_deps._condition("swift(>=5.8)", set(), set()), True)
+
+    def test_unsupported_statements_count_only_where_a_macos_manifest_runs_them(self):
+        body = "package.targets = package.targets.filter { $0.isTest }\npackage.targets.append(.target(name: \"A\"))\n"
+        guard = "let portable = ProcessInfo.processInfo.environment[\"PORTABLE\"] == \"1\"\n"
+        self.assertIs(evaluate(guard + "if portable {\n" + body + "}\n")["portable"], False)
+        for text in (body, guard + "if !portable {\n" + body + "}\n"):
+            with self.subTest(text=text), self.assertRaises(ManifestError):
+                evaluate(text)
 
     def test_removal_spans(self):
         text = "[.a, .b, .c]"

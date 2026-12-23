@@ -71,7 +71,7 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
     }
 
     private func activateNotification(userInfo:[String : Any], replyText: String? = nil) {
-        if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo) }) {
+        if manager.deferUntilPasscodeUnlock({ [weak self] in self?.activateNotification(userInfo: userInfo, replyText: replyText) }) {
             focusWindow(nil)
             return
         }
@@ -149,13 +149,13 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
         }
     }
 
-    func clearNotifies(_ peerId:PeerId, maxId:MessageId) {
+    func clearNotifies(_ peerId: PeerId, maxId: MessageId, accountId: AccountRecordId) {
         removeDelivered { notification in
-            guard let notificationMessageId = getNotificationMessageId(userInfo: notification.userInfo, for: "reply") else {
+            guard getNotificationMessageId(userInfo: notification.userInfo, for: "reply") != nil else {
                 return false
             }
             let timestamp = notification.userInfo["timestamp"] as? Int32 ?? 0
-            return notificationMessageId.peerId == peerId && notificationMessageId <= maxId || timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970)
+            return notificationIsRead(notification.userInfo, in: peerId, upTo: maxId, accountId: accountId) || timestamp == 0 || timestamp + 24 * 60 * 60 < Int32(Date().timeIntervalSince1970)
         }
     }
 
@@ -237,8 +237,8 @@ final class UNUserNotifications : PlatformNotificationsDelegate {
             guard !manager._lockedValue.passcodeLock else {
                 return
             }
-            if let timestamp = userInfo["timestamp"] as? Int32, let _ = userInfo["accountId"] as? Int64, let messageId = getNotificationMessageId(userInfo: userInfo, for: "reply") {
-                bindings.applyMaxReadIndexInteractively(MessageIndex(id: messageId, timestamp: timestamp))
+            if let target = notificationReadTarget(userInfo), let account = manager.activeAccounts.accounts.first(where: { $0.0 == target.accountId })?.1 {
+                _ = TelegramEngine(account: account).messages.applyMaxReadIndexInteractively(index: target.index).start()
             }
         }
     }

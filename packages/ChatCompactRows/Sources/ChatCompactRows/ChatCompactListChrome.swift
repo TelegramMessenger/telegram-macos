@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -9,7 +9,7 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import InputView
 
 public protocol ChatCompactListRow: ChatFloatingAvatarRow {
@@ -38,7 +38,7 @@ extension ChatCompactChrome {
         public let avatarColumn: Bool
         public let author: ChatTextSpans?
         public let badge: ChatHostSelectableText?
-        public let badgeBox: NSColor?
+        public let badgeBox: PlatformColor?
         public let status: ChatCompactChrome.Header.Status?
         public let storyAvatar: Bool
         public let incoming: Bool
@@ -153,8 +153,7 @@ extension ChatCompactChrome {
             case let .Full(rank, rankType, header):
                 showsAvatar = !interaction.assistantLayout
                 let titlePeer = chat == .channel ? message.peers[message.id.peerId] ?? peer : peer
-                let namesAuthor = !interaction.assistantLayout || interaction.mode.customChatContents?.showsAuthor(message) == true
-                if header == .normal, namesAuthor, !titlePeer.displayTitle.isEmpty {
+                if header == .normal, ChatCompactChrome.showsAuthor(message, title: titlePeer.displayTitle, interaction: interaction) {
                     let color = ChatCompactChrome.authorColor(titlePeer, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false)
                     let name = ChatTextSpans.Segment(titlePeer.displayTitle, link: ChatHistoryLink.peerInfo(link: "", peerId: titlePeer.id, action: nil,
                                                                                              openChat: titlePeer.isChannel, postId: nil, callback: interaction.openInfo))
@@ -245,8 +244,7 @@ extension ChatCompactChrome {
             ChatCompactChrome.Delivery.make(right, stamp: stamp, look: look)?.append(to: &chrome)
             if let header, let ink = ChatCompactChrome.listHeaderInk(author: header.frame, status: status?.size,
                                                                       badge: badge?.layoutSize, badgeBackground: badgeBox != nil) {
-                chrome.parts.append(.init(suffix: "ln", text: .init(header.author, drawingSize: ink.name.size, origin: ink.name.origin)))
-                chrome.regions.append((.senderName, ink.name))
+                if let name = ink.name { chrome.parts.append(.init(suffix: "ln", text: .init(header.author, drawingSize: name.size, origin: name.origin), region: .senderName)) }
                 chrome.families.insert(.links)
                 if let status, let frame = ink.status {
                     _ = ChatCompactRowHelpers.addStatus(status, frame: frame, message: row.message, to: &chrome)
@@ -255,10 +253,8 @@ extension ChatCompactChrome {
                     if let color = badgeBox, let outline = ink.outline, let radius = ink.radius {
                         chrome.boxes.append(.init(frame: outline, color: color.withAlphaComponent(0.2), radius: radius, bar: nil))
                     }
-                    chrome.parts.append(.init(suffix: "lb", text: .init(badge, drawingSize: badge.layoutSize, origin: frame.origin)))
-                    if row.chatInteraction.peer is TelegramChannel {
-                        chrome.regions.append((.adminBadge, frame))
-                    }
+                    chrome.parts.append(.init(suffix: "lb", text: .init(badge, drawingSize: badge.layoutSize, origin: frame.origin),
+                                              region: row.chatInteraction.peer is TelegramChannel ? .adminBadge : nil))
                 }
             }
             if let forward = measured.forward, let message = row.message {
@@ -281,12 +277,8 @@ extension ChatCompactChrome {
                 chrome.families.insert(.status)
             }
             channel?.appendListStamp(at: stamp, to: &chrome)
-            if row.isSharable, let share = ChatCompactChrome.shareButton(bubble: .zero, stamp: stamp, presentation: row.presentation,
-                                                                          scale: row.presentation.scaleFactor, listWidth: row.width) {
-                chrome.share = share
-                chrome.regions.append((.share, share.frame))
-                chrome.families.insert(.share)
-            }
+            ChatCompactChrome.shareButton(bubble: .zero, stamp: stamp, presentation: row.presentation, scale: row.presentation.scaleFactor,
+                                          listWidth: row.width, shares: row.isSharable).map { chrome.addShare($0) }
             if let media = row as? ChatCompactMediaChromeRow, let comments = media.comments {
                 let height = Comments.height
                 let content = media.chromeContent

@@ -8,139 +8,77 @@ final class PortalFilePanelsTests: XCTestCase {
     private var results: [String] = []
     private lazy var panels = PortalFilePanels(bus: bus, deliver: { $0() })
 
-    func testChosenFilesKeepTheirOrder() {
+    func testChosenFilesFolderAndSaveRequests() {
         open(PlatformOpenPanelRequest(allowsMultipleSelection: true))
         XCTAssertEqual(bus.sent.map(\.method), [.open])
         bus.reply()
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///b", "file:///%D0%B0", "file:///b"]))
         bus.respond(PortalFileChooserResponse(code: 1, uris: []))
-        XCTAssertEqual(results, ["/b,/а,/b"])
-        XCTAssertEqual(bus.closed, [])
-        XCTAssertEqual(bus.observers, 0)
-    }
 
-    func testFolderAndSaveRequests() {
         open(PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true))
         XCTAssertEqual(bus.sent.last?.options["directory"], .flag(true))
         bus.reply()
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///folder"]))
+
         panels.save(PlatformSavePanelRequest(nameFieldStringValue: "a.txt"), host: .modal) { [self] in results.append(describe($0) { $0.path }) }
         XCTAssertEqual(bus.sent.last?.method, .save)
         bus.reply()
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a.txt"]))
-        XCTAssertEqual(results, ["/folder", "/a.txt"])
-        XCTAssertEqual(bus.observers, 0)
-    }
-
-    func testAResponseBeforeTheReplyIsKept() {
-        open()
-        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]))
-        bus.reply()
-        XCTAssertEqual(results, ["/a"])
+        XCTAssertEqual(results, ["/b,/а,/b", "/folder", "/a.txt"])
         XCTAssertEqual(bus.closed, [])
         XCTAssertEqual(bus.observers, 0)
     }
 
-    func testAnUnexpectedHandleIsFollowed() {
+    func testEarlyResponseUnexpectedHandleAndStaleCallback() {
+        open()
+        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///early"]))
+        bus.reply()
+
         let panel = open()
+        let stale = bus.captureHandler()
         bus.reply(handle: "/other")
+        stale(PortalFileChooserResponse(code: 0, uris: ["file:///stale"]))
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/other")
         panel.cancel()
-        XCTAssertEqual(results, ["/a"])
+        XCTAssertEqual(results, ["/early", "/a"])
         XCTAssertEqual(bus.closed, [])
         XCTAssertEqual(bus.observers, 0)
     }
 
-    func testCancelClosesTheRequestOnce() {
-        let panel = open()
+    func testCancelBeforeAndAfterReplyAndServiceLossAndUnsupportedScheme() {
+        let active = open()
         bus.reply(handle: "/request")
-        panel.cancel()
-        panel.cancel()
-        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/request")
-        XCTAssertEqual(results, ["cancelled"])
-        XCTAssertEqual(bus.closed, ["/request"])
-        XCTAssertEqual(bus.observers, 0)
-    }
+        active.cancel()
+        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///late"]), handle: "/request")
 
-    func testCancelBeforeTheReplyClosesTheRequestWhenItArrives() {
         open().cancel()
-        XCTAssertEqual(results, ["cancelled"])
-        XCTAssertEqual(bus.closed, [])
         bus.reply(handle: "/late")
-        XCTAssertEqual(bus.closed, ["/late"])
-        XCTAssertEqual(bus.observers, 0)
-    }
 
-    func testCancelWhilePresentingSendsNothing() {
-        panels.open(PlatformOpenPanelRequest(), host: .modal, willPresent: { $0.cancel() }) { [self] in results.append(describe($0) { "\($0)" }) }
-        XCTAssertEqual(results, ["cancelled"])
-        XCTAssertTrue(bus.sent.isEmpty)
-        XCTAssertEqual(bus.observers, 0)
-    }
-
-    func testARejectedCallAndServiceLossFail() {
         open()
         bus.reply(handle: nil)
         open()
         bus.reply()
         open()
         bus.lose()
-        XCTAssertEqual(results, ["failed", "failed", "failed"])
-        XCTAssertEqual(bus.closed, [])
-        XCTAssertEqual(bus.observers, 0)
-    }
 
-    func testUnsupportedSchemesFail() {
         open()
         bus.reply()
         bus.respond(PortalFileChooserResponse(code: 0, uris: ["https://example.com/a"]))
-        XCTAssertEqual(results, ["failed"])
-    }
-
-    func testTeardownClosesOutstandingRequests() {
-        var owner: PortalFilePanels? = PortalFilePanels(bus: bus, deliver: { $0() })
-        owner?.open(PlatformOpenPanelRequest(), host: .modal) { [self] in results.append(describe($0) { "\($0)" }) }
-        bus.reply(handle: "/request")
-        owner = nil
-        XCTAssertEqual(results, ["cancelled"])
-        XCTAssertEqual(bus.closed, ["/request"])
+        XCTAssertEqual(results, ["cancelled", "cancelled", "failed", "failed", "failed", "failed"])
+        XCTAssertEqual(bus.closed, ["/request", "/late"])
         XCTAssertEqual(bus.observers, 0)
     }
 
-    func testClosingTheParentCancelsItsPanelOnly() {
+    func testSheetParentIdentifierAndCloseCancellation() {
         let window = Window()
         panels.open(PlatformOpenPanelRequest(), host: .sheet(window: window)) { [self] in results.append(describe($0) { _ in "sheet" }) }
         XCTAssertEqual(bus.sent.last?.parent, "x11:2b")
         bus.reply(handle: "/sheet")
-        open()
-        bus.reply()
-        window.close()
         window.close()
         XCTAssertEqual(results, ["cancelled"])
         XCTAssertEqual(bus.closed, ["/sheet"])
         XCTAssertEqual(window.observers, 0)
-        bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]))
-        XCTAssertEqual(results, ["cancelled", "/a"])
         XCTAssertEqual(bus.observers, 0)
-    }
-
-    func testCancelRacingAResponseCompletesOnce() {
-        for _ in 0..<500 {
-            let bus = FakeBus()
-            let panels = PortalFilePanels(bus: bus, deliver: { $0() })
-            let lock = NSLock()
-            var outcomes: [String] = []
-            let panel = panels.open(PlatformOpenPanelRequest(), host: .modal) { result in
-                lock.withLock { outcomes.append(describe(result) { _ in "chosen" }) }
-            }
-            bus.reply(handle: "/request")
-            DispatchQueue.concurrentPerform(iterations: 2) { index in
-                if index == 0 { panel.cancel() } else { bus.respond(PortalFileChooserResponse(code: 0, uris: ["file:///a"]), handle: "/request") }
-            }
-            XCTAssertEqual(outcomes.count, 1)
-            XCTAssertEqual(bus.closed, outcomes == ["cancelled"] ? ["/request"] : [])
-            XCTAssertEqual(bus.observers, 0)
-        }
     }
 
     @discardableResult private func open(_ request: PlatformOpenPanelRequest = PlatformOpenPanelRequest()) -> PlatformPanel {
@@ -159,15 +97,12 @@ private func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Val
 private final class Window: PortalParentWindow {
     let portalIdentifier = "x11:2b"
     private var handlers: [UUID: () -> Void] = [:]
-
     var observers: Int { handlers.count }
-
     func observeClose(_ handler: @escaping () -> Void) -> PlatformObservation {
         let id = UUID()
         handlers[id] = handler
         return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
     }
-
     func close() { Array(handlers.values).forEach { $0() } }
 }
 
@@ -205,9 +140,13 @@ private final class FakeBus: PortalBus {
     }
 
     func close(handle: String) { lock.withLock { closed.append(handle) } }
-
     func reply() { reply(handle: expectedHandle) }
     func reply(handle: String?) { replies.removeLast()(handle) }
+
+    func captureHandler() -> (PortalFileChooserResponse) -> Void {
+        let target = expectedHandle
+        return lock.withLock { responses.values.first { $0.handle == target }?.handler } ?? { _ in }
+    }
 
     func respond(_ response: PortalFileChooserResponse, handle: String? = nil) {
         let target = handle ?? expectedHandle

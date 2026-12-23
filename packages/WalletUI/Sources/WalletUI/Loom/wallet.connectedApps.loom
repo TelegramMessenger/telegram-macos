@@ -6,7 +6,10 @@ meta analytics = "wallet.connected_apps"
 meta ready = "data"
 meta closable = "idle"
 meta headerContentInset = 56
+requires account
 
+import walletIcons
+import walletTheme
 import ui
 import app
 import payments

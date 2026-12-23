@@ -1,10 +1,10 @@
-import AuthenticationServices
-import Cocoa
 import Foundation
 import InAppSettings
+import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -103,7 +103,7 @@ public struct LoomAppDataAuthHooks {
     public let openProxy: (LoomCall, Network) -> Void
     public let pickPhoto: (String, LoomCall) -> Void
     public let removePhoto: () -> Void
-    public let presentationAnchor: () -> NSWindow?
+    public let presentationAnchor: () -> PlatformWindow?
     public let bindSecret: (String, LoomCall, @escaping (String) -> Void, @escaping () -> Void) -> LoomAppDataAuthSecret?
     public let phone: LoomAppDataAuthPhone
 
@@ -117,7 +117,7 @@ public struct LoomAppDataAuthHooks {
         openProxy: @escaping (LoomCall, Network) -> Void,
         pickPhoto: @escaping (String, LoomCall) -> Void,
         removePhoto: @escaping () -> Void,
-        presentationAnchor: @escaping () -> NSWindow?,
+        presentationAnchor: @escaping () -> PlatformWindow?,
         bindSecret: @escaping (String, LoomCall, @escaping (String) -> Void, @escaping () -> Void) -> LoomAppDataAuthSecret?,
         phone: LoomAppDataAuthPhone
     ) {
@@ -136,7 +136,7 @@ public struct LoomAppDataAuthHooks {
     }
 }
 
-public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
+public final class LoomAppDataAuthBackend: LoomAppDataBackend, LoomScreenLibrary {
     private static let languageKey = "Login.ContinueOnLanguage"
 
     public struct PasskeyChallengeData: Equatable {
@@ -324,7 +324,6 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
         for step in ["phone", "code", "password", "email", "emailSetup", "word", "awaitingReset", "signup", "qr"] {
             stepStates[step] = ValuePromise<Value>(.record(["ready": .bool(false)]), ignoreRepeated: true)
         }
-        super.init()
         hooks.phone.onChange { [weak self] in self?.publishPhoneStep() }
         hooks.phone.onSubmit { [weak self] number in self?.publishPrompt("confirmPhone", value: number) }
         publishShellState()
@@ -1113,14 +1112,16 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
         #endif
     }
 
-    @available(macOS 12.0, *)
     private func performPasskeyLogin(challengeData: PasskeyChallengeData) {
-        let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: challengeData.relyingPartyIdentifier)
-            .createCredentialAssertionRequest(challenge: challengeData.challengeData)
-        let authController = ASAuthorizationController(authorizationRequests: [request])
-        authController.delegate = self
-        authController.presentationContextProvider = self
-        authController.performRequests()
+        Platform.current.passkeys.assert(relyingParty: challengeData.relyingPartyIdentifier, challenge: challengeData.challengeData, anchor: hooks.presentationAnchor()) { [weak self] assertion in
+            guard let self else { return }
+            guard let assertion, let clientData = String(data: assertion.clientDataJSON, encoding: .utf8), let userHandle = String(data: assertion.userID, encoding: .utf8) else {
+                if assertion == nil { self.updateState { $0.passkeyWindowDismissed = true } }
+                return
+            }
+            let id = assertion.credentialID.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            self.loginWithPasskey(AuthorizationPasskeyData(id: id, clientData: clientData, authenticatorData: assertion.authenticatorData, signature: assertion.signature, userHandle: userHandle))
+        }
     }
 
     private func loginWithPasskey(_ passkey: AuthorizationPasskeyData) {
@@ -1207,39 +1208,5 @@ public final class LoomAppDataAuthBackend: NSObject, LoomAppDataBackend {
         case .timeout: return "timeout"
         case .appOutdated: return "appOutdated"
         }
-    }
-}
-
-@available(macOS 12.0, *)
-extension LoomAppDataAuthBackend: ASAuthorizationControllerDelegate {
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        guard #available(macOS 13.0, *),
-              let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion,
-              let clientData = String(data: credential.rawClientDataJSON, encoding: .utf8),
-              let userHandle = String(data: credential.userID, encoding: .utf8) else {
-            return
-        }
-        let id = credential.credentialID.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        loginWithPasskey(AuthorizationPasskeyData(
-            id: id,
-            clientData: clientData,
-            authenticatorData: credential.rawAuthenticatorData,
-            signature: credential.signature,
-            userHandle: userHandle
-        ))
-    }
-
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        updateState { $0.passkeyWindowDismissed = true }
-    }
-}
-
-@available(macOS 12.0, *)
-extension LoomAppDataAuthBackend: ASAuthorizationControllerPresentationContextProviding {
-    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        hooks.presentationAnchor()!
     }
 }

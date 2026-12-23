@@ -1,4 +1,4 @@
-import AppKit
+import Colors; import Foundation
 import ChatHistoryModel
 import LoomCore
 import TelegramTheme
@@ -27,6 +27,6 @@ public final class ChatLoomUnreadRowItem: HostedRowItem {
     public override var height: CGFloat { ChatHistoryMetrics.current.unreadRowHeight }
     public override var canBeAnchor: Bool { false }
     public override var instantlyResize: Bool { true }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityLabel: String? { text }
 }

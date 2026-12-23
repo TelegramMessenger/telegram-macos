@@ -1,11 +1,12 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import ChatHeaderPanels
 import TelegramContext
 import TelegramTheme
 import InputDataUI
 import Localization
 import LoomCore
-import LoomAppKit; import Colors
+import Colors
 import LoomUI
 
 final class ChatScreenLoomHost {
@@ -23,8 +24,8 @@ final class ChatScreenLoomHost {
     private var geometry: Geometry
     private var wallpaper: ChatScreenWallpaper
     private var mode: TableBackgroundMode?
+    private var average: String?
     private var chatTheme: TelegramPresentationTheme
-    private var pushed: (layout: Value, wallpaper: Value)?
     private var skinObserver: NSObjectProtocol?
 
     init?(context: any AccountContextProtocol, frame: NSRect, chatTheme: TelegramPresentationTheme, page: LoomScreenController?) {
@@ -32,12 +33,11 @@ final class ChatScreenLoomHost {
             LoomUIContext(theme: chatTheme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
         }
         let screenRect = NSRect(origin: .zero, size: frame.size)
-        let chrome = ChatScreenChromeHost(context: context, environment: environment, frame: screenRect, chatTheme: chatTheme)
+        let chrome = ChatScreenChromeHost(account: context as AnyObject, environment: environment, frame: screenRect, chatTheme: chatTheme)
         let slots = ChatScreenSlots(chrome: chrome?.view)
         let geometry = Geometry(screen: screenRect, wallpaper: screenRect)
         let wallpaper = ChatScreenWallpaper.make(.plain, background: chatTheme.colors.background, isDark: chatTheme.colors.isDark, pattern: { _ in "" })
-        let layout = ChatScreenLoomHost.layoutValue(geometry)
-        let wallpaperValue = wallpaper.value(geometry.wallpaper.offsetBy(dx: -geometry.screen.minX, dy: -geometry.screen.minY))
+        let layout = Self.layoutValue(geometry), wallpaperValue = Self.wallpaperValue(wallpaper, geometry, average: chatTheme.colors.chatBackground.loomSRGBHex)
         let images = ChatScreenWallpaperImages()
         let media: LoomNativeControlFactory = { element, _ in slots.control(named: element.style.image) }
         if let page, let view = page.loomView {
@@ -58,7 +58,7 @@ final class ChatScreenLoomHost {
         self.geometry = geometry
         self.chatTheme = chatTheme
         self.wallpaper = wallpaper
-        self.pushed = (layout, wallpaperValue)
+        average = chatTheme.colors.chatBackground.loomSRGBHex
         self.chrome = chrome
         ensureSlots()
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
@@ -69,12 +69,12 @@ final class ChatScreenLoomHost {
     private var wallpaperMode: TableBackgroundMode {
         let mode = self.mode ?? .plain
         guard let skin = LoomSkinHost.wallpaper(dark: chatTheme.colors.isDark), chatTheme.wallpaper.wallpaper == chatTheme.colors.wallpaper.wallpaper, LoomScreenResolver.lockedScreen?("chat.screen") != true else { return mode }
-        let colors = skin.colors.compactMap { LoomSkinMenuStyle.color($0).flatMap { NSColor(cgColor: $0) } }
+        let colors = skin.colors.compactMap { LoomSkinMenuStyle.color($0).map { PlatformColor($0) } }
         guard let first = colors.first else { return mode }
         if skin.pattern, case let .background(image, _, _, _) = mode {
-            return .background(image: image, intensity: Int32(skin.intensity), colors: colors, rotation: Int32(skin.rotation))
+            return .background(image: image, intensity: Int32(skin.intensity), colors: colors.map(\.cgColor), rotation: Int32(skin.rotation))
         }
-        return colors.count == 1 ? .color(color: first) : .gradient(colors: colors, rotation: Int32(skin.rotation))
+        return colors.count == 1 ? .color(color: first.cgColor) : .gradient(colors: colors.map(\.cgColor), rotation: Int32(skin.rotation))
     }
 
     var headerPopupPlacement: ChatHeaderPopupPlacement {
@@ -87,8 +87,12 @@ final class ChatScreenLoomHost {
     }
 
     static func layoutValue(_ geometry: Geometry) -> Value {
-        let width = Value.double(Double(geometry.screen.width)), height = Value.double(Double(geometry.screen.height))
-        return ["w": width, "h": height, "x": .double(0), "y": .double(0), "sw": width, "sh": height]
+        ["w": .double(geometry.screen.width), "h": .double(geometry.screen.height)]
+    }
+
+    private static func wallpaperValue(_ wallpaper: ChatScreenWallpaper, _ geometry: Geometry, average: String?) -> Value {
+        guard case let .record(record) = wallpaper.value(geometry.wallpaper.offsetBy(dx: -geometry.screen.minX, dy: -geometry.screen.minY)) else { return .null }
+        return .record(record.merging(["average": average.map(Value.string) ?? .null]))
     }
 
     func update(screen screenRect: NSRect, wallpaper wallpaperRect: NSRect, transition: ContainedViewLayoutTransition = .immediate) {
@@ -111,7 +115,7 @@ final class ChatScreenLoomHost {
     func updateTheme(_ chatTheme: TelegramPresentationTheme) {
         self.chatTheme = chatTheme
         refreshWallpaper()
-        chrome?.update(chatTheme: chatTheme)
+        chrome?.screen.presentationOverride = chatTheme
     }
 
     private func refreshWallpaper() {
@@ -120,19 +124,17 @@ final class ChatScreenLoomHost {
         })
         guard next != wallpaper else { return }
         wallpaper = next
+        switch wallpaperMode {
+        case .plain: average = chatTheme.colors.chatBackground.loomSRGBHex
+        case let .background(image, _, colors, _) where colors?.isEmpty != false: average = averageColor(of: image).loomSRGBHex
+        default: average = nil
+        }
         apply()
     }
 
     private func apply(_ transition: ContainedViewLayoutTransition = .immediate) {
-        let layout = ChatScreenLoomHost.layoutValue(geometry)
-        let wallpaperValue = wallpaper.value(geometry.wallpaper.offsetBy(dx: -geometry.screen.minX, dy: -geometry.screen.minY))
-        if pushed?.layout != layout || pushed?.wallpaper != wallpaperValue {
-            pushed = (layout, wallpaperValue)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            _ = view.handle("update", [layout, wallpaperValue] + Self.motion(transition))
-            view.updateNow()
-            CATransaction.commit()
+        Platform.current.compositor.batch(animated: false) {
+            _ = view.handle("update", [Self.layoutValue(geometry), Self.wallpaperValue(wallpaper, geometry, average: average)] + Self.motion(transition))
         }
         ensureSlots()
     }

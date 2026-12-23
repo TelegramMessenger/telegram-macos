@@ -9,6 +9,14 @@ import InputDataUI
 final class AIFloatingPanelHostTests: XCTestCase {
     private let panelFrame = NSRect(x: 100, y: 80, width: 380, height: 600)
 
+    func testEventMadeForTheCurrentFrameIsNotRebuilt() throws {
+        let window = NSWindow(contentRect: NSRect(x: 300, y: 200, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 50, y: 60), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 7, clickCount: 1, pressure: 1))
+        XCTAssertTrue(AIFloatingAssistant.placed(event, in: window) === event)
+        window.setFrame(NSRect(x: 100, y: 100, width: 600, height: 500), display: false)
+        XCTAssertTrue(AIFloatingAssistant.placed(event, in: window) === event)
+    }
+
     private func makePanel() throws -> (AIFloatingPanelView, NSView) {
         AIFloatingTestTheme.installIfNeeded()
         let environment = LoomUIEnvironment(overrideTrust: .app) {
@@ -146,5 +154,142 @@ final class AIFloatingPanelHostTests: XCTestCase {
         XCTAssertEqual(position.values?.compactMap { ($0 as? NSValue)?.pointValue }, [NSPoint(x: 10, y: 20), NSPoint(x: 40, y: 20)])
         XCTAssertEqual(position.timingFunctions?.first?.description, CAMediaTimingFunction(name: .default).description)
         XCTAssertTrue(position.isRemovedOnCompletion)
+    }
+
+    func testOpenSheetsAndAnIncomingChatFollowAResize() throws {
+        let (panel, host) = try makePanel()
+        let chat = NSView(frame: panel.sheets.bounds), incoming = NSView(frame: panel.sheets.bounds), badge = NSView(frame: NSRect(x: 8, y: 8, width: 20, height: 20))
+        [chat, incoming, badge].forEach { panel.sheets.addSubview($0) }
+        let pages = [NSView(), NSView()]
+        let modals = try pages.map { try XCTUnwrap(LoomModalView.present($0, size: NSSize(width: 200, height: 100), in: panel.sheets, animated: false)) }
+        defer { modals.forEach { $0.close() } }
+        for size in [NSSize(width: 520, height: 640), NSSize(width: 340, height: 420)] {
+            panel.frame.size = size
+            panel.content.layoutSubtreeIfNeeded()
+            let bounds = NSRect(origin: .zero, size: size)
+            for view in [chat, incoming] { XCTAssertEqual(view.frame, bounds) }
+            XCTAssertEqual(badge.frame.size, NSSize(width: 20, height: 20))
+            for page in pages {
+                page.window?.layoutIfNeeded()
+                let shown = page.convert(page.bounds, to: panel.sheets)
+                XCTAssertEqual(shown.midX, bounds.midX, accuracy: 1)
+                XCTAssertEqual(shown.midY, bounds.midY, accuracy: 1)
+            }
+            let hit = try XCTUnwrap(host.hitTest(NSPoint(x: panel.frame.midX, y: panel.frame.midY)))
+            XCTAssertTrue(hit.isDescendant(of: pages[1]) || pages[1].isDescendant(of: hit))
+            XCTAssertFalse(hit.isDescendant(of: pages[0]))
+        }
+    }
+
+    func testAnInterruptedResizeCannotRestoreStaleGeometry() throws {
+        let (panel, _) = try makePanel()
+        let space = NSRect(x: 0, y: 0, width: 900, height: 900)
+        XCTAssertNotNil(panel.grab(at: NSPoint(x: panelFrame.maxX - 1, y: 300), slack: 2, flipped: false))
+        panel.frame = try XCTUnwrap(panel.drag(to: NSPoint(x: panelFrame.maxX + 79, y: 300), bounds: space, margin: 16))
+        XCTAssertEqual(panel.frame, NSRect(x: 100, y: 80, width: 460, height: 600))
+        let moved = NSRect(x: 40, y: 60, width: 400, height: 500)
+        panel.settle(in: moved)
+        let layer = try XCTUnwrap(panel.content.layer)
+        XCTAssertNotNil(layer.animation(forKey: "settle.position"))
+        panel.interruptResize()
+        XCTAssertNil(layer.animation(forKey: "settle.position"))
+        XCTAssertNil(layer.animation(forKey: "settle.bounds"))
+        XCTAssertNil(panel.drag(to: NSPoint(x: 700, y: 300), bounds: space, margin: 16))
+        XCTAssertEqual(panel.frame, moved)
+        XCTAssertNotNil(panel.grab(at: NSPoint(x: moved.maxX - 1, y: 300), slack: 2, flipped: false))
+        XCTAssertEqual(panel.drag(to: NSPoint(x: moved.maxX + 19, y: 300), bounds: space, margin: 16), NSRect(x: 40, y: 60, width: 420, height: 500))
+        panel.settle(in: panelFrame)
+        XCTAssertNotNil(panel.grab(at: NSPoint(x: panelFrame.minX, y: 300), slack: 2, flipped: false))
+        XCTAssertNil(layer.animation(forKey: "settle.position"))
+    }
+
+    func testAPanelLaidOutInAnotherSpaceForgetsTheHeldEdge() throws {
+        let (panel, _) = try makePanel()
+        let space = NSRect(x: 0, y: 0, width: 1440, height: 900), smaller = NSRect(x: 0, y: 0, width: 1024, height: 700)
+        let edge = NSPoint(x: panelFrame.maxX - 1, y: 300)
+        for drags in [false, true] {
+            panel.frame = panelFrame
+            XCTAssertNotNil(panel.grab(at: edge, slack: 2, flipped: true))
+            if drags {
+                for x in [edge.x + 40, edge.x + 80] { panel.frame = try XCTUnwrap(panel.drag(to: NSPoint(x: x, y: 300), bounds: space, margin: 16)) }
+                XCTAssertEqual(panel.frame, NSRect(x: 100, y: 80, width: 460, height: 600))
+            }
+            let placed = NSRect(x: 16, y: 40, width: 420, height: 560)
+            panel.frame = placed
+            XCTAssertNil(panel.drag(to: NSPoint(x: edge.x + 90, y: 300), bounds: smaller, margin: 16))
+            XCTAssertEqual(panel.frame, placed)
+        }
+    }
+
+    func testClosingDuringTheOpeningFlightTurnsAroundWithoutAJump() throws {
+        let (panel, _) = try makePanel()
+        let bubble = AIFloatingMorphState(rect: NSRect(x: 400, y: 600, width: 56, height: 56), cornerRadius: 28, openness: 0)
+        let open = AIFloatingMorphState(rect: panelFrame, cornerRadius: panel.cornerRadius, openness: 1)
+        let opening = AIFloatingMorphPlan(from: bubble, to: open, expanding: true), cut = opening.duration * 0.2
+        let closing = AIFloatingMorphPlan(from: opening.state(at: cut), to: bubble, velocity: opening.velocity(at: cut), expanding: false)
+        func fly(_ plan: AIFloatingMorphPlan) throws -> [String: [Double]] {
+            let motion = AIFloatingAssistant.panelMotion("morph", .list(plan.times.map { .list(plan.state(at: $0).values.map(Value.double)) }), .list(plan.times.map { .double($0 / plan.duration) }),
+                .double(plan.duration), .double(0), .list(open.values.map(Value.double)), [.double(428), .double(648)], [.double(0), .double(0)], [.double(76), .double(56)], [.double(0), .double(0)], .bool(false), .bool(plan.to.openness == 1))
+            XCTAssertTrue(panel.content.handle("fly", [try XCTUnwrap(motion["icon"])]))
+            return try XCTUnwrap(panel.content.element(id: "emblem")?.style.keyframes).values
+        }
+        let risen = try fly(opening), sunk = try fly(closing)
+        let frame = Int((cut / AIFloatingMorphPlan.step).rounded())
+        for key in ["opacity", "scale"] {
+            let before = try XCTUnwrap(risen[key]), after = try XCTUnwrap(sunk[key])
+            XCTAssertEqual(after[0], before[frame], accuracy: abs(before[frame + 1] - before[frame - 1]) + 1e-6, key)
+            XCTAssertEqual(try XCTUnwrap(after.last), before[0], accuracy: 1e-6, key)
+        }
+        for (after, before) in zip(closing.velocity(at: 0), opening.velocity(at: cut)) { XCTAssertEqual(after, before, accuracy: 1e-6) }
+    }
+
+    func testTheEmblemFliesInsideTheDocument() throws {
+        let (panel, _) = try makePanel()
+        let emblem = try XCTUnwrap(panel.content.element(id: "emblem"))
+        XCTAssertEqual(panel.content.convert(panel.content.rect(of: emblem), to: panel.sheets).midX, panel.sheets.bounds.midX, accuracy: 0.5)
+        let motion = AIFloatingAssistant.panelMotion("morph",
+            [[.double(400), .double(600), .double(56), .double(56), .double(1), .double(0)], [.double(100), .double(80), .double(380), .double(600), .double(0.1), .double(1)]], [.double(0), .double(1)],
+            .double(0.4), .double(0), [.double(100), .double(80), .double(380), .double(600), .double(0.1), .double(1)],
+            [.double(428), .double(648)], [.double(0), .double(0)], [.double(76), .double(56)], [.double(0), .double(0)], .bool(false), .bool(true))
+        XCTAssertTrue(panel.content.handle("fly", [try XCTUnwrap(motion["icon"])]))
+        let frames = try XCTUnwrap(emblem.style.keyframes)
+        XCTAssertEqual(frames.values["opacity"], [1, 0])
+        XCTAssertEqual(frames.values["scale"]?.first ?? 0, 380.0 / 56, accuracy: 1e-9)
+        XCTAssertEqual(frames.duration, 0.4)
+        panel.content.handle("fly", [.null])
+        XCTAssertTrue(emblem.style.keyframes?.values["opacity"]?.isEmpty ?? true)
+    }
+
+    func testTheHighlightFollowsItsTargetAndLeavesAfterItsFade() throws {
+        AIFloatingTestTheme.installIfNeeded()
+        let environment = LoomUIEnvironment(overrideTrust: .app) { LoomUIContext(theme: .light, localize: { $0 }) }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
+        let content = try XCTUnwrap(window.contentView)
+        func place(_ rect: NSRect) -> AIFloatingMessageHighlight.Place { .init(rect: rect, view: content, cornerRadius: 12) }
+        weak var view: NSView?
+        try autoreleasepool {
+            let highlight = try XCTUnwrap(AIFloatingMessageHighlight(place(NSRect(x: 100, y: 300, width: 200, height: 60)), environment: environment, account: nil))
+            view = highlight.view
+            XCTAssertEqual(highlight.view.frame, NSRect(x: 82, y: 282, width: 236, height: 96))
+            highlight.arm()
+            highlight.follow(place(NSRect(x: 100, y: 220, width: 200, height: 60)))
+            XCTAssertEqual(highlight.view.frame, NSRect(x: 82, y: 202, width: 236, height: 96))
+            highlight.follow(place(NSRect(x: 100, y: 200, width: 240, height: 90)))
+            XCTAssertEqual(highlight.view.runtime.value(of: "width"), .double(240))
+            XCTAssertEqual(highlight.view.runtime.value(of: "armed"), .bool(true))
+            highlight.hide()
+            XCTAssertNotNil(highlight.view.superview)
+        }
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while view?.superview != nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        XCTAssertTrue(content.subviews.isEmpty)
+        XCTAssertNil(view)
+        let covers = [NSView(), NSView()]
+        covers.forEach(content.addSubview)
+        var lowest = place(NSRect(x: 100, y: 300, width: 200, height: 60))
+        lowest.bottom = true
+        let highlight = try XCTUnwrap(AIFloatingMessageHighlight(lowest, environment: environment, account: nil))
+        XCTAssertEqual(content.subviews, [highlight.view] + covers)
+        XCTAssertEqual(highlight.view.layer?.zPosition, 0)
     }
 }

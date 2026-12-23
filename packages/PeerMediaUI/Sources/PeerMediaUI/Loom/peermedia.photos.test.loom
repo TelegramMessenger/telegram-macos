@@ -1,11 +1,8 @@
 test "standardQuality matches Swift roundToStandardQuality across all boundaries and ties" {
     set(data: [
         "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
-        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
-        "rows": [[
-            "id": "line.1", "gap": 0,
-            "items": [[
-                "id": "v1", "thumbnail": true, "seconds": 65, "streamable": true,
+        "embedded": false, "items": [[
+                "id": "v1", "month": 1, "seconds": 65, "streamable": true,
                 "animated": false, "video": true, "timestamp": 1795262400, "sensitive": false,
                 "forward": false, "delete": false, "copyProtected": false, "processing": false,
                 "media": "file",
@@ -42,7 +39,6 @@ test "standardQuality matches Swift roundToStandardQuality across all boundaries
                     ]
                 ]
             ]]
-        ]]
     ])
     menu("v1")
     expectCall("ui.menu", args: ["menuPicked", [
@@ -82,14 +78,10 @@ test "standardQuality matches Swift roundToStandardQuality across all boundaries
 test "videoDuration formats minutes and hours including 32-bit signed hour wrap" {
     set(data: [
         "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
-        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
-        "rows": [[
-            "id": "line.d", "gap": 0,
-            "items": [
-                ["id": "s1", "thumbnail": true, "seconds": 65, "streamable": true, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false],
-                ["id": "s2", "thumbnail": true, "seconds": 3661, "streamable": false, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false]
+        "embedded": false, "items": [
+                ["id": "s1", "timestamp": 100, "month": 1, "seconds": 65, "streamable": true, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false],
+                ["id": "s2", "timestamp": 100, "month": 1, "seconds": 3661, "streamable": false, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false]
             ]
-        ]]
     ])
     expect(element("duration.s1").text == "01:05")
     expect(element("duration.s2").text == "1:01:01")
@@ -98,11 +90,8 @@ test "videoDuration formats minutes and hours including 32-bit signed hour wrap"
 test "missing-bytes HLS variants do not change the saved height" {
     set(data: [
         "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
-        "tile": 92, "columns": 4, "embedded": false, "dateColor": nil,
-        "rows": [[
-            "id": "line.2", "gap": 0,
-            "items": [[
-                "id": "v2", "thumbnail": true, "seconds": 10, "streamable": true,
+        "embedded": false, "items": [[
+                "id": "v2", "timestamp": 100, "month": 1, "seconds": 10, "streamable": true,
                 "animated": false, "video": true, "sensitive": false,
                 "forward": false, "delete": false, "copyProtected": false, "processing": false,
                 "media": "file",
@@ -115,7 +104,6 @@ test "missing-bytes HLS variants do not change the saved height" {
                     ]
                 ]
             ]]
-        ]]
     ])
     menu("v2")
     expectCall("ui.menu", args: ["menuPicked", [
@@ -156,11 +144,11 @@ test "a save through the save panel shows no notice" {
 }
 
 test "empty media fills the viewport and the first photo remains selectable" {
-    set(data: ["ready": true, "loading": false, "embedded": false, "rows": []])
+    set(data: ["ready": true, "loading": false, "embedded": false, "items": []])
     expect(element("empty").frame.width == element("root").frame.width)
     expect(element("empty").frame.height == element("root").frame.height)
-    set(data: ["ready": true, "loading": false, "embedded": false, "tile": 92, "selected": [:], "rows": [
-        ["id": "row", "gap": 0, "items": [["id": "p1", "thumbnail": true]]]
+    set(data: ["ready": true, "loading": false, "embedded": false, "selected": [:], "items": [
+        ["id": "p1", "image": true, "timestamp": 100, "month": 1]
     ]])
     tap("p1")
     expectCall("ui.publish", args: [["action": "select", "id": "p1"]], count: 1)
@@ -178,18 +166,17 @@ test "placeholder and sensitive labels follow the media and account flags" {
 }
 
 test "month sections start at the newest photo and retain older breaks" {
-    set(data: ["ready": true, "tile": 92, "rows": [
-        ["id": "line.a", "gap": 0, "items": [["id": "a", "thumbnail": true, "timestamp": 1794744000]]],
-        ["id": "date.oct", "timestamp": 1792065600, "items": []],
-        ["id": "line.b", "gap": 0, "items": [["id": "b", "thumbnail": true, "timestamp": 1790942400]]]
+    set(data: ["ready": true, "items": [
+        ["id": "a", "image": true, "timestamp": 1794744000, "month": 1795996800],
+        ["id": "b", "image": true, "timestamp": 1790942400, "month": 1792065600]
     ]])
     expect(element("date.first").exists == profileMonths())
-    expect(element("date.oct").frame.y > element("line.a").frame.y)
-    expect(element("line.b").frame.y > element("date.oct").frame.y)
-    expect(first(monthRows(data.rows, true)).timestamp == 1794744000)
-    expect(slice(monthRows(data.rows, true), 1) == data.rows)
-    expect(count(monthRows(monthRows(data.rows, true), true)) == 4)
-    expect(monthRows(data.rows, false) == data.rows)
+    expect(element("date.1792065600").frame.y > element("line.a").frame.y)
+    expect(element("line.b").frame.y > element("date.1792065600").frame.y)
+    expect(first(monthRows(gridRows(), true)).timestamp == 1794744000)
+    expect(slice(monthRows(gridRows(), true), 1) == gridRows())
+    expect(count(monthRows(monthRows(gridRows(), true), true)) == 4)
+    expect(monthRows(gridRows(), false) == gridRows())
     expect(monthRows([], true) == [])
 }
 
@@ -199,16 +186,22 @@ test "month titles omit the year within three months of a year boundary" {
     expect(monthTitle(1768478400, 1794744000) == monthTitle(1768478400, 1768478400))
 }
 
+test "month titles follow the Telegram language" {
+    set(appLocale: ["language": "en"])
+    expect(monthTitle(1760529600, 1760529600) == "October")
+    set(appLocale: ["language": "de"])
+    expect(monthTitle(1760529600, 1760529600) == "Oktober")
+}
+
 test "the scroll date follows the first picture across partial rows and month breaks" {
-    set(data: ["ready": true, "tile": 92, "rows": [
-        ["id": "a", "items": [["id": "p1", "timestamp": 1795262400, "thumbnail": true]]],
-        ["id": "b", "items": [["id": "p2", "timestamp": 1794744000, "thumbnail": true]]],
-        ["id": "date.oct", "timestamp": 1793386800, "items": []],
-        ["id": "c", "items": [["id": "p3", "timestamp": 1792065600, "thumbnail": true]]]
+    set(width: 92, data: ["ready": true, "items": [
+        ["id": "p1", "image": true, "timestamp": 1795262400, "month": 1795996800],
+        ["id": "p2", "image": true, "timestamp": 1794744000, "month": 1795996800],
+        ["id": "p3", "image": true, "timestamp": 1792065600, "month": 1793386800]
     ]])
-    expect(topPhoto(data.rows, sectionOffsets(data.rows, 93), 93, 1) == 1795262400)
-    expect(topPhoto(data.rows, sectionOffsets(data.rows, 93), 93, 126) == 1794744000)
-    expect(topPhoto(data.rows, sectionOffsets(data.rows, 93), 93, 219) == 1792065600)
+    expect(topPhoto(gridRows(), sectionOffsets(gridRows(), 93), 93, 1) == 1795262400)
+    expect(topPhoto(gridRows(), sectionOffsets(gridRows(), 93), 93, 126) == 1794744000)
+    expect(topPhoto(gridRows(), sectionOffsets(gridRows(), 93), 93, 219) == 1792065600)
     handle("liveScroll", args: ["changed", 133, nil, 1])
     expect(dateShown == profileMonths())
     advance(800)
@@ -224,14 +217,95 @@ test "the scroll date follows the first picture across partial rows and month br
 }
 
 test "profile photo gutters preserve square thumbnails and the tapped message" {
-    expect(photoGrid(431, 4, 108, true) == ["tile": 104, "art": 104, "left": 4, "gap": 2, "line": 106, "step": 106])
-    expect(photoGrid(431, 4, 108, false) == ["tile": 108, "art": 107, "left": 0, "gap": 0, "line": 109, "step": 108])
-    set(width: 431, data: ["ready": true, "tile": 108, "columns": 4, "rows": [
-        ["id": "row", "gap": 0, "items": [
-            ["id": "p1", "thumbnail": true, "timestamp": 1795262400],
-            ["id": "p2", "thumbnail": true, "timestamp": 1795262400]
-        ]]
+    expect(mediaGrid(431, true) == ["columns": 4, "tile": 104, "art": 104, "left": 4, "gap": 2, "line": 106, "step": 106])
+    expect(mediaGrid(431, false) == ["columns": 4, "tile": 108, "art": 107, "left": 0, "gap": 0, "line": 109, "step": 108])
+    set(width: 431, data: ["ready": true, "items": [
+        ["id": "p1", "image": true, "timestamp": 1795262400, "month": 1],
+        ["id": "p2", "image": true, "timestamp": 1795262400, "month": 1]
     ]])
     tap("p2")
     expectCall("ui.publish", args: [["action": "open", "id": "p2"]], count: 1)
+}
+
+test "grid capacities and breakpoints agree in both presentations" {
+    expect(mediaColumns(0) == 1 && mediaColumns(183) == 1 && mediaColumns(184) == 2)
+    expect(mediaColumns(275) == 2 && mediaColumns(276) == 3 && mediaColumns(368) == 4)
+    expect(mediaColumns(460) == 5 && mediaColumns(552) == 6 && mediaColumns(643) == 6)
+    expect(mediaColumns(644) == 7 && mediaColumns(1600) == 7)
+    expect(mediaCapacity(0, 0) == 1 && mediaCapacity(368, 450) == 24)
+    expect(mediaGrid(644, true).columns == mediaGrid(644, false).columns)
+    set(session: "photos", width: 368, height: 450)
+    handle("appear")
+    expect(batch == 36)
+    expectCall("media.page", args: ["photos", "history"], count: 1)
+}
+
+test "overlapping windows keep the full lines aligned until the newest boundary arrives" {
+    scenario("narrow")
+    expect(gridRows()[1].id == "line.p9" && gridRows()[3].timestamp == 1793386800)
+    handle("appear")
+    expect(hint.columns == 3 && hint.starts.p9 != nil)
+    set(data: [...data, "items": slice(data.items, 3, 11), "holeLater": true, "holeEarlier": true])
+    expect(gridRows()[0].gap == 1 && gridRows()[1].id == "line.p9")
+    set(data: [...data, "holeLater": false])
+    expect(gridRows()[0].gap == 0 && gridRows()[1].id == "line.p8")
+    expect(mediaLeading(data.items, 3, ["laterMonth": 1795996800], [:], true) == 2)
+    expect(mediaLeading(data.items, 3, ["holeLater": true, "holeEarlier": true], [:], true) == 0)
+}
+
+test "paging and both resize directions preserve the leading surviving item and pixel offset" {
+    scenario("narrow")
+    set(viewport: ["height": 160, "y": 101, "items": [
+        ["id": "p12", "x": 0, "y": -101, "height": 92],
+        ["id": "p8", "x": 92, "y": -8, "height": 92],
+        ["id": "p9", "x": 0, "y": -8, "height": 92]
+    ]], width: 700)
+    expectCall("scroll.to", args: ["line.p12", "top", false, 8], count: 1)
+    set(viewport: ["height": 160, "y": 8, "items": [["id": "p9", "x": 300, "y": -8, "height": 100]]], width: 276)
+    expectCall("scroll.to", args: ["line.p9", "top", false, 8], count: 1)
+    set(viewport: ["height": 160, "y": 101, "items": [
+        ["id": "deleted", "x": 0, "y": -8, "height": 92],
+        ["id": "p8", "x": 92, "y": -8, "height": 92]
+    ]], data: [...data, "loading": false, "items": data.items + [["id": "p13", "timestamp": 1795262413, "month": 1795996800]]])
+    expectCall("scroll.to", args: ["line.p10", "top", false, 8], count: 1)
+    expectCall("scroll.toOffset", count: 0)
+}
+
+test "a pending search page cannot replace the history anchor while returning" {
+    scenario("narrow")
+    set(session: "grid")
+    handle("loadMore", args: ["shared"])
+    expectCall("media.page", count: 0)
+    set(data: [...data, "loading": false])
+    handle("scrollTop")
+    expectCall("media.page", args: ["grid", "older"], count: 1)
+    expectCall("media.page", args: ["grid", "newer"], count: 1)
+    set(viewport: ["height": 160, "y": 100, "items": [["id": "p9", "x": 0, "y": -7, "height": 92]]],
+        data: [...data, "query": "snow"])
+    handle("scrollTop")
+    expectCall("media.page", args: ["grid", "search"], count: 1)
+    expectCall("media.page", args: ["grid", "newer"], count: 1)
+    set(data: [...data, "query": "", "loading": true, "items": []])
+    expect(element("skeleton").exists && window.returning)
+    set(data: [...data, "loading": false, "items": [["id": "p9", "timestamp": 1795262409, "month": 1795996800]]])
+    expectCall("scroll.to", args: ["line.p9", "top", false, 7], count: 1)
+    expectCall("scroll.toOffset", args: ["shared", 0, false], count: 1)
+}
+
+test "empty embedded history and pending and exhausted searches have distinct states" {
+    scenario("embeddedEmpty")
+    expect(element("empty").exists && !element("searchEmpty").exists)
+    set(data: [...data, "query": "snow", "loading": true])
+    expect(element("skeleton").exists && !element("searchEmpty").exists)
+    set(data: [...data, "loading": false])
+    expect(element("searchEmpty").exists && !element("empty").exists)
+}
+
+test "the profile bar obscures old rows and leaves a pixel after a smaller reflow" {
+    scenario("wide")
+    set(viewport: ["height": 800, "top": 128, "y": 197, "items": [
+        ["id": "p12", "x": 0, "y": -70, "height": 100],
+        ["id": "p5", "x": 0, "y": 30, "height": 100]
+    ]], width: 276)
+    expectCall("scroll.to", args: ["line.p6", "top", false, grid().tile - 129], count: 1)
 }

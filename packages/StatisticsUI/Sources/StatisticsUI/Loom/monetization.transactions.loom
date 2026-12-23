@@ -20,9 +20,11 @@ func starsAmountText(value, nanos) {
     return floor(total) == total ? fixed(total, 0) : fixed(total, 2)
 }
 
-func tonUsd(value, rate) = "$" + trimCurrency(str((value / 1000000000) * rate), 2)
+func revenueUsd(amount) = abs(amount) < 0.01 ? "$0" : "$" + trimCurrency(str(amount), 2)
 
-func starsUsd(value, nanos, rate) = "$" + trimCurrency(str(starsTotalValue(value, nanos) * rate), 2)
+func tonUsd(value, rate) = revenueUsd((value / 1000000000) * rate)
+
+func starsUsd(value, nanos, rate) = revenueUsd(starsTotalValue(value, nanos) * rate)
 
 func balanceText(balance, isTon) = balance.text ?? (isTon ? tonAmountText(balance.amount ?? 0, 4) : starsAmountText(balance.amount ?? 0, balance.nanos ?? 0))
 

@@ -30,7 +30,7 @@ public enum ChatLoomDrawnScrub {
     public static func seek(_ id: String, item: any ChatHistoryMessageRow, fraction: CGFloat) -> Bool {
         switch kind(id) {
         case voiceKind?:
-            guard let parent = item.message, let controller = ChatMediaUIHooks.shared.getAudioPlayer(item.context),
+            guard let parent = item.message, let controller = APController.current(item.context),
                   let song = controller.currentSong else { return false }
             let richPrefix = voice("rt")
             var resource: MediaResourceId?
@@ -56,7 +56,7 @@ public enum ChatLoomDrawnScrub {
         switch kind(id) {
         case voiceKind?:
             if resume {
-                _ = ChatMediaUIHooks.shared.getAudioPlayer(context)?.play()
+                _ = APController.current(context)?.play()
             }
         default:
             break

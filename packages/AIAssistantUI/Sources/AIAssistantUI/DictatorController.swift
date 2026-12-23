@@ -1,8 +1,7 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LocalAgent
 import TelegramContext
-import LoomAppKit
 import LoomUI
 import PlatformServices
 
@@ -32,18 +31,17 @@ public enum DictatorArtwork {
     public static func icon(size: CGFloat, flipped: Bool = false) -> CGImage? {
         let iconSize = CGSize(width: 1024, height: 1024)
         let source: CGImage?
-        if let installed = installed(), let image = Platform.current.workspace.iconImage(forFile: installed.path, pixelSize: iconSize) {
+        if let installed = installed(), let image = Platform.current.workspace.iconImage(forFile: installed.path, pixelSize: iconSize)?.cgImage {
             source = image
-        } else if let bundled = NSImage(named: "DictatorAppIcon") {
-            var rect = CGRect(origin: .zero, size: CGSize(width: size, height: size))
-            source = bundled.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        } else if let bundled = LoomImage(named: "DictatorAppIcon") {
+            source = bundled.cgImage(scale: System.backingScale, size: CGSize(width: size, height: size))
         } else {
             return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }
         guard let source else {
             return AIAssistantArtwork.badge(size: size, cornerRadius: size / 4)
         }
-        return flipped ? NSImage(cgImage: source, size: CGSize(width: size, height: size)).precomposed(flipVertical: true) : source
+        return flipped ? LoomImage(source, size: CGSize(width: size, height: size)).precomposed(flipVertical: true) : source
     }
 
     static func images(fallback: LoomImageSource?) -> LoomImageSource {
@@ -52,4 +50,15 @@ public enum DictatorArtwork {
             return nil
         }
     }
+}
+
+final class DictatorScreen: LoomBoundLibrary {
+    private let images: LoomImageSource
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard DictatorInstaller.runsOnThisMac, let provider = arguments.context as? LoomUIContextProviding else { return nil }
+        images = DictatorArtwork.images(fallback: provider.loomImages)
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
 }

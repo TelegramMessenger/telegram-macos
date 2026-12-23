@@ -1,4 +1,4 @@
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import FoundationUtils
 import Postbox
 import TelegramCore
 import TelegramMediaResources
@@ -68,7 +68,7 @@ enum StoryInputReactionEffect {
             play = { [weak anchor] in
                 guard let anchor else { return }
                 anchor.layer?.masksToBounds = false
-                guard let player = FeatureSceneEffectsHooks.makeCustomReactionEffectView(frame: NSMakeSize(80, 80).bounds, context: context, fileId: fileId, onFinish: {}) else {
+                guard let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(80, 80).bounds, context: context, fileId: fileId)?.view else {
                     return
                 }
                 player.frame = player.frame.size.centered(in: anchor.frame.size.bounds)

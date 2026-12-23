@@ -1,0 +1,9 @@
+component StoryCollageStill(tiles, width, height) {
+    ZStack(alignment: .topLeading) {
+        for tile, i in tiles key i {
+            ZStack(alignment: .topLeading) {
+                Image(tile.image).contentMode("stretch").frame(width: tile.pw, height: tile.ph).offset(x: tile.px, y: tile.py).accessibility(role: "none")
+            }.frame(width: tile.w, height: tile.h).clip().offset(x: tile.x, y: tile.y)
+        }
+    }.frame(width: width, height: height).background("#000000")
+}

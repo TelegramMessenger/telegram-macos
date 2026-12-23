@@ -1,4 +1,0 @@
-component ChatMenuAvatarCutout(name, color) {
-    ChatMenuAvatar(name: name, color: color)
-        .mask(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", fillRule: "evenOdd")
-}

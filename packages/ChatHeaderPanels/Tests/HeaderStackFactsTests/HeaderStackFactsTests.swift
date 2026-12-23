@@ -56,4 +56,14 @@ final class HeaderStackFactsTests: XCTestCase {
         XCTAssertEqual(cleared.visibleMotion, .none)
         XCTAssertNil(cleared.visibleBounds)
     }
+
+    func testPendingRequestsWithADifferentCountAreNotEqual() {
+        XCTAssertFalse(HeaderPendingRequests.same(2, ["a", "b"], 1, ["a", "b"]))
+        XCTAssertTrue(HeaderPendingRequests.same(2, ["a", "b"], 2, ["a", "b"]))
+    }
+
+    func testPendingRequestsWithDifferentImportersAreNotEqual() {
+        XCTAssertFalse(HeaderPendingRequests.same(2, ["a", "b"], 2, ["b"]))
+        XCTAssertFalse(HeaderPendingRequests.same(1, ["a"], 1, ["b"]))
+    }
 }

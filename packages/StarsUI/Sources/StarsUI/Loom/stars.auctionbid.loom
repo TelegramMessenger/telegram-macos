@@ -3,14 +3,17 @@ meta button = "Star.Auction.PlaceBid"
 meta buttonState = "button"
 meta closable = "canClose"
 meta header = true
-meta headerEdge = false
-meta width = 360
+meta headerEdge = custom ? nil : false
+meta width = custom ? 300 : 360
 meta height = 300
 meta returnKey = "primary"
-meta analytics = "gifts.auction.bid"
+meta analytics = custom ? "gifts.auction.custom_bid" : "gifts.auction.bid"
+meta title = custom ? l10n("Star.Auction.Bid.PlaceCustomBid") : nil
+meta closeButton = custom ? true : nil
+requires account, request
 meta ready = "data"
-meta background = "card"
-meta modalBackground = "card"
+meta background = custom ? nil : "card"
+meta modalBackground = custom ? nil : "card"
 
 import gifts
 import navigate
@@ -19,6 +22,7 @@ import text
 import time
 import ui
 
+state request = nil
 state custom = false
 state customText = ""
 state customMaximum = 0

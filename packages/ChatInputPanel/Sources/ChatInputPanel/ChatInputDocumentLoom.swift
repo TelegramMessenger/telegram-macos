@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils; import Colors
+import LoomAppKit; import PlatformServices
+import FoundationUtils; import Colors
 import TelegramContext
 import TelegramTheme
 import InputDataUI
@@ -20,7 +20,7 @@ final class ChatInputPlannerEnvironment: LoomEnvironment, LoomTextFontProvider {
         })
     }
 
-    func loomTextFont(style: String, weight: String?, size: CGFloat?) -> NSFont? { theme?.font(FontSpec(style: style, size: size, weight: weight)) }
+    func loomTextFont(style: String, weight: String?, size: CGFloat?) -> LoomFont? { theme?.font(FontSpec(style: style, size: size, weight: weight)) }
 }
 
 public enum ChatInputPartUpdateTiming { case layout, immediate, coalesced }
@@ -34,8 +34,8 @@ public final class ChatInputPartScreen {
     private var cachedValue: Value?
     public var onRender: (() -> Void)?
     fileprivate var awaitsRender = false
-    public var role: String? { didSet { if role != oldValue { document?.partOrderChanged() } } }
-    public var roleFrame: NSRect? { didSet { if roleFrame != oldValue { document?.rowStructureChanged() } } }
+    public var role: String? { didSet { if role != oldValue { document?.scheduleSync() } } }
+    public var roleFrame: NSRect? { didSet { if roleFrame != oldValue { document?.scheduleSync() } } }
     public var isAttached: Bool { document != nil }
     fileprivate var appears = false
     public let images: LoomImageSource?
@@ -62,7 +62,6 @@ public final class ChatInputPartScreen {
     var documentHost: ChatInputDocumentHost? { document }
     private var make: (([String: Value], NSRect) -> LoomEmbeddedScreen?)?
     private var standaloneFrame = NSRect.zero
-    private(set) var standaloneHidden = false
     public var canAttach: Bool { !kind.isEmpty }
 
     public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, layers: LoomHostedLayerFactory? = nil, automaticallyUpdatesAppearance: Bool = true) {
@@ -77,7 +76,7 @@ public final class ChatInputPartScreen {
         if !canAttach, materialize() == nil { return nil }
     }
 
-    public var view: NSView {
+    public var view: LoomView {
         if let documentHost { return documentHost.view }
         return materialize()!.view
     }
@@ -90,16 +89,10 @@ public final class ChatInputPartScreen {
         if let standaloneView, standaloneView.frame != frame { transition.updateFrame(view: standaloneView, frame: frame) }
     }
 
-    func setStandaloneHidden(_ hidden: Bool) {
-        standaloneHidden = hidden
-        standaloneView?.isHidden = hidden
-    }
-
     @discardableResult
     func materialize() -> LoomEmbeddedScreen? {
         if let embedded { return embedded }
         guard document == nil, let screen = make?(state, standaloneFrame) else { return nil }
-        screen.view.isHidden = standaloneHidden
         embedded = screen
         screen.onEvent = onEvent
         screen.view.onUpdate = { [weak self] _ in self?.onRender?() }
@@ -123,12 +116,11 @@ public final class ChatInputPartScreen {
 
     public func value(of name: String) -> Value? { embedded?.view.runtime.value(of: name) ?? state[name] }
     public var menuView: LoomView? { embedded?.view ?? document?.view }
-    public var menuEvent: NSEvent? { menuView?.menuEvent }
+    public var menuEvent: PlatformInputEvent? { menuView?.menuEvent }
     public func attach(to document: ChatInputDocumentHost, role: String, frame: NSRect? = nil, animated: Bool = false) {
         guard canAttach else { return }
         if let standaloneView {
             standaloneFrame = standaloneView.frame
-            standaloneHidden = standaloneView.isHidden
             standaloneView.removeFromSuperview()
             embedded = nil
         }
@@ -178,9 +170,13 @@ public final class ChatInputPartScreen {
     public func updateNow() { embedded?.view.updateNow() }
 }
 
+typealias ChatInputPressTransform = CATransform3D
+typealias ChatInputGlassPress = (ChatInputPressTransform?, LoomGlassPressMotion) -> Void
+
+var composerNow: Value { .double(PlatformClock.now) }
+
 final class ChatInputGlassDrag {
-    init() {}
-    var press: ((CATransform3D?, LoomGlassPressMotion) -> Void)?
+    var press: ChatInputGlassPress?
     var size: () -> NSSize = { NSMakeSize(40, 40) }
     private var active = false
 
@@ -206,43 +202,21 @@ public final class ChatInputDocumentHost {
     private let images: ChatInputDocumentImages
     private var mountedSize: NSSize
     private var registered: [ChatInputPartScreen] = []
-    private var orderedParts: [ChatInputPartScreen]?
     private var layerSources: [LoomHostedLayerFactory] = []
 
-    private var order: [String] = []
-    private struct RowInputs: Equatable {
-        let revision: Int
-        let placement: ChatInputDocumentPlacement
-        let frame: NSRect?
-        let overhang: CGFloat
-    }
-    private var rows: [String: Value] = [:]
-    private var rowInputs: [String: RowInputs] = [:]
-    private var needsRowComposition = true
-    private var lingering: [String: Value] = [:]
-    private var pendingExits: [String: Double] = [:]
+    private static let stackRoles: Set<String> = ["accessory", "chips", "staged", "expand"]
+    private var exits: [String: Double] = [:]
     private var keyCounter = 0
-    private var lastField: NSRect?
-    private var lastFieldFade: Value = .null
-    private var lastDocumentSize: NSSize?
-    private var lastDocumentTop: CGFloat?
+    private var lastPlacements: [Value?] = []
     private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.input")
     private var skinObserver: NSObjectProtocol?
-    private struct GlassInputs: Equatable {
-        let size: NSSize
-        var overhang: CGFloat
-        let tint, appearance, root: Value
-        let placement: ChatInputDocumentPlacement?
-        let slots: Value
-    }
-    private var lastGlass: GlassInputs?
     weak var rootGlass: ChatInputRootGlassLoomHost?
-    private var layoutMotion: ChatInputDocumentMotion?
     public private(set) var syncScheduled = false
-    private var syncEnqueued = false, syncing = false
+    private var syncEnqueued = false, syncing = false, rendered = false
     private var batchDepth = 0, syncAfterBatch = false
     private var pendingMotion: ChatInputDocumentMotion?
     var extraSlots: (() -> Value)?
+    var onStage: ((Bool) -> Void)?
     public var onPartsChange: (() -> Void)?
     private var requestedOverhang: CGFloat = 0
     private var documentHeight: CGFloat = 0
@@ -252,10 +226,6 @@ public final class ChatInputDocumentHost {
     var onEffectMenu: ((String, Bool) -> Void)?
     var planningRuntime: LoomRuntime { screen.view.runtime }
     var textLock: LoomRecord? { didSet { if textLock != oldValue { scheduleSync() } } }
-    private var lastLock: LoomRecord?
-    private var lastLockFrame: NSRect?
-    private var placements: [String: ChatInputDocumentPlacement] = [:]
-    private var placementOrder: [String] = []
     public var view: LoomView { screen.view }
 
     public var composerBounds: NSRect { NSRect(origin: .zero, size: mountedSize) }
@@ -288,25 +258,20 @@ public final class ChatInputDocumentHost {
         let target = canvasFrame(forComposer: frame)
         if view.frame != target { transition.updateFrame(view: view, frame: target) }
     }
-    private static let enteringRoles: Set<String> = ["accessory", "keyboard"]
-    private static let defaultGlassTint: Value = .list([.double(1), .double(1), .double(1), .double(0.4)])
-
-    private func collapsed(_ row: Value, duration: Double?) -> Value? {
-        guard case let .record(record) = row, record["kind"] == "accessory" else { return nil }
-        let result = ChatInputRootPlanner.shared.resolve("partCollapse", [row, duration.map(Value.double) ?? .null], document: self, cache: false)
-        return result["ch"] == nil ? nil : .record(result)
+    private var canvas: LoomRecord {
+        ["w": loomD(mountedSize.width), "h": loomD(documentHeight), "top": loomD(overhang), "tint": rootGlass?.tint ?? .null,
+         "appearance": .string(rootGlass?.appearance ?? ""), "extra": extraSlots?() ?? .null, "lock": textLock.map(Value.record) ?? .null]
     }
+
+    func placement(_ role: String) -> LoomRecord? {
+        guard case let .record(placements)? = planningRuntime.value(of: "placements"), case let .record(placement)? = placements[role] else { return nil }
+        return placement
+    }
+
+    var composerFieldFrame: NSRect? { placement("field").map { $0.inputFrame("frame") } }
 
     private func syncFieldFrame() {
-        if let field = placements["field"] { fieldView.frame = physical(field.frame.offsetBy(dx: 0, dy: overhang)) }
-    }
-
-    private func updateDocumentSize(_ size: NSSize, motion: ChatInputDocumentMotion? = nil) {
-        guard size != lastDocumentSize || overhang != lastDocumentTop else { return }
-        lastDocumentSize = size
-        lastDocumentTop = overhang
-        let move = motion ?? .immediate
-        planningRuntime.handle("document", [.record(LoomRecord(["on": .bool(true), "w": loomD(size.width), "h": loomD(size.height), "top": loomD(overhang), "d": .double(move.duration), "c": .string(move.curve)]))])
+        if let field = composerFieldFrame { fieldView.frame = physical(field.offsetBy(dx: 0, dy: overhang)) }
     }
 
     private func skinChanged() {
@@ -326,41 +291,19 @@ public final class ChatInputDocumentHost {
         documentHeight = max(height + requestedOverhang, viewportHeight)
         let next = documentHeight - height
         guard next != overhang else { return false }
-        let shift = next - overhang
         overhang = next
-        needsRowComposition = true
-        if composerKeptHeight { moveCanvas(by: shift) }
+        if composerKeptHeight { moveCanvas() }
         return true
     }
 
-    private static func shifted(_ row: Value, by delta: CGFloat, immediate: Bool) -> Value {
-        guard case var .record(record) = row else { return row }
-        for key in ["y", "cy"] {
-            if let value = record[key]?.asDouble { record[key] = .double(value + Double(delta)) }
-        }
-        if immediate { record["d"] = .double(0) }
-        return .record(record)
-    }
-
-    private func moveCanvas(by delta: CGFloat) {
-        guard delta != 0 else { return }
+    private func moveCanvas() {
         syncFieldFrame()
-        guard !rows.isEmpty || lastGlass != nil else { return }
+        guard rendered else { return }
         inCATransaction(animated: false) {
-            let size = NSSize(width: composerBounds.width, height: documentHeight)
-            updateDocumentSize(size)
-            if !rows.isEmpty {
-                planningRuntime.handle("parts", [.list(order.compactMap { rows[$0].map { Self.shifted($0, by: delta, immediate: true) } })])
-                rows = rows.mapValues { Self.shifted($0, by: delta, immediate: false) }
-                lingering = lingering.mapValues { Self.shifted($0, by: delta, immediate: false) }
-            }
-            lastGlass?.overhang = overhang
-            let glass = lastGlass
-            if let glass { pushGlass(glass, immediate: true) }
+            planningRuntime.handle("composerShift", [.record(canvas)])
             screen.view.frame = canvasFrame
             screen.view.updateNow()
-            if !rows.isEmpty { planningRuntime.handle("parts", [.list(order.compactMap { rows[$0] })]) }
-            if let glass { pushGlass(glass) }
+            planningRuntime.handle("composerSettle")
             screen.view.updateNow()
         }
     }
@@ -403,6 +346,8 @@ public final class ChatInputDocumentHost {
                 self?.registered.first { $0.key == key }?.onEvent?(name, args)
             } else if name == "effectMenu", let key = args.first?.asString {
                 self?.onEffectMenu?(key, args.dropFirst().first?.isTruthy == true)
+            } else if name == "composerStaged" {
+                self?.onStage?(args.first == .bool(true))
             } else {
                 ChatInputRootPlanner.shared.receive(name, args)
             }
@@ -432,24 +377,24 @@ public final class ChatInputDocumentHost {
         fieldControl.updateEditor(frame: frame, textHeight: textHeight, transition: transition)
     }
 
-    func place(_ next: [String: ChatInputDocumentPlacement], order nextOrder: [String]? = nil, transition: ContainedViewLayoutTransition) {
-        var next = next
-        if transition.isAnimated {
-            for role in Self.enteringRoles {
-                if let start = placements[role]?.start, next[role] != nil, next[role]?.start == nil { next[role]?.start = start }
-            }
+    func place(overlays: Value? = nil, transition: ContainedViewLayoutTransition? = nil) {
+        if let overlays { planningRuntime.handle("composerOverlays", [overlays]) }
+        let next = ["placements", "overlays"].map(planningRuntime.value(of:)), changed = next != lastPlacements
+        lastPlacements = next
+        guard let transition else {
+            if changed { scheduleSync() }
+            return
         }
         reserveDocumentHeight()
-        if replacePlacements(next, order: nextOrder) { needsRowComposition = true }
-        if let field = next["field"] {
+        if let field = placement("field") {
             if let layer = fieldView.layer {
-                if layer.cornerRadius != field.radius { layer.cornerRadius = field.radius }
+                if layer.cornerRadius != field.length("radius") { layer.cornerRadius = field.length("radius") }
                 if !layer.masksToBounds { layer.masksToBounds = true }
             }
-            let target = physical(field.frame.offsetBy(dx: 0, dy: overhang))
+            let target = physical(field.inputFrame("frame").offsetBy(dx: 0, dy: overhang))
             if fieldView.frame != target {
                 if fieldView.frame == .zero || !transition.isAnimated { fieldView.frame = target } else { transition.updateFrame(view: fieldView, frame: target) }
-                if let layer = fieldView.layer { ChatInputDocumentGeometry.dropStaleMoves(layer) }
+                fieldView.layer?.dropStaleMoves()
             }
         }
         sync(transition: transition)
@@ -458,7 +403,7 @@ public final class ChatInputDocumentHost {
     public func viewportChanged() {
         guard reserveDocumentHeight() else { return }
         syncFieldFrame()
-        rowStructureChanged()
+        scheduleSync()
     }
 
     public func setOverhang(_ value: CGFloat) {
@@ -469,24 +414,12 @@ public final class ChatInputDocumentHost {
 
     public func hasPart(kind: String) -> Bool { registered.contains { $0.kind == kind } }
 
-    func setPlacements(_ next: [String: ChatInputDocumentPlacement], order nextOrder: [String]? = nil) {
-        if replacePlacements(next, order: nextOrder) { rowStructureChanged() }
-    }
-
-    private func replacePlacements(_ next: [String: ChatInputDocumentPlacement], order nextOrder: [String]?) -> Bool {
-        guard placements != next || (nextOrder.map { $0 != placementOrder } ?? false) else { return false }
-        placements = next
-        if let nextOrder, nextOrder != placementOrder { placementOrder = nextOrder; orderedParts = nil }
-        return true
-    }
-
-    func placement(_ role: String) -> ChatInputDocumentPlacement? { placements[role] }
-
     public func attach(_ part: ChatInputPartScreen, animated: Bool) {
         guard part.document !== self else { return }
         part.document?.unregister(part)
         keyCounter += 1
-        part.key = "k\(keyCounter)"
+        let role = part.role.flatMap { Self.stackRoles.contains($0) ? $0 : nil } ?? "k\(keyCounter)"
+        part.key = registered.contains { $0.key == role } ? "k\(keyCounter)" : role
         part.appears = animated
         part.document = self
         registered.append(part)
@@ -496,13 +429,12 @@ public final class ChatInputDocumentHost {
 
     public func detach(_ part: ChatInputPartScreen, fade: Double) {
         guard part.document === self else { return }
-        if fade > 0, rows[part.key] != nil { pendingExits[part.key] = fade }
+        if fade > 0 { exits[part.key] = fade }
         unregister(part)
         onPartsChange?()
     }
 
     private func unregister(_ part: ChatInputPartScreen) {
-        rowInputs[part.key] = nil
         registered.removeAll { $0 === part }
         part.document = nil
         registrationChanged()
@@ -511,17 +443,7 @@ public final class ChatInputDocumentHost {
     private func registrationChanged() {
         images.sources = registered.compactMap(\.images)
         layerSources = registered.compactMap(\.layers)
-        partOrderChanged()
-    }
-
-    fileprivate func rowStructureChanged() {
-        needsRowComposition = true
         scheduleSync()
-    }
-
-    fileprivate func partOrderChanged() {
-        orderedParts = nil
-        rowStructureChanged()
     }
 
     public func scheduleSync() {
@@ -559,29 +481,18 @@ public final class ChatInputDocumentHost {
         if view.hasPendingUpdate { view.updateNow() }
     }
 
+    func row(_ part: ChatInputPartScreen) -> LoomRecord? {
+        planningRuntime.value(of: "parts")?.asList?.lazy.compactMap { value -> LoomRecord? in
+            guard case let .record(row) = value, row["key"]?.asString == part.key else { return nil }
+            return row
+        }.first
+    }
+
     private func notifyRenderedParts() {
-        for part in registered where part.awaitsRender {
-            guard case let .record(row)? = rows[part.key], row["st"] == part.value else { continue }
+        for part in registered where part.awaitsRender && row(part)?["st"] == part.value {
             part.awaitsRender = false
             part.onRender?()
         }
-    }
-
-    private func syncField() {
-        let placed = placements["field"]
-        let visible = placed.map { !$0.hidden } ?? false
-        if fieldView.isHidden == visible { fieldView.isHidden = !visible }
-        if let placed {
-            let fade = ChatInputRootPlanner.shared.resolve("editorFade", [.record(placed.fields), lastFieldFade], document: self)
-            if !fade.isEmpty, lastFieldFade != .record(fade) {
-                lastFieldFade = .record(fade)
-                fieldControl.fade(fade)
-            }
-        }
-        let rect = placed.map { $0.frame.offsetBy(dx: 0, dy: overhang) } ?? physical(fieldView.frame)
-        guard rect != lastField else { return }
-        lastField = rect
-        planningRuntime.handle("field", [.record(LoomRecord(["on": .bool(true), "x": loomD(rect.minX), "y": loomD(rect.minY), "w": loomD(rect.width), "h": loomD(rect.height)]))])
     }
 
     public func sync(transition: ContainedViewLayoutTransition) { sync(motion: transition.isAnimated ? ChatInputDocumentMotion(transition) : nil) }
@@ -597,188 +508,59 @@ public final class ChatInputDocumentHost {
         syncScheduled = false
         syncing = true
         defer { syncing = false; enqueueSync() }
-        updateDocumentSize(NSSize(width: composerBounds.width, height: documentHeight), motion: motion)
-        layoutMotion = motion
-        if needsRowComposition {
-            needsRowComposition = false
-            composeRows(motion: motion)
-        } else {
-            var ops: [LoomListOp] = []
-            for part in registered {
-                guard let inputs = rowInputs[part.key], inputs.revision != part.revision,
-                      let updated = row(part, motion: motion), updated.changed, rows[part.key] != updated.value else { continue }
-                rows[part.key] = updated.value
-                ops.append(.update(key: .string(part.key), record: updated.value))
-            }
-            apply(ops)
+        rendered = true
+        let input = canvas.merging([
+            "motion": motion?.record ?? .null, "exits": .record(LoomRecord(exits.mapValues(Value.double))),
+            "parts": .list(registered.map { part in
+                ["key": .string(part.key), "kind": .string(part.kind), "role": part.role.map(Value.string) ?? .null, "st": part.value,
+                 "frame": part.roleFrame.map(ChatInputRootPlanner.rectValue) ?? .null, "appears": .bool(part.appears)]
+            })
+        ])
+        exits.removeAll(keepingCapacity: true)
+        let plan = ChatInputRootPlanner.shared.resolve("composerSync", [.record(input)], document: self, cache: false)
+        if plan["seeded"] == .bool(true) {
+            inCATransaction(animated: false, flush)
+            planningRuntime.handle("composerSettle")
         }
-        pushGlass()
-        syncField()
-        syncDisallow()
+        if let keys = plan["keys"]?.asList { for part in registered where part.appears && keys.contains(.string(part.key)) { part.appears = false } }
+        fieldView.isHidden = plan["visible"] != .bool(true)
+        if case let .record(fade)? = plan["fade"] { fieldControl.fade(fade) }
         flush()
     }
 
-    private func composeRows(motion: ChatInputDocumentMotion?) {
-        if orderedParts == nil {
-            orderedParts = placementOrder.flatMap { role in registered.filter { $0.role == role } }
+    @discardableResult
+    func drive(_ name: String, _ args: [Value]) -> LoomRecord {
+        let plan = ChatInputRootPlanner.shared.resolve(name, args, document: self, cache: false), live = rendered && !syncing
+        if plan["seeded"] == .bool(true) {
+            if live { inCATransaction(animated: false, flush) }
+            planningRuntime.handle("composerSettle")
         }
-        var nextOrder: [String] = [], changed = Set<String>()
-        var nextRows: [String: Value] = [:], seeds: [String: Value] = [:], entering: [String: Value] = [:]
-        for part in orderedParts ?? [] {
-            let key = part.key
-            guard nextRows[key] == nil, let item = row(part, motion: motion) else { continue }
-            nextOrder.append(key)
-            nextRows[key] = item.value
-            if item.changed { changed.insert(key) }
-            guard let seed = item.seed, seed != .null else { continue }
-            if rows[key] == nil { entering[key] = seed } else { seeds[key] = seed }
-        }
-        for (role, placement) in placements where placement.start != nil { placements[role]?.start = nil }
-        for (key, duration) in pendingExits {
-            guard let current = rows[key] else { continue }
-            if let collapsed = collapsed(current, duration: duration) {
-                lingering[key] = collapsed
-                DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
-                    guard let self, self.lingering.removeValue(forKey: key) != nil else { return }
-                    self.rowStructureChanged()
-                }
-                continue
-            }
-            guard case var .record(record) = current else { continue }
-            record["exit"] = .double(duration)
-            seeds[key] = .record(record)
-        }
-        pendingExits.removeAll(keepingCapacity: true)
-        for (key, record) in lingering where nextRows[key] == nil {
-            nextOrder.insert(key, at: order.firstIndex(of: key).map { min($0, nextOrder.count) } ?? nextOrder.count)
-            nextRows[key] = record
-            changed.insert(key)
-        }
-        push(order: nextOrder, rows: nextRows, entering: entering, seeds: seeds, changed: changed)
-        if rowInputs.count > rows.count { rowInputs = rowInputs.filter { rows[$0.key] != nil } }
+        if live, !view.hasPendingUpdate { return plan }
+        if live, batchDepth == 0, !syncScheduled { inCATransaction(animated: plan["animated"] == .bool(true), flush) } else { scheduleSync() }
+        return plan
     }
 
     func pasteIntoDisallow() {
-        guard lastLock != nil else { return }
         planningRuntime.handle("disallowTap", [.bool(true)])
     }
 
-    private func syncDisallow() {
-        let lock = fieldView.isHidden ? nil : textLock
-        let frame = lock == nil ? nil : physical(fieldControl.editor.scrollView.frame.offsetBy(dx: fieldView.frame.minX, dy: fieldView.frame.minY))
-        guard lock != lastLock || frame != lastLockFrame else { return }
-        lastLock = lock
-        lastLockFrame = frame
-        let box = frame ?? .zero
-        planningRuntime.handle("disallow", [lock.map(Value.record) ?? .null, loomD(box.minX), loomD(box.minY), loomD(box.width), loomD(box.height)])
-    }
-
     fileprivate func region(for part: ChatInputPartScreen) -> InteractionContentAnchor.Region? {
-        guard case let .record(row)? = rows[part.key] else { return nil }
-        let rect = NSRect(x: row["x"]?.asDouble ?? 0, y: row["y"]?.asDouble ?? 0, width: row["w"]?.asDouble ?? 0, height: row["h"]?.asDouble ?? 0)
+        guard let row = row(part) else { return nil }
+        let rect = NSRect(x: row.length("x"), y: row.length("y"), width: row.length("w"), height: row.length("h"))
         guard !rect.isEmpty else { return nil }
         return InteractionContentAnchor.Region(view: view, rect: rect)
     }
 
     fileprivate func partChanged(_ part: ChatInputPartScreen, timing: ChatInputPartUpdateTiming) {
-        if syncing || (timing != .immediate && (batchDepth > 0 || syncScheduled)) { scheduleSync(); return }
-        guard part.isAttached, rows[part.key] != nil, let result = row(part, motion: nil) else { scheduleSync(); return }
-        guard result.changed else { return }
-        let key = part.key
-        guard rows[key] != result.value else { return }
-        rows[key] = result.value
-        apply([.update(key: .string(key), record: result.value)])
+        guard !syncing, timing == .immediate || (batchDepth == 0 && !syncScheduled),
+              planningRuntime.applyListOps("parts", [.patch(key: .string(part.key), fields: ["st": part.value])]) else { return scheduleSync() }
         if timing != .coalesced { flush() }
     }
 
-    private func row(_ part: ChatInputPartScreen, motion: ChatInputDocumentMotion?) -> (value: Value, changed: Bool, seed: Value?)? {
-        guard part.isAttached, let role = part.role, var placement = placements[role], !placement.hidden else { return nil }
-        let start = placement.fields["start"] ?? .null
-        if start != .null { placement.start = nil }
-        let inputs = RowInputs(revision: part.revision, placement: placement, frame: part.roleFrame, overhang: overhang)
-        if let previousInputs = rowInputs[part.key], let previous = rows[part.key] {
-            if start == .null {
-                if previousInputs == inputs { return (previous, false, nil) }
-                if previousInputs.placement == placement, previousInputs.frame == inputs.frame, previousInputs.overhang == overhang, case var .record(record) = previous {
-                    rowInputs[part.key] = inputs
-                    record["st"] = part.value
-                    return (.record(record), true, nil)
-                }
-            }
-        }
-        let result = ChatInputRootPlanner.shared.resolve("planPart", [
-            .string(part.key), .string(part.kind), .string(role), part.value, .record(placement.fields),
-            part.roleFrame.map(ChatInputRootPlanner.rectValue) ?? .null, loomD(overhang), (motion ?? layoutMotion ?? .immediate).record,
-            .bool(part.appears), rows[part.key] ?? .null, start, .bool(motion != nil)
-        ], document: self, cache: false)
-        guard let value = result["row"] else { return nil }
-        rowInputs[part.key] = inputs
-        part.appears = false
-        return (value, true, result["seed"])
-    }
-
-    private func push(order nextOrder: [String], rows nextRows: [String: Value], entering: [String: Value], seeds: [String: Value], changed: Set<String>) {
-        let orderChanged = nextOrder != order
-        if (orderChanged && !entering.isEmpty) || !seeds.isEmpty {
-            inCATransaction(animated: false) {
-                var seedOrder = nextOrder, seedRows = rows
-                for key in nextOrder where seedRows[key] == nil {
-                    guard let row = nextRows[key] else { continue }
-                    seedRows[key] = collapsed(row, duration: nil) ?? entering[key] ?? row
-                }
-                for (index, key) in order.enumerated() where nextRows[key] == nil && seeds[key] != nil {
-                    seedOrder.insert(key, at: min(index, seedOrder.count))
-                }
-                seedRows.merge(seeds) { _, seed in seed }
-                planningRuntime.handle("parts", [.list(seedOrder.compactMap { seedRows[$0] })])
-                flush()
-            }
-        }
-        if orderChanged || !seeds.isEmpty {
-            order = nextOrder
-            rows = nextRows
-            planningRuntime.handle("parts", [.list(order.compactMap { rows[$0] })])
-            return
-        }
-        var updates: [LoomListOp] = []
-        for key in nextOrder where changed.contains(key) {
-            guard let next = nextRows[key], rows[key] != next else { continue }
-            rows[key] = next
-            updates.append(.update(key: .string(key), record: next))
-        }
-        apply(updates)
-    }
-
-    private func apply(_ ops: [LoomListOp]) {
-        guard !ops.isEmpty else { return }
-        if !planningRuntime.applyListOps("parts", ops) {
-            planningRuntime.handle("parts", [.list(order.compactMap { rows[$0] })])
-        }
-    }
-
     func glassChanged(immediate: Bool) {
-        if syncing || (!immediate && (batchDepth > 0 || syncScheduled)) { scheduleSync(); return }
-        pushGlass()
+        guard !syncing, immediate || (batchDepth == 0 && !syncScheduled) else { return scheduleSync() }
+        planningRuntime.handle("composerGlassGroup", [.record(canvas)])
         flush()
-    }
-
-    private func pushGlass() {
-        let glassTint = rootGlass?.tint ?? Self.defaultGlassTint
-        let inputs = GlassInputs(size: composerBounds.size, overhang: overhang,
-                                 tint: glassTint, appearance: .string(rootGlass?.appearance ?? ""),
-                                 root: rootGlass?.members ?? .list([]), placement: placements["glass"], slots: extraSlots?() ?? .null)
-        guard inputs != lastGlass else { return }
-        lastGlass = inputs
-        pushGlass(inputs)
-    }
-
-    private func pushGlass(_ inputs: GlassInputs, immediate: Bool = false) {
-        planningRuntime.handle("glass", [[
-            "on": true, "w": loomD(composerBounds.width), "h": loomD(documentHeight),
-            "tint": inputs.tint, "appearance": inputs.appearance, "extra": inputs.slots, "overhang": loomD(inputs.overhang),
-            "root": inputs.root, "bottom": inputs.placement.map { loomD($0.frame.maxY + inputs.overhang) } ?? .null,
-            "hidden": .bool(inputs.placement?.hidden == true), "immediate": .bool(immediate)
-        ]])
     }
 
     private func pressGlass(from element: Element, transform: CATransform3D?, motion: LoomGlassPressMotion) -> Bool {
@@ -825,7 +607,4 @@ public final class ChatInputDocumentHost {
         guard !fieldView.isHidden else { return false }
         return fieldView.frame.contains(local)
     }
-
-    var keysForTesting: [String] { order }
-    func rowForTesting(_ key: String) -> Value? { rows[key] }
 }

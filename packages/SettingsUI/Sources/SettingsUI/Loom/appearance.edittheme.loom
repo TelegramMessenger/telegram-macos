@@ -9,6 +9,8 @@ meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "settings.appearance.theme_editor"
 meta ready = "data"
+meta host = "SettingsUI.AppearanceThemeDraft"
+requires account
 
 import account
 import ui
@@ -60,9 +62,10 @@ on open(id) {
 on primary() {
     if initialized && operation == "" {
         let invalidSlug = slug != "" && utf16(slug) < 5
-        if title == "" { ui.shake("input_title") }
+        let invalidTitle = title == "" || utf16(title) > 128
+        if invalidTitle { ui.shake("input_title") }
         if invalidSlug { ui.shake("input_slug") }
-        if title != "" && !invalidSlug {
+        if !invalidTitle && !invalidSlug {
             query = nil
             operation = "save"
             button = ["loading": true]

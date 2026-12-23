@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 public struct HostedRowResizeAnchor: Equatable {
     public let from: CGFloat

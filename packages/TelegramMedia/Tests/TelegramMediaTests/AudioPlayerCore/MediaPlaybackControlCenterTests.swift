@@ -1,20 +1,32 @@
-import AppKit
-import MediaPlayer
+import Foundation
 import MediaPlayerCore
+import PlatformServices
 import XCTest
 @testable import TelegramMedia
 
 final class MediaPlaybackControlCenterTests: XCTestCase {
     private var owners: [MediaPlaybackControlCenter] = []
-    private var center: MPNowPlayingInfoCenter { .default() }
-    private var cmds: MPRemoteCommandCenter { .shared() }
-    private var title: String? { center.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String }
-    private var rate: Double? { center.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double }
-    private var elapsed: Double? { center.nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double }
-    private var duration: Double? { center.nowPlayingInfo?[MPMediaItemPropertyPlaybackDuration] as? Double }
+    private var previous: PlatformServicing!
+    private var center: MemoryMediaControls!
+    private var title: String? { center.item?.title }
+    private var rate: Double? { center.item?.rate }
+    private var elapsed: Double? { center.item?.elapsed }
+    private var duration: Double? { center.item?.duration }
 
-    override func setUp() { super.setUp(); XCTAssertTrue(Thread.isMainThread); _ = NSApplication.shared }
-    override func tearDown() { owners.forEach { $0.clearNowPlaying() }; owners.removeAll(); super.tearDown() }
+    override func setUp() {
+        super.setUp()
+        XCTAssertTrue(Thread.isMainThread)
+        previous = Platform.current
+        Platform.install(Platform.headless(windows: HeadlessWindows()))
+        center = Platform.current.mediaControls as? MemoryMediaControls
+    }
+
+    override func tearDown() {
+        owners.forEach { $0.clearNowPlaying() }
+        owners.removeAll()
+        Platform.install(previous)
+        super.tearDown()
+    }
 
     private func owner() -> MediaPlaybackControlCenter { let o = MediaPlaybackControlCenter(); owners.append(o); return o }
     private func status(_ playback: MediaPlayerPlaybackStatus = .playing, ts: Double = 12, dur: Double = 60, rate: Double = 1.5, vol: Float = 1) -> MediaPlayerStatus {
@@ -23,20 +35,19 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
     private func activate(_ o: MediaPlaybackControlCenter, title: String = "Video") {
         o.activate(); o.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false); o.setupNowPlaying(videoTitle: title, status: status())
     }
-    private func toggle(_ o: MediaPlaybackControlCenter, gen: UUID? = nil) -> MPRemoteCommandHandlerStatus {
+    private func toggle(_ o: MediaPlaybackControlCenter, gen: UUID? = nil) -> Bool {
         o.performCommand(generation: gen ?? o.commandGeneration) { $0.togglePlayPause() }
     }
 
-    func testUnselectedVideoAndNativeMetadataPublication() {
+    func testUnselectedVideoAndMetadataPublication() {
         activate(owner(), title: "Selected")
-        XCTAssertEqual(center.nowPlayingInfo?[MPNowPlayingInfoPropertyMediaType] as? UInt, MPNowPlayingInfoMediaType.video.rawValue)
-        XCTAssertEqual(duration, 60); XCTAssertEqual(elapsed, 12); XCTAssertEqual(rate, 1.5); XCTAssertEqual(center.playbackState, .playing)
-        XCTAssertTrue(cmds.playCommand.isEnabled && cmds.pauseCommand.isEnabled && cmds.togglePlayPauseCommand.isEnabled)
-        XCTAssertFalse(cmds.nextTrackCommand.isEnabled || cmds.previousTrackCommand.isEnabled || cmds.changePlaybackPositionCommand.isEnabled)
+        XCTAssertEqual(center.item?.kind, .video)
+        XCTAssertEqual(duration, 60); XCTAssertEqual(elapsed, 12); XCTAssertEqual(rate, 1.5); XCTAssertEqual(center.item?.state, .playing)
+        XCTAssertEqual(center.available, [])
         let preloaded = owner(); var invoked = false
         preloaded.togglePlayPause = { invoked = true; return true }
         preloaded.setupNowPlaying(videoTitle: "Preloaded", status: status())
-        XCTAssertEqual(toggle(preloaded), .commandFailed); XCTAssertFalse(invoked); XCTAssertEqual(title, "Selected")
+        XCTAssertFalse(toggle(preloaded)); XCTAssertFalse(invoked); XCTAssertEqual(title, "Selected")
     }
 
     func testPauseResumeOwnershipAndReplacementIsolation() {
@@ -46,10 +57,10 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         video.play = { calls.append("play"); return true }
         video.togglePlayPause = { calls.append("oldToggle"); return true }
         let oldGen = video.commandGeneration
-        XCTAssertEqual(video.performCommand(generation: oldGen) { $0.pause() }, .success)
+        XCTAssertTrue(video.performCommand(generation: oldGen) { $0.pause() })
         video.setupNowPlaying(videoTitle: "Previous", status: status(.paused))
-        XCTAssertEqual(center.playbackState, .paused); XCTAssertEqual(rate, 0)
-        XCTAssertEqual(video.performCommand(generation: oldGen) { $0.play() }, .success)
+        XCTAssertEqual(center.item?.state, .paused); XCTAssertEqual(rate, 0)
+        XCTAssertTrue(video.performCommand(generation: oldGen) { $0.play() })
         XCTAssertEqual(calls, ["pause", "play"])
 
         let current = owner(); var currentCalls = 0
@@ -58,9 +69,9 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         video.setupNowPlaying(videoTitle: "Late status", status: status(.paused))
         video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true)
         video.clearNowPlaying()
-        XCTAssertEqual(toggle(video, gen: oldGen), .commandFailed); XCTAssertEqual(toggle(current), .success)
+        XCTAssertFalse(toggle(video, gen: oldGen)); XCTAssertTrue(toggle(current))
         XCTAssertEqual(calls, ["pause", "play"]); XCTAssertEqual(currentCalls, 1)
-        XCTAssertEqual(title, "Current"); XCTAssertEqual(center.playbackState, .playing); XCTAssertFalse(cmds.nextTrackCommand.isEnabled)
+        XCTAssertEqual(title, "Current"); XCTAssertEqual(center.item?.state, .playing); XCTAssertEqual(center.available, [])
     }
 
     func testAudioRestorationLifecycleAndCommandAvailability() {
@@ -82,18 +93,18 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         first.clearNowPlaying(); XCTAssertEqual(restored, 0)
         second.clearNowPlaying()
         XCTAssertEqual(restored, 1); XCTAssertEqual(playCalls, 0)
-        XCTAssertEqual(center.playbackState, .paused); XCTAssertEqual(title, "Paused audio")
-        XCTAssertTrue(cmds.nextTrackCommand.isEnabled && !cmds.previousTrackCommand.isEnabled && cmds.changePlaybackPositionCommand.isEnabled)
-        XCTAssertEqual(audio.performCommand(generation: audio.commandGeneration) { $0.play() }, .success); XCTAssertEqual(playCalls, 1)
+        XCTAssertEqual(center.item?.state, .paused); XCTAssertEqual(title, "Paused audio")
+        XCTAssertEqual(center.available, [.nextTrack, .seek])
+        XCTAssertTrue(audio.performCommand(generation: audio.commandGeneration) { $0.play() }); XCTAssertEqual(playCalls, 1)
 
         var ephemeral: MediaPlaybackControlCenter? = MediaPlaybackControlCenter()
         activate(ephemeral!); ephemeral = nil
-        XCTAssertEqual(restored, 2); XCTAssertEqual(center.playbackState, .paused); XCTAssertEqual(title, "Paused audio")
+        XCTAssertEqual(restored, 2); XCTAssertEqual(center.item?.state, .paused); XCTAssertEqual(title, "Paused audio")
 
         let manual = owner(); activate(manual); manual.clearNowPlaying()
         audio.activate(); audio.updateControlsAvaiability(nextEnabled: true, prevEnabled: false)
         audio.setupNowPlaying(videoTitle: "Restored owner", status: status())
-        XCTAssertTrue(cmds.nextTrackCommand.isEnabled && !cmds.previousTrackCommand.isEnabled && cmds.changePlaybackPositionCommand.isEnabled)
+        XCTAssertEqual(center.available, [.nextTrack, .seek])
         XCTAssertEqual(title, "Restored owner")
     }
 
@@ -101,52 +112,52 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         let audio = owner(); var restored = false
         audio.restoreNowPlaying = { restored = true; return true }
         activate(audio); let video = owner(); activate(video)
-        audio.clearNowPlaying(); XCTAssertEqual(center.playbackState, .playing)
-        video.clearNowPlaying(); XCTAssertFalse(restored); XCTAssertNil(center.nowPlayingInfo)
+        audio.clearNowPlaying(); XCTAssertEqual(center.item?.state, .playing)
+        video.clearNowPlaying(); XCTAssertFalse(restored); XCTAssertNil(center.item)
 
         let unavailable = owner(); unavailable.restoreNowPlaying = { false }
         activate(unavailable); let v2 = owner(); activate(v2); v2.clearNowPlaying()
-        XCTAssertNil(center.nowPlayingInfo)
-        XCTAssertEqual(unavailable.performCommand(generation: unavailable.commandGeneration) { $0.play() }, .commandFailed)
+        XCTAssertNil(center.item)
+        XCTAssertFalse(unavailable.performCommand(generation: unavailable.commandGeneration) { $0.play() })
     }
 
     func testGenerationReactivationClearingAndDeinit() {
         let first = owner(); activate(first); let gen1 = first.commandGeneration
         activate(first); XCTAssertEqual(first.commandGeneration, gen1)
         var calls = 0; first.togglePlayPause = { calls += 1; return true }
-        XCTAssertEqual(toggle(first, gen: gen1), .success); XCTAssertEqual(calls, 1)
+        XCTAssertTrue(toggle(first, gen: gen1)); XCTAssertEqual(calls, 1)
 
         activate(owner()); activate(first)
         XCTAssertNotEqual(first.commandGeneration, gen1)
-        XCTAssertEqual(toggle(first, gen: gen1), .commandFailed); XCTAssertEqual(calls, 1)
-        XCTAssertEqual(toggle(first), .success); XCTAssertEqual(calls, 2)
+        XCTAssertFalse(toggle(first, gen: gen1)); XCTAssertEqual(calls, 1)
+        XCTAssertTrue(toggle(first)); XCTAssertEqual(calls, 2)
 
         let gen2 = first.commandGeneration
         first.clearNowPlaying(); first.setupNowPlaying(videoTitle: "Late update", status: status())
-        XCTAssertEqual(toggle(first, gen: gen2), .commandFailed); XCTAssertEqual(calls, 2)
-        XCTAssertNil(center.nowPlayingInfo); XCTAssertEqual(center.playbackState, .stopped)
+        XCTAssertFalse(toggle(first, gen: gen2)); XCTAssertEqual(calls, 2)
+        XCTAssertNil(center.item)
 
         var previous: MediaPlaybackControlCenter? = MediaPlaybackControlCenter()
         activate(previous!, title: "Previous")
         let current = owner(); activate(current, title: "Current"); previous = nil
-        XCTAssertEqual(title, "Current"); XCTAssertEqual(center.playbackState, .playing); current.clearNowPlaying()
+        XCTAssertEqual(title, "Current"); XCTAssertEqual(center.item?.state, .playing); current.clearNowPlaying()
 
         var transient: MediaPlaybackControlCenter? = MediaPlaybackControlCenter()
         weak var weakOwner = transient; activate(transient!); transient = nil
-        XCTAssertNil(weakOwner); XCTAssertNil(center.nowPlayingInfo); XCTAssertEqual(center.playbackState, .stopped)
+        XCTAssertNil(weakOwner); XCTAssertNil(center.item)
     }
 
     func testBufferingMutedClampingBackgroundDispatchAndSeekHelpers() {
         let video = owner(); activate(video)
-        XCTAssertEqual(toggle(video), .commandFailed)
+        XCTAssertFalse(toggle(video))
         video.setupNowPlaying(videoTitle: "Video", status: status(.buffering(initial: true, whilePlaying: true)))
-        XCTAssertEqual(center.playbackState, .playing); XCTAssertEqual(rate, 0)
+        XCTAssertEqual(center.item?.state, .playing); XCTAssertEqual(rate, 0)
         video.setupNowPlaying(videoTitle: "Video", status: status(.buffering(initial: false, whilePlaying: false)))
-        XCTAssertEqual(center.playbackState, .paused)
+        XCTAssertEqual(center.item?.state, .paused)
 
         video.setupNowPlaying(videoTitle: "Muted", status: status(vol: 0))
         video.togglePlayPause = { XCTAssertTrue(Thread.isMainThread); return true }
-        XCTAssertEqual(toggle(video), .success); XCTAssertEqual(center.playbackState, .playing)
+        XCTAssertTrue(toggle(video)); XCTAssertEqual(center.item?.state, .playing)
 
         for (ts, dur, r) in [(Double.nan, Double.infinity, Double.nan), (-5, -10, -2)] {
             video.setupNowPlaying(videoTitle: "Video", status: status(ts: ts, dur: dur, rate: r))
@@ -155,7 +166,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         video.setupNowPlaying(videoTitle: "Video", status: status(ts: 100, dur: 60)); XCTAssertEqual(elapsed, 60)
 
         let gen = video.commandGeneration; let done = expectation(description: "command")
-        DispatchQueue.global().async { XCTAssertEqual(self.toggle(video, gen: gen), .success); done.fulfill() }
+        DispatchQueue.global().async { XCTAssertTrue(self.toggle(video, gen: gen)); done.fulfill() }
         wait(for: [done], timeout: 5)
 
         let sought = apItemStatusAfterSeek(MediaPlayerStatus(generationTimestamp: 100, duration: 100, dimensions: .zero, timestamp: 10, baseRate: 1, volume: 1, seekId: 2, status: .playing), progress: 0.5)
@@ -177,8 +188,32 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         video.setupNowPlaying(videoTitle: "Clip", status: status(.playing, ts: 45, dur: 120, rate: 1))
         XCTAssertEqual(video.nowPlayingPublishCount, 2); XCTAssertEqual(elapsed, 45)
         video.setupNowPlaying(videoTitle: "Clip", status: status(.paused, ts: 45, dur: 120, rate: 1))
-        XCTAssertEqual(video.nowPlayingPublishCount, 3); XCTAssertEqual(center.playbackState, .paused)
+        XCTAssertEqual(video.nowPlayingPublishCount, 3); XCTAssertEqual(center.item?.state, .paused)
         video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true, seekEnabled: true)
-        XCTAssertEqual(video.controlsUpdateCount, 2); XCTAssertTrue(cmds.previousTrackCommand.isEnabled)
+        XCTAssertEqual(video.controlsUpdateCount, 2); XCTAssertTrue(center.available.contains(.previousTrack))
+    }
+
+    func testCommandsReachTheOwnerOnTheMainThreadWithTheirPosition() {
+        let video = owner(); activate(video)
+        video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true)
+        var calls: [String] = []
+        func note(_ name: String) -> Bool { XCTAssertTrue(Thread.isMainThread); calls.append(name); return true }
+        video.play = { note("play") }; video.pause = { note("pause") }; video.togglePlayPause = { note("toggle") }
+        video.nextTrack = { note("next") }; video.prevTrack = { note("previous") }; video.seek = { note("seek \($0)") }
+        let sent = expectation(description: "sent")
+        let controls = center!
+        DispatchQueue.global().async {
+            for command in [.play, .pause, .togglePlayPause, .nextTrack, .previousTrack, .seek(7.5)] as [PlatformMediaCommand] { XCTAssertTrue(controls.send(command)) }
+            XCTAssertFalse(controls.send(.seek(.nan)))
+            DispatchQueue.main.async { sent.fulfill() }
+        }
+        wait(for: [sent], timeout: 5)
+        XCTAssertEqual(calls, ["play", "pause", "toggle", "next", "previous", "seek 7.5"])
+        XCTAssertEqual(center.handlers.count, 1)
+        activate(owner())
+        XCTAssertEqual(center.handlers.count, 1)
+        owners.forEach { $0.clearNowPlaying() }
+        XCTAssertEqual(center.handlers.count, 0)
+        XCTAssertFalse(center.send(.play))
     }
 }

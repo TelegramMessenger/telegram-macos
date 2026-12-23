@@ -1,5 +1,5 @@
+import Foundation
 import InputDataUI
-import os.log
 import AppAnalytics
 import LoomAppKit
 import SwiftSignalKit
@@ -13,7 +13,19 @@ import TelegramContext
 import LoomCore
 import Localization
 
-private let audioFileComposerLog = OSLog(subsystem: "org.telegram.AudioFileTranscription", category: "Composer")
+private func logComposer(_ text: @autoclosure () -> String) {
+    Logger.shared.log("AudioFileTranscription", text())
+}
+
+private func requestSpeechRecognitionPermission() -> Signal<Bool, NoError> {
+    Signal { subscriber in
+        Platform.current.speech.requestAuthorization { granted in
+            subscriber.putNext(granted)
+            subscriber.putCompletion()
+        }
+        return EmptyDisposable
+    } |> deliverOnMainQueue
+}
 
 public protocol ChatVoiceTranscriptionPanelHost: AnyObject {
     var transcriptionEditor: InputEditingSession? { get }
@@ -82,10 +94,7 @@ public final class ChatVoiceTranscription {
             : .animated(duration: 0.22, curve: .easeOut)
     }
 
-    public static var isLiveDictationSupported: Bool {
-        if #available(macOS 10.15, *) { return true }
-        return false
-    }
+    public static var isLiveDictationSupported: Bool { Platform.current.speech.isSupported }
 
     public static var isLiveDictationEnabled: Bool { isLiveDictationSupported && SpeechModels.shared.transcribesWhileRecording }
 
@@ -171,10 +180,10 @@ public final class ChatVoiceTranscription {
         guard let chatInteraction else { return dismiss(animated: false) }
         phase = .finishing
         let isSecretChat = chatInteraction.isSecretChat
-        os_log("recorded session started token=%{public}ld nativeAvailable=%{public}d", log: audioFileComposerLog, type: .default, token, Self.isLiveDictationSupported ? 1 : 0)
+        logComposer("recorded session started token=\(token) nativeAvailable=\(Self.isLiveDictationSupported)")
         aura?.setListening(false, animated: true)
         let native: (() -> Signal<String, ChatDictationError>)?
-        if #available(macOS 10.15, *) {
+        if Self.isLiveDictationSupported {
             native = { [weak self] in
                 let language = chatInteraction.dictationChatLanguageSignal()
                 let suggestions = chatInteraction.context.engine.messages.getTranscriptionLanguages(peerId: chatInteraction.peerId)
@@ -196,7 +205,7 @@ public final class ChatVoiceTranscription {
             native = nil
         }
         let signal = transcribeRecordedAudio(native: native, server: {
-            os_log("server fallback selected", log: audioFileComposerLog, type: .default)
+            logComposer("server fallback selected")
             let request = chatInteraction.prepareAudioFileTranscriptionClip(clip, trimRange: trimRange)
             |> mapToSignal { data, duration in
                 return chatInteraction.context.engine.messages.transcribeAudioFile(data: data, duration: duration)
@@ -210,16 +219,16 @@ public final class ChatVoiceTranscription {
         let progress = window.map { pendingToast(cancellable, for: $0) } ?? cancellable
         permissionDisposable.set((progress |> deliverOnMainQueue).start(next: { [weak self] text in
             guard let self, self.token == token, self.phase == .finishing else { return }
-            os_log("recorded response characters=%{public}ld", log: audioFileComposerLog, type: .default, text.utf16.count)
+            logComposer("recorded response characters=\(text.utf16.count)")
             if let closeRecorder = self.closeClipRecorder {
                 let closed = closeRecorder()
-                os_log("recorder close accepted=%{public}d", log: audioFileComposerLog, type: .default, closed ? 1 : 0)
+                logComposer("recorder close accepted=\(closed)")
                 if !closed { return self.dismiss(animated: false) }
             }
             self.closeClipRecorder = nil
             self.text = text
             self.engineFinished(nil)
-            os_log("completion finished composerCharacters=%{public}ld", log: audioFileComposerLog, type: .default, chatInteraction.presentation.effectiveInput.inputText.utf16.count)
+            logComposer("completion finished composerCharacters=\(chatInteraction.presentation.effectiveInput.inputText.utf16.count)")
         }, error: { [weak self] error in
             guard let self, self.token == token else { return }
             self.recordedTranscriptionFailed(error)
@@ -227,17 +236,11 @@ public final class ChatVoiceTranscription {
     }
 
     private func recordedTranscriptionFailed(_ error: ChatRecordedAudioTranscriptionError) {
-        os_log("session failed reason=%{public}@", log: audioFileComposerLog, type: .error, String(describing: error))
+        logComposer("session failed reason=\(error)")
         let window = self.window
         let analyticsContext = self.analyticsContext ?? Analytics.shared.unresolvedContext()
         dismiss(animated: true, keepsRecording: true)
-        switch error {
-        case let .native(error): showError(error, analyticsContext: analyticsContext)
-        case let .server(error):
-            if let window, let text = chatInteraction?.audioFileTranscriptionErrorDescription(error) {
-                LoomAppUI.info(text, for: window)
-            }
-        }
+        if let window { ChatTranscriptionNotice(error).show(for: window, analyticsContext: analyticsContext) }
     }
 
     @available(macOS 10.15, *)
@@ -257,7 +260,7 @@ public final class ChatVoiceTranscription {
         })
     }
 
-    private func begin(with engine: ChatDictationEngine, token: Int) {
+    func begin(with engine: ChatDictationEngine, token: Int) {
         engine.onTranscript = { [weak self] text in
             guard let self, self.token == token else { return }
             self.text = text
@@ -411,7 +414,7 @@ public final class ChatVoiceTranscription {
         }
         restoreComposer()
         dismiss(animated: true, keepsRecording: true)
-        showError(error, analyticsContext: analyticsContext)
+        if let window { ChatTranscriptionNotice(.native(error)).show(for: window, analyticsContext: analyticsContext) }
         presentation.end()
     }
 
@@ -456,7 +459,7 @@ public final class ChatVoiceTranscription {
         enhancer?.cancel()
     }
 
-    private func prepareComposer() {
+    func prepareComposer() {
         composerBase = chatInteraction?.presentation.effectiveInput
         insertion = composerBase.map { makeInsertion($0) }
         sessionStart = insertion?.start
@@ -495,29 +498,13 @@ public final class ChatVoiceTranscription {
         aura?.setListening(phase == .listening || phase == .preparing, animated: true)
     }
 
-    private func showError(_ error: ChatDictationError, analyticsContext: AnalyticsContext) {
-        guard let window = self.window else { return }
-        let presentation = analyticsContext.beginPresentation()
-        switch error {
-        case .microphoneDenied, .speechDenied:
-            let information = error == .microphoneDenied ? L.chat.inputDictationErrorMicrophone : L.chat.inputDictationErrorSpeech
-            LoomAppUI.ask(information, ok: L.modal.ok, third: L.requestAcces.errorConirmSettings, for: window) { answer in
-                defer { presentation.end() }
-                if answer.third { openSystemSettings(error == .microphoneDenied ? .microphone : .speechRecognition) }
-            }
-        case .unsupportedLanguage: LoomAppUI.info(L.chat.inputDictationErrorLanguage, for: window) { _ in presentation.end() }
-        case .unavailable, .failed: LoomAppUI.info(L.chat.inputDictationErrorUnavailable, for: window) { _ in presentation.end() }
-
-        }
-    }
-
     func languageMenuData(recordedAudio: Bool) -> [String: Value] {
         guard recordedAudio else {
             return ["live": .bool(Self.isLiveDictationEnabled), "active": .bool(isActive),
                     "recording": .bool(chatInteraction?.presentation.recordingState != nil),
                     "shortcut": .string(ChatDictationShortcut.current.rawValue)]
         }
-        guard #available(macOS 10.15, *) else { return ["recorded": true] }
+        guard Self.isLiveDictationSupported else { return ["recorded": true] }
         typealias Factory = ChatDictationEngineFactory
         let supported = Factory.supportedIdentifiers
         let preferences = Factory.automaticPreferences(chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages)
@@ -550,15 +537,6 @@ public final class ChatVoiceTranscription {
         case _ where id.hasPrefix("lang:"): ChatInputDictationLanguage.selected = String(id.dropFirst(5))
         default: _ = ChatDictationShortcut.pick(id)
         }
-    }
-}
-
-enum ChatDictationPunctuation {
-    private static let key = "kChatDictationAutomaticPunctuation"
-
-    static var automatic: Bool {
-        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
     }
 }
 

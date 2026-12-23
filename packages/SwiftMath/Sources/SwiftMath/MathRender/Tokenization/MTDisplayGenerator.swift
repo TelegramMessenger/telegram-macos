@@ -1,6 +1,4 @@
 import Foundation
-import CoreGraphics
-import CoreText
 
 /// Generates MTDisplay objects from fitted lines of breakable elements
 class MTDisplayGenerator {

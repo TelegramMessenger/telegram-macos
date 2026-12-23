@@ -4,6 +4,7 @@ meta header = false
 meta modalBackground = "card"
 meta analytics = "premium.limit"
 meta ready = "data"
+requires account
 
 import account
 import navigate
@@ -85,22 +86,22 @@ func badgeText(d) =
 
 func badgeX(width, d) = 20 + (310 - width) * limitPercent(d.kind, d.freeLimit, d.premiumLimit, currentCount(d))
 
-func lockedDescription(kind, free) =
-    kind == "dialog_pinned" ? l10n("Premium.Limit.Locked.Pin.Info", free) :
-    kind == "dialogs_folder_pinned" ? l10n("Premium.Limit.Locked.PinInArchive.Info", free) :
-    kind == "saved_gifs" ? l10n("Premium.Limit.Locked.SavedGifs.Info", free) :
+func lockedDescription(kind, value) =
+    kind == "dialog_pinned" ? l10n("Premium.Limit.Locked.Pin.Info", value) :
+    kind == "dialogs_folder_pinned" ? l10n("Premium.Limit.Locked.PinInArchive.Info", value) :
+    kind == "saved_gifs" ? l10n("Premium.Limit.Locked.SavedGifs.Info", value) :
     kind == "channels_public" ? l10n("Premium.Limit.Locked.PublicLink.Info") :
-    kind == "dialog_filters" ? l10n("Premium.Limit.Locked.Folders.Info", free) :
-    kind == "stickers_faved" ? l10n("Premium.Limit.Locked.FaveStickers.Info", free) :
-    kind == "dialog_filters_chats" ? l10n("Premium.Limit.Locked.ChatInFolders.Info", free) :
-    kind == "dialog_filters_pinned" ? l10n("Premium.Limit.Locked.PinInFolders.Info", free) :
-    kind == "channels" ? l10n("Premium.Limit.Locked.Channels.Info", free) :
-    kind == "upload_max_fileparts" ? l10n("Premium.Limit.Locked.FileSize.Info", free) :
-    kind == "caption_length" ? l10n("Premium.Limit.Locked.Caption.Info", free) :
-    kind == "about" ? l10n("Premium.Limit.Locked.About.Info", free) :
-    kind == "accounts" ? l10n("Premium.Limit.Locked.Accounts.Info", free) :
-    kind == "communities_joined" ? l10n("Premium.Limit.Locked.SharedFolders.Info", free) :
-    l10n("Premium.Limit.Locked.SharedFoldersInvites.Info", free)
+    kind == "dialog_filters" ? l10n("Premium.Limit.Locked.Folders.Info", value) :
+    kind == "stickers_faved" ? l10n("Premium.Limit.Locked.FaveStickers.Info", value) :
+    kind == "dialog_filters_chats" ? l10n("Premium.Limit.Locked.ChatInFolders.Info", value) :
+    kind == "dialog_filters_pinned" ? l10n("Premium.Limit.Locked.PinInFolders.Info", value) :
+    kind == "channels" ? l10n("Premium.Limit.Locked.Channels.Info", value) :
+    kind == "upload_max_fileparts" ? l10n("Premium.Limit.Locked.FileSize.Info", value) :
+    kind == "caption_length" ? l10n("Premium.Limit.Locked.Caption.Info", value) :
+    kind == "about" ? l10n("Premium.Limit.Locked.About.Info", value) :
+    kind == "accounts" ? l10n("Premium.Limit.Locked.Accounts.Info", value) :
+    kind == "communities_joined" ? l10n("Premium.Limit.Locked.SharedFolders.Info", value) :
+    l10n("Premium.Limit.Locked.SharedFoldersInvites.Info", value)
 
 func upgradeDescription(kind, free, premium) =
     kind == "dialog_pinned" ? l10n("Premium.Limit.Pin.Info", free, premium) :
@@ -119,9 +120,12 @@ func upgradeDescription(kind, free, premium) =
     kind == "communities_joined" ? l10n("Premium.Limit.SharedFolders.Info", free, premium) :
     l10n("Premium.Limit.SharedFoldersInvites.Info", free, premium)
 
-func limitDescription(d) =
-    d.premium || d.locked ? lockedDescription(d.kind, formatLimit(d.kind, d.freeLimit)) :
-    upgradeDescription(d.kind, formatLimit(d.kind, d.freeLimit), formatLimit(d.kind, d.premiumLimit))
+func limitDescription(d) {
+    let current = d.premium ? (d.premiumLimit ?? d.freeLimit) : d.freeLimit
+    let formatted = formatLimit(d.kind, current)
+    return d.premium || d.locked ? lockedDescription(d.kind, formatted)
+        : upgradeDescription(d.kind, formatted, formatLimit(d.kind, d.premiumLimit))
+}
 
 component LimitLine() {
     LimitBar(freeTitle: l10n("Premium.Limit.Free"), free: formatLimit(data.kind, data.freeLimit), premiumTitle: l10n("Premium.Limit.Premium"), premium: formatLimit(data.kind, data.premiumLimit))

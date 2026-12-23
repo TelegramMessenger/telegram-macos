@@ -2,14 +2,13 @@ import ChatHistoryModel
 import Foundation
 import InAppSettings
 import InputDataUI
-import LoomCore
-import LoomAppKit
-import LoomUI
+import LoomCore; import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
@@ -17,87 +16,109 @@ func channelEventLogMessageWithTimestamp(_ message: Message, _ timestamp: Int32)
     Message(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: message.media, peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
 }
 
-final class ChannelEventLogHost {
-    private enum RowID: Hashable { case message(Int64), service(Int64) }
-    private struct ServiceVersion: Hashable { let events: [Int64]; let expanded: Bool }
-    struct Reveals: Equatable { var deletions: Set<String> = []; var media: Set<String> = [] }
-    private struct Snapshot { let entries: [ChannelAdminEventLogEntry]; let hasMore: Bool; let initial: Bool; let complete: Bool }
-
-    static let historySource = "eventlog:history"
+final class ChannelEventLogHost: LoomBoundLibrary {
     let context: any AccountContextProtocol
     let peer: EnginePeer
-    let isGroup: Bool
-    let interaction: ChatEventLogInteractionHandle
-    let history: ChatEventLogHistoryHandle?
-    private let reveals = ValuePromise(Reveals(), ignoreRepeated: true)
-    private let snapshot = Promise<Snapshot?>(nil)
-    private var query = "", requestID = 0, focusTargets: [Int: ChatFocusTarget] = [:]
-    private var audio: APController?, olderCursor: Int?, scrollsToLatestOnNext = false
+    let history: ChatEventLogHistoryHandle
+    private var entries: [String: ChannelAdminEventLogEntry] = [:]
+    private var requestID = 0, focusTargets: [Int: ChatFocusTarget] = [:]
+    private var audio: APController?
+    private var avatars: (any LoomPeerAvatarSource)?
 
-    init(context: any AccountContextProtocol, peer: EnginePeer) {
-        self.context = context
-        self.peer = peer
-        self.isGroup = !peer._asPeer().isChannel
-        let interaction = AppActions.perform(.chatMakeEventLogInteraction, context, (peer.id, peer._asPeer())) ?? ChatEventLogInteractionHandle.fallback(context: context, peerId: peer.id, peer: peer._asPeer())
-        self.interaction = interaction
-        self.history = AppActions.perform(.chatMakeEventLogHistory, context, ChatEventLogHistoryRequest(interaction: interaction, insets: NSEdgeInsets(top: 74, left: 0, bottom: 60, right: 0))) ?? nil
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let peer: EnginePeer = arguments.native("peer"),
+              let history = AppActions.perform(.chatMakeEventLogHistory, context, peer._asPeer()) else { return nil }
+        (self.context, self.peer, self.history) = (context, peer, history)
     }
 
-    var media: LoomNativeControlFactory {
-        { [weak self] element, _ in
-            guard element.style.image == Self.historySource, let history = self?.history else { return nil }
-            return history
-        }
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.adopt(history.configuration)
+        screen.state.merge(["chat": EventPeer(peer._asPeer()).loomValue, "accountId": .string(String(context.peerId.toInt64())), "dateSettings": LoomDateSettings.value,
+                            "prefix": .string(context.meUrlPrefix), "canBan": .bool((peer._asPeer() as? TelegramChannel)?.hasPermission(.banMembers) == true)]) { $1 }
     }
 
-    func bind(call: LoomCall, loadMore: @escaping () -> Void, onStatus: @escaping (String) -> Void) -> () -> Void {
-        history?.nearTop = { [weak self] in if self?.olderCursor != nil { loadMore() } }
-        interaction.executeReplymarkup = { call.send("toggleDeletion", [.string(Self.messageKey($0))]) }
-        interaction.revealMedia = { [context] message in
-            let permission: String
-            if message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings), !context.contentConfig.sensitiveContentEnabled {
-                permission = context.contentConfig.canAdjustSensitiveContent && context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false) ? "verify" : "confirm"
-            } else { permission = "reveal" }
-            call.send("requestMedia", [.string(Self.messageKey(message.id)), .string(permission)])
-        }
-        interaction.openInfo = { id, _, _, _ in call.send("openPeer", [.string(String(id.toInt64()))]) }
-        interaction.focusMessageId = { [weak self] _, target, _ in
+    func attach(_ screen: LoomScreenController) {
+        screen.centerBarFactory = { [context, peer] in Self.titleBar($0, context: context, peer: peer) }
+    }
+
+    func bind(_ call: LoomCall) -> () -> Void {
+        let dispose = history.bind({ id in call.send("openPeer", [.string(String(id.toInt64()))]) }, { [context] id, message in
+            let sensitive = message.isSensitiveContent(platform: "ios", contentSettings: context.contentSettings) && !context.contentConfig.sensitiveContentEnabled
+            let verify = context.contentConfig.canAdjustSensitiveContent && context.appConfiguration.getBoolValue("need_age_video_verification", orElse: false)
+            call.send("requestMedia", [.string(String(id)), .bool(sensitive), .bool(verify)])
+        }, { [weak self] target in
             guard let self else { return }
             self.requestID += 1
             self.focusTargets[self.requestID] = target
             call.send("focusMessage", [.int(self.requestID)])
-        }
-        interaction.inlineAudioPlayer = { [weak self] controller in
+        }, { [weak self] controller in
             self?.audio = controller as? APController
             call.send("playAudio", [])
-        }
-        var presentation: TelegramPresentationTheme?
-        return (combineLatest(snapshot.get(), reveals.get(), appearanceSignal) |> deliverOnMainQueue).start(next: { [weak self] snap, reveals, appearance in
-            guard let self, let snap else { return }
-            let invalidate = presentation !== appearance.presentation
-            presentation = appearance.presentation
-            let rows = Self.makeRows(snap.entries, reveals: reveals, isGroup: self.isGroup, interaction: self.interaction, query: self.query)
-            self.olderCursor = snap.hasMore && snap.complete ? snap.entries.first.map { Int($0.stableId) } : nil
-            if let history = self.history {
-                if self.scrollsToLatestOnNext, snap.complete {
-                    self.scrollsToLatestOnNext = false
-                    history.scrollToLatestOnNextUpdate()
+        })
+        if let view = call.ownerScreen?.loomView, avatars == nil {
+            let avatars = LoomPeerAvatars.make(account: context.account, fallback: view.images)
+            self.avatars = avatars
+            view.images = LoomMediaImages(fallback: avatars, itemForKey: { [weak self] id in
+                guard let self, case let .changePhoto(_, photo)? = self.entries[id]?.event.action else { return nil }
+                let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: Int64(id) ?? 0), representations: photo.0, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+                return .init(media: image, dimensions: nil) { [account = self.context.account] scale in
+                    chatMessagePhoto(account: account, imageReference: .standalone(media: image), toRepresentationSize: NSMakeSize(100, 100), scale: scale)
                 }
-                history.update(rows, invalidate: invalidate)
+            })
+        }
+        let appearance = (appearanceSignal |> deliverOnMainQueue).start(next: { _ in call.send("appearance", []) })
+        return { dispose(); appearance.dispose() }
+    }
+
+    func page(_ events: [ChannelAdminEventLogEntry], more: Bool, complete: Bool) -> Value {
+        entries = Dictionary(events.map { (String($0.event.id), $0) }, uniquingKeysWith: { first, _ in first })
+        avatars?.replacePeers(events.compactMap { $0.peers[$0.event.peerId] })
+        return AdminLogPage(events: events.map(AdminLogFact.init), more: more, complete: complete).loomValue
+    }
+
+    func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {
+        history.update(ids.compactMap { id in
+            guard let event = entries[id]?.event else { return nil }
+            let message: Message
+            switch event.action {
+            case let .editMessage(previous, current):
+                let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: original, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
+                message = current.withUpdatedMedia([webpage])
+            case let .deleteMessage(m), let .sendMessage(m), let .updatePinned(.some(m)):
+                message = channelEventLogMessageWithTimestamp(m, event.date)
+            default: return nil
             }
-            onStatus(snap.initial ? "loading" : (rows.isEmpty ? "empty" : "history"))
-        }).dispose
+            let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: event, isRevealed: revealed.contains(id))
+            return .MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
+        })
     }
 
-    func push(_ entries: [ChannelAdminEventLogEntry], hasMore: Bool, initial: Bool, complete: Bool) {
-        snapshot.set(.single(Snapshot(entries: entries, hasMore: hasMore, initial: initial, complete: complete)))
+    func menu(_ rows: Value, _ call: LoomCall) {
+        let items = LoomMenuHost.items(rows, custom: { [self] fields in
+            if let text = fields["translate"]?.asString {
+                return LinkHooks.shared.globalLinkExecutor().translate?(text, context.window).map { [$0] } ?? []
+            }
+            guard let channel = peer._asPeer() as? TelegramChannel, channel.hasPermission(.banMembers), !channel.isChannel,
+                  let event = fields["event"]?.asString.flatMap({ entries[$0] }), let id = fields["peer"]?.asString else { return [] }
+            let member: Peer?, participant: ChannelParticipant?
+            switch event.event.action {
+            case let .deleteMessage(m), let .sendMessage(m), let .editMessage(_, m): member = m.author; participant = nil
+            case let .participantToggleAdmin(_, p), let .participantToggleBan(_, p), let .participantInvite(p): member = p.peer._asPeer(); participant = p.participant
+            default: member = event.peers[event.event.peerId]; participant = nil
+            }
+            guard let member, String(member.id.toInt64()) == id else { return [] }
+            return AppActions.perform(.channelAdminParticipantModerationMenuItems, context, (channel, member, participant)) ?? []
+        }) { call.send("menuPicked", [$0]) }
+        call.ownerScreen?.loomView?.showMenu(items)
     }
 
-    func setQuery(_ value: String) { query = value }
-    func latest() { scrollsToLatestOnNext = true }
-    func reveal(_ deletions: [String], _ media: [String]) { reveals.set(Reveals(deletions: Set(deletions), media: Set(media))) }
     func openFilters(_ admins: [RenderedChannelParticipant], _ selection: Value, _ call: LoomCall) {
-        LoomScreens.present("channel.eventfilter", context: context, native: ["admins": admins, "isChannel": !isGroup, "selection": selection], onResult: { call.send("filtersApplied", [$0]) })
+        let records = admins.map { item -> EventPeer in
+            if case .creator = item.participant { return EventPeer(item.peer._asPeer(), creator: true) }
+            return EventPeer(item.peer._asPeer())
+        }
+        LoomScreens.present("channel.eventfilter", context: context, state: ["model": EventAdmins(channel: peer._asPeer().isChannel, admins: records).loomValue, "selection": selection],
+                            native: ["avatarPeers": admins.map { $0.peer._asPeer() }], onResult: { call.send("filtersApplied", [$0]) })
     }
     func openPeer(_ id: PeerId, _ call: LoomCall) {
         guard let navigation = call.ownerScreen?.navigationController else { return }
@@ -105,7 +126,7 @@ final class ChannelEventLogHost {
     }
     func focusMessage(_ id: Int, _ call: LoomCall) {
         guard let focus = focusTargets.removeValue(forKey: id), let navigation = call.ownerScreen?.navigationController else { return }
-        if let page = AppActions.perform(.chatMakePage, context, (peer.id, focus)) { navigation.push(page) }
+        if let page = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peer.id.toInt64()))], native: ["focus": focus as Any]) as? LoomScreenController { navigation.push(page) }
     }
     func playAudio() {
         guard let audio else { return }
@@ -120,7 +141,7 @@ final class ChannelEventLogHost {
     static func titleBar(_ screen: LoomScreenController, context: any AccountContextProtocol, peer: EnginePeer) -> LoomEmbeddedScreen? {
         guard let bar = LoomEmbeddedScreen(.bundled(id: "channel.eventlog.header", bundle: .module), environment: screen.environment, account: context, frame: .zero) else { return nil }
         bar.view.runtime.set("peerId", .string(String(peer.id.toInt64())))
-        bar.view.runtime.set("peerTitle", .string(peer._asPeer().displayTitle))
+        screen.observe("peerTitle") { [weak bar] in bar?.view.runtime.set("peerTitle", $0) }
         screen.observe("barStatus") { [weak bar] in bar?.view.runtime.set("barStatus", $0) }
         screen.observe("searching") { [weak bar] in _ = bar?.handle("setSearching", [$0]) }
         screen.hostedTextInputResponder = { [weak bar] in bar?.view.textInputResponder(id: "search") }
@@ -130,59 +151,4 @@ final class ChannelEventLogHost {
         }
         return bar
     }
-
-    private static func messageKey(_ id: MessageId) -> String { "\(id.peerId.toInt64()):\(id.namespace):\(id.id)" }
-
-    static func makeRows(_ entries: [ChannelAdminEventLogEntry], reveals: Reveals, isGroup: Bool, interaction: ChatEventLogInteractionHandle, query: String) -> [ChatEventLogRow] {
-        var groups: [[ChannelAdminEventLogEntry]] = [], deleting: [ChannelAdminEventLogEntry] = []
-        for entry in entries.reversed() {
-            if case .deleteMessage = entry.event.action {
-                if let first = deleting.first, first.event.peerId != entry.event.peerId { groups.append(deleting); deleting = [] }
-                deleting.append(entry)
-            } else {
-                if !deleting.isEmpty { groups.append(deleting); deleting = [] }
-                groups.append([entry])
-            }
-        }
-        if !deleting.isEmpty { groups.append(deleting) }
-        var rows: [ChatEventLogRow] = []
-        for group in groups.reversed() {
-            guard let entry = group.first, let last = group.last else { continue }
-            let deletionID: MessageId? = if case let .deleteMessage(message) = last.event.action { message.id } else { nil }
-            let expanded = deletionID.map { reveals.deletions.contains(messageKey($0)) } ?? false
-            rows.append(.item(id: RowID.service(entry.event.id), version: ServiceVersion(events: group.map(\.event.id), expanded: expanded), make: { size in
-                eventLogServiceRow(size: size, entry: entry, isGroup: isGroup, chatInteraction: interaction, group: group, groupRevealed: expanded, toggleGroup: {
-                    if let deletionID { interaction.executeReplymarkup(deletionID) }
-                })
-            }))
-            for current in group.reversed() {
-                guard let message = displayMessage(current, deletionID: deletionID, count: group.count, expanded: expanded) else { continue }
-                let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: current.event, isRevealed: reveals.media.contains(messageKey(message.id)))
-                let history = ChatHistoryEntry.MessageEntry(message, MessageIndex(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
-                rows.append(.message(history, identity: RowID.message(current.event.id), revision: deletionID != nil && !expanded ? group.count - 1 : 0))
-            }
-        }
-        return rows
-    }
-
-    private static func displayMessage(_ entry: ChannelAdminEventLogEntry, deletionID: MessageId?, count: Int, expanded: Bool) -> Message? {
-        switch entry.event.action {
-        case let .editMessage(previous, current):
-            let original = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: L.channel.eventLogOriginalMessage, title: nil, text: previous.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: previous.media.first as? TelegramMediaImage, file: previous.media.first as? TelegramMediaFile, story: nil, attributes: [], instantPage: nil)))
-            return current.withUpdatedMedia([original])
-        case let .deleteMessage(message):
-            guard expanded || deletionID == message.id else { return nil }
-            let message = channelEventLogMessageWithTimestamp(message, entry.event.date)
-            guard count > 1, !expanded else { return message }
-            let markup = ReplyMarkupMessageAttribute(rows: [.init(buttons: [.init(title: L.eventLog.serviceShowMore(count - 1), titleWhenForwarded: nil, action: .text, style: nil)])], flags: [.inline], placeholder: nil)
-            return message.withUpdatedReplyMarkupAttribute(markup)
-        case let .sendMessage(message): return channelEventLogMessageWithTimestamp(message, entry.event.date)
-        case let .updatePinned(message): return message.map { channelEventLogMessageWithTimestamp($0, entry.event.date) }
-        default: return nil
-        }
-    }
-}
-
-extension ChatEventLogHistoryHandle: @retroactive LoomNativeControl {
-    public func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

@@ -1,5 +1,7 @@
+import Colors
 import AppKit
 import InputView
+import LoomUI
 import XCTest
 @testable import InputTextView
 
@@ -79,7 +81,7 @@ final class EditingSessionTextEffectTests: XCTestCase {
         let (session, window) = try mounted("colour")
         defer { window.close() }
         let range = NSRange(location: 1, length: 3)
-        session.setEffectColor(.red, forCharacterRange: range)
+        session.setEffectColor(PlatformColor(0xff0000), forCharacterRange: range)
         let layout = try XCTUnwrap(session.inputView.layoutManager)
         XCTAssertEqual(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 2, effectiveRange: nil) as? NSColor, .red)
         XCTAssertNil(layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil))
@@ -89,38 +91,38 @@ final class EditingSessionTextEffectTests: XCTestCase {
         let caret = session.caretColor
         session.caretColor = .clear
         XCTAssertEqual(session.caretColor, .clear)
-        XCTAssertEqual(session.inputView.caretColor, .clear)
+        XCTAssertEqual(session.inputView.caretColor.alphaComponent, 0)
         session.caretColor = caret
         let hidden = EditorHiddenCaretIndicators()
         session.hideCaretIndicators(into: hidden)
         hidden.restore()
 
-        XCTAssertIdentical(session.effectHostLayer, session.view.editorMount.view.layer)
-        XCTAssertEqual(session.isEditorFlipped, session.inputView.isFlipped)
-        XCTAssertIdentical(session.editorFont, session.inputView.font)
+        XCTAssertEqual(session.view.editorMount.view.isFlipped, session.inputView.isFlipped)
+        XCTAssertEqual(session.textFont(at: 0), session.inputView.font)
+        session.textStorage?.addAttribute(.foregroundColor, value: NSColor.red, range: range)
+        XCTAssertEqual(session.textColor(at: 1), PlatformColor(NSColor.red))
     }
 
-    func testDrawTextPaintsTheRangeIntoTheCurrentContext() throws {
+    func testGhostPaintsTheRangeAndLeavesTheHostWhenReleased() throws {
         let (session, window) = try mounted("ink")
         defer { window.close() }
         let rect = try XCTUnwrap(session.textRect(forCharacterRange: NSRange(location: 0, length: 3))).insetBy(dx: -2, dy: -2).integral
-        func paintedPixels(_ draw: () -> Void) throws -> Int {
-            let width = Int(rect.width), height = Int(rect.height)
-            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.translateBy(x: 0, y: rect.height)
-            context.scaleBy(x: 1, y: -1)
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-            draw()
-            NSGraphicsContext.restoreGraphicsState()
-            let image = try XCTUnwrap(context.makeImage())
-            let data = try XCTUnwrap(image.dataProvider?.data as Data?)
+        func paintedPixels(_ ghost: LoomTextGhost?) throws -> Int {
+            let data = try XCTUnwrap(ghost?.image?.dataProvider?.data as Data?)
             return stride(from: 3, to: data.count, by: 4).filter { data[$0] > 0 }.count
         }
-        XCTAssertGreaterThan(try paintedPixels { session.drawText(characterRange: NSRange(location: 0, length: 3), relativeTo: rect) }, 0)
-        XCTAssertGreaterThan(try paintedPixels { session.drawText(visibleIn: rect) }, 0)
-        XCTAssertEqual(try paintedPixels { session.drawText(characterRange: NSRange(location: 0, length: 0), relativeTo: rect) }, 0)
+        XCTAssertGreaterThan(try paintedPixels(session.ghost(of: NSRange(location: 0, length: 3), in: rect)), 0)
+        XCTAssertGreaterThan(try paintedPixels(session.ghost(in: rect)), 0)
+        XCTAssertEqual(try paintedPixels(session.ghost(of: NSRange(location: 0, length: 0), in: rect)), 0)
+
+        let host = try XCTUnwrap(session.view.editorMount.view.layer)
+        let layers = host.sublayers?.count ?? 0
+        var ghost = session.ghost(in: rect, tint: .accent, blurs: true)
+        ghost.map { session.attach($0) }
+        XCTAssertEqual(ghost?.frame, rect)
+        XCTAssertEqual(host.sublayers?.count, layers + 1)
+        ghost = nil
+        XCTAssertEqual(host.sublayers?.count ?? 0, layers)
     }
 
     func testTextChangeObservation() throws {

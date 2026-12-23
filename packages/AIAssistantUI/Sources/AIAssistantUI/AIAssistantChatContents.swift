@@ -1,7 +1,6 @@
 import Localization
 import ImageDecodeXPC
 import DocumentXPC
-import Cocoa
 import AVFoundation
 import UniformTypeIdentifiers
 import LoomAppKit; import FoundationUtils
@@ -96,7 +95,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             context.account.postbox.mediaBox.storeResourceData(avatarResource.id, data: data)
         }
     }
-    private static let avatarData: Data? = (AIAssistantArtwork.monochromeMark(size: 160) ?? AIAssistantArtwork.badge(size: 160, cornerRadius: 0)).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+    private static let avatarData: Data? = (AIAssistantArtwork.monochromeMark(size: 160) ?? AIAssistantArtwork.badge(size: 160, cornerRadius: 0)).flatMap { AIAgentPeers.encoded($0) }
 
     public let messageLimit: Int? = nil
 
@@ -1666,7 +1665,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let mediaId = resource.mediaId
         let ext = file.url.pathExtension.lowercased()
         if file.isImage, ext != "gif", let oriented = decodedImage {
-            if let jpeg = NSBitmapImageRep(cgImage: oriented).representation(using: .jpeg, properties: [.compressionFactor: 0.9]) {
+            if let jpeg = AIAgentPeers.encoded(oriented, as: "public.jpeg", quality: 0.9) {
                 data = jpeg
             }
             AIAssistantMediaCache.store(data, resource: resource, mediaBox: postbox.mediaBox, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
@@ -2051,21 +2050,14 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public var inputPlaceholder: String? {
-        if let attached = attachment?.title.trimmingCharacters(in: .whitespacesAndNewlines), !attached.isEmpty {
-            return L.aiAssistant.chatContentsAskAbout(Self.shortPlaceholderTitle(attached))
-        }
-        if let protectedChat { return protectedChat.placeholder }
-        let title = (conversationTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty, title != AIAssistantConversations.defaultTitle else { return nil }
-        return L.aiAssistant.chatContentsAskIn(Self.shortPlaceholderTitle(title))
+        LoomMenuHost.evaluate("ai.composer.placeholder", bundle: .module, handler: "placeholder", arguments: [[
+            "attached": attachment.map { .string($0.title) } ?? .null, "protected": protectedChat.map { .string($0.placeholder) } ?? .null,
+            "title": conversationTitle.map(Value.string) ?? .null, "untitled": .string(AIAssistantConversations.defaultTitle)
+        ]])?.asString
     }
 
     public var protectedChat: AIAssistantProtectedChat? {
         chatPeer.flatMap { AIAssistantProtectedChat(peerId: PeerId($0), title: companion?.displayTitle ?? conversationTitle ?? "") }
-    }
-
-    private static func shortPlaceholderTitle(_ title: String) -> String {
-        title.count > 32 ? String(title.prefix(31)).trimmingCharacters(in: .whitespaces) + "…" : title
     }
 
     func compact(manual: Bool) {
@@ -2758,8 +2750,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     private func designKey(_ name: String) -> KeyHandlerResult {
         guard isViewed, let window = designKeyWindow, window.isKeyWindow, !LoomModals.has(in: window) else { return .rejected }
-        if let text = window.firstResponder as? NSTextView, !text.string.isEmpty { return .rejected }
-        guard let index = history.records.lastIndex(where: { $0.design != nil }), !history.records[index...].contains(where: { $0.outgoing }),
+        guard !window.hasTypedText, let index = history.records.lastIndex(where: { $0.design != nil }), !history.records[index...].contains(where: { $0.outgoing }),
               let card = designCards[history.records[index].id] else { return .rejected }
         return card.handleKey(name) ? .invoked : .rejected
     }
@@ -5086,7 +5077,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         }
         let parsed: ParsedInlineMarkdown = (source, String(decoding: source.utf16.prefix(400_000), as: UTF16.self), [], false, arriving, lockdown)
         parsedMarkdown[id] = parsed
-        if let live = liveMarkdown[id], live.behind == nil { liveMarkdown[id] = (live.shown, CACurrentMediaTime()) }
+        if let live = liveMarkdown[id], live.behind == nil { liveMarkdown[id] = (live.shown, ProcessInfo.processInfo.systemUptime) }
         requestInlineMarkdown(id, source: source, arriving: arriving)
         return shownInlineMarkdown(id, parsed)
     }
@@ -5095,7 +5086,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard let live = liveMarkdown[id] else { return wanted }
         let waiting = inlineMarkdownRequests[id] != nil || inlineMarkdownPending.contains(id)
         if waiting, let behind = live.behind, live.shown.lockdown == wanted.lockdown, wanted.source.hasPrefix(live.shown.source) {
-            let left = behind + AIAssistantChatContents.liveMarkdownWait - CACurrentMediaTime()
+            let left = behind + AIAssistantChatContents.liveMarkdownWait - ProcessInfo.processInfo.systemUptime
             if left > 0 {
                 scheduleLiveMarkdownCheck(after: left)
                 return (wanted.source, live.shown.text, live.shown.entities, false, wanted.arriving, wanted.lockdown)
@@ -5114,7 +5105,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         Queue.mainQueue().after(delay + 0.01) { [weak self] in
             guard let self else { return }
             self.liveMarkdownCheckScheduled = false
-            let now = CACurrentMediaTime()
+            let now = ProcessInfo.processInfo.systemUptime
             if self.liveMarkdown.values.contains(where: { $0.behind.map { now - $0 >= AIAssistantChatContents.liveMarkdownWait } == true }) {
                 self.publish()
             }
@@ -5170,7 +5161,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                     self.parsedMarkdown[id] = parsed
                 }
                 if arriving {
-                    self.liveMarkdown[id] = (parsed, current ? nil : CACurrentMediaTime())
+                    self.liveMarkdown[id] = (parsed, current ? nil : ProcessInfo.processInfo.systemUptime)
                 } else {
                     self.liveMarkdown.removeValue(forKey: id)
                 }

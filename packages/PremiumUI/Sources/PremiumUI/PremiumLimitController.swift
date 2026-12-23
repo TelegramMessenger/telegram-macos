@@ -67,6 +67,6 @@ public func showPremiumLimit(context: any AccountContextProtocol, type: PremiumL
         guard let notice = premiumLimitNotice(premiumLimitState(type, context: context)) else { return }
         LoomAppUI.info(notice, for: context.window)
     } else {
-        LoomScreens.open("premium.limit", context: context, native: ["type": type], presentation: .modal)
+        LoomScreens.open("premium.limit", context: context, state: ["limit": premiumLimitState(type, context: context)], presentation: .modal)
     }
 }

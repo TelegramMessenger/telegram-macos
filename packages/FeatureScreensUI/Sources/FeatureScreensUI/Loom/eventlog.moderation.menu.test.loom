@@ -1,6 +1,0 @@
-test "Single target is inline and groups use submenus" {
-    handle("menu", args: [["peers": [["index": 0, "user": true, "own": true], ["index": 1, "user": true]]]])
-    expect(state("items") == [["custom": "actions", "index": 1]])
-    handle("menu", args: [["peers": [["name": "A", "index": 0, "user": true], ["name": "B", "index": 1, "user": true]]]])
-    expect(state("items") == [["title": "A", "omitEmpty": true, "items": [["custom": "actions", "index": 0]]], ["title": "B", "omitEmpty": true, "items": [["custom": "actions", "index": 1]]]])
-}

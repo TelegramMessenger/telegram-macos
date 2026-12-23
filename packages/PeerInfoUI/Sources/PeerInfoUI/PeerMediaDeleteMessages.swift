@@ -1,7 +1,6 @@
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import LoomAppKit
 import TelegramContext
 import LockdownDialogs
 import TelegramTheme
@@ -9,19 +8,23 @@ import ChatModeTypes
 import InputDataUI
 import LoomCore
 
+func peerMediaDeleteAdmins(_ subscribe: @escaping (@escaping (ChannelMemberListState) -> Void) -> Disposable) -> Signal<[RenderedChannelParticipant], NoError> {
+    Signal { subscriber in
+        subscribe { state in
+            if case .loading = state.loadingState, state.list.isEmpty { return }
+            subscriber.putNext(state.list)
+            subscriber.putCompletion()
+        }
+    }
+}
+
 func peerMediaDeleteMessages(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, interactions: any PeerInfoMediaChatInteraction, messageIds: [MessageId], disposable: MetaDisposable) {
                 let pendingWork = PeerInfoWork.current
-                let adminsPromise = ValuePromise<[RenderedChannelParticipant]>([])
-                _ = context.peerChannelMemberCategoriesContextsManager.admins(peerId: peerId, updated: { membersState in
-                    if case .loading = membersState.loadingState, membersState.list.isEmpty {
-                        adminsPromise.set([])
-                    } else {
-                        adminsPromise.set(membersState.list)
-                    }
-                })
+                let admins = peerMediaDeleteAdmins { updated in
+                    context.peerChannelMemberCategoriesContextsManager.admins(peerId: peerId, updated: updated).0
+                }
                 
-                
-                disposable.set(combineLatest(queue: .mainQueue(), context.engine.profileMessages(messageIds), adminsPromise.get()).start( next:{ [weak interactions] messages, admins in
+                disposable.set(combineLatest(queue: .mainQueue(), context.engine.profileMessages(messageIds), admins).start( next:{ [weak interactions] messages, admins in
                     if let interactions = interactions {
                         var canDelete:Bool = !messageIds.contains(where: isExpandedSharedMediaMessageId)
                         var canDeleteForEveryone = true

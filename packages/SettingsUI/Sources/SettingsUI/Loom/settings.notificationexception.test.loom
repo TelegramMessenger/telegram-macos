@@ -1,3 +1,19 @@
+test "an explicit story sound keeps automatic alerts and can be removed" {
+    set(stories: true, category: "stories", peer: "1", automatic: true, chat: ["title": "Ada"], settings: ["ready": true, "storyMute": "default", "categoryStoryMute": "default", "tone": "modern.1", "cloud": []])
+    expect(tonesShown() && element("remove").exists)
+    tap("remove")
+    expectCall("notifications.removeExceptions", args: ["stories", ["1"]])
+}
+
+test "choosing a tone for a suggested peer saves only the sound" {
+    set(stories: true, category: "stories", peer: "2", automatic: true, chat: ["title": "Bo", "automatic": true],
+        settings: ["ready": true, "storyMute": "default", "categoryStoryMute": "default", "tone": "default", "cloud": []])
+    expect(tonesShown() && !element("remove").exists)
+    handle("pick", args: ["modern.1"])
+    handle("primary")
+    expectCall("notifications.saveException", args: ["2", "stories", "", "", "modern.1"])
+}
+
 test "the default row names the saved tone inherited from the category or app" {
     set(settings: ["ready": true, "mute": "unmuted", "tone": "default", "categoryTone": "cloud.7", "appTone": "modern.1", "cloud": [["id": "cloud.7", "fileName": "Night.m4a"]], "maxSaved": 2])
     handle("change", args: ["settings"])

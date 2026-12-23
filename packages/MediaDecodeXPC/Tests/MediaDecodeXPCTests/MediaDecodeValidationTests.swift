@@ -5,10 +5,6 @@ import AVFoundation
 @testable import MediaDecodeServer
 
 final class MediaDecodeValidationTests: XCTestCase {
-    private func timingWire(audio: Bool = true, video: Bool = true, start: Double = 100, duration: Double = 2, codec: Int64 = 2) -> Data {
-        MediaDecodeWire.encode([audio ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), video ? 1 : 0, Int64(bitPattern: start.bitPattern), Int64(bitPattern: duration.bitPattern), codec])
-    }
-
     private func metadataItem(_ id: AVMetadataIdentifier, _ text: String) -> AVMetadataItem {
         let value = AVMutableMetadataItem()
         value.identifier = id; value.value = text as NSString
@@ -76,6 +72,8 @@ final class MediaDecodeValidationTests: XCTestCase {
             let file = try FileHandle(forUpdating: url)
             let originalFingerprint = try XCTUnwrap(MediaDecodeInput.fingerprint(file: file.fileDescriptor, size: 16384))
             let originalDigest = try XCTUnwrap(MediaDecodeInput.contentKey(file: file.fileDescriptor, size: 16384))
+            XCTAssertEqual(originalFingerprint, "5e3f61252e345a791ac947efd4a426dae789eabb17afc6681ae30c012de5a1fc")
+            XCTAssertEqual(originalDigest, "111ce3c2a38d83a2e4706bde4abddd509d7f8248116c6832b06745bdc349e09f")
             var policy = MediaDecodeFailurePolicy()
             policy.record(fingerprint: originalFingerprint, digest: originalDigest)
             XCTAssertTrue(policy.contains(fingerprint: originalFingerprint))
@@ -108,6 +106,8 @@ final class MediaDecodeValidationTests: XCTestCase {
                 XCTAssertEqual(cache.lookup(path).value?.duration, 2)
             }
             XCTAssertNil(cache.lookup(paths[0]).value)
+            chmod(paths[1], 0o600)
+            XCTAssertNil(cache.lookup(paths[1]).value)
             try Data([2, 3]).write(to: URL(fileURLWithPath: paths[2]), options: .atomic)
             XCTAssertNil(cache.lookup(paths[2]).value)
         }
@@ -129,16 +129,7 @@ final class MediaDecodeValidationTests: XCTestCase {
         XCTAssertEqual(id3.0, "Title"); XCTAssertEqual(id3.1, "Lead")
     }
 
-    func testTimingWireValidationAndUnreadableDescriptor() {
-        let value = MediaDecodeTiming(wire: timingWire())
-        XCTAssertEqual(value?.audio?.start, 100)
-        XCTAssertEqual(value?.video?.duration, 2)
-        XCTAssertEqual(value?.videoCodecName, "h264")
-        XCTAssertNil(MediaDecodeTiming(wire: timingWire(audio: false))?.audio)
-        XCTAssertNil(MediaDecodeTiming(wire: timingWire(video: false, codec: 0))?.video)
-        for bad in [timingWire(start: .nan), timingWire(duration: .infinity), timingWire(duration: -1), Data(), timingWire(audio: false, video: false, codec: 0), timingWire(codec: 99)] {
-            XCTAssertNil(MediaDecodeTiming(wire: bad))
-        }
+    func testTimingProbeRejectsUnreadableDescriptor() {
         XCTAssertNil(MediaDecodeTimingProbe.read(file: FileHandle(fileDescriptor: -1, closeOnDealloc: false), fragment: true))
     }
 

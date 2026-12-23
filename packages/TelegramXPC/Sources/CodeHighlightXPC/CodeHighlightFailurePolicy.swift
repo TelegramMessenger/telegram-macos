@@ -1,14 +1,10 @@
+import CodeHighlightCore
 import Foundation
-import Darwin
 
 struct CodeHighlightFailurePolicy {
-    static let maximumFailures = 4096
+    static let maximumFailures = HighlightRecovery.maximumFailures
     private let poisonFile: URL?
-    private var poisoned = Set<String>()
-    private var poisonOrder: [String] = []
-    private var storedRecords = 0
-    private var transient: [String: (attempts: Int, until: TimeInterval, accessed: TimeInterval)] = [:]
-    private var languages: [String: (failures: [TimeInterval], until: TimeInterval)] = [:]
+    private var recovery = HighlightRecovery()
 
     static var defaultPoisonFile: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -27,21 +23,12 @@ struct CodeHighlightFailurePolicy {
         var info = stat()
         guard fstat(file, &info) == 0, info.st_size >= 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return }
         let length = UInt64(info.st_size)
-        let alignedLength = length - length % 32
-        let start = alignedLength > UInt64(Self.maximumFailures * 64) ? alignedLength - UInt64(Self.maximumFailures * 64) : 0
-        var bytes = [UInt8](repeating: 0, count: Int(alignedLength - start))
-        let count = pread(file, &bytes, bytes.count, off_t(start))
+        let range = HighlightRecovery.readRange(length: length)
+        var bytes = [UInt8](repeating: 0, count: range.count)
+        let count = pread(file, &bytes, bytes.count, off_t(range.lowerBound))
         guard count >= 0 else { return }
         bytes.removeSubrange(count ..< bytes.count)
-        for offset in stride(from: 0, to: bytes.count - bytes.count % 32, by: 32) {
-            let key = bytes[offset ..< offset + 32].map { String(format: "%02x", $0) }.joined()
-            if poisoned.insert(key).inserted {
-                poisonOrder.append(key)
-                evictOldest()
-            }
-        }
-        storedRecords = Int(min(length / 32, UInt64(Self.maximumFailures * 2)))
-        if length % 32 != 0 || length > UInt64(Self.maximumFailures * 64) { compact() }
+        if recovery.restore(bytes: bytes, length: length) { compact() }
     }
 
     static func resetForBuild(_ file: URL, build: String) {
@@ -62,55 +49,28 @@ struct CodeHighlightFailurePolicy {
     }
 
     func contains(key: String, language: String, now: TimeInterval) -> Bool {
-        poisoned.contains(key) || (languages[language]?.until ?? 0) > now || (transient[key]?.until ?? 0) > now
+        recovery.contains(key: key, language: language, now: now)
     }
 
     mutating func record(key: String, language: String, now: TimeInterval) {
-        guard poisoned.insert(key).inserted else { return }
-        poisonOrder.append(key)
-        evictOldest()
-        persist(key)
-        transient.removeValue(forKey: key)
-        var failures = languages[language]?.failures.filter { now - $0 < 600 } ?? []
-        failures.append(now)
-        languages[language] = (Array(failures.suffix(3)), failures.count >= 3 ? now + 300 : 0)
+        if recovery.record(key: key, language: language, now: now) { persist(key) }
     }
 
     mutating func recordTransient(key: String, now: TimeInterval) {
-        transient = transient.filter { now - $0.value.accessed < 300 }
-        let attempts = min((transient[key]?.attempts ?? 0) + 1, 8)
-        transient[key] = (attempts, now + min(30, 0.25 * pow(2, Double(attempts - 1))), now)
-        if transient.count > Self.maximumFailures, let oldest = transient.min(by: { $0.value.accessed < $1.value.accessed })?.key {
-            transient.removeValue(forKey: oldest)
-        }
+        recovery.recordTransient(key: key, now: now)
+    }
+
+    mutating func recordLoss(key: String, language: String, now: TimeInterval) {
+        if recovery.recordLoss(key: key, language: language, now: now) { persist(key) }
     }
 
     mutating func succeeded(key: String) {
-        transient.removeValue(forKey: key)
-    }
-
-    private mutating func evictOldest() {
-        while poisonOrder.count > Self.maximumFailures {
-            poisoned.remove(poisonOrder.removeFirst())
-        }
-    }
-
-    private static func bytes(_ key: String) -> Data? {
-        guard key.utf8.count == 64 else { return nil }
-        var result = Data(capacity: 32)
-        var position = key.startIndex
-        for _ in 0 ..< 32 {
-            let end = key.index(position, offsetBy: 2)
-            guard let byte = UInt8(key[position ..< end], radix: 16) else { return nil }
-            result.append(byte)
-            position = end
-        }
-        return result
+        recovery.succeeded(key: key)
     }
 
     private mutating func persist(_ key: String) {
-        guard let poisonFile, let data = Self.bytes(key) else { return }
-        if storedRecords >= Self.maximumFailures * 2 || !FileManager.default.fileExists(atPath: poisonFile.path) {
+        guard let poisonFile, let data = HighlightRecovery.bytes(key) else { return }
+        if recovery.needsCompaction || !FileManager.default.fileExists(atPath: poisonFile.path) {
             compact()
             return
         }
@@ -118,19 +78,16 @@ struct CodeHighlightFailurePolicy {
         guard file >= 0 else { return }
         let count = write(file, Array(data), data.count)
         close(file)
-        if count == data.count { storedRecords += 1 } else { compact() }
+        if count == data.count { recovery.didAppend() } else { compact() }
     }
 
     private mutating func compact() {
         guard let poisonFile else { return }
-        var data = Data(capacity: poisonOrder.count * 32)
-        for key in poisonOrder {
-            if let bytes = Self.bytes(key) { data.append(bytes) }
-        }
+        let data = recovery.snapshot
         do {
             try FileManager.default.createDirectory(at: poisonFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: poisonFile, options: .atomic)
-            storedRecords = data.count / 32
+            recovery.didCompact(byteCount: data.count)
         } catch {}
     }
 }

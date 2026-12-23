@@ -75,6 +75,13 @@ test "voice or video source can omit playlist and disable unavailable skip contr
     expectCall("audioPlayer.openMessage", count: 0)
 }
 
+test "the speed button tells VoiceOver the current speed" {
+    set(compact: false, width: 624)
+    set(player: ["track": ["title": "Track", "rate": 1.7], "timeline": ["duration": 65]])
+    handle("playerUpdated")
+    expect(playerBar(bar).controls[2].id == "rate" && playerBar(bar).controls[2].value == "1.7x")
+}
+
 test "expanding the scrub target keeps the transport and rate controls still" {
     set(compact: false)
     handle("size", args: [524, 0])

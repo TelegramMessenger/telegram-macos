@@ -1,7 +1,91 @@
 import PlatformServices
 import AppKit
+import LoomUI
 
 public final class MenuPanelWindow: Window {
+}
+
+public final class FloatingMediaPanel: NSPanel {
+    public let eventWindow: Window
+    public var onDismiss: (() -> Void)?
+    private let saver: WindowSaver
+
+    public init(frame: CGRect, name: String, content: LoomHostView) {
+        eventWindow = Window(contentRect: frame, styleMask: [.resizable], backing: .buffered, defer: true)
+        eventWindow.name = name
+        saver = .find(for: eventWindow)
+        eventWindow.setFrame(CGRect(origin: CGPoint(x: 3000, y: 3000), size: saver.rect.size), display: true)
+        super.init(contentRect: frame, styleMask: [.resizable, .nonactivatingPanel], backing: .buffered, defer: true)
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        level = .modalPanel
+        isMovableByWindowBackground = true
+        backgroundColor = .clear
+        let slot = LoomLayerSlot(interactive: true)
+        let host = slot.view
+        host.frame = CGRect(origin: .zero, size: frame.size)
+        host.layer?.cornerRadius = 4
+        if #available(macOS 10.15, *) { host.layer?.cornerCurve = .continuous }
+        contentView = host
+        content.frame = host.bounds
+        host.addSubview(content)
+        slot.onResize = { [weak host, weak content] _ in
+            if let host, let content, content.superview === host { content.frame = host.bounds }
+        }
+    }
+
+    public override func animationResizeTime(_ frame: CGRect) -> TimeInterval { 0.2 }
+    public override var isResizable: Bool { true }
+    public override func setFrame(_ frame: CGRect, display: Bool, animate: Bool) {
+        super.setFrame(frame, display: display, animate: animate)
+        saver.rect = frame
+        saver.save()
+    }
+
+    public override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        onDismiss?()
+    }
+}
+
+public final class CompanionWindow: Window {
+    private weak var host: Window?
+    private let margin: CGFloat
+
+    public init(over host: Window, margin: CGFloat) {
+        (self.host, self.margin) = (host, margin)
+        super.init(contentRect: host.frame.insetBy(dx: -margin, dy: -margin), styleMask: [.borderless], backing: .buffered, defer: false)
+        colorSpace = nil
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        collectionBehavior = [.transient, .ignoresCycle, .fullScreenAuxiliary]
+        level = host.level
+        appearance = host.appearance
+        _canBecomeKey = false
+        _canBecomeMain = false
+        contentView?.wantsLayer = true
+        contentView?.layer?.masksToBounds = false
+    }
+
+    public var isAttached: Bool { parent != nil }
+
+    public func attach() {
+        guard let host else { return }
+        followHost()
+        if parent !== host { host.addChildWindow(self, ordered: .above) }
+    }
+
+    public func detach() {
+        host?.removeChildWindow(self)
+        orderOut(nil)
+    }
+
+    public func followHost() {
+        guard let frame = host?.frame.insetBy(dx: -margin, dy: -margin), self.frame != frame else { return }
+        setFrame(frame, display: false)
+    }
 }
 
 public func restoreMainWindow(after window: NSWindow, preferred: NSWindow?) {

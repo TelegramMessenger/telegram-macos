@@ -12,6 +12,7 @@ meta ready = "chat"
 meta analytics = "peer_info.invite_links.editor"
 
 import account
+import app
 import format
 import navigate
 import peers
@@ -41,6 +42,7 @@ state canSave = false
 state chat = nil from peers.peer(peerId)
 state maxFeeConfig = nil from account.config("stars_subscription_amount_max")
 state clock = 0 from time.now(1000)
+state appLocale = nil from app.locale()
 
 func never() = 2147483647
 func week() = 604800
@@ -75,7 +77,7 @@ func usdText(amount) {
     let parts = split(format.double(amount * 0.013) ?? "0", ".")
     return "~$" + parts[0] + centsText(count(parts) > 1 ? substring(parts[1], 0, 2) : "") + "/month"
 }
-func expiryText() = formatDate(expiresAt(), "dateTime") ?? ""
+func expiryText() = formatDate(expiresAt(), "dateTime", appLocale.language) ?? ""
 func buttonState() = ["title": isEditing ? "EditInvitation.OK.Save" : "EditInvitation.OK.Create", "loading": saving]
 
 component ContextValue(text) { Label(text: text, role: .rowValue).padding(top: 1) }
@@ -201,7 +203,7 @@ on primary() {
 FormPage(sections: [
     ["footer": l10n("EditInvitation.TitleDesc"), "rows": [
         ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("EditInvitation.TitlePlaceholder"), "limit": 32]]],
-    ["footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
+    ["hidden": chat.kind != "channel", "footer": isEditing ? l10n("InviteLink.Sub.Info.Editing") : l10n("InviteLink.Sub.Info"), "trailing": feeOn ? 0 : 1, "rows": [
         ["kind": "switch", "id": "subscription", "title": l10n("InviteLink.Sub.Text"), "on": feeOn, "enabled": !isEditing],
         ["kind": "fee", "id": "fee", "hidden": !feeOn]]],
     ["hidden": isPublic(), "footer": feeOn ? l10n("InviteLink.Sub.ReqApproval") : approval ? l10n("EditInvitation.RequestApproval.Channel.On") : l10n("EditInvitation.RequestApproval.Channel.Off"), "rows": [

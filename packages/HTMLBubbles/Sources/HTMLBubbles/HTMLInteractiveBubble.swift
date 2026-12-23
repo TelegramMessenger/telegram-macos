@@ -2,7 +2,7 @@ import Cocoa
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import WidgetSandbox
 
 public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRenderMount {
@@ -111,7 +111,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         return !view.visibleRect.isEmpty
     }
 
-    var widgetHostView: NSView { view }
+    var widgetHostView: LoomView { view }
 
     func releaseRenderer(snapshot: HTMLTwidgetSnapshot?) {
         setRenderer(nil)
@@ -210,9 +210,9 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         }
     }
 
-    private func rendererLeaf(for key: String) -> HTMLInteractiveRenderer? {
+    private func rendererLeaf(for key: String) -> LoomHostedControl? {
         guard key == "html.surface", let renderer else { return nil }
-        return HTMLInteractiveRenderer(view: renderer)
+        return LoomHostedControl(renderer)
     }
 
     private func present(_ image: HTMLTwidgetSnapshot?, frozen: Bool) {
@@ -364,10 +364,4 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         target.scrollWheel(with: event)
         forwardingWheelToRenderer = false
     }
-}
-
-final class HTMLInteractiveRenderer: LoomNativeControl {
-    let view: NSView
-    init(view: NSView) { self.view = view }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }

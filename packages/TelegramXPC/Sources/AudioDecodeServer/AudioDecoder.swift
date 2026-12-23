@@ -1,7 +1,5 @@
-import AudioDecodeCore
 import AudioDecodeHelperCore
 import AudioDecodeNative
-import AudioToolbox
 import Foundation
 import LoomAudioPayload
 
@@ -29,7 +27,7 @@ public enum AudioDecoder {
         }
     }
 
-    public static func decode(_ data: Data, fileExtension: String, limits: LoomAudioLimits = AudioDecodeServiceInterface.limits) throws -> LoomAudioPayload {
+    public static func decode(_ data: Data, fileExtension: String, limits: LoomAudioLimits = .plugin) throws -> LoomAudioPayload {
         let container = try AudioDecodePolicy.container(data, fileExtension: fileExtension, limits: limits)
         let source = data as CFData
         return try withExtendedLifetime(source) {

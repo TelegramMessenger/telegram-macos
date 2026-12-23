@@ -11,6 +11,7 @@ import time
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "tgdocs"))
 
 USAGE = """tgcheck: typecheck the Swift targets you touched in seconds, against modules an earlier Debug build left in DerivedData.
@@ -27,7 +28,7 @@ Options: --dd <DerivedData/Build> (or TGCHECK_DD), --warnings, --verbose (print 
   Default: debug for packages, debug and release for --app. --changed also checks the app target when Telegram-Mac/ files changed.
 It never builds dependencies: they come from the newest DerivedData that has all of them (Debug app builds, dd-* folders,
 agent-scratch/*/dd), preferring one built from this checkout. Errors in a dependency's API mean that DerivedData is older than your tree: pass a newer --dd or build once.
-Exit 0 when every target typechecks, 1 on errors, 2 when no DerivedData has the dependencies."""
+Exit 0 when every target typechecks, 1 on errors, 2 when the required toolchain or DerivedData is unavailable."""
 
 SKIP_DIRS = {".build", ".swiftpm", "Loom", "Fixtures", "fixtures"}
 DICTATOR = "tools/agent-harness"
@@ -127,7 +128,7 @@ def read(path):
 
 def package_dir_of(path):
     directory = os.path.dirname(os.path.abspath(path)) if os.path.isfile(path) else os.path.abspath(path)
-    while directory.startswith(ROOT) and directory != ROOT:
+    while directory.startswith(ROOT + os.sep):
         if os.path.isfile(os.path.join(directory, "Package.swift")):
             return directory
         directory = os.path.dirname(directory)
@@ -146,13 +147,22 @@ def target_chunks(text):
 
 def targets_of(package_dir):
     import tgdocs_modules as tm
-    info = tm.parse_manifest(ROOT, os.path.join(package_dir, "Package.swift"))
-    chunks = target_chunks(read(os.path.join(package_dir, "Package.swift")))
+    from lint_deps_manifest import ManifestError, macos_branches
+    manifest = os.path.join(package_dir, "Package.swift")
+    text = read(manifest)
+    try:
+        text = macos_branches(text)
+    except ManifestError:
+        pass
+    info = tm.parse_manifest(ROOT, manifest, text)
+    chunks = target_chunks(text)
     for target in info["targets"]:
         chunk = chunks.get(target["name"], "")
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
         target["exclude"] = re.findall(r'"([^"]+)"', exclude.group(1)) if exclude else []
+        if os.path.normpath(os.path.join(ROOT, target["path"])) == os.path.normpath(package_dir):
+            target["exclude"].append("Package.swift")
         swift = re.sub(r"\b(?:linkerSettings|cSettings|cxxSettings)\s*:.*?(?=\bswiftSettings\s*:|\Z)", "", chunk, flags=re.S)
         target["defines"] = re.findall(r'\.define\("([A-Za-z0-9_]+)"\)', swift)
         flags = []
@@ -170,7 +180,7 @@ def nearest_existing(path):
 
 def resolve(argument):
     path = os.path.join(ROOT, argument) if not os.path.isabs(argument) else argument
-    if not os.path.exists(path) and argument.endswith(".swift") and "/" in argument:
+    if not os.path.exists(path) and argument.endswith(".swift") and os.path.dirname(argument):
         existing = nearest_existing(path)
         if existing != ROOT and package_dir_of(existing):
             path = existing
@@ -178,7 +188,7 @@ def resolve(argument):
         package = package_dir_of(path)
         if package is None:
             return None, "%s is not inside a Swift package (the app target can't be typechecked alone; build it)" % argument
-        relative = os.path.relpath(os.path.abspath(path), ROOT)
+        relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
         targets = targets_of(package)
         owning = [t for t in targets if relative == t["path"] or relative.startswith(t["path"].rstrip("/") + "/")]
         if not owning and os.path.isdir(path):
@@ -199,36 +209,39 @@ def resolve(argument):
 
 
 def package_manifests():
-    return glob.glob(os.path.join(ROOT, "packages", "*", "Package.swift")) + glob.glob(os.path.join(ROOT, DICTATOR_PACKAGES, "*", "Package.swift"))
+    root = glob.escape(ROOT)
+    return glob.glob(os.path.join(root, "packages", "*", "Package.swift")) + glob.glob(os.path.join(root, DICTATOR_PACKAGES, "*", "Package.swift"))
+
+
+def git_swift_paths(checkout, base, *scope):
+    for args in (["diff", "--no-renames", "--name-only", "-z", base], ["ls-files", "-z", "--others", "--exclude-standard"]):
+        command = ["git", "-C", checkout, *args, "--", *scope]
+        output = subprocess.check_output(command)
+        for path in output.split(b"\0"):
+            if path.endswith(b".swift"):
+                yield os.fsdecode(path)
 
 
 def dictator_changed_files(base):
-    pin = subprocess.run(["git", "-C", ROOT, "rev-parse", "%s:%s" % (base, DICTATOR)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+    pin = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "%s:%s" % (base, DICTATOR)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
     checkout = os.path.join(ROOT, DICTATOR)
     if not pin or not os.path.exists(os.path.join(checkout, ".git")):
         return set()
-    names = set()
     folder = os.path.relpath(DICTATOR_PACKAGES, DICTATOR)
-    for command in (["git", "-C", checkout, "diff", "--name-only", pin, "--", folder], ["git", "-C", checkout, "ls-files", "--others", "--exclude-standard", "--", folder]):
-        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
-        names.update(DICTATOR + "/" + line for line in output.split("\n") if line.endswith(".swift") and os.path.isfile(os.path.join(checkout, line)))
-    return names
+    return {DICTATOR + "/" + path for path in git_swift_paths(checkout, pin, folder)}
 
 
 def changed_files(base):
-    names = set()
     if base != "HEAD":
         fork = subprocess.run(["git", "-C", ROOT, "merge-base", base, "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
         base = fork or base
-    for command in (["git", "-C", ROOT, "diff", "--name-only", base, "--"], ["git", "-C", ROOT, "ls-files", "--others", "--exclude-standard"]):
-        output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
-        names.update(line for line in output.split("\n") if line.endswith(".swift"))
+    names = set(git_swift_paths(ROOT, base))
     names.update(dictator_changed_files(base))
     return sorted(names)
 
 
 def sources(target):
-    top = os.path.join(ROOT, target["path"])
+    top = os.path.normpath(os.path.join(ROOT, target["path"]))
     excluded = [os.path.normpath(os.path.join(top, e)) for e in target.get("exclude", [])]
     files = []
     for directory, dirs, names in os.walk(top):
@@ -276,8 +289,7 @@ def known_modules():
     global _module_targets
     if _module_targets is None:
         names = set()
-        manifests = package_manifests() + glob.glob(os.path.join(ROOT, "packages", "Loom", "Package.swift"))
-        for manifest in manifests:
+        for manifest in package_manifests():
             names.update(re.findall(r'\.(?:target|executableTarget|systemLibrary|binaryTarget)\(\s*name:\s*"([^"]+)"', read(manifest)))
         _module_targets = names
     return _module_targets
@@ -469,16 +481,23 @@ def typecheck(target, explicit_dd, warnings, verbose, scratch, flavour="debug"):
         absent = wallet_engine_missing()
         if absent:
             return 2, ["WalletEngineFFI: missing %s; run ./scripts/configure_frameworks.sh" % ", ".join(absent)]
+    files = sources(target)
+    if not files:
+        return 0, ["%s has no Swift sources" % target["name"]]
     build, missing = pick_dd(target, explicit_dd)
     if build is None:
         return 2, ["no DerivedData found; build the app once (Debug) or pass --dd <DerivedData>/Build"]
     if missing and not explicit_dd:
         return 2, ["no DerivedData has every dependency of %s; closest %s lacks %s" % (target["name"], build, ", ".join(missing[:8]))]
-    files = sources(target)
-    if not files:
-        return 0, ["%s has no Swift sources" % target["name"]]
     products = os.path.join(build, "Products", "Debug")
-    sdk = subprocess.run(["xcrun", "--show-sdk-path", "--sdk", "macosx"], stdout=subprocess.PIPE).stdout.decode().strip()
+    try:
+        lookup = subprocess.run(["xcrun", "--show-sdk-path", "--sdk", "macosx"], capture_output=True)
+    except OSError as error:
+        return 2, ["%s: cannot run xcrun to locate the macOS SDK: %s" % (target["name"], error)]
+    sdk = lookup.stdout.decode("utf-8", "replace").strip()
+    if lookup.returncode or not sdk:
+        reason = lookup.stderr.decode("utf-8", "replace").strip() or "no SDK path returned"
+        return 2, ["%s: xcrun could not locate the macOS SDK: %s" % (target["name"], reason)]
     os.makedirs(scratch, exist_ok=True)
     extra = []
     stub = os.path.join(scratch, "BundleModuleStub.swift")
@@ -549,7 +568,11 @@ def check_1013(arguments, scratch):
                    "--scratch-path", scratch_path]
         environment = dict(os.environ, DEVELOPER_DIR="/Library/Developer/CommandLineTools")
         print("$ DEVELOPER_DIR=/Library/Developer/CommandLineTools " + " ".join(command))
-        result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            result = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as error:
+            print("%s: cannot run xcrun for the macOS 10.13 build: %s" % (target["name"], error))
+            return 2
         lines = [l for l in result.stdout.decode("utf-8", "replace").split("\n") if "error:" in l]
         print("%s: %s" % (target["name"], "ok at macOS 10.13" if result.returncode == 0 else "failed"))
         for line in lines[:40]:
@@ -573,20 +596,25 @@ def main(argv):
     flavour_value = None
     iterator = iter(argv)
     for argument in iterator:
-        if argument == "--dd":
-            explicit = next(iterator, None)
-        elif argument == "--base":
-            base = next(iterator, "HEAD")
+        if argument.partition("=")[0] in ("--dd", "--base", "--flavour", "--flavor"):
+            option, separator, value = argument.partition("=")
+            if not separator:
+                value = next(iterator, None)
+            if not value or value.startswith("--"):
+                print("%s requires a value" % option, file=sys.stderr)
+                return 2
+            if option == "--dd":
+                explicit = value
+            elif option == "--base":
+                base = value
+            else:
+                flavour_value = value
         elif argument == "--changed":
             changed = True
         elif argument == "--1013":
             mode_1013 = True
         elif argument == "--app":
             app = True
-        elif argument == "--flavour" or argument == "--flavor":
-            flavour_value = next(iterator, None)
-        elif argument.startswith("--flavour=") or argument.startswith("--flavor="):
-            flavour_value = argument.split("=", 1)[1]
         elif argument == "--list-dd":
             for build in dd_candidates():
                 origin = "this tree" if built_from_this_tree(build) else (os.path.dirname(dd_workspace(build)) or "unknown tree")
@@ -594,6 +622,9 @@ def main(argv):
             return 0
         elif argument in ("--warnings", "--verbose"):
             continue
+        elif argument.startswith("--"):
+            print("unknown option %s" % argument, file=sys.stderr)
+            return 2
         else:
             arguments.append(argument)
     scratch = os.path.join(ROOT, ".build", "tgcheck")
@@ -608,7 +639,11 @@ def main(argv):
         layout = subprocess.run([sys.executable, "-B", os.path.join(HERE, "loom", "layout_gate.py"), "--budgets", "--base", base], cwd=ROOT)
         if layout.returncode:
             return layout.returncode
-        arguments += changed_files(base)
+        try:
+            arguments += changed_files(base)
+        except subprocess.CalledProcessError as error:
+            print("tgcheck: cannot list changed Swift files: %s" % error, file=sys.stderr)
+            return 1
         if not arguments and not app:
             print("no changed Swift files")
             return 0
@@ -616,7 +651,13 @@ def main(argv):
     status = 0
     for argument in arguments:
         path = argument if os.path.isabs(argument) else os.path.join(ROOT, argument)
-        if os.path.relpath(path, ROOT).startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
+        try:
+            relative = os.path.relpath(path, ROOT)
+        except ValueError:
+            print("%s is outside the checkout" % argument, file=sys.stderr)
+            status = 2
+            continue
+        if relative.startswith("Telegram-Mac" + os.sep) and package_dir_of(nearest_existing(path)) is None:
             app = True
             continue
         owning, problem = resolve(argument)

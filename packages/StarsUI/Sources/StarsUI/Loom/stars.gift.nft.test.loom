@@ -887,6 +887,9 @@ test "gift values use weekly changes before listing discounts and require positi
     expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 2000, "price": ["ton": false, "value": 800]])[0].text == "−25% this week")
     expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 0, "price": ["ton": false, "value": 800]])[0].text == "+20%")
     expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 1500])[0].text == "0% this week")
+    expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 2000])[0].color == "red")
+    expect(giftValueSpans(["usdCents": 1500, "weekAgoUsdCents": 1500])[0].color == "text")
+    expect(giftValueSpans(["usdCents": 1500, "price": ["ton": false, "value": 800]])[0].color == "green")
     expect(giftDiscount(1500, ["ton": false, "value": 800], nil, nil) == nil)
     expect(giftDiscount(1500, ["ton": false, "value": 800], 0, 1) == nil)
     expect(giftDiscount(1500, ["ton": true, "value": 6000000000], nil, 3) == -20)
@@ -895,7 +898,11 @@ test "gift values use weekly changes before listing discounts and require positi
 }
 
 test "the market offer button respects the owner and price" {
-    expect(quickLookTitle(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250]]) == "Offer to Buy")
+    set(data: ["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250]])
+    expect(buttonFor(data).title == "Offer to Buy")
+    expect(buttonFor(data).image == "theme:Wallet_ButtonBuy:white")
+    expect(buttonFor([...data, "isConfirmingOnchainSale": true]).image == "")
+    expect(buttonFor([...data, "canManageOwner": true]).image == "")
     expect(!marketOffer(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250], "listing": ["currency": "stars", "value": 150], "allowsListing": true]))
     expect(!marketOffer(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": 250, "ownerIsAccount": true]]))
     expect(!marketOffer(["mode": "quickLook", "menu": ["market": true, "hasOwner": true, "minOfferStars": nil]]))
@@ -915,6 +922,18 @@ test "gift upgrades require a balance and a paid form unless prepaid" {
     expect(upgradeCharge(["mode": "upgrade", "hasUpgradeForm": true, "upgradePricing": ["stars": 25, "prepaidStars": 25]]) == nil)
     expect(upgradeCharge(["mode": "upgrade", "hasUpgradeForm": false, "upgradePricing": ["stars": 25]]) == nil)
     expect(upgradeCharge(["mode": "giftUpgrade", "upgradePricing": ["stars": 25]]) == 25)
+}
+
+test "the upgrade balance check uses the price on the pay button" {
+    set(data: ["mode": "upgrade", "hasUpgradeForm": true, "upgradePricing": ["stars": 500, "now": 300, "last": 100, "next": [["date": 200, "stars": 500], ["date": 400, "stars": 250]]]])
+    set(starFunds: ["available": true, "balance": 249])
+    handle("upgrade")
+    expectCall("navigate.buyStars", args: [250])
+    expectCall("gifts.upgrade", count: 0)
+    set(starFunds: ["available": true, "balance": 300])
+    handle("upgrade")
+    expectCall("navigate.buyStars", count: 1)
+    expectCall("gifts.upgrade", count: 1)
 }
 
 test "a gift upgrade sends the selected name and comment preference" {

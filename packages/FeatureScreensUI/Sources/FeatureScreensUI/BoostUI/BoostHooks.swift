@@ -1,5 +1,5 @@
-import Cocoa
 import FeatureNavigation
+import Foundation
 import InputDataUI
 import Postbox
 import SwiftSignalKit
@@ -10,10 +10,8 @@ import TelegramUtils
 
 public typealias BoostChannelSource = FeatureNavigation.BoostChannelSource
 
-public struct BoostGiveawayChooseRandomlyItem { public let title: String, color: NSColor, icon: CGImage, action: () -> Void }
-
 public struct BoostHooks {
-    public var selectGiveawayRecipients: (Window, any AccountContextProtocol, PeerId, String, Set<PeerId>, BoostGiveawayChooseRandomlyItem?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
+    public var selectGiveawayRecipients: (Window, any AccountContextProtocol, PeerId, String, Set<PeerId>, (() -> Void)?) -> Signal<[PeerId], NoError> = { _, _, _, _, _, _ in .complete() }
     public var selectGiveawayChannel: (Window, any AccountContextProtocol, Bool, [PeerId], String) -> Signal<[PeerId], NoError> = { _, _, _, _, _ in .complete() }
     public init() {}
     private static var _shared: BoostHooks?

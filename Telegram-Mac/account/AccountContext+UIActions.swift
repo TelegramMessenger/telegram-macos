@@ -20,8 +20,8 @@ import TelegramMedia
 import TelegramUtils
 
 extension AccountContextBindings {
-    var mainViewController: MainShellSession {
-        return MainShellSession.binding(mainController())!
+    var mainViewController: MainShellSession? {
+        return MainShellSession.binding(mainController())
     }
     var entertainmentViewController: LoomScreenHost {
         return entertainment() as! LoomScreenHost
@@ -30,15 +30,15 @@ extension AccountContextBindings {
 
 extension AccountContext {
     var privacy: Signal<AccountPrivacySettings?, NoError> {
-        return bindings.mainViewController.settingsRoot?.privacySettings ?? .single(nil)
+        return bindings.mainViewController?.settingsRoot?.privacySettings ?? .single(nil)
     }
 
     func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {
-        bindings.mainViewController.settingsRoot?.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
+        bindings.mainViewController?.settingsRoot?.updateMessagesPrivacy(noPaidMessages: noPaidMessages, globalSettings: globalSettings)
     }
 
     func updatePrivacy(_ updated: SelectivePrivacySettings, kind: SelectivePrivacySettingsKind) {
-        bindings.mainViewController.settingsRoot?.updatePrivacy(updated, kind: kind)
+        bindings.mainViewController?.settingsRoot?.updatePrivacy(updated, kind: kind)
     }
 
     func freezeAlert() {
@@ -66,8 +66,7 @@ extension AccountContext {
 
     func pushReplyThread(_ result: ThreadInfo, fromId: MessageId) {
         let mode: ReplyThreadMode = result.isChannelPost ? .comments(origin: fromId) : .replies(origin: fromId)
-        bindings.rootNavigation().push(ChatController.makePage(context: self, chatLocation: .thread(result.message), mode: .thread(mode: mode),
-            focusTarget: .init(messageId: fromId), initialAction: nil, chatLocationContextHolder: result.contextHolder))
+        LoomScreens.open("chat.screen", context: self, native: ["location": ChatLocation.thread(result.message), "mode": ChatMode.thread(mode: mode), "focus": ChatFocusTarget(messageId: fromId) as Any, "holder": result.contextHolder as Any], presentation: .push)
     }
 
     func composeCreateGroup(selectedPeers: Set<PeerId> = Set()) {
@@ -111,7 +110,7 @@ extension AccountContext {
                 guard let `self` = self else { return }
                 confirmLockdownChat(context: self, peerId: peerId, scope: .extended) { [weak self] in
                     guard let self else { return }
-                    self.bindings.rootNavigation().push(ChatController.makePage(context: self, chatLocation: .peer(peerId)))
+                    LoomScreens.open("chat.screen", context: self, state: ["peerId": .int(Int(peerId.toInt64()))], presentation: .push)
                 }
             }, error: { [weak self] error in
                 guard let context = self else {
@@ -124,7 +123,7 @@ extension AccountContext {
                     LoomAppUI.toast(L.login.floodWait, for: context.window)
                 case let .premiumRequired(peer):
                     LoomAppUI.toast(L.chat.secretChatPremiumRequired(peer._asPeer().compactDisplayTitle), button: L.alert.learnMore, for: context.window, callback: { _ in
-                        prem(with: PremiumBoardingController(context: context), for: context.window)
+                        prem(with: LoomScreens.controller("premium.boarding", context: context), for: context.window)
                     })
                 }
             })
@@ -156,7 +155,7 @@ func navigateToChat(navigation: LoomNavigationHost?, context: AccountContext, ch
             return
         }
         let controller = chatNavigationChild(analyticsContext: analyticsContext) {
-            return ChatController.makePage(context: context, chatLocation: chatLocation, mode: mode, focusTarget: focusTarget, initialAction: initialAction, chatLocationContextHolder: chatLocationContextHolder, additional: additional)
+            return LoomScreens.controller("chat.screen", context: context, state: ["additional": .bool(additional)], native: ["location": chatLocation, "mode": mode, "focus": focusTarget as Any, "action": initialAction as Any, "holder": chatLocationContextHolder as Any]) as! LoomScreenController
         }
         guard let chat = ChatController.binding(controller) else { return }
         chat.newsRecommendationVisit = newsRecommendationVisit
@@ -174,9 +173,9 @@ func navigateToChat(navigation: LoomNavigationHost?, context: AccountContext, ch
     _ = signal.start(next: { peer in
         guard canPresent?() != false, let peer = peer?._asPeer() else { return }
         if peer.isCommunity {
-            if let controller = CommunityListLoomController(context, communityId: peer.id) {
+            if let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {
                 let child = chatNavigationChild(analyticsContext: analyticsContext) { controller }
-                context.bindings.mainViewController.chatList.navigationController?.push(child, !instantSelection)
+                context.bindings.mainViewController?.chatList.navigationController?.push(child, !instantSelection)
             }
             return
         }

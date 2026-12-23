@@ -19,6 +19,17 @@ test "without Premium the locked choices explain Premium" {
     expectCall("ui.alert", count: 1)
 }
 
+test "Done saves Everyone when the existing contacts restriction is no longer available" {
+    scenario("locked")
+    set(initial: ["selection": ["mode": "contacts", "price": 0, "nanos": 0], "exceptionCounts": []], selection: nil)
+    handle("appear")
+    expect(selection.mode == "contacts" && !contactsAvailable())
+    tap("everyone")
+    handle("finishPrivacy", args: [true])
+    expectCall("account.setMessagePrivacy", args: [["mode": "everyone", "price": 0, "nanos": 0]])
+    expectCall("navigate.back", count: 1)
+}
+
 test "exceptions do not open unless charging" {
     handle("appear")
     handle("open", args: ["exceptions"])

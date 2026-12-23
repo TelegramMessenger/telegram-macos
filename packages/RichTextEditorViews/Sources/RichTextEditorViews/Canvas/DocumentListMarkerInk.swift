@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import LoomCore
 import LoomUI
@@ -18,9 +17,9 @@ final class DocumentListMarkerInk {
         let markers: [DocumentCanvasSession.ListMarkerDraw]
         let orderedLabels: [BlockID: DocumentListLabel]
         let size: CGSize
-        let accent: CGColor
-        let label: CGColor
-        let outline: CGColor
+        let accent: LoomColor
+        let label: LoomColor
+        let outline: LoomColor
     }
 
     private static let batchSize = 64
@@ -28,7 +27,7 @@ final class DocumentListMarkerInk {
     private var input: Input?
 
     func paint(_ markers: [DocumentCanvasSession.ListMarkerDraw], orderedLabels: [BlockID: DocumentListLabel],
-               size: CGSize, accent: CGColor, label: CGColor, outline: CGColor) -> [LoomContextPaint] {
+               size: CGSize, accent: LoomColor, label: LoomColor, outline: LoomColor) -> [LoomContextPaint] {
         let input = Input(markers: markers, orderedLabels: orderedLabels, size: size, accent: accent, label: label, outline: outline)
         if input != self.input {
             prepare(input)

@@ -3,6 +3,7 @@ import XCTest
 import Postbox
 import TelegramCore
 import InputView
+import LoomCore
 @testable import ChatUI
 @testable import ChatInputPanel
 
@@ -28,8 +29,7 @@ final class ChatSendRestrictionTests: XCTestCase {
 
     private func state(_ peer: Peer, required: Int32? = nil, applied: Int32? = nil) -> ChatPresentationInterfaceState {
         ChatPresentationInterfaceState(chatLocation: .peer(peer.id), chatMode: .history)
-            .updatedPeer { _ in peer }
-            .withUpdatedCachedData(cached(required: required, applied: applied))
+            .updatingHeader { ($0.peer, $0.cachedData) = (peer, cached(required: required, applied: applied)) }
     }
 
     private func photo() -> TelegramMediaImage {
@@ -115,20 +115,24 @@ final class ChatSendRestrictionTests: XCTestCase {
         }
     }
 
+    private func sendKind(_ facts: Value) -> String? {
+        ChatInputRootPlanner.shared.resolve("sendUpdate", [facts, [:], 0], document: nil, cache: false)["kind"]?.asString
+    }
+
     func testDraftsEditingStickersAdminsAndNonMembers() {
         let draft = ChatTextInputState(inputText: "Saved draft")
         let locked = state(channel(defaults: [.banSendText])).updatedInterfaceState { $0.withUpdatedInputState(draft) }
         XCTAssertEqual(locked.effectiveInput, draft)
         XCTAssertTrue(locked.inputForSending.inputText.isEmpty)
         XCTAssertFalse(locked.abilityToSend)
-        XCTAssertEqual(ChatInputView.sendButtonState(from: locked, hasRichDraft: true)["kind"]?.asString, "voice")
+        XCTAssertEqual(sendKind(ChatInputView.sendFacts(from: locked, hasRichDraft: true)), "voice")
 
         let forwarded = message(media: [photo()])
         let forwarding = locked.updatedInterfaceState { $0.withUpdatedForwardMessageIds([forwarded.id]).withUpdatedForwardMessages([forwarded]) }
         XCTAssertTrue(forwarding.abilityToSend)
-        XCTAssertEqual(ChatInputView.sendButtonState(from: forwarding)["kind"]?.asString, "send")
+        XCTAssertEqual(sendKind(ChatInputView.sendFacts(from: forwarding)), "send")
 
-        let unlocked = locked.updatedPeer { _ in self.channel() }
+        let unlocked = locked.updatingHeader { $0.peer = channel() }
         XCTAssertEqual(unlocked.inputForSending, draft)
         XCTAssertTrue(unlocked.abilityToSend)
 

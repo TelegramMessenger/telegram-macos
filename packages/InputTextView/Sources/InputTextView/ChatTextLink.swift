@@ -1,6 +1,6 @@
+import PlatformServices
 import LoomUI
-import Cocoa
-import CoreText
+import Foundation
 import SwiftSignalKit
 import InputView
 
@@ -17,7 +17,7 @@ public final class ChatTextLinkHover {
         cancel()
     }
 
-    public func begin(link: Any, range: NSRange, in text: SelectableChatText, over view: NSView, isCurrent: @escaping () -> Bool) {
+    public func begin(link: Any, range: NSRange, in text: SelectableChatText, over view: LoomView, isCurrent: @escaping () -> Bool) {
         guard text.interactions.longHoverOnLink != nil else { return cancel() }
         if source === text.selectionHolder, self.range == range { return }
         if let previous = currentLink {
@@ -65,12 +65,13 @@ public final class ChatTextLinkHover {
     }
 }
 
-public final class ChatTextLinkElement: NSAccessibilityElement {
+public final class ChatTextLinkElement: PlatformAccessibilityNode {
+    public private(set) lazy var exposed = Platform.current.accessibility.element(for: self)
     private weak var text: SelectableChatText?
     private let link: Any
-    private let label: String
-    private let parent: () -> Any?
-    private let screenFrame: () -> NSRect
+    public let label: String?
+    private let ancestor: () -> Any?
+    private let frame: () -> NSRect
     private let isActive: () -> Bool
 
     public static func elements(of text: SelectableChatText, parent: @escaping () -> Any?, isActive: @escaping () -> Bool,
@@ -90,37 +91,34 @@ public final class ChatTextLinkElement: NSAccessibilityElement {
         self.text = text
         self.link = link
         self.label = label
-        self.parent = parent
+        ancestor = parent
         self.isActive = isActive
-        self.screenFrame = screenFrame
-        super.init()
+        frame = screenFrame
     }
 
-    public override func isAccessibilityElement() -> Bool { true }
-    public override func accessibilityRole() -> NSAccessibility.Role? { .link }
-    public override func accessibilityLabel() -> String? { label }
-    public override func accessibilityParent() -> Any? { parent() }
-    public override func accessibilityFrame() -> NSRect { text == nil ? .zero : screenFrame() }
-    public override func isAccessibilityEnabled() -> Bool { isActive() }
+    public var role: PlatformAccessibilityRole { .link }
+    public var parent: Any? { ancestor() }
+    public var screenFrame: CGRect { text == nil ? .zero : frame() }
+    public var isEnabled: Bool { isActive() }
+    public var commands: [PlatformAccessibilityCommand] { [.press] }
 
-    public override func accessibilityPerformPress() -> Bool {
-        guard let text, isActive() else { return false }
+    public func perform(_ command: PlatformAccessibilityCommand) -> Bool {
+        guard command == .press, let text, isActive() else { return false }
         text.interactions.processURL(link)
         return true
     }
 }
 
 public enum ChatTextLinkGeometry {
-    public static func frame(of range: NSRange, lines: [CTLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
+    public static func frame(of range: NSRange, lines: [some PlatformTextLine], origins: [CGPoint], lineHeight: CGFloat) -> CGRect? {
         var frame: CGRect?
         for (line, origin) in zip(lines, origins) {
-            guard let part = range.intersection(line.chatStringRange), part.length > 0 else { continue }
-            var descent: CGFloat = 0, leading: CGFloat = 0
-            _ = CTLineGetTypographicBounds(line, nil, &descent, &leading)
-            let start = CTLineGetOffsetForStringIndex(line, part.location, nil)
-            let end = CTLineGetOffsetForStringIndex(line, NSMaxRange(part), nil)
+            guard let part = range.intersection(line.stringRange), part.length > 0 else { continue }
+            let metrics = line.metrics
+            let start = line.offset(at: part.location)
+            let end = line.offset(at: NSMaxRange(part))
             let rect = CGRect(x: origin.x + min(start, end), y: origin.y - lineHeight + 2,
-                              width: abs(end - start), height: lineHeight + ceil(descent - leading))
+                              width: abs(end - start), height: lineHeight + ceil(metrics.descent - metrics.leading))
             frame = frame.map { $0.union(rect) } ?? rect
         }
         return frame

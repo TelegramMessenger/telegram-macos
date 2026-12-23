@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -13,16 +14,16 @@ import HostedRows
 import TelegramMedia
 
 public struct PeerInfoMediaColors {
-    public let backgroundColor: NSColor
-    public let textColor: NSColor
-    public let accentColor: NSColor
-    public let borderColor: NSColor
-    public let grayForeground: NSColor
-    public let grayTextColor: NSColor
+    public let backgroundColor: PlatformColor
+    public let textColor: PlatformColor
+    public let accentColor: PlatformColor
+    public let borderColor: PlatformColor
+    public let grayForeground: PlatformColor
+    public let grayTextColor: PlatformColor
     public let selectedImage: CGImage
     public let unselectedImage: CGImage
 
-    public init(backgroundColor: NSColor, textColor: NSColor, accentColor: NSColor, borderColor: NSColor, grayForeground: NSColor, grayTextColor: NSColor, selectedImage: CGImage, unselectedImage: CGImage) {
+    public init(backgroundColor: PlatformColor, textColor: PlatformColor, accentColor: PlatformColor, borderColor: PlatformColor, grayForeground: PlatformColor, grayTextColor: PlatformColor, selectedImage: CGImage, unselectedImage: CGImage) {
         self.backgroundColor = backgroundColor
         self.textColor = textColor
         self.accentColor = accentColor
@@ -53,13 +54,13 @@ public enum PeerInfoVideoAvatarState {
 }
 
 public struct PeerInfoStoryMediaColors {
-    public let textColor: NSColor
-    public let grayTextColor: NSColor
-    public let accentColor: NSColor
-    public let backgroundColor: NSColor
+    public let textColor: PlatformColor
+    public let grayTextColor: PlatformColor
+    public let accentColor: PlatformColor
+    public let backgroundColor: PlatformColor
     public let selectedImage: CGImage
 
-    public init(textColor: NSColor, grayTextColor: NSColor, accentColor: NSColor, backgroundColor: NSColor, selectedImage: CGImage) {
+    public init(textColor: PlatformColor, grayTextColor: PlatformColor, accentColor: PlatformColor, backgroundColor: PlatformColor, selectedImage: CGImage) {
         self.textColor = textColor
         self.grayTextColor = grayTextColor
         self.accentColor = accentColor
@@ -76,16 +77,10 @@ public protocol PeerInfoStoryMediaController: PeerMediaMyStoriesPage {
     func setPeerInfoProfileTheme(_ colors: PeerInfoStoryMediaColors?)
 }
 
-public struct PeerInfoMediaGiftsExternalArguments {
-    public let setAlbum: (Int32) -> Void
-    public let setProfileColors: (CGColor?, CGColor?) -> Void
-    public let menuItems: () -> [ContextMenuItem]
-
-    public init(setAlbum: @escaping (Int32) -> Void, setProfileColors: @escaping (CGColor?, CGColor?) -> Void, menuItems: @escaping () -> [ContextMenuItem]) {
-        self.setAlbum = setAlbum
-        self.setProfileColors = setProfileColors
-        self.menuItems = menuItems
-    }
+public protocol PeerInfoGiftAlbums: AnyObject {
+    func setAlbum(_ id: Int32)
+    func setProfileColors(_ card: CGColor?, _ text: CGColor?)
+    func menuItems() -> [ContextMenuItem]
 }
 
 public struct PeerInfoMediaPresentation {
@@ -181,23 +176,13 @@ public struct PeerInfoUIHooks {
     public var webAppLocationPermission: (any AccountContextProtocol, PeerId) -> Signal<Bool?, NoError> = { _, _ in .single(nil) }
     public var toggleWebAppLocationPermission: (any AccountContextProtocol, PeerId) -> Void = { _, _ in }
     public var makeMediaPhotosPage: () -> (any PeerInfoMediaPhotosSearchable)? = { nil }
-    public var makeMediaPhotosController: (any AccountContextProtocol, AnyObject, Any?, PeerId, MessageTags, Bool, any PeerInfoMediaPhotosSearchable, Signal<PeerInfoMediaColors?, NoError>) -> LoomScreenController? = { _, _, _, _, _, _, _, _ in nil }
-    public var makeMediaListController: (any AccountContextProtocol, PeerId, Any?, MessageTags, AnyObject, Signal<PeerInfoMediaColors?, NoError>, AnalyticsContext) -> (LoomScreenController?, any PeerMediaSearchable)? = { _, _, _, _, _, _, _ in nil }
-    public var makeMediaSavedMessagesController: (any AccountContextProtocol, PeerId, Bool, Signal<PeerInfoMediaColors?, NoError>, AnalyticsContext?) -> LoomScreenController? = { _, _, _, _, _ in nil }
-    public var makeMediaPollsController: (any AccountContextProtocol, PeerId, Bool, Signal<PeerInfoMediaColors?, NoError>, AnalyticsContext?) -> LoomScreenController? = { _, _, _, _, _ in nil }
 
-    public var makeSavedPeersController: (any AccountContextProtocol) -> LoomScreenController? = { _ in nil }
     public var openForum: (PeerId, Bool, any AccountContextProtocol) -> Void = { _, _, _ in }
     public var showPremiumBoarding: (any AccountContextProtocol, PeerInfoPremiumSource, Bool, AnalyticsContext?) -> Void = { _, _, _, _ in }
     public var selectReportReason: (any AccountContextProtocol) -> Signal<ReportReasonValue, NoError> = { _ in .complete() }
-    public var loadSquareAvatarImageEditor: (URL, any AccountContextProtocol, ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?, @escaping (URL) -> Void, @escaping () -> Void, @escaping (ModalPresentable?) -> Void) -> Void = { _, _, _, _, _, completion in completion(nil) }
+    public var showAvatarConstructor: (any AccountContextProtocol, @escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void) -> Void = { _, _, _ in }
     public var selectVideoAvatar: (any AccountContextProtocol, String, String, @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void, ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) -> Void = { _, _, _, _, _ in }
     public var showStories: (any AccountContextProtocol, StoryInitialIndex?, AnalyticsContext?) -> Void = { _, _, _ in }
-    public var makeStandaloneArchivedStoriesController: (any AccountContextProtocol, PeerId, StoryListContext) -> LoomScreenHost? = { _, _, _ in nil }
-    public var makeStoryMediaController: (any AccountContextProtocol, PeerId, StoryListContext, Bool, Bool) -> LoomScreenController? = { _, _, _, _, _ in nil }
-    public var makeMediaGiftsController: (any AccountContextProtocol, PeerId, ProfileGiftsContext?, Bool, @escaping (PeerInfoMediaGiftsExternalArguments) -> Void) -> LoomScreenHost? = { _, _, _, _, _ in nil }
-    public var makeChatController: (any AccountContextProtocol, PeerId, ChatInitialAction?) -> LoomScreenHost? = { _, _, _ in nil }
-    public var makeChatAdditionController: (any AccountContextProtocol, PeerId, MessageId?, ChatInitialAction?) -> LoomScreenHost? = { _, _, _, _ in nil }
     public var isChatControllerForPeer: (LoomScreenHost?, PeerId, Bool) -> Bool = { _, _, _ in false }
     public var triggerChatTranslation: (LoomScreenHost?) -> Void = { _ in }
     public var openChatSearch: (LoomScreenHost?) -> Void = { _ in }
@@ -210,10 +195,9 @@ public struct PeerInfoUIHooks {
     public var selectVerifyAccount: (any AccountContextProtocol, String, PeerId, @escaping ([PeerId]) -> Signal<Bool, NoError>) -> Signal<[PeerId], NoError> = { _, _, _, _ in .complete() }
     public var selectGroupOrChannel: (any AccountContextProtocol, String) -> Signal<[PeerId], NoError> = { _, _ in .complete() }
     public var presentBotInvitePicker: (any AccountContextProtocol, Window, TelegramUser) -> Void = { _, _, _ in }
-    public var addCaptureExclusion: (any AccountContextProtocol, NSWindow, NSView) -> Any? = { _, _, _ in nil }
-    public var removeCaptureExclusion: (any AccountContextProtocol, Any, NSWindow) -> Void = { _, _, _ in }
+    public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> Any? = { _, _, _ in nil }
+    public var removeCaptureExclusion: (any AccountContextProtocol, Any, PlatformWindow) -> Void = { _, _, _ in }
     public var diceAnimationEffect: (any AccountContextProtocol, String) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .single([]) }
-    public var detachedWindowReservedWidth: (NSWindow?) -> CGFloat = { _ in 0 }
 
     public init(showInlineAudioPlayer: @escaping (AnyObject, any AccountContextProtocol) -> Void,
                 showProfileMusicPlayerList: @escaping (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State?, ProfileSavedMusicContext) -> Void,

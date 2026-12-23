@@ -205,6 +205,31 @@ test "community and story avatars keep separate targets from unread previews" {
     expectCall("app.activateRow", args: ["club", "open"], count: 0)
 }
 
+test "a reused chat row adds and clears its sender, live mark and unread preview" {
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "typing": "", "text": [["text": "First"]], "badge": "", "timer": "", "topicIcon": ""]
+    ]])
+    expect(contains(element("room").text, "First"))
+    expect(!element("folder-drag-mark-live-room").exists)
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "typing": "", "text": [["text": "Second"]], "senderName": "Alice", "topic": "",
+         "story": ["live": true, "total": 0, "badgeHeight": 16], "badge": "2", "canPreview": true, "timer": "", "topicIcon": ""]
+    ]])
+    expect(contains(element("room").text, "Alice"))
+    expect(contains(element("room").text, "2"))
+    expect(element("folder-drag-mark-live-room").exists)
+    tap("preview-room")
+    expectCall("app.activateRow", args: ["room", "preview"])
+    set(rows: ["head": [], "pinned": [], "rest": [
+        ["kind": "chat", "id": "room", "typing": "", "text": [["text": "Third"]], "badge": "", "timer": "", "topicIcon": ""]
+    ]])
+    expect(contains(element("room").text, "Third"))
+    expect(!contains(element("room").text, "Alice"))
+    expect(!contains(element("room").text, "2"))
+    expect(!element("folder-drag-mark-live-room").exists)
+    expect(!element("preview-room").exists)
+}
+
 test "compact skin rows preserve the open action" {
     set(tokens: ["chatRowHeight": 56])
     expect(element("chat-1").frame.height == 56)
@@ -230,6 +255,19 @@ test "live badges suppress activity and presence even with no ordinary stories" 
     expect(online(["online": true, "story": ["own": true, "live": true]]))
     expect(call("call", [["call": true, "story": ["own": true, "live": true]]]))
     expect(!call("call", [["call": true, "topicIcon": "topic"]]))
+}
+
+test "the auto-delete badge shows a year as twelve months and keeps four-week timers" {
+    expect(timer(["timer": ["seconds": 31536000]]) == "12M")
+    expect(shortTimer(28 * 86400) == "1M")
+    expect(shortTimer(30 * 86400) == "1M")
+    expect(shortTimer(31 * 86400) == "1M")
+    expect(shortTimer(56 * 86400) == "2M")
+    expect(shortTimer(336 * 86400) == "12M")
+    expect(shortTimer(360 * 86400) == "12M")
+    expect(shortTimer(364 * 86400) == "12M")
+    expect(shortTimer(392 * 86400) == "13M")
+    expect(shortTimer(2 * 31536000) == "24M")
 }
 
 test "child topics suppress subscription and timer adornments and opened forums hide reply marks" {

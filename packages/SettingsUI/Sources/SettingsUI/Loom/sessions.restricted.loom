@@ -1,11 +1,12 @@
 meta containerBackground = "listBackground"
+meta confirmLayout = "fullHeader"
+requires account
 
 import account
 import sessions
 import ui
 
 state alternatives = []
-state simulated = false
 state data = ["sessions": []] from sessions.list()
 
 func mainDevice() = first(data.sessions ?? [], item => item.simBindPrimary == true)
@@ -20,7 +21,6 @@ SettingsPage(sections: [
     ["id": "notice", "footer": l10n("SimBinding.Footer")],
     ["id": "devices", "hidden": mainDevice() == nil, "header": l10n("SimBinding.SessionMark")],
     ["id": "alternatives", "hidden": isEmpty(alternatives), "header": l10n("SimBinding.SwitchAccount")],
-    ["id": "simulation", "hidden": !simulated],
     ["id": "logoutSection"]
 ]) {
     slot section(section) {
@@ -38,8 +38,6 @@ SettingsPage(sections: [
                     ActionRow(title: item.title, id: item.id).onTap { ui.done(item.id) }
                 }
             }
-        } else if section.id == "simulation" {
-            Card { ActionRow(title: l10n("Developer.Settings.StopSIMFreeze"), id: "stopFreeze").onTap { ui.done("stopFreeze") } }
         } else {
             Card { ActionRow(title: l10n("SimBinding.LogOut"), id: "logout", color: "red").onTap { emit("logout") } }
         }

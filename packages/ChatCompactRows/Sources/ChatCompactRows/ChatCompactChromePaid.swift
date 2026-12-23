@@ -1,11 +1,11 @@
-import Cocoa
+import LoomUI; import PlatformServices; import Foundation
 import ChatCore
 import ChatDrawnRows
 import LoomCore
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import Colors
+import Colors
 import InputView
 import ChatModeTypes
 
@@ -21,7 +21,7 @@ extension ChatCompactChrome {
     private static let paidIconLock = NSLock()
     private static var paidIcons: [String: CGImage] = [:]
 
-    public static func paidIcon(_ color: NSColor) -> CGImage {
+    public static func paidIcon(_ color: PlatformColor) -> CGImage {
         let key = "\(color.argb)"
         paidIconLock.lock()
         defer { paidIconLock.unlock() }

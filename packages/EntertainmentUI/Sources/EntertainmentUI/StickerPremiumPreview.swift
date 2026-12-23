@@ -1,11 +1,12 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import LottiePlayer
+import LoomAppKit
 import LoomCore
 import LoomUI
 import TelegramCore
 import Postbox
-
+import PlatformServices
 public final class StickerPremiumPreview {
     private let account: Account
     private var files: [String: TelegramMediaFile] = [:]
@@ -48,13 +49,11 @@ public final class StickerPremiumPreview {
     }
 }
 
-final class StickerPackPreviewMedia: LoomHostedLayer {
-    let layer = CALayer()
+final class StickerPackPreviewMedia: LoomHostedArtwork {
     private let account: Account
     private let file: TelegramMediaFile
     private let playPolicy: LottiePlayPolicy
     private let fetchMode: InlineStickerItemLayer.FetchMode
-    private weak var view: NSView?
     private var sticker: InlineStickerItemLayer?
     private var badgeSampleRevision = 0
     private var tint: CGColor?
@@ -65,14 +64,12 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
         self.file = file
         self.playPolicy = playPolicy
         self.fetchMode = fetchMode
+        super.init(playsMedia: false)
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
-        sticker?.superview = view
-    }
+    override func hostChanged() { sticker?.superview = host }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0 else { return }
         let color = element.style.foreground.map { theme.colorOrNil($0) ?? theme.colors["text"] ?? CGColor(gray: 0, alpha: 1) }
         if self.size != size || tint != color {
@@ -89,7 +86,7 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
         badgeSampleRevision = 0
         let current = color.map { InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, tint: $0, fetchMode: fetchMode) }
             ?? InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: playPolicy, fetchMode: fetchMode)
-        current.superview = view
+        current.superview = host
         current.isVisibleForFetching = true
         current.isPlayable = true
         layer.addSublayer(current)
@@ -105,7 +102,7 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
             guard let sample = stickerEditBadgeSample(image) else { return false }
             DispatchQueue.main.async { [weak self, weak sticker] in
                 guard let self, let sticker, self.sticker === sticker, self.badgeSampleRevision == revision,
-                      let view = self.view as? LoomView else { return }
+                      let view = self.host as? LoomView else { return }
                 _ = view.runtime.handle("editBadgeSample", [.string(name), .int(revision), sample])
             }
             return true
@@ -119,27 +116,15 @@ final class StickerPackPreviewMedia: LoomHostedLayer {
 }
 
 func stickerEditBadgeSample(_ image: CGImage) -> Value? {
-    let side = 16
-    let size = CGFloat(side)
-    guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return nil
-    }
-    context.setFillColor(CGColor(gray: 1, alpha: 1))
-    context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-    context.draw(image, in: CGRect(x: -size / 2, y: -size / 2, width: size * 1.8, height: size * 1.8))
-
-    guard let data = context.makeImage()?.dataProvider?.data as Data?, data.count >= side * side * 4 else {
-        return nil
-    }
-    let pixels = [UInt8](data)
-    var r = 0
-    var g = 0
-    var b = 0
-    for i in 0 ..< side * side {
-        r += Int(pixels[i * 4])
-        g += Int(pixels[i * 4 + 1])
-        b += Int(pixels[i * 4 + 2])
+    let side = 16, inset = 5
+    guard let bytes = PlatformImage(image).pixels(width: 29, height: 29, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
+    var sums = [0, 0, 0]
+    for y in inset ..< inset + side {
+        for x in side / 2 ..< side / 2 + side {
+            let pixel = (y * 29 + x) * 4
+            for channel in 0 ..< 3 { sums[channel] += Int(bytes[pixel + channel]) + 255 - Int(bytes[pixel + 3]) }
+        }
     }
     let total = Double(side * side * 255)
-    return ["r": .double(Double(r) / total), "g": .double(Double(g) / total), "b": .double(Double(b) / total)]
+    return ["r": .double(Double(sums[0]) / total), "g": .double(Double(sums[1]) / total), "b": .double(Double(sums[2]) / total)]
 }

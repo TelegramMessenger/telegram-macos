@@ -8,17 +8,14 @@ import XCTest
 @testable import FeatureScreensUI
 
 final class SharePickerConfirmationTests: XCTestCase {
-    private struct Shown { let data: ModalAlertData; let completion: (ModalAlertResult) -> Void; let cancel: () -> Void; let onDeinit: (() -> Void)? }
-    private var shown: [Shown] = [], previous = AlertsLoomScreens.environment, owner = NSObject()
+    private var shown: [ModalAlertRequest] = [], previous = (AlertsLoomScreens.environment, AlertsLoomScreens.makeAlert), owner = NSObject()
     override func setUp() {
         super.setUp(); FeatureScreensTestTheme.install()
         AlertsLoomScreens.environment = { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } }
-        LoomScreenRegistry.registerScreen("alerts.modal", bundle: .main) { [unowned self] _, args in
-            self.shown.append(Shown(data: args.native("data")!, completion: args.native("completion")!, cancel: args.native("cancel")!, onDeinit: args.native("onDeinit"))); return nil
-        }
+        AlertsLoomScreens.makeAlert = { [unowned self] in shown.append($0); return nil }
     }
 
-    override func tearDown() { AlertsLoomScreens.environment = previous; LoomScreenRegistry.unregister("alerts.modal"); AlertsLoomScreens.register(); shown = []; super.tearDown() }
+    override func tearDown() { (AlertsLoomScreens.environment, AlertsLoomScreens.makeAlert) = previous; shown = []; super.tearDown() }
 
     private func confirm() -> (values: () -> [Bool], completed: () -> Bool) {
         let context = Analytics(clock: { 0 }).captureContext(owner: owner, privacy: .ordinary)

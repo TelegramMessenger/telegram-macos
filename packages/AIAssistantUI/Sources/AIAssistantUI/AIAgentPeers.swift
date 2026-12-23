@@ -66,10 +66,17 @@ enum AIAgentPeers {
     }
 
     static func png(_ avatar: LocalAgentAvatar) -> Data? {
-        guard let image = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: CGFloat(avatarSize)), let data = CFDataCreateMutable(nil, 0), let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else {
+        guard let image = AIAgentAvatarArtwork.image(emoji: avatar.emoji, palette: avatar.palette, shape: avatar.shape, size: CGFloat(avatarSize)) else {
             return nil
         }
-        CGImageDestinationAddImage(destination, image, nil)
+        return encoded(image)
+    }
+
+    static func encoded(_ image: CGImage, as type: String = "public.png", quality: Double = 1) -> Data? {
+        guard let data = CFDataCreateMutable(nil, 0), let destination = CGImageDestinationCreateWithData(data, type as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }

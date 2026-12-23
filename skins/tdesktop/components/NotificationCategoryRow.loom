@@ -4,15 +4,15 @@ component NotificationCategoryRow(id, title, detail, on) {
             RowIcon(name: "icon.notify." + id)
             VStack(spacing: 0, alignment: .leading) {
                 Text(title).font(.row).color("rowText").lineLimit(1)
-                Text(detail).font(.row).color("secondary").lineLimit(1)
+                Text(detail).font(size: 13).color("secondary").lineLimit(1)
             }.fillWidth()
-        }.padding(leading: 22, trailing: 6).frame(height: 40).fillWidth().hoverColor("highlight").ripple("track")
+        }.padding(leading: 22, trailing: 6).frame(height: 47).fillWidth().hoverColor("highlight").ripple("track")
             .id(id).accessibility(title, role: "button", value: detail).onTap { emit("open", id) }
         Rect().frame(width: 1, height: 36).background("highlight").accessibility(role: "none")
         HStack(spacing: 0) {
             Spacer()
             Switch(on: on).controlled(true)
-        }.padding(trailing: 22).frame(width: 70, height: 40).hoverColor("highlight").ripple("track")
+        }.padding(trailing: 22).frame(width: 70, height: 47).hoverColor("highlight").ripple("track")
             .id("toggle." + id).accessibility(title, role: "checkBox", value: on).onTap { emit("categoryToggle", id) }
-    }.frame(height: 40).fillWidth()
+    }.frame(height: 47).fillWidth()
 }

@@ -1,0 +1,17 @@
+component ProfileGiftBackdrop(width, height, body, centerY, center, edge, ink = "", glyph = "", marks = []) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: body).gradient(colors: [center, edge], type: "radial", start: [0.5, 0.45], end: [1, 1]).offset(x: 0, y: height - body)
+        if glyph != "" {
+            Rect().frame(width: 380, height: floor(body)).gradient(colors: [color(ink, opacity: 0.6), color(ink, opacity: 0)], type: "radial", start: [0.5, 0.5], end: [1, 1])
+                .mask {
+                    ZStack(alignment: .topLeading) {
+                        for mark, index in marks key index {
+                            Image(glyph).contentMode("stretch").frame(width: mark[2], height: mark[2]).opacity(0.8 * mark[3])
+                                .offset(x: 190 + mark[0] - mark[2] / 2, y: floor(body) / 2 + mark[1] - mark[2] / 2)
+                        }
+                    }.frame(width: 380, height: floor(body))
+                }
+                .offset(x: width / 2 - 190, y: centerY - floor(body) / 2)
+        }
+    }.frame(width: width, height: height).background(edge).clip()
+}

@@ -1,8 +1,7 @@
 {
   "state": {
     "renaming": false,
-    "monochrome": false,
-    "dark": false,
+    "appearance": {"monochrome": false, "dark": false},
     "name": ""
   },
   "scenarios": {
@@ -14,7 +13,7 @@
     },
     "card": {
       "state": {
-        "monochrome": true,
+        "appearance": {"monochrome": true, "dark": false},
         "name": "Trips"
       }
     },

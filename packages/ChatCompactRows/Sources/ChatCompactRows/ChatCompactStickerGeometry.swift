@@ -1,6 +1,6 @@
 import ChatCore
 import Foundation
-import CoreGraphics
+import LoomUI; import PlatformServices
 import LoomCore
 
 public struct ChatCompactStickerStamp {

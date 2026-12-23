@@ -1,6 +1,5 @@
 import Foundation
-import QuartzCore
-import LoomAppKit
+import LoomUI
 
 private func qrStudioMeshWeights(_ t: Double) -> (Double, Double, Double) {
     let scaled = min(max(t, 0.0), 1.0) * 2.0
@@ -162,7 +161,7 @@ final class QrStudioMeshBackgroundView: QrStudioBackgroundContent {
         let dy = min(max(size.height * 0.02 * CGFloat(cos(time * 0.15 + heading * 0.5)) - CGFloat(tilt.y) * size.height * 0.03 + stretch.height * 0.3, -limitY), limitY)
         let morph = 0.5 - 0.5 * cos(2.0 * Double.pi * time / Self.morphPeriod)
         qrStudioNoActions {
-            self.meshContainer.transform = CATransform3DMakeTranslation(dx, dy, 0.0)
+            self.meshContainer.setAffineTransform(CGAffineTransform(translationX: dx, y: dy))
             self.morphLayer.opacity = Float(morph)
         }
     }

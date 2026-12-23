@@ -31,13 +31,6 @@ final class HTMLDemoChatLifetimeTests: NovaTestCase {
         return states
     }
 
-    private func pump(_ seconds: TimeInterval, until condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline, !condition() {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-        }
-    }
-
     @MainActor
     func testClosedGalleriesReleaseAllStatesWhileChatListCacheRemainsAlive() throws {
         let cache = HTMLDemoChatCache()

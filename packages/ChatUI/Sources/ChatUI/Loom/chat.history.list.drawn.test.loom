@@ -294,3 +294,67 @@ test "Wide history pins selection checks to the message column and narrow histor
     expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 879, "bb": 35, "cb": 5]).x == 845)
     expect(checkPlace(["metrics": ["historyWideWidth": 880, "avatarColumn": 40, "bubbleMaxWidth": 430, "selectionCheckOffset": 30, "bubblePadding": 11], "rowWidth": 320, "bb": 35, "cb": 5]).x == 286)
 }
+
+test "A folded quote shows its arrow inside the block that toggles it" {
+    scenario("quote-expanded")
+    expect(element("b0").frame.width == 212 && element("b0").frame.height == 84)
+}
+
+test "An auction counts down, finishes and formats its stock" {
+    expect(auctionTime(["start": nil, "end": 3725], 0) == "01:02:05")
+    expect(auctionTime(["start": 60, "end": 3725], 0) == "starts in 01:00")
+    expect(auctionTime(["start": 60, "end": 3725], 60) == "01:01:05")
+    expect(auctionTime(["start": nil, "end": 3725], 3725) == "finished")
+    expect(auctionStock(["sold": false, "left": 120]) == "120 left" && auctionStock(["sold": true, "left": 120]) == "sold out")
+    expect(auctionSecond(["now": 50, "skew": 5], 0) == 50 && auctionSecond(["now": 50, "skew": 5], 100.5) == 105)
+}
+
+test "Only a shown auction that has not ended keeps the clock running" {
+    scenario("auction")
+    expect(element("auction-time").exists && auctionRuns(state("auctions"), state("now")))
+    set(rows: [])
+    expect(count(state("auctions")) == 0 && !auctionRuns(state("auctions"), state("now")))
+}
+
+test "An auction scrolled away stops asking for the time" {
+    scenario("auction")
+    expect(count(state("auctions")) == 1)
+    set(rows: [["k": 1, "h": 180, "r": 0], ["k": 2, "h": 6000, "spacer": true]])
+    scroll(to: 0)
+    expect(count(state("auctions")) == 1)
+    scroll(to: 6000)
+    expect(count(state("auctions")) == 0 && !auctionRuns(state("auctions"), state("now")))
+    scroll(to: 0)
+    expect(count(state("auctions")) == 1)
+}
+
+test "An expired auction leaves the clock stopped" {
+    scenario("auction-finished")
+    expect(count(state("auctions")) == 1 && !auctionRuns(state("auctions"), state("now")))
+}
+
+test "A recycled download shows its own progress" {
+    scenario("previews")
+    expect(element("preview-status").exists && element("preview-play").exists)
+    set(ticks: ["1": ["wpProgress.a": "local", "wpProgress.b": "fetching"]])
+    expect(element("preview-status").exists && !element("preview-play").exists)
+    set(ticks: ["1": ["wpProgress.a": "local", "wpProgress.b": "local"]])
+    expect(!element("preview-status").exists && element("preview-play").exists)
+    set(ticks: ["1": ["wpProgress.old": "local"]])
+    expect(element("preview-status").exists && element("preview-play").exists)
+}
+
+test "Author, badge, comments and share carry their region ids" {
+    scenario("chrome-incoming")
+    expect(element("senderName-1").exists && element("adminBadge-1").exists && element("share-1").exists)
+    expect(element("comments-1").frame.width == 225 && element("comments-1").frame.height == 42)
+}
+
+test "Share stays hidden until the pointer is over the row" {
+    scenario("chrome-outgoing")
+    expect(element("senderName-1").exists && !element("share-1").exists && !element("comments-1").exists)
+    set(chromeHover: 1)
+    expect(element("senderName-1").exists && element("share-1").exists)
+    set(chromeHover: -1)
+    expect(element("senderName-1").exists && !element("share-1").exists)
+}

@@ -1,9 +1,9 @@
-import AppKit
-import CoreMedia
+import Foundation
+import PlatformServices
+import GIFTiming
 import LoomCore
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
 import LoomUI
-import ObjcUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaImages
@@ -11,12 +11,12 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 
-public final class LoomMediaPlayerLayer: LoomHostedLayer {
+public final class LoomMediaPlayerLayer: LoomLayerProvider {
     private let surface = MediaPlayerSurface()
     public let player: MediaPlayer
     public let resourceId: String
     public let source: String
-    public var layer: CALayer { surface.layer }
+    public var nativeContent: LoomHostLayer { surface.layer }
     public var playsMedia: Bool { true }
     private var playable = false
     public var locked = false { didSet { if locked != oldValue { applyPlayback() } } }
@@ -44,16 +44,16 @@ public final class LoomMediaPlayerLayer: LoomHostedLayer {
     private func applyPlayback() { if playable && !locked { player.play() } else { player.pause() } }
 }
 
-public final class GifPreviewPlaybackLayer: LoomHostedLayer {
-    public let layer: CALayer = SimpleLayer()
+public final class GifPreviewPlaybackLayer: LoomLayerProvider {
+    public let nativeContent: LoomHostLayer = SimpleLayer()
     public let playsMedia = true
     public let playbackVisibleAncestorID: String?
     private let thumbnail = LoomImageLoad()
     private let account: Account
     private let reference: FileMediaReference
     private let fetch = MetaDisposable()
-    private let timebase = createTimebase()?.takeRetainedValue()
-    private weak var host: NSView?
+    private let playbackClock = GIFPlaybackClock()
+    private weak var host: PlatformHost?
     private var size: CGSize = .zero
     private var scale: CGFloat = 0
     private var movie: (manager: SoftwareVideoLayerFrameManager, display: SampleBufferLayer)?
@@ -69,7 +69,6 @@ public final class GifPreviewPlaybackLayer: LoomHostedLayer {
 
     public init(account: Account, reference: FileMediaReference, playbackVisibleAncestorID: String? = nil) {
         (self.account, self.reference, self.playbackVisibleAncestorID) = (account, reference, playbackVisibleAncestorID)
-        if let timebase { CMTimebaseSetRate(timebase, rate: 0) }
         if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
         layer.addSublayer(thumbnail.layer)
     }
@@ -78,8 +77,8 @@ public final class GifPreviewPlaybackLayer: LoomHostedLayer {
         start?.cancel(); release?.cancel(); clock?.invalidate(); fetch.dispose(); movie?.display.layer.removeFromSuperlayer()
     }
 
-    public func hosted(in view: NSView?) {
-        host = view
+    public func attached(to view: LoomHost?) {
+        host = view as? PlatformHost
         thumbnail.didDisplay = { [weak host = view] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
         if view == nil { setPlayable(false) }
     }
@@ -103,20 +102,20 @@ public final class GifPreviewPlaybackLayer: LoomHostedLayer {
 
     public func setPlayable(_ playable: Bool) {
         isPlayable = playable
-        if playable, host?.window?.isKeyWindow == true {
+        if playable, host?.hostWindow?.isKeyWindow == true {
             guard clock == nil, start == nil else { return }
             let start = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.start = nil
-                guard self.isPlayable, let host = self.host, host.window?.isKeyWindow == true, !host.visibleRect.isEmpty else { return }
+                guard self.isPlayable, let host = self.host, host.hostWindow?.isKeyWindow == true, !host.exposedBounds.isEmpty else { return }
                 self.startMovie()
             }
             self.start = start
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: start)
         } else {
             start?.cancel(); start = nil; clock?.invalidate(); clock = nil
-            if let timebase { CMTimebaseSetRate(timebase, rate: 0) }
-            guard host?.window != nil, layer.superlayer != nil else { release?.cancel(); release = nil; removeMovie(); return }
+            playbackClock.pause()
+            guard host?.hostWindow != nil, layer.superlayer != nil else { release?.cancel(); release = nil; removeMovie(); return }
             guard movie != nil, release == nil else { return }
             let release = DispatchWorkItem { [weak self] in
                 guard let self else { return }
@@ -129,11 +128,10 @@ public final class GifPreviewPlaybackLayer: LoomHostedLayer {
     }
 
     private func startMovie() {
-        guard let timebase else { return }
         release?.cancel(); release = nil
         if movie == nil {
             let display = takeSampleBufferLayer()
-            (display.layer.videoGravity, display.layer.backgroundColor, display.layer.frame) = (.resizeAspectFill, NSColor.clear.cgColor, CGRect(origin: .zero, size: size))
+            (display.layer.videoGravity, display.layer.backgroundColor, display.layer.frame) = (.resizeAspectFill, PlatformColor.clear.cgColor, CGRect(origin: .zero, size: size))
             layer.addSublayer(display.layer)
             let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: reference, layerHolder: display)
             movie = (manager, display)
@@ -147,8 +145,11 @@ public final class GifPreviewPlaybackLayer: LoomHostedLayer {
             manager.onFailure = { [weak self, weak manager] in guard let self, self.movie?.manager === manager else { return }; self.restoreThumbnail() }
             manager.start()
         }
-        clock = LoomScreenFrames.shared.link(maxFps: 25, { [weak self] _ in self?.movie?.manager.tick(timestamp: CMTimebaseGetTime(timebase).seconds) })
-        CMTimebaseSetRate(timebase, rate: 1)
+        clock = LoomScreenFrames.shared.link(maxFps: 25, { [weak self] _ in
+            guard let self else { return }
+            self.movie?.manager.tick(timestamp: self.playbackClock.seconds)
+        })
+        playbackClock.resume()
     }
 
     private func removeMovie() { movie?.display.layer.removeFromSuperlayer(); movie = nil; restoreThumbnail() }

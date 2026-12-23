@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 // MARK: - MTElementContent
 
@@ -64,14 +63,6 @@ struct MTBreakableElement {
 
     /// Index range in the original math list
     let indexRange: NSRange
-
-    // MARK: Optional attributes
-
-    /// Text color for this element
-    let color: MTColor?
-
-    /// Background color for this element
-    let backgroundColor: MTColor?
 
     // MARK: Atomicity flag
 

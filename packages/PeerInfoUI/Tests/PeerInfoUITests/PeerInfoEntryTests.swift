@@ -1,4 +1,4 @@
-import AppKit
+import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
 import LoomAppKit; import FoundationUtils; import Colors
@@ -10,7 +10,7 @@ import XCTest
 @testable import PeerInfoUI
 
 final class PeerInfoEntryTests: XCTestCase {
-    private let card: PeerInfoViewType = .modern(position: .single, insets: NSEdgeInsets(top: 5, left: 7, bottom: 11, right: 13))
+    private let card: PeerInfoViewType = .modern(position: .single, insets: PlatformEdgeInsets(top: 5, left: 7, bottom: 11, right: 13))
 
     func testTopicLinksAndEntryEqualityAndStableIDs() {
         XCTAssertEqual(topicShareLink(prefix: "https://t.me/", publicAddress: "sample_forum", groupId: 123, threadId: 12), "https://t.me/sample_forum/12")
@@ -205,6 +205,9 @@ final class PeerInfoEntryTests: XCTestCase {
         let limited = TelegramForbiddenInvitePeer(peer: EnginePeer(testChannel(id: 9, flags: [.isCreator])), canInviteWithPremium: true, premiumRequiredToContact: false)
         let botErr: (PeerId, AddChannelMemberError) = (uid(1), .bot(uid(11)))
         let ignored: (PeerId, AddChannelMemberError) = (uid(2), .botDoesntSupportGroups)
+        XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 11, broadcast: true)))
+        XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 22)))
+        XCTAssertFalse(peerInfoInvitesToChannel(testUser(id: 23)))
         XCTAssertEqual(peerInfoMemberInviteFailure([]), .none)
         XCTAssertEqual(peerInfoMemberInviteFailure([ignored, (uid(4), .tooMuchBots)]), .none)
         XCTAssertEqual(peerInfoMemberInviteFailure([ignored, botErr, (uid(3), .bot(uid(12)))]), .bot(uid(11)))

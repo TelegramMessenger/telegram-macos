@@ -1,3 +1,4 @@
+import LoomCore; import Colors
 import InlineStickerLayer
 import InputView
 import LoomUI
@@ -12,9 +13,9 @@ public final class ChatResizableLabel {
     private var measured: TelegramTextLayout?
     private lazy var unmeasured = makeLabel()
 
-    public convenience init(_ label: LoomCoreTextBackend.Label, lineLimit: Int = 0, alignment: NSTextAlignment = .left,
+    public convenience init(_ label: LoomCoreTextBackend.Label, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
                             interactions: TextViewInteractions = .init(), mayItems: Bool = true, alwaysStaticItems: Bool = false) {
-        self.init(ChatPlainTextValue(label.string, foreground: label.foreground), interactions: interactions, mayItems: mayItems, alwaysStaticItems: alwaysStaticItems) { width in
+        self.init(ChatPlainTextValue(label.string, foreground: { label.foreground(at: $0).map { PlatformColor($0) } }), interactions: interactions, mayItems: mayItems, alwaysStaticItems: alwaysStaticItems) { width in
             TelegramTextLayout(label, width: width, lineLimit: lineLimit, alignment: alignment)
         }
     }

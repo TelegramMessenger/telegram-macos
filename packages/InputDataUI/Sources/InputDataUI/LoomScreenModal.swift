@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 import LoomAppKit; import Colors; import FoundationUtils
@@ -107,8 +107,8 @@ open class LoomScreenModal: NSObject, ModalPresentable {
         }
         screen.didRemovedFromStack()
     }
-    open func becomeFirstResponder() -> Bool? { currentPage.meta["autoFocus"] == .bool(false) ? false : true }
-    open func firstResponder() -> NSResponder? { currentPage.firstResponder() ?? screen.view }
+    open func becomeFirstResponder() -> Bool? { handleAllEvents ? currentPage.meta["autoFocus"] != .bool(false) : nil }
+    open func firstResponder() -> LoomFocusTarget? { handleAllEvents ? currentPage.firstResponder() ?? screen.view : nil }
     open func returnKeyAction() -> KeyHandlerResult {
         guard pendingPage == nil else { return .invoked }
         return meta["returnKeyPassthrough"]?.isTruthy == true ? .rejected : currentPage.returnKeyAction()
@@ -353,7 +353,7 @@ open class LoomScreenModal: NSObject, ModalPresentable {
         loaded = true
         viewDidLoad()
     }
-    public func modalAttach(_ modal: LoomDocumentModal?, window: NSWindow) {
+    public func modalAttach(_ modal: LoomDocumentModal?, window: LoomHostWindow) {
         self.modal = modal
         presentationWindow = nil
     }
@@ -369,11 +369,11 @@ open class LoomScreenModal: NSObject, ModalPresentable {
             presentation.cancel()
         }
     }
-    public func modalWillAppear() { viewWillAppear(true) }
+    public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
     public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
-    public func modalWillDisappear() { viewWillDisappear(true) }
+    public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
     public func modalDidDisappear() { viewDidDisappear(true) }
-    public func modalFirstResponder() -> NSResponder? { firstResponder() }
+    public func modalFirstResponder() -> LoomFocusTarget? { firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
         guard frame != contentFrame else { return }
         let resized = frame.size != contentFrame.size
@@ -385,8 +385,8 @@ open class LoomScreenModal: NSObject, ModalPresentable {
     }
     open var contentBelowBackground: Bool { false }
     open var redirectMouseAfterClosing: Bool { false }
-    open var handleAllEvents: Bool { true }
-    open var canBecomeResponder: Bool { true }
+    public var handleAllEvents = true
+    open var canBecomeResponder: Bool { handleAllEvents }
     open func modalBackgroundClick() {
         if !currentPage.handle("backdropClick") { _ = modal?.route("defaultBackground") }
     }
@@ -459,8 +459,8 @@ open class LoomScreenModal: NSObject, ModalPresentable {
             if !extraImage.isEmpty { done.extraEnabled = r["extraEnabled"]?.isTruthy ?? enabled }
             done.badge = badge
             done.imageInset = image == nil && badge.isEmpty ? 6 : CGFloat(r["imageInset"]?.asDouble ?? 0)
-            done.accent = r["accent"]?.asString.flatMap { Self.themeColor(.string($0), in: theme) }.flatMap(NSColor.init(cgColor:))
-            done.accentText = r["text"]?.asString.flatMap { Self.themeColor(.string($0), in: theme) }.flatMap(NSColor.init(cgColor:))
+            done.accent = r["accent"]?.asString.flatMap { Self.themeColor(.string($0), in: theme) }.map { PlatformColor($0) }
+            done.accentText = r["text"]?.asString.flatMap { Self.themeColor(.string($0), in: theme) }.map { PlatformColor($0) }
         }
     }
     private struct HeaderState: Equatable {
@@ -492,14 +492,14 @@ open class LoomScreenModal: NSObject, ModalPresentable {
         guard let slot = chromeMeta["titleBadgeState"]?.asString, case let .record(fields)? = page.loomView?.runtime.value(of: slot),
               let text = fields["text"]?.asString, !text.isEmpty else { return nil }
         return ModalHeaderBadge(text: page.localize(text),
-                                background: Self.badgeColor(fields["background"]) ?? NSColor(red: 0.77, green: 0.64, blue: 1, alpha: 1),
-                                foreground: Self.badgeColor(fields["color"]) ?? NSColor(red: 0.12, green: 0.08, blue: 0.2, alpha: 1))
+                                background: Self.badgeColor(fields["background"]) ?? PlatformColor(red: 0.77, green: 0.64, blue: 1, alpha: 1),
+                                foreground: Self.badgeColor(fields["color"]) ?? PlatformColor(red: 0.12, green: 0.08, blue: 0.2, alpha: 1))
     }
-    private static func badgeColor(_ value: Value?) -> NSColor? {
+    private static func badgeColor(_ value: Value?) -> PlatformColor? {
         guard var hex = value?.asString else { return nil }
         if hex.hasPrefix("#") { hex.removeFirst() }
         guard hex.count == 6, let rgb = UInt32(hex, radix: 16) else { return nil }
-        return NSColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+        return PlatformColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
     private func rightButtonSpec(for page: LoomScreenController) -> Value? {
         guard let slot = (page === screen ? meta : page.meta)["rightButton"]?.asString else { return nil }
@@ -691,7 +691,7 @@ open class LoomScreenModal: NSObject, ModalPresentable {
     open var cornerRadius: CGFloat { isFullScreen ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: meta["sensitive"]?.isTruthy == true ? nil : screen.screenId) }
     open var chromeScreenId: String? { isFullScreen || meta["sensitive"]?.isTruthy == true ? nil : screen.screenId }
     open var isVisualEffectBackground: Bool { meta["backdrop"]?.asString == "blur" }
-    open var background: NSColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : NSColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
+    open var background: PlatformColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
     open var dynamicSize: Bool { !isFixedSize || fitHeight != nil || windowSizeSlot != nil }
     private var fitHeight: CGFloat? { isFixedSize ? meta["fitHeight"]?.asDouble.map { CGFloat($0) } : nil }
     private var isFixedSize: Bool { meta["size"]?.asString == "fixed" }
@@ -712,13 +712,13 @@ open class LoomScreenModal: NSObject, ModalPresentable {
     }
     open var responderPriority: HandlerPriority { meta["priority"]?.asString == "supreme" ? .supreme : .modal }
     open var shouldCloseAllTheSameModals: Bool { false }
-    open var containerBackground: NSColor {
-        guard let color = modalColor(stateChrome.background ?? chromeMeta["modalBackground"]).flatMap({ NSColor(cgColor: $0) }), color.alphaComponent > 0 else { return .clear }
+    open var containerBackground: PlatformColor {
+        guard let color = modalColor(stateChrome.background ?? chromeMeta["modalBackground"]).map { PlatformColor($0) }, color.alphaComponent > 0 else { return .clear }
         return color
     }
-    private var documentListBackground: NSColor? {
+    private var documentListBackground: PlatformColor? {
         guard let value = stateChrome.listBackground ?? chromeMeta["modalListBackground"], value != .null else { return nil }
-        return value.asString == "clear" ? .clear : modalColor(value).flatMap { NSColor(cgColor: $0) }
+        return value.asString == "clear" ? .clear : modalColor(value).map { PlatformColor($0) }
     }
     private var reservedHeight: CGFloat { 130 + (modalInteractions?.height ?? 0) }
     private var buttonlessHeaderGap: CGFloat {
@@ -766,6 +766,7 @@ open class LoomScreenModal: NSObject, ModalPresentable {
     static func morphs(_ page: LoomScreenController) -> Bool { page.meta["pageTransition"]?.asString == "morph" }
     public var modalTheme: ModalTheme {
         if let chromeTheme { return chromeTheme }
+        if meta["chromeBackground"] == "card" { return .init(background: activeTheme.colors.background, listBackground: activeTheme.colors.background) }
         let list = documentListBackground
         guard presentation != nil || hidesInactiveHeaderTitle else { return list.map { .init(listBackground: $0) } ?? ModalTheme() }
         let colors = activeTheme.colors

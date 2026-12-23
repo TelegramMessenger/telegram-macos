@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import TelegramCallsCore
-import LoomAppKit; import Colors
+import Colors
 import TelegramCore
 import Postbox
 import TelegramContext
@@ -14,7 +14,7 @@ import InputDataUI
 import LoomCore
 import LoomUI
 
-private let storyStreamCrownSize: CGSize = TelegramThemeHooks.shared.image(.iconLiveStreamTopCrown).precomposed(NSColor.white.withAlphaComponent(0.7)).backingSize
+private let storyStreamCrownSize: CGSize = TelegramThemeHooks.shared.image(.iconLiveStreamTopCrown).precomposed(PlatformColor.white.withAlphaComponent(0.7)).backingSize
 private let storyStreamLiveBadgeSize: CGSize = generateLiveStreamBadge(fontSize: 7).backingSize
 
 final class StoryStreamRow {
@@ -63,9 +63,13 @@ final class StoryStreamRowFactory {
         .string("\(amount) " + L.voiceOver.commonStars)
     }
 
+    static func isAdmin(_ message: GroupCallMessagesContext.Message) -> Bool {
+        message.isFromAdmin && message.paidStars == nil
+    }
+
     func makeRow(_ message: GroupCallMessagesContext.Message, id rowId: String, position: Int32?, preview: Bool = false) -> StoryStreamRow {
         let paidStars = message.paidStars
-        let isAdmin = message.isFromAdmin && paidStars == nil && Bool.random()
+        let isAdmin = Self.isAdmin(message)
 
         let (text, entities) = StoriesHooks.shared.fixUndefinedEmojies(message.text.isEmpty ? " " : message.text.fullTrimmed.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " "), message.entities)
         let value = ChatMessageEntities.caption(text, entities: entities, context: context, fontSize: 13,
@@ -132,7 +136,7 @@ final class StoryStreamRowFactory {
         return .record([
             "id": .string(id), "title": .string(title.prefixWithDots(30)),
             "date": .int(Int(message.date)), "lifetime": .int(Int(message.lifetime)), "now": .int(Int(now)),
-            "scale": .double(System.backingScale), "live": .bool(message.id.space == .remote), "t0": .double(CACurrentMediaTime()),
+            "scale": .double(System.backingScale), "live": .bool(message.id.space == .remote), "t0": .double(ProcessInfo.processInfo.systemUptime),
             "color": .string(StoryStreamHex.rgba(color, alpha: 1)), "tint": .string(StoryStreamHex.rgba(color, alpha: 0.2)),
             "members": .string(StoryStreamHex.rgba(GroupCallTheme.membersColor, alpha: 0.5)),
             "av": avatar(message), "label": .string(title), "value": stars(amount)

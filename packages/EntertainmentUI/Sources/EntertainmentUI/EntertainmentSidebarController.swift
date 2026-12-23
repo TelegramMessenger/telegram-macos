@@ -1,28 +1,11 @@
-import QuartzCore
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramContext
-import LoomAppKit
 
-public func entertainmentSidebarController(context: any AccountContextProtocol, entertainment: LoomScreenHost, onAvailabilityUpdated: @escaping () -> Void) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let picker = EntertainmentSidebarPicker(entertainment: entertainment)
-    let modern: Bool
-    if #available(macOS 26.0, *) { modern = true } else { modern = false }
-    let media: LoomNativeControlFactory = { element, _ in element.style.image == "entertainment:picker" ? picker.slot : nil }
-    guard let screen = LoomScreens.make(.bundled(id: "entertainment.sidebar", bundle: .module), environment: environment, account: context, state: ["macOS26": .bool(modern)], media: media) as? LoomScreenController else { return nil }
-    screen.onEvent = { [weak screen] event, args in
-        if let host = screen?.loomView { picker.receive(event, args, host: host) }
-    }
-    screen.observe("canSendMessages") { _ in onAvailabilityUpdated() }
-    return screen
-}
-
-private final class EntertainmentSidebarPicker {
+private final class EntertainmentSidebarPicker: LoomScreenLibrary {
     private let entertainment: LoomScreenHost
-    private weak var host: LoomView?
-    private var floatingMask: CALayer?
 
     lazy var slot = LoomViewSlot(entertainment.view)
 
@@ -30,44 +13,51 @@ private final class EntertainmentSidebarPicker {
         self.entertainment = entertainment
     }
 
-    func receive(_ event: String, _ args: [Value], host: LoomView) {
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        if #available(macOS 26.0, *) { screen.state["macOS26"] = true } else { screen.state["macOS26"] = false }
+        screen.media = { [weak self] element, _ in element.style.image == "entertainment:picker" ? self?.slot : nil }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        screen.onEvent = { [weak self, weak screen] event, args in
+            if let host = screen?.loomView { self?.receive(event, args, host: host) }
+        }
+    }
+
+    private func receive(_ event: String, _ args: [Value], host: LoomView) {
         let animated = args.first?.isTruthy ?? false
         switch event {
         case "prepare": prepare(for: host)
         case "willAppear": entertainment.viewWillAppear(animated)
         case "didAppear": entertainment.viewDidAppear(animated)
         case "willDisappear": entertainment.viewWillDisappear(animated)
-        case "didDisappear": didDisappear(animated)
+        case "didDisappear": didDisappear(animated, from: host)
         default: break
         }
     }
 
     private func prepare(for host: LoomView) {
         entertainment.popover?.close(animated: false)
-        if self.host !== host {
-            self.host = host
-            floatingMask = entertainment.view.layer?.mask
-        }
         EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: { [weak host] in
             host?.handle("pickerWillFloat")
         })
     }
 
-    func didDisappear(_ animated: Bool) {
+    private func didDisappear(_ animated: Bool, from host: LoomView) {
         EntertainmentPanel.binding(entertainment)?.setDocked(willFloat: nil)
-        entertainment.view.layer?.mask = floatingMask
-        floatingMask = nil
-        host = nil
         entertainment.viewDidDisappear(animated)
+        host.releaseNative(id: "picker")?.removeFromSuperview()
     }
 }
 
 public final class EntertainmentSidebarPane: LoomSplitPane {
     private static let geometry = EntertainmentPanel.geometry()
     public static let paneWidth: CGFloat = geometry?.sidebarWidth ?? 0
-    private let screen: LoomScreenController
+    public let screen: LoomScreenController
 
-    public init(screen: LoomScreenController) {
+    public init?(context: any AccountContextProtocol) {
+        guard let entertainment = context.bindings.entertainment() as? LoomScreenHost,
+              let screen = LoomScreens.controller("entertainment.sidebar", context: context, native: ["picker": EntertainmentSidebarPicker(entertainment: entertainment)]) as? LoomScreenController else { return nil }
         self.screen = screen
     }
 
@@ -75,7 +65,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
     public var splitPaneIsLoaded: Bool { screen.isLoaded() }
     public var splitPaneInsets: NSEdgeInsets { Self.geometry?.sidebarInsets ?? NSEdgeInsets() }
 
-    public func splitPanePrepare(frame: NSRect) {
+    public func splitPanePrepare(frame: CGRect) {
         screen._frameRect = frame
     }
 

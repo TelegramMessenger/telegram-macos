@@ -13,13 +13,13 @@ Untrusted input is anything the host did not build itself:
 - data that reaches a running document: state the host sets, `source` publications, async replies, tilemaps, sprite sheets and physics commands;
 - media and packages: models (glTF, GLB, model payloads), audio, images, plugin archives, plugin metadata and signatures.
 
-The property this page is about is **memory safety**: untrusted input must not cause an out-of-bounds read or write, a use after free or a type confusion in the host process. Resource limits (time, memory, element counts) are in [security.md](security.md#runtime-limits). A Swift runtime trap (a failed precondition, an integer overflow, an invalid numeric conversion) ends the process. That is a crash, not memory corruption: the admission checks on this page reject most malformed input before it reaches a trap, but availability is not part of the guarantee.
+The property this page is about is **memory safety**: untrusted input must not cause an out-of-bounds read or write, a use after free or a type confusion in the host process. Resource limits (time, memory, element counts) are in [security.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/security.md#runtime-limits). A Swift runtime trap (a failed precondition, an integer overflow, an invalid numeric conversion) ends the process. That is a crash, not memory corruption: the admission checks on this page reject most malformed input before it reaches a trap, but availability is not part of the guarantee.
 
 Outside the engine's guarantee: the implementations of host library functions; Metal shader code (custom shaders need app trust, [shaders.md](shaders.md)); system frameworks that parse data themselves (Core Text, ImageIO, AVFoundation, the Security framework, Foundation's JSON and property-list parsers); and the C atomics in `LoomAtomic` and `Loom2DAtomics`, which operate only on engine-owned words.
 
 ## Guarantees
 
-1. **External input is source.** Hosts compile `.loom` text; compiled `.loomb` bytes are loaded only when the host built them. The decoder validates every index, jump, size and depth it reads ([security.md](security.md#decoding)).
+1. **External input is source.** Hosts compile `.loom` text; compiled `.loomb` bytes are loaded only when the host built them. The decoder validates every index, jump, size and depth it reads ([security.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/security.md#decoding)).
 2. **Document execution is bounds-checked Swift.** The compiler, the `.loomb` decoder, the interpreter, the kernel tier, actions, values, records, the standard library and the data parsers documents reach (JSON, regex, dates, rich text) use checked storage. The only pointer-shaped APIs on these paths are the four helpers listed under [Document execution](#document-execution), and none of them indexes memory with a document value.
 3. **No unchecked exclusivity or unchecked builds.** No module uses `@exclusivity(unchecked)`, `-enforce-exclusivity=unchecked`, `unsafeFlags` or `-Ounchecked`.
 4. **Raw pointers left in the engine address engine-owned storage.** Every index they use is produced by the engine; every value from a document, a payload or a public API is checked or clamped where it enters (the admission point), not inside the loop.
@@ -105,8 +105,8 @@ Untrusted values reach these loops only through admission points that check or c
 | `.loomb` from the host's compiler | `Document(data:)` in the host process, checked Swift | A validated document |
 | JSON, regex, dates and rich text in documents | `LoomJSON` (checked Swift: 64 KiB, 8,192 values and depth 24 by default; duplicate keys refused on request), a bounded regex automaton, fixed-width date fields | Values within the runtime limits |
 | Model, audio and GID payloads; asset replies | `ModelPreviewPayload.decode`, `LoomAudioPayload.decode`, `LoomAssetValuePayload.decode`, `LoomAssetArchivePayload`, all on `LoomWireBytes`: checked `Span` loads on macOS 10.14.4 and later, checked `Data` indexing on 10.13 | Typed payloads whose counts, ranges and lengths are verified (`validate(limits:)`) |
-| Plugin archives (ZIP, deflate, CRC), legacy plist packages, JSON and plist metadata, legacy store records, localization tables | `LoomAssetService` (`LoomAssetServer`), for an XPC helper | Files, or a flat value record |
-| CMS signatures | `LoomCMSVerifierServer`, for an XPC helper | Only the signer's signature, algorithm and signed attributes (`LoomCMSSignerRecord`, bounded); the host verifies the signature against its pinned leaf key itself |
+| Plugin archives (ZIP, deflate, CRC), legacy plist packages, JSON and plist metadata, legacy store records, localization tables | `LoomAssetService` (`LoomAssetProcessor.answer` in Telegram, `LoomAssetServer` in other hosts), for an isolated helper | Files, or a flat value record |
+| CMS signatures | `LoomCMSVerifierServer`, for an isolated helper | Only the signer's signature, algorithm and signed attributes (`LoomCMSSignerRecord`, bounded); the host verifies the signature against its pinned leaf key itself |
 | glTF and GLB | `LoomGLTF`: a nesting-depth scan, Foundation JSON, then checked buffer reads; positions must be finite and within ±10⁹ (`ModelPreviewPayload.maxPositionMagnitude`, the bound Loom3D applies when it loads a payload) | A `ModelPreviewPayload` the host validates again |
 | Tiled maps in `tilemap(tiled:)` | The compiler: Foundation JSON, at most 8 MiB | Tilemap values, checked as in [Game data](#physics-2d-game-and-3d) |
 
@@ -126,7 +126,7 @@ A host has inputs of its own that never reach the engine's parsers: its own JSON
 
 | Test | What it covers |
 |---|---|
-| `loomc fuzz` | Child-process fuzzing of `decoder`, `compiler`, `vm`, `runtime`, `json`, `regex`, `date`, `modelPayload`, `audioPayload` and `gltf`; the input and seed of every crash or hang are saved ([security.md](security.md#fuzzing)) |
+| `loomc fuzz` | Child-process fuzzing of `decoder`, `compiler`, `vm`, `runtime`, `json`, `regex`, `date`, `modelPayload`, `audioPayload` and `gltf`; the input and seed of every crash or hang are saved ([security.md](https://github.com/TelegramMessenger/Loom/blob/main/docs/security.md#fuzzing)) |
 | `FuzzTests`; `ModelWireTests`, `GLTFImportTests`, `AudioPayloadTests` | Fixed slices of the decoder, compiler, VM, runtime, JSON, regex and date targets plus saved regressions; mutation fuzzing of the model, glTF and audio decoders |
 | `VMSafetyTests` | About 230,000 random programs per run through the interpreter, the kernel tier and loop actions |
 | `AdmissionFuzzTests` | About 1.67 million physics, 2D, game and 3D boundary cases per run |

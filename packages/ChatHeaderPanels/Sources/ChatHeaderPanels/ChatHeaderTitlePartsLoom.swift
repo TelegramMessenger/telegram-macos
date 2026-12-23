@@ -1,9 +1,9 @@
 import InputDataUI
-import Cocoa
+import Foundation
 import ChatCore
 import InlineStickerLayer
 
-import LoomAppKit; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -229,7 +229,7 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
     static func avatarSignal(_ spec: ChatHeaderTitleAvatarSpec, account: Account, size: CGSize, scale: CGFloat) -> Signal<(CGImage?, Bool), NoError> {
         if spec.deleted {
             let icon = theme.icons[.deletedAccount]
-            return .single((renderEmptyPhoto(size, type: .icon(colors: theme.colors.peerColors(Int(spec.peer.id.id._internalGetInt64Value() % 7)), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(min(50, size.width - 20), min(size.height - 20, 50))), cornerRadius: nil), bubble: spec.peer.isMonoForum), false))
+            return .single((renderEmptyPhoto(size, type: .icon(theme.colors.peerColors(Int(spec.peer.id.id._internalGetInt64Value() % 7)), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(min(50, size.width - 20), min(size.height - 20, 50))), cornerRadius: nil), bubble: spec.peer.isMonoForum), false))
         }
         let photo: PeerPhoto = .peer(spec.peer, spec.representation, spec.nameColor, spec.letters, nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(12), synchronousLoad: false, disableForum: spec.disableForum)
@@ -250,7 +250,7 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
             icon = theme.icons[.searchSaved]
             inset = 12
         }
-        return .single(renderEmptyPhoto(size, type: .icon(colors: theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
+        return .single(renderEmptyPhoto(size, type: .icon(theme.colors.peerColors(5), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
     }
 
     static func topicImage(_ file: TelegramMediaFile, side: CGFloat, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
@@ -262,7 +262,7 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
         let size = NSMakeSize(side, side)
         guard let resource = file.resource as? ForumTopicIconResource, let make = TelegramUtilsHooks.shared.topicImage else { return nil }
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, emptyColor: nil)
-        let disposable = (make(resource.title, resource.bgColors, resource.strokeColors) |> map { data -> CGImage? in
+        let disposable = (make(resource.title, resource.iconColor) |> map { data -> CGImage? in
             let context = data.execute(arguments, data.data)
             return context?.displayImage(content: true)
         } |> deliverOnMainQueue).start(next: { image in
@@ -283,7 +283,7 @@ enum ChatHeaderStoryRingLoom {
         var unseen: Int
     }
 
-    static func activeColors(_ ring: Ring) -> [NSColor] {
+    static func activeColors(_ ring: Ring) -> [PlatformColor] {
         if theme.colors.parent.isMonochrome {
             let accent = theme.colors.accent
             let muted = theme.colors.darkGrayText
@@ -293,30 +293,30 @@ enum ChatHeaderStoryRingLoom {
             return ring.closeFriends ? [muted, accent] : [accent, muted]
         }
         if ring.live {
-            return [NSColor(rgb: 0xFF3777), NSColor(rgb: 0xFF2D55)]
+            return [PlatformColor(rgb: 0xFF3777), PlatformColor(rgb: 0xFF2D55)]
         }
         if ring.closeFriends {
-            return [NSColor(rgb: 0x7CD636), NSColor(rgb: 0x26B470)]
+            return [PlatformColor(rgb: 0x7CD636), PlatformColor(rgb: 0x26B470)]
         }
-        return [NSColor(rgb: 0x34C76F), NSColor(rgb: 0x3DA1FD)]
+        return [PlatformColor(rgb: 0x34C76F), PlatformColor(rgb: 0x3DA1FD)]
     }
 
-    static func inactiveColors() -> [NSColor] {
+    static func inactiveColors() -> [PlatformColor] {
         if theme.colors.isDark {
             let color = theme.colors.grayText.withAlphaComponent(0.5)
             return [color, color]
         }
-        return [NSColor(rgb: 0xD8D8E1), NSColor(rgb: 0xD8D8E1)]
+        return [PlatformColor(rgb: 0xD8D8E1), PlatformColor(rgb: 0xD8D8E1)]
     }
 
-    static func loadingColors(_ ring: Ring) -> [NSColor] {
+    static func loadingColors(_ ring: Ring) -> [PlatformColor] {
         if ring.hasUnseen {
-            return ring.closeFriends ? [NSColor(rgb: 0x7CD636), NSColor(rgb: 0x26B470)] : [NSColor(rgb: 0x34C76F), NSColor(rgb: 0x3DA1FD)]
+            return ring.closeFriends ? [PlatformColor(rgb: 0x7CD636), PlatformColor(rgb: 0x26B470)] : [PlatformColor(rgb: 0x34C76F), PlatformColor(rgb: 0x3DA1FD)]
         }
         return inactiveColors()
     }
 
-    private static func hexes(_ colors: [NSColor]) -> Value {
+    private static func hexes(_ colors: [PlatformColor]) -> Value {
         .list(colors.map { .string($0.loomSRGBHex) })
     }
 
@@ -453,11 +453,11 @@ extension ChatHeaderTitleLoomView {
         documentKey.isEmpty ? "avatar" : documentKey + "|avatar"
     }
 
-    var avatarInteractionView: NSView? {
+    var avatarInteractionView: LoomHost? {
         loomScreen?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey), capturesSnapshot: drawsAvatar)
     }
 
-    var avatarImageInteractionView: NSView? {
+    var avatarImageInteractionView: LoomHost? {
         guard drawsAvatar else { return avatarInteractionView }
         return loomScreen?.view.interactionView(id: "avatar.image")
     }

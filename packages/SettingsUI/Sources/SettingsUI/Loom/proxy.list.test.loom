@@ -100,3 +100,11 @@ test "the protected document honors the host dialog layout with the bundled prel
     tap("add")
     expectCall("proxy.edit", args: [""], count: 1)
 }
+
+test "tapping the off enable switch enables proxy when enabled has no active server" {
+    set(measureButtons: false, settings: ["enabled": true, "selectedKind": nil, "serverCount": 1, "calls": false])
+    expect(!active())
+    tap("enable")
+    expectCall("proxy.enable", count: 1)
+    expectCall("proxy.disable", count: 0)
+}

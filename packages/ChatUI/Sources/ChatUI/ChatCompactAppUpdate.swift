@@ -1,4 +1,4 @@
-import Cocoa
+import Colors; import Foundation; import PlatformServices
 import InputDataUI
 import Localization
 import LoomCore
@@ -19,7 +19,7 @@ final class ChatCompactAppUpdate {
     struct Text: Equatable {
         let frame: CGRect
         let string: String
-        let font: NSFont
+        let font: LoomFont
     }
 
     static let toggleAnchor = "appUpdate:toggle"
@@ -134,7 +134,7 @@ final class ChatCompactAppUpdate {
         return Layout(size: size, toggle: toggle, tailMaxX: ceil(tailMaxX), texts: selectable)
     }
 
-    static func selectable(_ text: Text, color: NSColor) -> (host: LoomHostTextLayout, spans: ChatTextSpans)? {
+    static func selectable(_ text: Text, color: PlatformColor) -> (host: LoomHostTextLayout, spans: ChatTextSpans)? {
         let spans = ChatTextSpans(text.string, color: color, font: text.font)
         guard let layout = spans.layout(width: ceil(text.frame.width), alignment: .leading, mode: .standard), layout.selectionText != nil else { return nil }
         return (layout.host, spans)

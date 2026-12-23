@@ -1,15 +1,9 @@
 import Foundation
-import LoomUI
-import QuartzCore
 import TelegramCore
 
 enum QrStudioClock {
-    private static let epoch = CACurrentMediaTime()
-    static var now: Double { CACurrentMediaTime() - self.epoch }
-}
-
-extension QrStudioColor {
-    var cgColor: CGColor { CGColor.loomSRGB(red: self.r, green: self.g, blue: self.b, alpha: 1.0) }
+    private static let epoch = ProcessInfo.processInfo.systemUptime
+    static var now: Double { ProcessInfo.processInfo.systemUptime - self.epoch }
 }
 
 struct QrStudioEmojiItem: Equatable {

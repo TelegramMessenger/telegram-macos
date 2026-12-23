@@ -18,17 +18,17 @@ import LoomCore
 import LoomUI
 
 public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
-    public let attachmentLayer: CALayer = SimpleLayer()
+    public let attachmentLayer = SimpleLayer()
     public let renderSize: CGSize
     public var fileId: Int64 { attachment.fileId }
 
     private let attachment: TextInputTextCustomEmojiAttribute
     private let context: any AccountContextProtocol
-    private let textColor: NSColor
-    private weak var hostView: NSView?
+    private let textColor: PlatformColor
+    private weak var hostView: PlatformHost? { didSet { media?.superview = hostView } }
     private var media: InlineStickerItemLayer?
 
-    init(attachment: TextInputTextCustomEmojiAttribute, size: CGSize, context: any AccountContextProtocol, textColor: NSColor, playPolicy: LottiePlayPolicy) {
+    init(attachment: TextInputTextCustomEmojiAttribute, size: CGSize, context: any AccountContextProtocol, textColor: PlatformColor, playPolicy: LottiePlayPolicy) {
         self.attachment = attachment
         self.renderSize = size
         self.context = context
@@ -37,9 +37,8 @@ public final class InputAnimatedEmojiAttach: InputEmojiLayerAttachment {
         updatePlayPolicy(playPolicy)
     }
 
-    public func hosted(in view: NSView?) {
+    public func hosted(in view: PlatformHost?) {
         hostView = view
-        media?.superview = view
         if view != nil { media?.isPlayable = !TelegramUtilsHooks.shared.isLite(.emoji) }
     }
 
@@ -109,7 +108,7 @@ public final class TextView_Interactions {
     public var processAttriburedCopy: (NSAttributedString) -> Bool = { _ in return false }
     public var responderDidUpdate:()->Void = { }
     
-    public var filterEvent: (NSEvent)->Bool = { _ in return true }
+    public var filterEvent: (PlatformInputEvent) -> Bool = { _ in return true }
 }
 
 
@@ -180,8 +179,8 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     
     public func applyInputTheme(_ palette: LoomTheme, fontSize: CGFloat? = nil) {
         let base = theme.inputTheme
-        func resolve(_ token: String, _ fallback: NSColor) -> NSColor {
-            palette.colorOrNil(.token(token)).flatMap(NSColor.init(cgColor:)) ?? fallback
+        func resolve(_ token: String, _ fallback: PlatformColor) -> PlatformColor {
+            palette.colorOrNil(.token(token)).map { PlatformColor($0) } ?? fallback
         }
         let next = InputViewTheme(
             quote: base.quote,
@@ -207,7 +206,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     public var placeholderFontSize: CGFloat? = nil
     public var placeholder: String = "" {
         didSet {
-            self.view.placeholderString = LoomCoreTextBackend.Label(placeholder, font: .normal(placeholderFontSize ?? inputTheme.fontSize), color: inputTheme.grayTextColor)
+            self.view.placeholderString = LoomCoreTextBackend.Label(placeholder, font: .normal(placeholderFontSize ?? inputTheme.fontSize), color: inputTheme.grayTextColor.cgColor)
             self.inputView.setAccessibilityLabel(placeholder.isEmpty ? nil : placeholder)
         }
     }
@@ -294,7 +293,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         return translateConfig.canTranslate
     }
 
-    public func inputTextTranslateLockIcon() -> NSImage? {
+    public func inputTextTranslateLockIcon() -> LoomImage? {
         guard let context = self.context else { return nil }
         if context.isPremium {
             return nil
@@ -653,8 +652,8 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public var isSelectable: Bool {
-        get { inputView.isSelectable }
-        set { inputView.isSelectable = newValue }
+        get { inputView.allowsSelection }
+        set { inputView.allowsSelection = newValue }
     }
 
     public var hasMarkedText: Bool { inputView.hasMarkedText() }

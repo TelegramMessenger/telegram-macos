@@ -1,46 +1,46 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import InputTextView
 import LoomCore
+import LoomTelegram
 import LoomUI
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import InputView
 
 public final class ChatPreviewChromeSurface {
     public let view: LoomView
 
-    private var ink: LabelInk?
-    private var authorInk: LabelInk?
-    private var authorPointer: AuthorPointer? { view.plugin(AuthorPointer.self) }
+    private let registry = LoomHostText(limit: 16, costLimit: 256 * 1024, keepsTextForRegistration: true)
+    private lazy var badgeText = Label(kind: "badge", registry: registry)
+    private lazy var authorText = Label(kind: "author", registry: registry)
+    private var authorPointer: AuthorPointer? { Self.authorPointers.object(forKey: view) }
+    private static let authorPointers = NSMapTable<LoomView, AuthorPointer>.weakToWeakObjects()
 
     private static let installsAuthorPointer: Void = {
         LoomPlugins.register { view, _ in
-            view.runtime.value(of: "previewRowRoot")?.isTruthy == true ? AuthorPointer() : nil
+            guard view.runtime.value(of: "previewRowRoot")?.isTruthy == true else { return nil }
+            let pointer = AuthorPointer()
+            authorPointers.setObject(pointer, forKey: view)
+            return ChatDrawnRowsHooks.shared.pointerPlugin(pointer)
         }
     }()
-    private var tints: [String: CGColor] = [:]
 
     public init(document: Document) {
         _ = Self.installsAuthorPointer
         view = LoomView(document: document, initialState: ["previewRowRoot": .bool(true)],
-                        trust: .app, startsSources: false, rendersInitially: false)
+                        trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: registry)
         view.acceptsFocus = false
         view.backgroundToken = "clear"
         view.layer?.masksToBounds = true
         view.contentLayer.zPosition = 1
         view.pointerTrackingRects = []
-        view.hostedLayers = { [weak self] element in
-            if let ink = self?.ink, element.style.image == "preview:badge:" + ink.key { return ink }
-            if let ink = self?.authorInk, element.style.image == "preview:author:" + ink.key { return ink }
-            return nil
-        }
         view.hostAccessibilityChildren = { [weak self] children in
-            guard let self, Platform.accessibilityTreeEnabled, !self.view.isHiddenOrHasHiddenAncestor else { return nil }
-            let native = NSAccessibility.unignoredChildren(from: self.view.subviews)
+            guard let self, Platform.accessibilityTreeEnabled, !self.view.isConcealed else { return nil }
+            let native = Platform.current.accessibility.exposed(self.view.subviews)
             return Platform.current.accessibility.readingOrder((children() ?? []) + self.authorAccessibility + native, header: nil)
         }
         view.accessibilityHitFallback = { [weak self] point in
-            self?.authorAccessibility.first(where: { $0.accessibilityFrame().contains(point) })
+            self?.authorAccessibility.first(where: { Platform.current.accessibility.screenFrame(of: $0).contains(point) })
         }
         view.onWindowWillChange = { [weak self] _ in
             guard let self else { return }
@@ -62,113 +62,86 @@ public final class ChatPreviewChromeSurface {
         authorPointer?.move(to: point, in: view)
     }
 
-    private var authorAccessibility: [NSAccessibilityElement] {
+    private var authorAccessibility: [AnyObject] {
         guard let pointer = authorPointer, let element = pointer.accessibility(in: view) else { return [] }
         return [element]
     }
 
-    public func updateAuthor(_ label: TelegramTextLayout?, frame: CGRect, animated: Bool) {
-        let speech = label.map { $0.value.spoken }
-        let binding = label.map { _ in Value.record(["frame": Self.rect(frame), "speech": .string(speech ?? "")]) } ?? .null
-        guard authorPointer?.bind(label, in: view) != false,
-              view.runtime.handle("updatePreviewAuthor", [binding, .bool(animated), .bool(view.window != nil && !view.visibleRect.isEmpty)]) else { return }
-        if let label, case let .record(part)? = view.runtime.value(of: "previewAuthor"), let key = part["key"]?.asString {
-            let current = authorInk.flatMap { $0.key == key ? $0 : nil } ?? LabelInk(key: key)
-            current.bind(label, animated: false, changed: false)
-            authorInk = current
-        } else {
-            authorInk = nil
-        }
-    }
-
-    private static func rect(_ rect: CGRect) -> Value {
-        .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })
-    }
-
-    public func update(_ label: TelegramTextLayout?, in bounds: NSRect, frame: NSRect, background: NSColor?, backgroundFrame: NSRect,
-                       animated: Bool, isMemberTagPreview: Bool, dark: Bool) {
-        let badge = label.map {
-            Value.record(["text": .string($0.value.string), "speech": .string($0.value.spoken),
-                          "frame": Self.rect(frame), "box": .bool(background != nil), "boxFrame": Self.rect(backgroundFrame)])
-        } ?? .null
-        let runtime = view.runtime
-        guard runtime.handle("previewBadge", [badge, .bool(animated), .bool(isMemberTagPreview)]) else { return }
-        if let label, case let .record(part)? = runtime.value(of: "activeBadgeInk"), let key = part["key"]?.asString {
-            let current = ink.flatMap { $0.key == key ? $0 : nil } ?? LabelInk(key: key)
-            current.bind(label, animated: runtime.value(of: "badgeAnimatesGlyphs")?.isTruthy == true,
-                         changed: runtime.value(of: "badgeTextChanged")?.isTruthy == true)
-            ink = current
-        } else {
-            ink?.endMotion()
-            ink = nil
-        }
-        func tintKey(_ value: Value?) -> String? {
-            guard case let .record(part)? = value else { return nil }
-            return part["key"]?.asString
-        }
-
-        let activeTint = tintKey(runtime.value(of: "activeBadgeBox"))
-        let fadingTints = runtime.value(of: "retiringBadgeParts")?.asList?.compactMap { tintKey($0) } ?? []
-        tints = tints.filter { $0.key == activeTint || fadingTints.contains($0.key) }
-        if let activeTint, let background {
-            tints[activeTint] = background.withAlphaComponent(1).cgColor
-        }
-        var palette: LoomTheme = dark ? .dark : .light
-        for (key, tint) in tints {
-            palette.colors["previewBadge-" + key] = tint
-        }
+    public func update(author: TelegramTextLayout?, authorFrame: CGRect, badge: TelegramTextLayout?, in bounds: NSRect, frame: NSRect,
+                       background: PlatformColor?, backgroundFrame: NSRect, animated: Bool, isMemberTagPreview: Bool, dark: Bool) {
+        let palette: LoomTheme = dark ? .dark : .light
         view.performPresentationUpdate {
             if !palette.samePalette(view.theme) { view.theme = palette }
+            let runtime = view.runtime, exposed = view.window != nil && !view.visibleRect.isEmpty
+            if authorPointer?.bind(author, in: view) != false {
+                _ = runtime.handle("updatePreviewAuthor", [authorText.value(author, frame: authorFrame, palette: palette.identity), .bool(animated), .bool(exposed)])
+            }
+            var tag = badgeText.value(badge, frame: frame, palette: palette.identity)
+            if case var .record(facts) = tag, let background {
+                facts["box"] = .string(ChatLoomTextBubble.color(background.withAlphaComponent(1)))
+                facts["boxFrame"] = Self.rect(backgroundFrame).loomValue
+                tag = .record(facts)
+            }
+            _ = runtime.handle("previewBadge", [tag, .bool(animated), .bool(isMemberTagPreview)])
             if view.frame != bounds { view.frame = bounds }
             view.updateNow()
         }
     }
 
-    private final class LabelInk: LoomHostedLayer {
-        let key: String
-        let layer: CALayer = SimpleLayer()
+    private static func rect(_ rect: CGRect) -> [Double] {
+        [rect.minX, rect.minY, rect.width, rect.height]
+    }
 
-        private let drawing = TelegramTextLayer()
-        private var motion: MemberTagTextMotion?
-        private var request: (previous: String?, animated: Bool)?
+    private struct LabelFacts: LoomEncodableRecord {
+        let frame: [Double]
+        let speech, text: String
+        let spans: Value
+    }
 
-        init(key: String) {
-            self.key = key
-            layer.addSublayer(drawing)
+    fileprivate struct Pointer: Encodable {
+        let phase: String
+        let press: Value
+        let range: [Int]?
+        var button = 0
+        let control: Bool
+        let point: [Double]
+    }
+
+    fileprivate struct PointerFacts: LoomEncodableRecord { let labelPointer: Pointer }
+
+    private final class Label {
+        private let kind: String
+        private let registry: LoomHostText
+        private var text: TelegramTextLayout?
+        private var spans = Value.null
+        private var ids: [String] = []
+        private var revision = 0
+
+        init(kind: String, registry: LoomHostText) {
+            self.kind = kind
+            self.registry = registry
         }
 
-        func bind(_ layout: TelegramTextLayout, animated: Bool, changed: Bool) {
-            if changed || motion != nil {
-                request = (drawing.text?.label.string, animated)
+        func value(_ label: TelegramTextLayout?, frame: CGRect, palette: Int) -> Value {
+            defer { text = label }
+            guard let label else { return .null }
+            if text !== label {
+                var links: [String: ChatLoomTextBubble.Link] = [:]
+                revision += 1
+                let id = "preview-\(kind)-\(revision)"
+                spans = ChatLoomTextBubble.hostLayout(for: .init(label, drawingSize: label.layoutSize, origin: .zero), id: id, palette: palette,
+                                                      families: [.entities], links: &links).map {
+                    LoomHostText.spans(id: id, generation: registry.register(id, $0), text: label.value.string)
+                } ?? .null
+                ids.append(id)
+                if ids.count > 4 { registry.unregister(ids.removeFirst()) }
             }
-            drawing.update(layout)
-        }
-
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-            let bounds = CGRect(origin: .zero, size: size)
-            drawing.textSize = size
-            drawing.bounds = bounds.insetBy(dx: -2, dy: -3)
-            drawing.position = CGPoint(x: bounds.midX, y: bounds.midY)
-            if drawing.contentsScale != scale {
-                drawing.contentsScale = scale
-                drawing.setNeedsDisplay()
-            }
-            if let request, let layout = drawing.text {
-                self.request = nil
-                let motion = self.motion ?? MemberTagTextMotion()
-                self.motion = motion
-                motion.update(layout, previousText: request.previous, source: drawing, animated: request.animated)
-            }
-        }
-
-        func endMotion() {
-            request = nil
-            motion = nil
+            return LabelFacts(frame: ChatPreviewChromeSurface.rect(frame), speech: label.value.spoken, text: label.value.string, spans: spans).loomValue
         }
     }
 }
 
-private final class AuthorPointer: LoomViewPlugin {
+private final class AuthorPointer: ChatPointerHandler {
     private typealias Link = (Any, LinkType, NSRange, NSRect)
 
     private(set) var text: TelegramTextLayout?
@@ -180,12 +153,8 @@ private final class AuthorPointer: LoomViewPlugin {
     private var press = Value.null
     private var tracksMotion = false
     private let hover = ChatTextLinkHover()
-    private var element: AuthorAccessibility?
-    private var windowKeyObserver: NSObjectProtocol?
-
-    deinit {
-        if let windowKeyObserver { NotificationCenter.default.removeObserver(windowKeyObserver) }
-    }
+    private var element: (node: AuthorAccessibility, exposed: AnyObject)?
+    private var windowWatch: PlatformWindowWatch?
 
     func bind(_ text: TelegramTextLayout?, in view: LoomView) -> Bool {
         guard self.text !== text else { return true }
@@ -265,13 +234,13 @@ private final class AuthorPointer: LoomViewPlugin {
         move(to: nil, in: view)
     }
 
-    func mouseDown(_ view: LoomView, at point: CGPoint, event: NSEvent) -> Bool {
+    func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
         if capturesPrimary { _ = dispatch("cancelled", at: point, in: view) }
         capturesPrimary = false
         move(to: point, in: view)
         guard let text, hits(at: point, in: view) else { return false }
         capturesPrimary = dispatch("down", at: point, in: view, link: link(text, at: point, in: view),
-                                   control: event.modifierFlags.contains(.control))
+                                   control: event.modifiers.contains(.control))
         return capturesPrimary
     }
 
@@ -298,13 +267,10 @@ private final class AuthorPointer: LoomViewPlugin {
 
     private func dispatch(_ phase: String, at point: CGPoint, in view: LoomView, link: Link? = nil, control: Bool = false) -> Bool {
         let origin = frame(in: view)?.origin ?? .zero
-        let range = link.map { Value.list([.int($0.2.location), .int($0.2.length)]) } ?? .null
-        let input = Value.record(["labelPointer": .record([
-            "phase": .string(phase), "press": press, "range": range, "button": .int(0), "control": .bool(control),
-            "point": .list([.double(Double(point.x - origin.x)), .double(Double(point.y - origin.y))])
-        ])])
+        let pointer = ChatPreviewChromeSurface.Pointer(phase: phase, press: press, range: link.map { [$0.2.location, $0.2.length] }, control: control,
+                                                       point: [point.x - origin.x, point.y - origin.y])
         let runtime = view.runtime
-        guard runtime.handle("bind", [input]), case let .record(result)? = runtime.value(of: "output") else { return false }
+        guard runtime.handle("bind", [ChatPreviewChromeSurface.PointerFacts(labelPointer: pointer).loomValue]), case let .record(result)? = runtime.value(of: "output") else { return false }
         press = result["press"] ?? .null
         tracksMotion = result["trackMotion"]?.isTruthy == true
         if result["open"]?.isTruthy == true, let text, let link {
@@ -319,72 +285,66 @@ private final class AuthorPointer: LoomViewPlugin {
         return result["consume"]?.isTruthy == true
     }
 
-    func accessibility(in view: LoomView) -> NSAccessibilityElement? {
+    func accessibility(in view: LoomView) -> AnyObject? {
         guard let text, case let .record(part)? = view.runtime.value(of: "previewAuthor"),
               let speech = part["speech"]?.asString, !speech.isEmpty else { return nil }
-        if let element { return element }
-        let element = AuthorAccessibility(text: text, speech: speech, pointer: self, view: view)
-        self.element = element
-        return element
+        if let element { return element.exposed }
+        let node = AuthorAccessibility(text: text, speech: speech, pointer: self, view: view)
+        let exposed = Platform.current.accessibility.element(for: node)
+        node.exposed = exposed
+        element = (node, exposed)
+        return exposed
     }
 
     func didRender(_ view: LoomView) { refreshHover(in: view) }
-    func transform(for element: Element) -> CATransform3D? { nil }
     func detach(_ view: LoomView) {
         cancel(in: view)
-        observeWindow(nil, in: view)
+        windowWatch = nil
     }
 
     func windowChanged(_ view: LoomView) {
-        observeWindow(view.window, in: view)
-    }
-
-    private func observeWindow(_ window: NSWindow?, in view: LoomView) {
-        if let windowKeyObserver { NotificationCenter.default.removeObserver(windowKeyObserver) }
-        windowKeyObserver = window.map {
-            NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: $0, queue: .main) { [weak self, weak view] _ in
-                guard let self, let view else { return }
-                self.cancel(in: view)
-            }
+        let watch = windowWatch ?? PlatformWindowWatch([.focus]) { [weak self, weak view] _ in
+            guard let self, let view, self.windowWatch?.state.isKey == false else { return }
+            self.cancel(in: view)
         }
+        windowWatch = watch
+        watch.watch(view.window)
     }
-
-    var blocksScrollFastPath: Bool { false }
 }
 
-private final class AuthorAccessibility: NSAccessibilityElement {
+private final class AuthorAccessibility: PlatformAccessibilityNode {
     private weak var text: TelegramTextLayout?
     private weak var pointer: AuthorPointer?
     private weak var view: LoomView?
     private let speech: String
     private var links: [ChatTextLinkElement]?
+    weak var exposed: AnyObject?
 
     init(text: TelegramTextLayout, speech: String, pointer: AuthorPointer, view: LoomView) {
         self.text = text
         self.speech = speech
         self.pointer = pointer
         self.view = view
-        super.init()
     }
 
-    override func isAccessibilityElement() -> Bool {
+    var isElement: Bool {
         guard let text, pointer?.text === text, let view else { return false }
-        return Platform.accessibilityTreeEnabled && !view.isHiddenOrHasHiddenAncestor && pointer?.frame(in: view) != nil
+        return Platform.accessibilityTreeEnabled && !view.isConcealed && pointer?.frame(in: view) != nil
     }
 
-    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
-    override func accessibilityValue() -> Any? { speech }
-    override func accessibilityParent() -> Any? { view.flatMap { NSAccessibility.unignoredAncestor(of: $0) } }
-    override func accessibilityFrame() -> CGRect {
+    var role: PlatformAccessibilityRole { .staticText }
+    var value: Any? { speech }
+    var parent: Any? { view.flatMap(Platform.current.accessibility.exposedAncestor) }
+    var screenFrame: CGRect {
         guard let view, let window = view.window, let frame = pointer?.frame(in: view) else { return .zero }
         return window.convertToScreen(view.convert(frame, to: nil))
     }
 
-    override func accessibilityChildren() -> [Any]? {
-        guard let text, isAccessibilityElement() else { return nil }
-        if let links { return links }
-        let links = ChatTextLinkElement.elements(of: text, parent: { [weak self] in self },
-            isActive: { [weak self] in self?.isAccessibilityElement() == true },
+    var children: [Any]? {
+        guard let text, isElement else { return nil }
+        if let links { return links.map(\.exposed) }
+        let links = ChatTextLinkElement.elements(of: text, parent: { [weak self] in self?.exposed },
+            isActive: { [weak self] in self?.isElement == true },
             screenFrame: { [weak self, weak text] range in
                 guard let self, let text, let view = self.view, let window = view.window,
                       let frame = self.pointer?.frame(in: view),
@@ -392,6 +352,6 @@ private final class AuthorAccessibility: NSAccessibilityElement {
                 return window.convertToScreen(view.convert(relative.offsetBy(dx: frame.minX, dy: frame.minY), to: nil))
             })
         self.links = links
-        return links
+        return links.map(\.exposed)
     }
 }

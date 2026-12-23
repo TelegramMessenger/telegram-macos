@@ -1,6 +1,8 @@
+requires account
+meta host = "FeatureScreensUI.AudioPlaylistScope"
 title "Telegram.PlayerListController"
 meta assistantTitle = "VoiceOver.Common.Playlist"
-meta presentation = "modal"
+meta presentation = inlinePanel ? "popover" : "modal"
 meta width = compactPlayer == 1 ? 344 : 380
 meta height = compactPlayer == 1 ? 290 : 636
 meta popoverHeightState = "queueHeight"
@@ -140,8 +142,8 @@ on playlistScrolled(previousOffset, scrollPosition) {
             let index = playlist.trackIndex(tracks.items, playback.trackId ?? tracks.anchor)
             if index > 3 { scroll.toOffset("playlist", playlistOffset(index - 3), false) }
         }
-        if tracks.hasLater && previousOffset > start && scrollPosition <= start {
-            audioPlaylist.page("top")
+        if tracks.hasEarlier && previousOffset > start && scrollPosition <= start {
+            audioPlaylist.page("bottom")
         }
     }
 }
@@ -186,7 +188,7 @@ on expand() {
 }
 
 on scrollEnd() {
-    if tracks != nil && (tracks.mode != "chat" || tracks.hasEarlier) { audioPlaylist.page("bottom") }
+    if tracks != nil && (tracks.mode != "chat" || tracks.hasLater) { audioPlaylist.page(tracks.mode == "chat" ? "top" : "bottom") }
 }
 
 on trackMenu(id, saveId) {
@@ -336,7 +338,7 @@ component Player(view) {
                 .opacity(heroOpacity(titleBox, barTitleBox, 0.69))
         }.padding(h: rowInset).fillWidth().margin(top: 206)
         MusicCover(source: cover(playback, tracks), radius: coverRadius(), palette: shownPalette(palette))
-            .margin(top: 21).id("albumCover")
+            .margin(top: 21).id("albumCover").accessibility(role: "none")
             .offset(x: -113 * coverStep(), y: -79 * coverStep()).scale(coverScale())
             .onTap { if collapsed() { emit("expand") } }
         Transport(view: view).margin(top: 298)

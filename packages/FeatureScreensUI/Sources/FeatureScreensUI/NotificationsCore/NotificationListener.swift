@@ -1,8 +1,8 @@
-import CoreGraphics
 import Emoji
 import Foundation
+import LoomCore
 import FoundationUtils
-import PlatformServices
+import PlatformMac
 import HiddenChats
 import InAppSettings
 import ChatModeTypes
@@ -167,7 +167,11 @@ public final class NotificationListener {
             }
         }
         func shouldNotify(_ message: Message, accountPeerId: PeerId) -> Bool {
-            return sender(of: message)?.id != accountPeerId || message.wasScheduled
+            return sender(of: message)?.id != accountPeerId || isScheduledDelivery(message)
+        }
+        func isScheduledDelivery(_ message: Message) -> Bool {
+            guard case .messages = self else { return false }
+            return message.wasScheduled
         }
         func key(for message: Message) -> String {
             switch self {
@@ -234,14 +238,14 @@ public final class NotificationListener {
                         return .single((msgs + rctns, inAppSettings))
                     } else { return .complete() }
                 }
-            } |> mapToSignal { sources, inAppSettings -> Signal<([Source], [MessageId: CGImage], InAppNotificationSettings, Bool), NoError> in
+            } |> mapToSignal { sources, inAppSettings -> Signal<([Source], [MessageId: LoomPixelImage], InAppNotificationSettings, Bool), NoError> in
                 return notificationPhotos(screenLocked: screenLocked) {
-                    var photos: [(MessageId, Signal<CGImage?, NoError>)] = []
+                    var photos: [(MessageId, Signal<LoomPixelImage?, NoError>)] = []
                     for source in sources {
                         for message in source.messages {
                             var peer = source.sender(of: message)
                             if let mainPeer = coreMessageMainPeer(message) {
-                                if mainPeer is TelegramChannel || mainPeer is TelegramGroup || message.wasScheduled { peer = mainPeer }
+                                if mainPeer is TelegramChannel || mainPeer is TelegramGroup || source.isScheduledDelivery(message) { peer = mainPeer }
                             }
                             if message.id.peerId == repliesPeerId { peer = message.chatPeer(account.peerId) }
                             if let peer {
@@ -256,7 +260,7 @@ public final class NotificationListener {
                     return photos
                 } |> map { photos, isLocked in (sources, notificationPhotosByKey(photos), inAppSettings, isLocked) }
             }
-            |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([Source], [MessageId: CGImage], InAppNotificationSettings, Peer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
+            |> mapToSignal { sources, images, inAppSettings, screenIsLocked -> Signal<(([Source], [MessageId: LoomPixelImage], InAppNotificationSettings, Peer, [String: NotificationPresentation], [(PeerMessageSound, String?)]), Bool), NoError> in
                 if sources.isEmpty { return .complete() }
                 return account.postbox.loadedPeerWithId(account.peerId) |> mapToSignal { accountPeer in
                     return account.postbox.transaction { transaction -> [String: NotificationPresentation] in
@@ -298,7 +302,7 @@ public final class NotificationListener {
                         if presentation.muted { if message.consumableMention == nil { continue } }
                         if let thread = source.threadData, thread.notificationSettings.isMuted { if message.consumableMention == nil { continue } }
                         if source.shouldNotify(message, accountPeerId: account.peerId) {
-                            if !self.shouldPresent(accountId: account.id, wasScheduled: message.wasScheduled) {
+                            if !self.shouldPresent(accountId: account.id, wasScheduled: source.isScheduledDelivery(message)) {
                                 alreadyNotified.record(key)
                                 continue
                             }
@@ -314,7 +318,7 @@ public final class NotificationListener {
                                     }
                                 } else if peer.isChannel { hasReplyButton = false }
                             }
-                            if message.wasScheduled || screenIsLocked { hasReplyButton = false }
+                            if source.isScheduledDelivery(message) || screenIsLocked { hasReplyButton = false }
 
                             if screenIsLocked { title = appName }
                             let kind: NotificationPresentation.Preview
@@ -324,7 +328,7 @@ public final class NotificationListener {
                                 kind = .reaction
                             case .messages: kind = .message(secret: message.peers[message.id.peerId] is TelegramSecretChat)
                             }
-                            if message.wasScheduled { if message.id.peerId == account.peerId { title = L.notification.reminder } else { title = "📆 \(title)" } }
+                            if source.isScheduledDelivery(message) { if message.id.peerId == account.peerId { title = L.notification.reminder } else { title = "📆 \(title)" } }
                             if case .reaction = kind { title = presentation.reactionTitle(title, screenLocked: screenIsLocked) }
                             let (text, subText) = presentation.preview(kind, displayPreviews: inAppSettings.displayPreviews, screenLocked: screenIsLocked) {
                                 var text: String, subText: String?
@@ -347,7 +351,7 @@ public final class NotificationListener {
                                     let preview = chatListPreviewText(account: account, for: message, applyUserName: true, notifications: true).text
                                     (text, subText) = splitMessageNotificationText(preview)
                                 }
-                                if message.wasScheduled { subText = nil }
+                                if source.isScheduledDelivery(message) { subText = nil }
                                 if message.id.peerId == repliesPeerId { subText = message.chatPeer(account.peerId)?.displayTitle }
                                 if let threadData = source.threadData, let txt = subText { subText = "\(txt) → \(threadData.info.title)" }
                                 return (text, subText)
@@ -376,13 +380,13 @@ public final class NotificationListener {
                             notification.title = title
                             notification.body = text as String
                             notification.subtitle = subText
-                            notification.image = presentation.photo(images[message.id], screenLocked: screenIsLocked)
+                            notification.image = presentation.photo(images[message.id], screenLocked: screenIsLocked).map { PlatformImage($0) }
                             notification.categoryIdentifier = hasReplyButton ? "reply" : nil
-                            notification.hasActionButton = !message.wasScheduled
+                            notification.hasActionButton = !source.isScheduledDelivery(message)
                             notification.dismissButtonTitle = L.notification.markAsRead
                             var dict: [String : Any] = [:]
 
-                            if message.wasScheduled { dict["wasScheduled"] = true }
+                            if source.isScheduledDelivery(message) { dict["wasScheduled"] = true }
                             if let sourceReference = message.sourceReference, message.id.peerId == repliesPeerId {
                                 setNotificationMessageId(sourceReference.messageId, for: "source", in: &dict)
                             }
@@ -433,9 +437,9 @@ public final class NotificationListener {
 
     struct StoryNotification { let peer: EnginePeer, hideSender: Bool, sound: PeerMessageSound }
     static func storyPhotos(_ notifications: [StoryNotification], screenLocked: Bool,
-                            load: (Peer) -> Signal<(PeerId, CGImage?), NoError>) -> Signal<[(PeerId, CGImage?)], NoError> {
+                            load: (Peer) -> Signal<(PeerId, LoomPixelImage?), NoError>) -> Signal<[(PeerId, LoomPixelImage?)], NoError> {
         guard !screenLocked else { return .single([]) }
-        var photos: [Signal<(PeerId, CGImage?), NoError>] = []
+        var photos: [Signal<(PeerId, LoomPixelImage?), NoError>] = []
         for notification in notifications where !notification.hideSender {
             if photos.isEmpty { photos.reserveCapacity(notifications.count) }
             photos.append(load(notification.peer._asPeer()))
@@ -460,7 +464,7 @@ public final class NotificationListener {
             guard case let .peers(peers) = recentPeers else { return Set() }
             return Set(peers.prefix(5).map { $0.id })
         }
-        let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: CGImage], [(PeerMessageSound, String?)]), Bool), NoError> in
+        let signal = newStoryPeers |> mapToQueue { peers -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
             return combineLatest(appNotificationSettings(accountManager: accountManager) |> take(1), topPeerIds, screenLocked |> take(1), account.postbox.loadedPeerWithId(account.peerId) |> take(1)) |> mapToSignal { inAppSettings, topPeerIds, isLocked, accountPeer in
                 guard shouldPrepareNotifications(primary: primary, notifyAllAccounts: inAppSettings.notifyAllAccounts,
                                                  enabled: inAppSettings.enabled, muteUntil: inAppSettings.muteUntil) else { return .complete() }
@@ -475,7 +479,7 @@ public final class NotificationListener {
                         }
                     }
                     return result
-                } |> mapToSignal { notifications -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: CGImage], [(PeerMessageSound, String?)]), Bool), NoError> in
+                } |> mapToSignal { notifications -> Signal<(([StoryNotification], InAppNotificationSettings, Peer, [PeerId: LoomPixelImage], [(PeerMessageSound, String?)]), Bool), NoError> in
                     if notifications.isEmpty { return .complete() }
                     let photos = NotificationListener.storyPhotos(notifications, screenLocked: isLocked) { peer in
                         return peerAvatarImage(account: account, photo: .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil), genCap: false) |> take(1) |> map { (peer.id, $0.0) }
@@ -497,7 +501,7 @@ public final class NotificationListener {
                 if self.activeAccounts.accounts.count > 1 && !screenIsLocked { title += " → \(accountPeer.addressName ?? accountPeer.displayTitle)" }
                 var notification = PlatformNotificationRequest(identifier: NotificationKey.deliveredStory(story.peer.id, accountId: account.id), title: title,
                                                                body: hidden ? L.notification.storyHidden : L.notification.storyPosted,
-                                                               image: hidden ? nil : images[story.peer.id], hasActionButton: false)
+                                                               image: hidden ? nil : images[story.peer.id].map { PlatformImage($0) }, hasActionButton: false)
                 if #available(macOS 10.14, *), !screenIsLocked {
                     switch inAppSettings.tone {
                     case .none: notification.soundName = nil

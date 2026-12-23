@@ -1,21 +1,12 @@
 import ImageDecodeXPC
 import Foundation
-import CoreGraphics
 import LoomCore
-import LoomUI
-import LoomAppKit; import Colors
+import LoomUI; import Colors
 import SwiftSignalKit
 import TelegramContext
 
-private let qrStudioGiftDocument: Document? = Bundle.module.url(forResource: "qr.gift", withExtension: "loomb", subdirectory: "Loom")
-    .flatMap { try? Data(contentsOf: $0) }
-    .flatMap { try? Document(data: $0, limits: .bundled) }
-
-func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> CGImage? {
-    guard let document = qrStudioGiftDocument else { return nil }
-    let ink = LoomContextInk(document: document, trust: .app)
-    ink.prepare(state: ["inner": .string(qrStudioHex(inner)), "outer": .string(qrStudioHex(outer))], size: CGSize(width: CGFloat.infinity, height: CGFloat.infinity), theme: .light)
-    return ink.renderedImage(scale: 1, colorSpace: qrStudioSRGB)
+func qrStudioGiftDisc(inner: QrStudioColor, outer: QrStudioColor) -> LoomPixelImage? {
+    qrStudioInkImage("qr.gift", state: ["inner": .string(inner.hex), "outer": .string(outer.hex)])
 }
 
 func qrStudioGiftDiscRect(center: CGPoint, scale: CGFloat) -> CGRect {
@@ -37,7 +28,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         var key: Int64
     }
 
-    private static let velocity = CGVector(dx: -2.5, dy: -4.0)
+    private static let velocity = SIMD2<Double>(-2.5, -4.0)
     private static let symbols = QrStudioLattice(dx: 44.0, dy: 38.0, velocity: velocity, lag: 0.03 ... 0.16, orbit: 2.0 ... 7.0)
     private static let stickers = QrStudioLattice(dx: 170.0, dy: 150.0, velocity: velocity, lag: 0.06 ... 0.2, orbit: 5.0 ... 12.0)
     private static let modelSide: CGFloat = 94.0
@@ -57,8 +48,8 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     private var symbolNodes: [Int64: QrStudioGiftSymbolNode] = [:]
     private var reusableSymbolNodes: [QrStudioGiftSymbolNode] = []
     private var symbolPlaceholder: ImageDecodeTask?
-    private var symbolImage: CGImage?
-    private var shineImage: CGImage?
+    private var symbolImage: LoomPixelImage?
+    private var shineImage: LoomPixelImage?
     private let symbolDisposable = MetaDisposable()
 
     private var size = CGSize.zero
@@ -115,7 +106,7 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         self.gradientLayer.addSublayer(self.discLayer)
         for sublayer in [self.gradientLayer, self.symbolsLayer, self.shinesLayer, self.modelsLayer] { self.layer.addSublayer(sublayer) }
 
-        let animation = QrStudioPhasedAnimation(context: context, file: gift.model, pointSize: CGSize(width: Self.modelSide, height: Self.modelSide), placeholderColor: gift.patternColor.nsColor.withAlphaComponent(0.55))
+        let animation = QrStudioPhasedAnimation(context: context, file: gift.model, pointSize: CGSize(width: Self.modelSide, height: Self.modelSide), placeholderColor: gift.patternColor.platformColor.withAlphaComponent(0.55))
         if animation.hasPreview { shownAt = QrStudioClock.now }
         else { animation.onFirstFrame = { [weak self] in self?.shownAt = QrStudioClock.now } }
         self.modelAnimation = animation
@@ -135,9 +126,9 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
 
     deinit { self.symbolDisposable.dispose() }
 
-    private func applySymbolTemplate(_ template: CGImage, animated: Bool) {
-        self.symbolImage = qrStudioTinted(template, color: self.gift.patternColor.nsColor)
-        self.shineImage = qrStudioTinted(template, color: self.gift.text.nsColor)
+    private func applySymbolTemplate(_ template: LoomPixelImage, animated: Bool) {
+        self.symbolImage = qrStudioTinted(template, color: self.gift.patternColor.platformColor)
+        self.shineImage = qrStudioTinted(template, color: self.gift.text.platformColor)
         for node in self.symbolNodes.values {
             if animated { qrStudioFade(node.layer) }
             node.layer.contents = self.symbolImage

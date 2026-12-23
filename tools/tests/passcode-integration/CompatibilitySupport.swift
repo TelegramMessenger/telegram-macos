@@ -18,28 +18,6 @@ public struct PresentationTheme {}
 public struct ControllerBar { let height: CGFloat }
 public class Window: NSWindow { func removeAllHandlers(for object: AnyObject) {} }
 public protocol ModalPresentable: AnyObject { func close() }
-final class PasscodeLockView: NSView {
-    var logoutImpl: (() -> Void)?
-    var useTouchIdImpl: (() -> Void)?
-    let value = Promise<String>()
-    let input = NSTextField()
-    let inputContainer = NSView()
-    let cancel = CompatibilityButton()
-    let retryButton = CompatibilityButton()
-    var isShowingRecovery = false
-    func update(hasTouchId: Bool) {}
-    func update() {}
-    func updateAndSetValue() {}
-    func showRecovery(text: String, retryTitle: String?, retry: (() -> Void)?) {}
-    func showRecovery(_ text: String, retryTitle: String?) {}
-    func hideRecovery() {}
-    func setVerifying(_ value: Bool, animated: Bool) {}
-    func rejectPasscode() {}
-}
-enum CompatibilityEvent { case Click }
-final class CompatibilityButton {
-    func set(handler: @escaping (CompatibilityButton) -> Void, for event: CompatibilityEvent) {}
-}
 extension NSView { func shake() {} }
 struct CompatibilityColors { let background = NSColor.black }
 struct CompatibilityTheme { let colors = CompatibilityColors() }
@@ -73,8 +51,7 @@ enum ImageDecodeClient {
 }
 final class LottieRenderPool {
     static var shared: LottieRenderPool?
-    static func install(serviceName: String, log: @escaping (String) -> Void) -> LottieRenderPool? { nil }
-    static func embeddedServiceName(bundle: Bundle) -> String { "synthetic" }
+    static func install(log: @escaping (String) -> Void) -> LottieRenderPool { LottieRenderPool() }
     func prewarm() {}
 }
 func setEnglishCatalogCopyDirectory(_ url: URL?) {}

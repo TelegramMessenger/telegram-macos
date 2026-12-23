@@ -1,5 +1,4 @@
-import Cocoa
-import LoomAppKit; import Colors
+import Foundation; import LoomUI; import Colors
 import TelegramCore
 import TelegramContext
 
@@ -12,7 +11,7 @@ private final class QrStudioPatternNode {
 }
 
 final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
-    private static let lattice = QrStudioLattice(dx: 86.0, dy: 70.0, velocity: CGVector(dx: -3.5, dy: -5.5), lag: 0.04 ... 0.26, orbit: 3.0 ... 10.0)
+    private static let lattice = QrStudioLattice(dx: 86.0, dy: 70.0, velocity: SIMD2(-3.5, -5.5), lag: 0.04 ... 0.26, orbit: 3.0 ... 10.0)
     private static let nodeSide: CGFloat = 38.0
 
     let layer = qrStudioMakeRootLayer(masksToBounds: false)
@@ -32,7 +31,7 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
     private var bornAt: Double = -10.0
     private var isVisible = true
 
-    var templateTintColor: NSColor? {
+    var templateTintColor: PlatformColor? {
         didSet {
             if qrStudioTintKey(self.templateTintColor) != qrStudioTintKey(oldValue) { self.retintTemplates() }
         }
@@ -102,7 +101,7 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
         if let current = self.phasedAnimations[file.fileId.id] { return current }
         let isTemplate = file.isCustomTemplateEmoji
         let tint = isTemplate ? self.templateTintColor : nil
-        let placeholderColor: NSColor? = !showsPlaceholder ? nil : (isTemplate ? (tint ?? .white).withAlphaComponent(0.3) : NSColor(white: 1.0, alpha: 0.12))
+        let placeholderColor: PlatformColor? = !showsPlaceholder ? nil : (isTemplate ? (tint ?? .white).withAlphaComponent(0.3) : PlatformColor(white: 1.0, alpha: 0.12))
         let animation = QrStudioPhasedAnimation(context: self.context, file: file, pointSize: CGSize(width: Self.nodeSide, height: Self.nodeSide), tint: tint, placeholderColor: placeholderColor)
         animation.setPaused(!self.isVisible)
         self.phasedAnimations[file.fileId.id] = animation

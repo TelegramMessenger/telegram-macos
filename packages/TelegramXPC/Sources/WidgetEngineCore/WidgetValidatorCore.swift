@@ -52,9 +52,18 @@ package final class WidgetValidatorCore<Runner: WidgetValidatorRunner> {
     package func record(_ kind: String, _ detail: String) {
         lock.lock()
         if diagnostics.count < Wire.maxDiagnostics {
-            diagnostics.append([String(kind.prefix(64)), String(detail.prefix(Wire.maxDiagnosticBytes))])
+            diagnostics.append([String(kind.prefix(64)), Self.boundedDiagnostic(detail)])
         }
         lock.unlock()
+    }
+
+    private static func boundedDiagnostic(_ text: String) -> String {
+        let bytes = text.utf8
+        var end = bytes.index(bytes.startIndex, offsetBy: Wire.maxDiagnosticBytes, limitedBy: bytes.endIndex) ?? bytes.endIndex
+        while end < bytes.endIndex, bytes[end] & 0xc0 == 0x80 {
+            bytes.formIndex(before: &end)
+        }
+        return String(decoding: bytes[..<end], as: UTF8.self)
     }
 
     package func charge(_ ms: Double) {

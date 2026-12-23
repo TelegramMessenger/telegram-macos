@@ -8,6 +8,7 @@ meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 
 state settings = ["loaded": false, "messages": "nobody"] from notifications.reactions()
+state appSounds = ["cloud": nil] from notifications.sounds(["kind": "app"])
 state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
@@ -27,5 +28,5 @@ SettingsPage(ready: settings.loaded, sections: [
          "value": settings.messages == "everyone" ? l10n("NotificationSettings.Reactions.Everyone") : l10n("NotificationSettings.Reactions.Contacts")]]],
     ["hidden": settings.messages == "nobody", "header": l10n("NotificationSettings.Options"), "rows": [
         ["kind": "switch", "id": "showSender", "title": l10n("NotificationSettings.Category.ShowSender"), "on": settings.hideSender != "hide"],
-        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.sound, settings.soundLegacy, settings)]]]
+        ["kind": "value", "id": "sound", "title": l10n("NotificationSettings.Category.Sound"), "value": tones.categoryTitle(settings.sound, settings.soundLegacy, settings, appSounds.cloud)]]]
 ])

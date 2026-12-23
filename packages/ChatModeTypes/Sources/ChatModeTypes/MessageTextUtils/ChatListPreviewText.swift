@@ -1,7 +1,6 @@
 import Foundation
 import TelegramCore
 import Postbox
-import LoomAppKit; import ColorEquality
 import LoomCore
 import TelegramUtils
 import TelegramTheme
@@ -175,14 +174,15 @@ public struct ChatListPreviewText: Equatable {
     }
 
     public mutating func embedEmoji(_ entities: [MessageTextEntity], associatedMedia: [MediaId: Media], ignoreSpoiler: Bool = false, offset: Int = 0) {
-        let spoilers: [NSRange] = ignoreSpoiler ? entities.compactMap { entity in
-            guard case .Spoiler = entity.type else { return nil }
-            return NSRange(location: entity.range.lowerBound, length: entity.range.upperBound - entity.range.lowerBound)
-        } : []
-        for entity in entities.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
-            guard case let .CustomEmoji(_, fileId) = entity.type else { continue }
-            let range = NSRange(location: entity.range.lowerBound + offset, length: entity.range.upperBound - entity.range.lowerBound)
-            if spoilers.contains(where: { $0.intersection(range) != nil }) { continue }
+        let emojis = entities.compactMap { entity -> (range: Range<Int>, fileId: Int64)? in
+            guard case let .CustomEmoji(_, fileId) = entity.type else { return nil }
+            return (entity.range, fileId)
+        }
+        guard !emojis.isEmpty else { return }
+        let spoilers = ignoreSpoiler ? entities.compactMap { $0.type == .Spoiler ? $0.range : nil } : []
+        for (source, fileId) in emojis.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
+            if spoilers.contains(where: { $0.overlaps(source) }) { continue }
+            let range = NSRange(location: source.lowerBound + offset, length: source.count)
             guard let clamped = NSRange(location: 0, length: length).intersection(range), clamped.length > 0 else { continue }
             let original = (text as NSString).substring(with: clamped)
             let file = associatedMedia[MediaId(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
@@ -291,14 +291,6 @@ public struct ChatListPreviewText: Equatable {
         }
         return result
     }
-
-}
-
-private func hasCustomEmojiEntity(_ entities: [MessageTextEntity]) -> Bool {
-    entities.contains { entity in
-        if case .CustomEmoji = entity.type { return true }
-        return false
-    }
 }
 
 public func chatListPreviewText(account: Account, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isPremium: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
@@ -315,9 +307,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
         var body = ChatListPreviewText(draft.text)
-        if hasCustomEmojiEntity(draft.entities) {
-            body.embedEmoji(draft.entities, associatedMedia: [:], ignoreSpoiler: true)
-        }
+        body.embedEmoji(draft.entities, associatedMedia: [:], ignoreSpoiler: true)
         result.append(body)
         result.singleLine()
         return result
@@ -351,7 +341,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
             let preview = instantPagePreview(rich.instantPage)
             if !preview.text.isEmpty {
                 var result = ChatListPreviewText(preview.text)
-                if !notifications, hasCustomEmojiEntity(preview.entities) {
+                if !notifications {
                     result.embedEmoji(preview.entities, associatedMedia: message.associatedMedia, ignoreSpoiler: true)
                 }
                 return result
@@ -413,10 +403,10 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
                 result.mark(NSRange(location: 0, length: label), .service)
             }
         }
-        if !notifications, let media = message.media.first as? TelegramMediaPoll, hasCustomEmojiEntity(media.textEntities) {
+        if !notifications, let media = message.media.first as? TelegramMediaPoll {
             result.embedEmoji(media.textEntities, associatedMedia: message.associatedMedia, offset: 3)
         }
-        if !notifications, let media = message.media.first as? TelegramMediaTodo, hasCustomEmojiEntity(media.textEntities) {
+        if !notifications, let media = message.media.first as? TelegramMediaTodo {
             result.embedEmoji(media.textEntities, associatedMedia: message.associatedMedia, offset: 3)
         }
     } else if let action = actionMedia {
@@ -435,9 +425,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, for message: Message?, m
         default:
             break
         }
-        if hasCustomEmojiEntity(service.1) {
-            result.embedEmoji(service.1, associatedMedia: service.2)
-        }
+        result.embedEmoji(service.1, associatedMedia: service.2)
     } else if let media = message.anyMedia as? TelegramMediaExpiredContent {
         switch media.data {
         case .image: result = ChatListPreviewText(L.serviceMessage.expiredPhoto)

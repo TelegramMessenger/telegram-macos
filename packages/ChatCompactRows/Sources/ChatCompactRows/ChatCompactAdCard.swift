@@ -1,4 +1,5 @@
-import Cocoa
+import LoomCore
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ColorPalette
@@ -6,7 +7,7 @@ import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import ChatModeTypes
 
 public struct ChatCompactAdCard {
@@ -20,7 +21,7 @@ public struct ChatCompactAdCard {
         public let families: ChatLoomBubbleFamilies
     }
 
-    public static let insets = NSEdgeInsets(left: 8.0, right: 6, top: 3, bottom: 5)
+    public static let insets = PlatformEdgeInsets(top: 3, left: 8.0, bottom: 5, right: 6)
     public static let imageTop: CGFloat = 3
     public static let buttonHeight: CGFloat = 39
     public static let maxLines = 10
@@ -95,7 +96,7 @@ public struct ChatCompactAdCard {
         return line
     }
 
-    public static func make(_ source: Source, blockWidth: CGFloat, selectText: NSColor, truncating: Bool = false) -> Self? {
+    public static func make(_ source: Source, blockWidth: CGFloat, selectText: PlatformColor, truncating: Bool = false) -> Self? {
         let maxWidth = min(blockWidth - insets.left - insets.right, 300)
         var source = source
         guard maxWidth > 0, let text = ChatHostSelectableText(source.text, width: maxWidth, lines: truncating ? maxLines : 0, mayItems: true,
@@ -105,7 +106,7 @@ public struct ChatCompactAdCard {
             guard let action = centered(source.actionText, maxWidth: maxWidth) else { return nil }
             source.action = action
         }
-        let firstLineWidth = first.chatTrimmedWidth
+        let firstLineWidth = ceil(first.trimmedWidth)
         guard source.action.layoutSize.width <= maxWidth else { return nil }
         return Self(source: source, maxWidth: maxWidth, text: text, firstLineWidth: firstLineWidth)
     }

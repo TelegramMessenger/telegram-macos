@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import InputView
 import LoomAppKit; import Colors
 import TelegramCore
@@ -32,7 +32,7 @@ final class ProfileBusinessRowTests: XCTestCase {
         XCTAssertTrue(addr.selectsWholeText && addr.displayedValue.string == address)
         addr.expanded = true
         _ = addr.makeSize(210, oldWidth: 360)
-        addr.updateProfileText(PeerInfoCardAppearance(edge: NSColor(srgbRed: 0.33, green: 0.43, blue: 0.74, alpha: 1)))
+        addr.updateProfileText(PeerInfoCardAppearance(edge: PlatformColor(red: 0.33, green: 0.43, blue: 0.74, alpha: 1)))
         XCTAssertTrue(addr.expanded && addr.displayedValue.string == address)
 
         let hours = TelegramBusinessHours(timezoneId: "UTC", weeklyTimeIntervals: [.init(startMinute: 10, endMinute: 90)])

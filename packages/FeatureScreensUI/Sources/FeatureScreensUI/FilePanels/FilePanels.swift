@@ -1,6 +1,6 @@
-import Postbox
 import FeatureNavigation
-import Cocoa
+import Foundation
+import TelegramMedia
 import TelegramTheme
 import PlatformServices
 
@@ -35,13 +35,13 @@ private func presentPanel<Result>(_ kind: FilePanelKind, provider: FilePanelPres
     }
 }
 
-public func filePanel(with exts: [String]? = nil, allowMultiple: Bool = true, canChooseDirectories: Bool = false, for window: NSWindow,
-                      appearance: NSAppearance? = theme.appearance, presentation: FilePanelPresentationProvider? = nil,
+public func filePanel(with exts: [String]? = nil, allowMultiple: Bool = true, canChooseDirectories: Bool = false, for window: PlatformWindow,
+                      appearance: PlatformAppearance? = nil, presentation: FilePanelPresentationProvider? = nil,
                       cancelled: (() -> Void)? = nil, completion: @escaping ([String]?) -> Void) {
     let completion = FilePanelCompletion(completion)
     presentPanel(.filePicker, provider: presentation, show: { show, finish in
         let request = PlatformOpenPanelRequest(canChooseFiles: true, canChooseDirectories: canChooseDirectories, canCreateDirectories: true,
-                                               allowsMultipleSelection: allowMultiple, allowedFileExtensions: exts, appearanceName: appearance?.name.rawValue)
+                                               allowsMultipleSelection: allowMultiple, allowedFileExtensions: exts, appearance: appearance ?? theme.colors.appearance)
         Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
     }) { response in
         if case .cancelled = response { cancelled?() }
@@ -53,7 +53,7 @@ public func filePanel(with exts: [String]? = nil, allowMultiple: Bool = true, ca
     }
 }
 
-public func selectFolder(for window: NSWindow, presentation: FilePanelPresentationProvider? = nil, completion: @escaping (String) -> Void) {
+public func selectFolder(for window: PlatformWindow, presentation: FilePanelPresentationProvider? = nil, completion: @escaping (String) -> Void) {
     presentPanel(.folderPicker, provider: presentation, show: { show, finish in
         let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, canCreateDirectories: true, allowsMultipleSelection: false)
         Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
@@ -62,41 +62,51 @@ public func selectFolder(for window: NSWindow, presentation: FilePanelPresentati
     }
 }
 
-private func copyFile(_ file: String, to path: String, replacing: Bool, completion: @escaping (String) -> Void) {
+func copyFile(_ file: String, to path: String, completion: @escaping (String?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
-        if replacing { try? FileManager.default.removeItem(atPath: path) }
-        try? MediaBoxContent.copyItem(atPath: file, toPath: path)
-        DispatchQueue.main.async { completion(path) }
+        let saved = file == path || (try? SaveMediaDestination(url: URL(fileURLWithPath: path)).copy(from: file)) != nil
+        DispatchQueue.main.async { completion(saved ? path : nil) }
     }
 }
 
-public func savePanel(file: String, ext: String, for window: NSWindow, defaultName: String? = nil,
+private func showSaveFailure(for window: PlatformWindow) {
+    MediaFetchPolicyHooks.shared.toast(window, L.unscoped.unknownError, nil, nil)
+}
+
+public func savePanel(file: String, ext: String, for window: PlatformWindow, defaultName: String? = nil,
                       presentation: FilePanelPresentationProvider? = nil, completion: ((String?) -> Void)? = nil) {
-    var level: NSWindow.Level?
     presentPanel(.fileSave, provider: presentation, show: { show, finish in
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(formatter.string(from: Date())).\(ext)")
-        level = window.level
-        window.level = .normal
-        Platform.current.filePanels.save(request, host: .floating, willPresent: show, completion: finish)
+        Platform.current.filePanels.save(request, host: .above(window: window), willPresent: show, completion: finish)
     }) { response in
-        defer { if let level { window.level = level } }
         guard let path = response.value?.path else {
             completion?(nil)
             return
         }
-        copyFile(file, to: path, replacing: true) { saved in
+        copyFile(file, to: path) { saved in
             completion?(saved)
+            guard let saved else {
+                showSaveFailure(for: window)
+                return
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { FeatureFilePanelsHooks.showSavedPathSuccess(saved) }
         }
     }
 }
 
-public func savePanel(file: String, named: String, for window: NSWindow, completion: ((String) -> Void)? = nil) {
+public func savePanel(file: String, named: String, for window: PlatformWindow, completion: ((String) -> Void)? = nil) {
     presentPanel(.fileSave, provider: nil, show: { show, finish in
         Platform.current.filePanels.save(PlatformSavePanelRequest(nameFieldStringValue: named), host: .sheet(window: window), willPresent: show, completion: finish)
     }) { response in
-        if let path = response.value?.path { copyFile(file, to: path, replacing: false) { completion?($0) } }
+        guard let path = response.value?.path else { return }
+        copyFile(file, to: path) { saved in
+            if let saved {
+                completion?(saved)
+            } else {
+                showSaveFailure(for: window)
+            }
+        }
     }
 }

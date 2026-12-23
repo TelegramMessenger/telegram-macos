@@ -9,6 +9,9 @@ let package = Package(
         .library(name: "LoomWidgets", targets: ["LoomWidgets"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "PlatformMac", path: "../PlatformMac"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
     ],
@@ -16,6 +19,7 @@ let package = Package(
         .target(
             name: "LoomWidgets",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
@@ -23,12 +27,14 @@ let package = Package(
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/LoomWidgets"),
         .testTarget(
             name: "LoomWidgetsTests",
             dependencies: [
                 "LoomWidgets",
+                .product(name: "PlatformMac", package: "PlatformMac"),
                 .product(name: "Loom2D", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomAssetServer", package: "Loom"),
@@ -38,6 +44,7 @@ let package = Package(
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
                 .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/LoomWidgetsTests"),
     ]

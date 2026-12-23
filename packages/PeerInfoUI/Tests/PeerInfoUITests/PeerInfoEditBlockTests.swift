@@ -83,11 +83,11 @@ final class PeerInfoEditBlockTests: XCTestCase {
         }
         let rows = nameEntries()
         XCTAssertNil((replaceNames(rows, peer: editUser(), isContact: true, theme: nil, environment: nil, session: 0)[1] as? PeerInfoLoomEditEntry)?.environment)
-        for (peer, editTheme) in [(editUser(coloured: true), PeerInfoCardAppearance.contactEditTheme(edge: .blue)), (editUser(), nil), (editUser(bot: true, canEdit: false), nil)] {
+        for (peer, editTheme) in [(editUser(coloured: true), PeerInfoCardAppearance.contactEditTheme(edge: PlatformColor(0x0000ff))), (editUser(), nil), (editUser(bot: true, canEdit: false), nil)] {
             XCTAssertEqual(replaceNames(rows, peer: peer, isContact: false, theme: editTheme, environment: env, session: 0).count, rows.count)
         }
         let withNotes = Array(rows.prefix(3)) + notesEntries("Lab note") + [rows[3]]
-        let editTheme = PeerInfoCardAppearance.contactEditTheme(edge: .blue)
+        let editTheme = PeerInfoCardAppearance.contactEditTheme(edge: PlatformColor(0x0000ff))
         let coloured = try XCTUnwrap(replaceNames(withNotes, peer: editUser(coloured: true), isContact: true, theme: editTheme, environment: env, session: 4)[1] as? PeerInfoLoomEditEntry)
         XCTAssertEqual(coloured.contactEditTheme, editTheme)
         XCTAssertEqual(coloured.cards.map { $0.fields.map(\.id) }, [[.firstName, .lastName], [.note]])
@@ -201,7 +201,7 @@ final class PeerInfoEditBlockTests: XCTestCase {
         let otherFooter = PeerInfoEditFooterItem(CGSize(width: 280, height: 200), stableId: 3, kind: .aboutFooter, text: "Other", viewType: .textBottomItem)
         _ = otherFooter.makeSize(280); _ = otherFooter.record(index: 0, text: registry)
         XCTAssertNil(registry.selectedText(otherFooter, proposed: nil))
-        for (md, text, role, children) in [("[BotFather](botfather)", "BotFather", NSAccessibility.Role.link as NSAccessibility.Role?, false),
+        for (md, text, role, children) in [("[BotFather](botfather)", "BotFather", PlatformAccessibilityRole.link as PlatformAccessibilityRole?, false),
                                            ("**Open** [BotFather](botfather) to edit.", "Open BotFather to edit.", nil, true), ("**Open** settings", "Open settings", .staticText, false)] {
             let item = PeerInfoEditFooterItem(CGSize(width: 185, height: 250), stableId: 1, kind: .botFooter, text: md, viewType: .textBottomItem, linkAction: { _ in })
             XCTAssertEqual(item.accessibilityLabel, text); XCTAssertEqual(item.accessibilityRole, role)

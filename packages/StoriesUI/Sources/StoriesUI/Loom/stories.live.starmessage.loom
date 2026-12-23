@@ -1,3 +1,4 @@
+requires account
 title "Story.LiveStream.StarMessage.HighlightAndPin"
 meta presentation = "modal"
 meta button = "Story.LiveStream.StarMessage.HighlightAndPin"
@@ -109,7 +110,7 @@ FillScreen(bottom: 0, surface: "card") {
         AmountControl(value: amount)
         Spacer().frame(height: 15)
         HStack(spacing: 10) {
-            StoryPerkTile(id: "period", title: str(floor(config.period / 60)) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
+            StoryPerkTile(id: "period", title: config.period < 60 ? str(config.period) + "s" : str(floor(config.period / 60)) + "m", info: l10n("Story.LiveStream.StarMessage.PinInChat"))
             StoryPerkTile(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
             StoryPerkTile(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
         }.padding(h: 10).fillWidth()

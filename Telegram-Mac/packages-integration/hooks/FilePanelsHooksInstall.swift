@@ -1,6 +1,6 @@
 import AppAnalytics
 import FeatureNavigation
-import FeatureScreensUI
+import FeatureScreensUI; import LoomAppKit; import LoomUI
 import TelegramTheme
 
 func filePanelPresentation(_ context: AnalyticsContext?) -> FilePanelPresentationProvider {
@@ -32,13 +32,13 @@ func installFilePanelsHooks() {
     FeatureFilePanelsHooks.showSavedPathSuccess = { appDelegate?.showSavedPathSuccess($0) }
     FilePanelsHooks.beginPresentation = filePanelPresentation(nil)
     FeatureFilePanelsHooks.presentFilePanel = { exts, allowMultiple, canChooseDirectories, window, appearance, context, cancelled, completion in
-        filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: appearance ?? theme.appearance, presentation: filePanelPresentation(context), cancelled: cancelled, completion: completion)
+        filePanel(with: exts, allowMultiple: allowMultiple, canChooseDirectories: canChooseDirectories, for: window, appearance: appearance, presentation: filePanelPresentation(context), cancelled: cancelled, completion: completion)
     }
     FeatureFilePanelsHooks.presentSelectFolder = { window, context, completion in
         selectFolder(for: window, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentSavePanel = { file, ext, window, defaultName, context, completion in
-        savePanel(file: file, ext: ext, for: window, defaultName: defaultName, presentation: filePanelPresentation(context), completion: completion)
+        savePanel(file: file, ext: ext, for: window as! Window, defaultName: defaultName, presentation: filePanelPresentation(context), completion: completion)
     }
     FeatureFilePanelsHooks.presentPicturePicker = { window, context, completion in
         pickImage(for: window, presentation: filePanelPresentation(context), completion: completion)

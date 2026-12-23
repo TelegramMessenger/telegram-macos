@@ -171,6 +171,10 @@ enum L {
         static var withdrawTitle: String { Localization.translate(key: "Gift.Withdraw.Title", hash: 0xe77791cb2bcb966e) }
     }
 
+    enum giveaway {
+        static var starChooseRandomly: String { Localization.translate(key: "Giveaway.Star.ChooseRandomly", hash: 0x2255df47c892802d) }
+    }
+
     enum group {
         static var unavailable: String { Localization.translate(key: "Group.Unavailable", hash: 0xbf89c864648c4ba1) }
         static var usersTooMuchError: String { Localization.translate(key: "Group.UsersTooMuchError", hash: 0x8972468b5ac8404c) }

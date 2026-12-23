@@ -1,7 +1,6 @@
 import ImageDecodeXPC
 import FoundationUtils
 import Foundation
-import CoreGraphics
 import LockdownMode
 import TelegramCore
 import Localization
@@ -40,10 +39,10 @@ struct SettingsRootAccountPicker {
 
 struct AccountAttachBot: Equatable {
     let bot: AttachMenuBot
-    let icon: CGImage?
+    let icon: LoomPixelImage?
 }
 
-private func attachBotIcon(_ resource: EngineMediaResource.ResourceData) -> Signal<CGImage?, NoError> {
+private func attachBotIcon(_ resource: EngineMediaResource.ResourceData) -> Signal<LoomPixelImage?, NoError> {
     return Signal { subscriber in
         guard let data = resource.read() else {
             subscriber.putNext(nil)
@@ -84,13 +83,6 @@ struct SettingsRootSource {
     var update: Value?
     var hasPassport: Bool
     var starsBlocked: Bool
-    static var giftMarketBuild: Bool {
-        #if DEBUG
-        return true
-        #else
-        return false
-        #endif
-    }
     var stars: StarsAmount?
     var ton: StarsAmount?
     var hasTonTransactions = false
@@ -98,7 +90,6 @@ struct SettingsRootSource {
 
     var showsWallet: Bool { walletInstalled && walletAvailable }
     var showsPremium: Bool { !accountPicker.premiumBlocked }
-    var showsGiftMarket: Bool { showsPremium && Self.giftMarketBuild }
     var opensStars: Bool { showsPremium && !starsBlocked && stars != nil }
     var opensTon: Bool { showsPremium && ton != nil }
     var opensUpdate: Bool { !accountPicker.support && update != nil }
@@ -231,7 +222,7 @@ public final class SettingsRootData<Context: AccountContextProtocol> {
 
     var source: Signal<SettingsRootSource, NoError> {
         let context = self.context
-        let appUpdateState: Signal<Value?, NoError> = SettingsHooks.shared.appUpdateState()
+        let appUpdateState: Signal<Value?, NoError> = SettingsHooks.shared.appUpdateState() ?? .single(nil)
         let sessionsCount = context.activeSessionsContext.state |> map {
             $0.sessions.count
         }
@@ -279,7 +270,7 @@ public final class SettingsRootData<Context: AccountContextProtocol> {
         let acceptBots = self.attachBots
 
         var loading = Set<MediaResourceId>()
-        var decodedIcons: [MediaResourceId: CGImage] = [:]
+        var decodedIcons: [MediaResourceId: LoomPixelImage] = [:]
         disposables.add((bots |> mapToSignal { bots -> Signal<[AccountAttachBot], NoError> in
             let resources = Set(bots.compactMap { $0.icons[.macOSSettingsStatic]?.resource.id })
             loading.formIntersection(resources)

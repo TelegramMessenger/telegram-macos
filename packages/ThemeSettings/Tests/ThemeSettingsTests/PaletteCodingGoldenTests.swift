@@ -1,5 +1,6 @@
+import Foundation
+import Colors
 import XCTest
-import AppKit
 import Postbox
 import ColorPalette
 @testable import PlatformServices
@@ -18,15 +19,15 @@ final class PaletteCodingGoldenTests: XCTestCase {
 
     private static func palettes() -> [(id: String, palette: ColorPalette)] {
         var result: [(id: String, palette: ColorPalette)] = []
-        let gradient = PaletteAccentColor(NSColor(rgb: 0x6341b0), [NSColor(rgb: 0xf8ebe3), NSColor(rgb: 0x191931)])
+        let gradient = PaletteAccentColor(PlatformColor(rgb: 0x6341b0), [PlatformColor(rgb: 0xf8ebe3), PlatformColor(rgb: 0x191931)])
         for palette in [whitePalette, nightAccentPalette, dayClassicPalette, darkPalette, monochromePalette, monochromeDarkPalette] {
             result.append((palette.name, palette))
             if let accent = palette.accentList.last {
                 result.append(("\(palette.name).accent", palette.withAccentColor(accent)))
             }
-            result.append(("\(palette.name).gradient", palette.withAccentColor(gradient).withUpdatedWallpaper(.color(NSColor(rgb: 0x123456)))))
-            result.append(("\(palette.name).media", palette.withMediaBubbleColors(fill: NSColor(rgb: 0x223344), text: NSColor(rgb: 0xffffff), accent: NSColor(rgb: 0x88aaff))))
-            let colors: [String: NSColor] = ["text": NSColor(rgb: 0x123456), "grayTransparent": NSColor(rgb: 0x445566, alpha: 0.2), "blueIcon": NSColor(rgb: 0x334455)]
+            result.append(("\(palette.name).gradient", palette.withAccentColor(gradient).withUpdatedWallpaper(.color(PlatformColor(rgb: 0x123456)))))
+            result.append(("\(palette.name).media", palette.withMediaBubbleColors(fill: PlatformColor(rgb: 0x223344), text: PlatformColor(rgb: 0xffffff), accent: PlatformColor(rgb: 0x88aaff))))
+            let colors: [String: PlatformColor] = ["text": PlatformColor(rgb: 0x123456), "grayTransparent": PlatformColor(rgb: 0x445566, alpha: 0.2), "blueIcon": PlatformColor(rgb: 0x334455)]
             result.append(("\(palette.name).imported", makeThemePalette(
                 isNative: false, isDark: palette.isDark, tinted: palette.tinted, name: "Imported", parent: palette.parent,
                 wallpaper: nil, copyright: "Someone", accentList: [], outgoingColors: [], color: { colors[$0] }

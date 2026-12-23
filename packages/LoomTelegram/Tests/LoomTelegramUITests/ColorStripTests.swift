@@ -1,11 +1,10 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class ColorStripTests: XCTestCase {
+final class ColorStripTests: WindowTestCase {
     static let legacyBehaviour = [
         "a 38 pt band, grayBackground with border lines at top and bottom, none when transparent: testBandAndTransparent",
         "30 pt swatches 5 pt apart from x 10, y 4; the selected one ringed by a 26 pt circle with a 2 pt border: testLayoutMatchesTheLegacyColourBand",
@@ -15,7 +14,7 @@ final class ColorStripTests: XCTestCase {
         "layout changes move over 0.2 s easeInOut: testAddButtonGoesAtFourColours",
     ]
 
-    func make(_ colors: [String], selected: Int = 0, add: Bool = true, transparent: Bool = false, width: CGFloat = 350) throws -> (NSWindow, LoomView) {
+    func make(_ colors: [String], selected: Int = 0, add: Bool = true, transparent: Bool = false, width: CGFloat = 350) throws -> LoomView {
         let list = "[" + colors.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
         let doc = try LoomCompiler.compile("""
         state colors = \(list)
@@ -28,12 +27,10 @@ final class ColorStripTests: XCTestCase {
         on hex(id, text) { seen = seen + ["hex " + text] }
         VStack(spacing: 0, alignment: .leading) { ColorStrip(colors: colors, selected: selected, hex: $hex, add: \(add), transparent: \(transparent), id: "strip").frame(width: \(Int(width))) }
         """, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 38), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: width, height: 38), trust: .app)
-        window.contentView = view
+        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: width, height: 38), trust: .app)
+        mountWindow(view)
         view.updateNow()
-        return (window, view)
+        return view
     }
 
     func frames(_ view: LoomView, width: CGFloat, height: CGFloat) -> [CGRect] {
@@ -48,21 +45,13 @@ final class ColorStripTests: XCTestCase {
         return out.sorted { $0.minX < $1.minX }
     }
 
-    func click(_ view: LoomView, _ p: CGPoint) {
-        let flipped = view.isFlipped ? p : CGPoint(x: p.x, y: view.bounds.height - p.y)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let e = NSEvent.mouseEvent(with: type, location: view.convert(flipped, to: nil), modifierFlags: [], timestamp: 0, windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-            if type == .leftMouseDown { view.mouseDown(with: e) } else { view.mouseUp(with: e) }
-        }
-    }
-
     func seen(_ view: LoomView) -> [String] {
         view.runtime.value(of: "seen")?.asList?.compactMap(\.asString) ?? []
     }
 
     func testLayoutMatchesTheLegacyColourBand() throws {
-        let (w, view) = try make(["#2481cc", "#ff8800", "#40c040"], selected: 1)
-        defer { w.close() }
+        let view = try make(["#2481cc", "#ff8800", "#40c040"], selected: 1)
+        defer { closeLastTestWindow() }
         let swatches = frames(view, width: 30, height: 30).filter { $0.minY == 4 && $0.maxX <= 110 }
         XCTAssertEqual(swatches.map(\.minX), [10, 45, 80])
         let ring = try XCTUnwrap(frames(view, width: 26, height: 26).first)
@@ -74,8 +63,8 @@ final class ColorStripTests: XCTestCase {
     }
 
     func testAddButtonGoesAtFourColours() throws {
-        let (w, view) = try make(["#2481cc", "#ff8800", "#40c040"], selected: 2)
-        defer { w.close() }
+        let view = try make(["#2481cc", "#ff8800", "#40c040"], selected: 2)
+        defer { closeLastTestWindow() }
         view.runtime.set("colors", .list(["#2481cc", "#ff8800", "#40c040", "#ff3399"].map { .string($0) }))
         view.runtime.set("selected", .int(3))
         view.updateNow()
@@ -89,31 +78,31 @@ final class ColorStripTests: XCTestCase {
     }
 
     func testBandAndTransparent() throws {
-        let (w, view) = try make(["#2481cc"], add: false)
-        defer { w.close() }
+        let view = try make(["#2481cc"], add: false)
+        defer { closeLastTestWindow() }
         XCTAssertEqual(frames(view, width: 350, height: 1).map(\.minY), [0, 37])
-        let (w2, clear) = try make(["#2481cc"], add: false, transparent: true)
-        defer { w2.close() }
+        let clear = try make(["#2481cc"], add: false, transparent: true)
+        defer { closeLastTestWindow() }
         XCTAssertTrue(frames(clear, width: 350, height: 1).isEmpty)
     }
 
     func testClicksEmitTheLegacyActions() throws {
         for (p, expected) in [(CGPoint(x: 60, y: 19), "select 1"), (CGPoint(x: 325, y: 19), "add"), (CGPoint(x: 280, y: 19), "remove")] {
-            let (w, view) = try make(["#2481cc", "#ff8800"], selected: 0)
-            click(view, p)
+            let view = try make(["#2481cc", "#ff8800"], selected: 0)
+            sendClick(view, p)
             XCTAssertEqual(seen(view), [expected])
-            w.close()
+            closeLastTestWindow()
         }
-        let (w, view) = try make(["#2481cc", "#ff8800"], selected: 0)
-        defer { w.close() }
+        let view = try make(["#2481cc", "#ff8800"], selected: 0)
+        defer { closeLastTestWindow() }
         let field = try XCTUnwrap(view.element(id: "strip.hex"))
         XCTAssertEqual(field.style.limit, 7)
         XCTAssertEqual(field.style.allow, "[#0-9a-fA-F]")
     }
 
     func testSoftGrowIsTheNonBounceSpring() throws {
-        let (w, view) = try make(["#2481cc"], add: false)
-        defer { w.close() }
+        let view = try make(["#2481cc"], add: false)
+        defer { closeLastTestWindow() }
         view.runtime.set("colors", .list(["#2481cc", "#ff8800"].map { .string($0) }))
         view.updateNow()
         let swatch = try XCTUnwrap(frames(view, width: 30, height: 30).first { $0.minX == 45 })
@@ -134,8 +123,8 @@ final class ColorStripTests: XCTestCase {
     }
 
     func testSoftGrowHoldKeepsTheEndValue() throws {
-        let (w, view) = try make(["#2481cc", "#ff8800"], selected: 0)
-        defer { w.close() }
+        let view = try make(["#2481cc", "#ff8800"], selected: 0)
+        defer { closeLastTestWindow() }
         view.runtime.set("selected", .int(1))
         view.updateNow()
         let ring = try XCTUnwrap(allLayers(view).first { $0.frame.size == CGSize(width: 26, height: 26) && $0.animation(forKey: "appear") != nil })
@@ -145,8 +134,8 @@ final class ColorStripTests: XCTestCase {
     }
 
     func testSoftShrinkLeavesToATenth() throws {
-        let (w, view) = try make(["#2481cc", "#ff8800"], selected: 0)
-        defer { w.close() }
+        let view = try make(["#2481cc", "#ff8800"], selected: 0)
+        defer { closeLastTestWindow() }
         view.runtime.set("colors", .list([.string("#2481cc")]))
         view.updateNow()
         let leaving = try XCTUnwrap(allLayers(view).first { $0.animation(forKey: "retireScale") != nil && $0.frame.size == CGSize(width: 30, height: 30) })
@@ -168,12 +157,11 @@ final class ColorStripTests: XCTestCase {
     func testColorStripIsFreed() throws {
         weak var weakView: LoomView?
         try autoreleasepool {
-            let (w, view) = try make(["#2481cc", "#ff8800"], selected: 0)
+            let view = try make(["#2481cc", "#ff8800"], selected: 0)
             view.runtime.set("selected", .int(1))
             view.updateNow()
             weakView = view
-            w.contentView = nil
-            w.close()
+            closeTestWindows(detach: true)
         }
         let deadline = Date().addingTimeInterval(1.5)
         while weakView != nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }

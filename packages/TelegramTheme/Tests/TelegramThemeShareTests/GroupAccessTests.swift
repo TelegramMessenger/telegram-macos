@@ -107,6 +107,23 @@ final class GroupAccessTests: XCTestCase {
         XCTAssertFalse(supergroup.withUpdatedFlags([.hasGeo]).canClearHistory)
     }
 
+    func testDirectMessagesOpenTopicsOnlyForManagers() {
+        func channel(_ flags: TelegramChannelFlags, _ rights: TelegramChatAdminRightsFlags) -> TelegramChannel {
+            TelegramChannel(
+                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(33)), accessHash: nil,
+                title: "Chat", username: nil, photo: [], creationDate: 0, version: 0,
+                participationStatus: .member, info: .group(.init(flags: [])), flags: flags, restrictionInfo: nil,
+                adminRights: rights.isEmpty ? nil : .init(rights: rights), bannedRights: nil, defaultBannedRights: nil, usernames: [],
+                storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
+                emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil,
+                sendPaidMessageStars: nil, linkedMonoforumId: nil
+            )
+        }
+        XCTAssertTrue(channel([.isForum], []).opensShareTopics)
+        XCTAssertTrue(channel([.isMonoforum], [.canManageDirect]).opensShareTopics)
+        XCTAssertFalse(channel([.isMonoforum], []).opensShareTopics)
+    }
+
     func testBasicGroupOrderingUsesInvitationDateThenPeerIdBeforeCreator() {
         func peer(_ id: Int64) -> PeerId {
             PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))

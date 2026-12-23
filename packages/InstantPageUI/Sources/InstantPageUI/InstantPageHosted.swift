@@ -1,18 +1,17 @@
-import Cocoa
+import Foundation
 import LoomCore
 import LoomUI
 
 struct InstantPageHostedEmbed {
-    let embedIndex: Int
     let url: String?
     let html: String?
     let enableScrolling: Bool
 }
 
-final class InstantPageHostedControl: LoomNativeControl {
+final class InstantPageHostedControl: LoomHostProvider {
     private let embed: InstantPageWebEmbed
 
-    var view: NSView { embed.webView }
+    var nativeHost: LoomHost { embed.webView }
 
     init(embed: InstantPageHostedEmbed, changed: @escaping (Value) -> Void) {
         self.embed = InstantPageWebEmbed(
@@ -20,13 +19,7 @@ final class InstantPageHostedControl: LoomNativeControl {
             url: embed.url,
             html: embed.html,
             enableScrolling: embed.enableScrolling,
-            updateWebEmbedHeight: { [embedIndex = embed.embedIndex] height in
-                changed(.record([
-                    "kind": .string("embedHeight"),
-                    "embedIndex": .int(embedIndex),
-                    "height": .double(Double(height))
-                ]))
-            }
+            updateWebEmbedHeight: { changed(.double(Double($0))) }
         )
     }
 

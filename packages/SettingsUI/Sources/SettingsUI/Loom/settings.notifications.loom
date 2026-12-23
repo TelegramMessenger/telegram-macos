@@ -5,6 +5,8 @@ meta readyWithoutTimeout = true
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
+meta confirmLayout = "fullHeader"
+requires account
 
 import notifications
 import ui
@@ -31,14 +33,15 @@ func onOff(on) = on ? l10n("NotificationSettings.On") : l10n("NotificationSettin
 func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChats") : onOff(mute == "unmuted")
 func exceptionCount(category) = count(prefs.exceptions, e => exceptions.belongsToCategory(e.kind, category) && exceptions.messageConfigured(e.mute, e.sound))
 func inFocus() = !prefs.showNotificationsOutOfFocus
-func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigured(e.kind, e.storyMute, e.storyHideSender))
+func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigured(e.kind, e.storyMute, e.storyHideSender, e.storySound))
 
 component CategoryTitle(title, exceptions) {
     if exceptions > 0 {
+        let summary = l10n(exceptions == 1 ? "NotificationSettings.OneException" : "NotificationSettings.Exceptions_other", exceptions)
         VStack(spacing: 3, alignment: .leading) {
             Label(title, role: .row).padding(bottom: 1)
-            Label(l10n("NotificationSettings.Exceptions_other", exceptions), role: .secondary).padding(bottom: 1)
-        }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight().accessibility(title, help: l10n("NotificationSettings.Exceptions_other", exceptions))
+            Label(summary, role: .secondary).padding(bottom: 1)
+        }.justify(.spaceBetween).padding(top: 3, bottom: 5).fillHeight().accessibility(title, help: summary)
     } else {
         RowTitle(text: title)
     }
@@ -56,7 +59,7 @@ func categoryDetail(id, count, value) {
 
 on categoryToggle(id) {
     if id == "reactions" {
-        notifications.setReactions(categoryOn(id) ? "nobody" : "everyone")
+        notifications.setReactions(categoryOn(id) ? "nobody" : "contacts")
     } else if contains(["privateChats", "groupChats", "channels", "stories"], id) {
         let count = id == "stories" ? storyExceptions() : exceptionCount(id)
         let previous = categoryOn(id)

@@ -107,6 +107,26 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertNil(model.selected)
     }
 
+    func testDigitsFromOtherKeyboardsBecomeLatinAndKeepTheCaret() {
+        for zero in ["\u{660}", "\u{6F0}", "\u{966}", "\u{1E950}"] as [Unicode.Scalar] {
+            let typed = { (text: String) in
+                String(String.UnicodeScalarView(text.unicodeScalars.map { ("0"..."9").contains($0) ? Unicode.Scalar(zero.value + $0.value - 48)! : $0 }))
+            }
+            for (text, value, country) in [("+1", "+1", us), ("+447700900123", "+447700 900123", uk), ("+88888888", "+88888888", nil)] as [(String, String, Country?)] {
+                let model = model()
+                _ = model.codeEdited(typed(text))
+                XCTAssertEqual(model.readyValue, value)
+                XCTAssertEqual(model.selected, country)
+            }
+            let empty = model()
+            _ = empty.numberEdited(typed("1555"), caret: nil)
+            XCTAssertEqual(empty.readyValue, "+1555")
+            let model = model(selecting: us)
+            XCTAssertEqual(model.numberEdited("5" + typed("9") + "55 123", caret: 1 + typed("9").utf16.count), AuthPhoneInputChange(numberCaret: 2, reported: "595 512 3"))
+            XCTAssertEqual(model.readyValue, "+1595 512 3")
+        }
+    }
+
     func testAnEntryIsReplacedByOneExternalNumberAndNeitherOverwritesLaterEdits() {
         let model = model()
         model.setEntry(countryCode: 1, number: "5550100123")
@@ -121,18 +141,18 @@ final class AuthPhoneInputModelTests: XCTestCase {
         XCTAssertEqual(model.code, "+4")
     }
 
-    func testPickingACountryFillsItsCode() {
-        let model = model()
-        XCTAssertTrue(model.selectCountry(id: "GB"))
-        XCTAssertEqual(model.code, "+44")
-        XCTAssertEqual(model.selected, uk)
-        XCTAssertFalse(model.selectCountry(id: "ZZ"))
-    }
-
-    func testTheNumberPatternComesFromTheSelectedCountryCode() {
+    func testManualCountryChoiceKeepsItsCodeAndPatternWhenEntryIsReplayed() {
         let model = model()
         XCTAssertNil(model.numberPattern)
+        XCTAssertFalse(model.selectCountry(id: "ZZ"))
+        model.setEntry(countryCode: 44, number: "")
+        XCTAssertEqual(model.code, "+44")
         XCTAssertTrue(model.selectCountry(id: "US"))
+        model.setCountries([uk, us])
+        model.setEntry(countryCode: 44, number: "")
+        XCTAssertEqual(model.readyValue, "+1")
+        XCTAssertNil(model.setExternal("+447700900123"))
+        XCTAssertEqual(model.selected, us)
         XCTAssertEqual(model.numberPattern, "XXX XXX XXXX")
         _ = model.numberEdited("55", caret: 2)
         XCTAssertEqual(model.numberPattern, "XXX XXX XXXX")

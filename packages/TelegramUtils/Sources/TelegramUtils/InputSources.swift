@@ -1,17 +1,18 @@
 import Foundation
 import InAppSettings
-import ObjcUtils
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 
-public final class InputSources: NSObject {
+public final class InputSources {
     private let _inputSource = Promise<[String]>(["en"])
+    private var selectionObserver: NSObjectProtocol?
 
     public var value: Signal<[String], NoError> {
         _inputSource.set(Signal { subscriber in
-            subscriber.putNext([currentKeyboardLanguage()])
+            subscriber.putNext([Platform.current.input.keyboardLocale])
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.mainQueue()))
@@ -34,16 +35,13 @@ public final class InputSources: NSObject {
         }
     }
 
-    public override init() {
-        super.init()
-        NotificationCenter.default.addObserver(self, selector: #selector(inputSourceChanged), name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
+    public init() {
+        selectionObserver = NotificationCenter.default.addObserver(forName: Platform.current.input.keyboardSelectionDidChange, object: nil, queue: nil) { [weak self] _ in
+            self?._inputSource.set(.single(Platform.current.input.keyboardLanguages.uniqueElements))
+        }
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    @objc private func inputSourceChanged() {
-        _inputSource.set(.single(currentAppInputSource().uniqueElements))
+        if let selectionObserver { NotificationCenter.default.removeObserver(selectionObserver) }
     }
 }

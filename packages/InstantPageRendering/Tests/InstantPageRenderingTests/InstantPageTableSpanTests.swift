@@ -70,6 +70,20 @@ final class InstantPageTableSpanTests: XCTestCase {
         XCTAssertEqual(normalized, rows)
     }
 
+    func testReaderTableCountsColumnsThatNoSingleRowFills() {
+        let rows = [row(cell(colspan: 2, rowspan: 1, text: .plain("a")), cell(colspan: 1, rowspan: 1, text: .plain("b"))),
+                    row(cell(colspan: 1, rowspan: 1, text: .plain("c")), cell(colspan: 2, rowspan: 1, text: .plain("d")))]
+        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let layout = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
+                                            bordered: true, striped: false, boundingWidth: 320, media: [:], webpage: webpage)
+        guard layout.cells.count == 4 else { return XCTFail("Expected four laid out cells") }
+        XCTAssertTrue(layout.cells.allSatisfy { $0.textWidth > 0 })
+        XCTAssertEqual(layout.cells[1].frame.minX, layout.cells[0].frame.maxX, accuracy: 0.001)
+        XCTAssertEqual(layout.cells[3].frame.maxX, layout.cells[1].frame.maxX, accuracy: 0.001)
+        XCTAssertTrue(layout.cells[1].sides.contains(.right))
+        XCTAssertTrue(layout.cells[3].sides.contains(.right))
+    }
+
     func testLayoutOfAMaliciousTableReturnsPromptlyInsteadOfHanging() {
         let rows = [row(cell(colspan: Int32.max, rowspan: 1), cell(colspan: Int32.max, rowspan: Int32.max)),
                     row(cell(colspan: 2_000_000_000, rowspan: 1), cell(colspan: 2_000_000_000, rowspan: 1))]
@@ -137,6 +151,36 @@ final class InstantPageTableSpanTests: XCTestCase {
             XCTAssertEqual(frames[2].minX, frames[0].minX)
             XCTAssertGreaterThan(frames[2].minY, frames[0].minY)
             XCTAssertEqual(frames[1].maxY, frames[2].maxY)
+        }
+    }
+
+    func testBothTableLayoutsSkipEveryColumnCoveredByARowSpan() throws {
+        let rows = [
+            row(cell(colspan: 1, rowspan: 1, text: .plain("a")),
+                cell(colspan: 1, rowspan: 3, text: .plain("b")),
+                cell(colspan: 1, rowspan: 1, text: .plain("c")),
+                cell(colspan: 1, rowspan: 3, text: .plain("d")),
+                cell(colspan: 1, rowspan: 1, text: .plain("e"))),
+            row(cell(colspan: 1, rowspan: 2, text: .plain("f")),
+                cell(colspan: 1, rowspan: 1, text: .plain("g")),
+                cell(colspan: 1, rowspan: 1, text: .plain("h"))),
+            row(cell(colspan: 1, rowspan: 1, text: .plain("i")),
+                cell(colspan: 1, rowspan: 1, text: .plain("j")))
+        ]
+        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil))
+        let reader = layoutInstantPageTable(rtl: false, rows: rows, styleStack: InstantPageTextStyleStack(),
+                                           bordered: true, striped: false, boundingWidth: 320, media: [:], webpage: webpage)
+        let rich = try XCTUnwrap(richMessageLayout(rows).items.compactMap { item -> InstantPageV2TableItem? in
+            guard case let .table(table) = item else { return nil }
+            return table
+        }.first)
+        for frames in [reader.cells.map(\.frame), rich.cells.map(\.frame)] {
+            XCTAssertEqual(frames.count, 10)
+            for (index, frame) in frames.enumerated() {
+                for other in frames.dropFirst(index + 1) {
+                    XCTAssertFalse(frame.insetBy(dx: 1, dy: 1).intersects(other), "\(frame) overlaps \(other)")
+                }
+            }
         }
     }
 

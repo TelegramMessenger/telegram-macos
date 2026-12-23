@@ -11,6 +11,8 @@ meta structuralAnimation = 0.2
 meta acceptsFocus = false
 meta ready = "data"
 meta readyWithoutTimeout = true
+meta host = "SettingsUI.SettingsRootHost"
+requires account
 
 import ui
 import navigate
@@ -95,7 +97,10 @@ func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
 func statusImage(peer, big) = peer.statusKey == nil ? peer.mark : "settingsRootStatus:\(peer.statusKey):\(big ? 1 : 0):\(data.g):\(peer.premium == true ? 1 : 0)-\(peer.verified == true ? 1 : 0)-\(peer.scam == true ? 1 : 0)-\(peer.fake == true ? 1 : 0):\(peer.emojiStatusId ?? "")-\(peer.emojiStatusExpiry ?? "")"
 func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 
-func shownPhone(phone) = phone == "" ? "" : (app.formatPhone(phone) ?? "") == "" ? phone : app.formatPhone(phone)
+func shownPhone(phone) {
+    let formatted = phone == "" ? "" : app.formatPhone(phone) ?? ""
+    return formatted == "" ? phone : formatted
+}
 
 func contactDetails(header) {
     let phone = shownPhone(header.user.phone ?? "")
@@ -115,21 +120,16 @@ func walletAmount(balance, decimalSeparator, groupingSeparator) {
         groupWalletDigits(substring(digits, 0, split), groupingSeparator) + decimalSeparator + substring(digits, split, split + 2)
 }
 
-func showsWallet() = data.walletInstalled && data.walletAvailable
-func showsPremium() = !(data.premiumBlocked ?? false)
-func showsStars() = showsPremium() && !(data.starsBlocked ?? false) && data.stars != nil
-func showsUpdate() = !data.support && data.update != nil
 func notificationsDenied() = data.notifications == "denied"
 func walletBot(bot) = data.walletInstalled && data.testingEnvironment && lower(bot.username ?? "") == "wallet"
 func botIcon(bot) = bot.icon ?? "bot:cap"
 func shownBots() = filter(data.bots ?? [], bot => bot.inSettings != false && !walletBot(bot) && (botIcon(bot) == "bot:cap" || bot.iconReady != false))
-func showsGramEarnings() = showsPremium() && data.nanotons != nil && (data.nanotons > 0 || data.hasTonTransactions != false)
 
 func proxyText(proxy) = !proxy.enabled ? l10n("AccountSettings.Proxy.Disabled")
     : proxy.status == "online" ? l10n("AccountSettings.Proxy.Connected") : l10n("AccountSettings.Proxy.Connecting")
 
 func versionText() = appInfo == nil || (appInfo.channel ?? "") == "" ? "" : "\(appInfo.version).\(appInfo.build) \(appInfo.channel)"
-func cardRadius() = fills == nil || fills[0] != fills[1] ? 20 : 0
+func roundedCards() = fills == nil || fills[0] != fills[1]
 func storyMuted() = data.monochrome ? "darkGrayText" : nil
 func showsProxy() = (data.proxy?.servers ?? 0) > 0
 
@@ -182,14 +182,11 @@ func dictatorText(dictator) {
 
 func statusSet() = data.isPremium && data.header.emojiStatus
 
-let rowIcons = ["settingsGeneral": "icon.settingsGeneral", "settingsGeneralActive": "icon.settingsGeneralActive", "settingsStories": "icon.settingsStories", "settingsStoriesActive": "icon.settingsStoriesActive", "settingsProxy": "icon.settingsProxy", "settingsProxyActive": "icon.settingsProxyActive", "settingsStickers": "icon.settingsStickers", "settingsStickersActive": "icon.settingsStickersActive", "settingsNotifications": "icon.settingsNotifications", "settingsNotificationsActive": "icon.settingsNotificationsActive", "settingsLanguage": "icon.settingsLanguage", "settingsLanguageActive": "icon.settingsLanguageActive", "settingsAppearance": "icon.settingsAppearance", "settingsAppearanceActive": "icon.settingsAppearanceActive", "settingsSecurity": "icon.settingsPrivacy", "settingsSecurityActive": "icon.settingsPrivacyActive", "settingsStorage": "icon.settingsStorage", "settingsStorageActive": "icon.settingsStorageActive", "settingsSessions": "icon.settingsSessions", "settingsSessionsActive": "icon.settingsSessionsActive", "settingsPassport": "icon.settingsPassport", "settingsPassportActive": "icon.settingsPassportActive", "settingsBusiness": "icon.settingsBusiness", "settingsBusinessActive": "icon.settingsBusinessActive", "settingsWallet": "icon.settingsWallet", "settingsWalletActive": "icon.settingsWalletActive", "settingsFaq": "icon.settingsFaq", "settingsFaqActive": "icon.settingsFaqActive", "settingsAskQuestion": "icon.settingsAskQuestion", "settingsAskQuestionActive": "icon.settingsAskQuestionActive", "settingsFilters": "icon.settingsFilters", "settingsFiltersActive": "icon.settingsFiltersActive", "settingsUpdate": "icon.settingsUpdate", "settingsUpdateActive": "icon.settingsUpdateActive", "settingsPremium": "icon.settingsPremium", "settingsStars": "icon.settingsStars", "account_set_status": "icon.account_set_status", "account_change_status": "icon.account_change_status", "account_settings_set_password": "icon.account_settings_set_password", "account_add_account": "icon.account_add_account", "headerNext": "icon.headerNext"]
+func rowIcon(name) = ["settingsGeneral": "icon.settingsGeneral", "settingsGeneralActive": "icon.settingsGeneralActive", "settingsStories": "icon.settingsStories", "settingsStoriesActive": "icon.settingsStoriesActive", "settingsProxy": "icon.settingsProxy", "settingsProxyActive": "icon.settingsProxyActive", "settingsStickers": "icon.settingsStickers", "settingsStickersActive": "icon.settingsStickersActive", "settingsNotifications": "icon.settingsNotifications", "settingsNotificationsActive": "icon.settingsNotificationsActive", "settingsLanguage": "icon.settingsLanguage", "settingsLanguageActive": "icon.settingsLanguageActive", "settingsAppearance": "icon.settingsAppearance", "settingsAppearanceActive": "icon.settingsAppearanceActive", "settingsSecurity": "icon.settingsPrivacy", "settingsSecurityActive": "icon.settingsPrivacyActive", "settingsStorage": "icon.settingsStorage", "settingsStorageActive": "icon.settingsStorageActive", "settingsSessions": "icon.settingsSessions", "settingsSessionsActive": "icon.settingsSessionsActive", "settingsPassport": "icon.settingsPassport", "settingsPassportActive": "icon.settingsPassportActive", "settingsBusiness": "icon.settingsBusiness", "settingsBusinessActive": "icon.settingsBusinessActive", "settingsWallet": "icon.settingsWallet", "settingsWalletActive": "icon.settingsWalletActive", "settingsFaq": "icon.settingsFaq", "settingsFaqActive": "icon.settingsFaqActive", "settingsAskQuestion": "icon.settingsAskQuestion", "settingsAskQuestionActive": "icon.settingsAskQuestionActive", "settingsFilters": "icon.settingsFilters", "settingsFiltersActive": "icon.settingsFiltersActive", "settingsUpdate": "icon.settingsUpdate", "settingsUpdateActive": "icon.settingsUpdateActive", "settingsPremium": "icon.settingsPremium", "settingsStars": "icon.settingsStars", "account_set_status": "icon.account_set_status", "account_change_status": "icon.account_change_status", "account_settings_set_password": "icon.account_settings_set_password", "account_add_account": "icon.account_add_account", "headerNext": "icon.headerNext", "profileColor": "theme:Icon_ChannelFeature_CoverColor:accent", "giftMask": "theme:Icon_Settings_GiftPremium", "bot:cap": "theme:Icon_Settings_BotCap"][name]
 
 func toned(name) = data.monochrome ? "gray:" + name : name
-func icon(name) = rowIcons[name] ?? (name == "money" ? toned("icon.settingsMoney")
+func icon(name) = rowIcon(name) ?? (name == "money" ? toned("icon.settingsMoney")
     : name == "notificationsDenied" ? toned("theme:Icon_MessageSentFailed")
-    : name == "profileColor" ? "theme:Icon_ChannelFeature_CoverColor:accent"
-    : name == "giftMask" ? "theme:Icon_Settings_GiftPremium"
-    : name == "bot:cap" ? "theme:Icon_Settings_BotCap"
     : name == "dictator" ? "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
     : "settingsRoot:\(data.g):\(name)")
 func greysHostedIcon(name) = name == "dictator" && data.monochrome
@@ -374,17 +371,29 @@ component GeneralPreference() {
     SectionRow(id: "general", title: l10n("AccountSettings.General"), image: "settingsGeneral", active: "settingsGeneralActive")
 }
 component NotificationsPreference() {
-    SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: notificationsDenied() ? "notificationsDenied" : "", next: !notificationsDenied())
+    if notificationsDenied() {
+        SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive", trailing: "notificationsDenied", next: false)
+    } else {
+        SectionRow(id: "notifications", title: l10n("AccountSettings.Notifications"), image: "settingsNotifications", active: "settingsNotificationsActive")
+    }
 }
 component PrivacyPreference() {
-    let lockdownText = data.lockdown && !symbolAvailable("lock.shield.fill") ? l10n("Account.ViewController.On") : ""
-    SectionRow(id: "privacy", title: l10n("AccountSettings.PrivacyAndSecurity"), image: "settingsSecurity", active: "settingsSecurityActive", value: lockdownText, trailing: data.lockdown && lockdownText == "" ? "lockdown" : "")
+    if data.lockdown {
+        let lockdownText = !symbolAvailable("lock.shield.fill") ? l10n("Account.ViewController.On") : ""
+        SectionRow(id: "privacy", title: l10n("AccountSettings.PrivacyAndSecurity"), image: "settingsSecurity", active: "settingsSecurityActive", value: lockdownText, trailing: lockdownText == "" ? "lockdown" : "")
+    } else {
+        SectionRow(id: "privacy", title: l10n("AccountSettings.PrivacyAndSecurity"), image: "settingsSecurity", active: "settingsSecurityActive")
+    }
 }
 component DataPreference() {
     SectionRow(id: "data", title: l10n("AccountSettings.DataAndStorage"), image: "settingsStorage", active: "settingsStorageActive")
 }
 component SessionsPreference() {
-    SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: data.sessions > 0 ? "\(data.sessions)" : "", next: data.sessions > 0)
+    if data.sessions > 0 {
+        SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", value: "\(data.sessions)", next: true)
+    } else {
+        SectionRow(id: "sessions", title: l10n("PrivacySettings.ActiveSessions"), image: "settingsSessions", active: "settingsSessionsActive", next: false)
+    }
 }
 component AppearancePreference() {
     SectionRow(id: "appearance", title: l10n("AccountSettings.Theme"), image: "settingsAppearance", active: "settingsAppearanceActive")
@@ -401,46 +410,117 @@ component FiltersPreference() {
 
 component Gap(height, joined = false) { SettingsRootGap(height: height, joined: joined) }
 
-component GiftTile(market) {
-    SettingsGiftGlyph(mask: icon("giftMask"), market: market, sendGiftColor: data.monochrome ? "#959595ff" : nil, giftMarketColors: data.monochrome ? ["#969696ff", "#b8b8b8ff"] : nil).margin(trailing: 10)
+component SectionRowTrailing(id, value, trailing, isNew, next, canPending) {
+    if value != "" { SettingsRowValue(text: value).lineLimit(1).padding(leading: 16, bottom: 1) }
+    if trailing == "lockdown" { Glyph(name: "lock.shield.fill", color: .accent).symbol(size: 15, weight: .semibold).accessibility(role: "none").padding(leading: 6) }
+    else if trailing == "notificationsDenied" { Icon(name: data.monochrome ? "gray:theme:Icon_MessageSentFailed" : "theme:Icon_MessageSentFailed").padding(leading: 6) }
+    else if trailing != "" && trailing != "shortcuts" { Icon(name: icon(trailing)).padding(leading: 6) }
+    if trailing == "shortcuts" {
+        SettingsSectionIcon(image: "shortcuts", name: "keyboard").onTap { emit("open", "shortcuts") }.accessibility(l10n("GeneralSettings.Shortcuts"), role: "button").id("shortcuts")
+    } else if isNew { TitleBadge(text: l10n("Badge.New")).margin(leading: 6) }
+    else if next {
+        if canPending {
+            if opening == id { RowTrailing(pending: true) { RowNext() } } else { RowNext() }
+        } else {
+            RowNext()
+        }
+    }
 }
 
-component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 0) {
-    SettingsSectionRowFrame(selected: selected == id) {
-        if image != "" {
-            let name = icon(selected == id && active != "" ? active : image)
-            if image == "settingsGiftMarket" || image == "settingsSendGift" {
-                GiftTile(market: image == "settingsGiftMarket")
-            } else if startsWith(image, "bot:") && image != "bot:cap" {
+component SectionRowContent(id, title, image, active, value, trailing, after, isNew, next, color, imageColumn, iconSize, selectable, canPending, isBot) {
+    if image != "" {
+        if image == "settingsSendGift" {
+            SettingsGiftGlyph(mask: "theme:Icon_Settings_GiftPremium", sendGiftColor: data.monochrome ? "#959595ff" : nil).margin(trailing: 10)
+        } else if isBot {
+            let name = image == "bot:cap" ? "theme:Icon_Settings_BotCap" : "settingsRoot:\(data.g):\(image)"
+            if startsWith(image, "bot:") && image != "bot:cap" {
                 BotIconPlate(name: name).margin(trailing: 10)
-            } else if image == "money" {
-                Icon(name: name, size: 24).margin(trailing: 10)
-            } else if greysHostedIcon(image) {
-                Picture(name: name).contentMode("fit").grayscale(linear: true).accessibility(role: "none").padding(trailing: 10)
             } else {
                 SettingsSectionIcon(image: image, name: name, iconSize: iconSize, imageColumn: imageColumn)
             }
-        }
-        if !after {
-            SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color)
+        } else if image == "money" {
+            Icon(name: data.monochrome ? "gray:icon.settingsMoney" : "icon.settingsMoney", size: 24).margin(trailing: 10)
+        } else if image == "dictator" {
+            let name = "icon.dictator" + (data.dictator?.installed ? ":installed" : "")
+            if data.monochrome {
+                Picture(name: name).contentMode("fit").grayscale(linear: true).frame(width: iconSize, height: iconSize).accessibility(role: "none").margin(trailing: 10)
+            } else {
+                SettingsSectionIcon(image: image, name: name, iconSize: iconSize, imageColumn: imageColumn)
+            }
         } else {
-            HStack(spacing: 0, alignment: .top) {
-                SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color, compact: true)
-                ZStack(alignment: .topLeading) {
-                    TitleBadge(text: l10n("Badge.New"))
-                }.frame(height: 0).margin(leading: 8).id("\(id)-badge")
+            let normalIcon = rowIcon(image)
+            if normalIcon != nil {
+                if selectable && active != "" && active != image {
+                    let activeIcon = rowIcon(active)
+                    if activeIcon != nil {
+                        SettingsSectionIcon(image: image, name: selected == id ? activeIcon : normalIcon, iconSize: iconSize, imageColumn: imageColumn)
+                    } else {
+                        SettingsSectionIcon(image: image, name: icon(selected == id ? active : image), iconSize: iconSize, imageColumn: imageColumn)
+                    }
+                } else {
+                    SettingsSectionIcon(image: image, name: normalIcon, iconSize: iconSize, imageColumn: imageColumn)
+                }
+            } else if selectable && active != "" && active != image {
+                SettingsSectionIcon(image: image, name: icon(selected == id ? active : image), iconSize: iconSize, imageColumn: imageColumn)
+            } else {
+                SettingsSectionIcon(image: image, name: icon(image), iconSize: iconSize, imageColumn: imageColumn)
             }
         }
-        Spacer()
-        if selected != id {
-            if value != "" { SettingsRowValue(text: value).lineLimit(1).padding(leading: 16, bottom: 1) }
-            if trailing == "lockdown" { Glyph(name: "lock.shield.fill", color: .accent).symbol(size: 15, weight: .semibold).accessibility(role: "none").padding(leading: 6) }
-            else if trailing != "" && trailing != "shortcuts" { Icon(name: icon(trailing)).padding(leading: 6) }
-            if trailing == "shortcuts" {
-                SettingsSectionIcon(image: "shortcuts", name: "keyboard").onTap { emit("open", "shortcuts") }.accessibility(l10n("GeneralSettings.Shortcuts"), role: "button").id("shortcuts")
-            } else if isNew { TitleBadge(text: l10n("Badge.New")).margin(leading: 6) } else if next { RowTrailing(pending: opening == id) { RowNext() } }
+    }
+    if !after {
+        if selectable {
+            SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color).grow(value == "" ? 1 : 0)
+        } else {
+            SettingsSectionRowTitle(title: title, isSelected: false, color: color).grow(value == "" ? 1 : 0)
         }
-    }.onTap { emit("open", id) }.onMenu {}.accessibility(title, role: "button", value: value, selected: selected == id).busy(opening == id).id(id)
+    } else {
+        HStack(spacing: 0, alignment: .top) {
+            if selectable {
+                SettingsSectionRowTitle(title: title, isSelected: selected == id, color: color, compact: true)
+            } else {
+                SettingsSectionRowTitle(title: title, isSelected: false, color: color, compact: true)
+            }
+            ZStack(alignment: .topLeading) {
+                TitleBadge(text: l10n("Badge.New"))
+            }.frame(height: 0).margin(leading: 8).id("\(id)-badge")
+        }
+    }
+    if after || value != "" { Spacer() }
+    if selectable {
+        if next || isNew {
+            if selected != id {
+                SectionRowTrailing(id: id, value: value, trailing: trailing, isNew: isNew, next: next, canPending: canPending)
+            }
+        } else if trailing != "" || value != "" {
+            if selected != id {
+                SectionRowTrailing(id: id, value: value, trailing: trailing, isNew: isNew, next: next, canPending: canPending)
+            }
+        }
+    } else {
+        SectionRowTrailing(id: id, value: value, trailing: trailing, isNew: isNew, next: next, canPending: canPending)
+    }
+}
+
+component SectionRow(id, title, image, active = "", value = "", trailing = "", after = false, isNew = false, next = true, color = "text", imageColumn = nil, iconSize = 0, selectable = true, canPending = false, isBot = false) {
+    if canPending {
+        if selectable {
+            SettingsSectionRowFrame(selected: selected == id) {
+                SectionRowContent(id: id, title: title, image: image, active: active, value: value, trailing: trailing, after: after, isNew: isNew, next: next, color: color, imageColumn: imageColumn, iconSize: iconSize, selectable: true, canPending: true, isBot: isBot)
+            }.id(id).onTap { emit("open", id) }.onMenu {}.accessibility(title, role: "button", value: value, selected: selected == id).busy(opening == id)
+        } else {
+            SettingsSectionRowFrame(selected: false) {
+                SectionRowContent(id: id, title: title, image: image, active: active, value: value, trailing: trailing, after: after, isNew: isNew, next: next, color: color, imageColumn: imageColumn, iconSize: iconSize, selectable: false, canPending: true, isBot: isBot)
+            }.id(id).onTap { emit("open", id) }.onMenu {}.accessibility(title, role: "button", value: value, selected: false).busy(opening == id)
+        }
+    } else if selectable {
+        SettingsSectionRowFrame(selected: selected == id) {
+            SectionRowContent(id: id, title: title, image: image, active: active, value: value, trailing: trailing, after: after, isNew: isNew, next: next, color: color, imageColumn: imageColumn, iconSize: iconSize, selectable: true, canPending: false, isBot: isBot)
+        }.id(id).onTap { emit("open", id) }.onMenu {}.accessibility(title, role: "button", value: value, selected: selected == id)
+    } else {
+        SettingsSectionRowFrame(selected: false) {
+            SectionRowContent(id: id, title: title, image: image, active: active, value: value, trailing: trailing, after: after, isNew: isNew, next: next, color: color, imageColumn: imageColumn, iconSize: iconSize, selectable: false, canPending: false, isBot: isBot)
+        }.id(id).onTap { emit("open", id) }.onMenu {}.accessibility(title, role: "button", value: value, selected: false)
+    }
 }
 
 component AccountRow(a, isCurrent = false) {
@@ -476,7 +556,7 @@ component AccountHeader(header) {
     let details = contactDetails(header)
     let title = fullUserTitle(header.user)
     let mark = header.markWidth > 0
-    AccountCover(active: active, rounded: cardRadius() > 0, story: hasStory, next: icon("headerNext")) {
+    AccountCover(active: active, rounded: roundedCards(), story: hasStory, next: "icon.headerNext") {
         slot title(role, aligned) {
             HStack(spacing: 0, alignment: .top) {
                 Label(text: title, role: role, tone: active ? "onAccent" : "primary").lineLimit(1).margin(top: mark && aligned != true ? 6 : 0).accessibility(role: "none").id("info-name")
@@ -525,59 +605,69 @@ component AccountHeader(header) {
                             .frame(width: size, height: size).transition(.bounce).id("info-story-ring")
                     }
                 }.frame(width: size, height: size)
-            }.margin(leading: leading)
+            }.margin(leading: leading).id("info-avatar-button")
                 .onTap { emit("open", hasStory ? "info-story" : "info-photo") }.onMenu {
                     if hasStory {
                         ui.menu("avatarMenu", [["id": "openPhoto", "title": l10n("PeerInfo.Context.OpenPhoto"), "icon": "menu_shared_media"]])
                     }
                 }
-                .accessibility(l10n("VoiceOver.Common.PhotoOf", title), role: "button").id("info-avatar-button")
+                .accessibility(l10n("VoiceOver.Common.PhotoOf", title), role: "button")
         }
     }
-        .pressOpacity(1).onTap { emit("open", accountInfoLayout == 1 && !data.support ? accountProfileRow() : "info") }.accessibility(title, role: "button", value: details, selected: active).id(headerId)
+        .pressOpacity(1).id(headerId).onTap { emit("open", accountInfoLayout == 1 && !data.support ? accountProfileRow() : "info") }.accessibility(title, role: "button", value: details, selected: active)
 }
 
 component ProfileActions(showExtras) {
     if data.header != nil {
         if data.isPremium {
-            SectionRow(id: "setStatus", title: statusSet() ? l10n("AccountSettings.ChangeStatus") : l10n("AccountSettings.UpdateStatus"), image: statusSet() ? "account_change_status" : "account_set_status", next: false, color: "accentIcon", imageColumn: 35)
+            if data.header.emojiStatus {
+                SectionRow(id: "setStatus", title: l10n("AccountSettings.ChangeStatus"), image: "account_change_status", next: false, color: "accentIcon", imageColumn: 35, selectable: false)
+            } else {
+                SectionRow(id: "setStatus", title: l10n("AccountSettings.UpdateStatus"), image: "account_set_status", next: false, color: "accentIcon", imageColumn: 35, selectable: false)
+            }
         }
-        if showExtras { SectionRow(id: "setProfileColor", title: l10n("AccountSettings.SetProfileColor"), image: "profileColor", next: false, color: "accentIcon", imageColumn: 35) }
+        if showExtras { SectionRow(id: "setProfileColor", title: l10n("AccountSettings.SetProfileColor"), image: "profileColor", next: false, color: "accentIcon", imageColumn: 35, selectable: false) }
     }
 }
 
 component AccountActions(showExtras) {
     if !data.support {
-        for a in accountRows() key a.id { AccountRow(a: a, isCurrent: a.id == currentAccountId()) }
-        if canAddAccount() {
-            SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35)
+        if data.currentAccount != nil || count(data.accounts ?? []) > 0 {
+            for a in accountRows() key a.id { AccountRow(a: a, isCurrent: a.id == currentAccountId()) }
+        }
+        if data.accountPicker == nil ? data.addAccountCount != nil : count(data.accounts ?? []) < data.accountPicker.normalLimit + (data.accountPicker.premiumBlocked ? 0 : 1) {
+            SectionRow(id: "addAccount", title: l10n("AccountSettings.AddAccount"), image: "account_add_account", next: false, color: "accentIcon", imageColumn: 35, selectable: false)
         }
     }
-    if showExtras || data.isPremium || (!data.support && (count(accountRows()) > 0 || canAddAccount())) {
+    if showExtras {
+        Gap(height: 10)
+    } else if data.isPremium || (!data.support && (count(accountRows()) > 0 || canAddAccount())) {
         Gap(height: 10)
     }
     SectionRow(id: "stories", title: l10n("AccountSettings.MyProfile"), image: "settingsStories", active: "settingsStoriesActive")
-    if showsWallet() {
-        SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: walletAmount(data.walletBalance, data.decimalSeparator ?? ".", data.groupingSeparator ?? ","), after: true)
+    if data.walletInstalled && data.walletAvailable {
+        SectionRow(id: "wallet", title: l10n("Account.ViewController.Money"), image: "money", value: walletAmount(data.walletBalance, data.decimalSeparator ?? ".", data.groupingSeparator ?? ","), after: true, selectable: false)
     }
     Gap(height: 10)
-    for b in shownBots() key b.id {
-        SectionRow(id: b.id, title: b.title, image: botIcon(b), active: botIcon(b), isNew: b.notActivated || b.disclaimer, iconSize: 24)
+    if data.bots != nil {
+        for b in shownBots() key b.id {
+            SectionRow(id: b.id, title: b.title, image: botIcon(b), active: botIcon(b), isNew: b.notActivated || b.disclaimer, iconSize: 24, selectable: false, isBot: true)
+        }
     }
-    if showsProxy() {
-        Gap(height: 10, joined: count(shownBots()) == 0)
+    if data.proxy != nil && (data.proxy.servers ?? 0) > 0 {
+        Gap(height: 10, joined: data.bots == nil || count(shownBots()) == 0)
         SectionRow(id: "proxy", title: l10n("AccountSettings.Proxy"), image: "settingsProxy", active: "settingsProxyActive", value: proxyText(data.proxy))
     }
-    Gap(height: 10, joined: count(shownBots()) == 0 && !showsProxy())
+    Gap(height: 10, joined: (data.bots == nil || count(shownBots()) == 0) && !(data.proxy != nil && (data.proxy.servers ?? 0) > 0))
 }
 
 component SettingsSections(showExtras, preferencesFirst) {
     if !preferencesFirst { ProfileActions(showExtras: showExtras) }
-    if promptsForAccountProtection() {
+    if data.accountProtection == nil ? data.show2Fa : data.accountProtection.setupRequested && data.accountProtection.passwordNotConfigured {
         Gap(height: 10)
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
-                SettingsIntroPanel(rounded: cardRadius() > 0) {
+                SettingsIntroPanel(rounded: roundedCards()) {
                     HStack(spacing: 0, alignment: .top) {
                         ZStack(alignment: .topLeading) {
                             Icon(name: "theme:Icon_MessageSentFailed")
@@ -589,13 +679,13 @@ component SettingsSections(showExtras, preferencesFirst) {
                 }
                 RowSeparator()
             }.id("protect-account")
-            SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35)
+            SectionRow(id: "set2Fa", title: l10n("AccountSettings.ProtectAccount.Set"), image: "account_settings_set_password", next: false, color: "accentIcon", imageColumn: 35, selectable: false)
         }
         Gap(height: 10)
     }
     if !preferencesFirst { AccountActions(showExtras: showExtras) }
     if data.skin.entry != nil {
-        SectionRow(id: "skin", title: data.skin.entry, image: "settingsAppearance", active: "settingsAppearanceActive")
+        SectionRow(id: "skin", title: data.skin.entry, image: "settingsAppearance", active: "settingsAppearanceActive", selectable: false)
     }
     if preferencesFirst {
         if data.header != nil && !data.support { SectionRow(id: "myAccount", title: l10n("AccountSettings.MyAccount"), image: "settingsStories") }
@@ -631,57 +721,65 @@ component SettingsSections(showExtras, preferencesFirst) {
         }
     }
     if preferencesFirst { Gap(height: 20) } else { AdditionalPreferences() }
-    if showsPremium() {
-        SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium")
-        if showsStars() {
-            SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: preferencesFirst ? replace(starsText(data.stars), ".", data.decimalSeparator ?? ".") : starsText(data.stars))
+    if !data.premiumBlocked {
+        SectionRow(id: "premium", title: l10n("AccountSettings.Premium"), image: "settingsPremium", active: "settingsPremium", selectable: false)
+        if data.stars != nil && !data.starsBlocked {
+            SectionRow(id: "stars", title: l10n("AccountSettings.Stars"), image: "settingsStars", active: "settingsStars", value: preferencesFirst ? replace(starsText(data.stars), ".", data.decimalSeparator ?? ".") : starsText(data.stars), selectable: false)
         }
-        if showsGramEarnings() {
+        if data.nanotons != nil && (data.nanotons > 0 || data.hasTonTransactions != false) {
             let amount = preferencesFirst ? formatUnits(data.nanotons, 9, 2, 0, data.decimalSeparator ?? ".", data.groupingSeparator ?? ",") : tonAmount(data.nanotons)
-            SectionRow(id: "ton", title: preferencesFirst ? l10n("StarGift.Marketplace.MyGrams") : l10n("Account.ViewController.GramEarnings"), image: preferencesFirst ? "grams" : "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? amount : "")
+            SectionRow(id: "ton", title: preferencesFirst ? l10n("StarGift.Marketplace.MyGrams") : l10n("Account.ViewController.GramEarnings"), image: preferencesFirst ? "grams" : "settingsWallet", active: "settingsWalletActive", value: data.nanotons > 0 ? amount : "", selectable: false)
         }
         SectionRow(id: "business", title: l10n("AccountSettings.TelegramBusiness"), image: "settingsBusiness", active: "settingsBusinessActive")
-        if data.giftMarketBuild && !preferencesFirst {
-            SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
-        }
-        SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: preferencesFirst ? "gift" : "settingsSendGift", active: "settingsSendGift")
+        SectionRow(id: "gift", title: l10n("AccountSettings.SendGift"), image: preferencesFirst ? "gift" : "settingsSendGift", active: "settingsSendGift", selectable: false)
         Gap(height: 20)
     }
-    SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive", trailing: preferencesFirst ? "shortcuts" : "")
-    if preferencesFirst { SectionRow(id: "features", title: l10n("AccountSettings.TelegramFeatures"), image: "features") }
-    SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive")
-    if !preferencesFirst || expandedPreferences { Gap(height: 20) }
-    if preferencesFirst && expandedPreferences {
+    SectionRow(id: "faq", title: l10n("AccountSettings.FAQ"), image: "settingsFaq", active: "settingsFaqActive", trailing: preferencesFirst ? "shortcuts" : "", selectable: false, canPending: true)
+    if preferencesFirst { SectionRow(id: "features", title: l10n("AccountSettings.TelegramFeatures"), image: "features", selectable: false) }
+    SectionRow(id: "ask", title: l10n("AccountSettings.AskQuestion"), image: "settingsAskQuestion", active: "settingsAskQuestionActive", selectable: false, canPending: true)
+    if !preferencesFirst {
+        Gap(height: 20)
+        if data.dictator != nil {
+            SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator), iconSize: 24, selectable: false)
+            Gap(height: 20)
+        }
+    } else if expandedPreferences {
+        Gap(height: 20)
         DataPreference()
         SessionsPreference()
         StickersPreference()
-        if showsPremium() && data.giftMarketBuild {
-            SectionRow(id: "giftMarket", title: l10n("AccountSettings.GiftMarket"), image: "settingsGiftMarket", active: "settingsGiftMarket", after: true)
-        }
         AdditionalPreferences()
         ProfileActions(showExtras: showExtras)
         AccountActions(showExtras: showExtras)
-    }
-    if data.dictator != nil && (!preferencesFirst || expandedPreferences) {
-        SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator))
-        Gap(height: 20)
+        if data.dictator != nil {
+            SectionRow(id: "dictator", title: l10n("AccountViewController.Dictator"), image: "dictator", value: dictatorText(data.dictator), iconSize: 24, selectable: false)
+            Gap(height: 20)
+        }
     }
     if showExtras {
-        HStack(spacing: 0) {
-            Label(text: versionText(), role: .secondary).lineLimit(1).offsetY(-1)
-            Spacer()
-        }.padding(h: rowInset).fillWidth().pressOpacity(1).onTap { emit("open", "about") }.accessibility(versionText(), role: "button").id("about")
+        if appInfo != nil && (appInfo.channel ?? "") != "" {
+            let version = versionText()
+            HStack(spacing: 0) {
+                Label(text: version, role: .secondary).lineLimit(1).offsetY(-1)
+                Spacer()
+            }.padding(h: rowInset).fillWidth().pressOpacity(1).id("about").onTap { emit("open", "about") }.accessibility(version, role: "button")
+        } else {
+            HStack(spacing: 0) {
+                Label(text: "", role: .secondary).lineLimit(1)
+                Spacer()
+            }.padding(h: rowInset).fillWidth().pressOpacity(1).accessibility("", role: "button").id("about").onTap { emit("open", "about") }
+        }
         Gap(height: 20)
     }
 }
 
 component AdditionalPreferences() {
-    if showsUpdate() {
+    if data.update != nil && !data.support {
         SectionRow(id: "update", title: l10n("AccountViewController.Update"), image: "settingsUpdate", active: "settingsUpdateActive", value: updateText(data.update))
     }
     Gap(height: 20)
     if data.hasPassport && data.header != nil {
-        SectionRow(id: "passport", title: l10n("AccountSettings.Passport"), image: "settingsPassport", active: "settingsPassportActive")
+        SectionRow(id: "passport", title: l10n("AccountSettings.Passport"), image: "settingsPassport", active: "settingsPassportActive", selectable: false)
         Gap(height: 20)
     }
 }
@@ -799,24 +897,35 @@ component SearchResults() {
     }.fillWidth().fillHeight()
 }
 
+component SettingsScrollBody() {
+    VStack(spacing: 0) {
+        if data.ready {
+            if data.header != nil {
+                AccountHeader(header: data.header)
+            }
+            SettingsRootList {
+                slot rows(showExtras, preferencesFirst) { SettingsSections(showExtras: showExtras, preferencesFirst: preferencesFirst == true) }
+            }
+        }
+    }.fillWidth()
+}
+
+inline for layout in [0] {
 VStack(spacing: 0) {
 SettingsHeader()
 ZStack {
 if !searching || !measureSettings {
-ZStack {
-ScrollView(offset: $settingsOffset) {
-    VStack(spacing: 0) {
-        if data.ready {
-        if data.header != nil {
-            AccountHeader(header: data.header)
+    ZStack {
+        if accountInfoLayout == 1 {
+            ScrollView(offset: $settingsOffset) {
+                SettingsScrollBody()
+            }.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut")
+        } else {
+            ScrollView {
+                SettingsScrollBody()
+            }.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut")
         }
-        SettingsRootList {
-            slot rows(showExtras, preferencesFirst) { SettingsSections(showExtras: showExtras, preferencesFirst: preferencesFirst == true) }
-        }
-        }
-    }.fillWidth()
-}.fillWidth().fillHeight()
-}.fillWidth().fillHeight().opacity(searching ? 0 : 1).animation(duration: searchAnimated ? 0.2 : 0, curve: "easeOut").id("list")
+    }.fillWidth().fillHeight().id("list")
 }
 if searching {
     ZStack { if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() } }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
@@ -824,3 +933,4 @@ if searching {
 }
 }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()
+}

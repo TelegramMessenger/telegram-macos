@@ -1,6 +1,6 @@
-import QuartzCore
+import Foundation
 import SwiftSignalKit
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 
 public protocol LottieFramePlayback: AnyObject {
     var state: Signal<LottiePlayerState, NoError> { get }
@@ -41,7 +41,7 @@ public final class LottieLayerPlayer: LottieFramePlayback {
         layer.frame = frame
     }
 
-    public var frameLayer: CALayer? { rendering?.layer }
+    public var frameLayer: SimpleLayer? { rendering?.layer }
     public var currentFrame: Int32? { rendering?.context?.currentFrame }
     public var state: Signal<LottiePlayerState, NoError> { stateValue.get() }
 

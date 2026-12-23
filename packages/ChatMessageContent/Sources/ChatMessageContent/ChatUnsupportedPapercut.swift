@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import Foundation
+import PlatformServices; import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
@@ -91,27 +91,27 @@ public enum ChatUnsupportedPapercutEdges {
 /// frosted surface over the wallpaper shaped exactly like it, with the plane drawn on top rather than
 /// punched out. Only the alpha matters, which is all `VisualEffect.maskContents` and `CALayer.mask`
 /// read.
-public func papercutIconMask() -> CGImage? {
+public func papercutIconMask() -> LoomPixelImage? {
     TelegramThemeHooks.shared.image(.iconUnsupportedBackground).precomposed(.white)
 }
 
 public struct ChatUnsupportedPapercutStyle {
-    public var titleColor: NSColor
-    public var subtitleColor: NSColor
+    public var titleColor: PlatformColor
+    public var subtitleColor: PlatformColor
     /// The drawn icon silhouette. Only used when `isFlat` is true; over the wallpaper the silhouette is
     /// the frosted view, in the pill's tint.
-    public var iconColor: NSColor
+    public var iconColor: PlatformColor
     /// The pill label, i.e. the colour that reads on top of `pillColor` — and so the paper plane's, in
     /// both palettes, so the two surfaces agree in every theme.
-    public var actionColor: NSColor
+    public var actionColor: PlatformColor
     /// The flat fallback tint of the frosted panel view `ChatRowView` inserts below the bubble. Clear
     /// when flat — there is no panel at all then.
-    public var panelColor: NSColor
+    public var panelColor: PlatformColor
     /// The `VisualEffect` tint of that panel view.
-    public var panelBlurTint: NSColor
+    public var panelBlurTint: PlatformColor
     /// The "Update" pill fill. Drawn here when flat; otherwise both the flat fallback tint and the
     /// `VisualEffect` tint of the pill and icon views.
-    public var pillColor: NSColor
+    public var pillColor: PlatformColor
     /// No bubble and no wallpaper: there is no panel at all, and the row paints its own pill fill and
     /// its whole icon straight onto the chat background. False over the wallpaper, where the pill and
     /// the icon are live blur views below the row and painting them here would cover the blur; then only
@@ -120,13 +120,13 @@ public struct ChatUnsupportedPapercutStyle {
     /// Whether the band is a hole torn through a bubble, so its box has to reserve the two torn strips.
     /// False in list mode, where there is nothing to tear, and for a whole unsupported message.
     public var drawsTornEdges: Bool
-    public var flatIcon: CGImage?
+    public var flatIcon: LoomPixelImage?
 
-    private static func wellColor(_ presentation: TelegramPresentationTheme, onWallpaper: NSColor) -> NSColor {
+    private static func wellColor(_ presentation: TelegramPresentationTheme, onWallpaper: PlatformColor) -> PlatformColor {
         if presentation.colors.isDark {
             return onWallpaper.withAlphaComponent(papercutWellAlphaDark)
         } else {
-            return NSColor.black.withAlphaComponent(papercutWellAlphaLight)
+            return PlatformColor.black.withAlphaComponent(papercutWellAlphaLight)
         }
     }
 
@@ -151,8 +151,8 @@ public struct ChatUnsupportedPapercutStyle {
             )
         }
         let onWallpaper = presentation.chatServiceItemTextColor
-        let panelColor: NSColor
-        let panelBlurTint: NSColor
+        let panelColor: PlatformColor
+        let panelBlurTint: PlatformColor
         if presentation.colors.isDark {
             let darkPanelColor = onWallpaper.withAlphaComponent(papercutPanelAlphaDark)
             panelColor = darkPanelColor
@@ -227,8 +227,8 @@ public final class ChatUnsupportedPapercutLayout {
         }
     }
 
-    private static func textNode(_ text: String, color: NSColor, font: NSFont, width: CGFloat, alignment: LoomTextAlignment) -> LoomCoreTextBackend.LabelLayout {
-        LoomCoreTextBackend.LabelLayout(.init(text, font: font, color: color), width: width, alignment: alignment)
+    private static func textNode(_ text: String, color: PlatformColor, font: LoomFont, width: CGFloat, alignment: LoomTextAlignment) -> LoomCoreTextBackend.LabelLayout {
+        LoomCoreTextBackend.LabelLayout(.init(text, font: font, color: color.cgColor), width: width, alignment: alignment)
     }
 
     /// Flat rows have no padding on either side, so the icon's leading edge lands exactly on the

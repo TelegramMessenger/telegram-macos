@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -8,9 +8,8 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import HostedRows
-import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices
 import ChatModeTypes
-import Quartz.ImageKit
 
 extension ChatLoomDrawnCard {
     mutating func tapRegion(_ name: String, frame: CGRect) {
@@ -28,7 +27,7 @@ extension ChatLoomDrawnCard {
     }
 
     mutating func addTextBlock(_ block: ChatServicePayloads.TextBlock, at origin: CGPoint) {
-        if let image = block.image {
+        if let image = block.image?.cgImage {
             add(.picture(image, CGRect(origin: origin, size: image.backingSize), flipped: true))
         }
         addText(block.label, at: CGPoint(x: origin.x + block.textOrigin.x, y: origin.y + block.textOrigin.y),
@@ -36,7 +35,7 @@ extension ChatLoomDrawnCard {
     }
 
     mutating func addPillButton(_ text: ChatDrawnSelectableText, in cardSize: CGSize, height: CGFloat, padding: CGFloat,
-                                top: CGFloat, color: NSColor) -> Bool {
+                                top: CGFloat, color: PlatformColor) -> Bool {
         guard let label = ChatLoomDrawnRecord.measured(text) else { return false }
         let width = ceil(label.width) + padding
         let frame = CGRect(x: floor((cardSize.width - width) / 2), y: top, width: width, height: height)
@@ -69,7 +68,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
     public let canHasFloatingPhoto = false
     public let itemType: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
 
-    public static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    public static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool? = nil) -> ChatCompactServiceCardItem? {
         guard let media = ChatCompactRowsHooks.shared.serviceAction(entry), case .customText = media.action,
               case let .MessageEntry(message, _, _, _, _, _, _) = entry,
@@ -86,7 +85,7 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
                                           header: header, channelCommentButton: channelCommentButton)
     }
 
-    public init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    public init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
          header: ChatServicePayloads.SuggestpostHeader?, channelCommentButton: Bool?) {
         self.entry = entry
         self.chatInteraction = interaction
@@ -112,11 +111,11 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
 
     public var cardHeight: CGFloat { header?.height ?? 0 }
     public override var height: CGFloat { (isBubbled ? 0 : 12) + cardHeight + (isBubbled ? 9 : 6) }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var canBeAnchor: Bool { !entry.isFakeMessage }
     public override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id }
     public override var accessibilityIsSelected: Bool { isSelectedMessage }
-    public override var accessibilityRole: NSAccessibility.Role? { .staticText }
+    public override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     public override var accessibilityLabel: String? {
         guard let header else { return nil }
         return ([header.attributes.header.value.string] + header.attributes.attributes.map {
@@ -152,12 +151,12 @@ public class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         chatInteraction.withToggledSelectedMessage { $0.withToggledSelectedMessage(message.id) }
     }
 
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         return ChatCompactRowsHooks.shared.chatMenuItems(message, entry, nil, chatInteraction)
     }
 
-    public override var menuSideView: Signal<Window?, NoError> {
+    public override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }

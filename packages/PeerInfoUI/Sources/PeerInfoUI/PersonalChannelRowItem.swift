@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import ObjcUtils
 import Postbox
 import TelegramCore
@@ -25,7 +25,7 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
         self.isLoading = item.isLoading
         date = item.message.flatMap { DateUtils.string(forMessageListDate: Int32(TimeInterval($0.timestamp) - context.timeDifference)) }
         super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, action: action,
-                   inset: NSEdgeInsets(top: 29), customTheme: .init(cardLayout: PeerInfoCardAppearance.cardLayout))
+                   inset: PlatformEdgeInsets(top: 29), customTheme: .init(cardLayout: PeerInfoCardAppearance.cardLayout))
     }
 
     override var accessibilityLabel: String? {

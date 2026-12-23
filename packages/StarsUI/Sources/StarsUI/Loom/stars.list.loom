@@ -5,7 +5,9 @@ meta scrollState = "scrollOffset"
 meta width = 360
 meta height = 300
 meta analytics = "stars.balance"
+requires account
 
+import starsBalance
 import account
 import app
 import dates from "telegram:dates"
@@ -94,7 +96,10 @@ func trimDecimals(text, digits) {
     let last = trimDecimalsEnd(fraction)
     return dot < 0 ? text : last < 0 ? substring(text, 0, dot) : substring(text, 0, dot + 1) + substring(fraction, 0, last + 1)
 }
-func usdText(nanotons, rate) = trimDecimals(format.double(nanotons / 1000000000 * rate) ?? "0", 2)
+func usdText(nanotons, rate) {
+    let usd = nanotons / 1000000000 * rate
+    return abs(usd) < 0.01 ? "0" : trimDecimals(format.double(usd) ?? "0", 2)
+}
 func starsTotal(value, nanos) = nanos == 0 ? value : (value * 1000000000 + nanos) / 1000000000
 func starsText(value, nanos) = floor(starsTotal(value, nanos)) == starsTotal(value, nanos) ? fixed(starsTotal(value, nanos), 0) : fixed(starsTotal(value, nanos), 2)
 func txAmountText(tx) = tx.currency == "ton" ? tonText(tx.amount, 2) : starsText(tx.amount, tx.nanos ?? 0)
@@ -165,7 +170,7 @@ func subRenewText(sub) = dates.mediumDate(sub.renewDate, floor(now), locale == n
 func subscriptionStatus(sub) = sub.cancelled ? "cancelled" : sub.renewDate < sub.observedAt ? "expired" : "active"
 func subDateText(sub) = subscriptionStatus(sub) == "active"
     ? l10n("Star.Subscription.Status.Active.Info", subRenewText(sub))
-    : subscriptionStatus(sub) == "cancelled"
+    : sub.renewDate >= sub.observedAt
         ? l10n("Star.Subscription.Status.Cancelled.Info", subRenewText(sub))
         : l10n("Star.Subscription.Status.Expired.Info", subRenewText(sub))
 

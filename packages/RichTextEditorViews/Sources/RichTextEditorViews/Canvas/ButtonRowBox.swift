@@ -1,9 +1,10 @@
 import AppKit
+import EditorButtonLayout
 import LoomUI
 import RichTextEditorCore
 
 public enum RichTextEditorButtonBadges {
-    public static var provider: ((ButtonRef) -> NSImage?)?
+    public static var provider: ((ButtonRef) -> LoomImage?)?
 }
 
 @available(macOS 12, *)
@@ -95,25 +96,8 @@ final class ButtonRowBox {
     }
 
     func nearestPillIndex(toCanvasPoint point: CGPoint) -> Int? {
-        guard !pillFrames.isEmpty else {
-            return nil
-        }
-        if let hit = pillIndex(atCanvasPoint: point) {
-            return hit
-        }
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        var best = 0
-        var bestDistance = CGFloat.greatestFiniteMagnitude
-        for (index, rect) in pillFrames.enumerated() {
-            let dx = max(rect.minX - local.x, 0.0, local.x - rect.maxX)
-            let dy = max(rect.minY - local.y, 0.0, local.y - rect.maxY)
-            let distance = dx * dx + dy * dy
-            if distance < bestDistance {
-                bestDistance = distance
-                best = index
-            }
-        }
-        return best
+        return ButtonRowLayout.nearestIndex(to: local, in: pillFrames)
     }
 
     func pillCanvasRect(_ index: Int) -> CGRect? {
@@ -191,8 +175,8 @@ extension ButtonRowBox: CanvasBlock {
         return result
     }
 
-    private func badgePaint(_ image: NSImage, forPill pill: CGRect, labelColor: NSColor) -> LoomContextPaint? {
-        guard let mask = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+    private func badgePaint(_ image: LoomImage, forPill pill: CGRect, labelColor: NSColor) -> LoomContextPaint? {
+        guard let mask = image.cgImage else { return nil }
         let iconSize = image.size
         guard iconSize.width > 0, iconSize.height > 0 else { return nil }
         let hInset = max(5.0, (pill.height * 0.3).rounded())

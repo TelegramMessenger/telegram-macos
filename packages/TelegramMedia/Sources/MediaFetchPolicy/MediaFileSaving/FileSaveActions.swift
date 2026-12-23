@@ -7,16 +7,17 @@ import LoomAppKit
 import TelegramTheme
 import TelegramUtils
 import TelegramContext
+import PlatformServices
 
 public func saveAs(_ file: TelegramMediaFile, account: Account) {
     let name = account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> mapToSignal { data -> Signal<(String, String), NoError> in
         guard data.complete else {
             return .complete()
         }
-        if let ext = file.fileName?.nsstring.pathExtension {
+        if let ext = file.fileName?.portablePathExtension {
             return .single((data.storagePath, ext))
         }
-        let ext = data.storagePath.nsstring.pathExtension
+        let ext = data.storagePath.portablePathExtension
         return resourceType(mimeType: file.mimeType) |> map { type in
             return (data.storagePath, type == "*" || type == nil ? (ext.isEmpty ? "file" : ext) : type!)
         }
@@ -34,7 +35,7 @@ public func saveAs(_ file: TelegramMediaFile, account: Account) {
 
 public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: Message) {
     let extSignal: Signal<String, NoError>
-    if let ext = file.fileName?.nsstring.pathExtension, !ext.isEmpty {
+    if let ext = file.fileName?.portablePathExtension, !ext.isEmpty {
         extSignal = .single(ext)
     } else {
         extSignal = resourceType(mimeType: file.mimeType) |> map { type in
@@ -44,7 +45,7 @@ public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtoco
     _ = (extSignal |> take(1) |> deliverOnMainQueue).start(next: { ext in
         let save = {
             guard lockdownFileRule(file, scope: .extended) != .never else {
-                explainLockdownFileBlock(for: context.window)
+                explainLockdownFileBlock(for: context.hostWindow)
                 return
             }
             saveMediaAs(resource: file.resource, reference: .message(message: MessageReference(message), media: file), context: context, message: message, ext: ext, defaultName: file.fileName, contentType: .init(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes))
@@ -53,10 +54,10 @@ public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtoco
             if lockdownFileRule(file, scope: .extended) == .never {
                 return .single(false)
             }
-            return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.window)
+            return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.hostWindow)
         }
         if lockdownFileRule(file, scope: .extended) == .never {
-            explainLockdownFileBlock(for: context.window)
+            explainLockdownFileBlock(for: context.hostWindow)
         } else if lockdownFileRule(file) != .allow {
             _ = (confirmation |> deliverOnMainQueue).startStandalone(next: { confirmed in
                 if confirmed { save() }
@@ -192,8 +193,10 @@ public struct SaveMediaDestination {
 private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, context: any AccountContextProtocol, message: Message, ext: String, defaultName: String? = nil, contentType: MediaResourceUserContentType, statsCategory: MediaResourceStatsCategory) {
     let dateFormatter = DateFormatter()
     dateFormatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(dateFormatter.string(from: Date())).\(ext)")
-    let window = context.window
+    let isVideo = (reference.media as? TelegramMediaFile)?.mimeType.hasPrefix("video/") == true
+    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(dateFormatter.string(from: Date())).\(ext)",
+                                          fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
+    let window = context.hostWindow as! Window
     let level = window.level
     window.level = .normal
 

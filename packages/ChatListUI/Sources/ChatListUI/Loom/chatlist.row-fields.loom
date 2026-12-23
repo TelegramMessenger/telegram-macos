@@ -24,12 +24,13 @@ func dateOverride(context, date) = context.sponsored ? l10n("ChatList.SponsoredC
 
 func shortTimer(seconds) {
     let weeks = floor(seconds / 604800)
+    let months = seconds < 360 * 86400 ? floor(weeks / 4) : floor(seconds / (30 * 86400))
     return seconds < 60 ? l10n("MessageTimer.ShortSeconds", str(max(1, seconds)))
         : seconds < 3600 ? l10n("MessageTimer.ShortMinutes", str(floor(seconds / 60)))
         : seconds < 86400 ? l10n("MessageTimer.ShortHours", str(floor(seconds / 3600)))
         : seconds <= 604800 ? l10n("MessageTimer.ShortDays", str(floor(seconds / 86400)))
         : weeks < 4 ? l10n("MessageTimer.ShortWeeks", str(weeks))
-        : l10n("MessageTimer.ShortMonths", str(floor(weeks / 4)))
+        : l10n("MessageTimer.ShortMonths", str(months))
 }
 
 func timer(chat) {

@@ -20,7 +20,7 @@ let package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "WalletContext", path: "../../submodules/telegram-ios/submodules/WalletContext"),
+        .package(name: "WalletContext", path: "../../submodules/telegram-ios/submodules/WalletContext"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
         .target(
@@ -47,7 +47,7 @@ let package = Package(
                 "TelegramCoreBackend",
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]
         ),
     ]

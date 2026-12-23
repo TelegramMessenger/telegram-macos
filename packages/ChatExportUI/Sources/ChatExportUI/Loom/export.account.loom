@@ -4,6 +4,7 @@ meta button = "ChatExport.Export"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "export.account"
+requires account
 
 import ui
 import "./export.settings.format.loom"

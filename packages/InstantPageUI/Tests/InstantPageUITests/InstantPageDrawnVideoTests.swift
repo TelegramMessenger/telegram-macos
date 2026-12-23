@@ -13,9 +13,13 @@ import InstantPageRendering
 final class InstantPageDrawnVideoTests: XCTestCase {
     override func setUp() {
         super.setUp()
+        Self.installTheme()
+    }
+
+    static func installTheme() {
         _ = NSApplication.shared
         let image = NSImage(size: NSMakeSize(16, 16), flipped: false, drawingHandler: { _ in true })
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in image }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(image) }, icons: { generateIcons(from: $0, bubbled: $1) }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: .init(), liquidGlass: false)
         telegramUpdateTheme(presentation, window: nil, animated: false)
     }
@@ -24,25 +28,9 @@ final class InstantPageDrawnVideoTests: XCTestCase {
         TelegramMediaFile(fileId: MediaId(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.ImageSize(size: PixelDimensions(width: 640, height: 360))], alternativeRepresentations: [])
     }
 
-    private func build(blocks: [InstantPageBlock], files: [TelegramMediaFile]) -> InstantPageBuiltDocument {
-        var media: [MediaId: EngineMedia] = [:]
-        for file in files {
-            media[file.fileId] = .file(file)
-        }
-        let page = InstantPage(blocks: blocks, media: media, isComplete: true, rtl: false, url: "", views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
-        let webpage = TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(content))
-        return InstantPageDocumentBuilder(
-            webPage: webpage,
-            pageTheme: instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings),
-            appTheme: theme,
-            boundingWidth: 320,
-            storedDetails: [:],
-            initialAnchor: "",
-            savedScrollBlockId: "",
-            savedScrollOffset: 0,
-            highlightVersion: 0
-        ).build()
+    private func build(blocks: [InstantPageBlock], files: [TelegramMediaFile]) -> InstantPageSource {
+        let page = InstantPage(blocks: blocks, media: Dictionary(uniqueKeysWithValues: files.map { ($0.fileId, .file($0)) }), isComplete: true, rtl: false, url: "", views: nil)
+        return InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
     }
 
     private func empty() -> InstantPageCaption {
@@ -56,9 +44,9 @@ final class InstantPageDrawnVideoTests: XCTestCase {
             .video(id: still.fileId, caption: empty(), autoplay: false, loop: false, spoiler: false),
             .video(id: gif.fileId, caption: empty(), autoplay: true, loop: true, spoiler: false)
         ], files: [still, gif])
-        XCTAssertTrue(document.hostedEmbeds.isEmpty)
-        XCTAssertEqual(document.drawnMedia.count, 2)
-        let drawn = document.drawnMedia.values.sorted { $0.autoplay && !$1.autoplay }
+        XCTAssertTrue(document.embeds.isEmpty)
+        XCTAssertEqual(document.drawn.count, 2)
+        let drawn = document.drawn.values.sorted { $0.autoplay && !$1.autoplay }
         XCTAssertEqual(drawn.map(\.role), [.video, .video])
         XCTAssertTrue(drawn[0].autoplay)
         XCTAssertTrue(drawn[0].playsInline)
@@ -67,8 +55,7 @@ final class InstantPageDrawnVideoTests: XCTestCase {
         XCTAssertFalse(drawn[1].playsInline)
         XCTAssertTrue(drawn[1].showsPlay)
         XCTAssertTrue(drawn.allSatisfy { $0.observesStatus && $0.fetches })
-        XCTAssertEqual(document.drawnMediaIds.count, 2)
-        XCTAssertEqual(Set(document.drawnMediaIds.values), Set(document.drawnMedia.keys.map { "media_\($0)" }))
+        XCTAssertEqual(document.gallery.map(\.index), [0, 1])
     }
 
     func testOnlyAutoplayVideoNamesAnInlineGifLayer() {
@@ -78,23 +65,13 @@ final class InstantPageDrawnVideoTests: XCTestCase {
             .video(id: still.fileId, caption: empty(), autoplay: false, loop: false, spoiler: false),
             .video(id: gif.fileId, caption: empty(), autoplay: true, loop: true, spoiler: false)
         ], files: [still, gif])
-        let names = document.drawnMedia.compactMap { $0.value.gifName(key: $0.key) }
+        let names = document.drawn.compactMap { $0.value.gifName(key: $0.key) }
         XCTAssertEqual(names.count, 1)
         XCTAssertTrue(names[0].hasPrefix(InstantPageDrawnMedia.gifPrefix))
         XCTAssertTrue(names[0].hasSuffix("_2"))
-        var tileGifs: [String] = []
-        if case let .record(fields) = document.record, case let .list(blocks)? = fields["blocks"] {
-            for block in blocks {
-                if case let .record(dict) = block, case let .record(tile)? = dict["tile"] {
-                    XCTAssertEqual(tile["kind"]?.asString, "video")
-                    XCTAssertEqual(tile["native"]?.isTruthy, false)
-                    XCTAssertEqual(tile["tappable"]?.isTruthy, true)
-                    if let gif = tile["gif"]?.asString, !gif.isEmpty {
-                        tileGifs.append(gif)
-                    }
-                }
-            }
-        }
+        let tiles = document.blocks.compactMap { $0.asRecord?["tile"]?.asRecord }
+        XCTAssertEqual(tiles.map { $0["kind"]?.asString }, ["video", "video"])
+        let tileGifs = tiles.compactMap { $0["gif"]?.asString }
         XCTAssertEqual(tileGifs, names)
     }
 
@@ -103,10 +80,11 @@ final class InstantPageDrawnVideoTests: XCTestCase {
         let document = build(blocks: [
             .collage(items: [.video(id: file.fileId, caption: empty(), autoplay: true, loop: true, spoiler: false)], caption: empty())
         ], files: [file])
-        XCTAssertTrue(document.hostedEmbeds.isEmpty)
-        XCTAssertEqual(document.drawnMedia.count, 1)
-        XCTAssertEqual(document.interactiveMedias.count, 1)
-        XCTAssertEqual(document.drawnMediaIds[0], "media_\(document.drawnMedia.keys.first ?? "")")
+        XCTAssertTrue(document.embeds.isEmpty)
+        XCTAssertEqual(document.drawn.count, 1)
+        XCTAssertEqual(document.gallery.count, 1)
+        guard case let .list(tiles)? = document.blocks.first?.asRecord?["tiles"] else { return XCTFail() }
+        XCTAssertEqual(tiles.first?.asRecord?["index"], 0)
     }
 
     func testDrawnVideoComparesByRoleAutoplayAndMedia() {

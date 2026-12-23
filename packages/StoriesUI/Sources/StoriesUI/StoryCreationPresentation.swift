@@ -1,15 +1,26 @@
-import AppKit
+import Foundation
 import InputDataUI
+import Postbox
 import TelegramContext
+import TelegramTheme
 import LoomAppKit
 import LoomUI
 
-func showStoryCreator(context: any AccountContextProtocol, window: Window, source: NSView? = nil) {
+func showStoryCreator(context: any AccountContextProtocol, window: Window, source: PlatformHost? = nil, sender: PeerId? = nil) {
     let existing = LoomModals.controllers(in: window).contains {
         ($0 as? LoomScreenModal)?.screen.screenId == "stories.creation"
     }
-    guard !existing else { return }
-    _ = LoomModalMorphContext.withSource(source.map { source in { [weak source] in source } } ?? LoomModalMorphContext.current) {
-        LoomScreens.present("stories.creation", context: context, style: .fade, window: window)
+    guard !existing, let environment = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return }
+    let bundle = StoryCreationSurface.make(context: context, initialSender: sender.map { String($0.toInt64()) } ?? "")
+    LoomModalMorphContext.withSource(host: source) {
+        guard let modal = LoomScreens.modal("stories.creation", environment: environment, account: context, state: ["session": .string(bundle.key)],
+            native: ["libraries": bundle.libraries, "media": bundle.media, "layers": bundle.layers, "images": bundle.images]) else { return }
+        modal.screen.onPublish = { [weak screen = modal.screen] in bundle.publish($0, screen?.loomView) }
+        modal.screen.onEvent = { event, values in
+            if event == "viewport", values.count == 2, let width = values[0].asDouble, let height = values[1].asDouble {
+                bundle.resizeViewport(CGSize(width: width, height: height))
+            }
+        }
+        LoomScreens.present(modal, for: window, style: .fade)
     }
 }

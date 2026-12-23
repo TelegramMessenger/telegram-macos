@@ -1,5 +1,6 @@
-import AppKit
 import DocumentXPC
+import Foundation
+import PlatformFormulaMac
 import SwiftMath
 
 extension DocumentParser {
@@ -16,16 +17,9 @@ extension DocumentParser {
     }
 
     private static func renderMarkdownFormula(_ latex: String, block: Bool) -> DocumentFormulaRaster? {
-        guard let formula = MTMathRenderer.render(latex: latex, fontSize: 20, textColor: .black, mode: block ? .display : .text),
-              formula.size.width <= 2048, formula.size.height <= 1024 else { return nil }
-        let width = Int(ceil(formula.size.width * 2)), height = Int(ceil(formula.size.height * 2))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.scaleBy(x: 2, y: 2)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        formula.image.draw(in: CGRect(origin: .zero, size: formula.size))
-        NSGraphicsContext.restoreGraphicsState()
-        guard let image = context.makeImage().flatMap({ DocumentImagePreview(image: $0, size: formula.size) }) else { return nil }
+        guard let formula = MTMathRenderer.render(latex: latex, fontSize: 20, mode: block ? .display : .text, fonts: MacFormulaFonts.shared),
+              formula.size.width <= 2048, formula.size.height <= 1024,
+              let image = formula.drawing.bitmap(scale: 2, color: .black).flatMap({ DocumentImagePreview(image: $0, size: formula.size) }) else { return nil }
         return DocumentFormulaRaster(image: image, fontSize: 20, ascent: Double(formula.ascent), descent: Double(formula.descent))
     }
 }

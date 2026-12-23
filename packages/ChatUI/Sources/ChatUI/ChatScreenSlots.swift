@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import PlatformServices
 import LoomCore
 import LoomUI
 
@@ -51,28 +52,28 @@ final class ChatScreenSlots {
     }
 
     func mountHistoryAccessory(_ control: LoomSplitSlot, above anchor: ObjectIdentifier) {
-        insert(control, slot: .history, positioned: .above, relativeTo: anchor)
+        insert(control, slot: .history, relativeTo: anchor)
     }
 
-    func mount(_ control: LoomSplitSlot, slot: ChatScreenSlot, positioned place: NSWindow.OrderingMode = .above, relativeTo other: ObjectIdentifier? = nil) {
+    func mount(_ control: LoomSplitSlot, slot: ChatScreenSlot, below: Bool = false, relativeTo other: ObjectIdentifier? = nil) {
         let child = control.view
         guard let rootView, child.superview !== rootView, slot != .chrome else { return }
         if slot == .history, let model = child.enclosingChatHistoryModel, child === model.container {
             model.projectedViewportFrame = viewportFrame
         }
         child.setFrameOrigin(frameInRoot(child.frame).origin)
-        insert(control, slot: slot, positioned: place, relativeTo: other)
+        insert(control, slot: slot, below: below, relativeTo: other)
         child.nextResponder = rootView
     }
 
     func mountHeader(_ control: LoomSplitSlot, frame: NSRect) {
         guard let rootView, control.view.superview !== rootView else { return }
         control.view.frame = frame
-        insert(control, slot: .header, positioned: .above, relativeTo: nil)
+        insert(control, slot: .header, relativeTo: nil)
         control.view.nextResponder = rootView
     }
 
-    private func insert(_ control: LoomSplitSlot, slot: ChatScreenSlot, positioned place: NSWindow.OrderingMode, relativeTo other: ObjectIdentifier?) {
+    private func insert(_ control: LoomSplitSlot, slot: ChatScreenSlot, below: Bool = false, relativeTo other: ObjectIdentifier?) {
         prune()
         for key in members.keys {
             members[key]?.removeAll { $0.control.view === control.view }
@@ -81,7 +82,7 @@ final class ChatScreenSlots {
         let member: Member = ("\(slot.media):\(mounted)", control, mounted)
         var list = members[slot] ?? []
         if let other, let index = list.firstIndex(where: { ObjectIdentifier($0.control.view) == other }) {
-            list.insert(member, at: place == .below ? index : index + 1)
+            list.insert(member, at: below ? index : index + 1)
         } else {
             list.append(member)
         }
@@ -104,11 +105,10 @@ final class ChatScreenSlots {
         guard value != published else { return }
         published = value
         if let rootView {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            _ = rootView.handle("slots", [value])
-            rootView.updateNow()
-            CATransaction.commit()
+            Platform.current.compositor.batch(animated: false) {
+                _ = rootView.handle("slots", [value])
+                rootView.updateNow()
+            }
         }
         attachedThrough = mounted
     }

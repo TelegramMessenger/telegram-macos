@@ -10,3 +10,20 @@ test "archive hides installed packs and removes once after confirmation" {
     expectCall("stickers.removeArchived", args: ["stickers", "19"])
     expectCall("stickers.removeArchived", count: 1)
 }
+
+test "a pack archived again after a confirmed removal is available again" {
+    set(archive: [["id": "19", "shortName": "cats"], ["id": "27"]])
+    handle("change", args: ["archive"])
+    handle("removePack", args: ["19"])
+    handle("removeConfirmed")
+    expect(count(data.items) == 1 && data.items[0].id == "27")
+    set(archive: [["id": "27"]])
+    handle("change", args: ["archive"])
+    handle("removePack", args: ["27"])
+    handle("removeConfirmed")
+    set(archive: [["id": "19", "shortName": "cats"]])
+    handle("change", args: ["archive"])
+    expect(!data.empty && data.items[0].id == "19")
+    tap("pack-19")
+    expectCall("navigate.url", args: ["https://t.me/addstickers/cats"])
+}

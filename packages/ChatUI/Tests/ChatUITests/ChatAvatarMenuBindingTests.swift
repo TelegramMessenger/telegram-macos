@@ -198,7 +198,8 @@ extension ChatHistoryMediaModeTests {
             let image = try XCTUnwrap(view.element(id: "preview-avatar-image"))
             XCTAssertNil(view.nativeView(for: image)); XCTAssertNil(view.element(id: "preview-avatar-video"))
         }
-        XCTAssertEqual(textView.rect(of: try XCTUnwrap(textView.element(id: "preview-avatar-ring"))).size, CGSize(width: 30, height: 30))
+        XCTAssertEqual(textView.rect(of: try XCTUnwrap(textView.element(id: "preview-avatar-ring"))).size, side)
+        XCTAssertEqual(textView.rect(of: try XCTUnwrap(textView.element(id: "preview-avatar-image"))).size, CGSize(width: 30, height: 30))
         XCTAssertNil(stickerView.element(id: "preview-avatar-ring"))
 
         var opened = [MessageId](), toggled = 0

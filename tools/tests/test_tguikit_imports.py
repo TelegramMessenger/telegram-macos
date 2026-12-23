@@ -1,9 +1,11 @@
 import importlib.machinery
 import importlib.util
+import sys
 import unittest
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
 loader = importlib.machinery.SourceFileLoader("tguikit_imports", str(TOOLS / "tguikit-imports"))
 spec = importlib.util.spec_from_loader("tguikit_imports", loader)
 tool = importlib.util.module_from_spec(spec)
@@ -11,6 +13,17 @@ loader.exec_module(tool)
 
 
 class RewriteSwiftTests(unittest.TestCase):
+    def test_import_keeps_trailing_line_comment(self):
+        source = "    @testable import TGUIKit  // TGUIKit.View\n"
+        expected = "    @testable import LoomNative  // TGUIKit.View\n"
+        self.assertEqual(tool.rewrite_swift(source), expected)
+        self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_duplicate_import_leaves_its_comment_in_place(self):
+        source = "    import TGUIKit // widgets\n    import LoomNative // existing\n"
+        expected = "    // widgets\n    import LoomNative // existing\n"
+        self.assertEqual(tool.rewrite_swift(source), expected)
+
     def test_plain_import_becomes_loom_native(self):
         self.assertEqual(tool.rewrite_swift("import Cocoa\nimport TGUIKit\n"), "import Cocoa\nimport LoomNative\n")
 
@@ -25,6 +38,24 @@ class RewriteSwiftTests(unittest.TestCase):
         source = "@testable import LoomNative\nimport TGUIKit\n"
         self.assertEqual(tool.rewrite_swift(source), "@testable import LoomNative\n")
 
+    def test_imports_in_alternative_branches_do_not_cancel_each_other(self):
+        source = (
+            "#if DEBUG\n@testable import LoomNative\n"
+            "#elseif os(Windows)\nimport TGUIKit\nimport TGUIKit\n"
+            "#else\nimport TGUIKit\n#endif\n"
+        )
+        expected = (
+            "#if DEBUG\n@testable import LoomNative\n"
+            "#elseif os(Windows)\nimport LoomNative\n"
+            "#else\nimport LoomNative\n#endif\n"
+        )
+        self.assertEqual(tool.rewrite_swift(source), expected)
+        self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_nested_import_does_not_hide_an_outer_import(self):
+        source = "#if DEBUG\n    #if os(macOS)\n    import LoomNative\n    #endif\nimport TGUIKit\n#endif\n"
+        self.assertEqual(tool.rewrite_swift(source), source.replace("TGUIKit", "LoomNative"))
+
     def test_scoped_import_and_qualifiers(self):
         source = "import protocol TGUIKit.Identifiable\nlet window = TGUIKit.Window()\n"
         self.assertEqual(tool.rewrite_swift(source), "import protocol LoomNative.Identifiable\nlet window = LoomNative.Window()\n")
@@ -33,12 +64,58 @@ class RewriteSwiftTests(unittest.TestCase):
         source = 'let name = "TGUIKit.WindowSaver"\nlet x = TGUIKit.presentation // TGUIKit.View\n'
         self.assertEqual(tool.rewrite_swift(source), 'let name = "TGUIKit.WindowSaver"\nlet x = LoomNative.presentation // TGUIKit.View\n')
 
+    def test_multiline_source_examples_are_not_imports_or_qualifiers(self):
+        for hashes in ("", "##"):
+            with self.subTest(hashes=hashes):
+                example = (f'let example = {hashes}"""\n'
+                           'import LoomNative\n@testable import TGUIKit\n'
+                           'import struct TGUIKit.Window\nTGUIKit.View\n'
+                           f'"""{hashes}\n')
+                source = example + 'import TGUIKit\nlet view = TGUIKit.View()\n'
+                expected = example + 'import LoomNative\nlet view = LoomNative.View()\n'
+                self.assertEqual(tool.rewrite_swift(source), expected)
+                self.assertEqual(tool.rewrite_swift(expected), expected)
+
+    def test_conditional_directives_in_comments_do_not_change_real_import_scopes(self):
+        source = ('#if DEBUG\nimport LoomNative\n/* outer /* nested */\n#else\n'
+                  'TGUIKit.Example\n*/\nimport TGUIKit\n#endif\n')
+        self.assertEqual(tool.rewrite_swift(source), source.replace('import TGUIKit\n', ''))
+
+    def test_only_code_in_string_interpolations_is_rewritten(self):
+        source = r'let value = #"TGUIKit.View: \#(TGUIKit.View("TGUIKit.View"))"#'
+        self.assertEqual(tool.rewrite_swift(source), source.replace('\\#(TGUIKit.', '\\#(LoomNative.'))
+
     def test_other_names_are_untouched(self):
         source = "TGUIKitAccessibility.isEnabled\nTGUIKitTestBootstrap.install()\n"
         self.assertEqual(tool.rewrite_swift(source), source)
 
 
 class RewriteManifestTests(unittest.TestCase):
+    def test_existing_product_only_deduplicates_its_own_target(self):
+        native = '.product(name: "LoomNative", package: "LoomNative")'
+        for old in ('"TGUIKit"', '.product(name: "TGUIKit", package: "TGUIKit")'):
+            with self.subTest(old=old):
+                source = ('dependencies: [\n    .package(path: "../TGUIKit"),\n    .package(path: "../LoomNative"),\n],\n'
+                          'targets: [\n    .target(name: "App", dependencies: [\n'
+                          f'        {old},\n    ]),\n'
+                          '    .testTarget(name: "Tests", dependencies: [\n'
+                          f'        {native},\n        {old},\n    ]),\n]\n')
+                expected = ('dependencies: [\n    .package(path: "../LoomNative"),\n],\n'
+                            'targets: [\n    .target(name: "App", dependencies: [\n'
+                            f'        {native},\n    ]),\n'
+                            '    .testTarget(name: "Tests", dependencies: [\n'
+                            f'        {native},\n    ]),\n]\n')
+                self.assertEqual(tool.rewrite_manifest(source), expected)
+                self.assertEqual(tool.rewrite_manifest(expected), expected)
+
+    def test_conditional_product_does_not_replace_an_unconditional_dependency(self):
+        source = ('.package(path: "../LoomNative"),\n'
+                  'dependencies: [\n'
+                  '    .product(name: "LoomNative", package: "LoomNative", condition: .when(platforms: [.macOS])),\n'
+                  '    "TGUIKit",\n]\n')
+        expected = source.replace('"TGUIKit"', '.product(name: "LoomNative", package: "LoomNative")')
+        self.assertEqual(tool.rewrite_manifest(source), expected)
+
     def test_package_and_products_move(self):
         source = ('dependencies: [.package(path: "../../packages/TGUIKit")],\n'
                   'targets: [.target(name: "Lab", dependencies: ["TGUIKit"]), .testTarget(name: "T", dependencies: [.product(name: "TGUIKit", package: "TGUIKit")])]\n')

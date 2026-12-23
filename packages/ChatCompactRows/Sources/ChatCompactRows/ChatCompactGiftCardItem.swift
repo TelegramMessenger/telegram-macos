@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -11,7 +11,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import InputView
 import UniqueGiftBackground
 import ChatModeTypes
@@ -248,7 +248,6 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
 
     private func addMessage(_ message: ChatServicePayloads.GiftData.GiftMessage, top: CGFloat, width: CGFloat, to card: inout ChatLoomDrawnCard) -> Bool {
         typealias Metrics = GiftMessageLayout
-        ChatLoomDrawnGiftBubble.register()
         let size = message.size
         guard let origin = ChatLoomDrawnCard.centeredFrame(size, width: width, top: top)?.origin else { return false }
         let avatar = CGRect(x: origin.x, y: origin.y + size.height - Metrics.avatarSize, width: Metrics.avatarSize, height: Metrics.avatarSize)
@@ -257,7 +256,8 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
         }
         let bubbleX = origin.x + Metrics.avatarSize + Metrics.avatarSpacing
         let bubble = CGRect(x: bubbleX, y: origin.y, width: size.width - Metrics.avatarSize - Metrics.avatarSpacing, height: size.height)
-        card.add(.imageSource(ChatLoomDrawnGiftBubble.name, bubble))
+        let art = messageBubbleImageModern(incoming: true, fillColor: .white.withAlphaComponent(0.15), neighbors: .none)
+        card.add(.picture(art.0, bubble, flipped: false, caps: art.1))
         guard let textSize = ChatLoomDrawnRecord.measured(message.text) else { return false }
         let bodyX = bubble.minX + Metrics.tailWidth
         let textOrigin = CGPoint(x: floor(bodyX + (bubble.maxX - bodyX - textSize.width) / 2), y: floor(bubble.minY + (bubble.height - textSize.height) / 2))
@@ -341,7 +341,7 @@ public final class ChatCompactGiftCardItem: ChatCompactPillCardItem, ChatLoomGif
         if let message = data.giftMessage {
             guard addMessage(message, top: bottom + GiftMessageLayout.topSpacing, width: frame.width, to: &card) else { return nil }
         }
-        let color = (presentation.colors.isDark && unique == nil ? NSColor.white : NSColor.black).withAlphaComponent(0.12)
+        let color = (presentation.colors.isDark && unique == nil ? PlatformColor.white : PlatformColor.black).withAlphaComponent(0.12)
         guard let buttonText, card.addPillButton(buttonText, in: frame.size, height: Self.buttonHeight, padding: 38,
                                  top: frame.height - 10 - Self.buttonHeight, color: color) else { return nil }
         if let ribbon = data.ribbon {
@@ -358,51 +358,5 @@ extension ChatCompactServiceCardItem: ChatLoomDrawnCardStickerRow {
     public func drawnCardSticker(_ token: String) -> ChatLoomDrawnFileStickerLayer.Source? {
         guard token.hasPrefix("gift.sticker"), let file = (self as? ChatLoomGiftStickerSource)?.stickerFile else { return nil }
         return (file, chatInteraction.interactionContext)
-    }
-}
-
-public enum ChatLoomDrawnGiftBubble {
-    public static let name = "\(ChatLoomDrawnWebpage.imagePrefix)giftbubble"
-    private static let queue = DispatchQueue(label: "org.telegram.ChatLoomDrawnGiftBubble", qos: .userInitiated)
-    private static let fill = NSColor.white.withAlphaComponent(0.15)
-
-    static func register() {
-        guard ChatLoomDrawnWebpage.entry(name) == nil else { return }
-        _ = ChatLoomDrawnWebpage.store(name, .custom({ size, scale, deliver in
-            queue.async {
-                let source = messageBubbleImageModern(incoming: true, fillColor: fill, neighbors: .none)
-                deliver(stretched(source: source.0, insets: source.1, size: size, scale: scale), true)
-            }
-            return nil
-        }))
-    }
-
-    public static func stretched(source: CGImage, insets: NSEdgeInsets, size: CGSize, scale: CGFloat) -> CGImage? {
-        let sourcePoints = insets.top + insets.bottom + 1
-        guard size.width > 0, size.height > 0, scale > 0, sourcePoints > 0 else { return nil }
-        let k = CGFloat(source.height) / sourcePoints
-        let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
-        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        context.interpolationQuality = .high
-        func slices(_ pixels: Int, _ factor: CGFloat, _ start: CGFloat, _ end: CGFloat) -> [(offset: CGFloat, length: CGFloat)] {
-            let first = start * factor
-            let middle = CGFloat(pixels) - (start + end) * factor
-            return [(0, first), (first, middle), (first + middle, end * factor)]
-        }
-        let columns = slices(width, scale, insets.left, insets.right)
-        let rows = slices(height, scale, insets.top, insets.bottom)
-        guard columns[1].length > 0, rows[1].length > 0 else { return nil }
-        let sourceColumns = slices(source.width, k, insets.left, insets.right)
-        let sourceRows = slices(source.height, k, insets.top, insets.bottom)
-        for (sy, y) in zip(sourceRows, rows) {
-            for (sx, x) in zip(sourceColumns, columns) {
-                let crop = CGRect(x: sx.offset, y: sy.offset, width: sx.length, height: sy.length)
-                let target = CGRect(x: x.offset, y: CGFloat(height) - y.offset - y.length, width: x.length, height: y.length)
-                if let piece = source.cropping(to: crop) { context.draw(piece, in: target) }
-            }
-        }
-        return context.makeImage()
     }
 }

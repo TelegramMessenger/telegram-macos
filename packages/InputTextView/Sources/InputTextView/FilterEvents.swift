@@ -1,9 +1,6 @@
-import Cocoa
+import Foundation
 
-func digitsOnlyFilterEvent(_ event: NSEvent) -> Bool {
-    if let chars = event.characters {
-        return chars.trimmingCharacters(in: CharacterSet(charactersIn: "1234567890\u{7f}")).isEmpty
-    } else {
-        return false
-    }
+func digitsOnlyFilterAllows(_ characters: String?) -> Bool {
+    guard let characters else { return false }
+    return characters.trimmingCharacters(in: CharacterSet(charactersIn: "1234567890\u{7f}")).isEmpty
 }

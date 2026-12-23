@@ -3,12 +3,7 @@ import XCTest
 @testable import LoomCore
 import LoomTelegram
 
-final class RobustnessTests: XCTestCase {
-
-    override func invokeTest() {
-        LoomHostProfile.current = .telegram
-        super.invokeTest()
-    }
+final class RobustnessTests: TelegramLoomTestCase {
     struct Rng {
         var state: UInt64
         mutating func next() -> UInt64 {
@@ -18,6 +13,14 @@ final class RobustnessTests: XCTestCase {
             return state
         }
         mutating func below(_ n: Int) -> Int { Int(next() % UInt64(max(1, n))) }
+
+        mutating func compileSources(_ pieces: [String], prefix: String = "", iterations: Int, maxPieces: Int) {
+            for _ in 0..<iterations {
+                var source = prefix
+                for _ in 0..<(1 + below(maxPieces)) { source += pieces[below(pieces.count)] }
+                _ = try? LoomCompiler.compile(source)
+            }
+        }
     }
 
     func testDeepNestingIsAnErrorNotACrash() {
@@ -38,9 +41,13 @@ final class RobustnessTests: XCTestCase {
     func testMutatedBinariesNeverCrashTheDecoder() throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("../SettingsUI/Sources/SettingsUI/Loom/settings.archive.loom").standardized, encoding: .utf8)
         let valid = [UInt8](try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app).encoded())
-        var rng = Rng(state: 0x9E3779B97F4A7C15)
+        checkMutations(valid, seed: 0x9E3779B97F4A7C15, iterations: 20_000)
+    }
+
+    private func checkMutations(_ valid: [UInt8], seed: UInt64, iterations: Int, exercise: (Document, LoomRuntime) -> Void = { _, _ in }) {
+        var rng = Rng(state: seed)
         var decoded = 0
-        for _ in 0..<20_000 {
+        for _ in 0..<iterations {
             var bytes = valid
             for _ in 0..<(1 + rng.below(6)) {
                 switch rng.below(4) {
@@ -54,6 +61,7 @@ final class RobustnessTests: XCTestCase {
                 decoded += 1
                 let runtime = LoomRuntime(document: doc)
                 _ = runtime.root
+                exercise(doc, runtime)
             }
         }
         XCTAssertGreaterThan(decoded, 0)
@@ -90,27 +98,10 @@ final class RobustnessTests: XCTestCase {
         on h(v) { var w = v; if w > 3 { w = w - 1 }; total = w }
         """
         let valid = [UInt8](try LoomCompiler.compile(source).encoded())
-        var rng = Rng(state: 0x8BB84B93962EACC9)
-        var decoded = 0
-        for _ in 0..<10_000 {
-            var bytes = valid
-            for _ in 0..<(1 + rng.below(6)) {
-                switch rng.below(4) {
-                case 0: bytes[rng.below(bytes.count)] = UInt8(rng.below(256))
-                case 1: bytes[rng.below(bytes.count)] ^= UInt8(1 << rng.below(8))
-                case 2: if bytes.count > 8 { bytes.removeSubrange((1 + rng.below(bytes.count - 1))..<bytes.count) }
-                default: bytes.insert(UInt8(rng.below(256)), at: rng.below(bytes.count))
-                }
-            }
-            if let doc = try? Document(data: Data(bytes)) {
-                decoded += 1
-                let runtime = LoomRuntime(document: doc)
-                _ = runtime.root
-                for a in doc.actions.indices { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
-                _ = runtime.flush()
-            }
+        checkMutations(valid, seed: 0x8BB84B93962EACC9, iterations: 10_000) { doc, runtime in
+            for a in doc.actions.indices { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
+            _ = runtime.flush()
         }
-        XCTAssertGreaterThan(decoded, 0)
     }
 
     func testRandomBoxModelSourcesNeverCrash() {
@@ -257,11 +248,7 @@ final class RobustnessTests: XCTestCase {
     func testRandomTruncationSyntaxNeverCrashes() {
         let pieces = ["Text(\"abc\")", ".lineBreak", ".truncation", "(", ")", ".middle", ".head", ".tail", "\"middle\"", "1", "nil", "true", ".lineLimit", ",", "x"]
         var rng = Rng(state: 0x9E3779B97F4A7C15)
-        for _ in 0..<2_000 {
-            var source = ""
-            for _ in 0..<(1 + rng.below(10)) { source += pieces[rng.below(pieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(pieces, iterations: 2_000, maxPieces: 10)
         for v: Value in [.string("middle"), .string("head"), .string("start"), .string("tail"), .int(3), .null, .list([])] {
             var style = Style()
             style.apply(.truncation, v)
@@ -272,11 +259,7 @@ final class RobustnessTests: XCTestCase {
     func testRandomScene3DSyntaxNeverCrashes() {
         let pieces = ["Scene3D", "(", ")", "{", "}", "camera:", ".perspective(fov: 50)", ".ortho(size: 9)", ".follow(\"a\", offset: [0, 5, 5])", ".fisheye", "background:", "fog:", "[1, 2]", "[1, 2, 3]", "\"#fff\"", "Mesh", "(.box)", "(.cone)", "Light", "(.point", "intensity:", "Terrain", "(size: [1, 2], height: .flat(0))", "height:", ".noise(seed:", ".grid([[0]])", "style: .blocks", "step:", "colors:", "Voxels", "(\"m\")", "(palette: [\"a\": \"#f00\"], size: [1, 1, 1], data: \"a\")", "Group", ".position", ".rotation", ".scale(2)", ".size", ".material(.pbr(\"#fff\", roughness: 2))", ".move", "wrap:", ".tag(\"t\")", ".id(\"a\")", ".animation(0.2)", ",", "nil", "-1e40", "voxels m(palette: [\"a\": \"#0f0\"], size: [2, 1, 1], data: \"a.\")\n", "for i in range(3) key i ", "if true ", "Panel3D", "(.texture", "(.layers)", "width:", "depth:", ".back", "Text(\"x\")", ".frame(width: 100)"]
         var rng = Rng(state: 0x3D3D_2026_1121_0047)
-        for _ in 0..<4_000 {
-            var source = ""
-            for _ in 0..<(1 + rng.below(18)) { source += pieces[rng.below(pieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(pieces, iterations: 4_000, maxPieces: 18)
         XCTAssertNoThrow(try LoomCompiler.compile("Scene3D(camera: .follow(\"a\", offset: [0, 5, 5])) { Mesh(.box).position([0, 1, 0]).id(\"a\") }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Scene3D(camera: .ortho(size: 1, size: 2)) { }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Mesh(.box).position(x: 1)"))
@@ -299,22 +282,14 @@ final class RobustnessTests: XCTestCase {
     func testRandomPhysicsSyntaxNeverCrashes() {
         let pieces = ["Physics", "(", ")", "{", "}", "gravity:", "bounds:", "scale:", "[0, 900]", "true", "-1", "1e9", "Rect()", ".frame(width: 20, height: 20)", ".body", ".dynamic", ".static", ".kinematic", ".box", ".circle", ".capsule", ".rounded", ".bogus", "shape:", "restitution:", "density:", "drag:", "sensor:", "spin:", "velocity:", ",", "\"x\"", ".id(\"a\")", "nil"]
         var rng = Rng(state: 0x51ED_2701_0BAD_F00D)
-        for _ in 0..<3_000 {
-            var source = ""
-            for _ in 0..<(1 + rng.below(14)) { source += pieces[rng.below(pieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(pieces, iterations: 3_000, maxPieces: 14)
         XCTAssertNoThrow(try LoomCompiler.compile("Physics(gravity: [0, 900]) { Rect().frame(width: 20, height: 20).body(.dynamic, shape: .circle, restitution: 0.5).id(\"a\") }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.floating) }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(shape: .star) }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics(wind: 3) { }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic, wings: 2) }"))
         let jointPieces = ["Physics", "{", "}", "(", ")", "Rect()", ".body(.dynamic)", ".joint", "to:", "kind:", ".spring", ".rope", ".revolute", ".wheel", ".weld", ".elastic", "links:", "at:", "anchor:", "[1, 2]", "\"a\"", "1e40", "-3", ",", "nil", "hertz:", "motor:", ".id(\"a\")", "{ }"]
-        for _ in 0..<3_000 {
-            var source = ""
-            for _ in 0..<(1 + rng.below(16)) { source += jointPieces[rng.below(jointPieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(jointPieces, iterations: 3_000, maxPieces: 16)
         XCTAssertNoThrow(try LoomCompiler.compile("Physics { Rect().body(.dynamic).joint(to: \"a\", kind: .rope, links: 8).joint(kind: .spring).id(\"b\") }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic).joint(kind: .glue) }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic).joint(to: \"a\", stretch: 2) }"))
@@ -333,11 +308,7 @@ final class RobustnessTests: XCTestCase {
     func testRandomSearchFieldSyntaxNeverCrashes() {
         let pieces = ["SearchField", "(", ")", "\"Find\"", "text:", "$q", "q", ",", "1", "nil", ".id(\"s\")", ".onChange { q = newValue }", "{", "}", ".frame(height: 30)", "placeholder:", "[]"]
         var rng = Rng(state: 0x5EA2_C4F1_E1D0_0050)
-        for _ in 0..<2_000 {
-            var source = "state q = \"\"\n"
-            for _ in 0..<(1 + rng.below(10)) { source += pieces[rng.below(pieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(pieces, prefix: "state q = \"\"\n", iterations: 2_000, maxPieces: 10)
         XCTAssertNoThrow(try LoomCompiler.compile("state q = \"\"\nSearchField(\"Find\", text: $q).id(\"s\").onChange { q = newValue }"))
         XCTAssertThrowsError(try LoomCompiler.compile("state q = \"\"\nSearchField(\"Find\", text: $q, wings: 2)"))
     }
@@ -345,11 +316,7 @@ final class RobustnessTests: XCTestCase {
     func testRandomFireTimerSyntaxNeverCrashes() {
         let pieces = ["FireTimer", "(", ")", "deadline:", "timeout:", "colors:", "disc:", "lineWidth:", "d", "600", "-1", "1e308", ",", "[\"red.darker\", \"accent.lighter\"]", "[]", "nil", "\"x\"", ".id(\"t\")", ".frame(width: 50, height: 50)", "{", "}"]
         var rng = Rng(state: 0xF1E7_1AE7_0053_0053)
-        for _ in 0..<2_000 {
-            var source = "state d = 0\n"
-            for _ in 0..<(1 + rng.below(10)) { source += pieces[rng.below(pieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(pieces, prefix: "state d = 0\n", iterations: 2_000, maxPieces: 10)
         XCTAssertNoThrow(try LoomCompiler.compile("state d = 0\nFireTimer(deadline: d, timeout: 600, colors: [\"green.darker\", \"red\"], disc: 36).lineWidth(2)"))
         XCTAssertThrowsError(try LoomCompiler.compile("FireTimer(5)"))
     }
@@ -357,11 +324,7 @@ final class RobustnessTests: XCTestCase {
     func testRandomTimePickerSyntaxNeverCrashes() {
         let pieces = ["TimePicker", "(", ")", "time:", "t", "[\"hours\": 25, \"minutes\": -1, \"seconds\": nil]", "[:]", "[]", "nil", "\"x\"", "1e308", ",", ".id(\"t\")", ".glass(radius: 16)", ".frame(width: 120, height: 30)", ".onChange { t = newValue }", "{", "}"]
         var rng = Rng(state: 0x7130_D1CC_E036_0036)
-        for _ in 0..<2_000 {
-            var source = "state t = nil\n"
-            for _ in 0..<(1 + rng.below(10)) { source += pieces[rng.below(pieces.count)] }
-            _ = try? LoomCompiler.compile(source)
-        }
+        rng.compileSources(pieces, prefix: "state t = nil\n", iterations: 2_000, maxPieces: 10)
         XCTAssertNoThrow(try LoomCompiler.compile("state t = [\"hours\": 9, \"minutes\": 5, \"seconds\": nil]\nTimePicker(time: t).frame(width: 120, height: 30).glass(radius: 16).onChange { t = newValue }"))
         XCTAssertThrowsError(try LoomCompiler.compile("TimePicker(5)"))
     }

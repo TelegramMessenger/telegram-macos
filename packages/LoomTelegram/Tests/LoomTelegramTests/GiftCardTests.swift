@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
@@ -37,13 +37,6 @@ final class GiftCardTests: XCTestCase {
             if e.kind == .media { media[e.style.image] = e }
         }
         return (rt, byId.merging(media) { a, _ in a })
-    }
-
-    private func absolute(_ e: Element) -> CGRect {
-        var r = e.frame
-        var p = e.parent
-        while let x = p { r = r.offsetBy(dx: x.frame.minX, dy: x.frame.minY); p = x.parent }
-        return r
     }
 
     func testCollectibleBackdropIsAnImageInsideTheCardOrFullForPatternOnly() throws {

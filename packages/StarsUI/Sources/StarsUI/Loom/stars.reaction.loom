@@ -5,8 +5,10 @@ meta ready = "details"
 meta modalBackground = "card"
 meta background = "card"
 meta returnKey = "primary"
-meta analytics = "stars.reaction"
+meta analytics = live ? "stories.live.stars" : "stars.reaction"
+requires account
 
+import paidReaction
 import amounts from "telegram:amounts"
 import account
 import peers
@@ -76,11 +78,11 @@ func inlineStar(text, image) {
     return marker < 0 ? [["text": text]] : [["text": substring(text, 0, marker)], star, ["text": substring(text, marker + 1)]]
 }
 func displayLeaders() {
-    let top = slice(leaders(), 0, 3)
-    let rows = map(top, (row, i) => row.mine
+    let entries = leaders()
+    let rows = map(entries, (row, i) => row.mine
         ? ["key": i, "peer": sender(), "amount": row.amount + (slider == nil ? 0 : amount()), "anonymous": !visibleIdentity()]
         : ["key": i, "peer": row.peer, "amount": row.amount, "anonymous": row.anonymous])
-    let additional = slider != nil && !any(top, "mine") ? [["key": "mine", "peer": sender(), "amount": amount(), "anonymous": !visibleIdentity()]] : []
+    let additional = slider != nil && !any(entries, "mine") ? [["key": "mine", "peer": sender(), "amount": amount(), "anonymous": !visibleIdentity()]] : []
     return slice(sortBy(rows + additional, row => -row.amount), 0, 3)
 }
 

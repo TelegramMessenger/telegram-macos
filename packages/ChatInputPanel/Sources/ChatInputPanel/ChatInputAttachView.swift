@@ -1,11 +1,10 @@
 import ChatCore
-import QuartzCore
 import ChatPermissions
 import LoomUI
 import LoomCore
 import AppAnalytics
 import InputView
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import TelegramCore
 import OnDeviceSpeech
 import Postbox
@@ -23,7 +22,6 @@ import HiddenChats
 enum ChatInputAttachMenu {
     static let buttonSize: CGFloat = 40
     static let collapsedHeight: CGFloat = buttonSize
-    static let expandedHeight: CGFloat = 74
 
     static func pollFacts(peer: Peer, mainPeer: Peer?, accountPeerId: PeerId, cachedData: CachedPeerData?) -> LoomRecord {
         LoomRecord([
@@ -107,7 +105,7 @@ enum ChatInputAttachMenu {
         }
 
         if plan["slowMode"]?.isTruthy == true, let slowMode {
-            if let region = morphRegion() { showSlowModeTimeoutTooltip(slowMode, for: region.view, rect: region.rect) }
+            if let region = morphRegion() { showSlowModeTimeoutTooltip(slowMode, at: .init(view: region.view, rect: region.rect)) }
             return nil
         }
         let peerId = chatInteraction.peerId
@@ -167,7 +165,7 @@ enum ChatInputAttachMenu {
             case "picture": action = { chatInteraction.attachPicture() }
             case "poll":
                 action = guarded(.polls) {
-                    ChatNavigationHooks.shared.showNewPoll(chatInteraction, .new, chatInteraction.interactionContext.window, morphRegion)
+                    ChatNavigationHooks.shared.showNewPoll(chatInteraction, .new, morphRegion)
                 }
             case "audio": action = { chatInteraction.attachAudio(morphRegion) }
             case "checklist":
@@ -177,7 +175,7 @@ enum ChatInputAttachMenu {
                     case "premium":
                         AppActions.perform(.featureShowPremiumBoardingPromptFromRegion, context, (context.window, .todo, true, nil, morphRegion))
                     case "checklist":
-                        ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, chatInteraction.interactionContext.window, morphRegion)
+                        ChatNavigationHooks.shared.showNewTodo(chatInteraction, .create, morphRegion)
                     default: break
                     }
                 }
@@ -231,7 +229,6 @@ final class ChatInputAttachModel {
     let icon, ai: ChatInputPartScreen
     let width: CGFloat
     var onMorphHoldChange: ((Bool) -> Void)?
-    private(set) var isMorphHeld = false
     private(set) var isAIVisible = false
     private let glassDrag = ChatInputGlassDrag()
 
@@ -274,7 +271,6 @@ final class ChatInputAttachModel {
     }
 
     private func morphHoldDidChange(_ isHeld: Bool) {
-        isMorphHeld = isHeld
         icon.handle("update", [["role": "attach", "held": .bool(isHeld)]])
         onMorphHoldChange?(isHeld)
     }

@@ -1,3 +1,4 @@
 func statusTimers() = [3600, 7200, 28800, 86400, 172800]
 func itemLabel(item) = item.customText ?? item.stickerText ?? ""
 func copyText(item) = item.stickerText ?? item.customText ?? ""
+func itemMedia(item) = item.media ?? "emojiesFile:" + item.id + ":" + (item.giftColors != nil ? "1" : "0")

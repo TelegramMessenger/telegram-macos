@@ -1,18 +1,9 @@
-import AppKit
 import XCTest
 @testable import RichTextEditorViews
 import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasIndentCaretTests: AppKitTestCase {
-    private func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
-        let v = DocumentCanvasSession()
-        v.setBlocks(blocks.map { .paragraph($0) }, width: 400)
-        let win = hostInWindow(v)
-        v.layoutSubtreeIfNeeded()
-        return (v, win)
-    }
-
     func test_indentTwiceOnEmptyLine_caretSitsAtIndent() {
         let (v, _) = host([ParagraphBlock(id: BlockID("a"), runs: [])])
         v.setCaret(global: v.boxes[0].textStart)

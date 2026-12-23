@@ -1,32 +1,57 @@
-import QuartzCore
+import Foundation
+import PlatformServices
 import ChatCore
 import ChatHeaderPanels
 import TelegramCore
 import TelegramContext
 import InputDataUI
 import LoomCore
-import LoomAppKit
 import LoomUI
+import Postbox
+import SwiftSignalKit
+import TelegramUtils
+
+final class ChatTopicImages: LoomImageSource {
+    private static let prefix = "topic:"
+    private let account: Account
+
+    init(account: Account) { self.account = account }
+
+    static func name(_ info: EngineMessageHistoryThread.Info, general: Bool) -> String {
+        "\(prefix)\(info.icon ?? 0):\(info.iconColor):\(general):\(info.title)"
+    }
+
+    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
+
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+        let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count == 4, let icon = Int64(parts[0]), let color = Int32(parts[1]) else { return nil }
+        let info = EngineMessageHistoryThread.Info(title: String(parts[3]), icon: icon == 0 ? nil : icon, iconColor: color)
+        let image = peerAvatarImage(account: account, photo: .topic(info, parts[2] == "true"), displayDimensions: size, scale: scale)
+        let disposable = (image |> deliverOnMainQueue).start(next: { image, _ in update(image, false) })
+        return LoomImageRequest(cancel: disposable.dispose)
+    }
+}
 
 final class ChatScreenMonoforumHost {
     let screen: LoomEmbeddedScreen
     var view: LoomView { screen.view }
 
-    private let images: ChatScreenMonoforumImages
+    private let images: any LoomPeerAvatarSource
     private weak var chatInteraction: ChatInteraction?
     private var items: [EngineChatList.Item] = []
     private var selectedId: Int64?
-    private var record: [String: Value] = [:]
 
     init?(frame: NSRect, chatInteraction: ChatInteraction) {
         let context = chatInteraction.interactionContext
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let images = ChatScreenMonoforumImages(account: context.account)
+        let images = LoomPeerAvatars.make(account: context.account, fallback: ChatTopicImages(account: context.account), placeholderFont: { _ in .avatar(13) })
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.screen.monoforum", bundle: .module), environment: environment, account: context as AnyObject, frame: frame, images: images, rendersInitially: false) else { return nil }
         self.screen = screen
         self.images = images
         self.chatInteraction = chatInteraction
         screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
+        layout(frame.size, animated: false)
     }
 
     private func perform(_ name: String, _ args: [Value]) {
@@ -64,16 +89,20 @@ final class ChatScreenMonoforumHost {
         self.chatInteraction = chatInteraction
         self.items = items
         self.selectedId = selected
-        record = ChatScreenMonoforum.column(items: items, selected: selected, chatInteraction: chatInteraction, size: view.frame.size, images: images)
-        push(animated: animated)
+        images.update(items.compactMap { $0.renderedPeer.chatMainPeer?._asPeer() })
+        let topics = ChatHeaderState.MonoforumData(items: items, selected: selected).records(chatInteraction) { item, id in
+            item.threadData.map { ChatTopicImages.name($0.info, general: id == 1) } ?? item.renderedPeer.chatMainPeer.map { LoomPeerAvatars.name($0.id) }
+        }
+        send("update", [.record(topics)], animated: animated)
     }
 
     func updateLayout(frame: NSRect, transition: ContainedViewLayoutTransition) {
         transition.updateFrame(view: view, frame: frame)
-        guard !record.isEmpty else { return }
-        record["w"] = .double(Double(frame.width))
-        record["h"] = .double(Double(frame.height))
-        push(animated: transition.isAnimated)
+        layout(frame.size, animated: transition.isAnimated)
+    }
+
+    private func layout(_ size: NSSize, animated: Bool) {
+        send("layout", [.double(size.width), .double(size.height)], animated: animated)
     }
 
     func animateEntry(from start: NSPoint, to end: NSPoint, alpha: CGFloat, duration: Double) {
@@ -102,15 +131,7 @@ final class ChatScreenMonoforumHost {
         }
     }
 
-    private var pushed: Value?
-
-    private func push(animated: Bool) {
-        let value = Value.record(LoomRecord(record))
-        guard value != pushed else { return }
-        pushed = value
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated)
-        if !screen.handle("update", [value]) { screen.view.updateNow() }
-        CATransaction.commit()
+    private func send(_ name: String, _ arguments: [Value], animated: Bool) {
+        Platform.current.compositor.batch(animated: animated) { _ = screen.handle(name, arguments) }
     }
 }

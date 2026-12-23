@@ -3,7 +3,7 @@ import XCTest
 import LoomCore
 import LoomAppKit; import FoundationUtils; import TelegramTheme; import Colors
 import LoomUI
-@testable import LoomNative
+@testable import LoomAppKit
 @testable import HostedRows
 
 private final class RecordingOwner: HostedRowOwner {
@@ -13,7 +13,7 @@ private final class RecordingOwner: HostedRowOwner {
     var views: [AnyHashable: HostedRowView] = [:]
 
     var rowOwnerWidth: CGFloat { width }
-    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options: NSTableView.AnimationOptions, presentAsNew: Bool) {
+    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool) {
         reloads.append(item.stableId)
     }
     func rowOwnerNoteHeight(of item: HostedRowItem, animated: Bool) {
@@ -37,8 +37,8 @@ private final class PressRowItem: HostedRowItem {
 
 private final class FlatRowItem: HostedRowItem {
     override var accessibilityLabel: String? { "Row" }
-    var actions: [NSAccessibilityCustomAction] = []
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? { actions }
+    var actions: [PlatformAccessibilityAction] = []
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { actions }
     override var accessibilityIncludesChildren: Bool { false }
 }
 
@@ -151,15 +151,13 @@ final class HostedRowsTests: XCTestCase {
         defer { Platform.accessibilityTreeEnabled = accessibilityWasEnabled }
         let row = try XCTUnwrap(HostedRowView(frame: NSMakeRect(0, 0, 300, 60)))
         let item = FlatRowItem(NSMakeSize(300, 60), stableId: 1)
-        item.actions = [NSAccessibilityCustomAction(name: "privacy notes", handler: { true })]
+        item.actions = [PlatformAccessibilityAction("privacy notes") { true }]
         row.set(item: item)
         XCTAssertTrue(row.isAccessibilityElement())
         XCTAssertTrue(row.view.isAccessibilityElement())
         XCTAssertEqual(row.view.accessibilityLabel(), "Row")
-        XCTAssertEqual(row.accessibilityStandIn.accessibilityLabel(), "Row")
-        XCTAssertEqual(row.accessibilityStandIn.accessibilityRole(), item.accessibilityRole ?? .group)
+        XCTAssertEqual(row.view.accessibilityRole(), .group)
         XCTAssertEqual(row.view.accessibilityCustomActions()?.map(\.name), ["privacy notes"])
-        XCTAssertFalse(row.accessibilityStandIn.accessibilityPerformPress())
     }
 
     func testRowTextDropsItsTrailingChevron() {

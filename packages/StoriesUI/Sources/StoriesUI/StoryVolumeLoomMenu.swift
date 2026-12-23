@@ -1,9 +1,9 @@
-import AppKit
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramTheme
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 
 public enum StoryVolumeLoomMenu {
     private static let name = "volume"
@@ -18,11 +18,11 @@ public enum StoryVolumeLoomMenu {
         return menu
     }
 
-    public static func present(_ menu: LoomMenuHost, event: NSEvent, for anchor: NSView, media: @escaping LoomNativeControlFactory) -> Bool {
+    public static func present(_ menu: LoomMenuHost, event: PlatformInputEvent, for anchor: PlatformHost, media: @escaping LoomNativeControlFactory) -> Bool {
         guard menu.name == name, let item = menu.items.first, let change = item.contextObject as? (Float) -> Void,
               let slider = item.rowFields["slider"] as? Value, case let .record(fields) = slider,
               let volume = fields["value"]?.asDouble, let changeEvent = fields["onChange"]?.asString else { return false }
-        guard let window = anchor.window, event.window === window, !LoomMenuPresenter.isShown,
+        guard let window = anchor.hostWindow, event.hostWindow === window, !LoomMenuPresenter.isShown,
               let document = try? LoomScreenSource.bundled(id: scope, bundle: .module).bundledDocument(),
               let environment = InputDataUIHooks.shared.loomEnvironment(theme.withUpdatedColors(menu.presentation)) else {
             menu.options.onClose?()
@@ -50,14 +50,11 @@ public enum StoryVolumeLoomMenu {
         }
         presenter.announceAccessibility = { view in
             guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
-            DispatchQueue.main.async { [weak view] in
-                guard let view, view.window?.isVisible == true, let slider = view.accessibilityChildren()?.first else { return }
-                NSAccessibility.post(element: view, notification: .layoutChanged, userInfo: [.uiElements: [slider]])
-            }
+            view.announceLayoutChange(focusingFirst: true)
         }
         Platform.current.cursor.set(.arrow)
         active = presenter
-        presenter.show(event: event, from: anchor)
+        presenter.show(event: event, fromHost: anchor)
         if presenter.windows.isEmpty {
             presenter.close()
         }

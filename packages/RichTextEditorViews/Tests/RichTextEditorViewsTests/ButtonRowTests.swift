@@ -8,6 +8,22 @@ final class ButtonRowTests: AppKitTestCase {
     private let mapper = AttributedStringMapper()
     private let metrics = RichTextButtonMetrics.default
 
+    func testButtonWeightOverridesRoundTrip() {
+        var copy = RichTextButtonMetrics.default
+        XCTAssertEqual(copy.inlineFontWeight, .medium)
+        XCTAssertEqual(copy.blockFontWeight, .semibold)
+        copy.inlineFontWeight = .init(rawValue: 0.125)
+        XCTAssertEqual(copy.inlineFontWeight.rawValue, 0.125)
+        XCTAssertEqual(copy.blockFontWeight, .semibold)
+        XCTAssertNotEqual(copy, RichTextButtonMetrics.default)
+        copy.inlineFontWeight = .medium
+        copy.blockFontWeight = .bold
+        XCTAssertEqual(copy.blockFontWeight, .bold)
+        XCTAssertNotEqual(copy, RichTextButtonMetrics.default)
+        copy.blockFontWeight = .semibold
+        XCTAssertEqual(copy, RichTextButtonMetrics.default)
+    }
+
     private func button(_ label: String, action: ButtonAction = .url("https://example.com")) -> ButtonRef {
         ButtonRef(label: [TextRun(text: label)], action: action)
     }

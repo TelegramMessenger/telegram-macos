@@ -396,12 +396,8 @@ enum LoomUserPreludeScreens {
             .appendingPathComponent(overrides.lastPathComponent, isDirectory: true)
     }
 
-    private struct Listed {
-        let id: String
-        let folder: String
-    }
-
-    private static func listed() -> [Listed] {
+    private typealias Listed = (id: String, folder: String)
+    private static let listed: [Listed] = {
         guard let resources = Bundle.main.resourcePath else { return [] }
         var out: [Listed] = []
         for bundle in (try? FileManager.default.contentsOfDirectory(atPath: resources)) ?? [] where bundle.hasSuffix(".bundle") {
@@ -411,31 +407,29 @@ enum LoomUserPreludeScreens {
             }
         }
         return out
-    }
+    }()
 
     private static func screens(_ completion: @escaping ([LoomUserPrelude.Screen]?) -> Void) {
-        let listed = listed()
         let served = LoomUpdater.shared?.store.servedHashes ?? [:]
-        let bundledSources = listed.first.map { FileManager.default.fileExists(atPath: $0.folder + "/" + $0.id + ".loom") } ?? false
-        guard !bundledSources, let baseline = loomBaselineSources() else {
-            let sources: (String, String) -> String?
-            if bundledSources {
-                sources = { id, folder in
+        let queue = DispatchQueue.global(qos: .utility)
+        queue.async {
+            if let first = listed.first, FileManager.default.fileExists(atPath: first.folder + "/" + first.id + ".loom") {
+                return completion(make(listed, served: served, sources: { id, folder in
                     served[id] == nil ? folder + "/" + id + ".loom" : nil
+                }, catalog: nil))
+            }
+            DispatchQueue.main.async {
+                guard let baseline = loomBaselineSources() else {
+                    return queue.async { completion(make(listed, served: served, sources: { _, _ in nil }, catalog: nil)) }
                 }
-            } else {
-                sources = { _, _ in nil }
+                _ = baseline.sources(served: served) { result in
+                    guard case let .success(catalog) = result else { return completion(nil) }
+                    queue.async {
+                        let sources = catalog.sources(served: served).mapValues { $0.path }
+                        completion(make(listed, served: served, sources: { id, _ in sources[id] }, catalog: catalog))
+                    }
+                }
             }
-            completion(make(listed, served: served, sources: sources, catalog: nil))
-            return
-        }
-        _ = baseline.sources(served: served) { result in
-            guard case let .success(catalog) = result else {
-                completion(nil)
-                return
-            }
-            let sources = catalog.sources(served: served).mapValues { $0.path }
-            completion(make(listed, served: served, sources: { id, _ in sources[id] }, catalog: catalog))
         }
     }
 

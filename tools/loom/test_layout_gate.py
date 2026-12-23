@@ -1,3 +1,6 @@
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,6 +9,37 @@ import layout_gate as gate
 
 
 class GateTests(unittest.TestCase):
+    def test_loom_json_uses_utf8_for_validation_and_budgets(self):
+        run = subprocess.run
+
+        def loom(command, **kwargs):
+            kwargs.setdefault("encoding", "cp1252")
+            output = '{"findings":[{"detail":"Привет"}]}' if command[1] == "validate" else '{"error":"Привет"}'
+            script = f"import sys; sys.stdout.buffer.write({output.encode('utf-8')!r})"
+            return run([sys.executable, "-c", script], **kwargs)
+
+        with patch("layout_gate.subprocess.run", side_effect=loom):
+            file = Path("sample.loom")
+            self.assertEqual(gate.render("loom", file, "builtin"), [{"detail": "Привет"}])
+            with self.assertRaisesRegex(ValueError, "Привет"):
+                gate.budget("loom", file)
+
+    def test_moving_a_fixture_checks_both_surviving_screens(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(gate, "ROOT", Path(folder)):
+            def git(*args):
+                subprocess.run(["git", "-C", folder, *args], check=True)
+
+            screens = gate.ROOT / "packages/Example/Loom"
+            screens.mkdir(parents=True)
+            for name in ("before.loom", "before.test.loom", "before.mock.json", "after.loom"):
+                (screens / name).write_text(name)
+            git("init", "-q")
+            git("config", "diff.renames", "true")
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--no-gpg-sign", "-qm", "base")
+            git("mv", "packages/Example/Loom/before.mock.json", "packages/Example/Loom/after.mock.json")
+            self.assertEqual(gate.changed_screens("HEAD"), [screens / "after.loom", screens / "before.loom"])
+
     def test_only_existing_counts_are_allowed(self):
         issue = {"element": "title", "rule": "contrast", "detail": "2.8"}
         self.assertEqual(gate.regressions([issue, issue], {"contrast/title": 1}), [issue])
@@ -19,8 +53,8 @@ class GateTests(unittest.TestCase):
         root = Path("/previous")
         gate.render("loomc-telegram", root / "auth.phone.loom", "desktop-base", root)
         env = run.call_args.kwargs["env"]
-        self.assertEqual(env["LOOM_SKIN_SOURCE"], "/previous/skins/desktop-base")
-        self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], "/previous/packages/LoomTelegram/Sources/LoomTelegram/Resources")
+        self.assertEqual(env["LOOM_SKIN_SOURCE"], str(root / "skins/desktop-base"))
+        self.assertEqual(env["LOOM_LAYOUT_RESOURCES"], str(root / "packages/LoomTelegram/Sources/LoomTelegram/Resources"))
 
     @patch("layout_gate.subprocess.run")
     @patch("layout_gate.subprocess.Popen")
@@ -36,6 +70,20 @@ class GateTests(unittest.TestCase):
         self.assertFalse(gate.compare_shot("new", "builtin", "extra", [issue], [issue]))
         self.assertTrue(gate.compare_shot("new", "builtin", "extra", [issue], []))
         self.assertTrue(gate.compare_shot("input.text", "builtin", "input.text-default-dark", [issue], [issue]))
+
+    @patch("layout_gate.subprocess.run")
+    def test_only_viewless_documents_without_a_mock_are_modules(self, run):
+        run.return_value.returncode = 1
+        run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
+        run.return_value.stderr = ""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "rules.loom"
+            self.assertTrue(gate.is_module("loomc-telegram", file))
+            run.return_value.stdout = '{"error":"3:1: unknown function","ok":false}'
+            self.assertFalse(gate.is_module("loomc-telegram", file))
+            run.return_value.stdout = '{"error":"0:0: no views","ok":false}'
+            file.with_suffix(".mock.json").write_text("{}")
+            self.assertFalse(gate.is_module("loomc-telegram", file))
 
     def test_skin_and_theme_separation(self):
         issue = {"element": "@0.0.0.0.0", "rule": "contrast", "detail": "2.8"}

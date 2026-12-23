@@ -1,9 +1,6 @@
 import Foundation
-import QuartzCore
 import SceneKit
 import ModelIO
-import ImageIO
-import simd
 import ModelPreviewCore
 import LoomWireBytes
 

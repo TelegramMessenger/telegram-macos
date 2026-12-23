@@ -1,5 +1,5 @@
+import Foundation
 import ChatCore
-import Cocoa
 import ChatHistoryModel
 import HostedRows
 import InputTextView
@@ -12,8 +12,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit
-import Quartz.ImageKit
+import PlatformServices
 
 final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow {
     private static let presentationDocument = ChatPresentationDocument("chat.history.content-fallback", bundle: .module)
@@ -33,14 +32,14 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     let historyChannelCommentButton: Bool?
     let textLayout: ChatResizableLabel
     let updateLayout: ChatResizableLabel?
-    let bubbleColor: NSColor
+    let bubbleColor: PlatformColor
     private(set) var contentFrame = CGRect.zero
     private(set) var bodyFrame = CGRect.zero
     private(set) var updateFrame = CGRect.zero
     private var rowHeight: CGFloat = 4
     private var measuredAt: (width: CGFloat, left: CGFloat)?
 
-    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool?, lastResort: Bool = false) -> ChatHistoryContentFallbackItem? {
         let context = interaction.interactionContext
         let messages = entry.messages
@@ -90,7 +89,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         }
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, text: String, restricted: Bool, hasMessageText: Bool, interaction: ChatInteraction,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, message: Message, text: String, restricted: Bool, hasMessageText: Bool, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
         self.entry = entry
         self.renderedMessage = message
@@ -102,7 +101,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         self.isBubbled = bubbled
         self.isIncoming = incoming
         self.bubbleColor = bubbled ? presentation.chat.bubble(incoming, true).bubbleBackground : .clear
-        let font = restricted ? NSFont.italic(presentation.fontSize) : .normal(presentation.fontSize)
+        let font = restricted ? LoomFont.italic(presentation.fontSize) : .normal(presentation.fontSize)
         let color = restricted ? presentation.colors.grayText : presentation.chat.bubble(incoming, bubbled).text
         let links = hasMessageText && (entry.additionalData.canHighlightLinks || !incoming) ? Self.visibleLinks(in: text, message: message) : []
         let link = presentation.chat.bubble(incoming, bubbled).link
@@ -153,12 +152,12 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         }
     }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { rowHeight }
     override var accessibilityLabel: String? { textLayout.value.spoken }
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard let updateLayout else { return nil }
-        return [NSAccessibilityCustomAction(name: updateLayout.value.string, handler: {
+        return [PlatformAccessibilityAction(updateLayout.value.string, perform: {
             ChatCompactUnsupportedItem.openAppUpdate()
             return true
         })]
@@ -237,7 +236,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         .list([.double(Double(size.width)), .double(Double(size.height))])
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard !context.isFrozen else { return .single([]) }
         return chatMenuItems(for: renderedMessage, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }

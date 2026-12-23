@@ -1,4 +1,5 @@
-import Cocoa
+import Foundation
+import LoomCore
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -6,11 +7,13 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import PlatformServices
+import FoundationUtils
 import InputDataUI
 
-final class ChatLoomDrawnMediaDrag: NSObject, NSDraggingSource {
+final class ChatLoomDrawnMediaDrag {
     private let load = MetaDisposable()
+    private var session: AnyObject?
     private var dragging = false
     private var approvalPending = false
     private var approvedFile: (id: MediaResourceId, until: TimeInterval)?
@@ -34,7 +37,7 @@ final class ChatLoomDrawnMediaDrag: NSObject, NSDraggingSource {
     }
 
     func begin(_ media: Media, message: Message, cachedData: CachedPeerData?, context: any AccountContextProtocol,
-               frame: CGRect, root: LoomView, event: NSEvent) -> Bool {
+               frame: CGRect, root: LoomView, event: PlatformInputEvent) -> Bool {
         guard !dragging, !approvalPending, Self.allowsExport(message, cachedData: cachedData),
               let resource = mediaResource(from: media), let mimeType = mediaResourceMIMEType(from: media),
               frame.width >= 1, frame.height >= 1 else { return false }
@@ -70,22 +73,11 @@ final class ChatLoomDrawnMediaDrag: NSObject, NSDraggingSource {
             }
             |> deliverOnMainQueue
         load.set(signal.start(next: { [weak self, weak root] path in
-            guard let self, self.dragging, let root, root.window === event.window, Platform.current.input.pressedMouseButtons & 1 != 0,
+            guard let self, self.dragging, let root, root.window === event.hostWindow, Platform.current.input.pressedMouseButtons & 1 != 0,
                   let path, let image = LoomModalMorph.controlImage(root, rect: frame) else { return }
             if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never { return }
-            let writer = NSURL(fileURLWithPath: path)
-            let item = NSDraggingItem(pasteboardWriter: writer)
-            item.setDraggingFrame(frame, contents: NSImage(cgImage: image, size: frame.size))
-            root.beginDraggingSession(with: [item], event: event, source: self)
+            self.session = ChatDrawnRowsHooks.shared.beginFileDrag(self, path, root, event, frame, image) { [weak self] in self?.cancel() }
         }))
         return true
-    }
-
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? .copy : []
-    }
-
-    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        cancel()
     }
 }

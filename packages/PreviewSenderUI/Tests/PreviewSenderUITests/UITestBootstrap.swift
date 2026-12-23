@@ -15,7 +15,7 @@ enum UITestBootstrap {
             mainWindow: { fatalError("Unexpected window access") }
         ))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in stubImage() },
+            image: { _ in LoomImage(stubImage()) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -30,7 +30,7 @@ enum UITestBootstrap {
 
     private static func stubImage() -> NSImage {
         NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
+            PlatformColor.black.nsColor.setFill()
             rect.fill()
             return true
         }

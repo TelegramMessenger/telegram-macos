@@ -1,5 +1,6 @@
-import Cocoa
+import Foundation
 import InputDataUI
+import LoomUI
 import XCTest
 import Postbox
 import TelegramContext
@@ -9,11 +10,9 @@ import TelegramCore
 final class NewsAppActionsTests: XCTestCase {
     func testNewsSettingsRoutesKeepTheirAccountRequirements() {
         let routes = ["": true, ".hidden": true, ".language": true, ".interests": false, ".folders": false]
-        NewsLoomScreens.register()
         for (suffix, needsAccount) in routes {
             let id = "news.settings" + suffix
-            XCTAssertEqual(LoomScreenRegistry.entry(id)?.requiresAccount, needsAccount)
-            LoomScreenRegistry.unregister(id)
+            XCTAssertEqual(LoomScreenRegistry.entry(id)?.header.requiresAccount, needsAccount)
         }
     }
 
@@ -31,7 +30,7 @@ final class NewsAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(MessageId, EngineFeedRecommendation?, (from: String, to: String)?), Void>.newsOpenMessage.name, "news.openMessage")
         XCTAssertEqual(AppAction<(PeerId, EngineFeedRecommendation?, (from: String, to: String)?), Void>.newsOpenPeer.name, "news.openPeer")
         XCTAssertEqual(AppAction<(Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), NewsNativePostContent?>.newsMakePostContent.name, "news.makePostContent")
-        XCTAssertEqual(AppAction<([Media], Message, Int, (Int) -> NSView?, (Int32) -> Void), Void>.newsOpenGallery.name, "news.openGallery")
+        XCTAssertEqual(AppAction<([Media], Message, Int, (Int) -> LoomHost?, (Int32) -> Void), Void>.newsOpenGallery.name, "news.openGallery")
         XCTAssertEqual(AppAction<([MessageId], () -> Void), Void>.newsForward.name, "news.forward")
         XCTAssertEqual(AppAction<MessageId, Void>.newsOpenComments.name, "news.openComments")
         AppActions.register(.newsOpenMessage) { _, _ in }

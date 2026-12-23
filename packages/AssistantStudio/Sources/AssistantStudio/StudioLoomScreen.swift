@@ -1,28 +1,30 @@
 import PlatformServices
-import AppKit
+import Foundation
 @_spi(LoomTools) import LoomUI
 
 final class StudioFileImages: LoomImageSource {
-    static let prefix = "studio-file:"
+    static let prefix = StudioFileImagesPolicy.prefix
     let directory: URL
 
     init(directory: URL) {
         self.directory = directory.standardizedFileURL
     }
 
-    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
+    func handles(_ name: String) -> Bool { StudioFileImagesPolicy.handles(name) }
 
     func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        let file = URL(fileURLWithPath: String(name.dropFirst(Self.prefix.count))).standardizedFileURL
-        let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard file.deletingLastPathComponent().path == directory.path, file.pathExtension == "png",
-              values?.isRegularFile == true, values?.isSymbolicLink != true, let size = values?.fileSize,
-              (1...8 * 1024 * 1024).contains(size), let image = NSImage(contentsOf: file) else {
+        guard let file = StudioFileImagesPolicy.resolvedPNGURL(for: name, in: directory) else {
             update(nil, false)
             return nil
         }
-        var rect = CGRect(origin: .zero, size: image.size)
-        update(image.cgImage(forProposedRect: &rect, context: nil, hints: nil), false)
+        let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values?.isRegularFile == true, values?.isSymbolicLink != true, let size = values?.fileSize,
+              StudioFileImagesPolicy.isAllowedFileSize(size),
+              let image = (try? Data(contentsOf: file)).flatMap(LoomImage.init(data:))?.cgImage else {
+            update(nil, false)
+            return nil
+        }
+        update(image, false)
         return nil
     }
 
@@ -69,7 +71,7 @@ final class StudioLoomScreen {
     private var appearanceObservation: NSKeyValueObservation?
     private var refreshScheduled = false
 
-    init(document id: String, localize: @escaping (String) -> String, images: LoomImageSource? = nil, frame: NSRect) {
+    init(document id: String, localize: @escaping (String) -> String, images: LoomImageSource? = nil, frame: CGRect) {
         self.localize = localize
         let document = try! StudioPanelDocuments.document(id)
         let theme = StudioTelegramTheme.theme(dark: Platform.current.application.effectiveAppearance == .dark)

@@ -13,8 +13,8 @@ public enum NewTodoSourceType: Equatable {
     case addOption(Message)
 }
 
-extension NewTodoSourceType {
-    func configuration(_ interaction: any NewPollChatInteraction) -> LoomScreenConfiguration? {
+public extension NewTodoSourceType {
+    func modal(_ interaction: any NewPollChatInteraction) -> LoomScreenModal? {
         var state: [String: Value] = [:]
         switch self {
         case .create:
@@ -43,8 +43,8 @@ extension NewTodoSourceType {
             }
             state["original"] = .record(draft)
         }
-        guard case .create = self else { return LoomScreenConfiguration(state: state) }
-        return LoomScreenConfiguration(onResult: { value in
+        guard case .create = self else { return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, state: state) }
+        return LoomScreens.modal("poll.newtodo", context: interaction.pollContext, native: ["rewrite": ChecklistRewrite(interaction)], onResult: { value in
             guard case let .record(fields) = value, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
             let items = tasks.enumerated().compactMap { index, task -> TelegramMediaTodo.Item? in
                 guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
@@ -55,34 +55,32 @@ extension NewTodoSourceType {
             if fields["othersCanAdd"]?.isTruthy == true { flags.insert(.othersCanAppend) }
             let media = TelegramMediaTodo(flags: flags, text: title, textEntities: LoomInputRichText.messageEntities(title, fields["titleEntities"]), items: items, completions: [])
             interaction.sendPollMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-        }, configure: { controller in
-            guard let screen = (controller as? LoomScreenModal)?.screen else { return }
-            let rewrite = ChecklistRewrite()
-            screen.onPublish = { [weak screen] value in
-                guard let screen else { return }
-                if case let .record(draft) = value {
-                    rewrite.run(draft, interaction: interaction, screen: screen)
-                } else {
-                    rewrite.cancel()
-                }
-            }
         })
     }
 }
 
-private final class ChecklistRewrite {
+private final class ChecklistRewrite: LoomScreenLibrary {
+    private let interaction: any NewPollChatInteraction
     private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
 
+    init(_ interaction: any NewPollChatInteraction) { self.interaction = interaction }
     deinit { cancel() }
 
-    func cancel() {
+    func attach(_ screen: LoomScreenController) {
+        screen.onPublish = { [weak self, weak screen] value in
+            guard let self, let screen else { return }
+            if case let .record(draft) = value { run(draft, screen: screen) } else { cancel() }
+        }
+    }
+
+    private func cancel() {
         guard let pending else { return }
         self.pending = nil
         pending.request.dispose()
         pending.removeGlow?()
     }
 
-    func run(_ data: LoomRecord, interaction: any NewPollChatInteraction, screen: LoomScreenController) {
+    private func run(_ data: LoomRecord, screen: LoomScreenController) {
         cancel()
         let reply: (Value) -> Void = { [weak screen] result in
             DispatchQueue.main.async { [weak screen] in _ = screen?.handle("rewriteFinished", [result]) }
@@ -104,9 +102,9 @@ private final class ChecklistRewrite {
         let id = UUID()
         let request = MetaDisposable()
         let removeGlow: (() -> Void)?
-        if let view = screen.loomView, let layer = view.layer, let card = view.element(id: "titleCard"),
+        if let view = screen.loomView, let card = view.element(id: "titleCard"),
            case let rect = view.rect(of: card), rect.width > 0, view.visibleRect.contains(rect) {
-            removeGlow = PollResultsHooks.shared.agentGlow?(layer, rect, 10)
+            removeGlow = PollResultsHooks.shared.agentGlow?(view, rect, 10)
         } else {
             removeGlow = nil
         }

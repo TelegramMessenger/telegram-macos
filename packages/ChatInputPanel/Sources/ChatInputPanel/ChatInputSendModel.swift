@@ -1,7 +1,6 @@
-import InputDataUI
+import InputDataUI; import Foundation; import LoomAppKit
 import ChatCore
-import Cocoa
-import LoomAppKit
+import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
@@ -11,15 +10,11 @@ import AppTooltips
 import ChatModeTypes
 
 public enum ChatInputSendModel {
-    static let fieldSize = NSMakeSize(40, 32)
-    static let buttonSize = NSMakeSize(40, 40)
-    static let fieldInset: CGFloat = 4, fieldTextGap: CGFloat = 6
     public static let fieldMotionDuration: Double = 0.22
-    static let planeFlightOffset = NSMakePoint(-22, 18)
 
     static func animatesDictation(_ context: any AccountContextProtocol) -> Bool { !context.isLite(.animations) && !Platform.current.accessibility.reduceMotion }
 
-    static func sendIcon(theme: TelegramPresentationTheme, editing: Bool) -> CGImage {
+    static func sendIcon(theme: TelegramPresentationTheme, editing: Bool) -> LoomPixelImage {
         editing ? theme.icons[.chat_header_done] : theme.icons[.send_message_large]
     }
 
@@ -40,7 +35,7 @@ public enum ChatInputSendModel {
         if let totalBoostNeed = chatInteraction.presentation.totalBoostNeed {
             chatInteraction.boostToUnrestrict(.unblockSlowmode(totalBoostNeed))
         } else if let slowMode = chatInteraction.presentation.slowMode {
-            showSlowModeTimeoutTooltip(slowMode, for: anchor.view, rect: anchor.rect)
+            showSlowModeTimeoutTooltip(slowMode, at: anchor)
         }
     }
 
@@ -49,7 +44,7 @@ public enum ChatInputSendModel {
         else { chatInteraction.sendMessage(false, nil, chatInteraction.presentation.messageEffect) }
     }
 
-    static func showSendMenu(_ chatInteraction: ChatInteraction, dictating: Bool, recordedAudio: Bool = false, event: NSEvent, anchor: NSView) {
+    static func showSendMenu(_ chatInteraction: ChatInteraction, dictating: Bool, recordedAudio: Bool = false, event: PlatformInputEvent, anchor: PlatformHost) {
         if dictating {
             guard let transcription = chatInteraction.voiceTranscription else { return }
             LoomMenuHost.show("chat.input.dictation.menu", bundle: ChatInputPanelBundle.bundle, data: transcription.languageMenuData(recordedAudio: recordedAudio), event: event, for: anchor, account: chatInteraction.interactionContext) { [weak transcription] id in
@@ -63,9 +58,9 @@ public enum ChatInputSendModel {
         })
     }
 
-    static func presentSendMenu(_ menu: ChatSendMenuFacts, chatInteraction: ChatInteraction, event: NSEvent, anchor: NSView) {
+    static func presentSendMenu(_ menu: ChatSendMenuFacts, chatInteraction: ChatInteraction, event: PlatformInputEvent, anchor: PlatformHost) {
         var options = LoomMenuHost.Options(bottomAnchor: true)
-        options.topWindow = menu.topWindow
+        options.topWindow = menu.topWindow as? Window
         LoomMenuHost.show("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: menu.facts, event: event, for: anchor, account: chatInteraction.interactionContext, options: options) { [actions = menu.actions] id in
             if !ChatDictationShortcut.pick(id) { actions[id]?() }
         }
@@ -83,11 +78,11 @@ public enum ChatInputSendModel {
         })
     }
 
-    static func menuEvent(_ event: NSEvent?, anchor: InteractionContentAnchor.Region, atPointer: Bool) -> NSEvent? {
-        guard let window = anchor.view.window else { return nil }
-        if let event, event.window === window { return event }
+    static func menuEvent(_ event: PlatformInputEvent?, anchor: InteractionContentAnchor.Region, atPointer: Bool) -> PlatformInputEvent? {
+        guard let window = anchor.view.hostWindow else { return nil }
+        if let event, event.hostWindow === window { return event }
         let center = NSPoint(x: anchor.rect.midX, y: anchor.rect.midY)
-        let location = atPointer ? window.mouseLocationOutsideOfEventStream : anchor.view.convert(center, to: nil)
-        return NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        let location = atPointer ? window.pointerLocation : anchor.view.convert(center, to: nil)
+        return Platform.current.input.pointerEvent(.rightMouseDown, at: location, in: window)
     }
 }

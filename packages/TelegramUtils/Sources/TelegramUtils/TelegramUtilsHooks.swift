@@ -1,18 +1,18 @@
-import Cocoa
+import Foundation
 import InAppSettings
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramMediaResources
-import LoomAppKit
+import LoomUI; import PlatformServices
 
 public struct TelegramUtilsHooks {
     public let isLite: (LiteModeKey) -> Bool
     public let topicFile: ((String, Int32, Bool) -> TelegramMediaFile)?
-    public let topicImage: ((String, [NSColor], [NSColor]) -> Signal<ImageDataTransformation, NoError>)?
+    public let topicImage: ((String, Int32) -> Signal<ImageDataTransformation, NoError>)?
     public let generalTopicImage: ((LocalBundleResource, CGFloat) -> Signal<ImageDataTransformation, NoError>)?
 
-    public init(isLite: @escaping (LiteModeKey) -> Bool, topicFile: ((String, Int32, Bool) -> TelegramMediaFile)? = nil, topicImage: ((String, [NSColor], [NSColor]) -> Signal<ImageDataTransformation, NoError>)? = nil, generalTopicImage: ((LocalBundleResource, CGFloat) -> Signal<ImageDataTransformation, NoError>)? = nil) {
+    public init(isLite: @escaping (LiteModeKey) -> Bool, topicFile: ((String, Int32, Bool) -> TelegramMediaFile)? = nil, topicImage: ((String, Int32) -> Signal<ImageDataTransformation, NoError>)? = nil, generalTopicImage: ((LocalBundleResource, CGFloat) -> Signal<ImageDataTransformation, NoError>)? = nil) {
         self.isLite = isLite
         self.topicFile = topicFile
         self.topicImage = topicImage

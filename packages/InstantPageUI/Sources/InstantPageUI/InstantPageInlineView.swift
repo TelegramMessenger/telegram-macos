@@ -1,19 +1,20 @@
-import Cocoa
+import Foundation; import PlatformServices
 import InputDataUI
 import InstantPageRendering
+import LoomCore
 import LoomUI
+import Postbox
 import TelegramCore
 
 final class InstantPageInlineView: InstantPageInlineSurface {
     static let screenId = "instantPage.inline"
 
     private let screen: LoomEmbeddedScreen
-    private var links: [String: String] = [:]
     private var applied: (page: InstantPage, theme: ObjectIdentifier, width: CGFloat, height: CGFloat)?
 
     var openUrl: ((String) -> Void)?
 
-    var view: NSView { screen.view }
+    var view: LoomView { screen.view }
 
     init?(account: AnyObject?) {
         guard Thread.isMainThread, let environment = (account as? LoomUIContextProviding)?.loomUI,
@@ -23,8 +24,8 @@ final class InstantPageInlineView: InstantPageInlineSurface {
         }
         self.screen = screen
         screen.onEvent = { [weak self] name, arguments in
-            guard name == "openUrl", let key = arguments.first?.asString, let self else { return }
-            self.openUrl?(self.links[key] ?? key)
+            guard name == "openUrl", let url = arguments.first?.asString else { return }
+            self?.openUrl?(url)
         }
     }
 
@@ -33,23 +34,23 @@ final class InstantPageInlineView: InstantPageInlineSurface {
         if let applied, applied.page == page, applied.theme == ObjectIdentifier(theme), applied.width == width {
             return applied.height
         }
-        guard let document = InstantPageInlineDocument.make(page: page, theme: theme) else { return nil }
-        links = document.links
-        let view = screen.view
-        view.setFrameSize(NSSize(width: width, height: max(1, view.frame.height)))
+        let source = InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Pending(0, nil)))
+        let view = screen.view, host = view as PlatformHost
+        host.frame.size = CGSize(width: width, height: max(1, host.frame.height))
         view.runtime.set("width", .int(Int(width)))
-        view.runtime.set("page", document.value)
+        view.runtime.set("page", .record(LoomRecord(source.document(theme: theme, ring: .clear))))
         view.updateNow()
         let height = ceil(view.layoutEngine.size(view.runtime.root, CGSize(width: width, height: .infinity)).height)
-        view.setFrameSize(NSSize(width: width, height: height))
+        guard height > 0 else { return nil }
+        host.frame.size = CGSize(width: width, height: height)
         view.updateNow()
         applied = (page, ObjectIdentifier(theme), width, height)
         return height
     }
 }
 
-extension InstantPageInlineView {
-    static func installHooks() {
+public enum InstantPageInlineViews {
+    public static func install() {
         InstantPageInlineHooks.install(InstantPageInlineHooks(makeSurface: { account in
             InstantPageInlineView(account: account)
         }))

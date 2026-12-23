@@ -14,7 +14,8 @@ func mergeHoursInterval(merged, interval) {
 }
 
 func hoursDayClip(interval, dayStart, dayEnd) =
-    min(interval.end, interval.start == dayStart ? dayEnd : dayEnd + minutesPerDay / 2)
+    min(interval.end, interval.start == dayStart ? dayEnd
+        : dayEnd == minutesPerWeek ? interval.end : dayEnd + minutesPerDay / 2)
 
 func splitHoursDay(week, day) {
     let start = day * minutesPerDay
@@ -81,7 +82,8 @@ func planBusinessHours(d) {
     let sameWeek = d.localOffset == 0 || all(days, day => day.kind == "allDay")
     let shifted = sameWeek ? [] : shiftHoursWeek(days, d.localOffset)
     let local = sameWeek ? business : map(range(7), day => localHoursDay(shifted, day))
-    let today = d.local && d.localOffset != 0 ? localHoursToday(shifted, wrappedMinute(now + d.localOffset, minutesPerWeek)) : d.today
+    let today = d.local && d.localOffset != 0 ? localHoursToday(shifted, wrappedMinute(now + d.localOffset, minutesPerWeek))
+        : open ? localHoursToday(shiftHoursWeek(days, 0), now) : d.today
     let clockMinutes = hoursClockMinutes(d.localOffset == 0 ? business : business + local)
     return ["open": open, "next": next, "openingSeconds": next != nil && next >= 360 ? next * 60 : nil,
         "shiftOpeningDate": !d.local, "business": business, "local": local, "clockMinutes": clockMinutes,

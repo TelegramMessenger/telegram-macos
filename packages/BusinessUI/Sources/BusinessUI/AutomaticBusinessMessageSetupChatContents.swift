@@ -4,7 +4,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils
 import ChatModeTypes
-import MapKit
 
 
 final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtocol {
@@ -125,35 +124,28 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
                     guard let self else {
                         return
                     }
-                    if self.shortcutId != nil {
-                        return
-                    }
-                    for id in result {
-                        if let id {
-                            let pendingMessage = PendingMessageContext()
-                            self.pendingMessages.append(pendingMessage)
-                            pendingMessage.disposable.set((
-                                self.context.account.postbox.messageView(id)
-                                |> deliverOn(self.queue)
-                            ).startStrict(next: { [weak self, weak pendingMessage] messageView in
-                                guard let self else {
-                                    return
-                                }
-                                guard let pendingMessage else {
-                                    return
-                                }
-                                pendingMessage.message = messageView.message
-                                if let message = pendingMessage.message, message.id.namespace == Namespaces.Message.QuickReplyCloud, let threadId = message.threadId {
-                                    self.shortcutId = Int32(clamping: threadId)
-                                    self.updateHistoryViewRequest()
-                                } else {
-                                    self.updateHistoryView(updateType: .Generic)
-                                }
-                            }))
-                        }
-                    }
-                    subscriber.putNext(result)
-                    subscriber.putCompletion()
+                    AutomaticBusinessMessageSetupChatContents.deliverEnqueued(result, to: subscriber, startsShortcut: self.shortcutId == nil, track: { id in
+                        let pendingMessage = PendingMessageContext()
+                        self.pendingMessages.append(pendingMessage)
+                        pendingMessage.disposable.set((
+                            self.context.account.postbox.messageView(id)
+                            |> deliverOn(self.queue)
+                        ).startStrict(next: { [weak self, weak pendingMessage] messageView in
+                            guard let self else {
+                                return
+                            }
+                            guard let pendingMessage else {
+                                return
+                            }
+                            pendingMessage.message = messageView.message
+                            if let message = pendingMessage.message, message.id.namespace == Namespaces.Message.QuickReplyCloud, let threadId = message.threadId {
+                                self.shortcutId = Int32(clamping: threadId)
+                                self.updateHistoryViewRequest()
+                            } else {
+                                self.updateHistoryView(updateType: .Generic)
+                            }
+                        }))
+                    })
                 })
                 
                 return EmptyDisposable
@@ -181,6 +173,12 @@ final class AutomaticBusinessMessageSetupChatContents: ChatCustomContentsProtoco
             return .single(filtered)
         }
         
+    }
+    
+    static func deliverEnqueued(_ result: [MessageId?], to subscriber: Subscriber<[MessageId?], NoError>, startsShortcut: Bool, track: (MessageId) -> Void) {
+        if startsShortcut { result.compactMap { $0 }.forEach(track) }
+        subscriber.putNext(result)
+        subscriber.putCompletion()
     }
     
     var kind: ChatCustomContentsKind

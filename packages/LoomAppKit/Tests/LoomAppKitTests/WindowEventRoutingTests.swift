@@ -4,15 +4,6 @@ import XCTest
 @testable import LoomAppKit
 
 final class WindowEventRoutingTests: XCTestCase {
-    static let behaviour = [
-        "while the focused text view has marked text, plain keys skip the window handlers and reach the input method: testComposingInputMethodKeepsPlainKeys",
-        "Escape and Command, Control or Option combinations still reach the window handlers during a composition: testComposingInputMethodKeepsPlainKeys",
-        "without marked text the window handlers run as before: testComposingInputMethodKeepsPlainKeys",
-        "a Control-Command press starts the system window drag only when NSWindowShouldDragOnGesture is on and the window is movable: testControlCommandPressStartsTheSystemDragOnlyWhenEnabled",
-        "a plain Control press still reaches the window's mouse handlers, which open the context menu: testControlPressStillReachesMouseHandlers",
-        "the whole Control-Command press, drag and release goes to AppKit, not to the app's mouse handlers, while the setting is on: testControlCommandGestureSkipsTheAppMouseHandlers",
-    ]
-
     func testComposingInputMethodKeepsPlainKeys() throws {
         let (window, textView) = makeWindowWithEditor()
         defer { window.close() }
@@ -80,7 +71,7 @@ final class WindowEventRoutingTests: XCTestCase {
             window.set(mouseHandler: { _ in
                 calls.append(name + " mouse")
                 return .invoked
-            }, with: owner, for: .leftMouseDown, priority: priority)
+            }, with: owner, for: .mouseDown, priority: priority)
         }
         func dispatch() throws {
             _ = window.routeKeyDown(try key(.Escape, in: window), isKeyWindow: { true })
@@ -106,11 +97,11 @@ final class WindowEventRoutingTests: XCTestCase {
         let window = makeWindow()
         defer { window.close() }
         let owner = NSObject()
-        var presses: [NSEvent.ModifierFlags] = []
+        var presses: [PlatformModifierFlags] = []
         window.set(mouseHandler: { event in
-            presses.append(event.modifierFlags.intersection([.control, .command]))
+            presses.append(event.modifiers.intersection([.control, .command]))
             return .invoked
-        }, with: owner, for: .leftMouseDown, priority: .supreme)
+        }, with: owner, for: .mouseDown, priority: .supreme)
 
         window.sendEvent(try mouse(.leftMouseDown, in: window, modifiers: .control))
         XCTAssertEqual(presses, [.control])
@@ -122,10 +113,10 @@ final class WindowEventRoutingTests: XCTestCase {
         let window = makeWindow()
         defer { window.close() }
         let owner = NSObject()
-        var seen: [NSEvent.EventType] = []
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+        var seen: [PlatformEventKind] = []
+        for type in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] {
             window.set(mouseHandler: { event in
-                seen.append(event.type)
+                seen.append(event.kind)
                 return .invoked
             }, with: owner, for: type, priority: .supreme)
         }
@@ -139,7 +130,7 @@ final class WindowEventRoutingTests: XCTestCase {
         Window.dragsOnControlCommandGesture = { false }
         window.sendEvent(try mouse(.leftMouseDown, in: window, modifiers: [.control, .command]))
         window.sendEvent(try mouse(.leftMouseUp, in: window, modifiers: [.control, .command]))
-        XCTAssertEqual(seen, [.leftMouseDown, .leftMouseUp])
+        XCTAssertEqual(seen, [.mouseDown, .mouseUp])
     }
 
     func testComposedHeaderClaimsOnlyItsUnoccupiedDragRegion() throws {
@@ -168,10 +159,10 @@ final class WindowEventRoutingTests: XCTestCase {
         XCTAssertTrue(content.hitTest(buttonPoint) === button)
 
         let owner = NSObject()
-        var contentEvents: [NSEvent.EventType] = []
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+        var contentEvents: [PlatformEventKind] = []
+        for type in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] {
             window.set(mouseHandler: { event in
-                contentEvents.append(event.type)
+                contentEvents.append(event.kind)
                 return .invoked
             }, with: owner, for: type, priority: .supreme)
         }
@@ -189,7 +180,7 @@ final class WindowEventRoutingTests: XCTestCase {
         window.isMovable = false
         window.sendEvent(try mouse(.leftMouseDown, in: window, point: emptyHeader))
         XCTAssertEqual(window.dragStarts, [emptyHeader])
-        XCTAssertEqual(contentEvents, Array(repeating: .leftMouseDown, count: 5))
+        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 5))
 
         window.isMovable = true
         header.setFrameSize(NSSize(width: 35, height: 60))
@@ -200,13 +191,13 @@ final class WindowEventRoutingTests: XCTestCase {
         window.sendEvent(try mouse(.leftMouseDown, in: window, point: resizedHeader))
 
         XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
-        XCTAssertEqual(contentEvents, Array(repeating: .leftMouseDown, count: 7))
+        XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 7))
         if let additionalContentHit {
             header.isHidden = false
             XCTAssertTrue(content.hitTest(additionalContentHit) === header.subviews.first)
             window.sendEvent(try mouse(.leftMouseDown, in: window, point: additionalContentHit))
             XCTAssertEqual(window.dragStarts, [emptyHeader, resizedHeader])
-            XCTAssertEqual(contentEvents, Array(repeating: .leftMouseDown, count: 8))
+            XCTAssertEqual(contentEvents, Array(repeating: .mouseDown, count: 8))
         }
     }
 

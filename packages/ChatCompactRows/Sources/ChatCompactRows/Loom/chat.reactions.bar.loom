@@ -1,6 +1,9 @@
 meta background = "clear"
 meta acceptsFocus = false
 meta structuralAnimation = 0
+meta cellStride = 40
+meta host = "ChatCompactRows.HostedReactionStrip"
+requires account
 
 import motion
 import time
@@ -268,6 +271,9 @@ component GlassBar(b, t, motion) {
 }
 
 component ReactionArtwork(item, index) {
+    if item.stars {
+        StarSparkles(width: compact ? 26 : item.selected ? 25 : cellWidth(), height: compact ? 26 : item.selected ? 24 : 30).id("stars-sparkles-\(index)")
+    }
     Media("reactions:item:" + item.key).frame(width: cellWidth(), height: cellHeight()).accessibility(role: "none").id("media-\(index)")
 }
 

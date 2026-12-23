@@ -1,11 +1,11 @@
-import ColorPalette
-import AppKit
+import PlatformServices; import ColorPalette
+import Foundation
 import LoomAppKit
 import TelegramTheme
 import SwiftSignalKit
 public protocol HostedRowOwner: AnyObject {
     var rowOwnerWidth: CGFloat { get }
-    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, options: NSTableView.AnimationOptions, presentAsNew: Bool)
+    func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool)
     func rowOwnerNoteHeight(of item: HostedRowItem, animated: Bool)
     func rowOwnerView(for item: HostedRowItem, makeIfNecessary: Bool) -> HostedRowView?
 }
@@ -52,7 +52,7 @@ open class HostedRowItem: NSObject {
 
     open private(set) var height: CGFloat = 60
 
-    open var backdorColor: NSColor {
+    open var backdorColor: PlatformColor {
         return presentation.colors.background
     }
 
@@ -95,11 +95,11 @@ open class HostedRowItem: NSObject {
 
     public var menuPresentation: ColorPalette { presentation.colors }
 
-    open var menuAdditionView: Signal<Window?, NoError> {
+    open var menuAdditionView: Signal<PlatformWindow?, NoError> {
         return .single(nil)
     }
 
-    open var menuSideView: Signal<Window?, NoError> {
+    open var menuSideView: Signal<PlatformWindow?, NoError> {
         return .single(nil)
     }
 
@@ -107,9 +107,9 @@ open class HostedRowItem: NSObject {
         return .single([])
     }
 
-    public func redraw(animated: Bool = false, options: NSTableView.AnimationOptions = .effectFade, presentAsNew: Bool = false) -> Void {
+    public func redraw(animated: Bool = false, presentAsNew: Bool = false) -> Void {
         if index != -1, let owner {
-            owner.rowOwnerReload(self, animated: animated, options: options, presentAsNew: presentAsNew)
+            owner.rowOwnerReload(self, animated: animated, presentAsNew: presentAsNew)
         }
     }
 
@@ -131,11 +131,11 @@ open class HostedRowItem: NSObject {
         return nil
     }
 
-    open var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
+    open var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         return nil
     }
 
-    open var accessibilityRole: NSAccessibility.Role? {
+    open var accessibilityRole: PlatformAccessibilityRole? {
         return nil
     }
 

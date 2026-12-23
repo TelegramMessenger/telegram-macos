@@ -1,15 +1,14 @@
-import InputDataUI
+import InputDataUI; import PlatformServices
 import LoomUI
-import AVFoundation
 import Strings
-import Cocoa
+import Foundation
 import LoomAppKit; import FoundationUtils
 import TelegramCore
 import SwiftSignalKit
 import Postbox
 import RangeSet
-import IOKit.pwr_mgt
 import LoomCore
+import LoomGeometry
 import MediaPlayerCore
 import TelegramMedia
 import TelegramTheme
@@ -18,7 +17,7 @@ import TelegramMediaImages
 import InAppSettings
 
 
-private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> (UniversalVideoContentView & NSView) {
+private func makePlayer(engine: TelegramEngine, reference: FileMediaReference, isProtected: Bool) -> (UniversalVideoContentView & View) {
     let account = engine.account
     if isHLSVideo(file: reference.media), let hlsPlayer = HLSVideoNativeContentView(engine: engine, userLocation: reference.userLocation, fileReference: reference, baseRate: FastSettings.playingVideoRate, volume: FastSettings.volumeRate, initialQuality: FastSettings.videoQuality) {
         return hlsPlayer
@@ -53,14 +52,14 @@ private final class ReleasedVideoContentView: View, UniversalVideoContentView {
     func seek(_ timestamp: Double, play: Bool) {}
     func setActionAtEnd(_ value: MediaPlayerActionAtEnd) {}
     func setBaseRate(_ baseRate: Double) {}
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {}
+    func setVideoLayerGravity(_ gravity: VideoGravity) {}
 }
 
 public enum SVideoStyle {
     case regular, pictureInPicture
 }
 
-public final class SVideoController: NSObject {
+public final class SVideoController {
     private var loadedView: SVideoView?
     private var window: Window? { loadedView?.window as? Window }
     var isLoaded: Bool { loadedView != nil }
@@ -81,30 +80,23 @@ public final class SVideoController: NSObject {
 
     public var style: SVideoStyle = .regular
     private var fullScreenWindow: Window?
-    private var fullScreenRestoreState: (rect: NSRect, view: NSView)?
-    public private(set) var mediaPlayer: (UniversalVideoContentView & NSView)!
+    private var fullScreenRestoreState: (rect: CGRect, restore: (SVideoView) -> Void)?
+    public private(set) var mediaPlayer: (UniversalVideoContentView & View)!
     private let playerStatus = Promise<MediaPlayerStatus>()
     private let playerBufferingStatus = Promise<(RangeSet<Int64>, Int64)?>()
     public private(set) var isPlayerReleased = false
     private let reference: FileMediaReference
     private let statusDisposable = MetaDisposable()
     private let bufferingDisposable = MetaDisposable()
-    private let hideOnIdleDisposable = MetaDisposable()
-    private let interactionPolicy = GalleryInteractionPolicy()
-    private lazy var overlayIdleDelay = interactionPolicy.decide("videoIdleDelay").asDouble ?? 0
     private var isCursorHidden = false
     private var cursorFocusObservers: [NSObjectProtocol] = []
-    private let hideControlsDisposable = MetaDisposable()
     private let account: Account
     private let context: any AccountContextProtocol
     private var pictureInPicture = false
-    private var hideControls = ValuePromise(true, ignoreRepeated: true)
-    private var controlsIsHidden = false
     public var togglePictureInPictureImpl: ((Bool, SVideoController) -> Void)?
     private var isPaused = true
     private let mediaControls = GalleryHooks.shared.makeMediaPlaybackControl()
     private var mediaControlsActive = false
-    private var forceHiddenControls = false
     private var _videoFramePreview: MediaPlayerFramePreview?
     private var frameStepTimestamp: Double?
     private var scrubbingFrame = Promise<MediaPlayerFramePreviewResult?>(nil)
@@ -119,7 +111,7 @@ public final class SVideoController: NSObject {
     private var adContext: AdMessagesHistoryContext?
     private let adStateDisposable = MetaDisposable()
     private let nextAdDisposable = MetaDisposable()
-    private var displayActivity: NSObjectProtocol?
+    private let displayAwake = PlatformDisplayAwake(reason: "Video Playing")
 
     private var videoFramePreview: MediaPlayerFramePreview? {
         if let existing = _videoFramePreview { return existing }
@@ -144,7 +136,6 @@ public final class SVideoController: NSObject {
         self.isControlsLimited = isControlsLimited
         self.message = message
         self.context = context
-        super.init()
         func mediaAction(_ action: @escaping (SVideoController) -> Void) -> () -> Bool {
             { [weak self] in
                 guard let self, self.mediaControlsActive else { return false }
@@ -178,13 +169,13 @@ public final class SVideoController: NSObject {
         return (status.timestamp, status.duration)
     }
 
-    private func bind(player: (UniversalVideoContentView & NSView)) {
+    private func bind(player: (UniversalVideoContentView & View)) {
         playerStatus.set(player.status |> deliverOnMainQueue)
         playerBufferingStatus.set(player.bufferingStatus |> deliverOnMainQueue)
         guard !(player is ReleasedVideoContentView) else { return }
         if let duration = reference.media.duration, duration < 30 {
             player.setActionAtEnd(.loop({ [weak self] in
-                Queue.mainQueue().async { self?.updateIdleTimer() }
+                Queue.mainQueue().async { self?.sendControls("controlsPointer") }
             }))
         } else {
             player.setActionAtEnd(.action { [weak self, weak player] in
@@ -195,14 +186,13 @@ public final class SVideoController: NSObject {
                     } else {
                         self.isPaused = true
                     }
-                    self.hideControls.set(false)
-                    self.updateIdleTimer()
+                    self.sendControls("controlsReveal")
                 }
             })
         }
     }
 
-    private func swapPlayer(_ player: (UniversalVideoContentView & NSView)) {
+    private func swapPlayer(_ player: (UniversalVideoContentView & View)) {
         let previous = mediaPlayer
         previous?.pause()
         if isLoaded {
@@ -283,14 +273,9 @@ public final class SVideoController: NSObject {
     public var isPictureInPicture: Bool { pictureInPicture }
     public var isFullscreen: Bool { fullScreenRestoreState != nil }
 
-    private func updateIdleTimer() {
+    private func sendControls(_ event: String, _ facts: Value = .null) {
         showCursorIfHidden()
-        hideOnIdleDisposable.set((Signal<NoValue, NoError>.complete() |> delay(overlayIdleDelay, queue: Queue.mainQueue())).start(completed: { [weak self] in
-            guard let self else { return }
-            let hide = self.interactionPolicy.decide("videoIdle", .bool(self.view.isInMenu), .bool(self.view.insideControls), .bool(LoomMenuPresenter.isShown)).isTruthy
-            self.hideControls.set(hide)
-            if hide { self.hideCursorIfAllowed() }
-        }))
+        view.send(event, facts)
     }
 
     private func hideCursorIfAllowed() {
@@ -312,12 +297,11 @@ public final class SVideoController: NSObject {
     private func observeCursorFocus(on window: Window) {
         stopObservingCursorFocus()
         let restore: (Notification) -> Void = { [weak self] _ in
-            self?.hideOnIdleDisposable.set(nil)
-            self?.showCursorIfHidden()
+            self?.sendControls("controlsSuspended")
         }
         let center = NotificationCenter.default
         cursorFocusObservers = [
-            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main, using: restore),
+            center.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: .main, using: restore),
             center.addObserver(forName: Platform.current.application.notification(.didResignActive), object: nil, queue: .main, using: restore),
         ]
     }
@@ -327,50 +311,36 @@ public final class SVideoController: NSObject {
         cursorFocusObservers = []
     }
 
-    private func updateControlVisibility(_ isMouseUpOrDown: Bool = false) {
-        let root = view.superview?.superview
-        let facts: Value = .record([
-            "rootHidden": root.map { .bool($0.isHidden) } ?? .null,
-            "insideVideo": .bool(view._mouseInside()), "insideControls": .bool(view.insideControls),
-            "leftDown": .bool((Platform.current.input.pressedMouseButtons & (1 << 0)) != 0), "pip": .bool(view.isInPictureInPicture),
-            "fullscreen": .bool(fullScreenWindow != nil), "click": .bool(isMouseUpOrDown),
-            "paused": .bool(isPaused), "menu": .bool(LoomMenuPresenter.isShown), "forceHidden": .bool(forceHiddenControls)
-        ])
-        guard case let .record(visibility) = interactionPolicy.decide("videoHover", facts) else { return }
-        if visibility["hideCursor"]?.isTruthy == true { hideCursorIfAllowed() }
-        hideControls.set(visibility["hide"]?.isTruthy == true)
+    private func pointerFacts(click: Bool = false) -> Value {
+        ["rootHidden": view.superview?.superview.map { .bool($0.isHidden) } ?? .null,
+         "insideVideo": .bool(view._mouseInside()), "insideControls": .bool(view.insideControls),
+         "leftDown": .bool((Platform.current.input.pressedMouseButtons & (1 << 0)) != 0), "click": .bool(click), "menu": .bool(LoomMenuPresenter.isShown)]
     }
 
     private func setHandlersOn(window: Window) {
         observeCursorFocus(on: window)
-        updateIdleTimer()
-        let initiallyHidden = interactionPolicy.decide("videoWindowAttached", .bool(view.mediaPlayer._mouseInside()),
-                                                      .bool(forceHiddenControls)).isTruthy
-        hideControls.set(initiallyHidden)
+        sendControls("controlsAttached", .bool(view.mediaPlayer._mouseInside()))
 
         func pointerOverWindowContent(_ controller: SVideoController) -> Bool {
             guard let window = controller.view.window, let contentView = window.contentView else { return false }
             return contentView.hitTest(contentView.convert(window.mouseLocationOutsideOfEventStream, from: nil)) != nil
         }
-        let updateHover: (NSEvent) -> KeyHandlerResult = { [weak self] _ in
+        let updateHover: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
             guard let self else { return .rejected }
-            if pointerOverWindowContent(self) { self.updateControlVisibility() }
-            self.updateIdleTimer()
+            self.sendControls("controlsPointer", pointerOverWindowContent(self) ? self.pointerFacts() : .null)
             return .rejected
         }
-        let trackPointer: (NSEvent) -> KeyHandlerResult = { [weak self] event in
+        let trackPointer: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self else { return .rejected }
-            if (event.type == .leftMouseDown && self.view.mediaPlayer._mouseInside())
-                || (event.type == .leftMouseUp && pointerOverWindowContent(self)) {
-                self.updateControlVisibility(true)
-            }
-            self.updateIdleTimer()
+            let click = (event.kind == .mouseDown && self.view.mediaPlayer._mouseInside())
+                || (event.kind == .mouseUp && pointerOverWindowContent(self))
+            self.sendControls("controlsPointer", click ? self.pointerFacts(click: true) : .null)
             return self.view.trackControlsMouse(event) ? .invoked : .rejected
         }
-        for event: NSEvent.EventType in [.mouseMoved, .mouseExited, .mouseEntered] {
+        for event: PlatformEventKind in [.mouseMoved, .mouseExited, .mouseEntered] {
             window.set(mouseHandler: updateHover, with: self, for: event, priority: .modal)
         }
-        for event: NSEvent.EventType in [.leftMouseDragged, .leftMouseDown, .leftMouseUp] {
+        for event: PlatformEventKind in [.mouseDragged, .mouseDown, .mouseUp] {
             window.set(mouseHandler: trackPointer, with: self, for: event, priority: .modal)
         }
 
@@ -389,7 +359,7 @@ public final class SVideoController: NSObject {
         }
     }
 
-    static func setPlaybackKeyHandlers(on window: Window, with owner: NSObject, stepFrame: @escaping (Bool) -> Void) {
+    static func setPlaybackKeyHandlers(on window: Window, with owner: AnyObject, stepFrame: @escaping (Bool) -> Void) {
         for (key, forward) in [(KeyboardKey.Comma, false), (.Period, true)] {
             window.setGalleryKeyHandler({ _ in
                 stepFrame(forward)
@@ -408,19 +378,13 @@ public final class SVideoController: NSObject {
     func deactivate() {
         view.setCaptionSource(nil)
         if !pictureInPicture { deactivateMediaControls() }
-        hideOnIdleDisposable.set(nil)
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
-        displayActivity = nil
+        sendControls("controlsSuspended")
+        displayAwake.hold(false)
         stopObservingCursorFocus()
-        showCursorIfHidden()
         window?.removeAllHandlers(for: self)
     }
 
-    public func unhideControlsIfNeeded() {
-        forceHiddenControls = false
-        updateIdleTimer()
-        if controlsIsHidden { hideControls.set(false) }
-    }
+    public func unhideControlsIfNeeded() { sendControls("controlsReveal") }
 
     private func runAdMessages(_ messages: [Message], betweenDelay: Int32?) {
         guard let first = messages.first else { return }
@@ -453,7 +417,7 @@ public final class SVideoController: NSObject {
             let index = messages.firstIndex(of: current)
             self?.view.set(adMessage: nil, arguments: nil)
             if let index, index < messages.count - 1 {
-                self?.updateControlVisibility()
+                if let self { self.sendControls("controlsPointer", self.pointerFacts()) }
                 if let betweenDelay {
                     self?.nextAdDisposable.set((Signal<NoValue, NoError>.complete() |> delay(Double(betweenDelay), queue: .mainQueue())).start(completed: {
                         self?.view.set(adMessage: messages[index + 1], arguments: arguments)
@@ -489,10 +453,6 @@ public final class SVideoController: NSObject {
         view.layerContentsRedrawPolicy = .duringViewResize
         view.isControlsLimited = isControlsLimited
         view.isStreamable = reference.media.isStreamable
-        hideControlsDisposable.set(hideControls.get().start(next: { [weak self] hide in
-            self?.view.hideControls(hide)
-            self?.controlsIsHidden = hide
-        }))
 
         let statusValue = Atomic<MediaPlayerStatus?>(value: nil)
         let duration = Double(reference.media.duration ?? 0)
@@ -500,10 +460,9 @@ public final class SVideoController: NSObject {
             let status = status.withUpdatedDuration(status.duration != 0 ? status.duration : duration)
             switch status.status {
             case .playing, .buffering(_, true):
-                if self?.displayActivity == nil { self?.displayActivity = ProcessInfo.processInfo.beginActivity(options: .idleDisplaySleepDisabled, reason: "Video Playing") }
+                self?.displayAwake.hold(true)
             case .paused, .buffering(_, false):
-                if let activity = self?.displayActivity { ProcessInfo.processInfo.endActivity(activity) }
-                self?.displayActivity = nil
+                self?.displayAwake.hold(false)
             }
             _ = statusValue.swap(status)
             self?.view.status = status
@@ -568,16 +527,25 @@ public final class SVideoController: NSObject {
                    self?.play()
                    paused = nil
                }
-           })
+           }, controlsIdle: { [weak self] in
+               if let self { self.view.send("controlsIdle", self.pointerFacts()) }
+           }, hideCursor: { [weak self] in self?.hideCursorIfAllowed() })
 
         if let message {
             let throttled = playerStatus.get() |> mapToThrottled { next in
                 .single(next) |> then(.complete() |> delay(2.0, queue: Queue.concurrentDefaultQueue()))
             }
             mediaPlaybackStateDisposable.set(throttled.startStrict(next: { status in
-                if status.duration >= 10, case .playing = status.status {
-                    _ = updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine(account: account), messageId: message.id, state: MediaPlaybackStoredState(timestamp: status.timestamp)).startStandalone()
+                let state: MediaPlaybackStoredState?
+                switch galleryPlaybackStoredPosition(timestamp: status.timestamp, duration: status.duration, isPlaying: status.status == .playing) {
+                case .keep:
+                    return
+                case .clear:
+                    state = nil
+                case let .save(timestamp):
+                    state = MediaPlaybackStoredState(timestamp: timestamp)
                 }
+                _ = updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine(account: account), messageId: message.id, state: state).startStandalone()
             }))
         }
     }
@@ -588,7 +556,7 @@ public final class SVideoController: NSObject {
         pictureInPicture.toggle()
         window?.removeAllHandlers(for: self)
         function(pictureInPicture, self)
-        if let window = view.window?.contentView?.window as? Window { setHandlersOn(window: window) }
+        if let window = (view.window as? FloatingMediaPanel)?.eventWindow ?? view.window as? Window { setHandlersOn(window: window) }
         view.set(isInPictureInPicture: pictureInPicture)
     }
 
@@ -611,13 +579,13 @@ public final class SVideoController: NSObject {
     public func toggleFullScreen() {
         guard let screen = Platform.current.screens.main else { return }
         if let window = fullScreenWindow, let state = fullScreenRestoreState {
-            let topInset = screen.safeAreaInsets.top
-            window.setFrame(NSMakeRect(screen.frame.minX + state.rect.minX, screen.frame.minY + screen.frame.height - state.rect.maxY - topInset, state.rect.width, state.rect.height), display: true, animate: true)
+            let layout = GalleryVideoLayout.restoring(video: LoomRect(state.rect), screen: LoomRect(screen.frame), topInset: screen.safeAreaInsets.top)
+            window.setFrame(layout.frame.cgRect, display: true, animate: true)
             window.orderOut(nil)
             view.frame = state.rect
-            state.view.addSubview(view)
+            state.restore(view)
             view.set(isInFullScreen: false)
-            mediaPlayer.setVideoLayerGravity(.resizeAspectFill)
+            mediaPlayer.setVideoLayerGravity(layout.gravity)
             window.removeAllHandlers(for: self)
             if let window = self.window {
                 setHandlersOn(window: window)
@@ -626,9 +594,11 @@ public final class SVideoController: NSObject {
             fullScreenWindow = nil
             fullScreenRestoreState = nil
         } else {
-            mediaPlayer.setVideoLayerGravity(.resizeAspect)
-            fullScreenRestoreState = (rect: view.frame, view: view.superview!)
-            let fsWindow = Window(contentRect: NSMakeRect(view.frame.minX, screen.frame.height - view.frame.maxY, view.frame.width, view.frame.height), styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
+            guard let parent = view.superview else { return }
+            let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
+            mediaPlayer.setVideoLayerGravity(layout.gravity)
+            fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
+            let fsWindow = Window(contentRect: layout.frame.cgRect, styleMask: [.fullSizeContentView, .borderless], backing: .buffered, defer: true, screen: screen.nativeScreen)
             fullScreenWindow = fsWindow
             setHandlersOn(window: fsWindow)
             fsWindow.set(escape: { [weak self] _ in
@@ -651,10 +621,9 @@ public final class SVideoController: NSObject {
     }
 
     deinit {
-        [statusDisposable, bufferingDisposable, hideOnIdleDisposable, hideControlsDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable].forEach { $0.dispose() }
+        [statusDisposable, bufferingDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable].forEach { $0.dispose() }
         frameStepDisposable?.dispose()
         scrubbingFrameDisposable?.dispose()
-        if let displayActivity { ProcessInfo.processInfo.endActivity(displayActivity) }
         stopObservingCursorFocus()
         showCursorIfHidden()
     }

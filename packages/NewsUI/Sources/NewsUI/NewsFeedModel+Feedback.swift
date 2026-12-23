@@ -1,5 +1,5 @@
 import InputDataUI
-import QuartzCore
+import Foundation
 import SwiftSignalKit
 import Postbox
 import TelegramContext
@@ -64,11 +64,11 @@ extension NewsFeedModel {
             guard applied else { return }
             switch command {
             case .showPanel:
-                let now = CACurrentMediaTime()
+                let now = ProcessInfo.processInfo.systemUptime
                 state.panelAppearTimes = NewsFeedbackTiming.pruned(state.panelAppearTimes, now: now)
                 state.panelAppearTimes[post] = now
             case .finishUndo:
-                let now = CACurrentMediaTime()
+                let now = ProcessInfo.processInfo.systemUptime
                 state.postAppearTimes = NewsFeedbackTiming.pruned(state.postAppearTimes, now: now)
                 state.postAppearTimes[post] = now
                 if appears { state.morphRestored.remove(post) } else { state.morphRestored.insert(post) }

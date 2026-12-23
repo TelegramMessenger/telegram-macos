@@ -1,4 +1,4 @@
-import Cocoa
+import Colors
 import ChatCompactRows
 import ChatCore
 import ChatHistoryModel
@@ -38,7 +38,7 @@ extension ChatMediaVoiceLayoutParameters.TranscribeData {
     }
 
     static func local(_ message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction, theme: TelegramPresentationTheme,
-                      grayText: NSColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData {
+                      grayText: PlatformColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData {
         let query = entry.additionalData.highlightFoundText?.query
         let local = localState(message, entry: entry)
         let state = local.state

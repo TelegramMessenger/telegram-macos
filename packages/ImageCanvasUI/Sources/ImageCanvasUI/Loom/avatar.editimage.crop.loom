@@ -171,7 +171,11 @@ on restoreRect(x, y, width, height, dim, force) {
 on setRect(nx, ny, nw, nh, dim, force) {
     aspect = dim
     let prev = rect(rx, ry, rw, rh)
-    let next = applyRect(rect(nx, ny, nw, nh), "", prev, w, h, dim, force)
+    emit("commitRect", applyRect(rect(nx, ny, nw, nh), "", prev, w, h, dim, force), false)
+}
+
+on commitRect(next, restoring) {
+    if !restoring { savedCrop = nil }
     let changed = next.x != rx || next.y != ry || next.w != rw || next.h != rh
     rx = next.x
     ry = next.y
@@ -193,6 +197,9 @@ on layout(newCW, newCH, pw, ph, rescale) {
         w = fw
         h = fh
     }
+    items = map(items, item => refitted(item))
+    undoStack = map(undoStack, entry => [...entry, "items": map(entry.items, item => refitted(item))])
+    redoStack = map(redoStack, entry => [...entry, "items": map(entry.items, item => refitted(item))])
 }
 
 on pickItem(id, front) {
@@ -276,11 +283,7 @@ on placeSquare(W, H) {
 }
 
 on mirrorRect() {
-    let x = w - rx - rw
-    if x != rx {
-        rx = x
-        emit("rectChanged", rx, ry, rw, rh)
-    }
+    emit("commitRect", rect(w - rx - rw, ry, rw, rh), false)
 }
 
 on rotateRect(ox, oy, ow, oh, oldW, oldH, dim) {
@@ -304,37 +307,23 @@ on cropDrag(dx, dy, ended, x, y) {
                 ? rect(drag.ox - (drag.px - ceil(x + dx - 2)), drag.oy - (drag.py - ceil(y + dy - 2)), rw, rh)
                 : resized(drag.mode, prev, min(max(0, ceil(x + dx - 2)), w), min(max(0, ceil(y + dy - 2)), h))
             let corner = drag.mode == "move" ? "" : drag.mode
-            let next = applyRect(target, corner, prev, w, h, aspect, false)
-            let changed = next.x != rx || next.y != ry || next.w != rw || next.h != rh
-            rx = next.x
-            ry = next.y
-            rw = next.w
-            rh = next.h
-            if changed {
-                emit("rectChanged", rx, ry, rw, rh)
-            }
+            emit("commitRect", applyRect(target, corner, prev, w, h, aspect, false), false)
         }
     }
 }
 
 on cropDoubleTap(x, y) {
     if inside(x - 2, y - 2, rx, ry, rw, rh) {
-        let prev = rect(rx, ry, rw, rh)
-        let next = applyRect(rect(0, 0, w, h), "", prev, w, h, aspect, true)
-        let changed = next.x != rx || next.y != ry || next.w != rw || next.h != rh
-        rx = next.x
-        ry = next.y
-        rw = next.w
-        rh = next.h
-        if changed {
-            emit("rectChanged", rx, ry, rw, rh)
-        }
+        emit("setRect", 0, 0, w, h, aspect, true)
     }
 }
 
 state sourceWidth = 0
 state sourceHeight = 0
+state avatar = false
+state story = false
 state fixedSize = nil
+state savedCrop = nil
 state saved = nil
 state rotation = nil
 state mirrored = false
@@ -347,6 +336,11 @@ func nextOrientation(rotation) = rotation == nil ? "right" : (rotation == "right
 func sideways() = rotation == "left" || rotation == "right"
 func pixelWidth() = sideways() ? sourceHeight : sourceWidth
 func pixelHeight() = sideways() ? sourceWidth : sourceHeight
+func refitted(item) {
+    let kx = item.mx * w / pixelWidth()
+    let ky = item.my * h / pixelHeight()
+    return [...item, "x": item.x * kx, "y": item.y * ky, "w": item.w * kx, "h": item.h * ky, "mx": pixelWidth() / w, "my": pixelHeight() / h]
+}
 func selection() = ["items": items, "selected": selectedItem]
 func status() = ["orientation": rotation, "isHorizontalFlipped": mirrored, "dimensions": aspect,
     "fixedDimensions": fixedSize == nil ? nil : preset, "didApplyInitialSettings": initialized]
@@ -355,13 +349,21 @@ func currentEdit() = [...status(), ...selection(), "rect": rect(rx, ry, rw, rh),
 
 on canvasSize(width, height) {
     if width > 8 && height > 8 && sourceWidth > 0 && sourceHeight > 0 {
-        emit("layout", width, height, pixelWidth(), pixelHeight(), initialized && (width != cw || height != ch))
+        let restoring = savedCrop != nil
+        emit("layout", width, height, pixelWidth(), pixelHeight(), initialized && !restoring && (width != cw || height != ch))
+        if restoring {
+            let mx = w / pixelWidth()
+            let my = h / pixelHeight()
+            emit("commitRect", rect(savedCrop.x * mx, savedCrop.y * my, savedCrop.w * mx, savedCrop.h * my), true)
+        }
         if !initialized {
             initialized = true
+            if avatar { fixedSize = [1, 1]; circle = true }
+            if story { fixedSize = [9, 16] }
             if fixedSize != nil {
                 emit("placeSquare", fixedSize[0], fixedSize[1])
                 emit("setRect", placed.x, placed.y, placed.w, placed.h, preset, true)
-            } else {
+            } else if !restoring {
                 let initial = aspect
                 aspect = "none"
                 emit("restoreRect", saved.x ?? 0, saved.y ?? 0, saved.w ?? 0, saved.h ?? 0, initial, false)
@@ -420,7 +422,11 @@ on canvasCommand(command) {
             revision = revision + 1
         }
     } else if command == "save" || command == "openCutout" || command == "openDraw" || command == "copy" {
-        emit("exportRect", pixelWidth(), pixelHeight())
+        if savedCrop != nil {
+            placed = savedCrop
+        } else {
+            emit("exportRect", pixelWidth(), pixelHeight())
+        }
         emit("canvasOutput", command, currentEdit())
     } else if command == "reset" || command == "flip" || command == "rotate" {
         let prior = rect(rx, ry, rw, rh)
@@ -437,6 +443,8 @@ on canvasCommand(command) {
             mirrored = false
             selectedItem = ""
             items = []
+            undoStack = []
+            redoStack = []
             aspect = fixedSize == nil ? "none" : preset
         }
         emit("layout", cw, ch, pixelWidth(), pixelHeight(), false)

@@ -1,12 +1,22 @@
 import AppKit
 import FeatureNavigation
 import Foundation
+import ImageDecodeServer
+import ImageDecodeXPC
+import InputDataUI
 import LoomAppKit; import Colors
+import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import PeerInfoUI
+
+private final class AvatarEditorTestContext: EntryTestContext, LoomUIContextProviding {
+    private let opened: () -> Void
+    init(opened: @escaping () -> Void) { self.opened = opened; super.init() }
+    var loomUI: LoomUIEnvironment { opened(); return testLightEnvironment() }
+}
 
 final class PeerInfoAvatarUploadTests: XCTestCase {
     func testGroupAndChannelVideoPreparationProgressAndCancellation() {
@@ -54,7 +64,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
     }
 
-    func testManagedAndUserPhotoPickersUseNativeFileFallback() {
+    func testManagedAndUserPhotoPickersUseNativeFileFallback() throws {
         let panel = FeatureFilePanelsHooks.presentFilePanel
         let window = Window(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -68,6 +78,20 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         let user = testUserArgs(context: context, peerId: peer)
         user.updateContactPhoto(nil, event: nil, type: .suggest)
         user.updateContactPhoto(nil, event: nil, type: .set)
+        XCTAssertEqual(selected, 4)
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let service = ImageDecodeService()
+        service.requiresSandbox = false
+        let listener = NSXPCListener.anonymous()
+        listener.delegate = service
+        listener.resume()
+        let (decoder, endpoint) = (ImageDecodeClient.shared, listener.endpoint)
+        ImageDecodeClient.install(ImageDecodeClient { NSXPCConnection(listenerEndpoint: endpoint) })
+        defer { ImageDecodeClient.install(decoder); service.invalidateAll(); listener.invalidate() }
+        let opened = expectation(description: "The dropped photo opens in the editor")
+        let editor = testUserArgs(context: AvatarEditorTestContext { opened.fulfill() }, peerId: peer)
+        editor.updateContactPhoto(try XCTUnwrap(rep.cgImage), event: nil, type: .set)
+        withExtendedLifetime(editor) { wait(for: [opened], timeout: 5) }
         XCTAssertEqual(selected, 4)
     }
 

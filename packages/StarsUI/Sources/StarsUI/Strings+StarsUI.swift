@@ -80,7 +80,6 @@ enum L {
     }
 
     enum star {
-        static var auctionBidPlaceCustomBid: String { Localization.translate(key: "Star.Auction.Bid.PlaceCustomBid", hash: 0x779a7fd3229de091) }
         static func listItemCount(_ p1: Int) -> String { Localization.translate(key: "Star.List.Item.Count_other", pluralHashes: .init(zeroHolder: 0x563f1baa1ff6ca0b, zero: 0x356a81d55e161954, one: 0x9a33c4f8a275f873, two: 0x2a77301738cc54ea, few: 0xc4b02c38c2d142c5, many: 0xe168436bcde7cda7, other: 0x421702dcfa8bf6fe), [p1]) }
         static var listScreenAboveWithdrawalLimit: String { Localization.translate(key: "Star.ListScreen.AboveWithdrawalLimit", hash: 0xef01db6432db90b4) }
         static var listScreenAuthorizationExpired: String { Localization.translate(key: "Star.ListScreen.AuthorizationExpired", hash: 0x7f0e234b187fe1bd) }
@@ -108,7 +107,6 @@ enum L {
         static func nftGiftPriceChangedInfo(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Star.Nft.Gift.PriceChanged.Info", hash: 0x5129f8f9708ca9bb, [p1, p2]) }
         static func nftGiftPriceChangedOK(_ p1: String) -> String { Localization.translate(key: "Star.Nft.Gift.PriceChanged.OK", hash: 0xab4e9dff763161ef, [p1]) }
         static var nftGiftPriceChangedTitle: String { Localization.translate(key: "Star.Nft.Gift.PriceChanged.Title", hash: 0x9de4381a891c7fff) }
-        static var sellTonTooltip: String { Localization.translate(key: "Star.Sell.Ton.Tooltip", hash: 0x2806a23adabb797c) }
     }
 
     enum starGift {

@@ -1,4 +1,4 @@
-import InlineStickerLayer
+import InlineStickerLayer; import PlatformServices
 import AppAnalytics
 import Foundation
 import InputDataUI
@@ -14,6 +14,7 @@ import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
 import WebKit
+import BrowserFind
 
 final class WebappBrowser: Window {
     private var hostedSize: NSSize = .zero
@@ -79,7 +80,10 @@ public final class WebappBrowserController {
         let initialOrigin = initialTab.map { BrowserAnalyticsOrigin(account: context, data: $0, inherited: analyticsContext) }
         let browserWindow = WebappBrowser(parent: context.window)
         let session = WebappBrowserSession(context: context, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
-        guard let screen = WebappBrowserScreen(context: context, session: session) else { return nil }
+        guard let key = session.register(),
+              let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
+        screen.onPublish = { [weak session] in session?.perform($0) }
+        screen.barHeight = 0
         screen.analyticsContext = initialOrigin?.context ?? analyticsContext ?? Analytics.shared.unresolvedContext()
         self.context = context; self._window = browserWindow; self.screen = screen; self.session = session
         session.attach(owner: self, screen: screen)
@@ -234,6 +238,7 @@ final class WebappBrowserSession {
 
     private var pages: [BrowserTabData.Unique: WebappBrowserPageEntry] = [:]
     let pageFind = BrowserPageFind()
+    private let findResult = ValuePromise<Value>(.record(["status": .string("idle")]), ignoreRepeated: true)
     private let findKeys = NSObject()
     private var uniqueById: [String: BrowserTabData.Unique] = [:]
     private var idByUnique: [BrowserTabData.Unique: String] = [:]
@@ -251,12 +256,15 @@ final class WebappBrowserSession {
         self.context = context; self.window = window; self.initialTab = initialTab
         self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
         self.toolbarLottieHost = BrowserHooks.shared.makeToolbarLottieHost()
+        pageFind.onStatusChange = { [weak self] status in
+            self?.findResult.set(.record(["status": .string(status)]))
+        }
     }
 
     deinit { actionsDisposable.dispose() }
 
     func register() -> String? {
-        guard let (key, close) = BrowserHooks.shared.browser?(context, recordSignal, pageFind.result.get(), { [weak self] in self?.start() }) else { return nil }
+        guard let (key, close) = BrowserHooks.shared.browser?(context, recordSignal, findResult.get(), { [weak self] in self?.start() }) else { return nil }
         actionsDisposable.add(ActionDisposable(action: close))
         return key
     }
@@ -290,7 +298,7 @@ final class WebappBrowserSession {
     }
 
     func find(_ query: String) {
-        pageFind.find(query, in: stateValue.with { $0.selected }.flatMap { pages[$0.unique]?.findWebView })
+        pageFind.find(query, in: stateValue.with { $0.selected }.flatMap { pages[$0.unique]?.findTarget })
     }
 
     private func installFindKeys() {
@@ -299,8 +307,8 @@ final class WebappBrowserSession {
         let route: (String) -> KeyHandlerResult = { [weak self] name in
             self?.screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
         }
-        window.set(handler: { route($0.modifierFlags.contains(.shift) ? "findPrevious" : "findNext") }, with: findKeys, for: .G, priority: .medium, modifierFlags: [.command])
-        window.set(handler: { route($0.modifierFlags.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: findKeys, for: .Return, priority: .modal)
+        window.set(handler: { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }, with: findKeys, for: .G, priority: .medium, modifierFlags: [.command])
+        window.set(handler: { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: findKeys, for: .Return, priority: .modal)
         window.set(escape: { [weak window] _ in
             (window?.firstResponder as? NSTextView)?.hasMarkedText() == true ? .invokeNext : route("escape")
         }, with: findKeys, priority: .modal)
@@ -546,15 +554,9 @@ final class WebappBrowserSession {
         }))
     }
 
-    private func moreMenuEvent(anchor: String, view: LoomView, window: NSWindow) -> NSEvent? {
-        if let event = view.menuEvent { return event }
-        if let current = Platform.current.input.nativeEvent, current.window === window,
-           [.leftMouseDown, .leftMouseUp, .rightMouseDown].contains(current.type) {
-            return current
-        }
-        let local = view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
-            ?? NSPoint(x: view.bounds.maxX - 25, y: 25)
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: view.convert(local, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+    private func moreMenuEvent(anchor: String, view: LoomView, window: NSWindow) -> PlatformInputEvent? {
+        view.menuEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
+            ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
 
     func dismissed() { owner?.dismissed() }
@@ -575,7 +577,7 @@ final class WebappBrowserSession {
             let id = tabId(for: tab.unique)
             let peer = tab.peer?._asPeer()
             let siteIcon: String
-            if tab.external?.isSite == true, let image = tab.external?.faviconImage {
+            if tab.external?.isSite == true, let image = tab.external?.favicon {
                 siteIcon = "browserSite:\(id):\(tab.selected ? 1 : 0):\(snapshot.themeVersion):\(snapshot.faviconVersion)"
                 if siteImages.count > 64 { siteImages.removeAll(keepingCapacity: true) }
                 siteImages[siteIcon] = image
@@ -648,7 +650,7 @@ final class WebappBrowserPageEntry {
     private weak var session: WebappBrowserSession?
     private(set) var controller: LoomScreenHost?
     private(set) var page: BrowserPage?
-    var findWebView: WKWebView? { page?.findWebView }
+    var findTarget: (any BrowserPageFindTarget)? { page?.findTarget }
     private let disposable = MetaDisposable()
     private let externalStateDisposable = MetaDisposable()
     private(set) var request: String?

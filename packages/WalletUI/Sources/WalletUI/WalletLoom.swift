@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import TelegramContext
 import Postbox
 import InputDataUI
@@ -18,7 +18,7 @@ func walletLoomEnvironment(_ base: LoomUIEnvironment) -> LoomUIEnvironment {
 
 extension LoomCall {
     var walletScreen: LoomScreenController? {
-        (origin as? NSView).flatMap { LoomScreenController.owner(of: $0) }
+        (origin as? PlatformHost).flatMap { LoomScreenController.owner(of: $0) }
     }
 }
 

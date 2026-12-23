@@ -1,10 +1,12 @@
-import Cocoa
+import Foundation
 import HostedRows
 import InputDataUI
+import PlatformServices
 import LoomCore
 import LoomUI
+import PeerInfoLayout
 
-final class PeerInfoPageMediaPaneControl: LoomNativeControl {
+final class PeerInfoPageMediaPaneControl: LoomHostProvider {
     private let paneScreen: LoomScreenController
     private weak var page: PeerInfoLoomPage?
     private weak var block: (any PeerMediaProfileBlock)?
@@ -12,10 +14,10 @@ final class PeerInfoPageMediaPaneControl: LoomNativeControl {
     private var scrollingInner = false
     private weak var paneItem: HostedRowItem?
 
-    var view: NSView { paneScreen.view }
+    var nativeHost: LoomHost { paneScreen.view }
 
-    init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock, size: NSSize) {
-        block.profileBlockFrame = NSRect(origin: .zero, size: size)
+    init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock, size: CGSize) {
+        block.profileBlockFrame = CGRect(origin: .zero, size: size)
         block.headerOverflow = PeerInfoMediaLayout.pane().dimension("inset")
         paneScreen = block.profileBlockScreen
         self.page = page
@@ -50,8 +52,8 @@ final class PeerInfoPageMediaPaneControl: LoomNativeControl {
         }
     }
 
-    func hosts(_ view: NSView) -> Bool {
-        attachedPage && view === paneScreen.view && view.superview != nil
+    func hosts(_ view: PlatformHost) -> Bool {
+        attachedPage && view === paneScreen.view && view.parentHost != nil
     }
 
     var isPinned: Bool {
@@ -92,17 +94,10 @@ final class PeerInfoPageMediaPaneControl: LoomNativeControl {
         table?.pageExternalScroll = { [weak self, weak table] event in
             guard let self, let page = self.page, let block = self.block else { return false }
             let inner = table.map { $0.pageOffset.y + $0.pageInsets.top } ?? 0
-            if self.isPinned || inner > 0 {
-                if event.scrollingDeltaY > 0, inner <= 0, !block.unableToHide {
-                    self.scrollingInner = false
-                    self.pin()
-                    page.peerInfoScrollWheel(event)
-                    return true
-                }
-                self.scrollingInner = true
-                return false
-            }
-            self.scrollingInner = false
+            let scroll = PeerMediaPaneScroll(isPinned: self.isPinned, innerOffset: inner, delta: event.scrollingDeltaY, holdsPane: block.unableToHide)
+            self.scrollingInner = scroll.target == .inner
+            guard scroll.target == .outer else { return false }
+            if scroll.pinsOuter { self.pin() }
             page.peerInfoScrollWheel(event)
             return true
         }

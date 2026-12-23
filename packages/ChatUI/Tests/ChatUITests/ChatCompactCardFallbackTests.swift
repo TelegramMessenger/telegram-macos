@@ -95,7 +95,7 @@ final class ChatCompactContactCardTests: XCTestCase {
         let msg = message(contact)
         let name = ChatCompactContactCard.displayName(contact)
         return ChatCompactContactCard.build(contact: contact, message: msg, peer: ChatCompactContactCard.cardPeer(contact, name: name, message: msg),
-                                            color: .init(main: .systemBlue, secondary: nil, tertiary: nil), textColor: .black)
+                                            color: .init(main: PlatformColor(.systemBlue), secondary: nil, tertiary: nil), textColor: .black)
     }
 
     private func hasLink(_ text: NSAttributedString) -> Bool {
@@ -119,7 +119,7 @@ final class ChatCompactContactCardTests: XCTestCase {
 
         let shared = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: contactId, vCardData: nil)
         let standard = try XCTUnwrap(build(shared))
-        XCTAssertTrue(standard.name.host.lines.count == 1 && !hasLink(standard.name.attributedString) && (standard.name.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == standard.color.main)
+        XCTAssertTrue(standard.name.host.lines.count == 1 && !hasLink(standard.name.attributedString) && (standard.name.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == standard.color.main.nsColor)
 
         let right = ChatCompactRowGeometry.Right(date: CGSize(width: 50, height: 12), state: CGSize(width: 14, height: 12), read: nil)
         func height(_ first: String) throws -> CGFloat {

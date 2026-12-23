@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import InputDataUI
 import LoomCore
 
@@ -22,7 +22,7 @@ final class GalleryInteractionPolicy {
         Self.frame(decide("gifPlayerFrame", Self.sizeValue(size), .bool(quarterTurn)))
     }
 
-    func pagerLayout(frame: CGRect, viewport: CGSize, insets: NSEdgeInsets, item: CGSize?) -> (available: CGRect, presentation: CGRect, media: CGSize) {
+    func pagerLayout(frame: CGRect, viewport: CGSize, insets: PlatformEdgeInsets, item: CGSize?) -> (available: CGRect, presentation: CGRect, media: CGSize) {
         let edges: Value = [
             "left": .double(insets.left), "right": .double(insets.right),
             "top": .double(insets.top), "bottom": .double(insets.bottom),

@@ -1,10 +1,12 @@
 test "schedule disabled and empty timezone save nil" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": false, "timezone": "Asia/Tashkent", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": ["timezone": "Asia/Tashkent", "intervals": [[0, 1440]]]])
     handle("done")
     expectCall("business.setHours", args: [nil], count: 1)
 }
 
 test "schedule empty timezone with empty local saves nil" {
+    set(changed: true)
     set(zones: [])
     set(hours: ["ready": true, "enabled": true, "timezone": "", "days": [["open": true, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
@@ -12,6 +14,7 @@ test "schedule empty timezone with empty local saves nil" {
 }
 
 test "schedule all closed, single day, adjacent same day, and adjacent 24h days match base fixtures" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [], "timezone": "UTC"]], count: 1)
@@ -30,6 +33,7 @@ test "schedule all closed, single day, adjacent same day, and adjacent 24h days 
 }
 
 test "schedule cross-midnight merge, sunday wrap, zero-length, inverted, and mixed week match base fixtures" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": true, "hours": [["id": 0, "from": 1200, "to": 1600]]], ["open": true, "hours": [["id": 0, "from": 160, "to": 300]]], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [[1200, 1740]], "timezone": "UTC"]], count: 1)
@@ -56,6 +60,7 @@ test "schedule cross-midnight merge, sunday wrap, zero-length, inverted, and mix
 }
 
 test "schedule rejects same-day, cross-midnight, and sunday-wrap overlaps" {
+    set(changed: true)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [["open": true, "hours": [["id": 0, "from": 540, "to": 780], ["id": 1, "from": 720, "to": 1080]]], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []], ["open": false, "hours": []]], "saved": nil])
     handle("done")
     expectCall("ui.info", count: 1)
@@ -91,7 +96,7 @@ test "editable and localZone fixtures 1" {
     expect(editable(["intervals": [[60, 2160]], "timezone": "UTC"]) == ["days": [["hours": [["from": 60, "id": 0, "to": 2160]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[60, 2160]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[60, 2880]], "timezone": "UTC"]) == ["days": [["hours": [["from": 60, "id": 0, "to": 2160]], "open": true], ["hours": [["from": 720, "id": 0, "to": 1440]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[60, 2880]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[9840, 10140]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [["from": 1200, "id": 0, "to": 1500]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[9840, 10140]], "timezone": "UTC"], "timezone": "UTC"])
-    expect(editable(["intervals": [[9840, 11000]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [["from": 1200, "id": 0, "to": 2160]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[9840, 11000]], "timezone": "UTC"], "timezone": "UTC"])
+    expect(editable(["intervals": [[9840, 11000]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [["from": 1200, "id": 0, "to": 2360]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[9840, 11000]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[540, 1080], [1980, 2220], [2280, 2520], [2880, 4320], [4320, 5759], [7800, 8100], [9840, 10140]], "timezone": "Asia/Tashkent"]) == ["days": [["hours": [["from": 540, "id": 0, "to": 1080]], "open": true], ["hours": [["from": 540, "id": 0, "to": 780], ["from": 840, "id": 1, "to": 1080]], "open": true], ["hours": [], "open": true], ["hours": [], "open": true], ["hours": [], "open": false], ["hours": [["from": 600, "id": 0, "to": 900]], "open": true], ["hours": [["from": 1200, "id": 0, "to": 1500]], "open": true]], "enabled": true, "ready": true, "saved": ["intervals": [[540, 1080], [1980, 2220], [2280, 2520], [2880, 4320], [4320, 5759], [7800, 8100], [9840, 10140]], "timezone": "Asia/Tashkent"], "timezone": "Asia/Tashkent"])
     expect(editable(["intervals": [[1440, 2879], [2880, 2881]], "timezone": "UTC"]) == ["days": [["hours": [], "open": false], ["hours": [], "open": true], ["hours": [["from": 0, "id": 0, "to": 1]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[1440, 2879], [2880, 2881]], "timezone": "UTC"], "timezone": "UTC"])
     expect(editable(["intervals": [[540, 600], [540, 900]], "timezone": "UTC"]) == ["days": [["hours": [["from": 540, "id": 0, "to": 900]], "open": true], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false], ["hours": [], "open": false]], "enabled": true, "ready": true, "saved": ["intervals": [[540, 600], [540, 900]], "timezone": "UTC"], "timezone": "UTC"])
@@ -119,6 +124,34 @@ test "timeTimestamp fixtures 1" {
     expect(timeTimestamp(0, -12600) == 1705289400)
     expect(timeTimestamp(1439, 45900) == 1705317240)
     expect(timeTimestamp(720, -39600) == 1705359600)
+}
+
+test "a Sunday shift ending after Monday noon survives a time zone edit" {
+    set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
+    set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[9840, 10980]]])
+    handle("change", args: ["loaded"])
+    expect(hours.days[6].hours == [["id": 0, "from": 1200, "to": 2340]])
+    expect(schedule() == hours.saved)
+    handle("zonePicked", args: ["Asia/Tashkent"])
+    handle("done")
+    expectCall("business.setHours", args: [["intervals": [[9840, 10980]], "timezone": "Asia/Tashkent"]], count: 1)
+}
+
+test "Return leaves a schedule alone before loading and after reverting an edit" {
+    set(hours: ["ready": false, "enabled": false, "timezone": "", "days": [], "saved": nil])
+    handle("done")
+    set(loaded: ["enabled": true, "timezone": "UTC", "intervals": [[540, 1080]]])
+    handle("change", args: ["loaded"])
+    handle("toggle", args: ["enabled"])
+    expect(changed)
+    handle("toggle", args: ["enabled"])
+    expect(!changed)
+    set(loaded: ["enabled": false, "timezone": "", "intervals": []])
+    handle("change", args: ["loaded"])
+    handle("done")
+    expectCall("business.setHours", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
 }
 
 test "the saved hours from the API become the editable week once" {
@@ -150,6 +183,16 @@ test "the time zone row opens the picker with the loaded zones and takes back on
     expect(hours.timezone == "UTC" && changed)
 }
 
+test "an unavailable time zone can be replaced from the loaded list" {
+    set(zones: [["id": "UTC", "title": "UTC", "offset": 0]])
+    set(hours: editable(["timezone": "Asia/Calcutta", "intervals": [[540, 1080]]]))
+    expect(element("timezone").exists)
+    tap("timezone")
+    expectCall("ui.modal", args: ["business.timezones", ["data": ["ready": true, "timezones": [["id": "UTC", "title": "UTC", "utcOffset": 0]], "selected": nil]], "zoneResult"], count: 1)
+    handle("zoneResult", args: [["id": "UTC", "title": "UTC", "offset": 0, "utc": "UTC+0"]])
+    expect(hours.timezone == "UTC" && changed)
+}
+
 test "the picker waits for the time zone list" {
     set(zones: nil)
     set(hours: ["ready": true, "enabled": true, "timezone": "UTC", "days": [], "saved": nil])
@@ -166,7 +209,7 @@ test "a day page's edits come back to its row" {
 }
 
 test "an empty time range is not uploaded and does not shorten the range around it" {
-    set(hours: editable(["timezone": "UTC", "intervals": [[540, 1080], [1980, 2520]]]))
+    set(hours: editable(["timezone": "UTC", "intervals": [[540, 1020], [1980, 2520]]]))
     handle("dayChanged", args: [0, ["open": true, "hours": [["id": 0, "from": 540, "to": 1080], ["id": 1, "from": 600, "to": 600]]]])
     handle("done")
     expectCall("business.setHours", args: [["intervals": [[540, 1080], [1980, 2520]], "timezone": "UTC"]], count: 1)

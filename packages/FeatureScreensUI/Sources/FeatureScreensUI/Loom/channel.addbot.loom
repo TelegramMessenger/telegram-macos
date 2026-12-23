@@ -62,7 +62,7 @@ on change(name) {
 func groups() = ["messages": ["postMessages", "editMessages", "deleteMessages"], "stories": ["postStories", "editStories", "deleteStories"]]
 
 func order() = setup.kind == "channel"
-    ? ["changeInfo", "messages", "stories", "inviteUsers", "manageCalls", "welcome", "addAdmins"]
+    ? ["changeInfo", "messages", "stories"] + (contains(setup.rights, "manageDirect") ? ["manageDirect"] : []) + ["inviteUsers", "manageCalls", "welcome", "addAdmins"]
     : setup.kind == "forum"
     ? ["changeInfo", "deleteMessages", "banUsers", "inviteUsers", "pinMessages", "manageTopics", "manageCalls", "welcome", "anonymous", "addAdmins"]
     : setup.kind == "supergroup"
@@ -84,6 +84,7 @@ func titleKeys() = [
     "editStories": "Channel.EditAdmin.EditStories",
     "deleteStories": "Channel.EditAdmin.DeleteStories",
     "manageTopics": "Channel.EditAdmin.ManageTopics",
+    "manageDirect": "Channel.EditAdmin.Permission.ManageDirect",
     "welcome": "Channel.EditAdmin.Permission.SendWelcomeMessages",
     "messages": "Channel.EditAdmin.Permission.ManageMessages",
     "stories": "Channel.EditAdmin.Permission.ManageStories",
@@ -94,12 +95,13 @@ func memberError(e) = e == "bot" ? l10n("Channel.AddBotErrorHaveRights")
     : e == "generic" ? l10n("UnknownError")
     : adminRightsError(e, false)
 
-func current() = rights ?? setup.rights
+func mayGrant(m) = setup.creator || contains(setup.allowed, m)
+func current() = filter(rights ?? setup.rights, m => mayGrant(m))
 func members(k) = groups()[k] ?? [k]
 func isGroupRow(k) = groups()[k] != nil
 func has(m) = contains(current(), m)
-func canEdit(k) = setup.creator || any(members(k), m => contains(setup.allowed, m))
-func isOn(k) = all(members(k), m => has(m))
+func canEdit(k) = any(members(k), m => mayGrant(m))
+func isOn(k) = canEdit(k) && all(members(k), m => has(m) || !mayGrant(m))
 func onCount(k) = count(members(k), m => has(m))
 func without(ms) = filter(current(), r => !contains(ms, r))
 func isExpanded(k) = contains(expanded, k)
@@ -122,7 +124,7 @@ on toggle(id) {
 
 on check(id) {
     let group = groupOf(id)
-    if phase == "idle" && group != nil && canEdit(group) {
+    if phase == "idle" && group != nil && mayGrant(id) {
         rights = has(id) ? without([id]) : current() + [id]
     }
 }
@@ -240,7 +242,7 @@ FormPage(sections: [
                         if isExpanded(k) {
                             for m in members(k) key m {
                                 RowSeparator(inset: m == first(members(k)) ? 0 : 38)
-                                RightCheckRow(title: l10n(titles[m]), on: has(m), id: m, enabled: canEdit(k))
+                                RightCheckRow(title: l10n(titles[m]), on: has(m), id: m, enabled: mayGrant(m))
                             }
                         }
                     } else {

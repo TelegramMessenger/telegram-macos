@@ -1,3 +1,4 @@
+requires account
 import app
 import navigate
 import newsHome
@@ -624,6 +625,12 @@ on retry() {
 }
 
 on hostResized() { emit("resized") }
+
+on appear() {
+    pos = page
+    searchTop = standalone ? 54 : 90
+    headerHeight = standalone ? 102 : 136
+}
 
 on change(slot) {
     if slot == "viewedVersion" {

@@ -1,7 +1,5 @@
 import TelegramCore
 import Postbox
-import CoreFoundation
-
 
 public extension PeerCallSessionTerminationReason {
     var recall: Bool {
@@ -14,8 +12,7 @@ public extension PeerCallSessionTerminationReason {
     }
 }
 
-
-public enum PeerCallSessionError: Equatable {
+public enum PeerCallSessionError: Equatable, Encodable {
     case generic
     case privacyRestricted
     case notSupportedByPeer(isVideo: Bool)
@@ -23,7 +20,7 @@ public enum PeerCallSessionError: Equatable {
     case disconnected
 }
 
-public enum PeerCallSessionEndedType : Equatable {
+public enum PeerCallSessionEndedType: String, Equatable, Encodable {
     case hungUp
     case busy
     case missed
@@ -46,45 +43,37 @@ public struct ExternalPeerCallState: Equatable {
        case terminating(PeerCallSessionTerminationReason?)
        case terminated(PeerCallSessionTerminationReason?)
    }
-   
-   
+
     public enum VideoState: Equatable {
        case notAvailable
        case inactive(Bool)
        case active(Bool)
        case paused(Bool)
-
-        var isInactive: Bool {
-            if case .inactive = self { return true }
-            return false
-        }
-
-        var isPermitted: Bool {
-            switch self {
-            case .notAvailable: return false
-            case let .inactive(value), let .active(value), let .paused(value): return value
-            }
-        }
    }
-   
-   
+
    public enum RemoteAudioState: Equatable {
        case active
        case muted
    }
-   
+
    public enum RemoteBatteryLevel: Equatable {
        case normal
        case low
    }
 
-   
-    public enum RemoteVideoState: Equatable {
+    public enum RemoteVideoState: String, Equatable, Encodable {
        case inactive
        case active
        case paused
    }
-   
+
+    var finished: Bool {
+        switch state {
+        case .terminating, .terminated: true
+        default: canBeRemoved
+        }
+    }
+
     public var state: State
     public var videoState: VideoState
     public var remoteVideoState: RemoteVideoState
@@ -98,7 +87,7 @@ public struct ExternalPeerCallState: Equatable {
     public var participants: [EnginePeer]
     public var conferenceReference: MessageId?
     public var supportsConferenceCalls: Bool
-    
+
     public init(state: State, videoState: VideoState, remoteVideoState: RemoteVideoState, isMuted: Bool, isOutgoingVideoPaused: Bool, remoteAspectRatio: Float, remoteAudioState: RemoteAudioState, remoteBatteryLevel: RemoteBatteryLevel, isScreenCapture: Bool, canBeRemoved: Bool, participants: [EnginePeer], conferenceReference: MessageId?, supportsConferenceCalls: Bool) {
         self.state = state
         self.videoState = videoState
@@ -116,24 +105,14 @@ public struct ExternalPeerCallState: Equatable {
     }
 }
 
-
 struct PeerCallState : Equatable {
-    
+
     var peer: EnginePeer?
     var accountPeer: EnginePeer?
-    
+
     var hasExternalState: Bool = false
-    
+
     var mouseInside: Bool = true
-    
+
     var externalState: ExternalPeerCallState = .init(state: .connecting, videoState: .notAvailable, remoteVideoState: .inactive, isMuted: false, isOutgoingVideoPaused: true, remoteAspectRatio: 1.0, remoteAudioState: .active, remoteBatteryLevel: .normal, isScreenCapture: false, canBeRemoved: false, participants: [], conferenceReference: nil, supportsConferenceCalls: true)
-    
-    var secretKey: String? {
-        switch self.externalState.state {
-        case .active(_, _, let emoji), .reconnecting(_, _, let emoji):
-            return emoji
-        default:
-            return nil
-        }
-    }
 }

@@ -4,6 +4,7 @@ meta ready = "data"
 meta search = "searching"
 meta rightButton = "bar"
 meta priority = "medium"
+requires account, peerId
 
 import app
 import navigate
@@ -31,7 +32,7 @@ func pendingFromHistory(requests) {
         : filter(requests, request => !contains(reviewed, request.id))
 }
 func pendingRequest(id) = contains(reviewed, id) ? nil : first(filterEq(currentRequests(), "id", id))
-func moreMatches() = searchQuery() != "" && matches?.query == query && matches.loaded && matches.count > count(matches.requests)
+func moreMatches() = searchQuery() != "" && matches?.query == query && matches.loaded && matches.more && matches.count > count(matches.requests)
 func needsSearchPage() = moreMatches() && count(reviewed) >= count(matches.requests) && all(matches.requests, request => contains(reviewed, request.id))
 func approveTitle() = l10n(data?.broadcast == true ? "RequestJoin.List.Approve.Channel" : "RequestJoin.List.Approve.Group")
 func joinedName(user) = trim((user.firstName ?? "") + " " + (user.lastName ?? ""))

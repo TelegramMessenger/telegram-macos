@@ -1,11 +1,11 @@
+import Colors
 import InputDataUI
-import AppKit
+import Foundation; import PlatformServices
 import ChatDrawnRows
 import InlineStickerLayer
 import InputView
 import LoomCore
 import LoomUI
-import SceneEffects
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -14,26 +14,26 @@ import HostedRows
 public enum ChatLoomDrawnReactions {
     public typealias Reaction = ChatReactionsLayout.Reaction
 
-    private static var starIcon: (source: ObjectIdentifier, image: CGImage)?
-    private static var tagImages: (source: ObjectIdentifier, images: [String: CGImage])?
+    private static var starIcon: (source: LoomImage, image: CGImage)?
+    private static var tagImages: (source: LoomImage, images: [String: CGImage])?
 
     private static func starImage() -> CGImage {
         let icon = TelegramThemeHooks.shared.image(.iconStarCurrency)
-        if let cached = starIcon, cached.source == ObjectIdentifier(icon) { return cached.image }
+        if let cached = starIcon, cached.source == icon { return cached.image }
         let image = icon.precomposed()
-        starIcon = (ObjectIdentifier(icon), image)
+        starIcon = (icon, image)
         return image
     }
 
     private static func tagImage(_ theme: ChatReactionsLayout.Theme) -> CGImage? {
         let template = TelegramThemeHooks.shared.image(.iconReactionTagBackground)
         let key = ChatLoomTextBubble.color(theme.selectedColor)
-        if let cached = tagImages, cached.source == ObjectIdentifier(template), let image = cached.images[key] { return image }
-        var images = tagImages?.source == ObjectIdentifier(template) ? tagImages?.images ?? [:] : [:]
+        if let cached = tagImages, cached.source == template, let image = cached.images[key] { return image }
+        var images = tagImages?.source == template ? tagImages?.images ?? [:] : [:]
         if images.count >= 16 { images.removeAll() }
         guard let image = theme.tagImage(template) else { return nil }
         images[key] = image
-        tagImages = (ObjectIdentifier(template), images)
+        tagImages = (template, images)
         return image
     }
 
@@ -62,7 +62,7 @@ public enum ChatLoomDrawnReactions {
         return layout(item)?.reactions.first { $0.rect.contains(local) }
     }
 
-    public static func showMenu(_ reaction: Reaction, event: NSEvent, root: LoomView) -> Bool {
+    public static func showMenu(_ reaction: Reaction, event: PlatformInputEvent, root: LoomView) -> Bool {
         if reaction.value.value == .stars {
             reaction.starReact()
             return true
@@ -129,7 +129,7 @@ public enum ChatLoomDrawnReactions {
         return .list(chips)
     }
 
-    private static func icon(_ reaction: Reaction, side: CGFloat, tint: NSColor, images: ChatLoomBubbleImages) -> (image: String?, animated: String?, fallback: String, template: Bool) {
+    private static func icon(_ reaction: Reaction, side: CGFloat, tint: PlatformColor, images: ChatLoomBubbleImages) -> (image: String?, animated: String?, fallback: String, template: Bool) {
         let file: TelegramMediaFile
         var fallback = reaction.value.value.string
         switch reaction.source {
@@ -158,74 +158,5 @@ public enum ChatLoomDrawnReactions {
         let name = images.sticker(file, account: reaction.context.account, size: size, fallback: fallback, tint: file.paintToText ? tint : nil)
         if let name, images.isPendingSticker(name) { return (nil, name, fallback, false) }
         return (name, nil, fallback, file.paintToText)
-    }
-}
-
-public final class ChatLoomDrawnStarsReactionEffect: LoomHostedLayer {
-    public let effect: StarsButtonEffectLayer
-
-    public convenience init() {
-        self.init(configuration: .init())
-    }
-
-    public init(configuration: StarsButtonEffectLayer.Configuration) {
-        effect = StarsButtonEffectLayer(configuration: configuration)
-        effect.isPlaying = false
-    }
-
-    public var layer: CALayer { effect.layer }
-    public var playsMedia: Bool { true }
-
-    public func setPlayable(_ playable: Bool) {
-        effect.isPlaying = playable
-    }
-
-    public func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        effect.update(size: size)
-    }
-
-    public static func configuration(recipe value: Value?) -> StarsButtonEffectLayer.Configuration? {
-        guard case let .record(recipe)? = value,
-              let birthRate = recipe["birthRate"]?.asFiniteDouble,
-              let lifetime = recipe["lifetime"]?.asFiniteDouble,
-              let velocity = recipe["velocity"]?.asFiniteDouble,
-              let velocityRange = recipe["velocityRange"]?.asFiniteDouble,
-              let scale = recipe["scale"]?.asFiniteDouble,
-              let scaleRange = recipe["scaleRange"]?.asFiniteDouble,
-              let alphaRange = recipe["alphaRange"]?.asFiniteDouble,
-              let direction = recipe["direction"]?.asFiniteDouble,
-              let contentsScale = recipe["contentsScale"]?.asFiniteDouble,
-              let layerBirthRate = recipe["layerBirthRate"]?.asFiniteDouble,
-              let emissionRange = recipe["emissionRange"]?.asFiniteDouble,
-              let mass = recipe["mass"]?.asFiniteDouble,
-              let massRange = recipe["massRange"]?.asFiniteDouble,
-              let hex = recipe["color"]?.asString, let rgb = UInt32(hex, radix: 16),
-              let stops = recipe["colorStops"]?.asList,
-              recipe["shape"]?.asString == "circle", recipe["mode"]?.asString == "surface",
-              let width = recipe["width"]?.asFiniteDouble, let height = recipe["height"]?.asFiniteDouble,
-              let x = recipe["x"]?.asFiniteDouble, let y = recipe["y"]?.asFiniteDouble else { return nil }
-        let alphas = stops.compactMap { $0.asFiniteDouble }.map { CGFloat(max(0, min(1, $0))) }
-        guard alphas.count == stops.count, !alphas.isEmpty else { return nil }
-        var configuration = StarsButtonEffectLayer.Configuration()
-        configuration.birthRate = Float(birthRate)
-        configuration.lifetime = Float(lifetime)
-        configuration.velocity = CGFloat(velocity)
-        configuration.velocityRange = CGFloat(velocityRange)
-        configuration.scale = CGFloat(scale)
-        configuration.scaleRange = CGFloat(scaleRange)
-        configuration.alphaRange = Float(alphaRange)
-        configuration.emissionLongitude = CGFloat(direction / 180) * .pi
-        configuration.emissionRange = CGFloat(emissionRange / 180) * .pi
-        configuration.contentsScale = CGFloat(contentsScale)
-        configuration.layerBirthRate = Float(layerBirthRate)
-        configuration.mass = mass
-        configuration.massRange = massRange
-        configuration.color = NSColor(rgb)
-        configuration.colorStops = alphas
-        configuration.shape = .circle
-        configuration.mode = .surface
-        configuration.area = CGSize(width: width, height: height)
-        configuration.center = CGPoint(x: x, y: y)
-        return configuration
     }
 }

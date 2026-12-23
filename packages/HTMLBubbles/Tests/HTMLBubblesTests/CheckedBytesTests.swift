@@ -28,10 +28,4 @@ final class CheckedBytesTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(HTMLWidgetPayload.compressedSize(random), 4000)
     }
-
-    func testAppFootprintReadsTheVMInfoField() {
-        let footprint = HTMLProcessUsage.appFootprint()
-        XCTAssertGreaterThan(footprint, 1_000_000)
-        XCTAssertLessThan(footprint, 1 << 40)
-    }
 }

@@ -1,12 +1,15 @@
 import navigate
-import app
+import emojiStatus
 import stickers
 import ui
 import motion
 import duration from "./entertainment.duration.loom"
 import itemRules from "./entertainment.emoji.item.rules.loom"
 import glyphs from "./entertainment.emoji.glyphs.loom"
+import rules from "./entertainment.emoji.catalog.loom"
+import searchRules from "./entertainment.emoji.search.loom"
 
+requires account
 meta background = "card"
 meta width = 350
 meta height = 300
@@ -16,14 +19,16 @@ meta ready = "catalog"
 meta structuralAnimation = 0
 
 state mode = "status"
-state catalog = ["ready": false, "premium": false, "selectedId": nil, "recent": [], "collectibles": [], "packs": [], "categories": [], "focusFilter": false] from stickers.emojiCatalog()
+state catalog = ["ready": false, "premium": false, "selectedId": nil, "clear": nil, "statusDefaults": [], "recentStatus": [], "featuredStatus": [], "statusSearch": [],
+    "topReactions": [], "recentReactions": [], "reactions": nil, "collectibles": [], "packs": [], "categories": [], "focusFilter": false] from stickers.emojiCatalog()
 state tabs = []
 state sections = []
 state reduceMotion = false from motion.reduced()
 state query = ""
 state category = ""
 state searchOpen = false
-state search = ["loading": false, "items": []] from stickers.emojiMatches(glyphs.searchQuery(query), category)
+state keywords = nil from stickers.emojiKeywords(searchRequest())
+state found = nil from stickers.emojiFound(foundRequest(), searchValues() ?? [], searchRules.searchTokens(searchValues()), false)
 state revealed = [:]
 state activeTab = "recent"
 state menuItem = nil
@@ -33,7 +38,17 @@ state choosing = false
 state finishing = false
 
 func searching() = query != "" || category != ""
-func resultSection() = ["id": "matches", "title": "", "items": search.items]
+func searchRequest() = category != "" ? "" : glyphs.searchQuery(query)
+func searchValues() = searchRules.searchValues(searchRequest(), category, catalog.categories, keywords)
+func foundRequest() = searchValues() == nil ? "" : searchRequest()
+func searchLoading() = searchRules.searchLoading(searchRequest(), category, searchValues(), found)
+func searchItems() = searchLoading() ? [] : rules.uniqueBy((found?.local ?? []) + searchRules.matchingLabels(catalog.statusSearch, searchValues()), "fileId")
+func resultSection() = ["id": "matches", "title": "", "items": searchItems()]
+func hasRecentTab(data) = mode == "status" ? count(data.recentStatus) + count(data.featuredStatus) > 0 : count(data.topReactions) + count(data.recentReactions) > 0
+func reactionPlan(data) = rules.reactionPlan(data.topReactions ?? [], data.recentReactions ?? [], data.reactions, "premiumReaction", data.premium, false)
+func plannedCatalog(data) = mergeRecord(data, mode == "status"
+    ? ["recent": rules.statusItems(data.clear, data.statusDefaults ?? [], data.recentStatus ?? [], data.featuredStatus ?? [])]
+    : ["recent": reactionPlan(data).popular, "recentlyUsed": reactionPlan(data).recent])
 func itemMedia(item) = item.media != nil ? item.media : ("sticker:" + item.fileId + ":inline")
 func isItemSelected(sectionId, item, selectedId) = item.selected != nil ? item.selected : (sectionId != "collectibles" && selectedId != nil && selectedId == item.fileId)
 func isItemLocked(sectionId, item, premium) {
@@ -54,9 +69,8 @@ func catalogSections(data) {
 func packTabs(sections) = map(filter(sections, s => s.pack == true), s => ["id": s.id, "pack": true, "title": s.title, "installed": s.installed, "media": count(s.items) > 0 ? itemMedia(s.items[0]) : ""])
 func shownCount(section) = revealed[section.id] ? count(section.items) : section.id == "recent" && mode == "status" ? min(39, count(section.items)) : isSectionCollapsed(section, catalog.premium) && count(section.items) > 24 ? 23 : count(section.items)
 func pickerSections(sections) = filter(sections, section => section.id != "recentlyUsed" || count(section.items) > 0)
-func recentReactionsCustom(data) = data.recentlyUsed != nil ? map(data.recentlyUsed, item => item.custom == true) : nil
-func canClearRecent(section, data) = section.id == "recentlyUsed" && data.recentlyUsed != nil ? any(recentReactionsCustom(data), value => value) : section.clearRecent == true
-func sectionTitleKey(section, data) = section.id == "recentlyUsed" && data.recentlyUsed != nil ? (canClearRecent(section, data) ? "Reactions.RecentlyUsed" : "Reactions.Popular") : section.titleKey
+func canClearRecent(section) = section.id == "recentlyUsed" && any(section.items, item => item.custom == true)
+func sectionTitleKey(section) = section.id != "recentlyUsed" ? section.titleKey : canClearRecent(section) ? "Reactions.RecentlyUsed" : "Reactions.Popular"
 func categoryEmoji(group) = count(group.identifiers ?? []) > 0 ? group.identifiers[0] : ""
 
 
@@ -64,7 +78,7 @@ func reordered(items, from, to) = from < to ? slice(items, 0, from) + slice(item
 
 on change(name) {
     if name == "catalog" {
-        sections = catalogSections(catalog)
+        sections = catalogSections(plannedCatalog(catalog))
         tabs = packTabs(sections)
     }
 }
@@ -72,7 +86,7 @@ on change(name) {
 on choose(item, tile, timeout) {
     if !finishing && !choosing {
         choosing = true
-        app.chooseMedia("chosen", item.id, timeout, tile)
+        emojiStatus.chooseMedia("chosen", item.id, timeout, tile)
     }
 }
 
@@ -114,7 +128,7 @@ on statusMenu(value) {
 on reactionMenu(value) {
     if menuItem != nil && !finishing {
         if value == "copy" {
-            app.copyEmoji(menuItem.id, itemRules.copyText(menuItem), menuItem.stickerText == nil)
+            emojiStatus.copyEmoji(menuItem.id, itemRules.copyText(menuItem), menuItem.stickerText == nil)
         } else if value == "quick" {
             stickers.setQuickReaction(menuItem.stickerText != nil ? ["builtin": menuItem.stickerText] : ["custom": menuItem.fileId])
         }
@@ -206,7 +220,7 @@ component PickerTile(section, item) {
 component PickerSection(section) {
     let visible = shownCount(section)
     let remaining = count(section.items) - visible
-    let titleKey = sectionTitleKey(section, catalog)
+    let titleKey = sectionTitleKey(section)
     VStack(spacing: 0, alignment: .leading) {
         if section.expiry != nil {
             HStack {
@@ -217,7 +231,7 @@ component PickerSection(section) {
                 Label(titleKey != nil ? upper(l10n(titleKey)) : upper(section.title),
                     role: section.pack ? "callout" : "smallStrong", tone: "secondary").lineLimit(1)
                 Spacer()
-                if canClearRecent(section, catalog) {
+                if canClearRecent(section) {
                     ImageButton(image: "icon.recentDismiss", width: 20, height: 20, scale: 0.92)
                         .id("clearRecent").accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
                         .onTap { stickers.clearReactions() }
@@ -275,7 +289,7 @@ PageColumn(role: "card") {
     if !searching() && !searchOpen {
         ScrollView(.horizontal, wheel: "horizontal") {
             HStack(spacing: 4) {
-                if catalog.recentTab {
+                if hasRecentTab(catalog) {
                     PickerTab(id: "recent", media: "", image: "icon.emojiSmileTab", label: l10n("Emoji.Recent"))
                 }
                 for pack in tabs key pack.id {
@@ -318,9 +332,9 @@ PageColumn(role: "card") {
         List(spacing: 0) {
             Spacer().frame(height: 0).id("picker.top")
             if searching() {
-                if search.loading {
+                if searchLoading() {
                     PickerSearchLoading()
-                } else if count(search.items) == 0 {
+                } else if count(searchItems()) == 0 {
                     PickerSearchEmpty()
                 } else {
                     PickerSection(section: resultSection())

@@ -1,4 +1,3 @@
-import LoomAppKit
 import Postbox
 import TelegramCore
 import InAppSettings
@@ -29,8 +28,8 @@ public final class ChatMediaMapLayoutParameters : ChatMediaLayoutParameters {
         self.defaultImageSize = imageSize ?? (isVenue ? NSMakeSize(60, 60) : NSMakeSize(320, 120))
         self.arguments = TransformImageArguments(corners: LoomImageOptions(radius: cornerRadius), imageSize: defaultImageSize, boundingSize: defaultImageSize)
         if let venue = map.venue {
-            let address = venue.address.map { [LoomCoreTextBackend.Label.Span($0, font: .normal(.text), color: presentation.grayText)] } ?? []
-            venueString = LoomCoreTextBackend.Label(spans: [.init(venue.title, font: .normal(.text), color: presentation.text), .init("\n", font: .normal(.text))] + address, color: nil)
+            let address = venue.address.map { [LoomCoreTextBackend.Label.Span($0, font: .normal(.text), color: presentation.grayText.cgColor)] } ?? []
+            venueString = LoomCoreTextBackend.Label(spans: [.init(venue.title, font: .normal(.text), color: presentation.text.cgColor), .init("\n", font: .normal(.text))] + address, color: nil)
         } else {
             venueString = nil
         }

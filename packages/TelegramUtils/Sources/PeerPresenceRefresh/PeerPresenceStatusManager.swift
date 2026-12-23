@@ -14,7 +14,7 @@ public final class PeerPresenceStatusManager {
     }
 
     public func reset(presence: TelegramUserPresence, timeDifference: Int32) {
-        let now = Int32(clamping: Int64(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970))
+        let now = Int32(clamping: Int64(Date().timeIntervalSince1970))
         let timeout = userPresenceStringRefreshTimeout(presence, timeDifference: timeDifference, relativeTo: now)
         guard timeout.isFinite else {
             timer?.cancel()

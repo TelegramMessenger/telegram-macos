@@ -29,7 +29,6 @@ enum SettingsRootAction {
     case premium
     case business
     case gift
-    case giftMarket
     case stars
     case ton
     case dictator
@@ -57,7 +56,6 @@ enum SettingsRootAction {
         case "premium": return source.showsPremium ? .premium : nil
         case "business": return source.showsPremium ? .business : nil
         case "gift": return source.showsPremium ? .gift : nil
-        case "giftMarket": return source.showsGiftMarket ? .giftMarket : nil
         case "stars": return source.opensStars ? .stars : nil
         case "ton": return source.opensTon ? .ton : nil
         case "dictator": return source.dictator != nil ? .dictator : nil
@@ -121,7 +119,7 @@ extension SettingsRootLoom {
     private func openSupportChat(_ peerId: PeerId, fromSearch: Bool) {
         let context = self.context
         confirmLockdownChatNavigation(context: context, peerId: peerId) { [weak self] in
-            guard let controller = AppActions.perform(.settingsMakeChatController, context, .peer(peerId)) else { return }
+            guard let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController else { return }
             if fromSearch {
                 presentSettingsSearchController(controller, context: context)
             } else {
@@ -191,26 +189,21 @@ extension SettingsRootLoom {
                 presentController(controller, main: true)
             }
         case .update:
-            if let controller = SettingsHooks.shared.makeAppUpdate() {
+            if SettingsHooks.shared.appUpdateState() != nil, let controller = LoomScreens.controller("settings.appupdate", context: context) as? LoomScreenHost {
                 presentController(controller, main: true)
             }
         case .premium, .business:
             let business = { if case .business = action { return true }; return false }()
             let navigation = context.bindings.rootNavigation()
             if business, context.isPremium {
-                if (navigation.controller as? LoomScreenController)?.screenId != "premium.boarding", let controller = AppActions.perform(.settingsMakePremiumBoardingController, context, .businessStandalone) ?? nil {
+                if (navigation.controller as? LoomScreenController)?.screenId != "premium.boarding", let controller = LoomScreens.controller("premium.boarding", context: context, state: ["sourceName": "businessStandalone"]) as? LoomScreenHost {
                     LoomScreens.open(controller, in: navigation, animated: false)
                 }
             } else {
                 AppActions.perform(.settingsShowPremiumBoarding, context, (business ? .business : .settings, false, context.window, modalMorphSource(business ? "business" : "premium")))
             }
         case .gift:
-            AppActions.perform(.featureShowMultigift, context, ([], modalMorphSource("gift")))
-        case .giftMarket:
-            let market = LoomScreens.modal("stars.marketplace", context: context)
-            _ = LoomModalMorphContext.withSource(modalMorphSource("giftMarket")) {
-                LoomScreens.present(market, for: context.window)
-            }
+            AppActions.perform(.featureShowMultigift, context, ([], { [source = modalMorphSource("gift")] in source()?.appKitView }))
         case .stars:
             AppActions.perform(.settingsShowStarsList, context, (.stars, modalMorphSource("stars")))
         case .ton:

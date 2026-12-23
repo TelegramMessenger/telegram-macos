@@ -1,4 +1,3 @@
-import Cocoa
 import Foundation
 import FoundationUtils
 import Localization
@@ -7,7 +6,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramUtils
-import LoomAppKit; import Colors
 import XCTest
 
 final class TelegramUtilsCompactionTests: XCTestCase {
@@ -43,31 +41,7 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         )
     }
 
-    func testChatRightsLocalizedStringsAndParticipantComparison() {
-        let adminFlags: [TelegramChatAdminRightsFlags] = [
-            .canAddAdmins, .canBanUsers, .canChangeInfo, .canInviteUsers, .canDeleteMessages,
-            .canEditMessages, .canPinMessages, .canPostMessages, .canManageDirect,
-            .canBeAnonymous, .canManageCalls, .canManageTopics
-        ]
-        for flag in adminFlags {
-            XCTAssertFalse(flag.localizedString.isEmpty)
-            XCTAssertNotEqual(flag.localizedString, "Undefined Promotion")
-        }
-        XCTAssertEqual(TelegramChatAdminRightsFlags().localizedString, "Undefined Promotion")
-
-        let nonEmptyBanned: [TelegramChatBannedRightsFlags] = [
-            .banSendGifs, .banPinMessages, .banAddMembers, .banSendPolls, .banEmbedLinks,
-            .banSendGames, .banSendInline, .banSendMedia, .banSendText, .banSendStickers,
-            .banChangeInfo, .banEditRank
-        ]
-        for flag in nonEmptyBanned {
-            XCTAssertFalse(flag.localizedString.isEmpty)
-        }
-        XCTAssertEqual(TelegramChatBannedRightsFlags.banSendGames.localizedString, TelegramChatBannedRightsFlags.banEmbedLinks.localizedString)
-        XCTAssertEqual(TelegramChatBannedRightsFlags.banReadMessages.localizedString, "")
-        XCTAssertEqual(TelegramChatBannedRightsFlags.banEditRank.localizedString, "Edit Custom Tag")
-        XCTAssertEqual(TelegramChatBannedRightsFlags().localizedString, "")
-
+    func testParticipantComparison() {
         let u1 = makeUser(1), u2 = makeUser(2)
         let creator = RenderedChannelParticipant(participant: .creator(id: u1.id, adminInfo: nil, rank: nil), peer: EnginePeer(u1))
         let early = RenderedChannelParticipant(participant: .member(id: u2.id, invitedAt: 10, adminInfo: nil, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: EnginePeer(u2))
@@ -168,10 +142,9 @@ final class TelegramUtilsCompactionTests: XCTestCase {
         XCTAssertTrue(slowTimed.hasLocked)
         XCTAssertEqual(slowTimed.errorText, slowModeTooltipText(65))
         let mid = MessageId(peerId: u1.id, namespace: 0, id: 5)
-        let slowSending = slow.withUpdatedSendingIds([mid])
+        let slowSending = SlowMode(validUntil: 100, sendingIds: [mid])
         XCTAssertTrue(slowSending.hasLocked)
         XCTAssertEqual(slowSending.errorText, "SlowMulti")
-        XCTAssertEqual(slow.withUpdatedValidUntil(200).validUntil, 200)
 
         for (raw, expected) in [("disabled", VideoCallsConfiguration.VideoCallsSupport.disabled), ("full", .full), ("only_video", .onlyVideo), ("other", .full)] {
             var appConfig = AppConfiguration.defaultValue

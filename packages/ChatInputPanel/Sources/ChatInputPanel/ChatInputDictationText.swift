@@ -1,59 +1,4 @@
 import Foundation
-import InputView
-
-struct ChatInputDictationInsertion {
-    private let text: Updated_ChatTextInputState
-    private let selection: Range<Int>
-    private let inherits: (ChatTextInputAttribute) -> Bool
-    private let consumedTranscript: String
-
-    init(text: Updated_ChatTextInputState, selection: Range<Int>, consumedTranscript: String = "", excludingAttribute: @escaping (ChatTextInputAttribute) -> Bool = { _ in false }) {
-        self.text = text
-        self.selection = selection.clamped(to: 0 ..< text.length)
-        self.inherits = { !excludingAttribute($0) }
-        self.consumedTranscript = consumedTranscript
-    }
-
-    var start: Int { selection.lowerBound }
-
-    private func fragment(_ transcript: String) -> String {
-        let remainder = ChatInputDictationText.remainder(transcript, after: consumedTranscript)
-        let units = text.string as NSString
-        return ChatInputDictationText.insertion(prefix: units.substring(to: start), transcript: remainder, suffix: units.substring(from: selection.upperBound))
-    }
-
-    func compose(_ transcript: String) -> (text: Updated_ChatTextInputState, selection: Range<Int>) {
-        let insertion = Updated_ChatTextInputState(string: fragment(transcript))
-        var result = text
-        if insertion.length == 0 {
-            result.selectionRange = selection
-        } else {
-            result = start > 0 ? text.replacing(selection, with: insertion, inheritingAt: start - 1, where: inherits) : text.replacing(selection, with: insertion)
-            let cursor = start + insertion.length
-            result.selectionRange = cursor ..< cursor
-        }
-        return (result, result.selectionRange)
-    }
-
-    func insertedRange(_ transcript: String) -> NSRange { NSRange(location: start, length: fragment(transcript).utf16.count) }
-}
-
-struct ChatDictationHeightHold {
-    private(set) var floor: CGFloat = 0
-
-    init() {}
-
-    mutating func measure(_ height: CGFloat, minimum: CGFloat, maximum: CGFloat, rewriteFloor: CGFloat,
-                          transcribing: Bool, document: ChatInputDocumentHost? = nil) -> (natural: CGFloat, height: CGFloat) {
-        let plan = ChatInputRootPlanner.shared.resolve("fitComposerText", [
-            loomD(height), loomD(minimum), loomD(maximum), loomD(floor), loomD(rewriteFloor), .bool(transcribing)
-        ], document: document)
-        if let held = plan["hold"]?.asDouble { floor = CGFloat(held) }
-        return (plan["natural"]?.asDouble.map { CGFloat($0) } ?? height, plan["height"]?.asDouble.map { CGFloat($0) } ?? height)
-    }
-
-    mutating func release() { floor = 0 }
-}
 
 enum ChatInputDictationText {
     static func changedCharacters(from old: String, to new: String, limit: Int = 640_000) -> [NSRange] {
@@ -108,21 +53,8 @@ enum ChatInputDictationText {
     static func enhanceableText(_ segment: String) -> String? {
         let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-        guard words >= 2, trimmed.utf16.count <= 4096 else { return nil }
+        guard words >= 2 || trimmed.range(of: unspaced + ".*" + unspaced, options: .regularExpression) != nil, trimmed.utf16.count <= 4096 else { return nil }
         return trimmed
-    }
-
-    static func replacingSegment(_ text: Updated_ChatTextInputState, range: NSRange, with improved: String) -> (text: Updated_ChatTextInputState, range: NSRange)? {
-        guard range.location >= 0, range.length > 0, NSMaxRange(range) <= text.length else { return nil }
-        let segment = (text.string as NSString).substring(with: range)
-        let core = segment.trimmingCharacters(in: .whitespacesAndNewlines)
-        let replacement = improved.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !core.isEmpty, !replacement.isEmpty, replacement != core else { return nil }
-        let leading = String(segment.prefix(while: { $0.isWhitespace })).utf16.count
-        let trailing = String(segment.reversed().prefix(while: { $0.isWhitespace })).utf16.count
-        let coreStart = range.location + leading
-        let result = text.replacingCharacters(in: coreStart ..< NSMaxRange(range) - trailing, with: replacement)
-        return (result, NSRange(location: range.location, length: leading + replacement.utf16.count + trailing))
     }
 
     static func selection(_ selection: Range<Int>, afterReplacing range: NSRange, length: Int) -> Range<Int> {
@@ -146,15 +78,16 @@ enum ChatInputDictationText {
         "ca": "es", "nb": "no", "yue": "cn", "wuu": "cn", "fa": "ir", "kk": "kz", "et": "ee"
     ]
     private static let languageAliases: [String: String] = ["no": "nb", "tl": "fil", "iw": "he"]
+    private static let unspaced = "[\\u3001-\\u3029\\u3040-\\u30FF\\u31F0-\\u31FF\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uFF01-\\uFF0F\\uFF1A-\\uFF20\\uFF5B-\\uFF9F\\U00020000-\\U0003FFFF]"
 
     static func insertion(prefix: String, transcript: String, suffix: String) -> String {
-        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "(?<=\(unspaced)) +(?=\(unspaced))", with: "", options: .regularExpression)
         guard !trimmed.isEmpty else { return "" }
         var result = trimmed
-        if let last = prefix.last, !last.isWhitespace, !opening.contains(last), let first = trimmed.first, !closing.contains(first) {
+        if let last = prefix.last, !last.isWhitespace, !opening.contains(last), let first = trimmed.first, !closing.contains(first), "\(last) \(first)".range(of: unspaced + " " + unspaced, options: .regularExpression) == nil {
             result = " " + result
         }
-        if let first = suffix.first, !first.isWhitespace, !closing.contains(first) { result += " " }
+        if let first = suffix.first, !first.isWhitespace, !closing.contains(first), let last = trimmed.last, "\(last) \(first)".range(of: unspaced + " " + unspaced, options: .regularExpression) == nil { result += " " }
         return result
     }
 

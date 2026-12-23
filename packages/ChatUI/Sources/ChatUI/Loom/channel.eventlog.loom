@@ -1,0 +1,293 @@
+requires account
+meta host = "FeatureScreensUI.ChannelEventLogHost"
+meta analytics = "peer_info.recent_actions"
+meta rightButton = "searchButton"
+meta structuralAnimation = 0
+meta accessibilityLinkFrames = true
+
+import account
+import recentActions
+import navigate
+import ui
+import time
+import scroll
+import "./channel.eventlog.message.loom"
+import "./peermedia.drawn.rows.loom"
+
+state chat = ["group": true]
+state peerTitle = ""
+state accountId = ""
+state prefix = "https://t.me/"
+state dateSettings = ["h12": false, "monthFirst": false, "separator": "."]
+state now = 0 from time.now(60000)
+state canBan = false
+state barStatus = "Telegram.ChannelEventLogController"
+state searching = false
+state searchButton = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search"]
+state query = ""
+state selection = nil
+state expanded = []
+state unhidden = []
+state pendingMedia = ""
+state loadingFilters = false
+state verifyAgeCountry = "" from account.config("verify_age_country")
+state flags = 786431
+state admins = nil
+state data = ["complete": false, "events": []] from recentActions.history(query, flags, admins)
+state groups = []
+state anchors = [:]
+state plan = []
+state messages = []
+state rows = []
+state ix = [:]
+state live = [:]
+state chromeHover = -1
+state cursor = ""
+state awaitingLatest = true
+state viewport = [:]
+state focusedEvent = ""
+state focusedLink = ""
+state menuEvent = ""
+state menuText = ""
+
+func searchButtonSpec(active) = ["image": active ? "theme:Icon_Pip_Close:text" : "icon.chatSearch", "label": active ? "VoiceOver.Common.Cancel" : "VoiceOver.Common.Search"]
+func eventBits() = ["newMembers": [1, 4, 16], "newAdmins": [128, 256, 524288], "leavingMembers": [2, 32], "restrictions": [16, 8, 64], "groupInfo": [512, 1024, 131072],
+    "pinnedMessages": [2048], "editedMessages": [4096], "deletedMessages": [8192], "voiceChats": [16384], "invites": [32768]]
+func filterBits(events) = events == nil ? 786431 : sum(unique(reduce(events, [], (bits, name) => bits + (eventBits()[name] ?? []))))
+
+func adjacent(a, b) = a.kind == "deleted" && b.kind == "deleted" && a.actorId == b.actorId
+func eventGroups(events) {
+    let starts = filter(range(count(events)), i => i == 0 || !adjacent(events[i - 1], events[i]))
+    return map(starts, (i, j) => slice(events, i, starts[j + 1] ?? count(events)))
+}
+func groupId(g) = count(g) == 1 ? first(g).id : find(g, e => anchors[e.id] != nil).id ?? last(g).id
+func groupFor(id) = find(groups, g => groupId(g) == id)
+func opened(g) = count(g) > 1 && any(g, e => contains(expanded, e.id))
+func visibleEvents(g) = opened(g) ? g : [first(g)]
+func serviceRow(g) {
+    let e = last(g)
+    let id = groupId(g)
+    return ["id": id, "summary": summarySpans(g, chat.group, opened(g), accountId, id),
+        "block": eventBlock(e, accountId, prefix, now, dateSettings), "photo": e.kind == "photo" && e.enabled ? "media:" + e.id : nil]
+}
+func rowLinks(r) = filter(r.summary + (r.block.body ?? []) + (r.block.panel.body ?? []) + (r.block ? [r.block] : []), s => s.link != nil)
+func targets(g) = !canBan || !chat.group ? [] : filter(eventTargets(g), t => t.peer.id != accountId && t.peer.user != nil)
+func moderation(t) = ["custom": "actions", "event": t.event, "peer": t.peer.id]
+func moderationRows(g) {
+    let peers = targets(g)
+    return map(slice(peers, 0, 10), t => count(peers) == 1 ? moderation(t) : ["title": eventName(t.peer, true), "omitEmpty": true, "items": [moderation(t)]])
+        + (count(peers) > 10 && !opened(g) ? [["title": l10n("EventLog.Service.ShowMore_other", count(g) - 1), "id": "more"]] : [])
+}
+func menuRows(g, text) {
+    let actions = moderationRows(g)
+    let copy = text == "" ? [] : [["title": l10n("Context.Copy"), "id": "copy", "icon": "menu_copy"], ["custom": "translate", "translate": text]]
+    return copy + (count(actions) > 0 && count(copy) > 0 ? [["separator": true]] : []) + actions
+}
+func deliverMessages() {
+    recentActions.messages(messages, filter(unhidden, id => contains(messages, id)), query, l10n("Channel.EventLog.OriginalMessage"))
+}
+func rebuild() {
+    plan = []
+    messages = []
+    for g in groups {
+        let id = groupId(g)
+        plan.append(["id": "service-" + id, "events": g])
+        for e in visibleEvents(g) {
+            if e.hasMessage {
+                plan.append(["id": "message-" + e.id, "index": count(messages)])
+                messages.append(e.id)
+            }
+        }
+        if count(g) > 1 && !opened(g) { plan.append(["id": "more-" + id, "toggle": id, "remaining": count(g) - 1]) }
+    }
+    if !contains(messages, pendingMedia) { pendingMedia = "" }
+    if focusedEvent != "" && groupFor(focusedEvent) == nil {
+        focusedEvent = ""
+        focusedLink = ""
+    }
+    deliverMessages()
+}
+func displayRows(items, bindings) = map(items, item => item.index == nil ? item : bindings[item.index] ?? item)
+
+func resetLog() {
+    awaitingLatest = true
+    pendingMedia = ""
+    menuEvent = ""
+    focusedEvent = ""
+    focusedLink = ""
+    cursor = ""
+    groups = []
+    anchors = [:]
+    plan = []
+    messages = []
+    scroll.to("history", "bottom", false)
+}
+on change(name) {
+    if name == "data" && data.complete {
+        groups = eventGroups(data.events)
+        anchors = groupBy(map(filter(groups, g => first(g).kind == "deleted"), g => groupId(g)), id => id)
+        rebuild()
+        if awaitingLatest {
+            awaitingLatest = false
+            scroll.to("history", "bottom", false)
+        }
+    }
+}
+on earlier() {
+    let id = first(data.events).id
+    if !awaitingLatest && data.complete && data.more && id != nil && cursor != id {
+        cursor = id
+        recentActions.loadMore()
+    }
+}
+on appear() { peerTitle = eventName(chat, false) }
+on willAppear() { recentActions.restoreAudio() }
+on appearance() { if !awaitingLatest { deliverMessages() } }
+on peerMediaRowHover(key, hovering) { chromeHover = hovering ? key : chromeHover == key ? -1 : chromeHover }
+
+on rightButton() {
+    searching = !searching
+    searchButton = searchButtonSpec(searching)
+    if !searching { emit("search", "") }
+}
+on key(name, modifiers) {
+    if name == "search" || (name == "escape" && searching) {
+        emit("rightButton")
+    } else if !searching && (name == "end" || (name == "down" && contains(modifiers ?? [], "cmd"))) {
+        scroll.to("history", "bottom", false)
+    } else if !searching && (name == "up" || name == "down" || name == "left" || name == "right") && count(groups) > 0 {
+        let current = findIndex(groups, g => groupId(g) == focusedEvent)
+        let i = current < 0 ? count(groups) - 1 : clamp(current + (name == "up" ? -1 : name == "down" ? 1 : 0), 0, count(groups) - 1)
+        let row = serviceRow(groups[i])
+        let links = unique(map(rowLinks(row), "link"))
+        let j = indexOf(links, focusedLink)
+        focusedEvent = row.id
+        focusedLink = links[i != current || j < 0 ? 0 : (j + count(links) + (name == "left" ? -1 : 1)) % max(1, count(links))] ?? ""
+        scroll.to("service-" + row.id, "nearest", false)
+    } else if !searching && (name == "return" || name == "space") && focusedLink != "" {
+        emit("link", focusedLink)
+    } else { ui.pass() }
+}
+on search(text) {
+    if query != text {
+        resetLog()
+        query = text
+    }
+}
+on open(id) {
+    if id == "filters" && !loadingFilters {
+        loadingFilters = true
+        try {
+            await recentActions.openFilters(selection)
+            loadingFilters = false
+        } catch err {
+            if err != "cancelled" { loadingFilters = false }
+        }
+    } else if id == "info" {
+        await ui.ask(["title": l10n("Channel.EventLog.Alert.Header"), "text": l10n("Channel.EventLog.Alert.Info"), "single": true])
+    }
+}
+on filtersApplied(value) {
+    selection = value
+    barStatus = value.full && count(value.excludedAdmins ?? []) == 0 ? "Telegram.ChannelEventLogController" : "Channel.EventLogs.TitleSelected"
+    let next = filterBits(value.full ? nil : value.selectedEvents)
+    if flags != next || admins != value.selectedAdmins {
+        resetLog()
+        flags = next
+        admins = value.selectedAdmins
+    } else { scroll.to("history", "bottom", false) }
+}
+
+on toggleDeletion(id) {
+    let g = groupFor(id)
+    if count(g) > 1 {
+        expanded = opened(g) ? filter(expanded, key => !any(g, e => e.id == key)) : expanded + [id]
+        focusedLink = ""
+        withAnimation(0.2) { rebuild() }
+    }
+}
+on requestMedia(id, sensitive, verify) {
+    if contains(messages, id) && !contains(unhidden, id) {
+        pendingMedia = ""
+        if sensitive && verify {
+            ui.open("account.verifyage", ["country": verifyAgeCountry], "modal")
+        } else if sensitive {
+            pendingMedia = id
+            ui.confirm("confirmMedia", l10n("Chat.SensitiveContent"), l10n("Chat.SensitiveContent.Confirm"), l10n("Chat.SensitiveContent.Confirm.Ok"))
+        } else {
+            emit("revealMedia", id)
+        }
+    }
+}
+on confirmMedia() {
+    if pendingMedia != "" {
+        emit("revealMedia", pendingMedia)
+        pendingMedia = ""
+    }
+}
+on revealMedia(id) {
+    if contains(messages, id) && !contains(unhidden, id) {
+        unhidden.append(id)
+        deliverMessages()
+    }
+}
+on link(url) {
+    if startsWith(url, "toggle:") { emit("toggleDeletion", substring(url, 7)) }
+    else if startsWith(url, "peer:") { recentActions.openPeer(substring(url, 5)) }
+    else if startsWith(url, "@") { navigate.url(prefix + substring(url, 1)) }
+    else if startsWith(url, "#") { navigate.taggedMessages(url, false) }
+}
+on logMenu(id, spans) {
+    let group = groupFor(id)
+    if group != nil {
+        menuEvent = id
+        menuText = plainText(spans)
+        recentActions.menu(menuRows(group, menuText))
+    }
+}
+on menuPicked(action) {
+    if menuEvent != "" {
+        if action == "copy" { ui.copy(menuText) }
+        else if action == "more" { emit("toggleDeletion", menuEvent) }
+        menuEvent = ""
+    }
+}
+on openPeer(id) { recentActions.openPeer(id) }
+on focusMessage(id) { recentActions.focusMessage(id) }
+on playAudio() { recentActions.playAudio() }
+
+RecentActionsPanel(title: l10n("Channel.EventFilter.Filters"), settings: l10n("AccountViewController.Title"), info: l10n("VoiceOver.Common.Info"), loading: loadingFilters) {
+    ZStack {
+        ScrollView(anchor: .bottom) {
+            VStack(spacing: 0) {
+                Spacer().frame(height: 74)
+                List(spacing: 0) {
+                    for row in displayRows(plan, rows) key (row.id ?? row.k ?? row % 4294967296) {
+                        if row.id == nil {
+                            PeerMediaDrawnRow(row: row, ix: ix, live: live, hover: chromeHover, retracting: [])
+                        } else if row.events != nil {
+                            let service = serviceRow(row.events)
+                            RecentActionRow(id: service.id, summary: service.summary, block: service.block, photo: service.photo, focus: focusedEvent == service.id ? focusedLink : "")
+                        } else if row.toggle != nil {
+                            let label = l10n("EventLog.Service.ShowMore_other", row.remaining)
+                            PlainButton { Label(label, role: .title).frame(height: 34) }.id(row.id).accessibility(label, role: "button").onTap { emit("toggleDeletion", row.toggle) }
+                        } else {
+                            Spacer().frame(height: 1).id(row.id)
+                        }
+                    }
+                }
+                Spacer().frame(height: 60)
+            }.fillWidth()
+        }.fillWidth().fillHeight().id("history").geometry($viewport).onChange { if viewport.y < 40 { emit("earlier") } }
+
+        if !data.complete {
+            BusyIndicator(variant: .standard).frame(width: 30, height: 30).id("loading").accessibility(l10n("VoiceOver.Common.Loading"))
+        } else if count(data.events) == 0 {
+            VStack(spacing: 15) {
+                Icon(name: "theme:Icon_RecentLogs:grayIcon")
+                Label(l10n(chat.group ? "Group.EventLog.EmptyText" : "Channel.EventLog.EmptyText"), role: "rowValue")
+                    .markdown("medium").textAlign(.center).frame(width: 250)
+            }.id("empty").pixelCenter()
+        }
+    }.fillWidth().fillHeight()
+}

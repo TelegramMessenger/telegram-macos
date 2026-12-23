@@ -1,9 +1,10 @@
 title "Business.GreetingMessage.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
-meta analytics = "settings.business.greeting"
+meta analytics = kind == "away" ? "settings.business.away" : "settings.business.greeting"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
+requires account
 
 import app
 import business
@@ -255,7 +256,7 @@ SettingsPage(sections: [
     ["id": "header"],
     ["hidden": draft == nil, "rows": [["kind": "switch", "id": "enabled", "title": l10n(messageKey() + ".Enable"), "on": draft.enabled]]],
     ["id": "message", "header": upper(l10n(messageKey() + ".Title")), "hidden": off()],
-    ["header": l10n("Business.Message.Schedule.Title"), "hidden": off(), "rows": [
+    ["header": l10n("Business.Message.Schedule.Title"), "hidden": off() || !away(), "rows": [
         ["kind": "check", "id": "schedule_always", "title": l10n("Business.Message.Schedule.AlwaysSend"), "on": draft.schedule == "always"],
         ["kind": "check", "id": "schedule_outside", "title": l10n("Business.Message.Schedule.OutsideHours"), "on": draft.schedule == "outside"],
         ["kind": "check", "id": "schedule_custom", "title": l10n("Business.Message.Schedule.Custom"), "on": draft.schedule == "custom"]]],

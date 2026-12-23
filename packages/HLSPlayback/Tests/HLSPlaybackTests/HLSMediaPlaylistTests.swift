@@ -116,6 +116,23 @@ final class HLSMediaPlaylistTests: XCTestCase {
         XCTAssertEqual(p.prefixRange(seconds: 10.0), 0 ..< 396100)
     }
     
+    func testPrefixIncludesAnInitializationRangeAfterTheFirstSegment() throws {
+        let playlist = try HLSMediaPlaylist.parse("""
+        #EXTM3U
+        #EXT-X-VERSION:7
+        #EXT-X-MAP:URI="video.mp4",BYTERANGE="10@100"
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:20@20
+        video.mp4
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:20@110
+        video.mp4
+        #EXT-X-ENDLIST
+        """)
+        XCTAssertEqual(playlist.prefixRange(seconds: 1), 0 ..< 110)
+        XCTAssertEqual(playlist.prefixRange(seconds: 3), 0 ..< 130)
+    }
+
     func testFirstFrameRange() throws {
         let p = try HLSMediaPlaylist.parse(Fixtures.realShape)
         XCTAssertEqual(p.firstFrameRange(), 0 ..< 437905)

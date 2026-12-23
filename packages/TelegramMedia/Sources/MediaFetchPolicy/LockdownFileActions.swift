@@ -5,7 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
-import LoomAppKit
+import PlatformServices
 
 private let previewWarningExtensions = ["sh", "bash", "zsh", "csh", "tcsh", "ksh", "fish", "command", "tool", "terminal", "svg", "html", "htm", "shtml", "xhtml", "xhtm", "mhtml", "webarchive", "app", "exe", "msi", "scr", "bat", "cmd", "com", "bin", "run", "out", "pkg", "mpkg", "dmg", "iso", "img", "sparseimage", "xip", "docm", "xlsm", "pptm", "alias", "lnk", "fileloc", "inetloc", "webloc", "url", "desktop", "plist", "conf", "ini", "md", "scpt", "scptd", "applescript", "workflow", "action", "osax", "jar", "class", "py", "pyc", "pyz", "pyzw", "pyw", "pl", "pm", "rb", "php", "lua", "tcl", "js", "jse", "mjs", "vbs", "vbe", "wsf", "ps1", "psm1", "mobileconfig", "prefpane", "saver", "kext", "plugin", "bundle", "framework", "dylib", "so", "qlgenerator", "mdimporter", "appex", "xpc", "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz", "lzma", "cpio", "cpgz", "apk", "ipa", "deb", "rpm", "appimage"]
 
@@ -18,7 +18,7 @@ public func needsPreviewWarning(_ file: TelegramMediaFile) -> Bool {
     if previewWarningExtensions.contains(where: { fileName.hasSuffix("." + $0) }) {
         return true
     }
-    guard (fileName.nsstring.pathExtension.isEmpty || LockdownMode.effectiveRule(for: .riskyFiles) != .allow), let ext = fileExt(file.mimeType.lowercased()) else {
+    guard (fileName.portablePathExtension.isEmpty || LockdownMode.effectiveRule(for: .riskyFiles) != .allow), let ext = fileExt(file.mimeType.lowercased()) else {
         return false
     }
     return isRiskyFileExtension(ext)
@@ -26,7 +26,7 @@ public func needsPreviewWarning(_ file: TelegramMediaFile) -> Bool {
 
 public func canOpenRiskyFileInLockdown(_ file: TelegramMediaFile) -> Bool {
     let htmlExtensions = ["html", "htm", "xhtml", "shtml", "xhtm"]
-    let ext = ((file.fileName ?? "") as NSString).pathExtension.lowercased()
+    let ext = (file.fileName ?? "").portablePathExtension.lowercased()
     return htmlExtensions.contains(ext) || (ext.isEmpty && htmlExtensions.contains(fileExt(file.mimeType.lowercased()) ?? ""))
 }
 
@@ -34,11 +34,11 @@ public func lockdownFileRule(_ file: TelegramMediaFile, scope: LockdownMode.Scop
     return needsPreviewWarning(file) ? LockdownMode.effectiveRule(for: .riskyFiles, scope: scope) : .allow
 }
 
-public func explainLockdownFileBlock(for window: Window) {
+public func explainLockdownFileBlock(for window: PlatformWindow) {
     MediaFetchPolicyHooks.shared.alert(window, L.lockdown.blockedRiskyFiles)
 }
 
-public func confirmLockdownFileAction(_ file: TelegramMediaFile, for window: Window, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
+public func confirmLockdownFileAction(_ file: TelegramMediaFile, for window: PlatformWindow, scope: LockdownMode.Scope = .baseline, title: String, information: String, action: String, completion: @escaping (Bool) -> Void) {
     guard needsPreviewWarning(file) else {
         completion(true)
         return
@@ -46,7 +46,7 @@ public func confirmLockdownFileAction(_ file: TelegramMediaFile, for window: Win
     confirmLockdownCategory(for: window, category: .riskyFiles, scope: scope, title: title, information: information, action: action, blockedInformation: L.lockdown.blockedRiskyFiles, completion: completion)
 }
 
-public func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: Window, scope: LockdownMode.Scope = .extended, completion: @escaping (Bool) -> Void) {
+public func confirmLockdownFileExport(_ file: TelegramMediaFile, for window: PlatformWindow, scope: LockdownMode.Scope = .extended, completion: @escaping (Bool) -> Void) {
     let name = file.fileName ?? L.quickLook.preview
     confirmLockdownFileAction(file, for: window, scope: scope, title: L.lockdown.fileActionsExportRiskyFileTitle, information: L.lockdown.fileActionsExportRiskyFileInfo(name), action: L.lockdown.fileActionsExportFile, completion: completion)
 }
@@ -56,7 +56,7 @@ public func lockdownFileTemporaryCopy(_ file: TelegramMediaFile, path: String, f
     return MediaBoxContent.temporaryCopy(path: path, fileName: fileName)
 }
 
-func confirmLockdownFileDownload(_ file: TelegramMediaFile, for window: Window, userInitiated: Bool = true, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
+func confirmLockdownFileDownload(_ file: TelegramMediaFile, for window: PlatformWindow, userInitiated: Bool = true, scope: LockdownMode.Scope = .baseline) -> Signal<Bool, NoError> {
     guard lockdownFileRule(file, scope: scope) != .allow else { return .single(true) }
     let name = file.fileName ?? L.quickLook.preview
     return Signal { subscriber in

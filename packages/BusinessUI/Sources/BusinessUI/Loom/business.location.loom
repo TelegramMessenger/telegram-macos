@@ -4,6 +4,7 @@ meta doneEnabled = "changed"
 meta ready = "loc"
 meta analytics = "settings.business.location"
 meta priority = "medium"
+requires account
 
 import app
 import ui

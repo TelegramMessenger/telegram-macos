@@ -2126,6 +2126,20 @@ test "the bar title names the category" {
     expect(categoryTitle("stories") == "NotificationSettings.Stories" && categoryTitle("privateChats") == "NotificationSettings.PrivateChats" && categoryTitle("other") == "")
 }
 
+test "a saved story sound replaces the suggestion and participates in Delete All" {
+    set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "default",
+        "exceptions": [["id": "1", "kind": "user", "title": "Ada", "storyMute": "default", "hideSender": "default", "storySound": "modern.1"],
+                       ["id": "2", "kind": "user", "title": "Bo", "storyMute": "default", "hideSender": "default", "storySound": "default"]],
+        "automatic": [["id": "1", "title": "Ada"], ["id": "2", "title": "Bo"]]])
+    expect(count(rows()) == 2 && exceptionIds() == ["1"])
+    expect(status(rows()[0]) == "Custom Sound")
+    expect(suggested("1") && rows()[1].automatic)
+    set(settings: [...settings, "automatic": []])
+    expect(count(rows()) == 1 && exceptionIds() == ["1"])
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", args: ["stories", ["1"]])
+}
+
 test "stories suggest the first five recent peers" {
     set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "default", "exceptions": [], "automatic": [["id": "1", "title": "A"], ["id": "2", "title": "B"], ["id": "3", "title": "C"], ["id": "4", "title": "D"], ["id": "5", "title": "E"], ["id": "6", "title": "F"]]])
     expect(element("5").exists && !element("6").exists)
@@ -2133,4 +2147,9 @@ test "stories suggest the first five recent peers" {
     expectCall("ui.pickPeer", args: ["exceptionPicked", "Add an Exception", ["contacts", "remote"], []], count: 1)
     handle("exceptionPicked", args: ["3", ["title": "C"]])
     expectCall("ui.open", args: ["settings.notificationexception", ["peer": "3", "chat": ["title": "C"], "stories": true, "isNew": true, "automatic": true, "category": "stories"], "modal"], count: 1)
+}
+
+test "the sound row names the saved tone inherited from this device" {
+    set(stories: true, appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["ready": true, "loaded": true, "enabled": true, "storyMute": "default", "hideSender": "default", "tone": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil, "exceptions": [], "automatic": []])
+    expect(element("sound").text == "Sound Default (Night)")
 }

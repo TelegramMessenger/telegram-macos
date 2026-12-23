@@ -1,8 +1,10 @@
-import AppKit
 import Metal
 import MetalEngine
-import LoomAppKit; import FoundationUtils; import Colors
+import FoundationUtils; import Colors
+import LoomAppKit
+import LoomCore
 import LoomUI
+import PeerInfoLayout
 
 final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     struct Parameters: Equatable {
@@ -120,14 +122,16 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         setNeedsUpdate()
     }
 
-    func updateRim(frame: CGRect, radius: CGFloat, scale: CGFloat, lights: [Float]) {
+    func updateRim(size: CGSize, radius: CGFloat, opacity: CGFloat, scale: CGFloat, lights: [Float]) {
+        let frame = CGRect(origin: .zero, size: size)
+        self.opacity = Float(opacity)
         let center = SIMD4<Float>(Float(frame.width / 2), Float(frame.height / 2), Float(radius), Float(scale))
         let parameters = Parameters(geometry: center, motion: .zero, pullSquash: .zero, tint: .zero, extra: .zero)
         contentsScale = scale
         update(frame: frame, parameters: parameters, stars: lights)
     }
 
-    func updateClub(in profile: NSView, extendingTo backdrop: NSView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: NSColor, lights: [Float]) {
+    func updateClub(in profile: LoomView, extendingTo backdrop: LoomView, mirror: CALayer, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         let bounds = profile.bounds
         guard let window = profile.window, backdrop.window === window,
               backdrop.bounds.width > bounds.width, !backdrop.bounds.isEmpty else {
@@ -138,11 +142,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         let frame = profile.convert(backdrop.bounds, from: backdrop)
         let offsetX = bounds.minX - frame.minX
         let offsetY = frame.maxY - bounds.maxY
-        var sharedLights = lights
-        for index in stride(from: 0, to: lights.count - 6, by: 7) {
-            sharedLights[index] += Float(offsetX)
-            sharedLights[index + 1] += Float(offsetY)
-        }
+        let sharedLights = ProfileGiftOrbitGeometry.moved(lights, x: offsetX, y: offsetY)
         mirror.frame = backdrop.bounds
         updateClub(frame: frame, avatar: avatar.offsetBy(dx: offsetX, dy: offsetY), night: night, pulse: pulse, fallback: fallback, lights: sharedLights)
         mirror.isHidden = false
@@ -154,7 +154,7 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         clear()
     }
 
-    func updateClub(frame: CGRect, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: NSColor, lights: [Float]) {
+    func updateClub(frame: CGRect, avatar: CGRect, night: CGFloat, pulse: ProfileOrbitPulse, fallback: PlatformColor, lights: [Float]) {
         isHidden = false
         let parameters = Parameters(
             geometry: SIMD4(Float(avatar.midX), Float(avatar.midY), Float(avatar.width / 2), 1),
@@ -220,26 +220,20 @@ final class ProfileGiftDropLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
 
     static func symbolAtlas(_ image: CGImage) -> MTLTexture? {
-        let width = 118
-        let height = 64
-        let bytesPerRow = width * 4
+        let width = 118, height = 64
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
         descriptor.usage = .shaderRead
-        guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: bytesPerRow,
-                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = context.data else { return nil }
-        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        context.interpolationQuality = .high
+        guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else { return nil }
+        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: [UInt8](repeating: 0, count: width * height * 4), bytesPerRow: width * 4)
         for (x, level) in [(0, 64), (66, 32), (100, 16)] {
-            context.draw(image, in: CGRect(x: x, y: height - level, width: level, height: level))
+            guard let pixels = PlatformImage(image).pixels(width: level, height: level) else { return nil }
+            texture.replace(region: MTLRegionMake2D(x, 0, level, level), mipmapLevel: 0, withBytes: [UInt8](pixels.premultipliedRGBA), bytesPerRow: level * 4)
         }
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: data, bytesPerRow: bytesPerRow)
         return texture
     }
 }
 
-private final class ProfileGiftLens: NSObject, CALayerDelegate {
+private final class ProfileGiftLens {
     let layer = SimpleLayer()
     private let capture = SimpleLayer()
     private let backdrop: CALayer
@@ -253,9 +247,6 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
               let backdrop = LoomVariableBlur.backdropClass?.init() else { return nil }
         self.displacement = displacement
         self.backdrop = backdrop
-        super.init()
-
-        backdrop.delegate = self
         backdrop.setValue(scale as NSNumber, forKey: "scale")
         backdrop.rasterizationScale = scale
         if let blur = LoomVariableBlur.filter("gaussianBlur") {
@@ -275,8 +266,6 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
         layer.addSublayer(capture)
     }
 
-    func action(for layer: CALayer, forKey event: String) -> CAAction? { NSNull() }
-
     func update(center: CGPoint, bodyFrame: CGRect, parameters: ProfileGiftDropLayer.Parameters) {
         let radius = CGFloat(parameters.geometry.z)
         let needed = radius * 1.49 * 1.1
@@ -289,11 +278,13 @@ private final class ProfileGiftLens: NSObject, CALayerDelegate {
         let frame = CGRect(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded(), width: side, height: side)
         layer.frame = frame
         capture.frame = layer.bounds
-        backdrop.frame = capture.bounds
         let scale = CGFloat(parameters.geometry.w)
-        if backdrop.rasterizationScale != scale {
-            backdrop.setValue(scale as NSNumber, forKey: "scale")
-            backdrop.rasterizationScale = scale
+        withoutLayerActions {
+            backdrop.frame = capture.bounds
+            if backdrop.rasterizationScale != scale {
+                backdrop.setValue(scale as NSNumber, forKey: "scale")
+                backdrop.rasterizationScale = scale
+            }
         }
         var mapParameters = parameters
         mapParameters.geometry.x = Float(center.x - frame.minX)
@@ -317,22 +308,19 @@ final class ProfileGiftGlass {
     private let color: SIMD3<Float>
     private var symbol: MTLTexture?
     private var hasLens = false
-    private weak var host: CALayer?
+    private let host = SimpleLayer()
+    private let foreground = SimpleLayer()
+    var back: LoomHostLayer { host }
+    var cover: LoomHostLayer { foreground }
 
-    init?(tint: NSColor) {
+    init?(tint: PlatformColor) {
         guard ProfileGiftDropLayer.isAvailable else { return nil }
         body = ProfileGiftDropLayer(pass: .body)
         front = ProfileGiftDropLayer(pass: .front)
-        let tint = tint.usingColorSpace(.sRGB) ?? NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let tint = tint.sRGB
         color = SIMD3<Float>(Float(tint.redComponent), Float(tint.greenComponent), Float(tint.blueComponent))
-    }
-
-    func attach(to host: CALayer, sticker: CALayer) {
-        self.host = host
-        host.allowsGroupOpacity = true
         host.addSublayer(body)
-        host.addSublayer(sticker)
-        host.addSublayer(front)
+        foreground.addSublayer(front)
     }
 
     func setSymbol(_ image: CGImage) -> Bool {
@@ -348,27 +336,19 @@ final class ProfileGiftGlass {
         hasLens = false
     }
 
-    static func liquidPull(_ pull: CGSize, radius: CGFloat, orbitRadius: CGFloat) -> CGSize {
-        let distance = hypot(pull.width, pull.height)
-        guard distance > 0.01 else { return .zero }
-        let factor = radius * 0.55 * tanh(distance / max(1, orbitRadius * 0.55)) / distance
-        return CGSize(width: pull.width * factor, height: pull.height * factor)
+    private func rasterOffset(scale: CGFloat) -> CGPoint {
+        guard let parent = host.superlayer else { return .zero }
+        var root = parent
+        while let next = root.superlayer { root = next }
+        let position = host.position
+        let local = parent.convert(ProfileGiftOrbitGeometry.snapped(root.convert(position, from: parent), scale: scale), from: root)
+        return CGPoint(x: local.x - position.x, y: local.y - position.y)
     }
 
-    static func rasterOffset(at position: CGPoint, in layer: CALayer?, scale: CGFloat) -> CGPoint {
-        guard let layer else { return .zero }
-        var root = layer
-        while let parent = root.superlayer { root = parent }
-        let rootPoint = root.convert(position, from: layer)
-        let snapped = CGPoint(x: (rootPoint.x * scale).rounded() / scale,
-                              y: (rootPoint.y * scale).rounded() / scale)
-        let localPoint = layer.convert(snapped, from: root)
-        return CGPoint(x: localPoint.x - position.x, y: localPoint.y - position.y)
-    }
-
-    func update(radius: CGFloat, scale: CGFloat, time: Double, moment: ProfileOrbitMoment, stars: [Float], showsLens: Bool, rasterOffset: CGPoint = .zero) {
+    func update(radius: CGFloat, scale: CGFloat, time: Double, moment: ProfileOrbitMoment, stars: [Float], showsLens: Bool) {
+        let rasterOffset = rasterOffset(scale: scale)
         let center = CGPoint(x: radius, y: radius)
-        let pull = Self.liquidPull(moment.pull, radius: radius, orbitRadius: moment.radius)
+        let pull = ProfileGiftOrbitGeometry.liquidPull(moment.pull, radius: radius, orbitRadius: moment.radius)
         let grow = min(max(moment.grow, 0), 1)
         let halfSide = ((radius * 1.22 + 1.2 * hypot(pull.width, pull.height) + 24) / 8).rounded(.up) * 8
         let frame = CGRect(x: center.x - halfSide + rasterOffset.x, y: center.y - halfSide + rasterOffset.y,
@@ -389,7 +369,7 @@ final class ProfileGiftGlass {
         if showsLens != hasLens {
             hasLens = showsLens
             lens = showsLens ? ProfileGiftLens(scale: scale) : nil
-            if let lens { host?.insertSublayer(lens.layer, at: 0) }
+            if let lens { host.insertSublayer(lens.layer, at: 0) }
         }
         lens?.update(center: center, bodyFrame: frame, parameters: parameters)
     }

@@ -1,10 +1,9 @@
 import LoomUI
 import LoomTelegram
-import Cocoa
-import QuartzCore
+import LoomCore
 import HostedRows
 import InputDataUI
-import LoomAppKit
+import PlatformServices
 import TelegramTheme
 
 enum PeerInfoNavigationFade {
@@ -19,30 +18,20 @@ enum PeerInfoNavigationFade {
     }
 }
 
-enum PeerInfoAvatarScale {
-    static func transform(_ scale: CGFloat, size: CGSize, anchorPoint: CGPoint) -> CATransform3D {
-        guard scale != 1 else { return CATransform3DIdentity }
-        let dx = (0.5 - anchorPoint.x) * size.width
-        let dy = (0.5 - anchorPoint.y) * size.height
-        let scaled = CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), scale, scale, 1)
-        return CATransform3DTranslate(scaled, -dx, -dy, 0)
-    }
-}
-
 struct PeerInfoCardAppearance: Equatable {
-    let fill: NSColor
-    let label: NSColor
-    let separator: NSColor
-    private let highlight: NSColor
-    private let mediaText: NSColor
-    private let mediaAccent: NSColor
+    let fill: PlatformColor
+    let label: PlatformColor
+    let separator: PlatformColor
+    private let highlight: PlatformColor
+    private let mediaText: PlatformColor
+    private let mediaAccent: PlatformColor
 
-    init(edge: NSColor) {
+    init(edge: PlatformColor) {
         let raw = PeerInfoHeaderInk.rgba(edge)
         guard case let .record(palette) = PeerInfoStructure.resolve("card", raw, document: "peerinfo.backdrop") else {
             preconditionFailure("Missing profile card palette")
         }
-        func color(_ field: String) -> NSColor { LoomColorComponents.materialColor(palette[field]) ?? .clear }
+        func color(_ field: String) -> PlatformColor { LoomColorComponents.materialColor(palette[field]) ?? .clear }
         fill = color("fill")
         label = color("label")
         separator = color("separator")
@@ -51,7 +40,7 @@ struct PeerInfoCardAppearance: Equatable {
         mediaAccent = color("accent")
     }
 
-    var mediaInk: (text: NSColor, accent: NSColor) { (mediaText, mediaAccent) }
+    var mediaInk: (text: PlatformColor, accent: PlatformColor) { (mediaText, mediaAccent) }
 
     var mediaRowTheme: PeerInfoRowTheme {
         let ink = mediaInk
@@ -62,7 +51,7 @@ struct PeerInfoCardAppearance: Equatable {
         )
     }
 
-    private func rowTheme(text: NSColor = .white, accent: NSColor? = nil, unselected: CGImage = theme.icons[.chatToggleUnselected], selected: CGImage = theme.icons[.chatToggleSelected]) -> PeerInfoRowTheme {
+    private func rowTheme(text: PlatformColor = .white, accent: PlatformColor? = nil, unselected: LoomPixelImage = theme.icons[.chatToggleUnselected], selected: LoomPixelImage = theme.icons[.chatToggleSelected]) -> PeerInfoRowTheme {
         PeerInfoRowTheme(
             backgroundColor: fill,
             grayForeground: highlight,
@@ -94,7 +83,7 @@ struct PeerInfoCardAppearance: Equatable {
         item.setCardLayout(cardLayout)
     }
 
-    static func contactEditTheme(edge: NSColor?, presentation: TelegramPresentationTheme = theme) -> PeerInfoRowTheme {
+    static func contactEditTheme(edge: PlatformColor?, presentation: TelegramPresentationTheme = theme) -> PeerInfoRowTheme {
         let appearance = edge.map(PeerInfoCardAppearance.init(edge:))
         let colors = presentation.colors
         return PeerInfoRowTheme(

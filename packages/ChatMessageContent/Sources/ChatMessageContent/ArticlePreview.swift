@@ -1,11 +1,10 @@
-import Cocoa
-import CoreText
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import InputTextView
 import InstantPageRendering
 import LoomCore
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils; import PlatformServices
 import LoomUI
 import TelegramContext
 import TelegramCore
@@ -35,10 +34,10 @@ let articleEnvironment = LoomUIEnvironment {
 }
 
 private final class ArticleFormulaImages: LoomImageSource {
-    private var images: [String: NSImage] = [:]
+    private var images: [String: LoomImage] = [:]
 
-    func add(_ image: NSImage) -> String {
-        let source = "articleFormula:\(ObjectIdentifier(image))"
+    func add(_ image: LoomImage) -> String {
+        let source = "articleFormula:\(image.identity)"
         images[source] = image
         return source
     }
@@ -48,32 +47,25 @@ private final class ArticleFormulaImages: LoomImageSource {
     func handles(_ name: String) -> Bool { name.hasPrefix("articleFormula:") }
 
     func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
-        update(images[name]?.cgImage(forProposedRect: nil, context: nil, hints: nil), false)
+        update(images[name]?.cgImage, false)
         return nil
     }
 }
 
-final class ArticleAttachment<Content>: LoomNativeControl {
-    let view: NSView
+final class ArticleAttachment<Content>: LoomHostedControl {
     let content: Content
-    let followsAncestorMotion: Bool
-    private let apply: (Content, Element) -> Void
     private let clean: (Content) -> Void
 
-    init(_ view: NSView, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, Element) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
-        self.view = view
+    init(_ view: LoomHost, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, Element) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
         self.content = content
-        self.followsAncestorMotion = followsAncestorMotion
-        self.apply = apply
         self.clean = clean
+        super.init(view, motion: followsAncestorMotion) { apply(content, $0) }
     }
-
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) { apply(content, element) }
 
     deinit { clean(content) }
 }
 
-private final class ArticleDust: LoomHostedLayer {
+private final class ArticleDust: LoomLayerProvider {
     private let particles = SpoilerDust.make()
     private let color: CGColor
 
@@ -82,7 +74,7 @@ private final class ArticleDust: LoomHostedLayer {
         setPlayable(false)
     }
 
-    var layer: CALayer { particles }
+    var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
@@ -127,7 +119,7 @@ public final class ArticlePreview {
     private var buttons: [String: InstantPageInlineButtonAttachment] = [:]
     private var paragraphs: [String: (selection: [CGRect], concealed: Bool, value: Value)] = [:]
     private(set) var bodies: [Int: ArticlePreview] = [:]
-    private var pressEvent: NSEvent?
+    private var pressEvent: PlatformInputEvent?
     private var forwards = false
     private var isSection = false
     private var replaysPress = false
@@ -155,7 +147,7 @@ public final class ArticlePreview {
         view.onHostScrollWheel = { [weak self] event in self?.scroll(event) ?? false }
         view.horizontalScrollClaim = { [weak self] point in
             guard let self else { return false }
-            let local = self.view.convert(point, from: nil)
+            let local = self.view.point(point, fromHost: nil)
             self.view.runtime.handle("wheelProbe", [.double(local.x), .double(local.y)])
             return self.isTrue("wheelTaken")
         }
@@ -204,7 +196,7 @@ public final class ArticlePreview {
     private var concealsSpoilers: Bool { !isTrue("revealed") }
     private var selectionInk: CGColor { theme.colors.selectText.cgColor }
 
-    private func publishScale(_ window: NSWindow?) {
+    private func publishScale(_ window: PlatformWindow?) {
         set("scale", .double(Double(window?.backingScaleFactor ?? System.backingScale)))
     }
 
@@ -256,9 +248,9 @@ private extension ArticlePreview {
         }
     }
 
-    func route(_ event: NSEvent, at point: CGPoint) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
+    func route(_ event: PlatformInputEvent, at point: CGPoint) -> Bool {
+        switch event.kind {
+        case .mouseDown:
             if !replaysPress { pressEvent = event }
             forwards = false
             set("clicks", .int(event.clickCount))
@@ -271,10 +263,10 @@ private extension ArticlePreview {
             view.runtime.handle("pressOutside")
             forwardPress()
             return true
-        case .leftMouseDragged:
-            if forwards { view.nextResponder?.mouseDragged(with: event) }
-        case .leftMouseUp:
-            if forwards { view.nextResponder?.mouseUp(with: event) }
+        case .mouseDragged:
+            if forwards { view.parentHost?.deliver(event) }
+        case .mouseUp:
+            if forwards { view.parentHost?.deliver(event) }
             forwards = false
         default:
             break
@@ -282,14 +274,12 @@ private extension ArticlePreview {
         return false
     }
 
-    func replay(_ event: NSEvent, on target: Element) -> Bool {
-        guard event.modifierFlags.contains(.control), ["iBeam", "pointingHand", "arrow"].contains(target.style.cursor),
-              let press = NSEvent.mouseEvent(with: .leftMouseDown, location: event.locationInWindow, modifierFlags: event.modifierFlags.subtracting(.control),
-                                             timestamp: event.timestamp, windowNumber: event.windowNumber, context: nil, eventNumber: event.eventNumber,
-                                             clickCount: event.clickCount, pressure: event.pressure) else { return false }
+    func replay(_ event: PlatformInputEvent, on target: Element) -> Bool {
+        guard event.modifiers.contains(.control), ["iBeam", "pointingHand", "arrow"].contains(target.style.cursor),
+              let press = event.copy(removing: .control) else { return false }
         replaysPress = true
         defer { replaysPress = false }
-        view.mouseDown(with: press)
+        view.deliver(press)
         return true
     }
 
@@ -298,11 +288,11 @@ private extension ArticlePreview {
         ChatMessageContentHooks.shared.clearChatTextSelection()
         guard !isSection else { return }
         forwards = true
-        view.nextResponder?.mouseDown(with: pressEvent)
+        view.parentHost?.deliver(pressEvent)
     }
 
-    func scroll(_ event: NSEvent) -> Bool {
-        let point = view.convert(event.locationInWindow, from: nil)
+    func scroll(_ event: PlatformInputEvent) -> Bool {
+        let point = view.point(event.locationInWindow, fromHost: nil)
         view.runtime.handle("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
         guard isTrue("wheelTaken") else { return false }
         view.updateNow()
@@ -524,7 +514,7 @@ private extension ArticlePreview {
         let shaped = item.codeHighlight?.lines ?? item.lines.map(\.line)
         let host = item.label.hostLayout(
             lines: shaped, origins: frames.map { CGPoint(x: $0.minX, y: $0.maxY) }, size: item.frame.size, lineHeight: item.lines.first?.frame.height ?? 0,
-            paletteIdentity: view.theme.identity, spoilers: concealed ? spoilers : [], spoilerColor: NSColor.clear.cgColor,
+            paletteIdentity: view.theme.identity, spoilers: concealed ? spoilers : [], spoilerColor: PlatformColor.clear.cgColor,
             lineFills: strikes.allSatisfy(\.isEmpty) ? [] : strikes
         )
         let value = CGRect(origin: origin, size: item.frame.size).articleFrame([
@@ -580,7 +570,7 @@ private extension ArticlePreview {
         buttons[id] = attachment
         let label = attachment.labelString.buttonLabel()
         let line = label.line
-        let ink = CTLineGetImageBounds(line, nil)
+        let ink = line.inkBounds
         let width = attachment.size.width - attachment.horizontalPadding * 2
         let textID = (inline ? "article-inline/" : "article-button/") + id
         let layout = label.hostLayout(lines: [line], origins: [CGPoint(x: 0, y: attachment.ascent)], size: CGSize(width: width, height: attachment.size.height),
@@ -588,8 +578,8 @@ private extension ArticlePreview {
         registry.unregister(textID)
         var strike: [Value] = []
         attachment.labelString.strikes { range in
-            let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
-            let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
+            let a = line.offset(at: range.location)
+            let b = line.offset(at: NSMaxRange(range))
             if a != b { strike.append(.list([.double(min(a, b)), .double(abs(b - a))])) }
         }
         let url: String? = switch attachment.button.action {

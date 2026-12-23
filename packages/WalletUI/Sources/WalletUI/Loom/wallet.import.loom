@@ -12,7 +12,10 @@ meta headerContentInset = 56
 meta activePageChrome = true
 meta focusState = "focused"
 meta insetsState = "insets"
+requires account
 
+import walletImport
+import walletTheme
 import ui
 import payments
 import app

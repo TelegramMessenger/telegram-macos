@@ -1,5 +1,5 @@
-import XCTest
-import AppKit
+import LoomCore; import XCTest
+import Foundation
 import LoomUI
 @testable import InputView
 
@@ -11,7 +11,7 @@ class InputUndoLimitTests: XCTestCase {
         let original = Set(container.subviews.map(ObjectIdentifier.init))
         let draft = NSAttributedString(string: "hello")
         input.addUndoItem(InputViewUndoItem(was: NSAttributedString(), be: draft, wasRange: NSMakeRange(0, 0), beRange: NSMakeRange(draft.length, 0)))
-        input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: NSFont.systemFont(ofSize: 14)]))
+        input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "Message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
         XCTAssertEqual(Set(container.subviews.map(ObjectIdentifier.init)), original)
 
         undo.undo()
@@ -24,7 +24,7 @@ class InputUndoLimitTests: XCTestCase {
         XCTAssertEqual(first["text"]?.asString, "Message")
         XCTAssertGreaterThan(label.frame.width, 0)
 
-        input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "New message", attributes: [.font: NSFont.systemFont(ofSize: 14)]))
+        input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "New message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
         guard case let .record(updated)? = label.runtime.value(of: "content")?.asList?.first else { return XCTFail() }
         XCTAssertEqual(updated["text"]?.asString, "New message")
         XCTAssertIdentical(label.superview, container)

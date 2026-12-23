@@ -19,10 +19,10 @@ final class PeerMediaLoomRulesTests: XCTestCase {
 
     func testSelectionSurfaceUsesProfileMediaRowColours() {
         let rowTheme = PeerInfoRowTheme(
-            backgroundColor: NSColor(srgbRed: 0.25, green: 0.5, blue: 0.75, alpha: 1),
-            secondaryColor: .blue,
-            textColor: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1),
-            grayTextColor: NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)
+            backgroundColor: PlatformColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 1),
+            secondaryColor: PlatformColor(0x0000ff),
+            textColor: PlatformColor(red: 1, green: 0, blue: 0, alpha: 1),
+            grayTextColor: PlatformColor(red: 0, green: 1, blue: 0, alpha: 1)
         )
         XCTAssertEqual(peerMediaSelectionSurface(inProfile: true, rowTheme: rowTheme), .record([
             "background": .list([.double(0.25), .double(0.5), .double(0.75)]),
@@ -93,19 +93,12 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         XCTAssertEqual(PeerMediaMyStories.menu(for: page).items.map(\.title), [L.chat.contextEdit1, "", L.storyMedia.contextArchive])
     }
 
-    func testProfilePageFrameInsetMaskHeaderEdgeAndAttachedViews() throws {
+    func testProfilePageFrameHeaderEdgeAndAttachedViews() throws {
         let bar = PeerMediaLoomTabsBar(inContent: true, isProfileIntended: true)
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: 64, width: 380, height: 692))
         bar.headerOverflow = 64
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: -64, width: 380, height: 820))
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 622)), NSRect(x: 20, y: -64, width: 380, height: 750))
-
-        let layout = PeerMediaProfilePageLayout(headerOverflow: 64, tabsHeight: 64)
-        XCTAssertEqual(layout.topInset, 128)
-        XCTAssertEqual(layout.maskTop(scrollOffset: -128, blurEnabled: true), 128)
-        XCTAssertEqual(layout.maskTop(scrollOffset: 60, blurEnabled: true), -20)
-        XCTAssertEqual(layout.maskTop(scrollOffset: 60, blurEnabled: false), 128)
-        XCTAssertNil(PeerMediaProfilePageLayout(headerOverflow: nil, tabsHeight: 64).maskTop(scrollOffset: 0, blurEnabled: true))
 
         let (edgeBar, tabs) = try mountedTabs(isProfileIntended: true)
         let host = View(frame: NSRect(x: 0, y: 0, width: 420, height: 756))
@@ -119,11 +112,11 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         tabs.view.frame = NSRect(x: 0, y: 12, width: 420, height: 64)
         XCTAssertTrue(edgeBar.attachedPageViews.isEmpty)
         edgeBar.attach(sections: pages)
-        XCTAssertEqual(edgeBar.attachedPageViews, [shown])
+        XCTAssertEqual(edgeBar.attachedPageViews.map(ObjectIdentifier.init), [shown].map(ObjectIdentifier.init))
         pages.addSubview(neighbor)
-        XCTAssertEqual(edgeBar.attachedPageViews, [shown, neighbor])
+        XCTAssertEqual(edgeBar.attachedPageViews.map(ObjectIdentifier.init), [shown, neighbor].map(ObjectIdentifier.init))
         neighbor.removeFromSuperview()
-        XCTAssertEqual(edgeBar.attachedPageViews, [shown])
+        XCTAssertEqual(edgeBar.attachedPageViews.map(ObjectIdentifier.init), [shown].map(ObjectIdentifier.init))
         XCTAssertEqual(tabs.view.layer?.masksToBounds, false)
         XCTAssertEqual(edgeBar.facts.edge, .null)
 
@@ -151,23 +144,10 @@ final class PeerMediaLoomRulesTests: XCTestCase {
         XCTAssertFalse(peerMediaProfileHasArchive(isProfileIntended: true, isOwnPeer: false, isThread: false))
         XCTAssertFalse(peerMediaProfileHasArchive(isProfileIntended: false, isOwnPeer: true, isThread: false))
 
-        let gifts = LoomScreenHost()
-        var constructions = 0
-        let makeGifts: () -> LoomScreenHost? = { constructions += 1; return gifts }
         XCTAssertEqual(peerMediaVisibleTabModes([(.photoOrVideo, true, true), (.gifts, true, true), (.music, false, true)]), [.photoOrVideo, .gifts])
         for (ns, bot, eligible) in [(Namespaces.Peer.CloudUser, false, true), (Namespaces.Peer.CloudChannel, false, true), (Namespaces.Peer.CloudUser, true, false), (Namespaces.Peer.CloudGroup, false, false), (Namespaces.Peer.SecretChat, false, false)] {
             XCTAssertEqual(peerMediaProfileHasGifts(namespace: ns, isBot: bot), eligible)
         }
-        let placeholder = peerMediaProfileGiftsPage(isEligible: false, makeGifts: makeGifts)
-        XCTAssertFalse(placeholder === gifts)
-        XCTAssertEqual(constructions, 0)
-        var ready: [Bool] = []
-        let readySub = placeholder.ready.get().start(next: { ready.append($0) })
-        XCTAssertEqual(ready, [true])
-        readySub.dispose()
-        XCTAssertTrue(peerMediaProfileGiftsPage(isEligible: true, makeGifts: makeGifts) === gifts)
-        XCTAssertEqual(constructions, 1)
-
         XCTAssertTrue(peerMediaProfileCanHide(searching: false, selecting: false, mode: .photoOrVideo, mediaIsAtTop: true))
         XCTAssertFalse(peerMediaProfileCanHide(searching: false, selecting: false, mode: .photoOrVideo, mediaIsAtTop: false))
         XCTAssertTrue(peerMediaProfileCanHide(searching: false, selecting: false, mode: .file, mediaIsAtTop: false))

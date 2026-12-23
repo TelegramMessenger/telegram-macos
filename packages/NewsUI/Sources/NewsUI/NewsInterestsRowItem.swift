@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import TelegramCore
 import LoomCore
 import LoomUI
@@ -33,7 +33,7 @@ final class NewsInterestsRowItem: NewsRow {
         _ = super.makeSize(width)
         let metrics = NewsRowMeasurement.interestMetrics
         let available = max(0, width - metrics.inset * 2)
-        let font: NSFont = metrics.semibold ? .semibold(.text) : .medium(.text)
+        let font: LoomFont = metrics.semibold ? .semibold(.text) : .medium(.text)
         for index in chips.indices {
             let padding = chips[index].hasEmoji ? metrics.chipLeading + 20 + 6 + 12 : 24
             let textSize = LoomCoreTextBackend.Label(chips[index].category.title, font: font).layout(width: max(available - padding, 30), lineLimit: 1)?.size ?? .zero
@@ -97,7 +97,7 @@ struct NewsInterestToggle {
 }
 
 final class NewsEmptyRowItem: NewsRow {
-    static var actionFont: NSFont { .medium(.header) }
+    static var actionFont: LoomFont { .medium(.header) }
 
     let message: LoomRecord
     private(set) var textHeight: CGFloat = 0

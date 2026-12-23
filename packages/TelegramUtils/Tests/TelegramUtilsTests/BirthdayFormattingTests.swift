@@ -1,4 +1,5 @@
 import Foundation
+import TelegramCore
 @testable import TelegramUtils
 import XCTest
 
@@ -25,6 +26,13 @@ final class BirthdayFormattingTests: XCTestCase {
             XCTAssertEqual(formatBirthdayToString(day: 29, month: 2, year: nil), expectedDay, zone)
             XCTAssertNil(formatBirthdayToString(day: 29, month: 2, year: 2001), zone)
             XCTAssertNil(formatBirthdayToString(day: 31, month: 4, year: nil), zone)
+        }
+    }
+
+    func testAHiddenYearStaysHiddenAfterThePicker() throws {
+        for (year, expected): (Int32?, Int32?) in [(nil, nil), (1, nil), (1995, 1995)] {
+            let picked = try XCTUnwrap(TelegramBirthday(day: 3, month: 6, year: year).dateForPicker)
+            XCTAssertEqual(picked.birthday, TelegramBirthday(day: 3, month: 6, year: expected))
         }
     }
 }

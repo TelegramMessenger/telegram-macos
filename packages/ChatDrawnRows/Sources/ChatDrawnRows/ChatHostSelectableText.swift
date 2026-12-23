@@ -1,10 +1,10 @@
+import Foundation; import PlatformServices
 import LoomCore
-import Cocoa
 import InlineStickerLayer
 import InputTextView
 import LoomUI
 import Postbox
-import LoomAppKit; import Colors; import ColorEquality; import TelegramTheme
+import Colors; import TelegramTheme
 import InputView
 import ChatModeTypes
 
@@ -47,7 +47,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     public let mayItems: Bool
     public let alwaysStaticItems: Bool
     fileprivate var relink: Relink?
-    public let selectText: NSColor
+    public let selectText: PlatformColor
     public var selectedRange = (range: NSRange(location: NSNotFound, length: 0), anchor: 0)
     private var glyphInk: LoomHostGlyphInk?
     var preparedText: PreparedText?
@@ -60,14 +60,14 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     }
 
     public var layoutSize: NSSize { preparedText?.size ?? host.size }
-    public var drawnLines: [CTLine] { host.lines }
+    public var drawnLines: [some PlatformTextLine] { host.lines }
     public var drawnOrigins: [CGPoint] { host.origins }
     public var drawnLineHeight: CGFloat { host.lineHeight }
 
     public convenience init?(_ source: ChatTextSpans, width: CGFloat, lines: Int = 0, alignment: LoomTextAlignment = .natural,
                              mode: LoomTextLineMode = .compact, truncation: LoomTextTruncation = .end,
                              interactions: TextViewInteractions = TextViewInteractions(), mayItems: Bool = false,
-                             alwaysStaticItems: Bool = false, selectText: NSColor? = nil, strokeLinks: Bool = false, spoilerColor: NSColor? = nil,
+                             alwaysStaticItems: Bool = false, selectText: PlatformColor? = nil, strokeLinks: Bool = false, spoilerColor: PlatformColor? = nil,
                              highlight: (range: NSRange, color: CGColor)? = nil) {
         guard let layout = source.layout(width: width, lines: lines, alignment: alignment, mode: mode, truncation: truncation) else { return nil }
         let decorated = source.decorated(layout.host, strokesLink: strokeLinks ? { interactions.isDomainLink($0, $1) } : nil,
@@ -104,13 +104,13 @@ public final class ChatHostSelectableText: ChatLaidOutText {
         return result.sorted { $0.rect.minY < $1.rect.minY || ($0.rect.minY == $1.rect.minY && $0.range.location < $1.range.location) }
     }
 
-    public func blockMask(color: NSColor) -> CGImage? {
+    public func blockMask(color: PlatformColor) -> CGImage? {
         let lines = zip(host.lines, host.origins).compactMap { line, origin -> (CGRect, CGFloat)? in
-            let range = CTLineGetStringRange(line)
+            let range = line.stringRange
             if range.length == 1 && host.string.character(at: range.location) == 10 { return nil }
-            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line))
-            let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
-            let isRightToLeft = runs.first.map { CTRunGetStatus($0).contains(.rightToLeft) } ?? false
+            let width = CGFloat(line.width - line.trailingWhitespace)
+            let runs = line.runs
+            let isRightToLeft = runs.first.map { $0.isRightToLeft } ?? false
             return (CGRect(x: 0, y: origin.y, width: ceil(width), height: host.lineHeight), isRightToLeft ? 1 : 0)
         }
         let rects = LoomSelectionShape.lineRects(lines, width: layoutSize.width, join: 10, padding: (5, 3, 2))
@@ -118,7 +118,7 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     }
 
     public static func menuText(_ value: ChatTextValue, interactions: TextViewInteractions, mayItems: Bool,
-                                selectText: NSColor) -> ChatHostSelectableText? {
+                                selectText: PlatformColor) -> ChatHostSelectableText? {
         guard let host = LoomHostTextLayout(lines: [], origins: [], size: .zero, lineHeight: 0, string: value.string,
                                             paletteIdentity: 0, supported: false) else { return nil }
         return ChatHostSelectableText(host: host, value: value, interactions: interactions, mayItems: mayItems,
@@ -126,13 +126,13 @@ public final class ChatHostSelectableText: ChatLaidOutText {
     }
 
     public convenience init(host: LoomHostTextLayout, label: LoomCoreTextBackend.Label, interactions: TextViewInteractions, mayItems: Bool = true,
-                            alwaysStaticItems: Bool = false, selectText: NSColor? = nil) {
-        self.init(host: host, value: ChatPlainTextValue(label.string, foreground: label.foreground), interactions: interactions, mayItems: mayItems,
+                            alwaysStaticItems: Bool = false, selectText: PlatformColor? = nil) {
+        self.init(host: host, value: ChatPlainTextValue(label.string, foreground: { label.foreground(at: $0).map { PlatformColor($0) } }), interactions: interactions, mayItems: mayItems,
                   alwaysStaticItems: alwaysStaticItems, selectText: selectText)
     }
 
     public init(host: LoomHostTextLayout, value: ChatTextValue, interactions: TextViewInteractions, mayItems: Bool = true, alwaysStaticItems: Bool = false,
-                selectText: NSColor? = nil) {
+                selectText: PlatformColor? = nil) {
         self.selectText = selectText ?? presentation.colors.selectText
         self.host = host
         self.value = value

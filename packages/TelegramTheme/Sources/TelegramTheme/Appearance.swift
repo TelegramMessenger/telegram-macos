@@ -1,6 +1,5 @@
-import Cocoa
-import Svg
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import Foundation; import Svg
+import LoomCore; import LoomUI; import PlatformServices; import Colors; import FoundationUtils
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
@@ -11,7 +10,7 @@ import ThemeSettings
 import LoomUI
 import ThemeInk
 
-private func themeAssetImage(_ name: String) -> NSImage? {
+private func themeAssetImage(_ name: String) -> LoomImage? {
     #if SHARE
     return LoomImageNames.named(name)
     #else
@@ -19,63 +18,62 @@ private func themeAssetImage(_ name: String) -> NSImage? {
     #endif
 }
 
-private func generateAvatarStarBadge(color: NSColor, large: Bool = false) -> CGImage {
+private func generateAvatarStarBadge(color: PlatformColor, large: Bool = false) -> LoomPixelImage {
     let star = (large ? TelegramThemeHooks.shared.image(.iconStarCurrencyBigSize) : TelegramThemeHooks.shared.image(.iconStarCurrency)).precomposed()
     let outline = (large ? TelegramThemeHooks.shared.image(.iconStarOutlineBigSize) : TelegramThemeHooks.shared.image(.iconStarOutline)).precomposed()
     let size = outline.backingSize
     return renderThemeArtwork(size, [.mask(outline), .fill(color.cgColor), .image(star, size.bounds.focus(star.backingSize))])
 }
 
-public func generateLiveStreamBadge(fontSize: CGFloat = .small, outerColor: NSColor? = nil) -> CGImage {
+public func generateLiveStreamBadge(fontSize: CGFloat = .small, outerColor: PlatformColor? = nil) -> LoomPixelImage {
     let colors = theme.colors
     var palette = colors.isDark ? LoomTheme.dark : .light
     palette.colors["accent"] = colors.accent.cgColor
     palette.colors["accentText"] = colors.underSelectedColor.cgColor
-    palette.colors["badgeFill"] = NSColor(rgb: 0xFF3777).cgColor
+    palette.colors["badgeFill"] = PlatformColor(rgb: 0xFF3777).cgColor
     palette.colors["badgeRim"] = outerColor?.cgColor
     return ThemeInk.badge.image(state: ["kind": .string("live"), "fontSize": .double(fontSize), "rim": .bool(outerColor != nil),
                                         "monochrome": .bool(colors.parent.isMonochrome)],
                                 theme: palette, scale: System.backingScale, space: deviceColorSpace)
 }
 
-private func generateGradientBubble(_ colors: [NSColor]) -> CGImage {
+private func generateGradientBubble(_ colors: [PlatformColor]) -> LoomPixelImage {
     var colors = colors
     if !System.supportsTransparentFontDrawing {
-        let blended = colors.reduce(colors.first!) { $0.blended(withFraction: 0.5, of: $1)! }
+        let blended = colors.reduce(colors.first!) { $0.blended(withFraction: 0.5, of: $1) }
         colors = Array(repeating: blended, count: colors.count)
     }
     let size = CGSize(width: 32, height: 32)
     if colors.count > 2 {
-        return LoomWallpaperGradient.preview(size: size, colors: colors, flipVertical: true)
+        return LoomWallpaperGradient.preview(size: size, colors: colors.map(\.cgColor), flipVertical: true)
     }
     if colors.count == 2 {
-        let gradient = CGGradient(colorsSpace: deviceColorSpace, colors: colors.map(\.cgColor) as CFArray, locations: nil)!
-        return renderThemeArtwork(size, [.gradient(gradient, cornerRadius: nil, ellipseClip: false, horizontal: false)], rotated: true, scale: 1)
+        return renderThemeArtwork(size, [.gradient(colors)], rotated: true, scale: 1)
     }
     return renderThemeArtwork(size, colors.map { .fill($0.cgColor) }, scale: 1)
 }
 
 enum ThemeGlyph {
-    private static func template(_ width: Int, height: Int? = nil, _ artwork: StaticString) -> NSImage {
+    private static func template(_ width: Int, height: Int? = nil, _ artwork: StaticString) -> LoomImage {
         let height = height ?? width
         let source = #"<svg xmlns='http://www.w3.org/2000/svg' width="\#(width * 2)" height="\#(height * 2)" viewBox="0 0 \#(width) \#(height)">\#(artwork)</svg>"#
         let data = Data(source.utf8)
-        let mask = NSImage(data: data)?._cgImage ?? drawSvgImageNano(data, CGSize(width: width * 2, height: height * 2), nil)!._cgImage!
-        return NSImage(cgImage: mask, size: CGSize(width: width, height: height))
+        let mask = LoomImage(data: data)?.cgImage ?? createSvgImageNano(data, CGSize(width: width * 2, height: height * 2), nil)!
+        return LoomImage(mask, size: CGSize(width: width, height: height))
     }
 
     static let checkerboard = checkerboardTile(scale: 1)
     static let retinaCheckerboard = checkerboardTile(scale: 2)
 
-    private static func checkerboardTile(scale: Int) -> CGImage {
+    private static func checkerboardTile(scale: Int) -> LoomPixelImage {
         let side = 20 * scale
         let source = ##"<svg xmlns='http://www.w3.org/2000/svg' width="\##(side)" height="\##(side)" viewBox="0 0 20 20"><rect width="20" height="20" fill="#fdfdfd"/><path fill="#cbcbcb" d="M0 10h10v10H0z M10 0h10v10H10z"/></svg>"##
         let size = CGSize(width: 20, height: 20)
-        if let tile = NSImage(data: Data(source.utf8))?._cgImage, tile.width == side, tile.height == side {
+        if let tile = LoomImage(data: Data(source.utf8))?.cgImage, tile.width == side, tile.height == side {
             return tile
         }
         let mask = #"<svg xmlns='http://www.w3.org/2000/svg' width="20" height="20"><path d="M0 0h10v10H0z M10 10h10v10H10z"/></svg>"#
-        return drawSvgImage(Data(mask.utf8), size, NSColor(0xfdfdfd), NSColor(0xcbcbcb), CGFloat(scale), true)!._cgImage!
+        return createSvgImage(Data(mask.utf8), size, PlatformColor(0xfdfdfd).cgColor, PlatformColor(0xcbcbcb).cgColor, CGFloat(scale), true)!
     }
 
     static let pinTip = template(12, height: 10, #"<path d="M0 0H12L6 10z"/>"#)
@@ -91,10 +89,10 @@ private enum PollMark {
     case circle, incorrect, square
 }
 
-private func generatePollIcon(_ mark: PollMark, background: NSColor) -> CGImage {
-    let image = TelegramThemeHooks.shared.image(mark == .incorrect ? .iconPollSelectedIncorrect : .iconPollSelected).cgImage(forProposedRect: nil, context: nil, hints: nil)!
+private func generatePollIcon(_ mark: PollMark, background: PlatformColor) -> LoomPixelImage {
+    let image = TelegramThemeHooks.shared.image(mark == .incorrect ? .iconPollSelectedIncorrect : .iconPollSelected).cgImage!
     let size = NSMakeSize(19, 19)
-    let white = NSColor(0xffffff)
+    let white = PlatformColor(0xffffff)
     let square = mark == .square
     var layers: [ThemeArtworkLayer] = [.clip(square ? #"<rect width="19" height="19" rx="5"/>"# : #"<rect width="19" height="19" rx="9.5"/>"#)]
     if background != white {
@@ -105,12 +103,12 @@ private func generatePollIcon(_ mark: PollMark, background: NSColor) -> CGImage 
     return renderThemeArtwork(size, layers)
 }
 
-private func generateSecretThumb(_ image: CGImage, small: Bool = false) -> CGImage {
+private func generateSecretThumb(_ image: LoomPixelImage, small: Bool = false) -> LoomPixelImage {
     let size = small ? NSMakeSize(floor(image.size.width * 0.7), floor(image.size.height * 0.7)) : image.size
     return renderThemeArtwork(size, [.mask(image), .blend(.difference), .fill(.white), .image(image, size.bounds)], scale: 1)
 }
 
-public func avatarBackdropImage(size: CGSize, letters: [String], colors: (top: NSColor, bottom: NSColor), scale: CGFloat) -> CGImage? {
+public func avatarBackdropImage(size: CGSize, letters: [String], colors: (top: PlatformColor, bottom: PlatformColor), scale: CGFloat) -> LoomPixelImage? {
     var palette = LoomTheme.light
     palette.colors["avatarTop"] = colors.top.cgColor
     palette.colors["avatarBottom"] = colors.bottom.cgColor
@@ -119,51 +117,51 @@ public func avatarBackdropImage(size: CGSize, letters: [String], colors: (top: N
     ], theme: palette, size: size) { $0.renderedImage(scale: scale, colorSpace: deviceColorSpace) }
 }
 
-private func textBadge(_ label: String, kind: String, foreground: NSColor, background: NSColor) -> CGImage {
+private func textBadge(_ label: String, kind: String, foreground: PlatformColor, background: PlatformColor) -> LoomPixelImage {
     var palette = LoomTheme.light
     palette.colors["badgeInk"] = foreground.cgColor
     palette.colors["badgeFill"] = background.cgColor
     return ThemeInk.badge.image(state: ["kind": .string(kind), "label": .string(label)], theme: palette, scale: System.backingScale, space: deviceColorSpace)
 }
 
-public func generateTextIcon_NewBadge(bgColor: NSColor, textColor: NSColor) -> CGImage {
+public func generateTextIcon_NewBadge(bgColor: PlatformColor, textColor: PlatformColor) -> LoomPixelImage {
     textBadge(L.badge.new, kind: "new", foreground: textColor, background: bgColor)
 }
 
-private func generateScamIconReversed(foregroundColor: NSColor, backgroundColor: NSColor) -> CGImage {
+private func generateScamIconReversed(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
     textBadge(L.mark.scam, kind: "warning", foreground: foregroundColor, background: backgroundColor)
 }
 
-private func generateFakeIconReversed(foregroundColor: NSColor, backgroundColor: NSColor) -> CGImage {
+private func generateFakeIconReversed(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
     textBadge(L.mark.fake, kind: "warning", foreground: foregroundColor, background: backgroundColor)
 }
 
-private func generateLocationMapPinIcon(_ background: NSColor, foreground: NSColor) -> CGImage {
+private func generateLocationMapPinIcon(_ background: PlatformColor, foreground: PlatformColor) -> LoomPixelImage {
     let scale = System.backingScale
-    let icon = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(foreground)
+    let icon = TelegramThemeHooks.shared.image(.iconLocationPin).precomposed(foreground.cgColor)
     let iconRect = NSMakeRect(floorToScreenPixels(scale, (40 - icon.backingSize.width) / 2), floorToScreenPixels(scale, (46 - icon.backingSize.height) / 2) + 3, icon.backingSize.width, icon.backingSize.height)
-    let tip = ThemeGlyph.pinTip.precomposed(background)
+    let tip = ThemeGlyph.pinTip.precomposed(background.cgColor)
     let tipRect = NSMakeRect(floorToScreenPixels(scale, (40 - tip.backingSize.width) / 2), 0, tip.backingSize.width, tip.backingSize.height)
     return renderThemeArtwork(NSMakeSize(40, 46), [.shape(#"<circle cx="20" cy="20" r="20"/>"#, background), .image(icon, iconRect), .image(tip, tipRect)])
 }
 
-private func deleteItemIcon(_ color: NSColor, _ foreground: NSColor) -> CGImage {
+private func deleteItemIcon(_ color: PlatformColor, _ foreground: PlatformColor) -> LoomPixelImage {
     renderThemeArtwork(NSMakeSize(24, 24), [.shape(#"<circle cx="12" cy="12" r="12"/>"#, color), .shape(#"<path d="M6 11h12v2H6z"/>"#, foreground)])
 }
 
-public func generateSendingFrame(_ color: NSColor) -> CGImage {
+public func generateSendingFrame(_ color: PlatformColor) -> LoomPixelImage {
     generateShapeImage(NSMakeSize(12, 12), fill: .strokedCircle(color))
 }
 
-public func generateClockMinImage(_ color: NSColor) -> CGImage {
-    ThemeGlyph.clockHand.precomposed(color)
+public func generateClockMinImage(_ color: PlatformColor) -> LoomPixelImage {
+    ThemeGlyph.clockHand.precomposed(color.cgColor)
 }
 
 private enum IconTint {
-    case none, fixed(NSColor), palette(KeyPath<ColorPalette, NSColor>)
-    case alpha(KeyPath<ColorPalette, NSColor>, CGFloat), darkerGrayIcon, selectedBadgeBg
+    case none, fixed(PlatformColor), palette(KeyPath<ColorPalette, PlatformColor>)
+    case alpha(KeyPath<ColorPalette, PlatformColor>, CGFloat), darkerGrayIcon, selectedBadgeBg
 
-    func resolve(_ p: ColorPalette) -> NSColor? {
+    func resolve(_ p: ColorPalette) -> PlatformColor? {
         switch self {
         case .none: return nil
         case let .fixed(color): return color
@@ -178,38 +176,38 @@ private enum IconTint {
 private enum IconRecipe {
     case asset(TelegramThemeImage, IconTint, flipV: Bool = false, flipH: Bool = false, zoom: CGFloat = 1.0)
     case settings(TelegramThemeImage), settingsActive(TelegramThemeImage), profile(TelegramThemeImage)
-    case poll(PollMark, KeyPath<ColorPalette, NSColor>), pollSquareUnselected(KeyPath<ColorPalette, NSColor>)
+    case poll(PollMark, KeyPath<ColorPalette, PlatformColor>), pollSquareUnselected(KeyPath<ColorPalette, PlatformColor>)
     case scroller(TelegramThemeImage, IconTint), sendingFrame(IconTint), sendingClock(IconTint)
-    case todoSelection(KeyPath<ColorPalette, NSColor>), todoSelected(KeyPath<ColorPalette, NSColor>), custom((ColorPalette) -> CGImage)
+    case todoSelection(KeyPath<ColorPalette, PlatformColor>), todoSelected(KeyPath<ColorPalette, PlatformColor>), custom((ColorPalette) -> LoomPixelImage)
 
     func warmShapeMasks(scale: CGFloat) {
         guard case let .profile(image) = self else { return }
         warmThemeShapeMasks(.circle(.black, inset: 2), size: TelegramThemeHooks.shared.image(image).size, scale: scale)
     }
 
-    func render(_ palette: ColorPalette, role: PaletteColor?, scale: CGFloat, replacement: NSImage? = nil) -> CGImage {
+    func render(_ palette: ColorPalette, role: PaletteColor?, scale: CGFloat, replacement: LoomImage? = nil) -> LoomPixelImage {
         let hooks = TelegramThemeHooks.shared
         switch self {
         case let .asset(image, tint, flipV, flipH, zoom):
-            return (replacement ?? hooks.image(image)).precomposed(role.map { palette[$0] } ?? tint.resolve(palette), flipVertical: flipV, flipHorizontal: flipH, scale: scale, zoom: zoom)
+            return (replacement ?? hooks.image(image)).precomposed((role.map { palette[$0] } ?? tint.resolve(palette))?.cgColor, flipVertical: flipV, flipHorizontal: flipH, scale: scale, zoom: zoom)
         case let .settings(image):
             if let replacement {
-                return replacement.precomposed(role.map { palette[$0] } ?? palette.text, flipVertical: true)
+                return replacement.precomposed((role.map { palette[$0] } ?? palette.text).cgColor, flipVertical: true, scale: scale)
             }
-            let icon = generateSettingsIcon(hooks.image(image).precomposed(flipVertical: true))
+            let icon = generateSettingsIcon(hooks.image(image).precomposed(flipVertical: true, scale: scale), scale: scale)
             return palette.parent.isMonochrome ? monochromeIcon(icon) : icon
         case let .settingsActive(image):
-            return generateSettingsIcon(hooks.image(image).precomposed(palette.underSelectedColor, flipVertical: true), background: palette.accentSelect)
+            return generateSettingsIcon(hooks.image(image).precomposed(palette.underSelectedColor.cgColor, flipVertical: true, scale: scale), background: palette.accentSelect, scale: scale)
         case let .profile(image):
-            let mask = hooks.image(image).precomposed(palette.accentIcon)
+            let mask = hooks.image(image).precomposed(palette.accentIcon.cgColor)
             return generateShapeImage(mask.backingSize, fill: .circle(palette.accent, inset: 2, cutout: mask))
         case let .poll(mark, color): return generatePollIcon(mark, background: palette[keyPath: color])
-        case let .pollSquareUnselected(color): return ThemeGlyph.pollOutline.precomposed(palette[keyPath: color].withAlphaComponent(0.35))
-        case let .scroller(image, tint): return generateShapeImage(NSMakeSize(38, 38), icon: hooks.image(image).precomposed(tint.resolve(palette)!), placement: .pixelCentered)
+        case let .pollSquareUnselected(color): return ThemeGlyph.pollOutline.precomposed(palette[keyPath: color].withAlphaComponent(0.35).cgColor)
+        case let .scroller(image, tint): return generateShapeImage(NSMakeSize(38, 38), icon: hooks.image(image).precomposed(tint.resolve(palette)!.cgColor), placement: .pixelCentered)
         case let .sendingFrame(tint): return generateSendingFrame(tint.resolve(palette)!)
         case let .sendingClock(tint): return generateClockMinImage(tint.resolve(palette)!)
-        case let .todoSelection(color): return ThemeGlyph.todo.precomposed(palette[keyPath: color])
-        case let .todoSelected(color): return generateShapeImage(NSMakeSize(19, 19), icon: hooks.image(.iconTodoOtherCheck).precomposed(palette[keyPath: color]))
+        case let .todoSelection(color): return ThemeGlyph.todo.precomposed(palette[keyPath: color].cgColor)
+        case let .todoSelected(color): return generateShapeImage(NSMakeSize(19, 19), icon: hooks.image(.iconTodoOtherCheck).precomposed(palette[keyPath: color].cgColor))
         case let .custom(make): return make(palette)
         }
     }
@@ -321,7 +319,7 @@ private let themeIconRecipes: [IconRecipe] = {
             (.outgoingMessageImage, .iconMessageCheckMark1), (.readMessageImage, .iconMessageCheckmark2), (.peerInfoAddMember, .iconNewContact), (.chatSearchDown, .iconSearchArrow),
             (.proxyAddProxy, .iconGroupInfoAddMember), (.chatOverlayLockArrowRecording, .iconDropdownArrow), (.channel_comments_bubble, .iconChannelCommentsBubble), (.channel_comments_bubble_next, .iconChannelCommentsNext),
         ]),
-        (.fixed(NSColor(0xffffff)), false, [
+        (.fixed(PlatformColor(0xffffff)), false, [
             (.gallery_pip_close, .iconPipClose), (.gallery_pip_muted, .iconPipMuted), (.gallery_pip_unmuted, .iconPipUnmuted), (.gallery_pip_out, .iconPipOut),
             (.gallery_pip_pause, .iconPipPause), (.gallery_pip_play, .iconPipPlay), (.premium_plus, .iconPremiumPlus),
         ]),
@@ -434,7 +432,7 @@ private let themeIconRecipes: [IconRecipe] = {
         (.stats_boost_giveaway, .iconBoostGift), (.stats_boost_info, .iconBoostInfo), (.profile_voice_chat, .iconProfileVoiceChat),
     ]
     for (key, image) in profileIcons { map[key] = .profile(image) }
-    let selections: [(Key, Key, Key, Key, Key, Key, KeyPath<ColorPalette, NSColor>)] = [
+    let selections: [(Key, Key, Key, Key, Key, Key, KeyPath<ColorPalette, PlatformColor>)] = [
         (.poll_selected, .poll_selection, .poll_square_selected, .poll_square_selection, .todo_selection, .todo_selected, \.webPreviewActivity),
         (.poll_selected_incoming, .poll_selection_incoming, .poll_square_selected_incoming, .poll_square_selection_incoming, .todo_selection_other_incoming, .todo_selected_other_incoming, \.webPreviewActivityBubble_incoming),
         (.poll_selected_outgoing, .poll_selection_outgoing, .poll_square_selected_outgoing, .poll_square_selection_outgoing, .todo_selection_other_outgoing, .todo_selected_other_outgoing, \.webPreviewActivityBubble_outgoing),
@@ -457,23 +455,23 @@ private let themeIconRecipes: [IconRecipe] = {
     map[.poll_square_unselected_incoming] = .pollSquareUnselected(\.grayTextBubble_incoming)
     map[.poll_square_unselected_outgoing] = .pollSquareUnselected(\.grayTextBubble_outgoing)
     let scrollers: [(Key, TelegramThemeImage, IconTint)] = [
-        (.chatMention, .iconChatMention, .palette(\.text)), (.chatMentionActive, .iconChatMention, .palette(\.text)),
+        (.chatMention, .iconChatMention, .palette(\.text)),
         (.chat_failed_scroller, .iconDialogSendingError, .palette(\.redUI)), (.chat_failed_scroller_active, .iconDialogSendingError, .palette(\.text)),
-        (.chat_reactions_badge, .iconReactionButton, .palette(\.text)), (.chat_reactions_badge_active, .iconReactionButton, .fixed(.text)),
-        (.chat_poll_votes_badge, .iconChatListPollBadge, .palette(\.text)), (.chat_poll_votes_badge_active, .iconChatListPollBadge, .palette(\.text)),
+        (.chat_reactions_badge, .iconReactionButton, .palette(\.text)),
+        (.chat_poll_votes_badge, .iconChatListPollBadge, .palette(\.text)),
     ]
     for (key, image, tint) in scrollers { map[key] = .scroller(image, tint) }
     for (key, tint) in [(Key.chatSendingInFrame_incoming, IconTint.palette(\.grayIconBubble_incoming)), (Key.chatSendingInFrame_outgoing, IconTint.palette(\.grayIconBubble_outgoing)), (Key.chatSendingOutFrame, IconTint.palette(\.grayIcon)), (Key.chatSendingOverlayFrame, IconTint.fixed(.white))] { map[key] = .sendingFrame(tint) }
     for (key, tint) in [(Key.chatSendingInHour_incoming, IconTint.palette(\.grayIconBubble_incoming)), (Key.chatSendingInMin_incoming, IconTint.palette(\.grayIconBubble_incoming)), (Key.chatSendingInHour_outgoing, IconTint.palette(\.grayIconBubble_outgoing)), (Key.chatSendingInMin_outgoing, IconTint.palette(\.grayIconBubble_outgoing)), (Key.chatSendingOutHour, IconTint.palette(\.grayIcon)), (Key.chatSendingOutMin, IconTint.palette(\.grayIcon)), (Key.chatSendingOverlayHour, IconTint.fixed(.white)), (Key.chatSendingOverlayMin, IconTint.fixed(.white))] { map[key] = .sendingClock(tint) }
     let toggleSelected: IconRecipe = .custom { generateChatGroupToggleSelected(foregroundColor: $0.accentIcon, backgroundColor: $0.underSelectedColor) }
-    let toggleUnselected: IconRecipe = .custom { generateChatGroupToggleUnselected(foregroundColor: $0.grayIcon.withAlphaComponent(0.6), backgroundColor: NSColor.black.withAlphaComponent(0.01)) }
-    let scrollUp: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text) }
-    let scrollDown: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text, flipVertical: true) }
+    let toggleUnselected: IconRecipe = .custom { generateChatGroupToggleUnselected(foregroundColor: $0.grayIcon.withAlphaComponent(0.6), backgroundColor: PlatformColor.black.withAlphaComponent(0.01)) }
+    let scrollUp: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text.cgColor) }
+    let scrollDown: IconRecipe = .custom { ThemeGlyph.scroll.precomposed($0.text.cgColor, flipVertical: true) }
     func verifyRecipe(active: Bool, left: Bool) -> IconRecipe {
         .custom {
             let bg = active ? ($0.hasSubtleListSelection ? $0.onFillColor($0.listSelectionText) : $0.accentIcon) : $0.onFillColor($0.basicAccent)
             let fg = active ? ($0.hasSubtleListSelection ? $0.listSelectionText : $0.underSelectedColor) : $0.basicAccent
-            let image = TelegramThemeHooks.shared.image(left ? .iconVerifiedTelegram : .iconVerifyDialog).precomposed(fg)
+            let image = TelegramThemeHooks.shared.image(left ? .iconVerifiedTelegram : .iconVerifyDialog).precomposed(fg.cgColor)
             return generateShapeImage(NSMakeSize(16, 16), fill: .circle(bg, inset: 4), icon: image, placement: .fill)
         }
     }
@@ -483,48 +481,48 @@ private let themeIconRecipes: [IconRecipe] = {
         .chatGradientBubble_incoming: .custom { generateGradientBubble([$0.bubbleBackground_incoming]) },
         .chatGradientBubble_outgoing: .custom { generateGradientBubble($0.bubbleBackground_outgoing) },
         .sentFailed: .custom { _ in generateShapeImage(NSMakeSize(13, 13), icon: TelegramThemeHooks.shared.image(.iconMessageSentFailed).precomposed(), placement: .fill) },
-        .chatScrollUp: scrollUp, .chatScrollUpActive: scrollUp, .chatScrollDown: scrollDown, .chatScrollDownActive: scrollDown,
+        .chatScrollUp: scrollUp, .chatScrollDown: scrollDown, .chatScrollDownActive: scrollDown,
         .deleteItem: .custom { deleteItemIcon($0.redUI, .white) },
         .deleteItemDisabled: .custom { deleteItemIcon($0.grayText, $0.parent.isMonochrome ? $0.background : .white) },
-        .peerMediaDownloadFilePause: .custom { ThemeGlyph.pause.precomposed($0.accentIcon) },
+        .peerMediaDownloadFilePause: .custom { ThemeGlyph.pause.precomposed($0.accentIcon.cgColor) },
         .chatSecretThumb: .custom { _ in generateSecretThumb(TelegramThemeHooks.shared.image(.iconSecretAutoremoveMedia).precomposed(.black, flipVertical: true)) },
         .chatSecretThumbSmall: .custom { _ in generateSecretThumb(TelegramThemeHooks.shared.image(.iconSecretAutoremoveMedia).precomposed(.black, flipVertical: true), small: true) },
-        .chatActionsActive: .custom { generateShapeImage(NSMakeSize(36, 36), icon: TelegramThemeHooks.shared.image(.iconChatActionsActive).precomposed($0.accentIcon)) },
+        .chatActionsActive: .custom { generateShapeImage(NSMakeSize(36, 36), icon: TelegramThemeHooks.shared.image(.iconChatActionsActive).precomposed($0.accentIcon.cgColor)) },
         .settingsPremium: .custom {
             let mask = TelegramThemeHooks.shared.image(.iconPremiumSettings).precomposed(flipVertical: true)
             let star = generateMaskedFillImage(mask.backingSize, mask: mask, color: .white)
-            let icon = generateShapeImage(NSMakeSize(24, 24), fill: .gradient(colors: premiumGradient, cornerRadius: 5, horizontal: true), icon: star)
+            let icon = generateShapeImage(NSMakeSize(24, 24), fill: .gradient(colors: premiumGradient, cornerRadius: 5), icon: star)
             return $0.parent.isMonochrome ? monochromeIcon(icon) : icon
         },
         .transparentBackground: .custom { _ in System.backingScale == 1 ? ThemeGlyph.checkerboard : ThemeGlyph.retinaCheckerboard },
-        .ivAudioPlay: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .strokedCircle($0.text, lineWidth: 3, inset: 2), icon: TelegramThemeHooks.shared.image(.iconChatMusicPlay).precomposed($0.text), placement: .pixelCentered) },
-        .ivAudioPause: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .strokedCircle($0.text, lineWidth: 3, inset: 2), icon: TelegramThemeHooks.shared.image(.iconChatMusicPause).precomposed($0.text), placement: .pixelCentered) },
+        .ivAudioPlay: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .strokedCircle($0.text, lineWidth: 3, inset: 2), icon: TelegramThemeHooks.shared.image(.iconChatMusicPlay).precomposed($0.text.cgColor), placement: .pixelCentered) },
+        .ivAudioPause: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .strokedCircle($0.text, lineWidth: 3, inset: 2), icon: TelegramThemeHooks.shared.image(.iconChatMusicPause).precomposed($0.text.cgColor), placement: .pixelCentered) },
 
-        .locationPin: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .circle($0.accentIcon, clipRound: true), icon: TelegramThemeHooks.shared.image(.iconLocationPin).precomposed($0.underSelectedColor), placement: .pixelCentered) },
+        .locationPin: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .circle($0.accentIcon, clipRound: true), icon: TelegramThemeHooks.shared.image(.iconLocationPin).precomposed($0.underSelectedColor.cgColor), placement: .pixelCentered) },
         .locationMapPin: .custom { generateLocationMapPinIcon($0.accentIcon, foreground: $0.underSelectedColor) },
-        .playerMusicPlaceholder: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .roundedRect($0.listBackground, radius: .cornerRadius), icon: TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder).precomposed($0.listGrayText), placement: .pixelCentered) },
-        .chatMusicPlaceholder: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .roundedRect($0.fileActivityBackground, radius: 20), icon: TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder).precomposed($0.fileActivityForeground), placement: .pixelCentered) },
+        .playerMusicPlaceholder: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .roundedRect($0.listBackground, radius: .cornerRadius), icon: TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder).precomposed($0.listGrayText.cgColor), placement: .pixelCentered) },
+        .chatMusicPlaceholder: .custom { generateShapeImage(NSMakeSize(40, 40), fill: .roundedRect($0.fileActivityBackground, radius: 20), icon: TelegramThemeHooks.shared.image(.iconMusicPlayerSmallAlbumArtPlaceholder).precomposed($0.fileActivityForeground.cgColor), placement: .pixelCentered) },
         .pollAddOption: .custom {
-            let icon = TelegramThemeHooks.shared.image(.iconPollAddOption).precomposed($0.accentIcon)
+            let icon = TelegramThemeHooks.shared.image(.iconPollAddOption).precomposed($0.accentIcon.cgColor)
             return generateShapeImage(icon.backingSize, fill: .circle($0.underSelectedColor), icon: icon, placement: .fill)
         },
         .scam: .custom { generateScamIconReversed(foregroundColor: $0.redUI, backgroundColor: .clear) },
         .scamActive: .custom { generateScamIconReversed(foregroundColor: $0.listSelectionText, backgroundColor: .clear) },
         .fake: .custom { generateFakeIconReversed(foregroundColor: $0.redUI, backgroundColor: .clear) },
         .fakeActive: .custom { generateFakeIconReversed(foregroundColor: $0.listSelectionText, backgroundColor: .clear) },
-        .privacySettings_passcode: .custom { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed($0.parent.isMonochrome ? $0.grayIcon : $0.greenUI, flipVertical: true)) },
+        .privacySettings_passcode: .custom { generateSettingsIcon(TelegramThemeHooks.shared.image(.iconSettingsSecurity).precomposed(($0.parent.isMonochrome ? $0.grayIcon : $0.greenUI).cgColor, flipVertical: true)) },
         .verifyDialog: verifyRecipe(active: false, left: false), .verifyDialogActive: verifyRecipe(active: true, left: false),
         .verify_dialog_left: verifyRecipe(active: false, left: true), .verify_dialog_active_left: verifyRecipe(active: true, left: true),
         .login_qr_empty_cap: .custom { _ in generateShapeImage(NSMakeSize(60, 60)) },
         .profile_group_welcome: .custom { _ in themeAssetImage("Icon_GroupInfo_Welcome")!.precomposed(flipVertical: true) },
-        .premium_lock: .custom { TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(.white.withAlphaComponent($0.accent.alphaComponent)) },
+        .premium_lock: .custom { TelegramThemeHooks.shared.image(.iconPremiumLock).precomposed(PlatformColor.white.withAlphaComponent($0.accent.alphaComponent).cgColor) },
         .premium_account: .custom { generatePremium(false, color: $0.accent) },
         .premium_account_active: .custom { generatePremium(false, color: $0.listSelectionText) },
-        .folder_invite_link: .custom { generateShapeImage(NSMakeSize(35, 35), fill: .circle($0.accent), icon: TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed($0.underSelectedColor), placement: .focused(NSMakeSize(25, 25))) },
-        .folder_invite_link_revoked: .custom { generateShapeImage(NSMakeSize(35, 35), fill: .circle($0.redUI), icon: TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed($0.underSelectedColor), placement: .focused(NSMakeSize(25, 25))) },
+        .folder_invite_link: .custom { generateShapeImage(NSMakeSize(35, 35), fill: .circle($0.accent), icon: TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed($0.underSelectedColor.cgColor), placement: .focused(NSMakeSize(25, 25))) },
+        .folder_invite_link_revoked: .custom { generateShapeImage(NSMakeSize(35, 35), fill: .circle($0.redUI), icon: TelegramThemeHooks.shared.image(.iconInviteViaLink).precomposed($0.underSelectedColor.cgColor), placement: .focused(NSMakeSize(25, 25))) },
         .chat_unsupported_papercut: .custom {
-            let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground).precomposed($0.accent)
-            let plane = TelegramThemeHooks.shared.image(.iconUnsupportedForeground).precomposed($0.underSelectedColor)
+            let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground).precomposed($0.accent.cgColor)
+            let plane = TelegramThemeHooks.shared.image(.iconUnsupportedForeground).precomposed($0.underSelectedColor.cgColor)
             let size = background.backingSize
             return renderThemeArtwork(size, [.image(background, size.bounds), .image(plane, size.bounds)], rotated: true)
         },
@@ -616,7 +614,7 @@ private extension ThemeFontFamily {
     static let registerOpenSans: Void = {
         guard let directory = Bundle.main.resourceURL?.appendingPathComponent("OfficialSkins/Fonts") else { return }
         for face in ["Regular", "Italic", "SemiBold", "SemiBoldItalic"] {
-            CTFontManagerRegisterFontsForURL(directory.appendingPathComponent("OpenSans-\(face).ttf") as CFURL, .process, nil)
+            LoomFont.register(directory.appendingPathComponent("OpenSans-\(face).ttf"))
         }
     }()
 
@@ -637,9 +635,9 @@ private extension ThemeFontFamily {
     }
 }
 
-public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = System.liquidGlass, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
+public func generateTheme(palette: ColorPalette, cloudTheme: TelegramTheme?, bubbled: Bool, fontSize: CGFloat, wallpaper: ThemeWallpaper, backgroundSize: NSSize = NSMakeSize(1040, 1580), liquidGlass: Bool = Platform.current.glass.enabled, scaleFactor: CGFloat = System.backingScale, contentFilter: ContentFilter = .none, fontFamily: ThemeFontFamily = .system) -> TelegramPresentationTheme {
     
-    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon), TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(palette.grayIcon), { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
+    TelegramPresentationTheme(colors: palette, cloudTheme: cloudTheme, search: SearchTheme(palette.grayBackground, TelegramThemeHooks.shared.image(.iconSearchField).precomposed(palette.grayIcon.cgColor), TelegramThemeHooks.shared.image(.iconSearchClear).precomposed(palette.grayIcon.cgColor), { L.searchField.search }, palette.text, palette.grayText), chatList: TelegramChatListTheme(palette: palette), tabBar: TelegramTabBarTheme(), icons: generateIcons(from: palette, bubbled: bubbled), bubbled: bubbled, fontSize: fontSize, wallpaper: wallpaper, generated: true, backgroundSize: backgroundSize, liquidGlass: liquidGlass, scaleFactor: scaleFactor, contentFilter: contentFilter, fonts: fontFamily.loom)
 }
 
 
@@ -685,46 +683,25 @@ public func updateTheme(with settings: ThemePaletteSettings, resolvedSystemPalet
     return generateTheme(palette: palette, cloudTheme: settings.cloudTheme, bubbled: settings.bubbled, fontSize: settings.fontSize, wallpaper: settings.wallpaper, scaleFactor: scaleFactor, contentFilter: contentFilter, fontFamily: settings.fontFamily)
 }
 
-private func appearanceReveal(_ window: Window, animated: Bool, dark: Bool, bubbled: Bool?) -> (() -> Void)? {
-    let interrupted = TelegramThemeHooks.cancelThemeTransition?(window) == true
-    guard animated, !interrupted, let content = window.contentView, window.isVisible,
-          window.occlusionState.contains(.visible), window.windowNumber > 0, let image = window.windowImageShot() else { return nil }
-    return {
-        guard TelegramThemeHooks.themeTransition?(window, image, dark, bubbled) != true else { return }
-        let cover = LoomPresentationHost(frame: window.bounds)
-        cover.layer?.contents = image
-        content.addSubview(cover)
-        cover._change(opacity: 0, animated: true, removeOnCompletion: false, duration: 0.2) { [weak cover] _ in
-            cover?.removeFromSuperview()
-        }
-    }
-}
-
-public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: Window? = nil, animated: Bool, chatStyleChanged: Bool = false) {
+public func telegramUpdateTheme(_ theme: TelegramPresentationTheme, window: (any PlatformAppearanceWindow)? = nil, animated: Bool, chatStyleChanged: Bool = false) {
     assert(Thread.isMainThread)
-    let reveal = window.flatMap { appearanceReveal($0, animated: animated, dark: theme.colors.isDark, bubbled: chatStyleChanged ? theme.bubbled : nil) }
+    let reveal = window?.prepareAppearanceChange(animated: animated, dark: theme.colors.isDark, bubbled: chatStyleChanged ? theme.bubbled : nil)
     let filterChanged = presentation.contentFilter != theme.contentFilter
     updateTheme(theme)
     #if !SHARE
     warmShapeMasks()
     #endif
     if filterChanged { purgeImageCachesForMemoryPressure() }
-    if let window {
-        window.contentView?.background = theme.colors.background
-        window.contentView?.subviews.first?.background = theme.colors.background
-        window.appearance = theme.appearance
-        if !window.showsFilledTitlebar { window.backgroundColor = theme.colors.grayBackground }
-        window.titlebarAppearsTransparent = true
-    }
+    window?.apply(appearance: theme.colors.appearance, background: theme.colors.background, titlebar: theme.colors.grayBackground)
     _themeSignal.set(theme)
     if reveal != nil || LoomView.isReplacingAppearance {
         LoomView.afterAppearanceChange {
-            window?.contentView?.layoutSubtreeIfNeeded()
+            window?.layoutAfterAppearanceChange()
             reveal?()
         }
     }
 }
 
-public func setDefaultTheme(for window: Window? = nil) {
+public func setDefaultTheme(for window: (any PlatformAppearanceWindow)? = nil) {
     telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13.0, wallpaper: ThemeWallpaper()), window: window, animated: false)
 }

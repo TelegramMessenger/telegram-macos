@@ -1,7 +1,7 @@
 import LoomAssetServer
 import LoomAssetWire
 import Foundation
-import Security
+import ServiceSandbox
 import WidgetSandbox
 import WidgetSandboxProtocol
 import WidgetSandboxNova
@@ -49,7 +49,7 @@ public final class WidgetEngineService: NSObject, NSXPCListenerDelegate {
     }
 
     private var sandboxed: Bool {
-        return !requiresSandbox || WidgetEngineSandbox.isSandboxed
+        return !requiresSandbox || ServiceSandbox.isActive
     }
 
     public func engineSession(for connection: NSXPCConnection) -> (session: NSObject & WidgetEngineServiceXPC, close: () -> Void) {
@@ -235,32 +235,4 @@ final class ProxySink: SandboxRemoteSink {
     func remoteStats(_ stats: SandboxStats) { proxy?.stats(WidgetEngineXPCInterface.encode(doubles: SandboxRemoteCoding.encode(stats: stats))) }
     func remoteDied(_ reason: String) { proxy?.died(reason) }
     func remoteDisconnected() {}
-}
-
-public enum WidgetEngineSandbox {
-    public static let isSandboxed: Bool = {
-        return hasSandboxEntitlement && hasContainer && !canListUserHome
-    }()
-
-    static var hasSandboxEntitlement: Bool {
-        guard let task = SecTaskCreateFromSelf(nil), let value = SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) else {
-            return false
-        }
-        return (value as? Bool) == true
-    }
-
-    static var hasContainer: Bool {
-        return ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-    }
-
-    static var canListUserHome: Bool {
-        guard let entry = getpwuid(getuid()), let home = entry.pointee.pw_dir else {
-            return true
-        }
-        guard let directory = opendir(home) else {
-            return false
-        }
-        closedir(directory)
-        return true
-    }
 }

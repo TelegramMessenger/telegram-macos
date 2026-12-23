@@ -1,11 +1,9 @@
-import Foundation
-import QuartzCore
+import Foundation; import PlatformServices
 import LoomUI
 
 final class NewsViewUpdates {
     static let shared = NewsViewUpdates()
     private static let order = 1_000_000
-    private static let commitKey = "news.updates"
 
     private final class Pending {
         weak var view: LoomView?
@@ -18,7 +16,7 @@ final class NewsViewUpdates {
     private var pending: [ObjectIdentifier: Pending] = [:]
 
     static func joinRunLoopCommit() {
-        CATransaction.setValue(true, forKey: commitKey)
+        Platform.current.compositor.openImplicit()
     }
     private var observer: CFRunLoopObserver?
 

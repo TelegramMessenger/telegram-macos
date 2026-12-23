@@ -210,7 +210,6 @@ enum TelegramLoomApps {
 
     private static func presentFailure(_ notice: LoomAppsFailureNotice) {
         guard let context else { return }
-        if LoomScreenRegistry.entry("alerts.loom_app_error") == nil { InputDataLoomScreens.register() }
         Platform.current.application.activate(ignoringOtherApps: true)
         context.window.makeKeyAndOrderFront(nil)
         _ = LoomScreens.present(

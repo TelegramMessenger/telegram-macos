@@ -5,31 +5,30 @@ import TelegramVoip
 @testable import PrivateCallScreen
 
 final class PeerCallVideoTests: XCTestCase {
-    func testFramesDescribeOrientationAndMirroringForBothLayouts() throws {
+    func testLocalPreviewAndRemoteVideoKeepMacOSOrientationForBothLayouts() throws {
         typealias Orientation = OngoingCallVideoOrientation
-        let cases: [(orientation: Orientation, device: Orientation?, horizontal: Bool, vertical: Bool, quarters: Float, mirror: CallVideoFrame.MirrorDirection)] = [
-            (.rotation0, nil, false, false, 0, []),
-            (.rotation90, nil, true, false, 1, .horizontal),
-            (.rotation180, nil, false, true, 2, .vertical),
-            (.rotation270, nil, true, true, 3, [.horizontal, .vertical]),
-            (.rotation90, .rotation90, true, false, 1, .horizontal),
-            (.rotation90, .rotation0, false, true, 0, .horizontal),
-            (.rotation0, .rotation90, true, false, 1, .vertical),
-            (.rotation0, .rotation180, true, true, 2, .horizontal),
-            (.rotation0, .rotation270, true, false, 3, .vertical),
-            (.rotation0, .rotation270, false, false, 3, []),
-        ]
+        let orientations: [Orientation] = [.rotation0, .rotation90, .rotation180, .rotation270]
         let size = CallVideoFrame.Plane(width: 1281, height: 719)
         for layout in [CallVideoFrame.PixelLayout.bgra(size), .biPlanar(y: size, uv: .init(width: 641, height: 360))] {
-            for test in cases {
-                let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, orientation: test.orientation, deviceRelativeOrientation: test.device, mirrorHorizontally: test.horizontal, mirrorVertically: test.vertical))
-                XCTAssertEqual(frame.pixelLayout, layout)
-                XCTAssertEqual(frame.rotationAngle, Float.pi * test.quarters / 2, "\(test)")
-                XCTAssertEqual(frame.mirrorDirection, test.mirror, "\(test)")
-                XCTAssertEqual(frame.followsDeviceOrientation, test.device != nil)
-                XCTAssertEqual(frame.sourceId, test.horizontal || test.vertical ? 1 : 0)
-                let isTurned = test.quarters == 1 || test.quarters == 3
-                XCTAssertEqual(frame.metrics.displayResolution, isTurned ? CGSize(width: 719, height: 1281) : CGSize(width: 1281, height: 719), "\(test)")
+            for (stream, mirrors) in [("remote video", [(false, false)]), ("local preview", [(true, false), (false, true), (true, true)])] {
+                for orientation in orientations {
+                    for device in [nil] + orientations.map(Optional.init) {
+                        for (horizontal, vertical) in mirrors {
+                            let shown = device ?? orientation
+                            let angle = Float(orientations.firstIndex(of: shown) ?? 0) * .pi / 2
+                            var mirror: CallVideoFrame.MirrorDirection = horizontal ? .horizontal : []
+                            if vertical { mirror.insert(.vertical) }
+                            if let device, device != orientation {
+                                mirror = horizontal || vertical ? (device == .rotation90 || device == .rotation270 ? .vertical : .horizontal) : []
+                            }
+                            let label = "\(stream) \(orientation) \(String(describing: device)) \(horizontal) \(vertical)"
+                            let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: layout, orientation: orientation, deviceRelativeOrientation: device, mirrorHorizontally: horizontal, mirrorVertically: vertical), label)
+                            XCTAssertEqual([frame.pixelLayout == layout, frame.rotationAngle == angle, frame.mirrorDirection == mirror, frame.followsDeviceOrientation == (device != nil), frame.sourceId == (horizontal || vertical ? 1 : 0)], [true, true, true, true, true], label)
+                            let turned = shown == .rotation90 || shown == .rotation270
+                            XCTAssertEqual(frame.metrics.displayResolution, turned ? CGSize(width: 719, height: 1281) : CGSize(width: 1281, height: 719), label)
+                        }
+                    }
+                }
             }
         }
     }

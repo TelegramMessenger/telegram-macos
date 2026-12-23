@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import LoomAppKit
 import ChatCore
 import InputDataUI
 import LoomCore
@@ -6,7 +6,7 @@ import LoomTelegram
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
-import LoomAppKit; import ColorEquality; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
     static let barKeys: Set<String> = ["back", "cluster", "title"]
@@ -14,7 +14,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
 
     public let screen: LoomEmbeddedScreen
     var view: LoomView { screen.view }
-    var frame: NSRect { pendingFrame?.frame ?? view.frame }
+    var frame: CGRect { pendingFrame?.frame ?? view.frame }
     private let documentImages: ChatHeaderDocumentImages
     private let parts = ChatHeaderDocumentParts()
     private var retiringParts: Set<String> = []
@@ -56,11 +56,11 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
     var onBarAction: ((LoomChatHeaderAction) -> Void)?
     var onWindowChange: ((LoomWindowChange) -> Void)?
 
-    init?(_ chatInteraction: ChatInteraction, environment: LoomUIEnvironment?, size: NSSize) {
+    init?(_ chatInteraction: ChatInteraction, environment: LoomUIEnvironment?, size: CGSize) {
         guard let environment = environment ?? ChatHeaderLoomPanels.environment(chatInteraction) else { return nil }
         let images = ChatHeaderDocumentImages(fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages)
         weak var owner: ChatHeaderDocumentView?
-        let frame = NSRect(origin: .zero, size: size)
+        let frame = CGRect(origin: .zero, size: size)
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "chat.header.stack", bundle: ChatCoreBundle.bundle),
             environment: environment,
@@ -78,7 +78,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         super.init()
         owner = self
         images.document = self
-        view.identifier = screen.source.id.map(NSUserInterfaceItemIdentifier.init(rawValue:))
+        view.identifier = screen.source.id.map { .init(rawValue: $0) }
         view.layer?.masksToBounds = false
         view.hitTestRegions = []
         screen.onEvent = { [weak self, weak chatInteraction] name, arguments in
@@ -116,7 +116,8 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         view.onWindowChange = { [weak self] change in
             guard let self else { return }
             if case let .attachment(window) = change {
-                self.windowChanged(window)
+                if window == nil { self.stopTrackingPress() }
+                else if self.showsStatusDots { _ = self.screen.view.runtime.handle("statusDots", [.bool(true)]) }
             }
             self.onWindowChange?(change)
         }
@@ -239,17 +240,10 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         _ = screen.view.runtime.handle("statusDots", [.bool(active)])
     }
 
-    private func windowChanged(_ window: NSWindow?) {
-        if window == nil { stopTrackingPress() }
-        if window != nil, showsStatusDots {
-            _ = screen.view.runtime.handle("statusDots", [.bool(true)])
-        }
-    }
-
     private var batchDepth = 0
     private var batchFlush = false
     private var batchId = 0
-    private var pendingFrame: (frame: NSRect, transition: ContainedViewLayoutTransition)?
+    private var pendingFrame: (frame: CGRect, transition: ContainedViewLayoutTransition)?
 
     func batch(_ body: () -> Void) {
         batchDepth += 1
@@ -294,7 +288,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         return view.bounds.size != size
     }
 
-    func updateFrame(_ frame: NSRect, transition: ContainedViewLayoutTransition) {
+    func updateFrame(_ frame: CGRect, transition: ContainedViewLayoutTransition) {
         pendingFrame = (frame, transition)
         if batchDepth == 0, applyFrame() {
             refreshAnchors()
@@ -402,7 +396,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         if backgroundPresentation !== presentation {
             backgroundPresentation = presentation
             let color = presentation.colors.background
-            barBackground = LoomColorComponents.rgbaList(color.usingColorSpace(.sRGB) ?? color)
+            barBackground = LoomColorComponents.rgbaList(color.sRGB)
         }
         let chatTheme = presentation !== theme
         if let lastBarInput, lastBarInput == (bar, height, barBackground, chatTheme) {
@@ -458,7 +452,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         screen.presentationOverride = presentation === theme ? nil : presentation
     }
 
-    public func anchor(for id: String, slot: String = "action") -> NSView? {
+    public func anchor(for id: String, slot: String = "action") -> LoomPresentationHost? {
         anchors.anchor(for: id, slot: slot, in: view)
     }
 
@@ -489,7 +483,7 @@ public final class ChatHeaderDocumentView: NSObject, LoomRuntimeDelegate {
         guard arguments.count == 4, let id = arguments[0].asString, let phase = arguments[1].asString,
               let dx = arguments[2].asFiniteDouble, let dy = arguments[3].asFiniteDouble,
               let element = screen.view.element(id: id) else { return }
-        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: element.frame.size, stretch: NSPoint(x: dx, y: dy))
+        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: element.frame.size, stretch: CGPoint(x: dx, y: dy))
         screen.view.pressGlass(id: id, transform: transform, motion: phase == "release" ? .liftOff : phase == "lift" ? .liftOn : .immediate)
     }
 

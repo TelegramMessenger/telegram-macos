@@ -4,7 +4,6 @@ import LoomCore
 import InputDataUI
 import InputView
 import LockdownMode
-import Cocoa
 import ChatPermissions
 import SwiftSignalKit
 import LoomAppKit
@@ -108,9 +107,9 @@ public final class InputContextHelper: NSObject {
     private var loomHost: InputContextLoomHost?
     private var attemptedLoom = false
     private var isPresented = false
-    private weak var container: NSView?
-    private weak var relativeView: NSView?
-    private weak var composerView: NSView?
+    private weak var container: PlatformHost?
+    private weak var relativeView: PlatformHost?
+    private weak var composerView: PlatformHost?
     private weak var handlerWindow: Window?
     private var position: InputContextPosition = .above
     private var presentationViewport: (() -> NSRect)?
@@ -122,7 +121,6 @@ public final class InputContextHelper: NSObject {
     public var fullWidthInset: CGFloat?
     public var didScroll: (() -> Void)?
     public var onDisappear: (() -> Void)?
-    public var onSearchMessageSelected: ((Message) -> Void)?
 
     public init(chatInteraction: any InputContextInteraction, highlightInsteadOfSelect: Bool = false) {
         self.chatInteraction = chatInteraction
@@ -131,7 +129,7 @@ public final class InputContextHelper: NSObject {
         super.init()
     }
 
-    public var accessoryView: NSView? {
+    public var accessoryView: LoomView? {
         guard let view = loomHost?.view, view.superview != nil else { return nil }
         return view
     }
@@ -140,7 +138,7 @@ public final class InputContextHelper: NSObject {
 
     private func installWindowHandlers() {
         removeWindowHandlers()
-        let window = (container?.window as? Window) ?? context.window
+        let window = (container?.hostWindow as? Window) ?? context.window
         handlerWindow = window
 
         let directions: [(KeyboardKey, String)] = [(.DownArrow, "down"), (.UpArrow, "up"), (.LeftArrow, "left"), (.RightArrow, "right")]
@@ -156,7 +154,7 @@ public final class InputContextHelper: NSObject {
 
         window.set(handler: { [weak self] event -> KeyHandlerResult in
             guard let self else { return .invokeNext }
-            if self.isHostedByChatComposer, ChatInputPanelHooks.shared.isSilentSendShortcut(event) { return .rejected }
+            if self.isHostedByChatComposer, ChatSilentSendShortcut.matches(event) { return .rejected }
             if self.context.isInGlobalSearch || !self.isPresented { return .rejected }
             return self.navKey("return") ? .invoked : .rejected
         }, with: self, for: .Return, priority: .modal)
@@ -175,8 +173,8 @@ public final class InputContextHelper: NSObject {
         handlerWindow = nil
     }
 
-    private func anchorFrame(for relativeView: NSView, in container: NSView) -> NSRect {
-        var frame = relativeView.convert(relativeView.bounds, to: container)
+    private func anchorFrame(for relativeView: PlatformHost, in container: PlatformHost) -> NSRect {
+        var frame = relativeView.rect(relativeView.bounds, toHost: container)
         if let inset = fullWidthInset {
             let viewport = presentationViewport?() ?? container.bounds
             frame.origin.x = viewport.minX + inset
@@ -185,7 +183,7 @@ public final class InputContextHelper: NSObject {
         return frame
     }
 
-    private func layout(_ host: InputContextLoomHost, container: NSView, anchor: NSView, animated: Bool) {
+    private func layout(_ host: InputContextLoomHost, container: PlatformHost, anchor: PlatformHost, animated: Bool) {
         let relativeRect = anchorFrame(for: anchor, in: container)
         if host.view.frame.width != relativeRect.width {
             host.view.setFrameSize(NSSize(width: relativeRect.width, height: host.view.frame.height))
@@ -228,8 +226,8 @@ public final class InputContextHelper: NSObject {
         removeWindowHandlers()
     }
 
-    public func context(with result: ChatPresentationInputQueryResult?, for view: NSView, relativeView: NSView, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
-                        viewport: (() -> NSRect)? = nil, mount: ((NSView) -> Void)? = nil, composerView: NSView? = nil) {
+    public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
+                        viewport: (() -> NSRect)? = nil, mount: ((LoomView) -> Void)? = nil, composerView: PlatformHost? = nil) {
         if result == nil, loomHost == nil { return }
         container = view
         self.relativeView = relativeView
@@ -243,9 +241,7 @@ public final class InputContextHelper: NSObject {
         if loomKind != nil, !attemptedLoom {
             attemptedLoom = true
             loomHost = InputContextLoomHost(context: context, chatInteraction: chatInteraction, highlightOnly: highlightInsteadOfSelect,
-                                            widgetHeights: loomRecords.widgetHeights, frame: NSRect(origin: .zero, size: initialSize)) { [weak self] in
-                self?.onSearchMessageSelected?($0)
-            }
+                                            widgetHeights: loomRecords.widgetHeights, frame: NSRect(origin: .zero, size: initialSize))
             loomHost?.connect(to: self)
         }
         guard let host = loomHost else { return }
@@ -288,10 +284,8 @@ public final class InputContextHelper: NSObject {
                     if let mount {
                         mount(popup)
                         guard popup.superview === view else { return }
-                    } else if let composer = self.composerView {
-                        view.addSubview(popup, positioned: .below, relativeTo: composer)
                     } else {
-                        view.addSubview(popup)
+                        view.attachSlot(popup, below: self.composerView)
                     }
                 }
                 self.isPresented = true
@@ -496,11 +490,11 @@ final class InputContextLoomRecordCache {
                 widget = true
                 suggestion = .widget(result.title, caption, Int(item.width), Int(item.height), widgetHeight.map { Double($0) }, revision)
             } else {
+                var fallback: String?, audio: APSingleWrapper?
                 let item = InputContextLoomInlineItem(result)
-                var fallback: String?, audio: String?
                 if case let .fallback(text) = item { fallback = text }
-                if item.isAudio, case .internalReference = result { audio = String(result.maybeId) }
-                suggestion = .inline(result.title, result.description, fallback, item.isAudio, audio, revision)
+                if case let .audio(wrapper) = item { audio = wrapper }
+                suggestion = .inline(result.title, result.description, fallback, audio != nil, audio?.file.map { _ in String(result.maybeId) }, revision)
             }
         case let .peer(person):
             peer = person

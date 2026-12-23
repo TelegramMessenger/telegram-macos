@@ -3,8 +3,8 @@ import LoomAssetServer
 import LoomAssetWire
 import AppKit
 import LiteHTML
-import QuartzCore
 import TwidgetRenderer
+import WidgetRenderCore
 import WidgetRenderXPC
 import WidgetSandbox
 
@@ -22,23 +22,14 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     private var settings = WidgetRenderSettings()
     private var lastState = WidgetRenderState()
     private var pressed: NSView?
-    private var produced = false
-    private(set) var waitsForContent = true
-    private var startupTaskDepth = 0
-    private var startupHasOperations = false
-    private var lastFrame: CFTimeInterval = 0
+    private var pacing = WidgetFramePacing(now: ProcessInfo.processInfo.systemUptime)
+    private var startup = WidgetRenderStartupGate()
+    var waitsForContent: Bool { startup.waitsForContent }
     private var trimTimer: Timer?
-    private var blockedSince: CFTimeInterval?
-    private var lastInput: CFTimeInterval = 0
     private var idleTimer: Timer?
     private var idleTrimArmed = false
     private var lastRendered: CFTimeInterval = 0
     static let idleTrimDelay: TimeInterval = 2
-    static let ambientFrameRate = 60
-    static let interactiveWindow: CFTimeInterval = 1
-    private var tilesAwaited: (since: CFTimeInterval, limit: CFTimeInterval)? = (CACurrentMediaTime(), WidgetRenderSession.firstTilesLimit)
-    static let firstTilesLimit: CFTimeInterval = 1
-    static let shownTilesLimit: CFTimeInterval = 0.3
     static let trimDelay: TimeInterval = 1
     private var destroyed = false
     private var placeholders: [String: CALayer] = [:]
@@ -182,11 +173,11 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     private func apply(_ settings: WidgetRenderSettings) {
-        let matrix = WidgetColorMatrix.validated(settings.colorMatrix)
+        let matrix = WidgetColorMatrix(settings.colorMatrix)
         if let ring = ring, ring.colorMatrix != matrix {
             ring.colorMatrix = matrix
             ring.invalidate()
-            scheduleAnimationFrame(CACurrentMediaTime())
+            scheduleAnimationFrame(ProcessInfo.processInfo.systemUptime)
         }
         guard let renderer = renderer else {
             return
@@ -285,7 +276,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             client?.surface(slot, surface: surface)
         }
         if !surfaces.isEmpty {
-            produced = false
+            pacing.surfacesReplaced()
         }
     }
 
@@ -342,23 +333,12 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     private func tick() {
-        guard !waitsForContent, !destroyed, visible || !produced, let ring = ring, let stage = stage, let root = stage.root else {
+        guard !waitsForContent, !destroyed, visible || !pacing.produced, let ring = ring, let stage = stage, let root = stage.root else {
             return
         }
-        let now = CACurrentMediaTime()
-        let display = min(240, max(30, settings.frameRate))
-        let rate = now - lastInput < WidgetRenderSession.interactiveWindow ? display : min(display, WidgetRenderSession.ambientFrameRate)
-        let interval = 1.0 / Double(rate)
-        if let awaited = tilesAwaited {
-            if renderer?.isPrepared == true || now - awaited.since > awaited.limit {
-                tilesAwaited = nil
-            } else {
-                scheduleAnimationFrame(now + WidgetRenderSession.retryDelay * 2)
-                return
-            }
-        }
-        if produced, now - lastFrame < interval * 0.9 {
-            scheduleAnimationFrame(lastFrame + interval)
+        let now = ProcessInfo.processInfo.systemUptime
+        if case let .wait(until) = pacing.step(now: now, displayRate: settings.frameRate, isPrepared: renderer?.isPrepared == true) {
+            scheduleAnimationFrame(until)
             return
         }
         let generation = self.generation
@@ -370,40 +350,31 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             guard let self = self, !self.destroyed, self.generation == generation else {
                 return
             }
-            self.produced = true
+            self.pacing.frameProduced()
             self.client?.frame(rendered.number, slot: rendered.slot, width: Double(size.width), height: Double(size.height), top: Double(top), sizes: sizes)
         }
-        if outcome == .unchanged {
-            blockedSince = nil
-            scheduleAnimationFrame(ring.nextFrameTime)
-            return
-        }
-        if outcome == .idle {
-            WidgetRenderSession.emptyRenders += 1
-        }
-        if outcome == .rendered {
-            lastFrame = max(lastFrame + interval, now - interval)
-            scheduleIdleTrim(now)
-        }
-        if outcome == .blocked {
-            blockedSince = blockedSince ?? now
-        } else {
-            blockedSince = nil
-        }
-        if outcome == .blocked, ring.slots.count < WidgetRenderXPCInterface.initialSlots || (blockedSince.map { now - $0 > max(interval * 3, 0.025) } ?? false), let (slot, surface) = ring.grow() {
-            blockedSince = nil
+        switch outcome {
+        case .blocked:
+            guard pacing.blocked(now: now, slots: ring.slots.count), let (slot, surface) = ring.grow() else {
+                return scheduleAnimationFrame(now + WidgetFramePacing.retryDelay)
+            }
+            pacing.unblocked()
             client?.surface(slot, surface: surface)
             DispatchQueue.main.async { [weak self] in
                 self?.tickGuarded()
             }
-        } else if outcome == .blocked {
-            scheduleAnimationFrame(CACurrentMediaTime() + WidgetRenderSession.retryDelay)
-        } else {
-            scheduleAnimationFrame(ring.nextFrameTime)
+            return
+        case .rendered:
+            pacing.rendered(now: now)
+            scheduleIdleTrim(now)
+        case .idle:
+            pacing.unblocked()
+            WidgetRenderSession.emptyRenders += 1
+        case .unchanged:
+            pacing.unblocked()
         }
+        scheduleAnimationFrame(ring.nextFrameTime)
     }
-
-    static let retryDelay: CFTimeInterval = 0.004
 
     private func scheduleIdleTrim(_ now: CFTimeInterval) {
         lastRendered = now
@@ -426,7 +397,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         guard !destroyed else {
             return
         }
-        let remaining = lastRendered + WidgetRenderSession.idleTrimDelay - CACurrentMediaTime()
+        let remaining = lastRendered + WidgetRenderSession.idleTrimDelay - ProcessInfo.processInfo.systemUptime
         if remaining > 0.001 {
             timer.fireDate = Date(timeIntervalSinceNow: remaining)
             return
@@ -445,8 +416,8 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         guard time.isFinite, visible else {
             return
         }
-        let now = CACurrentMediaTime()
-        let due = max(now + WidgetRenderSession.retryDelay, time)
+        let now = ProcessInfo.processInfo.systemUptime
+        let due = max(now + WidgetFramePacing.retryDelay, time)
         if timer != nil, timerDue <= due {
             return
         }
@@ -587,31 +558,9 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             return
         }
         onMain { session in
-            if session.waitsForContent {
-                switch WidgetRenderSession.startupMessageType(json) {
-                case "beginTask":
-                    session.startupTaskDepth += 1
-                case "endTask":
-                    session.startupTaskDepth = max(0, session.startupTaskDepth - 1)
-                    if session.startupTaskDepth == 0, session.startupHasOperations { session.waitsForContent = false }
-                case "ops":
-                    session.startupHasOperations = true
-                    if session.startupTaskDepth == 0 { session.waitsForContent = false }
-                case "query":
-                    session.waitsForContent = false
-                default:
-                    break
-                }
-            }
+            session.startup.receive(json)
             session.renderer?.send(json)
         }
-    }
-
-    private static func startupMessageType(_ json: String) -> String? {
-        for type in ["beginTask", "endTask", "ops", "query"] {
-            if json.hasPrefix("{\"type\":\"\(type)\"") { return type }
-        }
-        return ((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any])?["type"] as? String
     }
 
     func setTheme(_ theme: String) {
@@ -627,9 +576,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             session.trimTimer?.invalidate()
             session.trimTimer = nil
             if visible {
-                if session.produced {
-                    session.tilesAwaited = (CACurrentMediaTime(), WidgetRenderSession.shownTilesLimit)
-                }
+                session.pacing.shown(now: ProcessInfo.processInfo.systemUptime)
                 if let stage = session.stage, let ring = session.ring, ring.isEmpty {
                     session.announce(ring.resize(pixelWidth: stage.pixelSize.width, pixelHeight: stage.pixelSize.height))
                 }
@@ -650,7 +597,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     func setSize(width: Double, height: Double, scale: Double) {
-        guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, width <= 4096, height <= WidgetRenderXPCInterface.maxHeight, scale >= 1, scale <= 4 else {
+        guard WidgetRenderLimits.acceptsSize(width: width, height: height, scale: scale) else {
             return
         }
         onMain { session in
@@ -664,8 +611,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     func setViewport(top: Double, height: Double) {
-        let limit = WidgetRenderXPCInterface.maxHeight
-        guard top.isFinite, height.isFinite, top > -limit, top <= limit, height > 0, height <= limit else {
+        guard WidgetRenderLimits.acceptsViewport(top: top, height: height) else {
             return
         }
         onMain { session in
@@ -679,7 +625,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     private func canvasChanged(_ stage: WidgetRenderStage, ring: WidgetFrameRing) {
-        if !visible && produced {
+        if !visible && pacing.produced {
             guard !ring.isEmpty else {
                 return
             }
@@ -703,7 +649,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
     }
 
     func input(_ event: Data) {
-        guard let input = WidgetRenderXPCInterface.decode(WidgetRemoteInput.self, from: event) else {
+        guard let input = WidgetRenderWire.decodeInput(event) else {
             return
         }
         onMain { $0.dispatch(input) }
@@ -737,7 +683,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
 
     private func answer(_ ask: WidgetRemoteAsk, renderer: LiteHTMLWidgetRenderer) -> WidgetRemoteAnswer {
         if ask.call == .agentClick || ask.call == .agentPress {
-            lastInput = CACurrentMediaTime()
+            pacing.receiveInput(now: ProcessInfo.processInfo.systemUptime)
         }
         switch ask.call {
         case .agentState:
@@ -765,7 +711,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
             guard let stage = stage, let x = ask.x, let y = ask.y, x.isFinite, y.isFinite else {
                 return WidgetRemoteAnswer(ok: false)
             }
-            lastInput = CACurrentMediaTime()
+            pacing.receiveInput(now: ProcessInfo.processInfo.systemUptime)
             let location = stage.windowPoint(CGPoint(x: x, y: y))
             guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
                 return WidgetRemoteAnswer(ok: false)
@@ -792,7 +738,7 @@ final class WidgetRenderSession: NSObject, WidgetRenderServiceXPC {
         guard let stage = stage, input.x.isFinite, input.y.isFinite else {
             return
         }
-        lastInput = CACurrentMediaTime()
+        pacing.receiveInput(now: ProcessInfo.processInfo.systemUptime)
         let location = stage.windowPoint(CGPoint(x: input.x, y: input.y))
         let flags = NSEvent.ModifierFlags(rawValue: input.modifiers).intersection([.shift, .control, .option, .command, .capsLock])
         let number = stage.window.windowNumber

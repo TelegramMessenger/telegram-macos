@@ -1,0 +1,415 @@
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import files
+from files import extended, read, write
+from generated import generated_sources, source_stamp
+from package import check_paths
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+IOS = REPO / "submodules/telegram-ios"
+SUB = IOS / "submodules"
+PATCH = HERE / "Patches/client.patch"
+GENERATOR_REVISION = "52a7bbfe55^"
+TOOLS = {"git": "install Git", "swift": "install Swift 6.2 or newer from swift.org"}
+
+SWIFT_SOURCES = {
+    "SwiftSignalKit": SUB / "SSignalKit/SwiftSignalKit2/Source",
+    "ManagedFile": SUB / "ManagedFile/Sources",
+    "RangeSet": SUB / "Utils/RangeSet/Sources",
+    "Emoji": SUB / "Emoji/Sources",
+    "MediaPreuploadRegistry": SUB / "MediaPreuploadRegistry/Sources",
+    "SimBindRules": SUB / "SimBindRules/Sources",
+    "FlatBuffers": SUB / "TelegramCore/FlatBuffers/Sources",
+    "Postbox": SUB / "Postbox/Sources",
+    "TelegramCore": SUB / "TelegramCore/Sources",
+    "MTProtoRustEngine": SUB / "MTProtoRustEngine/Sources/MTProtoRustEngine",
+    "MTProtoRustEngineMapping": SUB / "MTProtoRustEngine/Sources/MTProtoRustEngineMapping",
+}
+
+TREES = {
+    "Sources/sqlcipher": SUB / "sqlcipher",
+    "Sources/LeanMimalloc": IOS / "third-party/lean-runtime/mimalloc",
+    "Sources/LeanRuntime": IOS / "third-party/lean-runtime/lean",
+    "engine": IOS / "third-party/mtproto-engine",
+    **{f"libvpx/{name}": IOS / "third-party/libvpx/libvpx" / name for name in "vp9 vpx vpx_dsp vpx_mem vpx_ports vpx_scale vpx_util".split()},
+}
+
+FILES = {
+    "Sources/MTProtoEngineFFI/include/mtproto_engine.h": IOS / "third-party/mtproto-engine/crates/mtproto-ffi/include/mtproto_engine.h",
+    "Sources/WebProxyTransport/WebProxyConfiguration.swift": SUB / "WebProxyTransport/Sources/WebProxyConfiguration.swift",
+    "libvpx/LICENSE": IOS / "third-party/libvpx/libvpx/LICENSE",
+}
+
+PACKAGES = REPO / "packages"
+PORTABLE = {
+    "AlbumGeometry": PACKAGES / "ChatCore/Sources/AlbumGeometry",
+    "PlatformServices": PACKAGES / "PlatformServices/Sources/PlatformServices",
+    "IsolatedProcessNative": PACKAGES / "PlatformIsolation/Sources/IsolatedProcessNative",
+    "IsolatedProcess": PACKAGES / "PlatformIsolation/Sources/IsolatedProcess",
+    "ImageDecodeIsolated": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeIsolated",
+    "ImageDecodeHelperCore": PACKAGES / "ImageDecodePortable/Sources/ImageDecodeHelperCore",
+}
+LOOM_COMMIT = "0cd26807e6b87d1a47c4931e6cbd54a7d31ec777"
+RESOURCES = PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources"
+LOOM_TARGETS = ("LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomTiledImport", "LoomCore", "LoomCompiler")
+DESKTOP_ONLY = {"main.swift", "Bench.swift", "Android.swift", "DemoScreens.swift"}
+
+APP = {
+    "Account/LoomAppDataAuth.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataAuth.swift",
+    "Account/LoomAppDataSessions.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomAppDataSessions.swift",
+    "Account/LoomPasswordFlow.swift": PACKAGES / "TelegramCoreBackend/Sources/TelegramCoreBackend/LoomPasswordFlow.swift",
+    "Account/AuthPhoneInputModel.swift": PACKAGES / "AuthUI/Sources/AuthUI/PhoneInputComponents/AuthPhoneInputModel.swift",
+    "Account/PhoneNumberFormatting.swift": PACKAGES / "AuthUI/Sources/AuthUI/PhoneInputComponents/PhoneNumberFormatting.swift",
+    "Account/UnauthorizedConfiguration.swift": PACKAGES / "InAppSettings/Sources/InAppSettings/UnauthorizedConfiguration.swift",
+    "ComposerMarkdownScanner.swift": PACKAGES / "InputView/Sources/InputView/ComposerMarkdownScanner.swift",
+}
+APP_IMPORTS = re.compile(r"^import (?:AuthenticationServices|InAppSettings|InputDataUI|Localization|TelegramHelpers|ThemeSettings)\n", re.M)
+
+AUTH = "packages/AuthUI/Sources/AuthUI/Loom"
+LINKED = files.links(REPO, REPO) | files.links(IOS, IOS) if sys.platform == "win32" else frozenset()
+DOCUMENTS = {
+    "client.window": "tools/portable-client/Loom",
+    **{f"chatlist.{name}": "packages/ChatListUI/Sources/ChatListUI/Loom" for name in ("list", "search")},
+    **{name: "packages/SettingsUI/Sources/SettingsUI/Loom" for name in "settings.root settings.privacy settings.privacy.selective settings.privacy.exceptions settings.twostep settings.twostep.entry settings.twostep.reset settings.sessions settings.blocked settings.notifications settings.reactionnotifications settings.notificationcategory settings.notificationexception settings.notificationsound sessions.session proxy.list proxy.edit".split()},
+    **{f"chat.{name}": "packages/ChatUI/Sources/ChatUI/Loom" for name in "history.list.drawn message.menu actions.menu".split()},
+    "peer.info.rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
+    "app.peer_picker": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
+    **{f"auth.{step}": AUTH for step in "root loading qr phone code password email emailsetup word awaitingreset signup".split()},
+    "peer.info.member-rows": "packages/PeerInfoUI/Sources/PeerInfoUI/Loom",
+    "channel.admin.labels": "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom",
+    "channel.visibility": "packages/ChannelSettingsUI/Sources/ChannelSettingsUI/Loom",
+    "client.peer.edit": "tools/portable-client/Loom",
+    **{f"peermedia.{name}": "packages/PeerMediaUI/Sources/PeerMediaUI/Loom" for name in ("window", "track")},
+    **{f"settings.{name}": "packages/SettingsUI/Sources/SettingsUI/Loom" for name in ("editAccountInfo", "username")},
+}
+ICONS = {**{f"icon.notify.{name[0].lower()}{name[1:]}": {"file": f"Icon_SettingsNotify{name}.svg"} for name in "PrivateChats GroupChats Channels Stories Reactions".split()},
+         **{f"client.{name}": {"file": f"Icon_{file}.svg"} for name, file in {"play": "ChatMusicPlay", "pause": "ChatMusicPause", "muted": "VideoMessageMutedIcon", "download": "MediaDownload", "done": "Check", "file": "MessageFile", "remove": "CompactStreamingFetchingCancel"}.items()},
+         "eye.slash.fill": {"file": "Icon_Eye_Off.svg", "tint": "#ffffff"},
+         **{f"client.{name}": {"file": f"Icon_{file}.svg", "tint": "#ffffff", "plate": "round:#976fff:0:24"} for name, file in {"premiumUsers": "Peer_Premium", "miniApps": "FilterBots"}.items()},
+         "icon.deleteItem": {"file": "Icon_Editor_Delete.svg", "tint": "palette.redUI"},
+         "icon.privacy.passcode": {"file": "Icon_SettingsSecurity.svg", "plate": "square:#ffffff:3:24", "tint": "palette.greenUI"}}
+ANIMATIONS = {"lottie:login_airplane*": "login_airplane", "lottie:code_note*": "code_note", "lottie:pirate_flag*": "pirate_flag", "lottie:duck_empty*": "duck_empty",
+              **{f"lottie:{name}:*": name for name in sorted(file.stem for file in (REPO / "Resources/tgs").glob("device_*.tgs"))},
+              **{f"lottie:{name}:*": f"menu/{name}" for name in sorted(file.stem for file in (REPO / "Resources/tgs/menu").glob("menu_*.tgs"))}}
+
+EXCLUDED = {
+    "mtproto-engine": ["bench", "docs", "fuzz", "security", "scripts"],
+}
+
+DROPPED = [
+    "Sources/Postbox/MappedFile.swift",
+    "Sources/MTProtoRustEngine/RustCarrierStreams.swift",
+    "Sources/MTProtoRustEngine/RustStreamHost.swift",
+    "Sources/MTProtoRustEngine/RustNetworkIdentity.swift",
+]
+
+POSIX_CALLS = "open close read write pread pwrite lseek ftruncate fsync fcntl flock lstat fstat unlink rename mkdir rmdir opendir readdir closedir link utime chmod usleep gettimeofday localtime_r gmtime_r timegm getpid".split()
+POSIX_TYPES = "dirent DIR utimbuf timeval".split()
+POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT S_IFDIR S_IFREG S_IFLNK S_IRWXU S_IRUSR S_IWUSR S_IXUSR LOCK_SH LOCK_EX LOCK_NB LOCK_UN F_GETFD F_GETPATH F_FULLFSYNC DT_UNKNOWN DT_DIR DT_REG DT_LNK".split()
+POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit"}
+
+RENAMES = [
+    (re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
+    (re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
+    (re.compile(r"(?<=: )(stat|statfs|tm)\b(?=\s*(?:[,){=]|$))", re.M), r"posix_\1"),
+    (re.compile(r"(?<![\w.])(" + "|".join(POSIX_TYPES) + r")\b(?=[()>?]|$)", re.M), r"posix_\1"),
+    (re.compile(r"(?<![\w.])(mode_t|dev_t|ino_t|off_t|useconds_t)\b"), r"posix_\1"),
+    (re.compile(r"\b__darwin_ino64_t\b"), "posix_ino_t"),
+    (re.compile(r"(?<![\w.])truncate(?=\(self\.partialPath)"), "posix_truncate"),
+    (re.compile(r"(?<![\w.])(" + "|".join(POSIX_VALUES) + r")\b"), r"POSIX_\1"),
+]
+
+COMMON_RENAMES = [
+    (re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
+    (re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
+    (re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
+    (re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
+    (re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
+]
+
+
+def run(*command, cwd=None, **options):
+    return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
+
+
+def run_script(script, *arguments):
+    run(sys.executable, "-B", script, *arguments, env=os.environ | {"PYTHONUTF8": "1"}, stdout=subprocess.DEVNULL)
+
+
+def copy(source, target):
+    files.copy(source, target, EXCLUDED.get(source.name, ()), LINKED)
+
+
+def reduced_lean_io(source):
+    text = read(source)
+
+    def between(start, end):
+        first = text.index(start)
+        return text[first:text.index(end, first)]
+
+    parts = [
+        '#include <chrono>\n#include <cstdlib>\n#include <iostream>\n#include <string>\n',
+        '#include "runtime/alloc.h"\n#include "runtime/io.h"\n#include "runtime/object.h"\n#include "runtime/option_ref.h"\n#include "runtime/thread.h"\n\nextern "C" lean_object *lean_io_error_to_string(lean_object *error);\n\nnamespace lean {\n\n',
+        between('extern "C" LEAN_EXPORT void lean_io_result_show_error', "static obj_res mk_file_not_found_error"),
+        between("/* monoMsNow : BaseIO Nat */", "/* getRandomBytes"),
+        between("/* getNumHeartbeats : BaseIO Nat */", 'extern "C" LEAN_EXPORT obj_res lean_io_getenv'),
+        between('extern "C" LEAN_EXPORT obj_res lean_st_mk_ref', "void initialize_io()"),
+        "void initialize_io() {\n}\n\nvoid finalize_io() {\n}\n}\n",
+    ]
+    write(source.with_name("io_reduced.cpp"), "".join(parts))
+    source.unlink()
+
+
+def generated_api(cache):
+    tree = cache / "generator"
+    if not tree.exists():
+        try:
+            files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift")
+        except subprocess.CalledProcessError:
+            sys.exit("the pure-Swift generator is missing from the telegram-ios history")
+    package = tree / "build-system/SwiftTL"
+    build = ["swift", "build", "-c", "release", "--package-path", package]
+    program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
+    if not program.exists():
+        run(*build, stdout=subprocess.DEVNULL)
+    scheme = read(SUB / "TelegramApi/swift_scheme.tl")
+    output = cache / "api"
+    stamp = cache / "api.stamp"
+    if not stamp.is_file() or stamp.read_text() != source_stamp(scheme, output):
+        stamp.unlink(missing_ok=True)
+        shutil.rmtree(output, ignore_errors=True)
+        output.mkdir(parents=True)
+        source = cache / "swift_scheme.tl"
+        write(source, scheme)
+        run(program, source, output, stdout=subprocess.DEVNULL)
+        if not any(path.stat().st_size for path in output.glob("*.swift")):
+            sys.exit("SwiftTL did not generate the TelegramApi sources")
+        write(source, source_stamp(scheme, output))
+        files.rename(source, stamp)
+    return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+
+
+def copy_generated(base, cache):
+    prepared = {
+        "Sources/FlatSerialization": (SUB / "TelegramCore/FlatSerialization/Sources", "FlatSerialization"),
+        "Sources/LeanSyncCoreC": (SUB / "TelegramCore/SyncCore/SwiftPMGenerated", "SyncCore"),
+        "Sources/TelegramCore/State/Core/SwiftPMGenerated": (SUB / "TelegramCore/Sources/State/Core/SwiftPMGenerated", "TelegramCore"),
+        "Sources/Postbox/SwiftPMGenerated": (SUB / "Postbox/Sources/SwiftPMGenerated", "Postbox"),
+    }
+    if all(source.is_dir() and any(source.iterdir()) for source, _ in prepared.values()):
+        chosen = {target: source for target, (source, _) in prepared.items()}
+    else:
+        generated = generated_sources(IOS, cache)
+        chosen = {target: generated / name for target, (_, name) in prepared.items()}
+    for target, source in chosen.items():
+        shutil.rmtree(base / target, ignore_errors=True)
+        copy(source, base / target)
+
+
+def credentials(text, environment):
+    values = []
+    for literal, name, unset in ((r"apiId:\s*Int32 \{\s*return (\d+)", "TELEGRAM_API_ID", "9"), (r'apiHash:\s*String \{\s*return "(\w+)"', "TELEGRAM_API_HASH", "")):
+        found = re.search(literal, text)
+        values.append(found.group(1) if found else environment.get(name, unset))
+    if not re.fullmatch(r"\d+", values[0]) or not re.fullmatch(r"\w*", values[1]):
+        sys.exit("TELEGRAM_API_ID must be a number and TELEGRAM_API_HASH letters and digits")
+    if not values[1]:
+        print("TELEGRAM_API_ID and TELEGRAM_API_HASH are not set, so this client can show --sample but can't sign in", file=sys.stderr)
+    return values
+
+
+def build_base(base, cache):
+    for name in ("Package.swift", "package.py"):
+        copy(HERE / name, base / name)
+    for name in ("native", "playback"):
+        copy(HERE / name, base / name)
+    for name, source in SWIFT_SOURCES.items():
+        copy(source, base / "Sources" / name)
+    for name, source in TREES.items():
+        copy(source, base / name)
+    for name, source in FILES.items():
+        copy(source, base / name)
+    copy_generated(base, cache)
+    api = base / "Sources/TelegramApi"
+    api.mkdir(parents=True, exist_ok=True)
+    generated, functions = generated_api(cache)
+    for source in generated.glob("*.swift"):
+        write(api / source.name, re.sub(r"\bguard(?=!\.)|(?<=\()guard(?=\))", "`guard`", read(source)))
+    copy(functions, api / functions.name)
+    current = SUB / "TelegramApi/Sources"
+    for source in [current / "Buffer.swift", current / "TelegramApiLogger.swift", *current.glob("SecretApiLayer*.swift")]:
+        copy(source, api / source.name)
+    reduced_lean_io(base / "Sources/LeanRuntime/runtime/io.cpp")
+    for name in DROPPED:
+        (base / name).unlink()
+    for shim in sorted((HERE / "Shims").iterdir()):
+        if shim.is_dir():
+            copy(shim, base / "Sources" / shim.name)
+    for host in sorted((HERE / "Hosts").glob("*")):
+        copy(host, base / "Sources" / host.name)
+    build_app(base, cache)
+    configuration = next(text for text in map(read, (REPO / "packages/ApiCredentials/Sources/ApiCredentials").glob("*.swift")) if "apiHash" in text)
+    identifier, secret = credentials(configuration, os.environ)
+    write(base / "Sources/ClientSession/ClientCredentials.swift", f'enum ClientCredentials {{\n    static let id: Int32 = {identifier}\n    static let hash = "{secret}"\n}}\n')
+    for module in [*SWIFT_SOURCES, "FlatSerialization", "TelegramApi"]:
+        for path in (base / "Sources" / module).rglob("*.swift"):
+            text = read(path)
+            changed = text
+            for pattern, replacement in COMMON_RENAMES + (RENAMES if module in POSIX_MODULES else []):
+                changed = pattern.sub(replacement, changed)
+            for name in set(re.findall(r"^ {4,}func (\w+)\(", text, re.M)) & set(POSIX_CALLS):
+                if f" {name}(" in text and not re.search(rf"\b{name}\((?:fd|self\.fd|descriptor)\b", text):
+                    changed = changed.replace(f"posix_{name}(", f"{name}(")
+            if changed != text:
+                write(path, changed)
+
+
+def loom_source(cache):
+    source = cache / f"loom-{LOOM_COMMIT}"
+    if source.exists():
+        return source
+    repository = PACKAGES / "Loom"
+    if subprocess.run(["git", "cat-file", "-e", f"{LOOM_COMMIT}^{{commit}}"], cwd=repository, stderr=subprocess.DEVNULL).returncode:
+        run("git", "fetch", "-q", "origin", LOOM_COMMIT, cwd=repository)
+    files.unpack(repository, LOOM_COMMIT, source, "Sources", "Devkit")
+    return source
+
+
+def build_app(base, cache):
+    loom = loom_source(cache)
+    desktop = loom / "Devkit/desktop"
+    for name in LOOM_TARGETS:
+        copy(loom / "Sources" / name, base / "Sources" / name)
+    copy(desktop / "Sources/CLoomHost", base / "Sources/CLoomHost")
+    for name in ("gpui", "media"):
+        copy(loom / "Devkit" / name, base / "host" / name)
+    app = base / "Sources/ClientApp"
+    for source in sorted((desktop / "Sources/LoomDesktop").glob("*.swift")):
+        if source.name not in DESKTOP_ONLY:
+            copy(source, app / "Desktop" / source.name)
+    for name, source in APP.items():
+        (app / name).parent.mkdir(parents=True, exist_ok=True)
+        write(app / name, APP_IMPORTS.sub("", read(source)))
+    for name, source in PORTABLE.items():
+        copy(source, base / "Sources" / name)
+    api = base / "Sources/LoomTelegramAPI"
+    copy(PACKAGES / "LoomTelegramAPI/Sources/LoomTelegramAPI", api)
+    run_script(REPO / "tools/loom-bindings", "--app-data", RESOURCES / "TelegramLibraries.json", api / "AppData.swift")
+    output = base / "app"
+    run_script(desktop / "sync-fixtures.py", REPO, output, *(f"{name}={folder}" for name, folder in DOCUMENTS.items()))
+    copy(HERE / "Loom/client.profile.loom", output / "fixtures/client.profile.loom")
+    for mock in (output / "fixtures").glob("*.mock.json"):
+        mock.unlink()
+    files.use_unix_newlines(output)
+    copy(desktop / "windows/LoomDesktop.exe.manifest", output / "ClientApp.exe.manifest")
+    table = read(REPO / "Telegram-Mac/en.lproj/Localizable.strings", "utf-16")
+    lines = (re.sub(r'"\s*=\s*"', '" = "', line.strip(), count=1) for line in table.splitlines())
+    write(output / "assets/Localizable.strings", "\n".join(line for line in lines if re.fullmatch(r'".+" = ".*";', line)) + "\n")
+    icons = output / "assets/icons"
+    copy(HERE / "Loom/families", output / "assets/prelude/families")
+    for icon in ICONS.values():
+        copy(PACKAGES / "TelegramTheme/Sources/TelegramTheme/Icons" / icon["file"], icons / icon["file"])
+    write(icons / "icons.json", json.dumps({**json.loads(read(icons / "icons.json")), **ICONS}, indent=1))
+    media = output / "assets/media"
+    names = json.loads(read(media / "media.json"))
+    names = {name: file for name, file in names.items() if name.startswith("bubble.")}
+    for name, file in ANIMATIONS.items():
+        source = REPO / f"Resources/tgs/{file}.tgs"
+        if source.exists():
+            copy(source, media / source.name)
+            names[name] = source.name
+    for path in media.iterdir():
+        if path.name != "media.json" and path.name not in names.values():
+            path.unlink()
+    write(media / "media.json", json.dumps(names, indent=1))
+    sample, clips = output / "assets/sample", HERE / "playback/tests/media"
+    for name, source in {"photo.png": REPO / "images/tg.png", "photo.jpg": REPO / "Resources/premium/flecks.jpg", "sticker.webp": loom / "Devkit/media/fixtures/sample.webp", "sticker.tgs": REPO / "Resources/tgs/duck_empty.tgs",
+                         "sticker.webm": clips / "sticker.webm", "emoji.webm": clips / "emoji.webm", "thumbsup.tgs": REPO / "Resources/tgs/thumbsup.tgs", "diamond.tgs": REPO / "Resources/tgs/diamond.tgs", "video.jpg": clips / "tone.jpg", **{f"{name}.mp4": clips / "tone.mp4" for name in ("video", "round", "animation")},
+                         "animation.gif": clips / "count.gif", "voice.ogg": clips / "voice.ogg", "notes.txt": REPO / "LICENSE", "music.mp3": clips / "tone.mp3"}.items():
+        copy(source, sample / name)
+
+
+def shimmed(name):
+    parts = Path(name).parts
+    if parts[0] in {"Package.swift", "package.py", "native", "playback", "app"} or name.startswith((*(f"Sources/{target}/" for target in (*LOOM_TARGETS, *PORTABLE)),)):
+        return True
+    return parts[0] == "Sources" and len(parts) > 2 and any((root / Path(*parts[1:])).exists() for root in (HERE / "Shims", HERE / "Hosts"))
+
+
+def save(pristine, tree):
+    recorded = files.sections(PATCH.read_bytes()) if PATCH.exists() else {}
+    kept = []
+    for name in sorted(files.listed(pristine) | files.listed(tree)):
+        old, new = (path.read_bytes() if path.exists() else None for path in (extended(pristine / name), extended(tree / name)))
+        new = new and files.unix_newlines(new)
+        if old == new or shimmed(name):
+            continue
+        try:
+            if name not in recorded or not files.fits(old, recorded[name], new):
+                recorded[name] = files.difference(pristine.parent, name, old, new)
+        except ValueError as error:
+            sys.exit(f"cannot record {name}: {error}")
+        kept.append(recorded[name])
+    PATCH.write_bytes(b"".join(kept))
+    print(f"{len(kept)} files in {PATCH.relative_to(REPO)}")
+
+
+def patch(base, pristine=None):
+    changes = {}
+    for name, section in files.sections(PATCH.read_bytes()).items() if PATCH.exists() else ():
+        path = extended(base / name)
+        try:
+            changes[path] = files.applied(path.read_bytes() if path.exists() else None, section)
+        except ValueError as error:
+            sys.exit(f"{PATCH.name} does not apply to {name}: {error}")
+    if pristine is not None:
+        files.mirror(base, pristine)
+    for path, changed in changes.items():
+        if changed is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(changed)
+        else:
+            path.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Stage the portable Telegram client sources")
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--save", action="store_true", help="record edits made in the staged tree as Patches/client.patch")
+    options = parser.parse_args()
+    output = options.output.resolve()
+    tree = output / "tree"
+    cache = output / "cache"
+    pristine = output / "base"
+    if options.save:
+        if not pristine.is_dir() or not tree.is_dir():
+            sys.exit(f"{output} has no staged tree: run stage.py without --save first")
+        save(pristine, tree)
+        return
+    for tool, hint in TOOLS.items():
+        if shutil.which(tool) is None:
+            sys.exit(f"{tool} is not on PATH: {hint} and open a new terminal")
+    check_paths(REPO, output, tempfile.gettempdir())
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
+        base = Path(scratch) / "a"
+        base.mkdir()
+        build_base(base, cache)
+        patch(base, pristine)
+        files.mirror(base, tree, kept=files.BUILT)
+    print(tree)
+
+
+if __name__ == "__main__":
+    main()

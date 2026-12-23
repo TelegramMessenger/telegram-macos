@@ -3,6 +3,7 @@ import Cocoa
 import LoomAppKit; import TelegramThemeShare
 import Postbox
 import TelegramCore
+import MTProtoRustEngine
 import ApiCredentials
 import SwiftSignalKit
 import ThemeSettings
@@ -53,9 +54,9 @@ class ShareViewController: NSViewController {
         installTelegramThemeHooks()
         ImageDecodeClient.install(bundle: Bundle(for: ShareViewController.self))
         if LottieRenderPool.shared == nil {
-            LottieRenderPool.install(serviceName: LottieRenderPool.embeddedServiceName(bundle: Bundle(for: ShareViewController.self)), log: { text in
+            LottieRenderPool.install(log: { text in
                 Logger.shared.log("LottieRender", text)
-            })?.prewarm()
+            }).prewarm()
         }
         LoomCompilerClient.install()
         LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
@@ -266,18 +267,14 @@ class ShareViewController: NSViewController {
         
         let rootPath = containerUrl.path
 
+        let application = Platform.current.application
         let appData: Signal<Data?, NoError> = Signal { subscriber in
-            subscriber.putNext(ApiEnvironment.appData)
+            subscriber.putNext(ApiEnvironment.appData(certificateDigest: application.signingCertificateDigest))
             subscriber.putCompletion()
             return EmptyDisposable
         } |> runOn(.concurrentBackgroundQueue())
         
-        var useBetaFeatures: Bool = false
-        #if BETA || DEBUG
-        useBetaFeatures = false
-        #endif
-        
-        let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: 90, voipVersions: [], appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? deviceModelPretty(), useBetaFeatures: useBetaFeatures, isICloudEnabled: false)
+        let networkArguments = NetworkInitializationArguments(apiId: ApiEnvironment.apiId, apiHash: ApiEnvironment.apiHash, languagesCategory: ApiEnvironment.language, appVersion: ApiEnvironment.version, voipMaxLayer: 90, voipVersions: [], appData: appData, externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in return .complete() }, autolockDeadine: .single(nil), encryptionProvider: OpenSSLEncryptionProvider(), deviceModelName: ApiEnvironment.customDeviceModel ?? Platform.current.application.deviceModelName, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: RustNetworkEngineFactory())
         
         let sharedContext = SharedAccountContext(accountManager: accountManager, networkArguments: networkArguments, rootPath: rootPath, encryptionParameters: encryptionParameters, appEncryption: appEncryption, displayUpgradeProgress: { _ in })
         

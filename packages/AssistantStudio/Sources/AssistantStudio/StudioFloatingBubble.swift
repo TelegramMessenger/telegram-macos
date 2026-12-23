@@ -1,5 +1,6 @@
-import AppKit
+import Foundation
 import LoomCore
+import LoomTools
 @_spi(LoomTools) import LoomUI
 
 public final class StudioFloatingBubble {
@@ -8,16 +9,13 @@ public final class StudioFloatingBubble {
     public private(set) var isOpen = false
     public var onClose: (() -> Void)?
     private let screen: StudioLoomScreen
+    private let hostSize = LoomLayerSlot()
     private var lastEntryCount = 0
-    private var constraints: [NSLayoutConstraint] = []
-
-    static let cardSize = NSSize(width: 376, height: 488)
-    static let margin: CGFloat = 32
 
     public init(session: StudioDeveloperSession) {
         self.session = session
         let images = StudioFileImages(directory: session.studio.environment.renderDirectory)
-        let frame = NSRect(x: 0, y: 0, width: Self.cardSize.width + 2 * Self.margin, height: Self.cardSize.height + 2 * Self.margin)
+        let frame = CGRect(origin: .zero, size: StudioBubbleLayout.size)
         let screen = StudioLoomScreen(document: StudioPanelDocuments.floatingBubble, localize: { $0 }, images: images, frame: frame)
         self.screen = screen
         view = screen.view
@@ -25,35 +23,28 @@ public final class StudioFloatingBubble {
         view.passesThroughUnpainted = true
         view.setAccessibilityIdentifier("assistant.floatingBubble")
         view.isHidden = true
+        hostSize.view.autoresizingMask = [.width, .height]
+        hostSize.onResize = { [weak self] in self?.view.frame = StudioBubbleLayout.frame(in: $0) }
         view.onEmit = { [weak self] name, args in self?.trigger(name, args) }
         screen.onRefresh = { [weak self] in self?.refresh() }
         screen.follow(session)
         refresh()
     }
 
-    public func open(in host: NSView, target: AssistantDropTarget?) {
+    public func open(in host: LoomEditorView, target: AssistantDropTarget?) {
         if let target {
             session.attachContext(target)
         }
         if view.superview !== host {
-            view.removeFromSuperview()
-            view.translatesAutoresizingMaskIntoConstraints = false
+            hostSize.view.removeFromSuperview()
+            hostSize.view.frame = host.bounds
+            host.addSubview(hostSize.view)
             host.addSubview(view)
-            let margin = Self.margin
-            constraints = [
-                view.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: margin - 16),
-                view.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: margin - 42),
-                view.widthAnchor.constraint(equalToConstant: Self.cardSize.width + 2 * margin),
-                view.heightAnchor.constraint(lessThanOrEqualTo: host.heightAnchor, constant: 2 * margin - 110),
-                view.heightAnchor.constraint(equalToConstant: Self.cardSize.height + 2 * margin),
-            ]
-            constraints.last?.priority = .defaultHigh
-            NSLayoutConstraint.activate(constraints)
+            view.frame = StudioBubbleLayout.frame(in: host.bounds.size)
         }
         isOpen = true
         view.isHidden = false
         refresh()
-        host.layoutSubtreeIfNeeded()
     }
 
     public func close() {

@@ -3,6 +3,7 @@ import TelegramLinks
 import FoundationUtils
 import Strings
 import MapKit
+import PlatformServices
 import AVFoundation
 import ApiCredentials
 import AppAnalytics
@@ -33,7 +34,7 @@ import ImageDecodeXPC
 import LockdownDialogs
 import LockdownMode
 import LoomCore
-import LoomAppKit; import Colors; import ColorEquality
+import LoomAppKit; import Colors
 import LoomTelegram
 import LoomTelegramAPI
 import TelegramCallsCore
@@ -107,7 +108,7 @@ extension AccountContext: LoomUIContextProviding, LoomWalletAccount {
     var loomMedia: LoomNativeControlFactory? {
         return { [weak self] element, _ in
             guard let self else { return nil }
-            return LoomMediaControl.make(element, context: self)
+            return LoomMediaControl.make(element, context: self) ?? StarsMedia.make(element)
         }
     }
 
@@ -130,22 +131,23 @@ private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @
     guard let colon = rest.firstIndex(of: ":"), size.width > 0, size.height > 0 else { return nil }
     let text = String(rest[rest.index(after: colon)...])
     let cap = rest[..<colon] == "logo" ? theme.icons[.login_qr_cap] : theme.icons[.login_qr_empty_cap]
-    let disposable = (qrCode(string: text, color: dayClassicPalette.text, backgroundColor: dayClassicPalette.background, icon: .custom(cap))
-    |> map { _, generate in
-        generate(TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: scale))?.makeImage()
-    }
-    |> deliverOnMainQueue).start(next: { deliver($0, true) })
-    return { disposable.dispose() }
+    deliver(QRCode.image(text, ink: dayClassicPalette.text, paper: dayClassicPalette.background, emblem: cap, side: size.width, scale: scale), true)
+    return {}
 }
 
 private func loomMapSnapshot(_ name: String, size: CGSize, scale _: CGFloat, deliver: @escaping LoomImagePipeline.Deliver) -> (() -> Void)? {
-    let point = name.dropFirst("map:".count).split(separator: ":").first?.split(separator: ",").compactMap { Double($0) } ?? []
+    let parts = name.dropFirst("map:".count).split(separator: ":")
+    let point = parts.first?.split(separator: ",").compactMap { Double($0) } ?? []
     guard point.count == 2, size.width > 0, size.height > 0 else { return nil }
     let options = MKMapSnapshotter.Options()
     options.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: point[0], longitude: point[1]), span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005))
     options.size = size
-    options.showsBuildings = false
-    if #available(macOS 10.14, *) { options.appearance = theme.appearance }
+    if parts.last == "thumbnail" {
+        options.showsPointsOfInterest = false
+    } else {
+        options.showsBuildings = false
+        if #available(macOS 10.14, *) { options.appearance = theme.colors.appearance.nsAppearance }
+    }
     let snapshotter = MKMapSnapshotter(options: options)
     snapshotter.start(with: .global()) { result, _ in
         let image = result?.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
@@ -159,7 +161,7 @@ private final class LoomInlineImage: LoomInlineMedia {
 
     static func make(_ id: String, tint: CGColor) -> LoomInlineImage? {
         guard id.hasPrefix("image:"), let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
-        let content = image.precomposed(NSColor(cgColor: tint) ?? theme.colors.text)
+        let content = image.precomposed(tint)
         let media = LoomInlineImage()
         media.layer.contents = content
         media.layer.contentsGravity = .center
@@ -193,7 +195,7 @@ private final class LoomInlineLottie: LoomInlineMedia {
         guard id.hasPrefix("lottie:"), size.width > 10 else { return nil }
         let parts = id.dropFirst("lottie:".count).split(separator: ":")
         guard let name = parts.first, let animation = LocalAnimatedSticker(rawValue: String(name)) else { return nil }
-        let color = NSColor(cgColor: tint) ?? theme.colors.text
+        let color = PlatformColor(tint)
         let file = animation.file
         let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: parts.dropFirst().contains("plain") ? nil : color), size: size, playPolicy: parts.dropFirst().contains("still") ? .framesCount(1) : parts.dropFirst().contains("once") ? .onceEnd : .loop, textColor: color)
         sticker.isPlayable = false
@@ -236,14 +238,15 @@ extension LoomTheme {
         })
     }
 
-    static func telegramColors(_ colors: ColorPalette) -> [String: NSColor] {
+    static func telegramColors(_ colors: ColorPalette) -> [String: PlatformColor] {
+        func system(_ color: PlatformSystemColor) -> PlatformColor { Platform.current.application.systemColor(color, appearance: colors.appearance) }
         return [
             "text": colors.text, "secondary": colors.grayText, "listGray": colors.listGrayText, "muted": colors.listGrayText, "darkGrayText": colors.darkGrayText, "accent": colors.accent,
             "linkBubble_incoming": colors.linkBubble_incoming, "linkBubble_outgoing": colors.linkBubble_outgoing, "selectMessageBubble": colors.selectMessageBubble,
             "accentText": colors.underSelectedColor, "premiumAccent": premiumGradient[1], "background": colors.listBackground, "groupedBackground": colors.listBackground, "card": colors.background,
             "elevatedBackground": colors.elevatedBackground,
-            "chatBadge": colors.badge, "chatBadgeMuted": colors.badgeMuted, "badgeOnAccent": (colors.accent.usingColorSpace(.sRGB) ?? colors.accent).lightness > 0.8 ? .black : .white,
-            "chatListBannerPress": colors.grayForeground.withAlphaComponent(0.1), "pickerSearch": colors.vibrant.blended(withFraction: 0.1, of: NSColor(0x000000)) ?? colors.vibrant,
+            "chatBadge": colors.badge, "chatBadgeMuted": colors.badgeMuted, "badgeOnAccent": colors.accent.sRGB.lightness > 0.8 ? .black : .white,
+            "chatListBannerPress": colors.grayForeground.withAlphaComponent(0.1), "pickerSearch": colors.vibrant.blended(withFraction: 0.1, of: PlatformColor(0x000000)),
             "surface": colors.grayBackground, "separator": colors.border, "track": colors.grayForeground, "progressTrack": colors.grayUI,
             "disabledTrack": colors.grayTransparent, "highlight": colors.grayHighlight, "red": colors.redUI, "green": colors.greenUI, "link": colors.link, "selection": colors.selectText, "focus": colors.focusAnimationColor,
             "grayIcon": colors.grayIcon, "accentIcon": colors.accentIcon, "indicator": colors.indicatorColor, "accentSelect": colors.accentSelect,
@@ -263,26 +266,14 @@ extension LoomTheme {
             "accentHighlight": colors.accent.highlighted, "avatarOrange": colors.peerAvatarOrangeBottom, "avatarViolet": colors.peerAvatarVioletBottom,
             "premiumGradientStart": premiumGradient[0], "premiumGradientEnd": premiumGradient[2],
             "white": .white, "black": .black, "clear": .clear, "gray": colors.grayText, "blue": colors.accent,
-            "orange": NSColor(0xff9500), "purple": NSColor(0xaf52de), "pink": NSColor(0xff2d55),
-            "indigo": NSColor(0x5856d6), "teal": NSColor(0x30b0c7), "yellow": NSColor(0xffcc00),
-            "chartLightBlue": NSColor(0x5ac8fa), "chartBlue": NSColor(0x3478f6), "chartGreen": NSColor(0x34c759),
-            "systemBlue": systemColor(.systemBlue, colors.appearance), "systemTeal": systemColor(.systemTeal, colors.appearance), "systemOrange": systemColor(.systemOrange, colors.appearance),
-            "systemYellow": systemColor(.systemYellow, colors.appearance),
+            "orange": PlatformColor(0xff9500), "purple": PlatformColor(0xaf52de), "pink": PlatformColor(0xff2d55),
+            "indigo": PlatformColor(0x5856d6), "teal": PlatformColor(0x30b0c7), "yellow": PlatformColor(0xffcc00),
+            "chartLightBlue": PlatformColor(0x5ac8fa), "chartBlue": PlatformColor(0x3478f6), "chartGreen": PlatformColor(0x34c759),
+            "systemBlue": system(.blue), "systemTeal": system(.teal), "systemOrange": system(.orange),
+            "systemYellow": system(.yellow),
         ]
     }
 
-    private static func systemColor(_ color: NSColor, _ appearance: NSAppearance) -> NSColor {
-        var resolved = color
-        if #available(macOS 11.0, *) {
-            appearance.performAsCurrentDrawingAppearance { resolved = color.usingColorSpace(.sRGB) ?? color }
-        } else {
-            let previous = NSAppearance.current
-            NSAppearance.current = appearance
-            resolved = color.usingColorSpace(.sRGB) ?? color
-            NSAppearance.current = previous
-        }
-        return resolved
-    }
 }
 
 enum LoomAppDataInstall {
@@ -290,7 +281,7 @@ enum LoomAppDataInstall {
 
     static func install(_ libraries: LoomLibraries) {
         LoomAppData.installTokenizer(libraries, settingsSearchWordTokens)
-        LoomAppData.install(libraries, transferAddress: normalizedWalletAddress, qrMatrix: { LoomQRMatrix.make($0, scale: System.backingScale) }, formatPhone: formatAccountPhone, linkRuns: { text in
+        LoomAppData.install(libraries, transferAddress: normalizedWalletAddress, qrMatrix: { QRCode.matrix($0, level: "Q", scale: System.backingScale) }, formatPhone: formatAccountPhone, linkRuns: { text in
             let executor = LinkHooks.shared.globalLinkExecutor()
             return textLinkRuns(in: text).map { run in
                 let link = run.linked ? executor.resolveLink(LinkHooks.shared.externalLink(run.text, false)) : nil
@@ -307,7 +298,7 @@ enum LoomAppDataInstall {
                 let history: LoomMediaHistoryBackend? = LoomScreenController.owner(of: view)?.hostObject("mediaHistory")
                 return history
             case .auth:
-                return (call.origin as? LoomView).flatMap { LoomScreenController.owner(of: $0)?.hostObject("auth") as LoomAppDataAuthBackend? }
+                return (call.origin as? LoomView).flatMap { LoomScreenController.owner(of: $0)?.host() as LoomAppDataAuthBackend? }
             }
         })
     }
@@ -337,8 +328,8 @@ enum LoomAppDataInstall {
         #endif
     }
 
-    private static func hex(_ color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.sRGB) else { return "" }
+    private static func hex(_ color: PlatformColor) -> String {
+        let rgb = color.sRGB
         let channels = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { Int(($0 * 255).rounded()) }
         return "#" + channels.map { String(format: "%02x", max(0, min(255, $0))) }.joined()
     }
@@ -394,7 +385,7 @@ enum LoomAppDataInstall {
                 return ["assistantTab": assistantTab, "plugins": plugins, "loomDeveloper": DeveloperLoomTools.showsInGeneralSettings]
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
-            proxy: (ProxyLoomScreens.observe, { ProxyLoomScreens.preview($0, fields: $1, matrix: { LoomQRMatrix.make($0, scale: System.backingScale, correction: "M") }, update: $2) }, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
+            proxy: (ProxyLoomScreens.observe, ProxyLoomScreens.preview, ProxyLoomScreens.resolve, ProxyLoomScreens.edit,
                     ProxyLoomScreens.check, ProxyLoomScreens.clear, ProxyLoomScreens.link, ProxyLoomScreens.draft, proxySettings(from:)),
             skins: (TelegramSkins.shared.observeCatalog, TelegramSkins.shared.choose, { TelegramSkins.shared.manage($1, id: $2, name: $3, context: account($0), window: window($0)) }),
             speech: SpeechModels.shared.settings() |> map { snapshot in
@@ -426,7 +417,7 @@ enum LoomAppDataInstall {
                     return LoomCallDevices(cameras: devices.camera.map(capture), inputs: devices.audioInput.map(capture),
                                            outputs: devices.audioOutput.map { .init($0.uniqueID, $0.localizedName) },
                                            defaultCamera: AVCaptureDevice.default(for: .video)?.uniqueID,
-                                           defaultInput: AVCaptureDevice.default(for: .audio)?.uniqueID)
+                                           defaultInput: defaultAudioCaptureDevice()?.uniqueID)
                 }
             },
             inputLevel: { id in
@@ -549,7 +540,7 @@ extension AccountContext {
         }
         hooks.countryFlag = emojiFlagForISOCountryCode
         hooks.previewEmojiPack = { [weak self] ref, remove, confirm in
-            if let self, let modal = LoomScreens.modal("stickers.set", context: self, state: ["mode": remove ? "groupRemove" : "groupSet"], native: ["references": [StickerPackPreviewSource.emoji(ref)]], onResult: { if $0.isTruthy { confirm() } }) { LoomScreens.present(modal, for: self.window) }
+            if let self, let modal = stickerSetScreen(context: self, [.emoji(ref)], state: ["mode": remove ? "groupRemove" : "groupSet"], onResult: { if $0.isTruthy { confirm() } }) { LoomScreens.present(modal, for: self.window) }
         }
         hooks.createSupergroup = { [weak self] title, call, created in
             guard let self, let screen = call.ownerScreen else { return }
@@ -611,7 +602,6 @@ extension AccountContext {
             let origin = Analytics.shared.captureContext(engine: self.engine, peerId: self.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
             return { origin.beginPresentation() }
         }
-        hooks.joinRequests = { InviteLinkShares.joinRequests(account: account.id, peerId: $0) }
         hooks.newsSettings = NewsLoomScreens.settingsBinding; hooks.newsFeed = NewsLoomScreens.feedBinding; hooks.aiUI = ({ [weak self] c, e in if let self { AIAssistantLoomScreens.openAgentCreator(context: self, call: c, event: e) } }, { [weak self] c, e, n, m in if let self { AIAssistantLoomScreens.createGroup(context: self, call: c, event: e, name: n, members: m) } }, { [weak self] c, d in if let self { AIAssistantLoomScreens.pickChat(context: self, call: c, completion: d) } }, { [weak self] c, a, d in if let self { AIAssistantLoomScreens.pickEmoji(context: self, call: c, anchorId: a, completion: d) } }, { [weak self] l in if let self { DictatorReleaseLink.open?(self, l) } }, { [weak self] in if let self { AIAssistantLoomScreens.clearHistory(context: self) } }, { AIAssistantService.openHarness(connect: $0) }, AIAssistantLoomScreens.shortcutsBinding, AIAssistantLoomScreens.profileBinding, { [weak self] in self?.diceCache.animatedEmojies(for: $0) ?? .single([:]) }, AIAssistantLoomScreens.saveAgentEditor, AIAssistantLoomScreens.sidebarBinding)
         hooks.passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
         hooks.privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
@@ -656,9 +646,9 @@ extension AccountContext {
             return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: self)
         }
-        func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.ownerScreen?.hostObject(name) as T?).map(read) } }
+        func binding<T: AnyObject, U>(_ name: String, _ read: @escaping (T) -> U) -> (LoomCall) -> U? { { ($0.host() ?? $0.ownerScreen?.hostObject(name) as T?).map(read) } }
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
-            { guard let screen = $0.ownerScreen, let source: T = screen.hostObject(key) else { return nil }
+            { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
               return screen.hostObject(key + ".catalog") { create(source) } }
         }
         let keywords: LoomEmojiWindow.Keywords = { [weak sharedContext, engine] query, complete in
@@ -755,12 +745,16 @@ extension AccountContext {
                 guard let self, let path = paths?.first else { return }; let prep = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { $0.map { (putToTemp(image: $0, compress: true) |> map(Optional.some) |> then(.single(nil))) |> take(1) } ?? .single(nil) }
                 d.set((prep |> deliverOnMainQueue).start(next: { [weak self] temp in
                     guard let self, let temp else { if let temp { removeFile(at: temp) }; return failed() }
-                    loadEditImageModalController(URL(fileURLWithPath: temp), context: self, settings: .avatar, onResult: { [weak self] url, _ in
-                        guard let self else { return }
-                        var key: String?; let clean = { if let k = key { picked?.remove(k); key = nil } }
-                        let up = (isolatedImageSignal(url) |> deliverOnMainQueue |> map { img -> TelegramMediaResource in key = img?._cgImage.map { picked?.add($0) } ?? nil; progress(0, key); return LocalFileReferenceMediaResource(localFilePath: url.path, randomId: arc4random64()) } |> castError(UploadPeerPhotoError.self) |> mapToSignal { self.engine.peers.updatePeerPhoto(peerId: peerId, photo: self.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource($0)), mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: self.engine, resource: $0, representations: $1) }) })
-                        d.set((up |> deliverOnMainQueue).start(next: { if case let .progress(p) = $0 { progress(Double(p), key) } else { clean(); done() } }, error: { _ in clean(); failed() }, completed: { clean(); done() }))
-                    }, onClose: { removeFile(at: temp) }) { LoomScreens.present($0, for: self.window, style: .alert) }
+                    let url = URL(fileURLWithPath: temp)
+                    isolatedEditorImage(contentsOf: url) { [weak self] image in
+                        guard let self, let image else { removeFile(at: temp); return failed() }
+                        LoomScreens.open("avatar.editimage", context: self, state: ["avatar": true], native: ["url": url, "image": image], style: .alert, onClose: { removeFile(at: temp) }) { [weak self] result in
+                            guard let self, let url = result.fileURL else { return }
+                            var key: String?; let clean = { if let k = key { picked?.remove(k); key = nil } }
+                            let up = (isolatedImageSignal(url) |> deliverOnMainQueue |> map { img -> TelegramMediaResource in key = img.map { picked?.add($0) } ?? nil; progress(0, key); return LocalFileReferenceMediaResource(localFilePath: url.path, randomId: arc4random64()) } |> castError(UploadPeerPhotoError.self) |> mapToSignal { self.engine.peers.updatePeerPhoto(peerId: peerId, photo: self.engine.peers.uploadedPeerPhoto(resource: EngineMediaResource($0)), mapResourceToAvatarSizes: { mapResourceToAvatarSizes(engine: self.engine, resource: $0, representations: $1) }) })
+                            d.set((up |> deliverOnMainQueue).start(next: { if case let .progress(p) = $0 { progress(Double(p), key) } else { clean(); done() } }, error: { _ in clean(); failed() }, completed: { clean(); done() }))
+                        }
+                    }
                 }))
             }; return d
         }
@@ -809,5 +803,38 @@ private extension LoomAppSpeechLanguage.State {
         case .downloaded: self = .downloaded
         case .updateAvailable: self = .updateAvailable
         }
+    }
+}
+
+func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: NSAppearance?) -> LoomHostProvider {
+    StorySearchMap(coordinate: coordinate, appearance: appearance)
+}
+
+private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
+    private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
+    private let pin = MKPointAnnotation()
+
+    var nativeHost: LoomHost { map }
+
+    init(coordinate: PlatformCoordinate, appearance: NSAppearance?) {
+        super.init()
+        pin.coordinate = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        map.appearance = appearance
+        map.showsBuildings = false
+        map.showsUserLocation = true
+        map.showsZoomControls = true
+        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
+        map.focusVenue(at: pin.coordinate)
+        map.delegate = self
+        map.addAnnotation(pin)
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        map.setAccessibilityLabel(element.style.accessibilityLabel)
+    }
+
+    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        guard annotation === pin else { return nil }
+        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
     }
 }

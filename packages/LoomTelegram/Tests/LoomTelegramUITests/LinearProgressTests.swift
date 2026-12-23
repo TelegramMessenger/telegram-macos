@@ -1,26 +1,14 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class LinearProgressTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class LinearProgressTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 100))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
+        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(x: 0, y: 0, width: 300, height: 100))
+        mountWindow(view, titled: true)
         view.updateNow()
         return view
     }
@@ -29,18 +17,6 @@ final class LinearProgressTests: XCTestCase {
         let e = try XCTUnwrap(view.element(id: "bar"))
         let l = try XCTUnwrap(e.renderObject as? BarLayer)
         return (e, l, try XCTUnwrap(l.linear))
-    }
-
-    private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, x: CGFloat) {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.minX + x, y: r.midY), to: nil)
-        let event = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-        switch type {
-        case .leftMouseDown: view.mouseDown(with: event)
-        case .leftMouseDragged: view.mouseDragged(with: event)
-        case .mouseMoved: view.mouseMoved(with: event)
-        default: view.mouseUp(with: event)
-        }
     }
 
     func testOptionsParseTheLegacySettings() {
@@ -63,6 +39,8 @@ final class LinearProgressTests: XCTestCase {
         state p = 0.004
         VStack { Slider(p, lineWidth: 5).linear(["align": "center", "round": true, "minimum": true, "ranges": [[0, 0.5]]]).frame(width: 201, height: 12).padding(leading: 10, trailing: 10).id("bar") }
         """)
+        v.renderer.scale = 2
+        v.forceFullRender()
         let (_, l, b) = try bar(v)
         XCTAssertEqual(b.container.frame, CGRect(x: 10, y: 3.5, width: 181, height: 5))
         XCTAssertEqual(b.container.cornerRadius, 2.5)
@@ -83,13 +61,13 @@ final class LinearProgressTests: XCTestCase {
         VStack { Slider(p, lineWidth: 4).linear(["live": false]).onChange { p = newValue; changes = changes + 1 }.frame(width: 200, height: 10).id("bar") }
         """)
         let (e, _, b) = try bar(v)
-        mouse(.leftMouseDown, v, e, x: 50)
+        sendMouse(.leftMouseDown, v, e, x: 50)
         XCTAssertEqual(b.scrubbing ?? -1, 0.25, accuracy: 0.001)
-        mouse(.leftMouseDragged, v, e, x: 150)
+        sendMouse(.leftMouseDragged, v, e, x: 150)
         XCTAssertEqual(b.scrubbing ?? -1, 0.75, accuracy: 0.001)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(0))
-        mouse(.leftMouseUp, v, e, x: 160)
+        sendMouse(.leftMouseUp, v, e, x: 160)
         v.updateNow()
         XCTAssertNil(b.scrubbing)
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(1))
@@ -105,24 +83,24 @@ final class LinearProgressTests: XCTestCase {
         VStack { Slider(p, lineWidth: 4).linear(["live": false]).padding(h: 10).onChange { p = newValue; changes = changes + 1 }.onScrub { phases = phases + phase + ","; last = value }.frame(width: 200, height: 10).id("bar") }
         """)
         let (e, _, _) = try bar(v)
-        mouse(.mouseMoved, v, e, x: 55)
+        sendMouse(.mouseMoved, v, e, x: 55)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "phases"), .string("hover,"))
         XCTAssertEqual(v.runtime.value(of: "last")?.asDouble ?? -1, 0.25, accuracy: 0.001)
-        mouse(.leftMouseDown, v, e, x: 55)
+        sendMouse(.leftMouseDown, v, e, x: 55)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "phases"), .string("hover,start,move,"))
         XCTAssertEqual(v.runtime.value(of: "last"), .null)
-        mouse(.leftMouseDragged, v, e, x: 145)
+        sendMouse(.leftMouseDragged, v, e, x: 145)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "phases"), .string("hover,start,move,hover,move,"))
         XCTAssertEqual(v.runtime.value(of: "last")?.asDouble ?? -1, 0.75, accuracy: 0.001)
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(0))
-        mouse(.leftMouseUp, v, e, x: 154)
+        sendMouse(.leftMouseUp, v, e, x: 154)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "phases"), .string("hover,start,move,hover,move,end,move,"))
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(1))
-        mouse(.mouseMoved, v, e, x: -30)
+        sendMouse(.mouseMoved, v, e, x: -30)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "phases"), .string("hover,start,move,hover,move,end,move,hover,"))
         XCTAssertEqual(v.runtime.value(of: "last"), .null)
@@ -135,11 +113,11 @@ final class LinearProgressTests: XCTestCase {
         VStack { Slider(p, lineWidth: 4).linear(["align": "center"]).onChange { p = newValue; changes = changes + 1 }.frame(width: 200, height: 10).id("bar") }
         """)
         let (e, _, b) = try bar(v)
-        mouse(.leftMouseDown, v, e, x: 50)
+        sendMouse(.leftMouseDown, v, e, x: 50)
         XCTAssertNil(b.scrubbing)
-        mouse(.leftMouseDragged, v, e, x: 100)
-        mouse(.leftMouseDragged, v, e, x: 120)
-        mouse(.leftMouseUp, v, e, x: 120)
+        sendMouse(.leftMouseDragged, v, e, x: 100)
+        sendMouse(.leftMouseDragged, v, e, x: 120)
+        sendMouse(.leftMouseUp, v, e, x: 120)
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(3))
     }
@@ -222,8 +200,7 @@ final class LinearProgressTests: XCTestCase {
             """)
             weakView = v
             weakLayer = try XCTUnwrap(v.element(id: "bar")?.renderObject as? CALayer)
-            windows.forEach { $0.contentView = nil; $0.close() }
-            windows = []
+            closeTestWindows(detach: true)
         }
         let deadline = Date().addingTimeInterval(1.5)
         while (weakView != nil || weakLayer != nil) && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }

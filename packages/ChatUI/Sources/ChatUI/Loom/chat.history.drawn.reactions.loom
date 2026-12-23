@@ -1,11 +1,3 @@
-let drawnStarsEmitterRecipe = [
-    "birthRate": 20, "lifetime": 1.5, "velocity": 10, "velocityRange": 3,
-    "scale": 0.1, "scaleRange": 0.08, "alphaRange": 0.1, "direction": 0, "emissionRange": 360,
-    "contentsScale": 1, "layerBirthRate": 1, "shape": "circle", "mode": "surface",
-    "mass": 3, "massRange": 2, "color": "FFBE27", "colorStops": [0, 1, 1, 0],
-    "width": 0.7, "height": 0.7, "x": 0.5, "y": 0.5
-]
-
 func drawnReactionCenter(height, chip) = floor((chip.h - height) / 2)
 
 func drawnReactionGeometry(chip) {

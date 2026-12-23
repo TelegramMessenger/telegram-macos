@@ -54,8 +54,8 @@ final class LoomRichInputCounterTests: XCTestCase {
         let (window, editor) = try mount(control, element: element)
         defer { withExtendedLifetime(window) {} }
         let input = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
-        XCTAssertEqual(input.inputTheme.textColor.usingColorSpace(.sRGB)?.redComponent ?? 0, 1, accuracy: 0.01)
-        XCTAssertEqual(input.inputTheme.selectingColor.usingColorSpace(.sRGB)?.greenComponent ?? 0, 69.0 / 255, accuracy: 0.01)
+        XCTAssertEqual(input.inputTheme.textColor.sRGB.redComponent ?? 0, 1, accuracy: 0.01)
+        XCTAssertEqual(input.inputTheme.selectingColor.sRGB.greenComponent ?? 0, 69.0 / 255, accuracy: 0.01)
         XCTAssertEqual(input.inputTheme.indicatorColor, input.inputTheme.accentColor)
         XCTAssertEqual(input.inputTheme.backgroundColor.alphaComponent, 0)
         let selection = input.inputTheme.selectingColor

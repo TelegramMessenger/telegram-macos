@@ -1,5 +1,5 @@
 import InputDataUI
-import Cocoa
+import Foundation
 import ChatModeTypes
 import TelegramCore
 import Postbox
@@ -7,7 +7,7 @@ import InlineStickerLayer
 import InputTextView
 import InputView
 import ChatHistoryModel
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -47,8 +47,8 @@ private func openCalendarWithEvent(date: Date, title: String) {
 
 public enum ChatMessageEntities {
     public static func caption(_ text: String, entities: [MessageTextEntity], context: any AccountContextProtocol, fontSize: CGFloat,
-                               textColor: NSColor = theme.colors.text, linkColor: NSColor = theme.colors.link,
-                               code: NSColor = theme.colors.monospacedCode, pre: NSColor = theme.colors.monospacedPre,
+                               textColor: PlatformColor = theme.colors.text, linkColor: PlatformColor = theme.colors.link,
+                               code: PlatformColor = theme.colors.monospacedCode, pre: PlatformColor = theme.colors.monospacedPre,
                                underlineLinks: Bool = false, isDark: Bool = theme.colors.isDark,
                                openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void = { _, _, _, _ in },
                                hashtag: @escaping (String) -> Void = { _ in }) -> ChatTextSpans {
@@ -150,7 +150,7 @@ public enum ChatMessageEntities {
     }
 
     public static func entitySpans(_ text: String, entities: [MessageTextEntity], message: Message?, context: any AccountContextProtocol, fontSize: CGFloat,
-                                   textColor: NSColor, linkColor: NSColor, codeColor: NSColor, emoji: ChatTextSpans.EmojiSource?, blocks: ChatTextSpans.Blocks?,
+                                   textColor: PlatformColor, linkColor: PlatformColor, codeColor: PlatformColor, emoji: ChatTextSpans.EmojiSource?, blocks: ChatTextSpans.Blocks?,
                                    underlineLinks: Bool = false, link: @escaping (MessageTextEntityType, String) -> Any?) -> ChatTextSpans {
         let resolved = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
         let shown = linkedEntities(concatMessageAttributes(resolved.entities), in: resolved.text, link: link)
@@ -176,26 +176,26 @@ public enum ChatMessageEntities {
         let peer = message.forwardInfo.map { $0.author } ?? message.effectiveAuthor
         let messageId = message.forwardInfo.map { $0.sourceMessageId } ?? message.id
         guard let peer, let messageId, let code, peer.isChannel || peer.isSupergroup else { return "" }
-        let address = peer.addressName ?? "\(messageId.peerId.id)"
+        let address = peer.addressName ?? "c/\(messageId.peerId.id._internalGetInt64Value())"
         return context.meUrlDisplayPrefix + "\(address)/\(messageId.id)?t=\(Int(round(code)))"
     }
 
     public static func bodySpans(_ text: String, entities: [MessageTextEntity], message: Message, context: any AccountContextProtocol, fontSize: CGFloat,
                                  openInfo: @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void, botCommand: @escaping (String) -> Void,
                                  hashtag: @escaping (String) -> Void, applyProxy: @escaping (ProxyServerSettings) -> Void, openBank: @escaping (String) -> Void = { _ in },
-                                 textColor: NSColor, linkColor: NSColor,
-                                 monospacedCode: NSColor, openPhoneNumber: ((String) -> Void)?, openTonAddress: ((String) -> Void)?, ignoreLinks: Bool,
+                                 textColor: PlatformColor, linkColor: PlatformColor,
+                                 monospacedCode: PlatformColor, openPhoneNumber: ((String) -> Void)?, openTonAddress: ((String) -> Void)?, ignoreLinks: Bool,
                                  spoilers: Bool = false, emoji: ChatTextSpans.EmojiSource? = nil, blocks: ChatTextSpans.Blocks? = nil,
                                  mediaDuration: Double? = nil, timecode: @escaping (Double?) -> Void = { _ in }) -> ChatTextSpans? {
         let isMonoforum = message.peers[message.id.peerId]?.isMonoForum == true
-        let (text, entities) = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
-        let generated = mediaDuration.flatMap { addLocallyGeneratedEntities(text, enabledTypes: [.timecode], entities: entities, mediaDuration: $0) } ?? []
+        let (text, original) = resolveFormattedDateEntities(text.normalizedMarkOrder, entities: entities)
+        let entities = addLocallyGeneratedEntities(text, enabledTypes: [.timecode], entities: original, mediaDuration: mediaDuration) ?? original
         let resolve: (MessageTextEntityType, String) -> Any? = { type, text in
             linkValue(type, text: text, message: message, context: context, openInfo: openInfo, botCommand: botCommand, hashtag: hashtag,
                       applyProxy: applyProxy, openBank: openBank, openPhoneNumber: openPhoneNumber, openTonAddress: openTonAddress, confirm: true,
                       timecode: timecode)
         }
-        let shown = linkedEntities((entities + generated).filter { entity in
+        let shown = linkedEntities(entities.filter { entity in
             switch entity.type {
             case .BotCommand:
                 return !ignoreLinks && !isMonoforum
@@ -234,10 +234,10 @@ extension ChatTextSpans {
             for (id, block) in blocks.enumerated() {
                 switch block.mark {
                 case let .pre(language):
-                    formats.append((block.range, .quote(.init(id: id, colors: .init(main: style.codeColors.main, secondary: style.codeColors.secondary, tertiary: style.codeColors.tertiary), isCode: true, header: style.codeHeader(language)))))
+                    formats.append((block.range, .quote(.init(id: id, colors: .init(main: style.codeColors.main.cgColor, secondary: style.codeColors.secondary?.cgColor, tertiary: style.codeColors.tertiary?.cgColor), isCode: true, header: style.codeHeader(language)))))
                     formats.append((block.range, .codeLanguage(language ?? "")))
                 case let .quote(collapsible):
-                    formats.append((block.range, .quote(.init(id: id, colors: .init(main: style.quote.main, secondary: style.quote.secondary, tertiary: style.quote.tertiary), collapsable: collapsible))))
+                    formats.append((block.range, .quote(.init(id: id, colors: .init(main: style.quote.main.cgColor, secondary: style.quote.secondary?.cgColor, tertiary: style.quote.tertiary?.cgColor), collapsable: collapsible))))
                 default: continue
                 }
             }

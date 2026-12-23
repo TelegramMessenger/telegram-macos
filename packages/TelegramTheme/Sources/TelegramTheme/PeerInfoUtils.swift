@@ -21,6 +21,10 @@ public struct GroupAccess {
 }
 
 extension Peer {
+    public var opensShareTopics: Bool {
+        return isForumOrMonoForum && (!isMonoForum || groupAccess.canManageDirect)
+    }
+
     public var groupAccess: GroupAccess {
         var access = GroupAccess()
         if let group = self as? TelegramGroup {

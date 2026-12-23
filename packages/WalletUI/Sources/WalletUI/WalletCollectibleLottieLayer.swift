@@ -1,4 +1,4 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import LoomUI
 import LottiePlayer
@@ -7,54 +7,53 @@ import TelegramContext
 import TelegramCore
 
 @available(macOS 10.15, *)
-final class WalletCollectibleLottieLayer: LoomHostedLayer {
-    private struct Geometry: Equatable {
+final class WalletCollectibleLottieLayer: LoomLayerProvider {
+    private struct Shown: Equatable {
         let size: CGSize
-        let backingScale: Int
+        let scale: Int
+        let still: Bool
     }
 
     private let playback = WalletLottieLayer()
-    private let cacheKey: (Data) -> String
+    private let key: String
     private var request: Disposable?
     private var data: Data?
-    private var geometry: Geometry?
-    private var playingGeometry: Geometry?
+    private var wanted: Shown?
+    private var shown: Shown?
     private var visible = false
 
-    var layer: CALayer { playback.layer }
+    var nativeContent: LoomHostLayer { playback.layer }
     var playsMedia: Bool { true }
 
-    init(context: any AccountContextProtocol, file: TelegramMediaWebFile, synchronous: Bool, cacheKey: @escaping (Data) -> String) {
-        self.cacheKey = cacheKey
+    init(context: any AccountContextProtocol, file: TelegramMediaWebFile, address: String, synchronous: Bool) {
+        key = "wallet_collectible_\(address)_\(file.resource.id.stringRepresentation)"
         request = walletCollectibleLottieContents(context: context, file: file, synchronous: synchronous) { [weak self] data in
             self?.data = data
-            self?.playIfReady()
+            self?.play()
         }
     }
 
-    deinit {
-        request?.dispose()
-    }
+    deinit { request?.dispose() }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        geometry = size.width > 0 && size.height > 0 ? Geometry(size: size, backingScale: max(1, Int(scale))) : nil
-        playIfReady()
+        wanted = size.width > 0 && size.height > 0 ? Shown(size: size, scale: max(1, Int(scale)), still: element.style.image.contains(":still:")) : nil
+        play()
     }
 
     func setPlayable(_ playable: Bool) {
         visible = playable
-        playIfReady()
+        if !playable, playback.stop() { shown = nil }
+        play()
     }
 
     func replay() {
-        playingGeometry = nil
-        playIfReady()
+        shown = nil
+        play()
     }
 
-    private func playIfReady() {
-        guard visible, let data, let geometry, geometry != playingGeometry else { return }
-        playingGeometry = geometry
-        let key = LottieAnimationEntryKey(key: .bundle(cacheKey(data)), size: geometry.size, backingScale: geometry.backingScale)
-        playback.play(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: .onceEnd, maximumFps: 60))
+    private func play() {
+        guard visible, let data, let wanted, wanted != shown else { return }
+        shown = wanted
+        playback.play(LottieAnimation(compressed: data, key: LottieAnimationEntryKey(key: .bundle(key), size: wanted.size, backingScale: wanted.scale), cachePurpose: .none, playPolicy: wanted.still ? .framesCount(1) : .onceEnd, maximumFps: 60))
     }
 }

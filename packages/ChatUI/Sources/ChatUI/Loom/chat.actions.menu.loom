@@ -68,8 +68,8 @@ func historyHead(m) = (m.forumTab ? [entry(l10n("ForumTopic.Context.New"), "menu
     + (m.locationPeer ? present([
         editItem(),
         m.repliesChat ? nil : entry(l10n("Chat.Context.Info"), "menu_show_info", "info"),
-        m.muted == nil ? nil : (m.muted ? entry(l10n("Chat.Context.EnableNotifications"), "menu_unmuted", "notifications")
-            : entry(l10n("Chat.Context.DisableNotifications"), "menu_mute", "notifications"))
+        m.muted == nil ? nil : (m.muted ? entry(l10n("Chat.Context.DisableNotifications"), "menu_unmuted", "notifications")
+            : entry(l10n("Chat.Context.EnableNotifications"), "menu_mute", "notifications"))
     ]) : [])
 
 func historyItems(m) {
@@ -98,7 +98,14 @@ func modeItems(m) = m.mode == "scheduled" ? [entry(l10n("Chat.Context.ClearSched
     : m.mode == "customLink" ? [entry(l10n("Chat.Context.BusinessLink.EditName"), "menu_edit", "editLinkName")]
     : []
 
-func withSidebar(m, items) = !m.sidebar ? items : [["custom": "sidebar"]] + (count(items) == 0 ? [] : [separator()]) + items
+func sidebarItems(s) = present([
+    entry(s.muted ? l10n("ChatList.Context.Unmute") : l10n("ChatList.Context.Mute"), s.muted ? "menu_unmuted" : "menu_mute", "muteAll"),
+    s.messages ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", "readAll") : nil,
+    s.createTopics ? entry(l10n("ForumTopic.Title.Create"), "menu_edit", "createForumTopic") : nil,
+    s.inviteMembers ? entry(l10n("Chat.Controller.AddMembers"), "menu_add_member", "addMembers") : nil
+])
+
+func withSidebar(m, items) = m.sidebar == nil ? items : sidebarItems(m.sidebar) + (count(items) == 0 ? [] : [separator()]) + items
 
 func withTranslation(m, items) = !m.translation ? items : [["custom": "translation"]] + (count(items) == 0 ? [] : [separator()]) + items
 

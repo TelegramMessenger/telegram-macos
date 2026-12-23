@@ -422,9 +422,10 @@ public final class TelegramReadMockBackend: TelegramReadBackend {
             let end = arguments.int32(2) ?? 1795478399
             let countsPerDay = [2, 4, 3, 6, 5, 8, 4]
             var items: [Value] = []
+            let firstDay = max(1794873600, Int(end) + 1 - countsPerDay.count * 86_400)
             var mid = 100
             for (dayIndex, n) in countsPerDay.enumerated() {
-                let dayStart = Int(1794873600) + dayIndex * 86_400
+                let dayStart = firstDay + dayIndex * 86_400
                 for j in 0..<n {
                     let ts = dayStart + 3600 + j * 1800
                     if ts >= Int(start) && ts <= Int(end) {

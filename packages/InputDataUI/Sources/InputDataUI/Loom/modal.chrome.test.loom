@@ -1,3 +1,14 @@
+test "isolated dim covers the same area when a page shrinks and expands" {
+    set(dimmed: true, blur: false, isolatedDim: true, requested: [400, 670])
+    expect(element("modal.dim.fill").frame == element("modal.dim").frame)
+    set(requested: [400, 220])
+    expect(element("modal.dim.isolation").frame == element("modal.dim").frame && element("modal.dim.fill").frame == element("modal.dim").frame)
+    set(requested: [400, 670])
+    expect(element("modal.dim.fill").frame == element("modal.dim").frame)
+    set(isolatedDim: false)
+    expect(!element("modal.dim.isolation").exists && element("modal.dim.fill").exists)
+}
+
 test "requested sizes reserve only visible non-overlay bars and full sheets track the window" {
     set(requested: [340, 300], headerH: 56, footer: mergeRecord(footer, ["height": 60]))
     expect(element("modal.clip").frame.height == 416)

@@ -1,3 +1,4 @@
+requires account
 title "Telegram.StoryModalController"
 meta assistantTitle = "StorageUsage.KeepMedia.Stories"
 meta presentation = "modal"
@@ -35,7 +36,7 @@ state hoveredPreview = ""
 state hoveredClose = false
 state closing = false
 state tooltipTimeout = nil
-state activeTooltipRevision = 0
+state tooltipRevision = 0
 state tooltips = []
 state storyMenuRows = []
 state avatarMenuRows = nil
@@ -49,15 +50,23 @@ state turn = nil
 state turnProgress = 0.0
 state turnSettled = false
 state turnTimer = nil
+state overlayTimer = nil
 state paused = true
 state pauseScope = nil
 state spacePaused = false
 state spaceTimer = nil
 state spaceHeld = false
+state playingStory = nil
+state readStory = nil
+state finishedStory = nil
+state finishPending = false
+state captionOpen = false
+state reactionsOffered = false
 
 state data = [
     "ready": false,
     "story": nil,
+    "highQuality": false,
     "windowIsKey": false,
     "isPressed": false,
     "isMagnified": false,
@@ -84,7 +93,7 @@ state data = [
     "likesHeight": 0,
     "isInputFocused": false,
     "isTextEmpty": true,
-    "isReadingText": false,
+    "isLive": false,
     "isRecording": false,
     "isOwnStory": false,
     "hasStory": false,
@@ -93,8 +102,6 @@ state data = [
     "isChannel": false,
     "prevPreview": nil,
     "nextPreview": nil,
-    "tooltip": nil,
-    "tooltipDismissal": nil,
     "stageBox": nil
 ] from stories.viewer(session)
 
@@ -135,6 +142,7 @@ func scrollAdvance(current, delta) = current == 0 ? current
     : current < 0 && current + delta >= 0 ? -1
     : current + delta
 func scrollResistance(delta) = (delta > 0 ? 25 : -25) * (log(abs(delta), 25) ?? 0)
+func reactionsY() = storyBottom() - data.reactionsHeight + 15 + (swipeY != 0 ? scrollResistance(swipeY) : 0)
 func swipeNeighbor(back) = back ? data.hasPrevSlice : data.hasNextSlice
 func cubeDuration() = 0.25
 func pageName(id) = "storyViewer:page:" + str(id)
@@ -148,13 +156,42 @@ func stageCube() = turn == nil ? nil : [
 
 func blocked() = closing || spacePaused || !data.windowIsKey || data.isPressed || data.isMagnified || data.isSeeking
     || data.inTransition || data.hasModal || data.hasMenu || data.hasPopover || data.hasReactions || data.hasLikePanel
-    || data.isInputFocused || data.isReadingText || data.isRecording
+    || data.isInputFocused || captionOpen || data.isRecording
 
 func updatePause(animated) {
     let next = blocked()
-    if paused != next {
+    if !next && finishPending && finishedStory == data.story {
+        finishPending = false
+        stepStory(false, false)
+    } else if paused != next {
         paused = next
         ui.publish(["pause", next, animated])
+    }
+}
+
+func leaveStory() {
+    finishedStory = data.story
+    finishPending = false
+}
+
+func readPlayingStory() {
+    if !closing && playingStory != nil && playingStory == data.story && readStory != playingStory {
+        readStory = playingStory
+        ui.publish(["read", readStory])
+    }
+}
+
+on mediaPhase(phase, story) {
+    if closing || story == nil { return }
+    if phase == "playing" {
+        playingStory = story
+        finishedStory = nil
+        finishPending = false
+        readPlayingStory()
+    } else if phase == "finished" && story == data.story && finishedStory != story && !data.isSeeking {
+        finishedStory = story
+        finishPending = blocked()
+        if !finishPending { stepStory(false, false) }
     }
 }
 
@@ -265,10 +302,22 @@ on notice(kind) {
     }
 }
 
+func pollOverlays() {
+    overlayTimer.cancel()
+    if !closing { overlayTimer = every(0.03) { ui.publish(["overlays"]) } }
+}
+
+on appear() { pollOverlays() }
+
+on appeared() { pollOverlays() }
+
 func beginClose() {
     closing = true
     turnTimer.cancel()
     spaceTimer.cancel()
+    overlayTimer.cancel()
+    dismissTooltip(true)
+    dropReactions()
     ui.publish(["prepareClose"])
     updatePause(true)
 }
@@ -297,51 +346,77 @@ on backdropTap() {
 on change(name) {
     if name == "stealth" && stealth != nil { ui.publish(["stealth", stealth.activeUntil, stealth.cooldownUntil]) }
     if name == "data" {
-        let scope = [data.story, data.isInputFocused, data.isReadingText]
+        let scope = [data.story, data.highQuality, data.isInputFocused]
         let sameStory = pauseScope != nil && pauseScope[0] == scope[0]
         if pauseScope != scope {
             pauseScope = scope
             spacePaused = false
         }
+        if !sameStory { dismissTooltip(true) }
+        if !sameStory || data.isInputFocused { setCaption(false, sameStory) }
+        readPlayingStory()
+        updateReactions()
         updatePause(sameStory)
-        emit("updateTooltip")
     }
 }
 
 func tooltipLayer(tooltip, width, bottom, dismissal, maxWidth) = ["tooltip": tooltip, "width": width, "bottom": bottom, "dismissal": dismissal, "maxWidth": maxWidth]
 
-on updateTooltip() {
-    let revision = data.tooltip != nil ? data.tooltip.revision : 0
-    if revision != activeTooltipRevision {
-        tooltipTimeout.cancel()
-        let replacedRevision = activeTooltipRevision
-        let dismissal = data.tooltipDismissal
-        if replacedRevision != 0 && dismissal != nil && dismissal.revision == replacedRevision {
-            tooltips = map(tooltips, layer => layer.tooltip.revision == replacedRevision
-                ? tooltipLayer(layer.tooltip, layer.width, layer.bottom, dismissal, layer.maxWidth) : layer)
-        } else if replacedRevision != 0 {
-            tooltips = filter(tooltips, layer => layer.tooltip.revision != replacedRevision)
-        }
-        activeTooltipRevision = revision
-        if data.tooltip != nil {
-            tooltipTimeout = after(4.5) {
-                if activeTooltipRevision == revision { ui.publish(["closeTooltip", revision]) }
-            }
-            tooltips.append(tooltipLayer(data.tooltip, vw(), max(40, storyBottom() - 10), nil, max(120, contentW() - 20)))
+func dismissTooltip(shrinks) {
+    tooltipTimeout.cancel()
+    let revision = tooltipRevision
+    if any(tooltips, layer => layer.tooltip.revision == revision && layer.dismissal == nil) {
+        tooltips = map(tooltips, layer => layer.tooltip.revision == revision
+            ? tooltipLayer(layer.tooltip, layer.width, layer.bottom, ["shrinks": shrinks], layer.maxWidth) : layer)
+        if !closing {
+            after(0.25) { tooltips = filter(tooltips, layer => layer.tooltip.revision != revision) }
         }
     }
 }
 
-on tooltipExitStarted(revision) {
-    if any(tooltips, layer => layer.tooltip.revision == revision && layer.dismissal != nil) {
-        let removal = after(0.2) { emit("removeTooltip", revision) }
-        if removal == nil { emit("removeTooltip", revision) }
+on showTooltip(source) {
+    if closing { return }
+    ui.publish(["resetInput"])
+    dismissTooltip(true)
+    tooltipRevision += 1
+    tooltips.append(tooltipLayer([...source, "revision": tooltipRevision], vw(), max(40, storyBottom() - 10), nil, max(120, contentW() - 20)))
+    tooltipTimeout = after(4.5) { dismissTooltip(false) }
+}
+
+func setCaption(open, animated) {
+    if captionOpen != open {
+        captionOpen = open
+        spacePaused = false
+        ui.publish(["caption", open, animated])
     }
 }
 
-on removeTooltip(revision) {
-    tooltips = filter(tooltips, layer => layer.tooltip.revision != revision)
-    ui.publish(["releaseTooltip", revision])
+func dropReactions() {
+    if data.hasReactions {
+        let leavesReply = data.isTextEmpty && !data.hasPopover
+        ui.publish(["closeReactions"])
+        if leavesReply { ui.publish(["resetInput"]) }
+    }
+}
+
+on closeReactions() { dropReactions() }
+
+func updateReactions() {
+    let offers = data.isInputFocused && data.isTextEmpty && !data.isLive && !closing
+    let appears = offers && !reactionsOffered
+    reactionsOffered = offers
+    if appears {
+        ui.publish(["showReactions"])
+    } else if !offers {
+        dropReactions()
+    }
+}
+
+on captionToggle() {
+    if !closing {
+        setCaption(!captionOpen, true)
+        updatePause(true)
+    }
 }
 
 on confirmStoryDelete(revision) {
@@ -360,16 +435,16 @@ on storyDeleted(hasNext, hasPrevious) {
 on escape() {
     if data.isRecording {
         ui.publish(["stopRecording"])
-    } else if data.isReadingText {
-        ui.publish(["stopReadingText"])
+    } else if captionOpen {
+        emit("captionToggle")
     } else if data.isInputFocused {
         if data.hasReactions {
-            ui.publish(["closeReactions", false])
+            dropReactions()
         } else {
             ui.publish(["resetInput"])
         }
     } else if data.hasReactions {
-        ui.publish(["closeReactions", false])
+        dropReactions()
     } else if data.hasLikePanel {
         ui.publish(["closeLikePanel"])
     } else {
@@ -380,13 +455,14 @@ on escape() {
 func stepStory(back, group) {
     if closing || (group ? data.inTransition : !back && data.hasPopover) { return }
     if data.hasReactions {
-        ui.publish(["closeReactions", false])
+        dropReactions()
     } else if group && data.isInputFocused {
         ui.publish(["resetInput"])
     } else if group {
         turnToPeer(back)
     } else if data.ready && !data.hasPopover && !data.isInputFocused && !data.inTransition {
         if data.hasStory == false || (back ? data.itemBefore : data.itemAfter) {
+            leaveStory()
             ui.publish([back ? "previous" : "next"])
         } else if swipeNeighbor(back) {
             turnToPeer(back)
@@ -435,7 +511,7 @@ on stageScroll(dx, dy, phase) {
                     ui.publish(["transition", true])
                 }
             } else if data.hasReactions {
-                ui.publish(["closeReactions", false])
+                dropReactions()
             } else if data.isInputFocused {
                 ui.publish(["resetInput"])
             } else {
@@ -464,45 +540,46 @@ on stageScroll(dx, dy, phase) {
                 ui.publish(["dragStage", scrollResistance(swipeY), false])
             }
         }
-    } else if phase == "ended" || phase == "cancelled" {
-        if swipeX != 0 || swipeY != 0 {
-            if data.ready {
-                ui.publish(["dragStage", 0, true])
-                if swipeY > 50 {
-                    if !data.isInputFocused {
-                        emit("requestClose")
-                    } else if data.hasReactions {
-                        ui.publish(["closeReactions", false])
-                    } else {
-                        ui.publish(["resetInput"])
-                    }
-                } else if swipeY < -50 {
-                    if data.hasStory {
-                        if data.ownGroup || data.isChannel {
-                            ui.publish(["showViewers"])
-                        } else if data.hasInput {
-                            ui.publish(["focusInput"])
-                        }
-                        ui.publish(["haptic"])
-                    } else if data.hasReactions {
-                        ui.publish(["closeReactions", true])
-                    } else if data.isInputFocused {
-                        ui.publish(["resetInput"])
-                    } else if data.hasInput {
-                        ui.publish(["focusInput"])
-                    } else {
-                        ui.publish(["beep"])
-                    }
-                }
+    } else if (phase == "ended" || phase == "cancelled") && (swipeX != 0 || swipeY != 0) {
+        let released = phase == "ended"
+        if data.ready {
+            ui.publish(["dragStage", 0, true])
+            if released { releaseStage(swipeY) }
+        }
+        if swipeY != 0 { ui.publish(["transition", false]) }
+        if swipeX != 0 && turn != nil && !turnSettled && !closing {
+            emit("settleTurn", released && value >= 0.5 && swipeNeighbor(goingBack), released ? value : 0)
+        }
+        swipeX = 0
+        swipeY = 0
+    }
+}
+
+func releaseStage(distance) {
+    if distance > 50 {
+        if !data.isInputFocused {
+            emit("requestClose")
+        } else if data.hasReactions {
+            dropReactions()
+        } else {
+            ui.publish(["resetInput"])
+        }
+    } else if distance < -50 {
+        if data.hasStory {
+            if data.ownGroup || data.isChannel {
+                ui.publish(["showViewers"])
+            } else if data.hasInput {
+                ui.publish(["focusInput"])
             }
-            if swipeY != 0 {
-                ui.publish(["transition", false])
-            }
-            if swipeX != 0 && turn != nil && !turnSettled && !closing {
-                emit("settleTurn", value >= 0.5 && swipeNeighbor(goingBack), value)
-            }
-            swipeX = 0
-            swipeY = 0
+            ui.publish(["haptic"])
+        } else if data.hasReactions {
+            ui.publish(["reactFirst"])
+        } else if data.isInputFocused {
+            ui.publish(["resetInput"])
+        } else if data.hasInput {
+            ui.publish(["focusInput"])
+        } else {
+            ui.publish(["beep"])
         }
     }
 }
@@ -519,7 +596,10 @@ on finishTurn(completes, value) {
     let back = turn.back
     page = completes ? turn.incoming : turn.outgoing
     turn = nil
-    if completes { ui.publish([back ? "previousPeer" : "nextPeer"]) }
+    if completes {
+        leaveStory()
+        ui.publish([back ? "previousPeer" : "nextPeer"])
+    }
     ui.publish(["showPage", pageName(page)])
     ui.publish(["transition", false])
     if !completes && !swipeNeighbor(back) && value > 0.5 { emit("requestClose") }
@@ -540,7 +620,7 @@ on keyControl(name) {
             ui.pass()
         }
     } else if name == "down" {
-        if data.isInputFocused || data.isTextEmpty {
+        if !data.isInputFocused || data.isTextEmpty {
             stepStory(true, true)
         }
         ui.pass()
@@ -713,7 +793,7 @@ component ViewerTooltip(layer) {
                     Surface(role: "plain") {}.frame(width: 0, height: 0, maxWidth: "infinity", maxHeight: "infinity")
                         .pressOpacity(1).id("tooltipClose")
                         .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                        .onTap { ui.publish(["closeTooltip", tooltip.revision]) }
+                        .onTap { dismissTooltip(false) }
                 }
                 HStack(spacing: 10) {
                     Media(tooltipIcon(tooltip)).frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
@@ -732,11 +812,10 @@ component ViewerTooltip(layer) {
                     .frame(minHeight: 40, maxWidth: maxW)
             }.frame(maxWidth: maxW)
                 .clip()
-                .id(leaving ? "tooltip" + suffix : "tooltip." + str(tooltip.revision))
+                .id("tooltip" + suffix)
                 .keyframes(opacity: leaving ? [] : [0, 1], duration: 0.2, curve: "easeOut")
                 .opacity(leaving ? 0 : 1)
                 .scale(shrink ? 0.01 : 1)
-                .offset(x: shrink ? dismissal.pivotX * 0.99 : 0, y: shrink ? dismissal.pivotY * 0.99 : 0)
                 .animation(duration: leaving ? 0.2 : 0, curve: "easeOut")
         }.keyframes(y: [20, 0], duration: 0.2, curve: "easeOut").id("tooltipSlide." + str(tooltip.revision))
     }.frame(width: layer.width, height: layer.bottom).aboveNatives()
@@ -767,9 +846,9 @@ StoryViewerCanvas(width: vw(), height: vh()) {
     if data.hasReactions && data.reactionsWidth > 0 && data.reactionsHeight > 0 {
         Media("storyViewer:reactions")
             .frame(width: data.reactionsWidth, height: data.reactionsHeight)
-            .offset(x: (vw() - data.reactionsWidth) / 2, y: storyBottom() - data.reactionsHeight + 15)
+            .offset(x: (vw() - data.reactionsWidth) / 2, y: reactionsY())
             .id("reactionsOverlay")
-            .transition("springGrow@0.1|fade").animation(duration: 0.2, curve: "easeOut")
+            .transition("springGrow@0.1|fade").animation(duration: swipeY != 0 ? 0 : 0.2, curve: "easeOut")
     }
 
     if data.hasLikePanel {

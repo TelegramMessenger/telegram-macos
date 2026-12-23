@@ -1,49 +1,35 @@
 // swift-tools-version:5.9
 
 import PackageDescription
-import Foundation
 
-let deps: [(String, String)] = [
-    ("SharedCore", "../SharedCore"),
-    ("ChatCore", "../ChatCore"),
-    ("TelegramHelpers", "../TelegramHelpers"),
-    ("TelegramMedia", "../TelegramMedia"),
-    ("ChatHistoryModel", "../ChatHistoryModel"),
-    ("ChatModeTypes", "../ChatModeTypes"),
-    ("DocumentXPC", "../DocumentXPC"),
-    ("HostedRows", "../HostedRows"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
-    ("InputDataUI", "../InputDataUI"),
-    ("InputTextView", "../InputTextView"),
-    ("InstantPageRendering", "../InstantPageRendering"),
-    ("LocalAnimations", "../LocalAnimations"),
-    ("TelegramContext", "../TelegramContext"),
-    ("TelegramTheme", "../TelegramTheme"),
-    ("TelegramUtils", "../TelegramUtils"),
-    ("UniqueGiftBackground", "../UniqueGiftBackground"),
-]
-
+#if os(macOS)
 let package = Package(
-    name: "ChatDrawnRows",
-    platforms: [.macOS(.v10_13)],
-    products: [
-        .library(name: "ChatDrawnRows", targets: ["ChatDrawnRows"]),
-    ],
+    name: "ChatDrawnRows", platforms: [.macOS(.v10_13)], products: [.library(name: "ChatDrawnRows", targets: ["ChatDrawnRows"])],
     dependencies: [
-        .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
-    ] + deps.map { .package(name: $0.0, path: $0.1) },
+        .package(path: "../Loom"), .package(name: "TelegramMediaPlayer", path: "../../submodules/telegram-ios/submodules/MediaPlayer"),
+        .package(path: "../LoomTelegram"), .package(path: "../SharedCore"), .package(path: "../ChatCore"), .package(path: "../TelegramHelpers"),
+        .package(path: "../TelegramMedia"), .package(path: "../ChatHistoryModel"), .package(path: "../ChatModeTypes"),
+        .package(path: "../DocumentXPC"), .package(path: "../HostedRows"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
+        .package(path: "../InputTextView"), .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"),
+        .package(path: "../TelegramContext"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
+        .package(path: "../UniqueGiftBackground"),
+        .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"),
+    ],
     targets: [
-        .target(
-            name: "ChatDrawnRows",
-            dependencies: [
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"),
-                .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"),
-            ] + deps.map { .product(name: $0.0, package: $0.0) },
-            path: "Sources/ChatDrawnRows"
-        ),
+        .target(name: "LinkProgressHit", dependencies: ["PlatformServices"]), .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
+        .testTarget(name: "ChatDrawnRowsTests", dependencies: ["ChatDrawnRows"]),
+        .target(name: "ChatDrawnRows", dependencies: [
+            "LinkProgressHit", "LoomTelegram", "SharedCore", "ChatCore", "TelegramHelpers", "TelegramMedia", "ChatHistoryModel", "ChatModeTypes",
+            "DocumentXPC", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "LocalAnimations",
+            "TelegramContext", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground", .product(name: "LoomCore", package: "Loom"),
+            .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramMediaPlayer", package: "TelegramMediaPlayer"), .product(name: "InputView", package: "InputView"),
+        ]),
     ]
 )
+#else
+let package = Package(name: "ChatDrawnRows", dependencies: [.package(path: "../PlatformServices")], targets: [
+    .target(name: "ChatDrawnRows", path: "Sources/ChatDrawnRows/Portable"),
+    .testTarget(name: "ChatDrawnRowsTests", dependencies: ["ChatDrawnRows"]),
+    .target(name: "LinkProgressHit", dependencies: ["PlatformServices"]), .testTarget(name: "LinkProgressHitTests", dependencies: ["LinkProgressHit"]),
+])
+#endif

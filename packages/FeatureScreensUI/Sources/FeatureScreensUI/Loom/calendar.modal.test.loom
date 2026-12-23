@@ -1,3 +1,14 @@
+test "standard calendar keeps the prepared deletion range until preparation ends" {
+    set(showHeader: true, selecting: true)
+    handle("pickDay", args: [1770163200, false])
+    set(busy: "preparing")
+    handle("pickDay", args: [1770508800, false])
+    expect(daysSelected() == 1)
+    handle("clearPrepared", args: [nil])
+    handle("pickDay", args: [1770508800, false])
+    expect(daysSelected() == 5)
+}
+
 test "selected days count both ends of the range" {
     expect(daysSelected() == 0)
     set(start: 1770163200, end: 1770508800)
@@ -19,6 +30,16 @@ test "opening a leap day preserves the selection on reappearance" {
     set(displayMonth: 1)
     handle("appear")
     expect(displayMonth == 1)
+}
+
+test "reversing the history wheel after a large delta goes back one week" {
+    set(showHeader: false, now: 1733054400)
+    handle("navigateDate", args: [1709208000])
+    handle("wheel", args: [-9, false])
+    expect(historyDays()[0].month == 3)
+    expect(historyDays()[0].day == 11)
+    handle("wheel", args: [1, false])
+    expect(historyDays()[0].day == 4)
 }
 
 test "history wheel keeps correct day numbers when crossing month boundaries" {
@@ -151,4 +172,9 @@ test "standard calendar keeps its endpoint deselection" {
     handle("pickDay", args: [1709208000, false])
     handle("pickDay", args: [1709208000, false])
     expect(start == nil && end == nil)
+}
+
+test "history calendar title uses the Telegram language" {
+    set(appLocale: ["language": "ru"], month: 1796083200, now: 1797206400, displayYear: 2026, displayMonth: 12)
+    expect(contains(element("year").text, "Декабрь 2026"))
 }

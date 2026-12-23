@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices; import Foundation
 import LoomAppKit; import FoundationUtils
 import SwiftSignalKit
 import Postbox
@@ -290,7 +290,7 @@ final class ChatListSearchLoomResults {
     private var lastSelected = ""
     private var highlighted = ""
     private var impressions: [String: Data] = [:]
-    private var visibilityObservers: [NSObjectProtocol] = []
+    private var visibilityWatch: PlatformWindowWatch?
     private var skinObserver: NSObjectProtocol?
     private var checkScheduled = false
     private var lastViewport: Viewport?
@@ -323,7 +323,7 @@ final class ChatListSearchLoomResults {
         }
     }
     private var bottomInset: CGFloat { screen?.containerContentInsets.bottom ?? 0 }
-    var currentWindow: Window? { screen?.loomView?.window as? Window }
+    var currentWindow: Window? { screen?.loomView?.hostWindow as? Window }
     var menuView: LoomView? { screen?.loomView }
     var payload: ChatListSearchPayload? { currentPayload }
     private let menus = ChatListRowLoomMenu()
@@ -341,8 +341,9 @@ final class ChatListSearchLoomResults {
         if !finished { adReport = work }
     }
     var isInteractive: Bool {
-        guard onStage, let view = screen?.loomView, let window = view.window, window.isVisible, !window.isMiniaturized else { return false }
-        return !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty
+        guard onStage, let view: PlatformHost = screen?.loomView, let window = view.hostWindow else { return false }
+        let state = Platform.current.application.windowState(window)
+        return state.isOrderedIn && !state.isMinimized && !view.isConcealed && !view.exposedBounds.isEmpty
     }
     init(context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
         let provider = context as? LoomUIContextProviding
@@ -358,21 +359,21 @@ final class ChatListSearchLoomResults {
         adReport?.dispose()
         _ = worker.swap(nil)
         approvalTimer?.invalidate()
-        visibilityObservers.forEach(NotificationCenter.default.removeObserver)
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
     }
 
-    func makeScreen(frame: CGRect, target: SearchControllerTarget, stage: @escaping (String) -> Void = { _ in }) -> LoomScreenController? {
-        guard let context, let environment else { return nil }
-        self.target = target
-        let smoothText = context.window.backingScaleFactor == 1
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        guard let context else { return }
+        let smoothText = (context.window as PlatformWindow).backingScaleFactor == 1
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         LoomListCommand.content(libraries) { [weak self] key, token, width in
             guard let self, self.placements[key]?.token == token else { return .null }
             return self.messageContent(key: key, token: token, size: CGSize(width: width, height: 0))
         }
         let avatars = self.avatars
-        guard let screen = LoomScreens.make(.bundled(id: "chatlist.search", bundle: .module), environment: environment, account: context, title: localizedString("Telegram.SearchController"), state: ["smoothText": .bool(smoothText), "tokens": LoomSkinHost.chat?.tokens ?? .record(LoomRecord())], libraries: libraries, layers: { [weak avatars] element in
+        (screen.environment, screen.libraries, screen.images) = (environment, libraries, avatars)
+        (screen.state["smoothText"], screen.state["tokens"]) = (.bool(smoothText), LoomSkinHost.chat?.tokens ?? .record(LoomRecord()))
+        screen.layers = { [weak avatars] element in
             if element.style.image.hasPrefix(ChatListLoomBody.TopicIconLayer.prefix) {
                 return ChatListLoomBody.TopicIconLayer(context: context)
             }
@@ -380,7 +381,11 @@ final class ChatListSearchLoomResults {
                 return LoomEmojiStatusLayer.make(element, avatars: avatars as? any LoomPeerLookup, context: context)
             }
             return nil
-        }, images: avatars) as? LoomScreenController else { return nil }
+        }
+    }
+
+    func attach(_ screen: LoomScreenController, frame: CGRect, target: SearchControllerTarget, stage: @escaping (String) -> Void) {
+        self.target = target
         screen._frameRect = frame
         screen.isEmbeddedPage = true
         let accountMedia = screen.media
@@ -425,7 +430,6 @@ final class ChatListSearchLoomResults {
             }
             self.onAction?(action, key, token, args.dropFirst(2).first?.asString ?? "")
         }
-        return screen
     }
 
     private func connect(_ view: LoomView) {
@@ -438,7 +442,7 @@ final class ChatListSearchLoomResults {
                 self.lastWindow = window as? Window
                 self.observeWindow(old: previous, new: self.lastWindow)
             }
-            if let window = view.window {
+            if let window = view.hostWindow {
                 view.publish("smoothText", .bool(window.backingScaleFactor == 1))
             }
         }
@@ -610,7 +614,7 @@ final class ChatListSearchLoomResults {
         return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds, selectable: nextSelectable, highlightable: highlightable)
     }
 
-    func showRowMenu(_ menu: ChatListRowMenu, event: NSEvent) {
+    func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {
         guard let screen, let view = screen.loomView, let context else { return }
         var options = LoomMenuOptions(event: event)
         options.images = ChatListRowLoomMenu.emojiImages(context: context)
@@ -629,8 +633,7 @@ final class ChatListSearchLoomResults {
     }
 
     private func removeWindowVisibilityObservers() {
-        visibilityObservers.forEach(NotificationCenter.default.removeObserver)
-        visibilityObservers.removeAll()
+        visibilityWatch = nil
     }
 
     func invalidate(keepVisible: Bool = false) {
@@ -780,12 +783,9 @@ final class ChatListSearchLoomResults {
         if view.onUpdate == nil {
             view.onUpdate = { [weak self] _ in self?.scheduleVisibilityCheck(force: false) }
         }
-        if visibilityObservers.isEmpty, let window = currentWindow {
-            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didChangeOcclusionStateNotification] {
-                visibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    self?.scheduleVisibilityCheck()
-                })
-            }
+        if visibilityWatch == nil, let window = currentWindow {
+            visibilityWatch = PlatformWindowWatch([.focus, .minimization, .occlusion]) { [weak self] _ in self?.scheduleVisibilityCheck() }
+            visibilityWatch?.watch(window)
         }
     }
 
@@ -793,7 +793,7 @@ final class ChatListSearchLoomResults {
         guard let view = screen?.loomView, !view.hasPendingUpdate, let scroll = view.firstScroll() else { return nil }
         var frame = view.absoluteFrame(scroll)
         frame.size.height = max(0, frame.height - bottomInset)
-        let visible = frame.intersection(view.visibleRect)
+        let visible = frame.intersection(view.exposedBounds)
         guard !visible.isEmpty else { return nil }
         return Viewport(visible: visible, frame: frame, offset: scroll.scrollOffset.y, contentHeight: scroll.contentSize.height)
     }

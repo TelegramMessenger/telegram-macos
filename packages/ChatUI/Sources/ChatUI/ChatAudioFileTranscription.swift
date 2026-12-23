@@ -5,23 +5,6 @@ import TelegramMedia
 import MediaRecorder
 import OpusBinding
 
-func audioFileTranscriptionErrorText(_ error: AudioFileTranscriptionError) -> String {
-    switch error {
-    case .premiumRequired:
-        return L.chatAudio.fileTranscriptionPremiumRequired
-    case let .limitExceeded(seconds):
-        return L.chatAudio.fileTranscriptionLimitExceeded(Int(seconds))
-    case .tooBig:
-        return L.chatAudio.fileTranscriptionTooBig
-    case .tooLong:
-        return L.chatAudio.fileTranscriptionTooLong
-    case .invalidAudio, .inputFileInvalid:
-        return L.chatAudio.fileTranscriptionInvalidAudio
-    case .failed, .generic, .timedOut:
-        return L.chatAudio.fileTranscriptionFailed
-    }
-}
-
 func prepareAudioFileTranscription(_ data: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {
     return Signal { subscriber in
         let source = URL(fileURLWithPath: temporaryMediaPath("transcription_source", "ogg"))

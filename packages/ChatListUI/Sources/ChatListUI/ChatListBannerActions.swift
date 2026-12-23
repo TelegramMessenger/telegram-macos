@@ -1,6 +1,4 @@
-import CoreGraphics
-import LoomAppKit
-import TelegramCore
+import TelegramCore; import Foundation; import LoomAppKit
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -75,7 +73,7 @@ struct ChatListBannerAction: UIChatListTextAction {
         Self(kind: .suggestion, text: title.string, info: subtitle.string, titleEntities: title.entities, infoEntities: subtitle.entities, open: {
             AppActions.perform(.chatExecuteInAppLink, context, (url.nsstring, { peerId, _, messageId, action in
                 confirmLockdownChatNavigation(context: context, peerId: peerId) {
-                    if let chat = AppActions.perform(.chatListMakeChatAdditionControllerWithFocus, context, (.peer(peerId), .init(messageId: messageId), action)) {
+                    if let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: messageId) as Any, "action": action as Any]) as? LoomScreenController {
                         context.bindings.rootNavigation().push(chat)
                     }
                 }

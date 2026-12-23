@@ -230,6 +230,13 @@ public func canReplyMessage(_ message: Message, peerId: PeerId, chatLocation: Ch
     return false
 }
 
+private func hasFixedContent(_ media: Media) -> Bool {
+    if let file = media as? TelegramMediaFile {
+        return file.isStaticSticker || (file.isAnimatedSticker && !file.isEmojiAnimatedSticker) || file.isInstantVideo
+    }
+    return media is TelegramMediaContact || media is TelegramMediaAction || media is TelegramMediaMap || media is TelegramMediaDice
+}
+
 public func canEditMessage(_ message:Message, chatInteraction: any MessagePermissionSource, context: any AccountContextProtocol, ignorePoll: Bool = false) -> Bool {
     
     
@@ -267,33 +274,8 @@ public func canEditMessage(_ message:Message, chatInteraction: any MessagePermis
         return false
     }
     
-    if let media = message.anyMedia {
-        if let file = media as? TelegramMediaFile {
-            if file.isStaticSticker || (file.isAnimatedSticker && !file.isEmojiAnimatedSticker) {
-                return false
-            }
-            if file.isInstantVideo {
-                return false
-            }
-//            if file.isVoice {
-//                return false
-//            }
-        }
-        if media is TelegramMediaContact {
-            return false
-        }
-        if media is TelegramMediaAction {
-            return false
-        }
-        if media is TelegramMediaMap {
-            return false
-        }
-        if media is TelegramMediaPoll, !ignorePoll {
-            return false
-        }
-        if media is TelegramMediaDice {
-            return false
-        }
+    if let media = message.anyMedia, hasFixedContent(media) || (media is TelegramMediaPoll && !ignorePoll) {
+        return false
     }
     
     for attr in message.attributes {
@@ -356,35 +338,8 @@ public func canEditMessage(_ message:Message, chatInteraction: any MessagePermis
 }
 
 public func canFactCheck(_ message: Message) -> Bool {
-    
-    if let media = message.anyMedia {
-        if let file = media as? TelegramMediaFile {
-            if file.isStaticSticker || file.isAnimatedSticker || file.isEmojiAnimatedSticker {
-                return false
-            }
-            if file.isInstantVideo {
-                return false
-            }
-        }
-        if media is TelegramMediaContact {
-            return false
-        }
-        if media is TelegramMediaAction {
-            return false
-        }
-        if media is TelegramMediaMap {
-            return false
-        }
-        if media is TelegramMediaPoll {
-            return false
-        }
-        if media is TelegramMediaDice {
-            return false
-        }
-    }
-    
-    
-    return true
+    guard let media = message.anyMedia else { return true }
+    return !hasFixedContent(media) && !(media is TelegramMediaPoll) && (media as? TelegramMediaFile)?.isEmojiAnimatedSticker != true
 }
 
 public func canReportMessage(_ message: Message, _ context: any AccountContextProtocol) -> Bool {

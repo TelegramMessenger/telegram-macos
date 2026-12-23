@@ -1,9 +1,8 @@
-import Cocoa
+import PlatformServices
 import ChatCore
 import LoomCore
 import ChatHistoryModel
 import ChatMessageContent
-import CoreText
 import LoomUI
 import ChatModeTypes
 import Postbox
@@ -18,8 +17,7 @@ import HostedRows
 import InlineStickerLayer
 import InputTextView
 import LocalAnimations
-import LoomAppKit; import FoundationUtils; import Colors
-import Quartz.ImageKit
+import Foundation; import FoundationUtils; import Colors
 
 protocol ChatHistoryServiceRow: ChatHistoryMessageRow {
     func serviceLayout(width: CGFloat, textSize: CGSize) -> LoomRecord
@@ -105,9 +103,9 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         serviceLayout(width: oldWidth, textSize: prepared.layout.size).dimension("height")
     }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var accessibilityLabel: String? { text.spoken }
-    override var accessibilityRole: NSAccessibility.Role? { .staticText }
+    override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     override var accessibilityIsSelected: Bool {
         firstMessage.map { chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false
     }
@@ -120,17 +118,17 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
     }
 
     var servicePill: Value {
-        let base: NSColor?
+        let base: PlatformColor?
         switch presentation.controllerBackgroundMode {
         case .plain: base = presentation.colors.chatBackground
-        case let .color(background): base = background
+        case let .color(background): base = PlatformColor(background)
         default: base = nil
         }
         let selected = selectedVersion
         return .record(["contours": selected?.prepared.contours ?? prepared.contours,
             "wallet": .bool(walletTransferData != nil), "selected": .bool(selected != nil), "selecting": .bool(isSelectedService),
             "base": base.map { .string(ChatLoomTextBubble.color($0)) } ?? .null,
-            "lightness": base.map { .double(($0.usingColorSpace(.sRGB) ?? $0).lightness) } ?? .null,
+            "lightness": base.map { .double(($0.sRGB).lightness) } ?? .null,
             "accent": .string(ChatLoomTextBubble.color(presentation.colors.accent)),
             "background": .string(ChatLoomTextBubble.color(presentation.chatServiceItemColor)),
             "tint": .string(ChatLoomTextBubble.color(presentation.blurServiceColor)),
@@ -174,7 +172,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         action(in: entry) != nil || lifetimeMessage(in: entry) != nil || storyMentionMessage(in: entry) != nil
     }
 
-    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool? = nil, anyAction: Bool = false) -> ChatLoomHistoryServiceItem? {
+    static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool? = nil, anyAction: Bool = false) -> ChatLoomHistoryServiceItem? {
         let actionMedia = action(in: entry) ?? (anyAction ? entry.message.flatMap { $0.media.count == 1 ? $0.media.first as? TelegramMediaAction : nil } : nil)
         let lifetime = actionMedia == nil ? lifetimeMessage(in: entry) : nil
         let storyMention = actionMedia == nil && lifetime == nil ? storyMentionMessage(in: entry) : nil
@@ -260,7 +258,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return resource is LocalBundleResource || resource is ForumTopicIconResource
     }
 
-    static func insertExpiredStoryIcon(into text: ChatTextComposer, color: NSColor, font: NSFont) {
+    static func insertExpiredStoryIcon(into text: ChatTextComposer, color: PlatformColor, font: LoomFont) {
         let file = LocalAnimatedSticker.expired_story.monochromeFile
         text.insert(.sticker(InlineStickerItem(source: .attribute(.init(fileId: file.fileId.id, file: file, emoji: clown))), color: color, font: font), at: 0)
     }
@@ -307,9 +305,9 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
                                               string: shapingText, paletteIdentity: 0, supported: true) else { return nil }
         let singleLineMinWidth: CGFloat?
         if layout.lines.count == 1, let line = layout.lines.first {
-            let lineRange = CTLineGetStringRange(line)
+            let lineRange = line.stringRange
             if lineRange.location == 0 && lineRange.length == shapingText.length {
-                let typographic = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+                let typographic = line.width
                 singleLineMinWidth = ceil(max(layout.size.width, typographic)) + 1
             } else {
                 singleLineMinWidth = nil
@@ -319,14 +317,14 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         }
         guard pill else { return PreparedText(layout: withStickers(layout), contours: .list([]), singleLineMinWidth: singleLineMinWidth) }
         let lines: Value = .list(layout.lines.enumerated().map { index, line in
-            .record(["w": .double(line.chatTrimmedWidth), "h": .double(layout.lineHeight), "y": .double(layout.origins[index].y)])
+            .record(["w": .double(ceil(line.trimmedWidth)), "h": .double(layout.lineHeight), "y": .double(layout.origins[index].y)])
         })
         guard let shape = ChatEmptyPeerItem.connectedPill(lines: lines, width: layout.size.width),
               let contours = shape["contours"] else { return nil }
         let size = CGSize(width: shape.dimension("w"), height: shape.dimension("h"))
         let top = shape.dimension("textY")
         let origins = layout.lines.enumerated().map { index, line -> CGPoint in
-            let x = CGFloat(CTLineGetPenOffsetForFlush(line, 0.5, Double(size.width)))
+            let x = line.penOffset(flush: 0.5, width: size.width)
             return CGPoint(x: x, y: layout.origins[index].y + top)
         }
         guard let pillLayout = LoomHostTextLayout(lines: layout.lines, origins: origins, size: size, lineHeight: layout.lineHeight,
@@ -334,7 +332,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return PreparedText(layout: withStickers(pillLayout), contours: contours, singleLineMinWidth: singleLineMinWidth)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                  message: Message, sharable: Bool,
                  channelCommentButton: Bool?, walletTransferData: ChatServicePayloads.WalletTransferData?,
                  text: ChatTextSpans, constraints: Value, sizing: LoomRecord, prepared: PreparedText) {
@@ -433,7 +431,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
 
     func fallbackLabel(_ text: ChatHostSelectableText) -> TelegramTextLayout {
         let layout = text.spans?.paragraph.layout(width: preparedWidth, alignment: .center)
-            ?? TelegramTextLayout(LoomCoreTextBackend.Label(text.value.string, font: .normal(.text), color: presentation.chatServiceItemTextColor), width: preparedWidth, alignment: .center)
+            ?? TelegramTextLayout(LoomCoreTextBackend.Label(text.value.string, font: .normal(.text), color: presentation.chatServiceItemTextColor.cgColor), width: preparedWidth, alignment: .center)
         return layout.selectable(interactions: text.interactions, mayItems: false)
     }
 
@@ -465,17 +463,17 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatHistoryServiceRow, Ch
         return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    override var menuAdditionView: Signal<Window?, NoError> {
+    override var menuAdditionView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    override var menuSideView: Signal<Window?, NoError> {
+    override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }

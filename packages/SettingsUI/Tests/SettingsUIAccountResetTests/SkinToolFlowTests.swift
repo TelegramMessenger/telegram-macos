@@ -8,17 +8,11 @@ import LoomCore
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI
+import PlatformServices
 import XCTest
 @testable import SettingsUI
 
-final class SkinToolFlowTests: XCTestCase, NSXPCListenerDelegate {
-    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
-        connection.exportedInterface = LoomCompilerXPCInterface.service()
-        connection.exportedObject = LoomCompileSession()
-        connection.resume()
-        return true
-    }
-
+final class SkinToolFlowTests: XCTestCase {
     static let squareBubble = """
     component BubbleFrame(b, m, flip = true, torn = false, fly = nil, selected = false) {
         ZStack(alignment: .topLeading) {
@@ -29,7 +23,7 @@ final class SkinToolFlowTests: XCTestCase, NSXPCListenerDelegate {
     }
     """
 
-    private var listener: NSXPCListener!, root: URL!, skins: TelegramSkins!, drafts: DeveloperDirectory!
+    private var root: URL!, skins: TelegramSkins!, drafts: DeveloperDirectory!
     private let profile = "skin-tool-tests-" + UUID().uuidString.prefix(8).lowercased()
     private let savedBundle = TelegramSkins.officialBundle, savedSnapshot = TelegramSkins.snapshotContext
 
@@ -46,11 +40,9 @@ final class SkinToolFlowTests: XCTestCase, NSXPCListenerDelegate {
         }
         TelegramSkins.officialBundle = try XCTUnwrap(Bundle(url: root.appendingPathComponent("Official")))
         TelegramSkins.snapshotContext = { (LoomUIContext(theme: .light, localize: { $0 }), [(name: "Day", theme: .light), (name: "Night", theme: .dark)]) }
-        listener = NSXPCListener.anonymous()
-        listener.delegate = self
-        listener.resume()
         skins = TelegramSkins()
-        skins.compiler = LoomCompilerClient(makeConnection: { [endpoint = listener.endpoint] in NSXPCConnection(listenerEndpoint: endpoint) })
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { request, _ in LoomCompileService.answer(request) }
+        skins.compiler = LoomCompilerClient { service }
         skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
         drafts = try DeveloperDirectory.privateFolder(root.appendingPathComponent("Drafts", isDirectory: true))
     }
@@ -59,7 +51,6 @@ final class SkinToolFlowTests: XCTestCase, NSXPCListenerDelegate {
         LoomScreenResolver.activeSkin = nil
         TelegramSkins.officialBundle = savedBundle
         TelegramSkins.snapshotContext = savedSnapshot
-        listener.invalidate()
         for key in ["selected", "installed"] { UserDefaults.standard.removeObject(forKey: "Telegram.Skins." + profile + "." + key) }
         unsetenv("TG_ISOLATED_PROFILE")
         try? FileManager.default.removeItem(at: root)
@@ -80,7 +71,7 @@ final class SkinToolFlowTests: XCTestCase, NSXPCListenerDelegate {
 
     func testAnAgentMakesASkinLiveFixesItsErrorsAndReturnsToTheUserChoice() throws {
         var reply = try call(.skin_create, ["skin": "square", "template": "desktop-base", "title": "Square"])
-        XCTAssertEqual(reply["valid"] as? Bool, true, "\(reply["failures"] ?? "")")
+        XCTAssertEqual(reply["valid"] as? Bool, true, "\(reply["failures"] ?? "") \(reply["transaction"] ?? "")")
         XCTAssertEqual(reply["extends"] as? String, "desktop-base")
         reply = try call(.skin_list)
         XCTAssertEqual(reply["drafts"] as? [String], ["square"])
@@ -135,8 +126,8 @@ final class SkinToolFlowTests: XCTestCase, NSXPCListenerDelegate {
         XCTAssertEqual(reply["live"] as? Bool, true)
         XCTAssertEqual(skins.resolve(.defaultTheme).settings.palette.accent.hexString, "#2E7D32")
         reply = try call(.skin_add_screen, ["skin": "square", "screen": "drawer", "slot": "chatList.leading",
-                                            "source": "import skin\nButton { Text(\"Saved Messages\").font(.row).color(.accent) }.onTap { skin.open(\"saved\") }.id(\"saved\").padding(h: pageInset, top: 20)"])
-        XCTAssertEqual(reply["live"] as? Bool, true)
+                                            "source": "import skin\nButton { Text(\"Saved Messages\").font(.row).color(.text) }.onTap { skin.open(\"saved\") }.id(\"saved\").padding(h: pageInset, top: 20)"])
+        XCTAssertEqual(reply["live"] as? Bool, true, "\(reply["failures"] ?? "") \(reply["transaction"] ?? "")")
         XCTAssertTrue(LoomSkinHost.slots.contains("chatList.leading"))
 
         reply = try call(.skin_screenshot, ["skin": "square", "screens": "drawer"])

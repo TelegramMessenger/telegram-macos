@@ -1,5 +1,4 @@
 import ImageIO
-import CoreServices
 import FoundationUtils
 import ObjcUtils
 
@@ -12,7 +11,7 @@ public extension CGImage {
         
         
         
-        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, kUTTypePNG, 1, nil) {
+        if let colorDestination = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) {
             
                         
             let colorQuality: Float = 0.8
@@ -31,24 +30,6 @@ public extension CGImage {
     }
     
     var blurred: CGImage {
-        
-        let thumbnailImage: CGImage = self
-        
-        let thumbnailContextSize = thumbnailImage.size.multipliedByScreenScale()
-        
-        let thumbnailContextSmallSize = thumbnailContextSize.aspectFitted(NSMakeSize(50, 50))
-        
-        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSmallSize, scale: 1.0)
-        
-        
-        
-        thumbnailContext.withContext { ctx in
-            ctx.interpolationQuality = .none
-            ctx.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSmallSize))
-        }
-        
-        telegramFastBlurMore(Int32(thumbnailContextSmallSize.width), Int32(thumbnailContextSmallSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-        
-        return thumbnailContext.makeImage()!
+        blurredMediaImage(self, size: size.multipliedByScreenScale().aspectFitted(CGSize(width: 50, height: 50)), strong: true)!
     }
 }

@@ -1,6 +1,5 @@
-import Cocoa
-import QuartzCore
-import LoomAppKit; import Colors; import FoundationUtils
+import Foundation
+import Colors; import FoundationUtils
 import LoomUI
 import LoomCore
 
@@ -22,7 +21,7 @@ final class QrStudioPillEffects {
     private let inkLayer = SimpleLayer()
     private let particlesLayer = SimpleLayer()
     private let haloLayer = LoomEffects.shapeLayer(scale: System.backingScale)
-    private let coreLayers: [CAShapeLayer]
+    private let coreLayers = (0 ..< QrStudioPillEffects.heatLevels * QrStudioPillEffects.alphaLevels).map { _ in LoomEffects.shapeLayer(scale: System.backingScale) }
 
     private var state = QrStudioCodeState()
     private var ink = QrStudioColor(0.5, 0.5, 0.5)
@@ -38,14 +37,13 @@ final class QrStudioPillEffects {
     private var labelContent: Value?
 
     init() {
-        self.coreLayers = (0 ..< Self.heatLevels * Self.alphaLevels).map { _ in LoomEffects.shapeLayer(scale: System.backingScale) }
         self.burn.masksToBounds = true
         self.burn.isHidden = true
-        self.cutMask.fillColor = NSColor.black.cgColor
+        self.cutMask.fillColor = PlatformColor.black.cgColor
         self.burn.mask = self.cutMask
-        self.flashLayer.backgroundColor = NSColor.white.cgColor
+        self.flashLayer.backgroundColor = PlatformColor.white.cgColor
         self.flashLayer.opacity = 0.0
-        for sublayer in [self.tintLayer, self.flashLayer, self.inkLayer] as [CALayer] { self.burn.addSublayer(sublayer) }
+        for sublayer in [self.tintLayer, self.flashLayer, self.inkLayer] { self.burn.addSublayer(sublayer) }
         self.layer.addSublayer(self.burn)
         self.particlesLayer.isHidden = true
         self.layer.addSublayer(self.particlesLayer)
@@ -54,12 +52,6 @@ final class QrStudioPillEffects {
     }
 
     deinit { self.displayLink?.invalidate() }
-
-    func attach(to parent: CALayer) {
-        guard self.layer.superlayer !== parent else { return }
-        self.layer.removeFromSuperlayer()
-        parent.addSublayer(self.layer)
-    }
 
     func layout(size: CGSize, scale: CGFloat, content: Value, artwork: () -> CGImage?) {
         qrStudioEnsureTopDown(self.layer)
@@ -83,7 +75,7 @@ final class QrStudioPillEffects {
         self.isLight = isLight
         guard !self.isClosed else { return }
         self.isActive = true
-        let tint = (isLight ? ink.nsColor.withAlphaComponent(0.85) : NSColor.white.withAlphaComponent(0.82)).cgColor
+        let tint = (isLight ? ink.platformColor.withAlphaComponent(0.85) : PlatformColor.white.withAlphaComponent(0.82)).cgColor
         qrStudioNoActions { self.tintLayer.backgroundColor = tint }
         if kindChanged { qrStudioFade(self.inkLayer, key: "text", label: true) }
         let time = QrStudioClock.now
@@ -116,7 +108,7 @@ final class QrStudioPillEffects {
     private func applyGeometry() {
         let bounds = CGRect(origin: .zero, size: self.pillSize)
         qrStudioNoActions {
-            for layer in [self.layer, self.burn, self.cutMask, self.tintLayer, self.flashLayer, self.inkLayer] as [CALayer] { layer.frame = bounds }
+            for layer in [self.layer, self.burn, self.cutMask, self.tintLayer, self.flashLayer, self.inkLayer] as [LoomHostLayer] { layer.frame = bounds }
             self.layer.contentsScale = self.scale
             self.inkLayer.contentsScale = self.scale
             self.burn.cornerRadius = bounds.height * 0.5
@@ -156,9 +148,10 @@ final class QrStudioPillEffects {
             if shapeTick != self.lastShapeTick {
                 self.lastShapeTick = shapeTick
                 let front = QrStudioBurn.front(self.state, width: size.width, at: shapeTick)
-                let path = QrStudioBurn.cutPath(front: front, rect: CGRect(origin: .zero, size: size), time: shapeTick, liquid: QrStudioBurn.liquid(self.state, at: shapeTick))
+                let outline = QrStudioBurn.cutOutline(front: front, rect: CGRect(origin: .zero, size: size), time: shapeTick, liquid: QrStudioBurn.liquid(self.state, at: shapeTick))
+                let path = qrStudioClosedPath(outline)
                 self.cutMask.path = path
-                self.burn.isHidden = path == nil
+                self.burn.isHidden = outline.isEmpty
             }
             self.flashLayer.opacity = Float(0.7 * QrStudioBurn.flash(self.state, at: time))
             self.burn.opacity = self.shatter.map { Float(max(0.0, 1.0 - (time - $0.at) / 0.06)) } ?? 1.0

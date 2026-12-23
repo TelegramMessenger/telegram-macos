@@ -7,7 +7,7 @@ import InAppSettings
 import Localization
 import TelegramIconsTheme
 @testable import TelegramThemeShare
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 import LoomNavigation
 import LoomCore
 import LoomCompiler
@@ -51,13 +51,13 @@ final class ShareThemeConstructionTests: XCTestCase {
         return context.makeImage()!
     }
 
-    private static func vectorImage(_ name: String) -> NSImage? {
+    private static func vectorImage(_ name: String) -> LoomImage? {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/TelegramTheme/Icons/\(name).svg")
         guard let text = try? String(contentsOf: url, encoding: .utf8), let compiled = try? LoomSVG.compile(text) else {
             return nil
         }
         let scaling: LoomVectorTable.Scaling = text.contains("\(LoomVectorTable.scalingAttribute)=\"raster\"") ? .raster : .vector
-        return LoomIconRaster.shared.nsImage(compiled.vector, scaling: scaling)
+        return LoomImage(vector: compiled.vector, scaling: scaling)
     }
 
     func testShareThemeBuildsFromTheVectorTableAlone() throws {
@@ -66,11 +66,11 @@ final class ShareThemeConstructionTests: XCTestCase {
         registerThemeHooks(image: { image in
             guard let name = shareThemeAssets[image] else {
                 missing.insert("\(image)")
-                return NSImage(cgImage: ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1))
+                return LoomImage(ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1))
             }
-            guard shareThemeVectors.contains(name), let vector = ShareThemeConstructionTests.vectorImage(name), vector.cgImage(forProposedRect: nil, context: nil, hints: nil) != nil else {
+            guard shareThemeVectors.contains(name), let vector = ShareThemeConstructionTests.vectorImage(name), vector.cgImage != nil else {
                 unloadable.insert(name)
-                return NSImage(cgImage: ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1))
+                return LoomImage(ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1))
             }
             return vector
         })
@@ -96,14 +96,14 @@ final class ShareThemeConstructionTests: XCTestCase {
         XCTAssertEqual(generateTheme(palette: darkPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper(), fontFamily: .serif).fonts.id, ThemeFontFamily.serif.rawValue)
     }
 
-    private func installThemeHooks(image: NSImage = NSImage(cgImage: ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1)), imageLoaded: @escaping (TelegramThemeImage) -> Void = { _ in }, liteMode: @escaping () -> LiteMode) {
+    private func installThemeHooks(image: LoomImage = LoomImage(ShareThemeConstructionTests.pixel(), size: NSMakeSize(1, 1)), imageLoaded: @escaping (TelegramThemeImage) -> Void = { _ in }, liteMode: @escaping () -> LiteMode) {
         registerThemeHooks(image: { name in
             imageLoaded(name)
             return image
         }, liteMode: liteMode)
     }
 
-    private func registerThemeHooks(image: @escaping (TelegramThemeImage) -> NSImage, liteMode: @escaping () -> LiteMode = { .standart }) {
+    private func registerThemeHooks(image: @escaping (TelegramThemeImage) -> LoomImage, liteMode: @escaping () -> LiteMode = { .standart }) {
         TelegramThemeHooks.install(TelegramThemeHooks(image: image, icons: generateIcons(from:bubbled:),
             setDefaultTheme: { _ in }, liteMode: liteMode, darkAppearance: { theme }))
     }
@@ -144,6 +144,8 @@ final class ShareThemeConstructionTests: XCTestCase {
             let arrow = original.icons[.chatNavigationBack]
             XCTAssertEqual(arrow.width, Int(8 * scale))
             XCTAssertEqual(arrow.height, Int(14 * scale))
+            XCTAssertEqual(original.icons[.settingsSecurity].width, Int(24 * scale))
+            XCTAssertEqual(original.icons[.settingsSecurityActive].width, Int(24 * scale))
             XCTAssertIdentical(original.icons[.chatActions], actions)
             let refreshed = original.new()
             XCTAssertEqual(refreshed.icons[.chatNavigationBack].height, Int(14 * next))
@@ -156,16 +158,16 @@ final class ShareThemeConstructionTests: XCTestCase {
         let sourceSize = CGSize(width: 20, height: 20)
         let sourceImage = LoomRaster.image(in: sourceSize.bounds, scale: 1, flipped: false, space: deviceColorSpace, draw: { [size = sourceSize] context in
             context.clear(size.bounds)
-            context.setFillColor(NSColor.white.cgColor)
+            context.setFillColor(PlatformColor.white.cgColor)
             context.fill(CGRect(x: 1, y: 2, width: 5, height: 8))
         })!
-        let source = NSImage(cgImage: sourceImage, size: sourceSize)
+        let source = LoomImage(sourceImage, size: sourceSize)
         var requested: [TelegramThemeImage] = []
         installThemeHooks(image: source, imageLoaded: { requested.append($0) }, liteMode: { .standart })
         defer { installThemeHooks { .standart } }
 
         func pixels(_ points: CGFloat) -> Int { Int(points * System.backingScale) }
-        let secretWidth = source.precomposed(.black, flipVertical: true).width
+        let secretWidth = source.precomposed(PlatformColor.black.cgColor, flipVertical: true).width
         let variants: [(TelegramIconsTheme.Key, [TelegramThemeImage], Int)] = [
             (.verifyDialog, [.iconVerifyDialog], pixels(16)),
             (.verifyDialogActive, [.iconVerifyDialog], pixels(16)),
@@ -228,7 +230,7 @@ final class ShareThemeConstructionTests: XCTestCase {
             (.settingsSecurityActive, [.iconSettingsSecurity], CGSize(width: 24, height: 24)),
             (.chatActionsActive, [.iconChatActionsActive], CGSize(width: 36, height: 36)),
             (.chatScrollDown, [], CGSize(width: 38, height: 38)),
-            (.chatScrollUpActive, [], CGSize(width: 38, height: 38)),
+            (.chatScrollUp, [], CGSize(width: 38, height: 38)),
             (.premium_account, [.iconPremiumStickerPack], CGSize(width: 24, height: 24)),
             (.poll_selected, [.iconPollSelected], CGSize(width: 19, height: 19)),
             (.login_qr_empty_cap, [], CGSize(width: 60, height: 60)),
@@ -252,7 +254,7 @@ final class ShareThemeConstructionTests: XCTestCase {
 
         installThemeHooks { .standart }
         let palette = darkPalette
-        let image = NSImage(cgImage: Self.pixel(), size: NSMakeSize(1, 1))
+        let image = LoomImage(Self.pixel(), size: NSMakeSize(1, 1))
         let template = generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         let visible: [(Wallpaper, Bool)] = [(.none, false), (.color(0x112233), false), (.builtin, true), (.emoticon("🎨"), true)]
         for (wallpaper, expectsWallpaper) in visible {
@@ -261,24 +263,24 @@ final class ShareThemeConstructionTests: XCTestCase {
             XCTAssertFalse(themed.withUpdatedChatMode(false).hasWallpaper)
             XCTAssertFalse(themed.shouldBlurService)
         }
-        let solid = NSColor(deviceHue: 0.2, saturation: 0.5, brightness: 0.8, alpha: 1)
+        let solid = PlatformColor(hue: 0.2, saturation: 0.5, brightness: 0.8, alpha: 1)
         let tint = getAverageColor(solid)
         XCTAssertEqual(tint.alphaComponent, 0.5)
-        XCTAssertEqual(tint.saturationComponent, 0.65, accuracy: 0.002)
-        XCTAssertEqual(tint.brightnessComponent, 0.52, accuracy: 0.002)
+        XCTAssertEqual(tint.hsb.saturation, 0.65, accuracy: 0.002)
+        XCTAssertEqual(tint.hsb.brightness, 0.52, accuracy: 0.002)
 
-        let colors = [NSColor.red, .blue]
-        let gradient = getAverageColor(colors[0].blended(withFraction: 0.5, of: colors[1])!)
-        let pattern = getAverageColor(NSColor.average(of: colors).withAlphaComponent(0.6))
-        let cases: [(TableBackgroundMode, Bool, NSColor, NSColor)] = [
+        let colors = [PlatformColor(0xff0000), PlatformColor(0x0000ff)]
+        let gradient = getAverageColor(colors[0].blended(withFraction: 0.5, of: colors[1]))
+        let pattern = getAverageColor(PlatformColor.average(of: colors).withAlphaComponent(0.6))
+        let cases: [(TableBackgroundMode, Bool, PlatformColor, PlatformColor)] = [
             (.plain, true, palette.chatBackground, palette.grayText),
-            (.color(color: palette.background), true, palette.background, palette.grayText),
-            (.color(color: solid), true, solid, solid.brightnessAdjustedColor),
-            (.color(color: solid), false, palette.chatBackground, palette.grayText),
-            (.gradient(colors: colors, rotation: nil), true, gradient, gradient.brightnessAdjustedColor),
+            (.color(color: palette.background.cgColor), true, palette.background, palette.grayText),
+            (.color(color: solid.cgColor), true, solid, solid.brightnessAdjustedColor),
+            (.color(color: solid.cgColor), false, palette.chatBackground, palette.grayText),
+            (.gradient(colors: colors.map(\.cgColor), rotation: nil), true, gradient, gradient.brightnessAdjustedColor),
             (.tiled(image: image), true, getAverageColor(image), getAverageColor(image).brightnessAdjustedColor),
-            (.background(image: image, intensity: nil, colors: colors, rotation: nil), true,
-             .average(of: [getAverageColor(image), pattern]), NSColor(rgb: 0xffffff)),
+            (.background(image: image, intensity: nil, colors: colors.map(\.cgColor), rotation: nil), true,
+             .average(of: [getAverageColor(image), pattern]), PlatformColor(rgb: 0xffffff)),
         ]
         for (mode, bubbled, fill, text) in cases {
             let fixture = BackgroundFixture(colors: palette, cloudTheme: nil, search: template.search, chatList: template.chatList,
@@ -318,20 +320,20 @@ final class ShareThemeConstructionTests: XCTestCase {
 
     func testBuiltinWallpaperCacheDoesNotKeepUnusedImagesAlive() {
         let size = NSSize(width: 237, height: 491)
-        let colors: [NSColor] = [.red, .blue]
-        weak var released: NSImage?
+        let colors: [PlatformColor] = [PlatformColor(0xff0000), PlatformColor(0x0000ff)]
+        weak var released: AnyObject?
         autoreleasepool {
-            let image = NSImage(cgImage: Self.pixel(), size: NSMakeSize(1, 1))
-            released = image
-            let background = TableBackgroundMode.background(image: image, intensity: nil, colors: colors, rotation: nil)
+            let image = LoomImage(Self.pixel(), size: NSMakeSize(1, 1))
+            released = image.identity
+            let background = TableBackgroundMode.background(image: image, intensity: nil, colors: colors.map(\.cgColor), rotation: nil)
             cacheBackground(.builtin, palette: darkPalette, size: size, background: background, scaleFactor: 2)
             XCTAssertNil(cachedBackground(.builtin, palette: whitePalette, size: size, scaleFactor: 2))
             XCTAssertNil(cachedBackground(.builtin, palette: darkPalette, size: size, scaleFactor: 1))
             guard case let .background(cached, _, cachedColors, _)? = cachedBackground(.builtin, palette: darkPalette, size: NSSize(width: 982, height: 100), scaleFactor: 1) else {
                 return XCTFail("Missing wallpaper while in use")
             }
-            XCTAssertTrue(cached === image)
-            XCTAssertEqual(cachedColors, colors)
+            XCTAssertEqual(cached, image)
+            XCTAssertEqual(cachedColors, colors.map(\.cgColor))
         }
         XCTAssertNil(released)
         XCTAssertNil(cachedBackground(.builtin, palette: darkPalette, size: size, scaleFactor: 2))
@@ -339,11 +341,11 @@ final class ShareThemeConstructionTests: XCTestCase {
 
     func testReplacingBuiltinWallpaperDoesNotAffectOtherBackgrounds() {
         let size = NSSize(width: 350, height: 723)
-        let mode = TableBackgroundMode.background(image: NSImage(cgImage: Self.pixel(), size: NSMakeSize(1, 1)), intensity: nil, colors: nil, rotation: nil)
+        let mode = TableBackgroundMode.background(image: LoomImage(Self.pixel(), size: NSMakeSize(1, 1)), intensity: nil, colors: nil, rotation: nil)
         cacheBackground(.none, palette: darkPalette, size: size, background: mode)
         cacheBackground(.builtin, palette: darkPalette, size: size, background: mode)
-        cacheBackground(.builtin, palette: darkPalette, size: size, background: .color(color: .blue))
-        XCTAssertEqual(cachedBackground(.builtin, palette: darkPalette, size: size), .color(color: .blue))
+        cacheBackground(.builtin, palette: darkPalette, size: size, background: .color(color: NSColor.blue.cgColor))
+        XCTAssertEqual(cachedBackground(.builtin, palette: darkPalette, size: size), .color(color: NSColor.blue.cgColor))
         XCTAssertEqual(cachedBackground(.none, palette: darkPalette, size: size), mode)
         cacheBackground(.builtin, palette: darkPalette, size: size, background: mode)
         XCTAssertEqual(cachedBackground(.builtin, palette: darkPalette, size: size), mode)
@@ -769,26 +771,25 @@ final class ShareThemeConstructionTests: XCTestCase {
     }
 
     func testCurrencyAssetsFollowTheContentFilterAndGlyphsDoNot() throws {
-        let red: NSImage = {
+        let red: LoomImage = {
             let image = NSImage(size: NSMakeSize(4, 4))
             image.lockFocus()
-            NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
+            PlatformColor(red: 1, green: 0, blue: 0, alpha: 1).nsColor.setFill()
             NSRect(x: 0, y: 0, width: 4, height: 4).fill()
             image.unlockFocus()
-            return image
+            return LoomImage(image)
         }()
         registerThemeHooks(image: { _ in red })
         let original = presentation
         defer { updateTheme(original) }
         updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .none, fonts: original.fonts))
-        XCTAssertTrue(TelegramThemeHooks.shared.image(.iconStarCurrency) === red)
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), red)
         updateTheme(PresentationTheme(colors: original.colors, search: original.search, inputTheme: original.inputTheme, contentFilter: .monochrome, fonts: original.fonts))
-        XCTAssertTrue(TelegramThemeHooks.shared.image(.iconChatAttach) === red)
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconChatAttach), red)
         let star = TelegramThemeHooks.shared.image(.iconStarCurrency)
-        XCTAssertFalse(star === red)
-        XCTAssertTrue(TelegramThemeHooks.shared.image(.iconStarCurrency) === star)
-        var rect = CGRect(x: 0, y: 0, width: 4, height: 4)
-        let cg = try XCTUnwrap(star.cgImage(forProposedRect: &rect, context: nil, hints: nil))
+        XCTAssertNotEqual(star, red)
+        XCTAssertEqual(TelegramThemeHooks.shared.image(.iconStarCurrency), star)
+        let cg = try XCTUnwrap(star.cgImage)
         let bitmap = NSBitmapImageRep(cgImage: cg)
         let color = try XCTUnwrap(bitmap.colorAt(x: 1, y: 1)?.usingColorSpace(.sRGB))
         XCTAssertEqual(color.redComponent, color.greenComponent, accuracy: 0.02)

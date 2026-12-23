@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.List.Title"
 meta analytics = "settings.folders"
 meta priority = "medium"
@@ -19,6 +21,7 @@ state removing = ""
 state viewportWidth = 360
 
 func maxLimit() = limits.max.folders ?? 0
+func folderCount() = count(filter(data.filters, f => !f.all))
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
 
 on ignoreReturn() {}
@@ -27,7 +30,7 @@ on open(id) {
     if id == "top" || id == "left" { folders.setSidebar(id == "left"); return }
     if contains(["text", "both", "icons", "default"], id) { settings.set("app.folder_tabs", id); return }
     if id == "add" {
-        if count(data.filters) < (limits.current.folders ?? 0) { folders.create() } else { folders.limitReached() }
+        if folderCount() < (limits.current.folders ?? 0) { folders.create() } else { folders.limitReached() }
     } else if id != "-1" {
         folders.open(id)
     }
@@ -201,9 +204,9 @@ SettingsPage(sections: [
                     }.onMove { reorderFolder(indices[from], indices[to]) }
                 } else {
                     for f, i in filters key f.id {
-                        FolderRow(f: f, last: i == count(filters) - 1 && count(filters) >= maxLimit())
+                        FolderRow(f: f, last: i == count(filters) - 1 && folderCount() >= maxLimit())
                     }.onMove { emit("reordered", from, to) }
-                    if count(filters) < maxLimit() {
+                    if folderCount() < maxLimit() {
                         Row(id: "add") { RowTitle(text: l10n("ChatList.Filter.List.AddNew"), color: "accent"); Spacer(); RowNext() }
                     }
                 }

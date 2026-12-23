@@ -1,4 +1,4 @@
-import ChatCore
+import ChatCore; import InputDataUI
 import AppAnalytics
 import ChatListUI
 import ChatUI
@@ -68,7 +68,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         onMention: @escaping (String, [ChatTextInputAttribute]) -> Void
     ) {
         self.context = context
-        self.emojiController = EmojiesController(context, panel: emojiPanel, presentation: presentation)
+        self.emojiController = LoomScreens.controller("entertainment.emojies", context: context, native: ["panel": emojiPanel, "presentation": presentation as Any]) as? LoomScreenController
         self.emojiController?.analyticsContext = origin
         self.contextChatInteraction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context)
         self.contextChatInteraction.inheritedAnalyticsContext = origin

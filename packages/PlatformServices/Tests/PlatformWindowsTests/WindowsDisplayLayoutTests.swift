@@ -48,6 +48,26 @@ final class WindowsDisplayLayoutTests: XCTestCase {
         XCTAssertEqual(layout.screens.map(\.frame.width), [1920, 1920, 1920])
     }
 
+    func testSharedEdgeTakesPrecedenceOverPrimaryCorner() {
+        let main = monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true)
+        let right = monitor("right", 3840, 0, 1920, 2160)
+        let below = monitor("below", 3840, 2160, 1920, 1080)
+        let layout = WindowsDisplayLayout([below, main, right])
+        let upper = layout.screens[1].frame
+        let lower = layout.screens[2].frame
+        XCTAssertEqual(lower.maxY, upper.minY)
+        XCTAssertEqual(lower.minX, upper.minX)
+        XCTAssertEqual(layout.frame(of: below.bounds), lower)
+    }
+
+    func testCornerOnlyNeighborStillTouchesAtMixedScales() {
+        let layout = WindowsDisplayLayout([
+            monitor("main", 0, 0, 3840, 2160, dpi: 192, primary: true),
+            monitor("aboveLeft", -1920, -1080, 1920, 1080)
+        ])
+        XCTAssertEqual(layout.screens[1].frame, CGRect(x: -1920, y: 1080, width: 1920, height: 1080))
+    }
+
     func testPrimaryComesFirstAndOrderDoesNotDependOnEnumeration() {
         let monitors = [monitor("b", -1920, 0, 1920, 1080), monitor("a", 0, 0, 1920, 1080, primary: true), monitor("c", 1920, 0, 1920, 1080)]
         let expected = WindowsDisplayLayout(monitors)

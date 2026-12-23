@@ -75,18 +75,15 @@ public final class AIAssistantLiveTranscript {
     private let recorder: AIAssistantCallRecorder
     private let directory: URL
     private let queue = DispatchQueue(label: "org.telegram.ai-assistant.live-transcript")
-    private let started = Date()
     private var parts: [(start: Double, speaker: String?, text: String)] = []
     private var widget: Int32?
     private var line: (id: Int32, speaker: String, text: String, end: Double)?
-    private var lines = 0
     private var speakers = Set<String>()
-    private var speaking: String?
+    private lazy var card = AIAssistantLiveWidget.Card(key: key, title: heading, started: Date())
     private var shownWidget = ""
     private static let languageKey = "ai_assistant_live_language"
     private var language = AIAssistantCallLanguage(initial: UserDefaults.standard.string(forKey: AIAssistantLiveTranscript.languageKey))
     private let candidateLanguages: [String]
-    private var failure: String?
     private var deferred: [(chunk: AIAssistantCallChunk, speaker: String)] = []
     private var stopped = false
     private var unlockObserver: NSObjectProtocol?
@@ -183,8 +180,8 @@ public final class AIAssistantLiveTranscript {
     private func speakingChanged(_ names: [String]) {
         let label = names.isEmpty ? nil : names.sorted().joined(separator: " & ")
         recorder.externalSpeaker = label
-        if speaking != label {
-            speaking = label
+        if card.speaking != label {
+            card.speaking = label
             refreshWidget()
         }
     }
@@ -258,7 +255,7 @@ public final class AIAssistantLiveTranscript {
                 }
                 let message = AIAssistantChatContents.describe(error)
                 DispatchQueue.main.async {
-                    self.failure = message
+                    self.card.error = message
                     self.refreshWidget()
                 }
             }
@@ -267,7 +264,7 @@ public final class AIAssistantLiveTranscript {
     }
 
     private func heard(_ text: String, speaker: String, start: Double, end: Double) {
-        failure = nil
+        card.error = nil
         guard !AIAssistantDominantSpeaker.isHallucination(text) else {
             return
         }
@@ -281,20 +278,20 @@ public final class AIAssistantLiveTranscript {
             line = (contents.speakerLine(current.id, speaker: speaker, text: merged), speaker, merged, end)
         } else {
             line = (contents.speakerLine(nil, speaker: speaker, text: text), speaker, text, end)
-            lines += 1
+            card.lines += 1
         }
+        if card.ended != nil {
+            contents.endSpeakerLines()
+        }
+        card.speakers = speakers.count
         refreshWidget()
-    }
-
-    private func widgetData(live: Bool) -> String {
-        return AIAssistantLiveWidget.data(key: key, live: live, title: heading, started: started, speaking: live ? speaking : nil, speakers: speakers.count, lines: lines, error: live ? failure : nil)
     }
 
     private func refreshWidget() {
         guard let contents else {
             return
         }
-        let data = widgetData(live: true)
+        let data = card.data
         guard data != shownWidget || widget == nil else {
             return
         }
@@ -317,12 +314,11 @@ public final class AIAssistantLiveTranscript {
                 }
             }
         }
+        card.ended = Date()
         guard let contents else {
             return
         }
-        if let widget {
-            _ = contents.liveWidget(widget, html: AIAssistantLiveWidget.html, data: widgetData(live: false))
-        }
+        refreshWidget()
         let transcript = AIAssistantCallListener.transcript(parts)
         let heading = self.heading
         let key = self.key

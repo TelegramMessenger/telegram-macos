@@ -1,6 +1,7 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import HostedRows
+import PlatformServices
 import LoomCore
 import LoomUI
 import Postbox
@@ -8,29 +9,28 @@ import ChatHistoryModel
 import TelegramTheme
 
 public final class LoomChatRows {
-    public enum Row {
-        case message(ChatHistoryEntry, identity: AnyHashable? = nil, revision: Int = 0)
-        case item(id: AnyHashable, version: AnyHashable, make: (NSSize) -> HostedRowItem)
-
-        var stableId: AnyHashable {
-            switch self {
-            case let .message(entry, identity, _):
-                return identity ?? AnyHashable(entry.stableId)
-            case let .item(id, _, _):
-                return id
+    var eventLog: ChatEventLogHistoryHandle {
+        ChatEventLogHistoryHandle(configuration: configuration, bind: { [self] open, reveal, focus, audio in
+            setActive(true)
+            _ = drawnList?.bindAttached()
+            interaction.openInfo = { id, _, _, _ in open(id) }
+            interaction.revealMedia = { [weak self] message in
+                guard let event = self?.drawnCache.values.first(where: { $0.entry.message === message })?.entry.additionalData.eventLog else { return }
+                reveal(event.id, message)
             }
-        }
-
-        func matches(_ other: Row) -> Bool {
-            switch (self, other) {
-            case let (.message(lhs, _, version), .message(rhs, _, otherVersion)):
-                return version == otherVersion && lhs == rhs
-            case let (.item(_, lhs, _), .item(_, rhs, _)):
-                return lhs == rhs
-            default:
-                return false
+            interaction.focusMessageId = { _, target, _ in focus(target) }
+            interaction.inlineAudioPlayer = { audio($0) }
+            interaction.getGradientOffsetRect = { [weak self] in
+                guard let view = self?.view else { return .zero }
+                return CGRect(origin: CGPoint(x: 0, y: view.firstScroll()?.scrollOffset.y ?? 0), size: view.bounds.size)
             }
-        }
+            let selection = ChatSelectText(source: self), window = interaction.interactionContext.window
+            selection.initializeHandlers(for: window, chatInteraction: interaction)
+            return { selection.removeHandlers(for: window) }
+        }, update: { [self] entries in
+            if referencePresentation !== theme { referencePresentation = theme; drawnCache.removeAll() }
+            update(entries)
+        })
     }
 
     private let interaction: ChatInteraction
@@ -62,19 +62,15 @@ public final class LoomChatRows {
 
     deinit {
         if let id = scrollObserver { view?.removeScrollObserver(id) }
-        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
     }
 
     private func attachDrawnList() {
-        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
-        frameObserver = nil
         drawnList = nil
         drawnCache.removeAll()
         drawnItems = []
         guard let view else { return }
         drawnList = ChatLoomHistoryList(attaching: view, presentation: referencePresentation ?? theme, owner: drawnOwner, context: interaction.interactionContext)
-        view.postsFrameChangedNotifications = true
-        frameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) { [weak self] _ in
+        view.onFrameSizeChange = { [weak self] _, _ in
             guard let self, let view = self.view, view.bounds.width != self.drawnWidth, !self.drawnRowsList.isEmpty else { return }
             _ = self.update(self.drawnRowsList)
         }
@@ -99,12 +95,13 @@ public final class LoomChatRows {
             let item: HostedRowItem
             if let cached = drawnCache[id], cached.entry == entry {
                 item = cached.item
+                cache[id] = (cached.entry, width, item)
                 if cached.width != width { _ = item.makeSize(width, oldWidth: cached.width) }
             } else {
                 item = ChatLoomHistoryItems.message(size, entry: entry, interaction: interaction, presentation: entry.additionalData.chatTheme ?? theme)
                 _ = item.makeSize(width, oldWidth: 0)
+                cache[id] = (entry, width, item)
             }
-            cache[id] = (entry, width, item)
             return item
         }
         drawnCache = cache
@@ -136,16 +133,12 @@ public final class LoomChatRows {
         drawnCache[entry.stableId].flatMap { drawnList?.rowView(for: $0.item) }
     }
 
-    var configuration: LoomScreenConfiguration {
+    public static var bundle: Bundle { .module }
+
+    public var configuration: LoomScreenConfiguration {
         LoomScreenConfiguration(title: " ", libraries: LoomLibraries.rowData(drawnOwner), media: { [weak self] element, _ in
             self?.drawnList?.mediaControl(element)
-        }, hostTextRegistry: drawnOwner.registry)
-    }
-
-    public func makeScreen(_ id: String) -> LoomScreenController? {
-        let page = LoomScreens.controller(id, context: interaction.interactionContext, native: ["rows": self]) as? LoomScreenController
-        screen = page
-        return page
+        }, hostTextRegistry: drawnOwner.registry, configure: { [weak self] in self?.screen = $0 as? LoomScreenController })
     }
 
     public func setActive(_ active: Bool) {
@@ -164,22 +157,18 @@ public final class LoomChatRows {
 }
 
 extension LoomChatRows: ChatSelectTextSource {
-    public var selectionDocumentView: NSView? {
-        view
-    }
-
     public var selectionCoordinates: ChatSelectionCoordinates? {
-        selectionDocumentView.map { ChatSelectionCoordinates(container: $0) }
+        view.map { ChatSelectionCoordinates(container: $0) }
     }
 
     public var selectionRowCount: Int { drawnItems.count }
 
-    public func selectionPrepare(for event: NSEvent) {
+    public func selectionPrepare(for event: PlatformInputEvent) {
         drawnList?.prepareInteraction(for: event)
     }
 
     public func selectionRow(at documentPoint: NSPoint) -> Int {
-        guard let document = selectionDocumentView, let drawnList else { return -1 }
+        guard let document = view, let drawnList else { return -1 }
         if drawnList.hasRowViews {
             for (index, item) in drawnItems.enumerated() {
                 guard let row = drawnList.rowView(for: item)?.view, row.window != nil else { continue }
@@ -213,22 +202,17 @@ extension LoomChatRows: ChatSelectTextSource {
         return NSPointInRect(view.convert(windowPoint, from: nil), view.bounds)
     }
 
-    public func selectionOwns(_ hitView: NSView?) -> Bool {
+    public func selectionOwns(_ hitView: PlatformHost?) -> Bool {
         guard let view else { return false }
-        var current = hitView
-        while let candidate = current {
-            if candidate === view { return true }
-            current = candidate.superview
-        }
-        return false
+        return hitView?.isWithin(view) == true
     }
 
     public func selectionMouseInside() -> Bool {
         guard let window = view?.window else { return false }
-        return selectionContains(windowPoint: window.mouseLocationOutsideOfEventStream)
+        return selectionContains(windowPoint: window.pointerLocation)
     }
 
-    public func selectionAutoscroll(with event: NSEvent) {
+    public func selectionAutoscroll(with event: PlatformInputEvent) {
         guard let view, let scroll = view.firstScroll() else { return }
         view.autoscroll(scroll, with: event)
     }
@@ -267,7 +251,7 @@ extension LoomChatRows: ChatSelectTextDrawnSource {
         return drawnList.selectionDrawnText(for: drawnItems[row])
     }
 
-    func selectionHandle(_ event: NSEvent) -> Bool {
+    func selectionHandle(_ event: PlatformInputEvent) -> Bool {
         drawnList?.handleNative(event) ?? false
     }
 }

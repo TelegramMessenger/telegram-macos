@@ -1,4 +1,4 @@
-import Cocoa
+import PlatformServices
 import ChatHistoryModel
 import ChatModeTypes
 import InputTextView
@@ -12,9 +12,9 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
+import Foundation; import FoundationUtils; import Colors
 import InputView
-import Quartz.ImageKit
+import Foundation
 
 class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactMediaChromeRow, ChatReactionsRow, ChatCompactListRow {
     let chatInteraction: ChatInteraction
@@ -89,7 +89,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     var chromeStampLeading: CGFloat { captionMessage == nil || (widgetContent != nil && Self.invertsMedia(captionMessage)) ? 4 : 0 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
     override var height: CGFloat { geometry.height + bubbleGapDelta }
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     var fullDate: String {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
                             signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
@@ -135,18 +135,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return prepare {
             ChatCompactMediaItem(size, entry: entry, interaction: interaction, presentation: presentation, messages: messages,
                                  captionMessage: captionMessage, captionEntry: captionEntry, read: read, type: type, first: entries[0])
-        }
-    }
-
-    static func isMediaEntry(_ entry: ChatHistoryEntry) -> Bool {
-        switch entry {
-        case .groupedPhotos:
-            return true
-        case let .MessageEntry(message, _, _, _, _, _, _):
-            guard message.media.count == 1, let media = visualMedia(message) else { return false }
-            return supportsVisual(media) || supportsPaid(media)
-        default:
-            return false
         }
     }
 
@@ -211,7 +199,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         let paid = media as? TelegramMediaPaidContent
         self.paid = paid
         if let paid, paid.extendedMedia.count > 1 {
-            let maxSize = NSMakeSize(320, 320)
+            let maxSize = CGSize(width: 320, height: 320)
             let items: [Message] = paid.extendedMedia.enumerated().map { index, value in
                 let media: Media
                 switch value {
@@ -394,7 +382,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         let spacing = album["spacing"]?.asFiniteDouble ?? 0
         let bounds = CGSize(width: album["width"]?.asFiniteDouble ?? 0, height: album["height"]?.asFiniteDouble ?? 0)
         let grid = messages.count > 1 ? ChatAlbumGrid(sizes: messages.map { ChatLayoutUtils.contentSize(for: visualMedia($0) ?? $0.media[0], with: 320) },
-                                                      maxSize: bounds, spacing: spacing, scale: scale) : nil
+                                                      maxSize: bounds, spacing: spacing, minWidth: album["minWidth"]?.asFiniteDouble ?? 0, scale: scale) : nil
         func content(_ captionWidth: CGFloat? = nil) -> CGSize {
             ChatLayoutUtils.contentSize(for: visualMedia(messages[0]) ?? messages[0].media[0], with: block, hasText: caption != nil, groupedLayout: paidGroup, spacing: spacing, bubble: hasBubble, captionWidth: captionWidth)
         }
@@ -540,7 +528,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         }
     }
 
-    var bubbleMask: (CGImage, NSEdgeInsets) {
+    var bubbleMask: (CGImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: leading, neighbors: neighbors)
     }
 
@@ -590,15 +578,15 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
             return (0 ..< min(paidGroup.count, paid.extendedMedia.count)).map { index in
                 var position = paidGroup.position(at: index)
                 if hasBubble {
-                    if captionLayout != nil { position.subtract([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-                    if upside { position.subtract([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+                    if captionLayout != nil { position.subtract(.bottom) }
+                    if upside { position.subtract(.top) }
                 }
                 return makePaidPreviewItem(media: paid.extendedMedia[index], rect: paidGroup.frame(at: index), position: position, bubble: bubble)
             }
         }
-        var position: CACornerMask = []
-        if captionLayout == nil { position.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        if !upside { position.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+        var position: PlatformCorners = []
+        if captionLayout == nil { position.formUnion(.bottom) }
+        if !upside { position.formUnion(.top) }
         return [makePaidPreviewItem(media: paid.extendedMedia[0], rect: geometry.media.size.bounds, position: position, bubble: bubble)]
     }
 
@@ -680,12 +668,12 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return .chatMedia(mediaPosition(nil), bubble: bubble, inner: .cornerRadius)
     }
 
-    private func mediaPosition(_ cell: CACornerMask?) -> CACornerMask {
+    private func mediaPosition(_ cell: PlatformCorners?) -> PlatformCorners {
         let inverted = captionLayout != nil && Self.invertsMedia(captionMessage)
-        let position = cell ?? (captionLayout == nil ? ChatCompactMediaGeometry.position : inverted ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner])
+        let position = cell ?? (captionLayout == nil ? ChatCompactMediaGeometry.position : inverted ? .bottom : .top)
         var flags = ChatLoomVisualBubble.cellFlags(position, isBubbled: true, hasBubble: hasBubble, hasCaption: captionLayout != nil,
                                                    hasComments: comments != nil, invertMedia: inverted, hasUpsideSomething: forwardHeader != nil || visibilityBadge != nil)
-        if compactReply != nil { flags = captionLayout == nil ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [] }
+        if compactReply != nil { flags = captionLayout == nil ? .bottom : [] }
         return isBubbled ? flags : []
     }
 
@@ -759,7 +747,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     }
 
     static func albumMenuTarget(at point: CGPoint, tileFrames: [CGRect], captionIndex: Int?) -> (index: Int, useGroupIfNeeded: Bool) {
-        if let index = tileFrames.firstIndex(where: { NSPointInRect(point, $0.insetBy(dx: -20, dy: 0)) }) {
+        if let index = tileFrames.firstIndex(where: { $0.insetBy(dx: -20, dy: 0).contains(point) }) {
             return (index, false)
         }
         return (captionIndex ?? 0, true)
@@ -772,7 +760,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
 
     private var captionMenuText: ChatDrawnSelectableText? { caption as ChatDrawnSelectableText? ?? captionLayout?.menuText }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         let target: (message: Message, useGroupIfNeeded: Bool)
         if let grid {
             let point = CGPoint(x: location.x - geometry.media.minX, y: location.y - geometry.media.minY)
@@ -787,8 +775,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return chatMenuItems(for: target.message, entry: entry, textLayout: (text, nil), chatInteraction: chatInteraction, useGroupIfNeeded: target.useGroupIfNeeded)
     }
 
-    override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     private var accessibility: ChatMessageAccessibility {
         let status: ChatMessageAccessibility.Status
@@ -827,17 +815,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return super.accessibilityPerformPress()
     }
 
-    override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [NSAccessibilityCustomAction(name: L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            self?.view?.accessibilityPerformShowMenu() ?? false
-        }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, ChatCompactVisibilityBadge.allowsReply(parent, accountPeerId: context.peerId) {
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply) { [weak self] in
-                self?.historyRowActions.reply() ?? false
-            })
-        }
-        return actions
-    }
+    override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
 
 }

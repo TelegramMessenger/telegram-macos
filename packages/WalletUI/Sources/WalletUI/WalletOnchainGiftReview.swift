@@ -122,11 +122,9 @@ private func presentGiftWalletReview(
     hooks: WalletOnchainGiftHooks,
     approved: @escaping () -> Void, dismissed: @escaping () -> Void
 ) {
-    let header = { (close: @escaping () -> Void) -> WalletGiftReviewHeaderRegion in
-        hooks.reviewHeader(gift, context, close)
-    }
+    let header = WalletGiftReviewHeader { hooks.reviewHeader(gift, context, $0) }
     let completion = WalletUICompletion<Bool> { $0 ? approved() : dismissed() }
-    if LoomScreens.present("wallet.giftReview", context: context, state: ["review": input], native: ["header": header], style: .alert, window: window,
+    if LoomScreens.present("wallet.giftReview", context: context, state: ["review": input], native: ["header": header, "presentation": walletAlertPresentation], style: .alert, window: window,
                            onResult: { if $0.isTruthy { completion.finish(true) } }, onClose: { completion.finish(false) }) == nil {
         completion.finish(false)
     }

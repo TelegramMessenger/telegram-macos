@@ -1,3 +1,14 @@
+test "Sunday hours stay open through Monday afternoon" {
+    handle("schedule", args: [["today": 0, "weekMinute": 840, "localOffset": 0, "local": false,
+        "intervals": [["start": 9840, "end": 10980]]]])
+    expect(result.open && result.today == 6)
+    handle("presentation", args: [result, ["1200": "8:00 PM", "900": "3:00 PM"], nil])
+    expect(result.open && result.today == "8:00 PM - 3:00 PM")
+    handle("schedule", args: [["today": 0, "weekMinute": 900, "localOffset": 0, "local": false,
+        "intervals": [["start": 9840, "end": 10980]]]])
+    expect(!result.open && result.today == 0)
+}
+
 test "Overlapping hours merge and the Sunday shift carries into Monday" {
     handle("schedule", args: [["today": 0, "weekMinute": 20, "localOffset": 60, "local": false,
         "intervals": [["start": 200, "end": 270], ["start": 80, "end": 200], ["start": 10070, "end": 10140]]]])
@@ -6,6 +17,9 @@ test "Overlapping hours merge and the Sunday shift carries into Monday" {
     expect(result.business[6].intervals == [["start": 1430, "end": 60]])
     expect(result.local[0].intervals == [["start": 50, "end": 120], ["start": 140, "end": 330]])
     expect(result.local[6].kind == "closed")
+    expect(result.today == 6)
+    handle("presentation", args: [result, ["1430": "11:50 PM", "60": "1:00 AM"], nil])
+    expect(result.open && result.today == "11:50 PM - 1:00 AM")
 }
 
 test "The next opening wraps the week and selects minutes, hours, or a symbolic date" {

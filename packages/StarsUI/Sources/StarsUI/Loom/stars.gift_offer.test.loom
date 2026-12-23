@@ -49,3 +49,19 @@ test "TON fallback bounds are in nanotons so 1 TON is valid" {
     expect(validAmount(tonAmountEntry("1")))
     expect(!validAmount(tonAmountEntry("0.001")))
 }
+
+test "switching the currency keeps an empty amount empty" {
+    handle("currencyPicked", args: ["TON"])
+    expect(state("currency") == "TON")
+    expect(state("amountText") == "")
+    handle("currencyPicked", args: ["XTR"])
+    expect(state("currency") == "XTR")
+    expect(state("amountText") == "")
+}
+
+test "a tiny TON offer is not estimated at whole dollars" {
+    set(currency: "TON")
+    handle("input", args: ["amount", "0.00001"])
+    expect(element("estimate").text == "~$0")
+    expect(fiatEstimate(0.0000217, 3) == "~$0" && fiatEstimate(0.0034, 3) == "~$0.01")
+}

@@ -1,12 +1,12 @@
 import ChatModeTypes
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import TelegramCore
 import Postbox
 import TelegramTheme
 import TelegramUtils
 import InputTextView
 import InputDataUI
-import LoomCore
+import Foundation; import PlatformServices; import LoomCore
 
 extension ChatControllerView {
     func updateComposer(peerView: PeerView? = nil, dragging: Bool? = nil) {
@@ -22,7 +22,7 @@ extension ChatControllerView {
     func syncHistoryInset(_ height: CGFloat) {
         guard let plan = screenLayout?.request("inputInset", [
             .bool(!showsInput), .double(height), .double(actionChipsHeight), LoomSkinHost.chatMetrics(for: "chat.screen"),
-            .double(chatInteraction.bottomInset.with { $0 })
+            .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)
         loomHistoryList.floatingAvatars.setBottomInset(bottom, animated: window != nil)
@@ -31,9 +31,9 @@ extension ChatControllerView {
         if item.view != nil || history.historyRowIsRealized(index) {
             history.noteHeightOfRowWithVerticalAnimation(index)
         } else {
-            CATransaction.begin()
+            Platform.current.compositor.begin(animated: nil)
             history.noteHeightOfRow(index, false)
-            CATransaction.commit()
+            Platform.current.compositor.commit()
         }
     }
 
@@ -65,7 +65,7 @@ extension ChatControllerView {
                 current = view
                 isNew = false
             } else {
-                current = InputSwapSuggestionsPanel(inputView: self.inputView.textView, anchorView: self.inputView.textFieldContainer, textContent: self.inputView.textView.scrollView.contentView, relativeView: view, window: chatInteraction.interactionContext.window, context: chatInteraction.interactionContext, highlightRect: { [weak self] range, whole in
+                current = InputSwapSuggestionsPanel(inputView: self.inputView.textView, anchorView: self.inputView.textFieldContainer, relativeView: view, context: chatInteraction.interactionContext, highlightRect: { [weak self] range, whole in
                     return self?.inputView.textView.highlight(for: range, whole: whole) ?? .zero
                 })
                 self.textInputSuggestionsView = current
@@ -91,8 +91,8 @@ extension ChatControllerView {
         history.updateEmptyLayout(transition: transition)
     }
 
-    func mountComposer(_ screen: ChatScreenLoomLayout.Frames, transition: ContainedViewLayoutTransition) {
-        let inputRect = screen.input
+    func mountComposer(_ screen: LoomRecord, transition: ContainedViewLayoutTransition) {
+        guard let inputRect = screen.rect("input") else { return }
         inputView.updateFrame(screenHost.slots.frameInRoot(inputRect), transition: transition)
 
         if let view = inputContextHelper.accessoryView {
@@ -102,7 +102,7 @@ extension ChatControllerView {
             }
         }
 
-        history.scrollerInsets = NSEdgeInsets(bottom: screen.scrollInset)
+        history.scrollerInsets = NSEdgeInsets(bottom: screen.number("scrollInset"))
         layoutActionChipsLoom(transition: transition)
         updateEmptyObstruction(transition: transition)
 

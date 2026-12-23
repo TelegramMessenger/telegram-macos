@@ -1,14 +1,14 @@
 import ColorPalette
 import InputDataUI
 import ChatCore
-import AppKit
+import Foundation
 import InputTextView
 import LoomCore
 import LoomUI
 import RichTextEditorCore
 import RichTextEditorViews
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 
 @available(macOS 12, *)
 extension RichTextEditorCoordinator {
@@ -93,7 +93,7 @@ extension RichTextEditorCoordinator {
                 "insertBelow": { editor.insertTableRowBelow() },
                 "insertLeft": { editor.insertTableColumnLeft() },
                 "insertRight": { editor.insertTableColumnRight() },
-                "highlight": { editor.setTableCellHighlight(highlight) },
+                "highlight": { editor.setTableCellHighlight(highlight.nsColor) },
                 "removeHighlight": { editor.removeTableCellHighlight() },
                 "alignLeft": { editor.setTableColumnAlignment(.left) },
                 "alignCenter": { editor.setTableColumnAlignment(.center) },
@@ -126,7 +126,7 @@ extension RichTextEditorCoordinator {
                 return item
             }
             guard let handler = actions[id] else { return nil }
-            let state: NSControl.StateValue? = entry["checked"] == .bool(true) ? .on : nil
+            let state: ContextMenuItem.State? = entry["checked"] == .bool(true) ? .on : nil
             let locked = entry["locked"] == .bool(true)
             let item: ContextMenuItem
             if let image, let spans = entry["spans"], let height = entry["height"] {
@@ -147,7 +147,7 @@ extension RichTextEditorCoordinator {
 private final class HeadingMenuItem: ContextMenuItem {
     private let height: Value
 
-    init(_ title: String, spans: Value, height: Value, handler: @escaping () -> Void, state: NSControl.StateValue?, templateImage: NSImage, locked: Bool) {
+    init(_ title: String, spans: Value, height: Value, handler: @escaping () -> Void, state: ContextMenuItem.State?, templateImage: LoomImage, locked: Bool) {
         self.height = height
         super.init(title, handler: handler, image: templateImage, state: state, titleSpans: spans, locked: locked)
         self.templateImage = templateImage

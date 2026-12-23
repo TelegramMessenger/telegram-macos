@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 
 BASELINE = "tools/lint-native-ui.baseline.json"
 ALLOWLIST = "tools/lint-native-ui.allow.json"
-DOC = "CONTRIBUTING.md"
+DOC = "docs/loom/native-census.md"
 HINT = ("Move it to a Loom document (views become documents with native slots, generateImage becomes Svg/Path or a theme icon, "
         "CA animations become .keyframes or transitions, legacy controllers become Loom screens, libraries hand documents tokens, "
         "hex, resource ids and raw data instead of AppKit values): " + DOC + ". "
@@ -44,7 +44,7 @@ CONTROLLER_ROOTS = frozenset(("ViewController", "NSViewController", "NSWindowCon
 LOOM_HOSTS = frozenset(("LoomScreenController",))
 
 CLASS_DECLARATION = re.compile(
-    r"^\s*(?:(?:@\w+(?:\([^)]*\))?|public|open|private|fileprivate|internal|final|indirect)\s+)*"
+    r"^\s*(?:(?:@\w+(?:\([^)]*\))?|public|open|private|fileprivate|internal|package|final|indirect)\s+)*"
     r"class\s+(\w+)\s*(?:<[^{]*?>)?\s*:\s*([A-Za-z_][\w.]*)")
 CLOSURE_HEAD = re.compile(r"\{\s*\(?\s*\w+\s*,\s*(\w+)\s*\)?\s+in\b")
 TINT_CALLS = frozenset(("clear", "clip", "fill", "draw", "setFillColor", "setBlendMode", "saveGState", "restoreGState",
@@ -76,6 +76,8 @@ def swift_source(text):
             if token == "\n":
                 stack.pop()
         elif mode and mode != "(":
+            if mode.startswith("#") and token == r'\"':
+                token = '"'
             if token.lstrip("#") == mode.lstrip("#") and text.startswith(mode.rstrip('"'), marker.end()):
                 stack.pop()
             elif token == "\\" + mode.rstrip('"') + "(":
@@ -184,8 +186,11 @@ def snapshot(root, paths, revision):
             with open(os.path.join(root, path), encoding="utf-8-sig") as handle:
                 yield path, handle.read()
     elif paths:
-        request = "".join(f"{revision}:{path}\n" for path in paths).encode()
-        stream = io.BytesIO(git_bytes(root, "cat-file", "--batch", data=request))
+        multiline = any("\n" in path for path in paths)
+        separator = "\0" if multiline else "\n"
+        request = "".join(f"{revision}:{path}{separator}" for path in paths).encode()
+        options = ["-z"] if multiline else []
+        stream = io.BytesIO(git_bytes(root, "cat-file", "--batch", *options, data=request))
         for path in paths:
             header = stream.readline().split()
             if len(header) != 3 or header[1] != b"blob":
@@ -367,17 +372,17 @@ def code_part(text):
 
 
 def grep(root):
-    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-color", "-F"]
+    command = ["git", "-C", root, "-c", "core.quotePath=false", "grep", "--untracked", "-I", "-n", "--null", "--no-column", "--no-color", "-F"]
     for needle in sorted({n for p in PATTERNS for n in p.needles}):
         command += ["-e", needle]
     command += ["--"] + SWIFT_PATHS
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode not in (0, 1):
         raise RuntimeError("git grep failed: " + result.stderr.decode("utf-8", "replace").strip())
-    for record in result.stdout.decode("utf-8", "replace").split("\n"):
-        parts = record.split("\0", 2)
-        if len(parts) == 3 and in_roots(parts[0]):
-            yield parts[0], int(parts[1]), parts[2]
+    for match in re.finditer(r"([^\0]+)\0([0-9]+)\0([^\n]*)\n", result.stdout.decode("utf-8", "replace")):
+        path, number, line = match.groups()
+        if in_roots(path):
+            yield path, int(number), line
 
 
 class Hierarchy:
@@ -885,4 +890,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main(sys.argv[1:]))

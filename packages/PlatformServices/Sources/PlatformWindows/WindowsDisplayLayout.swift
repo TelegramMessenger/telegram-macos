@@ -80,6 +80,7 @@ public struct WindowsDisplayLayout: Equatable {
         var origins: [CGPoint?] = Array(repeating: nil, count: monitors.count)
         origins[0] = .zero
         var reached = [0]
+        var deferredCorners: [(index: Int, origin: CGPoint)] = []
         var next = 0
         while next < reached.count {
             let parent = reached[next]
@@ -87,8 +88,18 @@ public struct WindowsDisplayLayout: Equatable {
             guard let origin = origins[parent] else { continue }
             for child in monitors.indices where origins[child] == nil {
                 guard let offset = offset(of: monitors[child], from: monitors[parent]) else { continue }
-                origins[child] = CGPoint(x: origin.x + offset.x, y: origin.y + offset.y)
+                let position = CGPoint(x: origin.x + offset.x, y: origin.y + offset.y)
+                let contact = monitors[parent].bounds.intersection(monitors[child].bounds)
+                if contact.width == 0 && contact.height == 0 {
+                    deferredCorners.append((child, position))
+                    continue
+                }
+                origins[child] = position
                 reached.append(child)
+            }
+            if next == reached.count, let corner = deferredCorners.first(where: { origins[$0.index] == nil }) {
+                origins[corner.index] = corner.origin
+                reached.append(corner.index)
             }
         }
         return monitors.indices.map { index in

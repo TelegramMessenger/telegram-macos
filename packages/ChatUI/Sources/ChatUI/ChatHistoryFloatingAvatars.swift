@@ -1,8 +1,10 @@
-import Cocoa
+import LoomAppKit
+import PlatformServices
 import HostedRows
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import Postbox
 import ChatHistoryModel
+import Foundation
 import LoomCore
 import LoomUI
 
@@ -101,23 +103,23 @@ enum ChatFloatingAvatarGeometry {
     }
 
     @discardableResult
-    static func run(_ handler: String, _ arguments: [Value], on layer: CALayer, key: String, timing: CAMediaTimingFunction? = nil, completion: (() -> Void)? = nil) -> Bool {
+    static func run(_ handler: String, _ arguments: [Value], on layer: CALayer, key: String, timing: PlatformCurve? = nil, completion: (() -> Void)? = nil) -> Bool {
         guard let motionRuntime, motionRuntime.handle(handler, arguments), let motion = motionRuntime.value(of: "motion"), motion != .null else { return false }
-        return LoomHostedKeyframes.run(motion, on: layer, key: key, timing: timing, completion: completion)
+        return LoomHostedKeyframes.run(motion, on: layer, key: key, timing: timing.map { .curve($0) }, completion: completion)
     }
 
     @discardableResult
-    static func animateMove(_ layer: CALayer, from start: Span, to end: Span, scrollShift: CGFloat, inContent: Bool, duration: Double, timing: CAMediaTimingFunction?, key: String) -> Bool {
+    static func animateMove(_ layer: CALayer, from start: Span, to end: Span, scrollShift: CGFloat, inContent: Bool, duration: Double, timing: PlatformCurve?, key: String) -> Bool {
         guard let motionRuntime, move(from: start, to: end, scrollShift: scrollShift, inContent: inContent, duration: duration),
               let motion = motionRuntime.value(of: "motion"), motion != .null else { return false }
-        return LoomHostedKeyframes.run(motion, on: layer, key: key, timing: timing)
+        return LoomHostedKeyframes.run(motion, on: layer, key: key, timing: timing.map { .curve($0) })
     }
 
     static func followBase(top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat) -> CGFloat {
         min(bottom, max(top + size, offset + line))
     }
 
-    static func glideKeyframes(top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat, times: [CFTimeInterval], offsets: [CGFloat]) -> (times: [CFTimeInterval], values: [CGFloat]) {
+    static func glideKeyframes(top: CGFloat, bottom: CGFloat, line: CGFloat, offset: CGFloat, times: [TimeInterval], offsets: [CGFloat]) -> (times: [TimeInterval], values: [CGFloat]) {
         LoomGlideFollow.keyframes(times: times, offsets: offsets, origin: offset, kinks: [top + size - line, bottom - line],
                                   base: followBase(top: top, bottom: bottom, line: line, offset: offset)) { viewportTop in
             followBase(top: top, bottom: bottom, line: line, offset: viewportTop)
@@ -155,11 +157,11 @@ final class ChatHistoryFloatingAvatars {
     struct ScrollMotion {
         let from: CGFloat
         let duration: Double
-        let timing: CAMediaTimingFunction
+        let timing: PlatformCurve
     }
 
     private weak var host: ChatLoomHistoryListHost?
-    weak var pinnedContainer: NSView? {
+    weak var pinnedContainer: FlippableView? {
         didSet {
             guard oldValue !== pinnedContainer else { return }
             pinnedScene?.reset()
@@ -195,7 +197,7 @@ final class ChatHistoryFloatingAvatars {
     private var glideRelayoutScheduled = false
     private let glideFollower = LoomGlideFollower(key: "floatingAvatar.glide")
     private let contentHost: CALayer = {
-        let layer = CALayer()
+        let layer = SimpleLayer()
         layer.anchorPoint = .zero
         layer.zPosition = 500
         layer.actions = ["position": NSNull(), "bounds": NSNull(), "sublayers": NSNull(), "onOrderIn": NSNull(), "onOrderOut": NSNull()]
@@ -320,7 +322,7 @@ final class ChatHistoryFloatingAvatars {
         }
     }
 
-    func scrolled(from start: CGFloat, duration: Double, timing: CAMediaTimingFunction) {
+    func scrolled(from start: CGFloat, duration: Double, timing: PlatformCurve) {
         band = nil
         guard isEnabled, !inMotion else { return }
         layout(motion: nil, animated: true, scroll: .init(from: start, duration: duration, timing: timing))

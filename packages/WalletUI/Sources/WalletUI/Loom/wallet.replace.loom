@@ -3,7 +3,9 @@ meta presentation = "modal"
 meta closeButton = true
 meta width = 360
 meta analytics = "wallet.replace"
+requires account
 
+import walletTheme
 import ui
 import payments
 import "./wallet.error.text.loom"

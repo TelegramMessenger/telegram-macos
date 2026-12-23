@@ -31,3 +31,14 @@ test "administrator titles are assembled from raw names" {
     expect(adminTitle(["user": ["firstName": "Maya", "lastName": "Stone"]]) == "Maya Stone")
     expect(adminTitle(["user": ["firstName": "", "phone": "123"]]) == "123")
 }
+
+test "returning to filters restores the draft only once" {
+    set(selection: ["events": ["deletedMessages"], "expanded": ["messages", "admins"], "excludedAdmins": ["101"]])
+    handle("appear")
+    expect(state("expanded") == ["messages", "admins"])
+    expect(state("excludedAdmins") == ["101"])
+    expect(state("events") == ["deletedMessages"])
+    tap("editedMessages")
+    handle("appear")
+    expect(state("events") == ["deletedMessages", "editedMessages"])
+}

@@ -4,6 +4,7 @@ meta ready = "data"
 meta width = 380
 meta height = 230
 meta analytics = "peer_info.stars_balance.withdraw"
+requires account
 
 import account
 import peers

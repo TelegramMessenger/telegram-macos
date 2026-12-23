@@ -1,7 +1,8 @@
+import PlatformServices
 import TelegramCore
 import InAppSettings
 import Postbox
-import LoomAppKit; import Colors
+import Colors
 import SwiftSignalKit
 import TelegramMedia
 import TelegramContext
@@ -46,7 +47,7 @@ open class ChatMediaLayoutParameters : Equatable {
     }
 
     public func toggleAudio(_ message: Message, resource: MediaResourceId, context: any AccountContextProtocol) -> Bool {
-        guard let controller = ChatMediaUIHooks.shared.getAudioPlayer(context) else { return false }
+        guard let controller = APController.current(context) else { return false }
         if playsSingleAudioResource {
             guard let song = controller.currentSong, case let .single(wrapper) = song.entry,
                   wrapper.resource.id == resource, wrapper.id == singleAudioId(for: message) else { return false }
@@ -178,9 +179,9 @@ open class ChatMediaLayoutParameters : Equatable {
                 name = media.fileName
                 audioTitle = media.fileName
             }
-            let title = LoomCoreTextBackend.Label(name ?? "", font: .medium(.title), color: presentation.text)
-            let durationText = LoomCoreTextBackend.Label(String.durationTransformed(elapsed: duration), font: .normal(.title), color: presentation.grayText)
-            let fileSize = LoomCoreTextBackend.Label((media.size ?? 0).prettyNumber, font: .normal(.title), color: presentation.grayText)
+            let title = LoomCoreTextBackend.Label(name ?? "", font: .medium(.title), color: presentation.text.cgColor)
+            let durationText = LoomCoreTextBackend.Label(String.durationTransformed(elapsed: duration), font: .normal(.title), color: presentation.grayText.cgColor)
+            let fileSize = LoomCoreTextBackend.Label((media.size ?? 0).prettyNumber, font: .normal(.title), color: presentation.grayText.cgColor)
             return ChatMediaMusicLayoutParameters(name: title, duration: durationText, fileSize: fileSize, resource: media.resource, isWebpage: isWebpage,
                                                   title: audioTitle, performer: audioPerformer, showPlayer: showPlayer, presentation: presentation,
                                                   media: media, automaticDownload: automaticDownload)
@@ -208,18 +209,18 @@ public func ==(lhs:ChatMediaLayoutParameters, rhs:ChatMediaLayoutParameters) -> 
 }
 
 public extension LoomImageOptions {
-    static func chatMedia(_ positionFlags: CACornerMask?, bubble: LoomImageOptions?, inner: CGFloat = .cornerRadius) -> LoomImageOptions {
-        func corner(_ mask: CACornerMask, _ edge: CGFloat?) -> CGFloat {
+    static func chatMedia(_ positionFlags: PlatformCorners?, bubble: LoomImageOptions?, inner: CGFloat = .cornerRadius) -> LoomImageOptions {
+        func corner(_ mask: PlatformCorners, _ edge: CGFloat?) -> CGFloat {
             guard let positionFlags, positionFlags.contains(mask) else {
                 return inner
             }
             return edge ?? inner * 3 + 2
         }
         return LoomImageOptions(
-            topLeft: corner(.layerMinXMinYCorner, bubble?.topLeft),
-            topRight: corner(.layerMaxXMinYCorner, bubble?.topRight),
-            bottomLeft: corner(.layerMinXMaxYCorner, bubble?.bottomLeft),
-            bottomRight: corner(.layerMaxXMaxYCorner, bubble?.bottomRight)
+            topLeft: corner(.topLeft, bubble?.topLeft),
+            topRight: corner(.topRight, bubble?.topRight),
+            bottomLeft: corner(.bottomLeft, bubble?.bottomLeft),
+            bottomRight: corner(.bottomRight, bubble?.bottomRight)
         )
     }
 }

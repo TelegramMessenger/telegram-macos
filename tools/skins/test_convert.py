@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import runpy
 import unittest
 
@@ -12,6 +12,12 @@ def rewrite(text, imported=(), fonts=None):
 
 
 class ConvertTests(unittest.TestCase):
+    def test_explicit_windows_screen_uses_the_git_document_key(self):
+        root = PureWindowsPath("C:/repo")
+        key = "packages/Example/Sources/Example/Loom/home.loom"
+        self.assertEqual(tool["screen_key"](root / key, root), key)
+        self.assertIsNone(tool["screen_key"](root.parent / key, root))
+
     def test_telegram_point_sizes_follow_role_and_ink(self):
         fonts = tool["telegram_fonts"]()
         for raw, role in [

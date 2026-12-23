@@ -1,4 +1,5 @@
 import AppKit
+import PlatformFormulaMac
 @testable import RichTextEditorViews
 import RichTextEditorCore
 import SwiftMath
@@ -10,10 +11,10 @@ class AppKitTestCase: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         RichTextFormulaRenderer.render = { latex, fontSize, color in
-            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, textColor: color, mode: .text) else {
+            guard let rendered = MTMathRenderer.render(latex: latex, fontSize: fontSize, mode: .text, fonts: MacFormulaFonts.shared) else {
                 return nil
             }
-            return RichTextFormulaRenderResult(image: rendered.image, size: rendered.size, descent: rendered.descent)
+            return RichTextFormulaRenderResult(image: rendered.drawing.image(color: color), size: rendered.size, descent: rendered.descent)
         }
     }()
     override func setUp() { super.setUp(); _ = AppKitTestCase.boot }
@@ -34,6 +35,18 @@ class AppKitTestCase: XCTestCase {
         NSRect(origin: .zero, size: size).fill()
         img.unlockFocus()
         return img
+    }
+
+    func host(_ blocks: [ParagraphBlock]) -> (DocumentCanvasSession, NSWindow) {
+        host(blocks: blocks.map { .paragraph($0) })
+    }
+
+    func host(blocks: [Block]) -> (DocumentCanvasSession, NSWindow) {
+        let v = DocumentCanvasSession()
+        v.setBlocks(blocks, width: 400)
+        let win = hostInWindow(v)
+        v.layoutSubtreeIfNeeded()
+        return (v, win)
     }
 
     @discardableResult

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatModeTypes
 import Postbox
 import TelegramCore
@@ -13,7 +13,7 @@ final class ChatScrollAndReadingTests: XCTestCase {
         makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp, flags: [.Incoming], text: "hello", attributes: attributes, media: media)
     }
 
-    func testForumCounterScopesAutoremoveDeleteMatchAndVisibleScanner() {
+    func testForumCounterScopesAutoremoveAndVisibleScanner() {
         let forum = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(88))
         func topic(_ id: Int64, isForum: Bool = true) -> ChatLocation {
             .thread(ChatReplyThreadMessage(peerId: forum, threadId: id, channelMessageId: nil, isChannelPost: false, isForumPost: isForum, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false))
@@ -29,28 +29,21 @@ final class ChatScrollAndReadingTests: XCTestCase {
         XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: topic(Message.newTopicThreadId)))
         XCTAssertNil(ChatReadingHelpers.interactiveReadingKey(mode: mode, location: topic(42, isForum: false)))
 
-        for (begin, timeout, now, expired) in [(Int32.max - 10, Int32(3600), Int32(1_800_000_000), false), (.min, 0, .min, false), (.min, 0, .min + 1, true), (1000, 59, 1060, true), (1000, 60, 1060, false)] {
-            XCTAssertEqual(ChatReadingHelpers.isAutoremoveExpired(countdownBeginTime: begin, timeout: timeout, currentTimestamp: now), expired)
+        for (begin, timeout, now, isRemoved) in [(Int32.max - 10, Int32(3600), Int32(1_800_000_000), false), (.min, 0, .min, false), (.min, 0, .min + 1, true), (1000, 59, 1060, true), (1000, 60, 1060, false), (nil, 1, 1060, false)] {
+            XCTAssertEqual(makeMessage(id: 1, attributes: [AutoremoveTimeoutMessageAttribute(timeout: timeout, countdownBeginTime: begin)]).isAutoremoved(at: now), isRemoved)
         }
+        XCTAssertFalse(makeMessage(id: 1).isAutoremoved(at: .max))
 
-        let m1 = MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 1), m2 = MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 2), m3 = MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 3)
-        let first1 = ChatHistoryEntryId.message(makeMessage(id: 1))
-        var expired = Set<ChatHistoryEntryId>()
-        ChatReadingHelpers.matchInteractivelyDeletedStableIds(candidates: [(first1, m1), (.message(makeMessage(id: 101)), m1), (.message(makeMessage(id: 2)), m2)], deletedIds: [m1, m3], into: &expired)
-        XCTAssertEqual(expired, [first1])
-
-        let replyId = MessageId(peerId: groupId, namespace: Namespaces.Message.Cloud, id: 9), adData = Data([0xAA, 0xBB])
         let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Q", textEntities: [], options: [], correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: true, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
         let msg = makeMessage(id: 10, attributes: [
             ContentRequiresValidationMessageAttribute(), ReplyStoryAttribute(storyId: StoryId(peerId: groupId, id: 3)),
             FactCheckMessageAttribute(content: .Pending, hash: 0), ConsumablePersonalMentionMessageAttribute(consumed: false, pending: false),
             ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [.init(value: .builtin("👍"), isLarge: false, isUnseen: true, isMy: false, peerId: groupId, timestamp: 1)], topPeers: []),
-            AdMessageAttribute(opaqueId: adData, messageType: .sponsored, url: "", buttonText: "", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: 0, maxDisplayDuration: 0),
-            ViewCountMessageAttribute(count: 42), ReplyMessageAttribute(messageId: replyId, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)
+            ViewCountMessageAttribute(count: 42)
         ], media: [poll])
-        let vis = ChatScrollVisibleScanner.scanVisibleMessage(msg, nowTimestamp: 1_800_000_010), buf = ChatScrollVisibleScanner.scanBufferedMessage(msg)
-        XCTAssertTrue(vis.contentRequiredValidation && vis.storiesRequiredValidation && vis.factCheckRequired && vis.hasUnseenPersonalMention && vis.unseenReactionOrVoteCount == 2 && vis.adOpaqueId == adData)
-        XCTAssertTrue(buf.hasViewCount && !buf.isUnsupportedMedia && buf.hasPollMedia && buf.replyMessageId == replyId)
-        XCTAssertTrue(ChatScrollVisibleScanner.scanVisibleMessage(makeMessage(id: 11, timestamp: Int32.max - 5, media: [TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: nil, venue: nil, liveBroadcastingTimeout: Int32.max)]), nowTimestamp: 1_800_000_010).hasLiveLocation)
+        XCTAssertEqual(msg.needsNearby, [.views, .reactions])
+        XCTAssertEqual(msg.needsWhenVisible(at: 1_800_000_010), [.supportedMedia, .stories, .factCheck, .seenMention, .seenReaction])
+        let live = makeMessage(id: 11, timestamp: Int32.max - 5, media: [TelegramMediaMap(latitude: 1, longitude: 2, heading: nil, accuracyRadius: nil, venue: nil, liveBroadcastingTimeout: Int32.max)])
+        XCTAssertEqual(live.needsWhenVisible(at: 1_800_000_010), [.liveLocation])
     }
 }

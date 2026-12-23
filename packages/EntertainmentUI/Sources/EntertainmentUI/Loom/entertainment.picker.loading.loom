@@ -1,0 +1,71 @@
+meta background = "clear"
+
+state modeRules = nil
+state catalogLoading = nil
+
+func categoryFeed(mode) = contains(["emoji", "reactions", "quickReaction", "stories", "messageEffects"], mode) ? "emoji"
+    : mode == "status" ? "status" : mode == "selectAvatar" ? "avatar" : ""
+
+func modeRulesFor(mode) = [
+    "categories": categoryFeed(mode),
+    "builtin": mode == "emoji" || mode == "stories",
+    "reactionsFirst": mode == "reactions" || mode == "defaultTags",
+    "groupPack": mode == "emoji" || mode == "stories",
+    "templateOnly": mode == "backgroundIcon",
+    "orderedLists": orderedLists(mode),
+    "reactionLists": mode == "defaultTags" ? ["top": "defaultTagReactions", "recent": "defaultTagReactions"] : ["top": "topReactions", "recent": "recentReactions"],
+    "sendPayload": mode == "emoji" || mode == "stories" ? "pack" : mode == "status" ? "gift" : "plain",
+    "extraSource": mode == "status" ? "iconStatus" : mode == "forumTopic" ? "forumTopic" : nil,
+    "analytics": mode == "stories" ? "chat.input.emoji" : mode == "backgroundIcon" ? "app.emoji_picker" : nil
+]
+
+func orderedLists(mode) = contains(["reactions", "quickReaction", "defaultTags"], mode) ? ["recentReactions", "topReactions", "defaultTagReactions"]
+    : mode == "status" ? ["featuredStatus", "recentStatus", "uniqueStarGifts"]
+    : mode == "backgroundIcon" ? ["featuredBackgroundIcon"]
+    : []
+
+func fullCatalogLimit() = 40000
+func previewCatalogLimit() = 500
+func catalogStageDelay() = 1.0
+
+func featuredStage(active, warm, linked) {
+    let normal = !active ? "idle" : warm ? "fetch" : "placeholder"
+    let linkedAction = active ? "fetch" : "idle"
+    return ["active": active, "warm": warm, "linked": linked, "nextWarm": active || warm, "action": linked ? linkedAction : normal]
+}
+
+func catalogLoad(mode, defersFullSet, hasLists) {
+    let reactionsFirst = modeRulesFor(mode).reactionsFirst
+    return [
+        "fullLimit": fullCatalogLimit(),
+        "initialLimit": reactionsFirst ? nil : (mode == "quickReaction" ? previewCatalogLimit() : 2000),
+        "reactionPreviewLimit": reactionsFirst ? previewCatalogLimit() : nil,
+        "reactionPreviewBudget": reactionsFirst ? fullCatalogLimit() : 0,
+        "waitForReveal": defersFullSet && !hasLists,
+        "upgradeDelay": catalogStageDelay(),
+        "featuredDelay": catalogStageDelay(),
+        "featuredStages": reduce([false, true], [], (all, active) => all + reduce([false, true], [], (inner, warm) =>
+            inner + [featuredStage(active, warm, false), featuredStage(active, warm, true)]))
+    ]
+}
+
+func premiumCatalogLoad(status) = [
+    "previewLimit": status ? nil : previewCatalogLimit(),
+    "fullLimit": fullCatalogLimit(),
+    "upgradeDelay": catalogStageDelay(),
+    "featuredDelay": catalogStageDelay()
+]
+
+on configure(mode) {
+    modeRules = modeRulesFor(mode)
+}
+
+on planCatalogLoading(mode, defersFullSet, hasLists) {
+    catalogLoading = catalogLoad(mode, defersFullSet, hasLists)
+}
+
+on planPremiumCatalogLoading(status) {
+    catalogLoading = premiumCatalogLoad(status)
+}
+
+Spacer().frame(width: 0, height: 0)

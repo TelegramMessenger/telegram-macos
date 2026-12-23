@@ -1,3 +1,13 @@
+test "sub-cent TON revenue never turns into whole dollars" {
+    expect(tonUsd(10000, 2.56) == "$0")
+    expect(tonUsd(4000000, 2.5) == "$0.01")
+}
+
+test "sub-cent Stars revenue never turns into whole dollars" {
+    expect(starsUsd(0, 5000000, 0.0132) == "$0")
+    expect(starsUsd(0, 500000000, 0.02) == "$0.01")
+}
+
 test "stars transaction presentation shares commission, broadcast and nanos rules" {
     set(dashboard: [
         "loaded": true, "available": 0, "availableNanos": 500000000, "availableUSD": "$0.01",

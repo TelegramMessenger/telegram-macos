@@ -1,4 +1,4 @@
-import CoreGraphics
+import LoomCore; import Foundation
 import LoomUI
 
 public protocol InstantPageV2UnsupportedBandLayout: AnyObject {
@@ -9,7 +9,7 @@ public protocol InstantPageV2UnsupportedBandLayout: AnyObject {
     var labelGap: CGFloat { get }
     var lineGap: CGFloat { get }
     var isFlat: Bool { get }
-    var flatIcon: CGImage? { get }
+    var flatIcon: LoomPixelImage? { get }
     var pillColor: String { get }
     var iconColor: String { get }
     var actionColor: String { get }

@@ -21,7 +21,7 @@ Recordings default to mock data. Live recording requires separate Debug opt-in. 
 
 No checkout is needed. Telegram's own executable is the MCP server: an AI app launches `/Applications/Telegram.app/Contents/MacOS/Telegram --loom-mcp`, which serves MCP over stdio and exits when the client closes it. Open **Settings → General → Connect AI Tools** (or the link icon, **AI Tools**, in Loom Developer's toolbar) and turn on **Allow AI Tools**. Then there is one row per client:
 
-- **Claude: Add.** Adds a `telegram` entry to `~/Library/Application Support/Claude/claude_desktop_config.json` and keeps the other servers. Quit and reopen Claude afterwards.
+- **Claude: Add.** Adds a `telegram` entry to `~/Library/Application Support/Claude/claude_desktop_config.json` and keeps the other servers. If another server already uses that name, the entry is `telegram-loom`. Quit and reopen Claude afterwards.
 - **Claude Code: Copy Command.** Copies `claude mcp add telegram -- '/Applications/Telegram.app/Contents/MacOS/Telegram' --loom-mcp`.
 - **Codex: Copy Command.** Copies `codex mcp add telegram -- '/Applications/Telegram.app/Contents/MacOS/Telegram' --loom-mcp`.
 - **Other MCP apps: Copy JSON.** Copies an `mcpServers` entry with the same command and argument.

@@ -3,26 +3,43 @@ import DocumentRecords
 import XCTest
 
 final class DocumentRecordsTests: XCTestCase {
+    func testVCardUnfoldsUTF8CharactersWithoutAcceptingInvalidBytes() throws {
+        let prefix = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:René\r\nORG:".utf8)
+        let suffix = Data("\r\nEMAIL:rene@example.org\r\nEND:VCARD\r\n".utf8)
+        let padding = String(repeating: "a", count: 70)
+        for (character, whitespace) in [("é", UInt8(32)), ("界", 9), ("😀", 32)] {
+            let bytes = Array(character.utf8)
+            for i in 1..<bytes.count {
+                let folded = Data(bytes[..<i]) + Data([13, 10, whitespace]) + Data(bytes[i...])
+                let contact = try XCTUnwrap(DocumentVCardParser.contact(prefix + Data(padding.utf8) + folded + suffix) { $0 })
+                XCTAssertEqual(contact.organizationName, padding + character)
+                XCTAssertEqual(contact.fields.first?.value, "rene@example.org")
+            }
+        }
+        for bytes: [UInt8] in [[0xc3, 10, 32, 0xa9], [0xc3, 13, 10, 0xa9], [0xc3, 13, 10, 32, 32, 0xa9], [0xc3, 13, 10, 9, 0xff], [0xc0, 13, 10, 32, 0x80]] {
+            XCTAssertNil(DocumentVCardParser.contact(prefix + Data(bytes) + suffix) { $0 })
+        }
+    }
+
     func testValidVCardKeepsDisplayedFields() throws {
-        let data = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=CELL:+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
-        let contact = try XCTUnwrap(DocumentVCardParser.contact(data) { $0 })
-        XCTAssertTrue(contact.isValid)
-        XCTAssertEqual(contact.givenName, "Alice")
-        XCTAssertEqual(contact.familyName, "Example")
-        XCTAssertEqual(contact.middleName, "Jane")
-        XCTAssertEqual(contact.namePrefix, "Dr.")
-        XCTAssertEqual(contact.nameSuffix, "Jr.")
-        XCTAssertEqual(contact.organizationName, "Example")
-        XCTAssertEqual(contact.jobTitle, "Engineer")
-        XCTAssertEqual(contact.birthday?.year, 1985)
-        XCTAssertEqual(contact.birthday?.month, 4)
-        XCTAssertEqual(contact.birthday?.day, 12)
-        XCTAssertEqual(contact.fields.map(\.kind), [.phone, .email, .url, .postal])
-        XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
-        XCTAssertEqual(contact.fields[0].value, "+14155552671")
-        XCTAssertEqual(contact.fields[1].value, "alice@example.org")
-        XCTAssertEqual(contact.fields[2].label, "_$!<Home>!$_")
-        XCTAssertEqual(contact.fields[3].value, "1 Main St\nLondon\nUK")
+        for (version, homePreference, mobilePreference) in [("3.0", "", ",PREF"), ("4.0", ";PREF=100", ";PREF=1")] {
+            let data = Data("BEGIN:VCARD\r\nVERSION:\(version)\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=HOME\(homePreference):+442079460000\r\nTEL;TYPE=CELL\(mobilePreference):+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
+            let contact = try XCTUnwrap(DocumentVCardParser.contact(data) { $0 })
+            XCTAssertTrue(contact.isValid)
+            XCTAssertEqual(contact.givenName, "Alice")
+            XCTAssertEqual(contact.familyName, "Example")
+            XCTAssertEqual(contact.middleName, "Jane")
+            XCTAssertEqual(contact.namePrefix, "Dr.")
+            XCTAssertEqual(contact.nameSuffix, "Jr.")
+            XCTAssertEqual(contact.organizationName, "Example")
+            XCTAssertEqual(contact.jobTitle, "Engineer")
+            XCTAssertEqual(contact.birthday, DateComponents(year: 1985, month: 4, day: 12))
+            XCTAssertEqual(contact.fields.map(\.kind), [.phone, .phone, .email, .url, .postal])
+            XCTAssertEqual(contact.fields.map(\.identifier), ["phone-1", "phone-0", "email-0", "url-0", "postal-0"])
+            XCTAssertEqual(contact.fields.map(\.value), ["+14155552671", "+442079460000", "alice@example.org", "https://example.org", "1 Main St\nLondon\nUK"])
+            XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
+            XCTAssertEqual(contact.fields[3].label, "_$!<Home>!$_")
+        }
     }
 
     func testValidVCardAcceptsLineEndingsFoldingEscapesAndFormattedName() throws {
@@ -123,11 +140,34 @@ final class DocumentRecordsTests: XCTestCase {
     }
 
     func testDecodedRecordsCannotForgeValidation() throws {
-        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false}],"isValid":true}"#.utf8)
+        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false,"monospaced":false}],"isValid":true}"#.utf8)
         XCTAssertFalse(try JSONDecoder().decode(DocumentAttributedText.self, from: json).isValid)
         let contact = DocumentContact(fields: [], organizationName: "", jobTitle: "", birthday: nil, givenName: String(repeating: "x", count: 1025))
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(contact)) as? [String: Any])
         object["isValid"] = true
         XCTAssertFalse(try JSONDecoder().decode(DocumentContact.self, from: JSONSerialization.data(withJSONObject: object)).isValid)
+    }
+
+    func testPreviewsAndIconRequestsKeepTheirMessageFormat() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let preview = #"{"data":"AQIDBA==","height":1,"size":[16,12.5],"width":1}"#
+        let picture = try JSONDecoder().decode(DocumentImagePreview.self, from: Data(preview.utf8))
+        XCTAssertTrue(picture.isValid)
+        XCTAssertEqual(picture.size, CGSize(width: 16, height: 12.5))
+        XCTAssertEqual(String(decoding: try encoder.encode(picture), as: UTF8.self), preview)
+
+        let input = #"{"allowSVG":true,"data":"AQ==","scale":1.5,"size":[20,24]}"#
+        let request = try JSONDecoder().decode(DocumentFaviconInput.self, from: Data(input.utf8))
+        XCTAssertTrue(request.isValid && request.allowSVG)
+        XCTAssertEqual(request.scale, 1.5)
+        XCTAssertEqual(request.size, CGSize(width: 20, height: 24))
+        XCTAssertEqual(String(decoding: try encoder.encode(request), as: UTF8.self), input)
+    }
+
+    func testSubjectsNeedAnAreaInsideThePicture() {
+        for (size, valid) in [(CGSize(width: 0.5, height: 0.25), true), (CGSize(width: 0, height: 0.25), false), (CGSize(width: 0.5, height: 0), false), (CGSize(width: 0.5, height: 0.95), false)] {
+            XCTAssertEqual(DocumentSubject(width: 4, height: 4, rect: CGRect(origin: CGPoint(x: 0.25, y: 0.125), size: size)).isValid, valid)
+        }
     }
 }

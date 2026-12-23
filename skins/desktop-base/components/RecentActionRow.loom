@@ -1,0 +1,43 @@
+component RecentActionRow(id, summary, block, photo, focus = "") {
+    VStack(spacing: 6) {
+        if count(summary) > 0 {
+            Text(spans: map(summary, s => s.link ? [...s, "color": "link", "weight": "medium", "underline": s.link == focus] : s))
+                .font(.body).color(.listGray).textAlign(.center).id("summary-" + id)
+                .onLink { emit("link", url) }.onMenu { emit("logMenu", id, summary) }
+        }
+        if photo != nil {
+            Image(photo).contentMode(.fill).frame(width: 70, height: 70).cornerRadius(35).clip().accessibility(role: "none")
+        }
+        if block != nil {
+            HStack(spacing: 10, alignment: .top) {
+                Avatar(image: block.avatar, size: 36).id("actor-" + id).accessibility(block.name, role: "button")
+                    .onTap { emit("link", block.link) }
+                VStack(spacing: 4, alignment: .leading) {
+                    HStack(spacing: 6) {
+                        let colors = ["peerNameRed", "peerNameOrange", "peerNameViolet", "peerNameGreen", "peerNameCyan", "peerNameLightBlue", "peerNameBlue"]
+                        Text(block.name).font(.body).fontWeight(.medium).color(block.own ? "link" : colors[block.color]).lineLimit(1)
+                            .frame(height: 24).id("name-" + id).accessibility(block.name, role: "link").onTap { emit("link", block.link) }
+                            .onMenu { emit("logMenu", id, [["text": block.name, "link": block.link]]) }
+                        Spacer()
+                        Label(block.date, role: .caption, tone: .muted).lineLimit(1)
+                    }.fillWidth()
+                    if count(block.body) > 0 {
+                        Text(spans: map(block.body, s => [...s, "italic": block.italic, "color": s.link ? "link" : "text", "underline": s.link != nil && s.link == focus]))
+                            .font(.body).id("body-" + id).onLink { emit("link", url) }.onMenu { emit("logMenu", id, block.body) }
+                    }
+                    if block.panel != nil {
+                        HStack(spacing: 6) {
+                            Rect().fill(.accent).frame(width: 2).fillHeight().cornerRadius(1)
+                            VStack(spacing: 4, alignment: .leading) {
+                                Text(block.panel.title).font(.body).fontWeight(.medium).color(.text).lineLimit(1)
+                                    .onMenu { emit("logMenu", id, [["text": block.panel.title]]) }
+                                Text(spans: map(block.panel.body, s => s.link ? [...s, "color": "link", "underline": s.link == focus] : s))
+                                    .font(size: 12.5).color(.text).id("previous-" + id).onLink { emit("link", url) }.onMenu { emit("logMenu", id, block.panel.body) }
+                            }.grow()
+                        }.fillWidth().margin(top: 4)
+                    }
+                }.grow()
+            }.fillWidth()
+        }
+    }.padding(h: 20, v: 6).fillWidth().id("service-" + id).onMenu { emit("logMenu", id, []) }
+}

@@ -1,5 +1,5 @@
 import Colors
-import Cocoa
+import Foundation
 import Strings
 import InAppSettings
 import Postbox
@@ -38,7 +38,7 @@ final class InstantPageFormattingTests: XCTestCase {
         for (type, link, accent, background, overlay) in cases {
             let theme = instantPageThemeForType(type, settings: .defaultSettings)
             XCTAssertEqual([theme.linkColor, theme.panelAccentColor, theme.pageBackgroundColor, theme.overlayPanelColor],
-                           [link, accent, background, overlay].map { NSColor(rgb: $0) })
+                           [link, accent, background, overlay].map { PlatformColor(rgb: $0) })
             XCTAssertEqual(theme.separatorColor, theme.panelSecondaryColor)
             XCTAssertEqual(theme.quoteAccentColor, theme.textCategories.paragraph.color)
         }
@@ -70,8 +70,7 @@ final class InstantPageFormattingTests: XCTestCase {
         XCTAssertEqual(instantPageV2Spacing(upper: map, lower: nil), 4)
         XCTAssertEqual(instantPageV2Spacing(upper: nil, lower: .thinking(.empty)), 6)
         XCTAssertEqual(instantPageV2Spacing(upper: credited, lower: .unsupported), 4)
-        XCTAssertEqual(spacingBetweenBlocks(upper: raw, lower: nil, fitToWidth: true), 0)
-        XCTAssertEqual(spacingBetweenBlocks(upper: raw, lower: nil, fitToWidth: false), 25)
+        XCTAssertEqual(spacingBetweenBlocks(upper: raw, lower: nil), 0)
     }
 
     func testReaderThemeCategoriesKeepSizesAndSerifPreference() {

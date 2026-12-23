@@ -1,4 +1,6 @@
-import ChatCompactRows
+import InputDataUI
+import LoomAppKit
+import LoomCore; import LoomUI; import PlatformServices; import ChatCompactRows
 import ChatCore
 import ChatDrawnRows
 import Foundation
@@ -50,20 +52,13 @@ private let installChatCompactRowsHooksOnce: Void = {
     hooks.applyBoldMarkup = { text in
         ChatServiceContent.applyBoldMarkup(to: text)
     }
-    hooks.makeReactionPeerMenuItem = { title, handler, peer, context, source, readTimestamp, message, reactionValue, analyticsContext in
-        let mapped: ReactionPeerMenu.Source
-        switch source {
-        case let .builtin(reaction):
-            mapped = .builtin(reaction.staticIcon._parse())
-        case let .custom(fileId, file):
-            mapped = .custom(fileId, file)
-        case let .stars(file):
-            mapped = .stars(file, nil)
+    hooks.makeReactionPeerMenuItem = { handler, peer, context, source, time, message, reaction, analyticsContext in
+        let artwork: ChatPeerMenuItem.Reaction = switch source {
+        case let .builtin(reaction): .builtin(reaction.staticIcon._parse())
+        case let .custom(fileId, file): .custom(fileId, file)
+        case let .stars(file): .custom(file.fileId.id, file)
         }
-        return ReactionPeerMenu(title: title, handler: handler, peer: peer, context: context, reaction: mapped, readTimestamp: readTimestamp, message: message, selfSaved: false, reactionValue: reactionValue, analyticsContext: analyticsContext)
-    }
-    hooks.makeMessageContainsPacksMenuItem = { title, handler, _, _ in
-        MessageContainsPacksMenuItem(title: title, handler: handler)
+        return ChatPeerMenuItem(peer, context: context, artwork: artwork, reaction: reaction, time: time, message: message, analyticsContext: analyticsContext, open: handler)
     }
     hooks.localVoiceTranscription = { message, entry, interaction, theme, grayText, incoming, bubbled in
         .local(message, entry: entry, interaction: interaction, theme: theme, grayText: grayText, incoming: incoming, bubbled: bubbled)
@@ -75,8 +70,12 @@ private let installChatCompactRowsHooksOnce: Void = {
     hooks.scrambleSymbols = ChatDictationTextEffect.symbols
     hooks.scrambleAllSymbols = ChatDictationTextEffect.allSymbols
     hooks.scrambleDuration = ChatDictationTextEffect.scrambleDuration
+    Window.routeFocusedEvent = ChatCompactLoomWidgetMount.focusedEventRoute
+    hooks.presentModal = { modal, window in
+        if let window = window as? Window { LoomScreens.present(modal, for: window) }
+    }
     hooks.symbolImage = { name, color, size, weight in
-        ChatInputChipsView.symbol(name, color: color, size: size, weight: weight)
+        symbolImage(name, color: color, size: size, weight: weight)
     }
     ChatCompactRowsHooks.shared = hooks
 }()

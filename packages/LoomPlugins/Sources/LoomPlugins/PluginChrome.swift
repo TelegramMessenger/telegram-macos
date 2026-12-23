@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCompilerXPC
 import LoomCore
 import LoomUI
@@ -61,9 +61,8 @@ public final class LoomPluginFloatingChrome {
         host = LoomPluginInterface.overlay(theme: theme)
         badge = LoomPluginInterface.view("plugin.floatingBadge", theme: theme, state: [
             "name": .string(name), "icon": .string(icon)
-        ], size: NSSize(width: 120, height: Self.control), localize: localize, images: images)
-        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        nameWidth = min(Self.maximumName, ceil((name as NSString).size(withAttributes: [.font: font]).width))
+        ], size: CGSize(width: 120, height: Self.control), localize: localize, images: images)
+        nameWidth = min(Self.maximumName, ceil(LoomTextMetrics.width(name, font: FontSpec(size: 12, weight: "semibold"))))
         badge.backgroundToken = "clear"
         badge.onEmit = { [weak self] action, _ in if action == "details" { self?.onAction?("details") } }
         host.addSubview(badge)
@@ -81,7 +80,7 @@ public final class LoomPluginFloatingChrome {
         for control in wanted {
             let view = buttons[control.id] ?? {
                 let button = LoomPluginInterface.view("plugin.floatingButton", theme: theme, state: [:],
-                                                      size: NSSize(width: Self.control, height: Self.control), localize: localize, natives: true)
+                                                      size: CGSize(width: Self.control, height: Self.control), localize: localize, natives: true)
                 button.backgroundToken = "clear"
                 let id = control.id
                 button.onEmit = { [weak self] action, _ in if action == "tap" { self?.onAction?(id) } }
@@ -111,7 +110,7 @@ public final class LoomPluginFloatingChrome {
         let top = (Self.band - Self.control) / 2
         var x = max(Self.margin, leadingObstruction > 0 ? leadingObstruction + Self.gap : 0)
         for control in leading {
-            buttons[control.id]?.frame = NSRect(x: x, y: top, width: Self.control, height: Self.control)
+            buttons[control.id]?.frame = CGRect(x: x, y: top, width: Self.control, height: Self.control)
             x += Self.control + Self.gap
         }
         let leadingInset = leading.isEmpty ? (leadingObstruction > 0 ? x : 0) : x
@@ -121,10 +120,10 @@ public final class LoomPluginFloatingChrome {
         let badgeWidth = collapsed ? Self.control : full
         var right = width - Self.margin - badgeWidth
         badge.publish("collapsed", .bool(collapsed))
-        badge.frame = NSRect(x: max(leadingInset, right), y: top, width: badgeWidth, height: Self.control)
+        badge.frame = CGRect(x: max(leadingInset, right), y: top, width: badgeWidth, height: Self.control)
         for control in trailing.reversed() {
             right -= Self.gap + Self.control
-            buttons[control.id]?.frame = NSRect(x: max(leadingInset, right), y: top, width: Self.control, height: Self.control)
+            buttons[control.id]?.frame = CGRect(x: max(leadingInset, right), y: top, width: Self.control, height: Self.control)
         }
         badge.updateNow()
         for view in buttons.values { view.updateNow() }
@@ -133,7 +132,7 @@ public final class LoomPluginFloatingChrome {
         return insets
     }
 
-    var controlFrames: [NSRect] {
+    var controlFrames: [CGRect] {
         ([badge] + Array(buttons.values)).compactMap { view in
             guard !view.isHiddenOrHasHiddenAncestor, view.window != nil else { return nil }
             return view.convert(view.bounds, to: nil)

@@ -1,8 +1,8 @@
+import ChatModeTypes
 import ChatCore
 import LoomCore
 import LoomUI
 import InputDataUI
-import LoomAppKit
 import TelegramMedia
 import TelegramTheme
 import LocalAnimations
@@ -31,7 +31,6 @@ final class ChatInputBotMenuModel {
     private(set) var glassFrame: NSRect = .zero
     private var size: NSSize = .zero
     private var laidOut = false
-    private var lastDocumentFrame: NSRect?
 
     private var pending = LoomRecord()
     private var off = false
@@ -62,8 +61,8 @@ final class ChatInputBotMenuModel {
         screen.role = "botmenu"
         off = true
         push(LoomRecord([
-            "w": .int(40), "h": .int(40), "fill": .string(ChatInputAccessoryLoomContent.color(.clear)),
-            "title": .string(""), "fg": .string(ChatInputAccessoryLoomContent.color(.clear)), "lottie": .bool(false),
+            "w": .int(40), "h": .int(40), "fill": .string(ChatTextSpans.loomColor(.clear)),
+            "title": .string(""), "fg": .string(ChatTextSpans.loomColor(.clear)), "lottie": .bool(false),
             "label": .null,
         ]), transition: .immediate)
     }
@@ -82,13 +81,7 @@ final class ChatInputBotMenuModel {
             }
         case "commands":
             let revealed = command["revealed"]?.isTruthy == true
-            chatInteraction.update {
-                $0.updateBotMenu { current in
-                    var current = current
-                    current?.revealed = revealed
-                    return current
-                }
-            }
+            chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = revealed } }
         default: break
         }
     }
@@ -146,8 +139,7 @@ final class ChatInputBotMenuModel {
         ]))], document: screen.documentHost)
     }
 
-    @discardableResult
-    func updateLayout(size: NSSize? = nil, transition: ContainedViewLayoutTransition) -> NSSize {
+    func updateLayout(size: NSSize? = nil, transition: ContainedViewLayoutTransition) {
         let frames = geometry(size: size, animated: transition.isAnimated)
         let resolvedSize = size ?? NSMakeSize(CGFloat(frames["desiredWidth"]?.asDouble ?? 0), ChatInputBotMenuShared.height)
         self.size = resolvedSize
@@ -155,7 +147,6 @@ final class ChatInputBotMenuModel {
         laidOut = true
         glassFrame = ChatInputRootPlanner.rect(frames["pill"]) ?? .zero
         push(pill: glassFrame.size, title: title, transition: transition)
-        return resolvedSize
     }
 
     private func push(pill: NSSize, title: LoomRecord?, transition: ContainedViewLayoutTransition) {
@@ -176,15 +167,8 @@ final class ChatInputBotMenuModel {
         inCATransaction(animated: transition.isAnimated) { screen.handle("update", [.record(fields)]) }
     }
 
-    func documentFrame(edge: CGFloat, contentY: CGFloat, height: CGFloat) -> NSRect {
-        if isVisible || lastDocumentFrame == nil {
-            let pill = isVisible && glassFrame.width > 0 ? glassFrame : NSMakeRect(0, 0, 40, ChatInputBotMenuShared.height)
-            let rect = NSRect(x: edge, y: contentY + pill.minY, width: pill.width, height: pill.height)
-            let frame = ChatInputDocumentLayout.container(rect, height: height)
-            if isVisible { lastDocumentFrame = frame }
-            return frame
-        }
-        return lastDocumentFrame ?? .zero
+    var layout: Value? {
+        isVisible ? ["w": loomD(size.width), "h": loomD(size.height), "pill": ChatInputRootPlanner.rectValue(glassFrame)] : nil
     }
 
     func updateLocalizationAndTheme(theme: PresentationTheme) {

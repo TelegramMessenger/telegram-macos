@@ -1,3 +1,5 @@
+requires account, peerId, adminId
+meta host = "FeatureScreensUI.ChannelAdminCallbacks"
 title "Channel.AddBot.AdminRights"
 meta titleState = "heading"
 meta presentation = "modal"

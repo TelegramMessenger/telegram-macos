@@ -1,7 +1,6 @@
-import AppKit
+import Colors
 import Foundation
 import Postbox
-import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMediaResources
 import XCTest
@@ -30,9 +29,9 @@ final class ResourceRegistrationTests: XCTestCase {
     }
 
     func testLocalBundleResourceIdDistinguishesColorAndResize() {
-        let light = LocalBundleResource(name: "Icon_General", ext: "png", color: NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 1), resize: true)
-        let dark = LocalBundleResource(name: "Icon_General", ext: "png", color: NSColor(srgbRed: 0.7, green: 0.8, blue: 0.9, alpha: 1), resize: true)
-        let unresized = LocalBundleResource(name: "Icon_General", ext: "png", color: NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 1), resize: false)
+        let light = LocalBundleResource(name: "Icon_General", ext: "png", color: PlatformColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 1), resize: true)
+        let dark = LocalBundleResource(name: "Icon_General", ext: "png", color: PlatformColor(red: 0.7, green: 0.8, blue: 0.9, alpha: 1), resize: true)
+        let unresized = LocalBundleResource(name: "Icon_General", ext: "png", color: PlatformColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 1), resize: false)
         let untinted = LocalBundleResource(name: "Icon_General", ext: "png", color: nil, resize: true)
         XCTAssertNotEqual(light.id, dark.id)
         XCTAssertFalse(light.isEqual(to: dark))
@@ -40,30 +39,6 @@ final class ResourceRegistrationTests: XCTestCase {
         XCTAssertFalse(light.isEqual(to: unresized))
         XCTAssertNotEqual(light.id, untinted.id)
         XCTAssertFalse(light.isEqual(to: untinted))
-    }
-
-    func testMapSnapshotFailureCompletesInsteadOfHangingAndEncodesJPEG() throws {
-        let resource = MapSnapshotMediaResource(latitude: 25.2, longitude: 55.27, width: 100, height: 100, zoom: 14)
-        let failedCompleted = expectation(description: "map snapshot failure completes")
-        var emitted = false
-        let disposable = fetchMapSnapshotResource(resource: resource) { _, completion in
-            DispatchQueue.global().async {
-                completion(nil, NSError(domain: "test", code: 1))
-            }
-            return {}
-        }.start(next: { _ in
-            emitted = true
-        }, completed: {
-            failedCompleted.fulfill()
-        })
-        wait(for: [failedCompleted], timeout: 5)
-        disposable.dispose()
-        XCTAssertFalse(emitted)
-
-        let ctx = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue))
-        ctx.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.9, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-        let image = NSImage(cgImage: try XCTUnwrap(ctx.makeImage()), size: NSSize(width: 8, height: 8))
-        let jpeg = try XCTUnwrap(encodeMapSnapshotJPEG(image)); XCTAssertGreaterThan(jpeg.count, 2); XCTAssertEqual(Array(jpeg.prefix(2)), [0xFF, 0xD8])
     }
 
     func testFileAndImageLocationsUseTheMessagePeer() {

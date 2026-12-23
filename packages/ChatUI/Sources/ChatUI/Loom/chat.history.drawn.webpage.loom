@@ -1,5 +1,7 @@
 import "./chat.history.drawn.audio.loom"
 import "./chat.history.drawn.visual.loom"
+import "telegram:colors"
+import "telegram:timer"
 
 component WpWall(e) {
     LinkPreviewWall(e: e)
@@ -9,12 +11,24 @@ component WpGift(e) {
     LinkPreviewGift(e: e)
 }
 
-component WpAuctionBackground(e) {
-    AuctionBackdrop(e: e)
+func auctionSecond(e, now) = now > 0 ? floor(now + e.skew) : e.now
+func auctionTime(e, second) = e.start != nil && e.start > second ? l10n("StarGift.Auction.StartsIn", timerText(e.start - second))
+    : e.end > second ? timerText(e.end - second) : l10n("Chat.Link.Preview.Auction.Finished")
+func auctionStock(e) = e.sold ? l10n("Chat.Link.Preview.Auction.SoldOut") : l10nPlural("Gifting.StarGift.Badge.Remaining", e.left)
+func auctionRuns(auctions, now) = any(auctions, auction => now == 0 || auction.end > now)
+
+component WpAuction(e, now = 0) {
+    AuctionCard(e: e, colors: map(e.colors, color => filteredHex(color, e.filter)), time: auctionTime(e, auctionSecond(e, now)), stock: auctionStock(e))
+        .onAppear { emit("auctionShown", e.i, e.end - e.skew) }
+        .onDisappear { emit("auctionShown", e.i, nil) }
 }
 
-component WpAuctionTime(e, s) {
-    AuctionTimer(e: e, s: s)
+component WpStickers(e) {
+    LinkPreviewStickers(e: e)
+}
+
+component WpProgress(e, status = nil) {
+    LinkPreviewProgress(e: e, status: status ?? e.st)
 }
 
 component WpShimmer(e) {

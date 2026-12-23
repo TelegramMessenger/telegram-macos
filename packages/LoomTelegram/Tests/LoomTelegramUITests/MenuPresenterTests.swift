@@ -60,6 +60,12 @@ final class MenuPresenterTests: XCTestCase {
         try XCTUnwrap(view.window).convertToScreen(view.convert(view.bounds, to: nil))
     }
 
+    func appearancePivot(_ point: NSPoint, menu: NSRect, panel: LoomMenuPanel) -> NSPoint {
+        let x = point.x - menu.minX - LoomMenuSurface.inset
+        let y = point.y - menu.minY - LoomMenuSurface.inset
+        return NSPoint(x: min(max(x, 0), panel.frame.width), y: min(max(panel.frame.height - y, 0), panel.frame.height))
+    }
+
     func presenter(_ entries: [LoomMenuEntry]) -> LoomMenuPresenter {
         LoomMenuPresenter(entries: entries, style: .init(backdrop: .veil, dark: false, fill: CGColor(gray: 1, alpha: 1)), makeContent: makeContent)
     }
@@ -119,7 +125,7 @@ final class MenuPresenterTests: XCTestCase {
         let debugItem = entry("Copy Media Id (dev)")
 
         func textWidth(_ text: String) -> CGFloat {
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13)]))
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: LoomFont.systemFont(ofSize: 13)]))
             return ceil(CTLineGetTypographicBounds(line, nil, nil, nil))
         }
 
@@ -154,8 +160,9 @@ final class MenuPresenterTests: XCTestCase {
         let trigger = window.convertPoint(toScreen: event.locationInWindow)
         let frame = level.frame
         let scaleDelta = 1 - LoomMenuPanel.appearScale
-        XCTAssertEqual(transform.m41, scaleDelta * (trigger.x - frame.minX - LoomMenuSurface.inset), accuracy: 0.001)
-        XCTAssertEqual(transform.m42, scaleDelta * (trigger.y - frame.minY - LoomMenuSurface.inset), accuracy: 0.001)
+        let pivot = appearancePivot(trigger, menu: frame, panel: level.surface.panel)
+        XCTAssertEqual(transform.m41, scaleDelta * pivot.x, accuracy: 0.001)
+        XCTAssertEqual(transform.m42, scaleDelta * pivot.y, accuracy: 0.001)
     }
 
     func testPointerOpeningMatchesReleaseCursorPivotWithoutMovingTheMenu() throws {
@@ -180,8 +187,9 @@ final class MenuPresenterTests: XCTestCase {
         let transform = try XCTUnwrap(animation.values?.first as? NSValue).caTransform3DValue
         XCTAssertEqual(level.frame, positionedFrame)
         let scaleDelta = 1 - LoomMenuPanel.appearScale
-        XCTAssertEqual(transform.m41, scaleDelta * (cursor.x - positionedFrame.minX - LoomMenuSurface.inset), accuracy: 0.001)
-        XCTAssertEqual(transform.m42, scaleDelta * (cursor.y - positionedFrame.minY - LoomMenuSurface.inset), accuracy: 0.001)
+        let pivot = appearancePivot(cursor, menu: positionedFrame, panel: level.surface.panel)
+        XCTAssertEqual(transform.m41, scaleDelta * pivot.x, accuracy: 0.001)
+        XCTAssertEqual(transform.m42, scaleDelta * pivot.y, accuracy: 0.001)
         let accessoryWindow = try XCTUnwrap(accessory.window)
         XCTAssertEqual(accessoryCursor, accessory.convert(accessoryWindow.convertPoint(fromScreen: cursor), from: nil))
     }
@@ -248,7 +256,7 @@ final class MenuPresenterTests: XCTestCase {
         let parent = ParentWindow(contentRect: NSRect(x: 200, y: 200, width: 600, height: 400),
                                   styleMask: .titled, backing: .buffered, defer: false)
         parent.isReleasedWhenClosed = false
-        parent.level = .floating
+        parent.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         parent.orderFrontRegardless()
         defer { parent.close() }
         let view = try XCTUnwrap(parent.contentView)
@@ -508,7 +516,7 @@ final class MenuPresenterTests: XCTestCase {
 
     func testMorphOwnerIsRegisteredForThePickAndClearedAfterClose() throws {
         let (window, view) = host()
-        let owner = NSView(frame: NSRect(x: 10, y: 10, width: 40, height: 30))
+        let owner = LoomAttributedText(frame: NSRect(x: 10, y: 10, width: 40, height: 30))
         view.addSubview(owner)
         let menu = presenter([entry("Reply"), entry("Copy")])
         menu.morphOwner = owner
@@ -722,10 +730,9 @@ final class MenuPresenterTests: XCTestCase {
 
     func testReadReceiptHoverReservesRoomForTheIconAndFullTimestamp() throws {
         let timestamp = "today at 19:36 in this time zone"
-        let titleWidth = ceil((timestamp as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]).width)
         let base: [String: Value] = [
             "title": .string("Reader"),
-            "minTitle": .double(Double(titleWidth))
+            "reserve": ["texts": [.string(timestamp)], "weight": "medium"]
         ]
         let withTimestamp = base.merging(["hoverText": .string(timestamp), "hoverLottie": .string("menu_seen")]) { _, new in new }
         let nameOnly = makeContent(.list([.record(LoomRecord(base))]))
@@ -902,35 +909,26 @@ final class MenuPresenterTests: XCTestCase {
     }
 
     func testReadRowKeepsItsWidthWhileItsStatsLoad() throws {
-        let title = 96.0
-        let reserved = 52.0
-        func row(title text: String, submenu: Bool, slot: Double, avatars: Double?, loading: Bool = false) -> LoomMenuEntry {
-            var accessory: [String: Value] = ["slot": .double(slot), "height": .int(18), "gap": .int(4)]
-            if let avatars {
-                accessory["image"] = .string("avatars")
-                accessory["width"] = .double(avatars)
-            }
-            var fields: [String: Value] = ["title": .string(text), "full": .bool(true), "lottie": .string("menu_reactions"), "arrowSpace": .bool(true), "accessory": .record(LoomRecord(accessory))]
-            if loading {
-                fields["loading"] = .string("#80808080")
-                fields["extra"] = .double(title + 23)
-            } else {
-                fields["minTitle"] = .double(title + reserved - slot)
-                fields["fixedTitle"] = .bool(true)
-            }
+        func row(title text: String, submenu: Bool, avatars: Int, loading: Bool = false) -> LoomMenuEntry {
+            let slot = avatars > 0 ? 17 * avatars + 1 : 0
+            var fields: [String: Value] = [
+                "title": .string(text), "full": .bool(true), "lottie": .string("menu_reactions"), "arrowSpace": .bool(true),
+                "accessory": ["avatars": .list(Array(repeating: "", count: avatars)), "color": "secondary@0.5", "gap": 4],
+                "reserve": ["width": .int(96 + 52 - slot)]
+            ]
+            if loading { fields["loading"] = .string("secondary@0.5") }
             var e = entry(text, submenu: submenu ? [entry("Reader")] : [])
             if submenu { fields["items"] = .list([entry("Reader").data]) }
             e.data = .record(LoomRecord(fields))
             return e
         }
         let states = [
-            row(title: "2 Reacted", submenu: false, slot: 52, avatars: nil),
-            row(title: "", submenu: false, slot: 52, avatars: 52, loading: true),
-            row(title: "1/11 Reacted", submenu: true, slot: 18, avatars: nil),
-            row(title: "1/11 Reacted", submenu: true, slot: 18, avatars: 18),
-            row(title: "2 Seen", submenu: true, slot: 35, avatars: 35),
-            row(title: "A reader with a name far too long to fit in here", submenu: true, slot: 18, avatars: 18),
-            row(title: "Nobody Viewed", submenu: false, slot: 0, avatars: nil)
+            row(title: "2 Reacted", submenu: false, avatars: 3),
+            row(title: "", submenu: false, avatars: 3, loading: true),
+            row(title: "1/11 Reacted", submenu: true, avatars: 1),
+            row(title: "2 Seen", submenu: true, avatars: 2),
+            row(title: "A reader with a name far too long to fit in here", submenu: true, avatars: 1),
+            row(title: "Nobody Viewed", submenu: false, avatars: 0)
         ]
         let widths = states.map { LoomMenuLayout.measure(makeContent(.list([$0.data])), maxHeight: 600, screenHeight: 900).width }
         for width in widths { XCTAssertEqual(width, widths[0], accuracy: 0.5, "\(widths)") }

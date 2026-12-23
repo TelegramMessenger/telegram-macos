@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import LoomCore
-import LoomAppKit; import PlatformLoom; import Colors; import TelegramTheme
+import PlatformServices; import PlatformLoom; import Colors; import TelegramTheme
 import LoomUI
 import ColorPalette
 import Localization
@@ -8,16 +8,15 @@ import Localization
 private func recoveryImages(_ palette: ColorPalette) -> [String: CGImage] {
     let side = CrashRecoveryView.iconSize * System.backingScale
     var images: [String: CGImage] = [:]
-    images["recovery.icon"] = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))
+    images["recovery.icon"] = Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))?.cgImage
     guard #available(macOS 11.0, *) else { return images }
-    let configuration = NSImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-    func symbol(_ name: String, _ tint: NSColor) -> CGImage? {
-        NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)?.precomposed(tint)
+    func symbol(_ name: String, _ tint: PlatformColor) -> CGImage? {
+        LoomImage(symbol: name, size: 22, weight: .semibold)?.precomposed(tint.cgColor)
     }
     images["download"] = symbol("arrow.down.circle.fill", palette.accent)
     images["ready"] = symbol("checkmark.seal.fill", palette.accent)
     images["upToDate"] = symbol("checkmark.circle.fill", palette.greenUI)
-    images["warning"] = symbol("exclamationmark.triangle.fill", .systemOrange)
+    images["warning"] = symbol("exclamationmark.triangle.fill", PlatformColor(.systemOrange))
     images["appStore"] = symbol("arrow.down.app.fill", palette.accent) ?? images["download"]
     images["website"] = symbol("safari.fill", palette.accent)
     return images
@@ -35,29 +34,36 @@ private func loadRecoveryDocument() -> Document? {
 }
 
 private func updateKindValue(_ update: CrashRecoveryUpdate) -> Value {
+    let kind: CrashRecoveryUpdateKind
     switch update {
-    case .appStore: return .string("appStore")
-    case .website: return .string("website")
-    case .updater: return .string("updater")
+    case .appStore: kind = .appStore
+    case .website: kind = .website
+    case .updater: kind = .updater
     }
+    return .string(CrashRecoveryStateFormatting.kindKey(kind))
 }
 
 private func statusValue(_ state: CrashRecoveryUpdateState) -> Value {
+    let snapshot: CrashRecoveryStatusSnapshot
     switch state {
-    case .checking: return .record(["kind": .string("checking")])
-    case let .downloading(version, current, total):
-        let currentSize = total > 0 ? ByteCountFormatter.string(fromByteCount: Int64(current), countStyle: .file) : ""
-        let totalSize = total > 0 ? ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file) : ""
-        return .record([
-            "kind": .string("downloading"), "version": .string(version), "current": .int(current), "total": .int(total),
-            "currentSize": .string(currentSize), "totalSize": .string(totalSize)
-        ])
-    case let .preparing(version): return .record(["kind": .string("preparing"), "version": .string(version)])
-    case let .readyToInstall(version): return .record(["kind": .string("readyToInstall"), "version": .string(version)])
-    case .installing: return .record(["kind": .string("installing")])
-    case .upToDate: return .record(["kind": .string("upToDate")])
-    case .failed: return .record(["kind": .string("failed")])
+    case .checking: snapshot = .checking
+    case let .downloading(version, current, total): snapshot = .downloading(version: version, current: current, total: total)
+    case let .preparing(version): snapshot = .preparing(version: version)
+    case let .readyToInstall(version): snapshot = .readyToInstall(version: version)
+    case .installing: snapshot = .installing
+    case .upToDate: snapshot = .upToDate
+    case .failed: snapshot = .failed
     }
+    let fields = CrashRecoveryStateFormatting.statusFields(snapshot) {
+        ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
+    }
+    var record: [String: Value] = ["kind": .string(fields.kind)]
+    if let version = fields.version { record["version"] = .string(version) }
+    if let current = fields.current { record["current"] = .int(current) }
+    if let total = fields.total { record["total"] = .int(total) }
+    if let currentSize = fields.currentSize { record["currentSize"] = .string(currentSize) }
+    if let totalSize = fields.totalSize { record["totalSize"] = .string(totalSize) }
+    return .record(record)
 }
 
 final class CrashRecoveryView {
@@ -71,7 +77,7 @@ final class CrashRecoveryView {
         colors["text"] = palette.text.cgColor
         colors["secondary"] = palette.grayText.cgColor
         colors["accent"] = palette.accent.cgColor
-        colors["accentText"] = ((palette.accent.usingColorSpace(.sRGB) ?? palette.accent).lightness > 0.8 ? NSColor.black : NSColor.white).cgColor
+        colors["accentText"] = (palette.accent.sRGB.lightness > 0.8 ? PlatformColor.black : PlatformColor.white).cgColor
         colors["red"] = palette.redUI.cgColor
         theme.colors = colors
         theme.imageScale = System.backingScale
@@ -90,7 +96,7 @@ final class CrashRecoveryView {
         let loom = LoomView(document: document, context: context, initialState: [
             "hasGlow": .bool(hasGlow), "appearance": .string(palette.isDark ? "dark" : "light"),
             "symbols": .record(Dictionary(uniqueKeysWithValues: availableSymbols))
-        ], frame: NSMakeRect(0, 0, CrashRecoveryView.width, 400), trust: .app, startsSources: false, rendersInitially: false)
+        ], frame: CGRect(x: 0, y: 0, width: CrashRecoveryView.width, height: 400), trust: .app, startsSources: false, rendersInitially: false)
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false
         loom.autoresizingMask = [.width, .height]

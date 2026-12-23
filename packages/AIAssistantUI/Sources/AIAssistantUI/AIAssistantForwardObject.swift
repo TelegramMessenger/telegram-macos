@@ -7,6 +7,22 @@ import TelegramContext
 import InputView
 import LocalAgent
 
+public struct AIAssistantForwardSending {
+    public let silent: Bool
+    public let atDate: Date?
+    public let paidStars: StarsAmount?
+
+    public init(_ attributes: [MessageAttribute]) {
+        silent = attributes.contains { ($0 as? NotificationInfoMessageAttribute)?.flags.contains(.muted) == true }
+        atDate = attributes.compactMap { $0 as? OutgoingScheduleInfoMessageAttribute }.first.map { Date(timeIntervalSince1970: TimeInterval($0.scheduleTime)) }
+        paidStars = attributes.compactMap { $0 as? PaidStarsMessageAttribute }.first?.stars
+    }
+}
+
+public extension AppAction where Input == (PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?, MessageId?, [MessageAttribute]), Output == Signal<[MessageId?], NoError> {
+    static var aiAssistantForwardFile: Self { .init("aiAssistant.forwardFile") }
+}
+
 final class AIAssistantForwardObject: ShareObject {
     private let steps: [AIAssistantForwardStep]
     private let records: [AIAssistantRecord]
@@ -46,13 +62,14 @@ final class AIAssistantForwardObject: ShareObject {
     private func send(_ steps: [(content: AIAssistantForwardStep.Content, replyTo: Int?)], to peerId: PeerId, threadId: Int64?, attributes: [MessageAttribute]) -> Signal<Void, NoError> {
         let context = self.context
         let referenced = Set(steps.compactMap(\.replyTo))
+        let repliesCanDeliver = AIAssistantForwardSending(attributes).atDate.map { $0 == scheduleWhenOnlineDate } ?? true
         var signal: Signal<[Int: MessageId], NoError> = .single([:])
         for (index, step) in steps.enumerated() {
             signal = signal |> mapToSignal { sent -> Signal<[Int: MessageId], NoError> in
                 let replyTo = step.replyTo.flatMap { sent[$0] }
                 return AIAssistantForwardObject.enqueue(step.content, context: context, peerId: peerId, threadId: threadId, replyTo: replyTo, attributes: attributes)
                 |> mapToSignal { local -> Signal<[Int: MessageId], NoError> in
-                    guard let local, referenced.contains(index) else {
+                    guard let local, repliesCanDeliver, referenced.contains(index) else {
                         return .single(sent)
                     }
                     return AIAssistantForwardObject.delivered(local, context: context) |> map { id in
@@ -75,7 +92,7 @@ final class AIAssistantForwardObject: ShareObject {
         case let .text(text, entities):
             message = .message(text: text, attributes: attributes + (entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)]), inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: reply, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         case let .file(url, kind, caption, entities):
-            guard let signal = AppActions.perform(.localAgentEnqueueFile, context, (peerId, url.path, kind, caption, entities, threadId, replyTo)) else {
+            guard let signal = AppActions.perform(.aiAssistantForwardFile, context, (peerId, url.path, kind, caption, entities, threadId, replyTo, attributes)) else {
                 return .single(nil)
             }
             return signal |> map { $0.compactMap { $0 }.first }

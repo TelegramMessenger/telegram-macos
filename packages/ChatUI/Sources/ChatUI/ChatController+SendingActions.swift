@@ -1,6 +1,6 @@
 import Foundation
 import ChatPermissions
-import LoomAppKit
+import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -37,6 +37,12 @@ extension ChatController {
         return peer.canSendMessage(mode.isThreadMode, media: media, threadData: presentation.threadInfo, cachedData: presentation.cachedData)
     }
 
+    private var canSendRichDraft: Bool {
+        let presentation = chatInteraction.presentation, suggestion = presentation.interfaceState.suggestPost
+        return presentation.state == .normal && presentation.textRestriction == nil && (suggestion == nil || suggestion?.amount != nil)
+            && presentation.slowMode?.hasLocked != true && !presentation.slowModeMultipleLocked
+    }
+
     private func setEditLoadingState(_ state: EditStateLoading) {
         chatInteraction.update {
             $0.updatedInterfaceState {
@@ -45,7 +51,7 @@ extension ChatController {
         }
     }
 
-    func installSendingActions(makePeerId: @escaping ()->PeerId, makeThreadId64: @escaping (Bool)->Int64?, takePaidMessageStars: @escaping ()->StarsAmount?, takeReplyId: @escaping ()->EngineMessageReplySubject?, threadId64: @escaping ()->Int64?) {
+    func installSendingActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
@@ -86,12 +92,7 @@ extension ChatController {
                         }
                     }
                     return value
-                }.updatedUrlPreview(keepsInput ? presentation.urlPreview : nil).updateBotMenu({ current in
-                    var current = current
-                    current?.revealed = false
-                    return current
-                }).withUpdatedAcknowledgedPaidMessage(false)
-            
+                }.updatedUrlPreview(keepsInput ? presentation.urlPreview : nil).updatingHeader { $0.botMenu?.revealed = false }.withUpdatedAcknowledgedPaidMessage(false)
             })
             self?.chatInteraction.saveState(scrollState: self?.immediateScrollState())
             if !context.isLite(.animations) {
@@ -141,8 +142,7 @@ extension ChatController {
             let disableUrlPreview = presentation.interfaceState.effectiveComposeDisableUrlPreview != nil && (urlPreview == nil || urlPreview?.0 == presentation.interfaceState.effectiveComposeDisableUrlPreview)
 
             self.urlPreviewQueryState?.1.dispose()
-            
-            
+
             let webpagePreviewAttribute: WebpagePreviewMessageAttribute?
             
             let media: RequestEditMessageMedia
@@ -174,8 +174,7 @@ extension ChatController {
             }
 
             let invertMediaAttribute = state.invertMedia ? InvertMediaMessageAttribute() : nil
-            
-            
+
             let (editSubmissionId, mediaEditSubmission) = chatInteraction.beginMediaEditSubmission(context: analyticsContext, scheduled: atDate != nil || state.message.id.namespace == Namespaces.Message.ScheduledCloud, keepsEditingOnFailure: atDate != nil, media: media)
             if atDate == nil {
                 let pendingEditPresentation = analyticsContext.beginPresentation()
@@ -194,15 +193,13 @@ extension ChatController {
                 
                 self.chatInteraction.beginEditingMessage(nil)
                 self.setEditLoadingState(.none)
-                
             } else {
                 self.chatInteraction.update({$0.updatedUrlPreview(nil).updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(state.editMedia == .keep ? .loading : .progress(0.2))})})})
                         
                 let scheduleAttr = atDate.map {
                     OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32($0.timeIntervalSince1970), repeatPeriod: nil)
                 }
-                
-                
+
                 self.chatInteraction.editDisposable.set(analyticsContext.preservingPresentation(context.engine.messages.requestEditMessage(messageId: state.message.id, text: inputState.inputText, media: media, entities: TextEntitiesMessageAttribute(entities: inputState.messageTextEntities()), richText: nil, inlineStickers: inputState.inlineMedia, webpagePreviewAttribute: webpagePreviewAttribute, invertMediaAttribute: invertMediaAttribute, disableUrlPreview: disableUrlPreview, scheduleInfoAttribute: scheduleAttr) |> deliverOnMainQueue).start(next: { [weak self] progress in
                     guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
                     if case let .done(applied) = progress {
@@ -218,7 +215,7 @@ extension ChatController {
                             return .failed(.requestFailed)
                         }
                         self.setEditLoadingState(.none)
-                        ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), for: context.window)
+                        ChatSendPresentation.present(ChatSendPresentation.output("editFailed"), in: context)
                     }, completed: { [weak self] in
                         mediaEditSubmission?.discard()
                         guard let self, self.chatInteraction.isCurrentMediaEditSubmission(editSubmissionId), self.chatInteraction.presentation.interfaceState.editState?.message.id == state.message.id else { return }
@@ -226,7 +223,6 @@ extension ChatController {
                         self.setEditLoadingState(.none)
                 }))
             }
-            
         }
 
         chatInteraction.sendMessage = { [weak self] silent, atDate, messageEffect in
@@ -268,7 +264,7 @@ extension ChatController {
                 let command = input.trimmingCharacters(in: .whitespacesAndNewlines)
                 if command == "/grams_modal" {
                     self.chatInteraction.updateInput(with: "")
-                    ChatNavigationHooks.shared.showFirstGramsModal(self.context, self.context.window)
+                    ChatNavigationHooks.shared.showFirstGramsModal(self.context)
                     return
                 }
                 if command == "/unsupported_message" || command == "/unsupported_message2" {
@@ -305,27 +301,12 @@ extension ChatController {
             }) {
                 return
             }
-            // Flush the live inline editor (if any) into the stored draft / composer text first, so this send
-            // posts the current edited content (we don't continuously sync — that loops).
             if self?.chatInteraction.presentation.textRestriction == nil {
                 self?.chatInteraction.flushRichTextDraft?()
             }
             let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
-            // A structural rich-text draft (composed in the rich editor, shown as the composer preview) sends
-            // as a RichTextMessageAttribute, bypassing the plain text/forward send below — the text input is
-            // empty while a draft is present (so `abilityToSend`, which requires non-empty text, can't be used;
-            // gate on the permission conditions only: normal state, not slow-locked, not an unpriced suggest).
-            let canSendRichDraft: Bool = {
-                guard let strongSelf = self else { return false }
-                let p = strongSelf.chatInteraction.presentation
-                guard p.state == .normal, p.textRestriction == nil else { return false }
-                if let suggestPost = p.interfaceState.suggestPost, suggestPost.amount == nil { return false }
-                if let slowMode = p.slowMode, slowMode.hasLocked || p.slowModeMultipleLocked { return false }
-                return true
-            }()
-            if let strongSelf = self, let draft = strongSelf.chatInteraction.richTextDraft, canSendRichDraft {
+            if let strongSelf = self, let draft = strongSelf.chatInteraction.richTextDraft, strongSelf.canSendRichDraft {
                 let ci = strongSelf.chatInteraction
-                // Don't send a structurally-present but empty draft (e.g. an empty table) — keep it and warn.
                 let outgoing = richTextOutgoing(from: draft).blocks
                 if !richTextOutgoingHasContent(outgoing) {
                     submission?.complete(part: part, result: .rejected)
@@ -354,7 +335,7 @@ extension ChatController {
                     if silent {
                         attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
                     }
-                    if let price = takePaidMessageStars() {
+                    if let price = ci.presentation.sendPaidMessageStars {
                         attributes.append(PaidStarsMessageAttribute(stars: price, postponeSending: false))
                     }
                     if let date {
@@ -376,7 +357,7 @@ extension ChatController {
                 if ci.peerId.namespace == Namespaces.Peer.SecretChat {
                     let fallback = secretChatRichTextFallback(from: outgoing)
                     let spec = ChatSendPresentation.output("secretRichText", fields: ["hasPlainText": .bool(fallback != nil)])
-                    ChatSendPresentation.present(spec, for: context.window, completion: { _ in
+                    ChatSendPresentation.present(spec, in: context, completion: { _ in
                         guard let fallback else { return }
                         ci.storePendingRichTextDraft?()
                         guard deferredSendAction?.takeIfCurrent(onInvalidated: { submission?.discard() }) == true else { return }
@@ -403,18 +384,16 @@ extension ChatController {
             if let strongSelf = self, strongSelf.nextTransaction.with({ $0 == nil }), !strongSelf.chatInteraction.isPreparingForwardSend {
                 let chatInteraction = strongSelf.chatInteraction
                 let presentation = chatInteraction.presentation
-                let peerId = strongSelf.chatInteraction.peerId
                 let currentSendAsPeerId = presentation.currentSendAsPeerId
                 if presentation.abilityToSend {
                     func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
                         let confirmationAction = chatInteraction.captureDeferredSendAction()
-                        let destinationPeerId = makePeerId()
-                        let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: destinationPeerId)
+                        let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: peerId)
                         submission?.restrict(to: schedulingAnalyticsContext)
                         let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
                         defer { analyticsPresentation.end() }
-                        let destinationReply = takeReplyId()
-                        let destinationThreadId = makeThreadId64(true)
+                        let destinationReply = chatInteraction.replySubject
+                        let destinationThreadId = chatInteraction.sendingThread(forwarding: true)
                         var makeTextSignal: (AnalyticsContext) -> Signal<Never, NoError> = { _ in .complete() }
                         
                         let isSuggestEditing: Bool
@@ -437,17 +416,17 @@ extension ChatController {
                             var messagesCount: Int = presentation.interfaceState.forwardMessageIds.count
                             if hasText {
                                 setNextToTransaction = true
-                                let paidMessageStars = takePaidMessageStars()
+                                let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars
                                 let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
                                 let disabledUrl = presentation.interfaceState.effectiveComposeDisableUrlPreview
                                 let disablePreview = disabledUrl != nil && (urlPreview == nil || urlPreview?.0 == disabledUrl)
                                 makeTextSignal = { [weak controller] textContext in
                                     guard let controller else { submission?.discard(); return .complete() }
                                     if customChatContents == nil, let observe = ChatAgentHooks.shared.observeInAccount {
-                                        observe(context.peerId.toInt64(), destinationPeerId, controller.chatInteraction.peer?.displayTitle ?? "", .messageSent(text: presentation.inputForSending.inputText))
+                                        observe(context.peerId.toInt64(), peerId, controller.chatInteraction.peer?.displayTitle ?? "", .messageSent(text: presentation.inputForSending.inputText))
                                     }
                                     let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: textContext, scheduled: atDate != nil, silent: silent)
-                                    return Sender.enqueue(input: rewrittenInput ?? presentation.inputForSending, context: context, peerId: destinationPeerId, replyId: destinationReply, threadId: destinationThreadId, disablePreview: disablePreview, linkBelowMessage: presentation.interfaceState.linkBelowMessage, largeMedia: presentation.interfaceState.largeMedia, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, mediaPreview: rewrittenInput == nil ? urlPreview?.1 : nil, emptyHandler: { [weak controller] in
+                                    return Sender.enqueue(input: rewrittenInput ?? presentation.inputForSending, context: context, peerId: peerId, replyId: destinationReply, threadId: destinationThreadId, disablePreview: disablePreview, linkBelowMessage: presentation.interfaceState.linkBelowMessage, largeMedia: presentation.interfaceState.largeMedia, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, mediaPreview: rewrittenInput == nil ? urlPreview?.1 : nil, emptyHandler: { [weak controller] in
                                         controller?.nextTransaction.swap(nil)?()
                                     }, customChatContents: customChatContents, messageEffect: messageEffect, sendPaidMessageStars: paidMessageStars, suggestPost: presentation.interfaceState.suggestPost, observedResult: { expectedCount, ids in
                                         sendObservation?.complete(expectedCount: expectedCount, ids: ids)
@@ -460,7 +439,7 @@ extension ChatController {
                             
                             let invoke:()->Void = { [controller] in
                                 guard confirmationAction.takeIfCurrent(onInvalidated: { submission?.discard() }) else { return }
-                                let origin = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: destinationPeerId)
+                                let origin = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: peerId)
                                 submission?.restrict(to: origin)
                                 let analyticsPresentation = origin.beginPresentation()
                                 defer { analyticsPresentation.end() }
@@ -483,8 +462,7 @@ extension ChatController {
                                 let invokeSignal: Signal<Never, NoError>
                                 if !fwdIds.isEmpty {
                                     setNextToTransaction = true
-                                    
-                                    
+
                                     invokeSignal = controller.chatInteraction.prepareForwardSend(onInvalidated: { submission?.discard() }, request: {
                                         combineLatest(queue: .mainQueue(), context.engine.chatMessages(fwdIds), context.engine.loadedChatPeer(peerId))
                                     }) |> mapToSignal { [weak controller] messages, peer -> Signal<Never, NoError> in
@@ -498,21 +476,15 @@ extension ChatController {
                                             if messages.count != fwdIds.count {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: nil)
                                             }
-                                            let errors:[String] = messages.compactMap { message in
-
-                                                for attr in message.attributes {
-                                                    if let _ = attr as? InlineBotMessageAttribute, peer.hasBannedRights(.banSendInline) {
-                                                        return permissionText(from: peer, for: .banSendInline, cachedData: cachedData)
-                                                    }
+                                            let errors: [String] = messages.compactMap { message in
+                                                if peer.hasBannedRights(.banSendInline), message.attributes.contains(where: { $0 is InlineBotMessageAttribute }) {
+                                                    return permissionText(from: peer, for: .banSendInline, cachedData: cachedData)
                                                 }
-
                                                 if let media = message.anyMedia, !(media is TelegramMediaWebpage) {
                                                     return checkMediaPermission(media, for: peer, cachedData: cachedData)
                                                 }
-
                                                 return permissionText(from: peer, for: .banSendText, cachedData: cachedData)
                                             }
-
                                             if !errors.isEmpty {
                                                 resultGroup?.complete(index: hasText ? 1 : 0, result: .rejected)
                                                 let alertPresentation = forwardingContext.beginPresentation()
@@ -528,12 +500,11 @@ extension ChatController {
                                                 return .complete()
                                             }
 
-                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: destinationPeerId, replyId: destinationReply, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, sendAsPeerId: currentSendAsPeerId) |> afterNext { ids in
+                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, replyId: destinationReply, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, sendAsPeerId: currentSendAsPeerId) |> afterNext { ids in
                                                 resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                                             } |> ignoreValues
                                         }))
                                     }
-
                                 } else {
                                     startSending()
                                     invokeSignal = makeTextSignal(origin)
@@ -547,7 +518,6 @@ extension ChatController {
                                     resultGroup?.end()
                                     if startedSending { scrollAfterSend() }
                                 })
-                                
                             }
                             
                             confirmChatPaidMessages(chatInteraction, count: messagesCount, analyticsContext: schedulingAnalyticsContext, invoke: invoke, cancelled: {
@@ -581,7 +551,6 @@ extension ChatController {
                     case .preview:
                         break
                     }
-                    
                 } else {
                     if presentation.inputForSending.inputText.trimmed.isEmpty, presentation.interfaceState.forwardMessageIds.isEmpty, chatInteraction.richTextDraft == nil || presentation.textRestriction != nil, presentation.interfaceState.editState == nil {
                         submission?.skip(part: part)
@@ -602,25 +571,19 @@ extension ChatController {
                             return
                         }
                     }
-                    let action = strongSelf.genericView.inputView.currentActionRegion
                     if let slowMode = presentation.slowMode {
-                        if let errorText = presentation.slowModeErrorText {
-                            if let action {
-                                if let slowMode = presentation.slowMode, slowMode.timeout != nil {
-                                    showSlowModeTimeoutTooltip(slowMode, for: action.view, rect: action.rect)
-                                } else {
-                                    strongSelf.genericView.inputView.showActionTooltip(errorText)
-                                }
-                            }
-                            if let last = slowMode.sendingIds.last {
-                                strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
-                            } else {
-                                strongSelf.genericView.inputView.textFieldContainer.shake()
-                            }
-                        } else {
-                            strongSelf.genericView.inputView.textFieldContainer.shake()
+                        let inputView = strongSelf.genericView.inputView
+                        guard let errorText = presentation.slowModeErrorText else { return inputView.textFieldContainer.shake() }
+                        if slowMode.timeout == nil {
+                            inputView.showActionTooltip(errorText)
+                        } else if let action = inputView.currentActionRegion {
+                            showSlowModeTimeoutTooltip(slowMode, at: action)
                         }
-                       
+                        if let last = slowMode.sendingIds.last {
+                            strongSelf.chatInteraction.focusMessageId(nil, .init(messageId: last, string: nil), .CenterEmpty)
+                        } else {
+                            inputView.textFieldContainer.shake()
+                        }
                     }
                 }
             }
@@ -670,8 +633,8 @@ extension ChatController {
             self.alwaysUseAIRequestId = id
             let inputView = self.genericView.inputView
             if !context.isLite(.animations), !Platform.current.accessibility.reduceMotion,
-               let send = inputView.sendButton.sendAnchor,
-               let animation = ChatAIRewriteAnimation(field: inputView.textFieldContainer, send: send, editor: inputView.textView) {
+               let send = inputView.sendButton.sendAnchor, let environment = (context as? LoomUIContextProviding)?.loomUI,
+               let animation = ChatAIRewriteAnimation(field: inputView.textFieldContainer, send: send, editor: inputView.textView, environment: environment) {
                 self.alwaysUseAIAnimation = animation
             }
             inputView.sendButton.setAIRewriteInProgress(true)
@@ -749,7 +712,7 @@ extension ChatController {
                 }
                 return .single(input)
             }
-            self.alwaysUseAIRequestDisposable.set(origin.preservingPresentation(request).start(next: finish))
+            self.run(.rewrite, origin.preservingPresentation(request).start(next: finish))
         }
 
         chatInteraction.sendMessageMenu = { [weak self] fromEffect in
@@ -815,14 +778,7 @@ extension ChatController {
 
                 let rect = NSMakeRect(0, 0, w_width, 40 + 20 + aboveHint.frame.height + 4)
                 
-                let panel = MenuPanelWindow(contentRect: rect, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-                panel._canBecomeMain = false
-                panel._canBecomeKey = false
-                panel.level = .popUpMenu
-                panel.backgroundColor = .clear
-                panel.isOpaque = false
-                panel.hasShadow = false
-                
+                let panel = ChatHistoryRowActions.makePopupPanel(rect)
 
                 var selectedItems: [ChatHistoryEmojiSelectedItem] = []
                 
@@ -863,10 +819,8 @@ extension ChatController {
                         update(fileId, fromRect)
                     }
                 }, revealReactions: reveal, aboveText: aboveHint)
-                
-                
+
                 panel.contentView?.addSubview(view)
-                panel.contentView?.wantsLayer = true
                 view.autoresizingMask = [.width, .height]
                 
                 return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: peer.isUser && peer.id != context.peerId ? panel : nil)
@@ -882,8 +836,7 @@ extension ChatController {
                 request?.end()
                 return
             }
-            let destination = makePeerId()
-            let analyticsContext = (inheritedContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: destination)
+            let analyticsContext = (inheritedContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
             guard strongSelf.canSend(to: peer) else {
@@ -909,7 +862,7 @@ extension ChatController {
                         }
                     }
                 }
-                let signal = Sender.enqueue(input: input, context: context, peerId: destination, replyId: takeReplyId(), threadId: threadId64(), sendAsPeerId: presentation.currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), observedResult: observedResult)
+                let signal = Sender.enqueue(input: input, context: context, peerId: peerId, replyId: strongSelf.chatInteraction.replySubject, threadId: strongSelf.chatInteraction.sendingThread(), sendAsPeerId: presentation.currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: presentation.sendPaidMessageStars, observedResult: observedResult)
                 _ = analyticsContext.preservingPresentation(signal |> deliverOnMainQueue).start(completed: {
                     submission?.end()
                     scrollAfterSend()
@@ -949,13 +902,12 @@ extension ChatController {
                         return
                     }
                     func apply(_ controller: ChatController, atDate: Int32?) {
-                        let destinationPeerId = makePeerId()
-                        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: destinationPeerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
+                        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: destinationPeerId, threadId: threadId64(), botId: results.botId, result: result, replyToMessageId: takeReplyId(), replyToStoryId: nil, hideVia: false, silentPosting: false, scheduleTime: atDate, sendPaidMessageStars: takePaidMessageStars(), postpone: false, correlationId: nil) else { return }
+                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: false, scheduleTime: atDate, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
                         let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(result), analyticsContext: origin, scheduled: atDate != nil, silent: false)
-                        _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: destinationPeerId, messages: [message])).start(next: { ids in
+                        _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: peerId, messages: [message])).start(next: { ids in
                             sendObservation?.complete(expectedCount: 1, ids: ids)
                         })
                         _ = controller.nextTransaction.swap(afterSentTransition)
@@ -975,9 +927,7 @@ extension ChatController {
                 }
                 
                 confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: schedulingAnalyticsContext, invoke: invoke)
-
             }
-            
         }
 
         chatInteraction.sendMedia = { [weak self] media in
@@ -1002,11 +952,11 @@ extension ChatController {
             }
             if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
                 let currentSendAsPeerId = strongSelf.chatInteraction.presentation.currentSendAsPeerId
-                func enqueue(_ controller: ChatController, to destination: PeerId, analyticsContext: AnalyticsContext, atDate: Date?, repeatPeriod: Int32?) {
+                func enqueue(_ controller: ChatController, analyticsContext: AnalyticsContext, atDate: Date?, repeatPeriod: Int32?) {
                     let submission = journey?.beginSubmission(parts: 1, via: .direct, scheduled: atDate != nil, silent: false)
                     let resultGroup = submission?.group(part: 0, count: 1)
                     let recordingSubmission = recordingRequest?.commit(scheduled: atDate != nil)
-                    let _ = analyticsContext.preservingPresentation(Sender.enqueue(media: media, context: context, peerId: destination, replyId: takeReplyId(), threadId: threadId64(), atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars()) |> deliverOnMainQueue).start(next: { ids in
+                    let _ = analyticsContext.preservingPresentation(Sender.enqueue(media: media, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
                         recordingSubmission?.complete {
                             guard media.count == 1, ids.count == 1 else { return nil }
                             return ids[0] != nil
@@ -1029,11 +979,10 @@ extension ChatController {
                     strongSelf.chatInteraction.voiceSendFlight?.cancel()
                     FeatureNavigationAppActions.selectDateObserved(strongSelf.context, strongSelf.context.window, nil, nil, .schedule(peer.id), analyticsContext: analyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
                         if let strongSelf = strongSelf {
-                            let destination = makePeerId()
-                            let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: destination)
+                            let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: peerId)
                             journey?.restrict(to: analyticsContext)
                             recordingRequest?.restrict(to: analyticsContext)
-                            analyticsContext.withChatPresentation { enqueue(strongSelf, to: destination, analyticsContext: analyticsContext, atDate: date, repeatPeriod: repeatPeriod) }
+                            analyticsContext.withChatPresentation { enqueue(strongSelf, analyticsContext: analyticsContext, atDate: date, repeatPeriod: repeatPeriod) }
                         } else {
                             journey?.discard()
                             recordingRequest?.end()
@@ -1053,7 +1002,7 @@ extension ChatController {
                         recordingRequest?.end()
                     })
                 case .history, .thread, .customChatContents:
-                    enqueue(strongSelf, to: peerId, analyticsContext: analyticsContext, atDate: nil, repeatPeriod: nil)
+                    enqueue(strongSelf, analyticsContext: analyticsContext, atDate: nil, repeatPeriod: nil)
                 case .pinned, .customLink, .preview:
                     journey?.discard()
                     recordingRequest?.end()
@@ -1074,7 +1023,7 @@ extension ChatController {
 
         let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, inheritedContext, stickerRequest in
             let inherited = inheritedContext ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
-            let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? Analytics.shared.unresolvedContext()).restricting(peerId: makePeerId())
+            let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: inherited) ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
             stickerRequest?.restrict(to: analyticsContext)
@@ -1086,17 +1035,16 @@ extension ChatController {
                 return
             }
             if strongSelf.canSend(to: peer, media: file) {
-
                 let invoke:()->Void = { [strongSelf] in
-                    let origin = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: makePeerId())
+                    let origin = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: peerId)
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
                     stickerRequest?.restrict(to: origin)
                     func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                        let replyId = takeReplyId()
+                        let replyId = controller.chatInteraction.replySubject
                         controller.nextTransaction.swap(nil)?()
                         let hasFwd = !controller.chatInteraction.presentation.interfaceState.forwardMessageIds.isEmpty
-                        let resultContext = controller.chatInteraction.captureAnalyticsContext(inherited: origin).restricting(peerId: makePeerId())
+                        let resultContext = controller.chatInteraction.captureAnalyticsContext(inherited: origin).restricting(peerId: peerId)
                         let presentation = resultContext.beginPresentation()
                         defer { presentation.end() }
                         stickerRequest?.restrict(to: resultContext)
@@ -1111,9 +1059,9 @@ extension ChatController {
                             scrollAfterSend()
                         }
                         if let caption = caption {
-                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: [file], caption: caption, context: context, peerId: makePeerId(), replyId: replyId, threadId: threadId64(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), observedResult: observedResult) |> deliverOnMainQueue).start(completed: completed)
+                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: [file], caption: caption, context: context, peerId: peerId, replyId: replyId, threadId: controller.chatInteraction.sendingThread(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, observedResult: observedResult) |> deliverOnMainQueue).start(completed: completed)
                         } else {
-                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: makePeerId(), replyId: replyId, threadId: threadId64(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), observedResult: observedResult) |> deliverOnMainQueue).start(next: { ids in
+                            let _ = resultContext.preservingPresentation(Sender.enqueue(media: file, context: context, peerId: peerId, replyId: replyId, threadId: controller.chatInteraction.sendingThread(), silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, query: query, collectionId: collectionId, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, observedResult: observedResult) |> deliverOnMainQueue).start(next: { ids in
                                 stickerSubmission?.complete {
                                     guard ids.count == 1 else { return nil }
                                     return ids[0] != nil ? .accepted : .terminalFailure(.enqueueRejected)
@@ -1223,21 +1171,19 @@ extension ChatController {
                 return
             }
             if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                
                 let presentation = strongSelf.chatInteraction.presentation
                 
                 let canSend = medias.allSatisfy { strongSelf.canSend(to: peer, media: $0) } && ((additionText?.inputText.isEmpty ?? true) || presentation.textRestriction == nil)
                 
                 if canSend {
                     func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
-                        let destinationPeerId = makePeerId()
-                        let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: destinationPeerId)
+                        let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: peerId)
                         submission?.restrict(to: schedulingAnalyticsContext)
                         let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
                         defer { analyticsPresentation.end() }
-                        let sendObservation = controller.makeMessageSendObservation(medias.count > 1 && isCollage ? .album : chatAnalyticsMessageKind(medias.first), analyticsContext: schedulingAnalyticsContext.restricting(peerId: destinationPeerId), scheduled: atDate != nil, silent: silent)
+                        let sendObservation = controller.makeMessageSendObservation(medias.count > 1 && isCollage ? .album : chatAnalyticsMessageKind(medias.first), analyticsContext: schedulingAnalyticsContext.restricting(peerId: peerId), scheduled: atDate != nil, silent: silent)
                         let resultGroup = submission?.group(part: part, count: 1)
-                        let _ = schedulingAnalyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: destinationPeerId, replyId: takeReplyId(), threadId: threadId64(), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, isSpoiler: isSpoiler, customChatContents: customChatContents, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: takePaidMessageStars(), suggestPost: presentation.interfaceState.suggestPost, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
+                        let _ = schedulingAnalyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, isSpoiler: isSpoiler, customChatContents: customChatContents, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, suggestPost: presentation.interfaceState.suggestPost, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
                             sendObservation?.complete(expectedCount: expectedCount, ids: ids)
                         }) |> deliverOnMainQueue).start(next: { ids in
                             resultGroup?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
@@ -1285,7 +1231,7 @@ extension ChatController {
                         confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: analyticsContext, invoke: { [weak strongSelf] in
                             guard let strongSelf else { return }
                             let sendObservation = strongSelf.makeMessageSendObservation(.contact, analyticsContext: analyticsContext.restricting(peerId: peerId), scheduled: false, silent: false, hasReply: replyId != nil)
-                            _ = (Sender.shareContact(context: context, peerId: peerId, media: media, replyId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, threadId: threadId64(), sendPaidMessageStars: takePaidMessageStars()) |> deliverOnMainQueue).start(next: { ids in
+                            _ = (Sender.shareContact(context: context, peerId: peerId, media: media, replyId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, threadId: strongSelf.chatInteraction.sendingThread(), sendPaidMessageStars: strongSelf.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
                                 sendObservation?.complete(expectedCount: 1, ids: ids)
                             }, completed: scrollAfterSend)
                             _ = strongSelf.nextTransaction.swap(afterSentTransition)
@@ -1317,10 +1263,9 @@ extension ChatController {
                     }
                     let input = ChatTextInputState(inputText: commandText)
                     confirmChatPaidMessages(controller.chatInteraction, count: chatPaidMessageTextCount(input), analyticsContext: schedulingAnalyticsContext, invoke: {
-                        let destinationPeerId = makePeerId()
                         let ephemeralBotPeerId = command.command.isEphemeral ? command.peer.id : nil
-                        let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: schedulingAnalyticsContext.restricting(peerId: destinationPeerId), scheduled: atDate != nil, silent: false)
-                        _ = (Sender.enqueue(input: input, context: context, peerId: destinationPeerId, replyId: takeReplyId(), threadId: threadId64(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: takePaidMessageStars(), ephemeralBotPeerId: ephemeralBotPeerId, observedResult: { expectedCount, ids in
+                        let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: schedulingAnalyticsContext.restricting(peerId: peerId), scheduled: atDate != nil, silent: false)
+                        _ = (Sender.enqueue(input: input, context: context, peerId: peerId, replyId: controller.chatInteraction.replySubject, threadId: controller.chatInteraction.sendingThread(), atDate: atDate, repeatPeriod: repeatPeriod, customChatContents: customChatContents, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, ephemeralBotPeerId: ephemeralBotPeerId, observedResult: { expectedCount, ids in
                             sendObservation?.complete(expectedCount: expectedCount, ids: ids)
                         }) |> deliverOnMainQueue).start(completed: scrollAfterSend)
                         controller.chatInteraction.updateInput(with: "")
@@ -1357,7 +1302,6 @@ extension ChatController {
                         self.chatInteraction.focusMessageId(nil, .init(messageId: slowMode.sendingIds.last!, string: nil), .CenterEmpty)
                     }
                 } else {
-                                        
                     var updated:[URL] = []
                     for url in urls {
                         if url.path.contains("/T/TemporaryItems/") {
@@ -1389,13 +1333,12 @@ extension ChatController {
                             if editState.message.media.isEmpty, updated.count == 1 {
                                 if let media = updated.first {
                                     let replacement = self.chatInteraction.beginMediaReplacement(entry: .attachment, mode: .media, context: analyticsContext)
-                                    self.updateMediaDisposable.set(analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: media.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
+                                    self.run(.editedMedia, analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: media.path, isFile: false), account: context.account, isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak self] media, _ in
                                         self?.chatInteraction.applyMediaReplacement(media, request: replacement)
                                     }))
                                 }
-
                             } else {
-                                ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), for: context.window)
+                                ChatSendPresentation.present(ChatSendPresentation.output("editAttachment"), in: context)
                             }
                         } else {
                             if updated.count < urls.count {
@@ -1447,6 +1390,17 @@ func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) ->
 }
 
 extension ChatInteraction {
+    fileprivate func sendingThread(forwarding: Bool = false) -> Int64? {
+        chatLocation.threadId ?? (forwarding ? presentation.interfaceState.replyMessage?.threadId : nil) ?? (presentation.threadedBot ? Message.newTopicThreadId : nil)
+    }
+
+    fileprivate var replySubject: EngineMessageReplySubject? {
+        switch presentation.interfaceState.suggestPost?.mode {
+        case let .edit(id), let .suggest(id): return .init(messageId: id, quote: nil, innerSubject: nil)
+        default: return presentation.interfaceState.replyMessageId ?? makeThreadReplySubject(peerId: peerId, threadId: sendingThread(), isMonoforum: presentation.isMonoforum)
+        }
+    }
+
     func submitDraft(_ text: String, _ attributes: [MessageAttribute], _ origin: AnalyticsContext,
                      custom: () -> Void = {}, sent: @escaping ([MessageId?]) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
         let reply = presentation.interfaceState.replyMessageId ?? makeThreadReplySubject(peerId: peerId, threadId: chatLocation.threadId, isMonoforum: isMonoforum)

@@ -1,6 +1,6 @@
-import Cocoa
-import LoomAppKit; import PlatformLoom; import ColorEquality; import FoundationUtils; import Colors; import InAppSettings
-import Postbox
+import Foundation
+import PlatformServices; import PlatformLoom; import FoundationUtils; import Colors; import InAppSettings
+import Postbox; import TelegramCore
 import InputView
 import TelegramContext
 import TelegramTheme
@@ -61,7 +61,7 @@ private final class LoomRichInputCounter {
     }
 }
 
-public final class LoomRichInputControl: NSObject, LoomSecretInput {
+public final class LoomRichInputControl: NSObject, LoomSecretInput, LoomHostProvider, LoomFocusProvider {
     private static let presentationDocument = try? LoomScreenSource.bundled(id: "input.rich.presentation", bundle: .module).bundledDocument()
     private static let presentationRuntime = presentationDocument.map { LoomRuntime(document: $0, trust: .app) }
     private static let presentationLock = NSLock()
@@ -151,16 +151,16 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
     public var onInputStateChange: ((InputEditingSession, Updated_ChatTextInputState) -> Void)?
     public var onResponderChange: ((InputEditingSession) -> Void)?
     public var onSubmit: ((String) -> Void)?
-    public var view: NSView { loomSurface }
-    public var responder: NSResponder? { textView.responder }
+    public var nativeHost: LoomHost { loomSurface }
+    public var focusTarget: LoomFocusTarget? { textView.responder }
 
     public static func isRich(_ element: Element) -> Bool {
         if case .record = element.style.rich { return true }
         return false
     }
 
-    public static func find(in view: NSView, id: String) -> LoomRichInputControl? {
-        for subview in view.subviews {
+    public static func find(in view: LoomHost, id: String) -> LoomRichInputControl? {
+        for subview in view.childHosts {
             let editor = ChatInputTextView.owner(of: subview)?.delegate as? InputEditingSession
             if let control = editor?.richInputControl, control.fieldId == id {
                 return control
@@ -242,7 +242,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
                 return CGSize(width: maxWidth, height: editor.height(for: width))
             }
             if field["reactions"]?.isTruthy == true, let font = field["reactionFont"]?.asDouble, let bleed = field["reactionBleed"]?.asDouble {
-                let text = LoomTypesetter.Text(style.text, font: NSFont.normal(CGFloat(font)))
+                let text = LoomTypesetter.Text(style.text, font: LoomFont.normal(CGFloat(font)))
                 return CGSize(width: maxWidth, height: text.containerSize(width: maxWidth + CGFloat(bleed)).height)
             }
         }
@@ -363,7 +363,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         }
     }
 
-    private func updateEmoji(_ enabled: Bool, paletteChanged: Bool, tint: NSColor) {
+    private func updateEmoji(_ enabled: Bool, paletteChanged: Bool, tint: PlatformColor) {
         guard enabled else {
             surfaceEmoji = nil
             return
@@ -375,20 +375,19 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         }
     }
 
-    private func makeEmojiPicker() -> LoomScreenHost? {
-        guard textView.interactions.canMutateContent, let context = textView.context else { return nil }
-        return AppActions.perform(.inputTextViewMakeEmojiPicker, context, { [weak self] string in
-            self?.insert(string)
-        }) ?? nil
-    }
-
     private func showEmojiPicker(in surface: LoomView, delay: Double) {
         let anchor: () -> NSRect? = { [weak surface] in
             guard let surface, let button = surface.element(id: "rich-input-emoji") else { return nil }
             let rect = surface.rect(of: button)
             return rect.isEmpty ? nil : rect
         }
-        guard anchor() != nil, let picker = makeEmojiPicker() else { return }
+        guard anchor() != nil, textView.interactions.canMutateContent, let context = textView.context,
+              let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return }
+        picker.onResult = { [weak self, weak picker] result in
+            if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
+                self?.insert(.animated(file, text: file.customEmojiText ?? file.stickerText ?? clown))
+            } else if let text = result.asString { self?.insert(Updated_ChatTextInputState(string: text)) }
+        }
         LoomPopovers.show(picker, in: surface, rect: anchor, hoverDelay: delay)
     }
 
@@ -414,7 +413,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         return true
     }
 
-    private static func reactionFilter(_ event: NSEvent) -> Bool {
+    private static func reactionFilter(_ event: PlatformInputEvent) -> Bool {
         guard let chars = event.characters else { return false }
         return chars.trimmingCharacters(in: CharacterSet.alphanumerics.inverted).isEmpty
     }
@@ -441,7 +440,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         let appearanceChanged = self.darkAppearance != darkAppearance
         if appearanceChanged {
             self.darkAppearance = darkAppearance
-            textView.inputView.appearance = darkAppearance ? TelegramThemeHooks.shared.darkAppearance().appearance : nil
+            textView.inputView.appearance = darkAppearance ? TelegramThemeHooks.shared.darkAppearance().colors.appearance.nsAppearance : nil
         }
         if plainGrowing {
             textView.allowsContentMutation = { [weak element] in element?.style.disabled == false }
@@ -488,7 +487,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
         textView.interactions.canTransform = field["transforms"]?.isTruthy == true
         switch field["eventFilter"]?.asString {
         case "reactions": textView.interactions.filterEvent = Self.reactionFilter
-        case "digits": textView.interactions.filterEvent = digitsOnlyFilterEvent
+        case "digits": textView.interactions.filterEvent = { digitsOnlyFilterAllows($0.characters) }
         default: textView.interactions.filterEvent = { _ in true }
         }
         textView.interactions.inputIsEnabled = !style.disabled
@@ -534,12 +533,12 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
                 let inputTheme = baseTheme.withUpdatedFontSize(fontSize)
                 textView.inputTheme = .init(
                     quote: inputTheme.quote,
-                    indicatorColor: palette.caret.flatMap { NSColor(cgColor: $0) } ?? inputTheme.indicatorColor,
-                    backgroundColor: palette.surface.flatMap { NSColor(cgColor: $0) } ?? inputTheme.backgroundColor,
-                    selectingColor: palette.selection.flatMap { NSColor(cgColor: $0) } ?? inputTheme.selectingColor,
-                    textColor: palette.foreground.flatMap { NSColor(cgColor: $0) } ?? inputTheme.textColor,
-                    accentColor: palette.link.flatMap { NSColor(cgColor: $0) } ?? inputTheme.accentColor,
-                    grayTextColor: palette.placeholder.flatMap { NSColor(cgColor: $0) } ?? inputTheme.grayTextColor,
+                    indicatorColor: palette.caret.map { PlatformColor($0) } ?? inputTheme.indicatorColor,
+                    backgroundColor: palette.surface.map { PlatformColor($0) } ?? inputTheme.backgroundColor,
+                    selectingColor: palette.selection.map { PlatformColor($0) } ?? inputTheme.selectingColor,
+                    textColor: palette.foreground.map { PlatformColor($0) } ?? inputTheme.textColor,
+                    accentColor: palette.link.map { PlatformColor($0) } ?? inputTheme.accentColor,
+                    grayTextColor: palette.placeholder.map { PlatformColor($0) } ?? inputTheme.grayTextColor,
                     fontSize: inputTheme.fontSize
                 )
             }
@@ -551,7 +550,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
             textView.placeholderMaxLines = placeholderMaxLines
             placeholder = nil
         }
-        let emojiTint = palette.emoji.flatMap { NSColor(cgColor: $0) } ?? theme.colors.grayIcon
+        let emojiTint = palette.emoji.map { PlatformColor($0) } ?? theme.colors.grayIcon
         updateEmoji(field["emojiPicker"]?.isTruthy == true, paletteChanged: paletteChanged, tint: emojiTint)
         if placeholder != style.placeholder {
             placeholder = style.placeholder
@@ -616,7 +615,7 @@ public final class LoomRichInputControl: NSObject, LoomSecretInput {
             self.counter = counter
         }
         let color = presentation["color"]?.asString == "red" ? theme.colors.redUI : theme.colors.grayText
-        counter.update(.init(label, font: .normal(.small), color: color))
+        counter.update(.init(label, font: .normal(.small), color: color.cgColor))
         if let geometry = layoutGeometry() {
             layoutCounter(counter, geometry: geometry)
         }

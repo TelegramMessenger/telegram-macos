@@ -1,18 +1,18 @@
-import AppKit
-import CoreText
+import Foundation
+import LoomCore; import PlatformServices
 import InlineStickerLayer
 import InputTextView
 import LoomUI
 import LottiePlayer
 import TelegramTheme
-import LoomAppKit; import Colors; import ColorEquality
+import Colors
 import InputView
 
 public struct ChatLoomPreparedText {
     let layout: TelegramTextLayout
     let interactions: TextViewInteractions
     let strokeLinks: Bool
-    let spoilerColor: NSColor?
+    let spoilerColor: PlatformColor?
     private let emojiMinWidth: CGFloat
     private let emojiPolicy: LottiePlayPolicy?
 
@@ -20,7 +20,7 @@ public struct ChatLoomPreparedText {
     private var lines: [TelegramTextLayout.Shape.Line] { layout.lines }
 
     public init(_ layout: TelegramTextLayout, interactions: TextViewInteractions, strokeLinks: Bool = false,
-                spoilerColor: NSColor? = nil, emojiMinWidth: CGFloat = 10) {
+                spoilerColor: PlatformColor? = nil, emojiMinWidth: CGFloat = 10) {
         self.layout = layout
         self.interactions = interactions
         self.strokeLinks = strokeLinks
@@ -39,7 +39,7 @@ public struct ChatLoomPreparedText {
     }
 
     public func selectable(fold: ChatLoomDrawnTextFold? = nil, mayItems: Bool = true,
-                           selectText: NSColor? = nil) -> ChatHostSelectableText? {
+                           selectText: PlatformColor? = nil) -> ChatHostSelectableText? {
         guard let host = hostLayout(fold: fold) else { return nil }
         let source = ChatHostSelectableText(host: host, value: value, interactions: interactions, mayItems: mayItems,
                                             alwaysStaticItems: true, selectText: selectText)
@@ -74,7 +74,7 @@ public struct ChatLoomPreparedText {
                                   lineHeight: layout.shape.lineHeight, string: layout.label.string, paletteIdentity: 0, supported: true,
                                   fills: decorationFills(origins: origins), backgroundFills: linkStrokeFills(), vouchedKeys: ChatLoomTextBubble.AttributeKeys.prepared,
                                   spoilers: spoilers, spoilerColor: spoilers.isEmpty ? nil : spoilerColor?.withAlphaComponent(1).cgColor, emojis: emojis,
-                                  decoration: ChatLoomDrawnTextPainter.make(quotes: quotes, fold: fold)?.decoration)
+                                  decoration: ChatLoomDrawnTextPainter.decoration(quotes: quotes, fold: fold))
     }
 
     private func decorationFills(origins: [CGPoint]) -> [(rect: CGRect, color: CGColor)] {
@@ -82,7 +82,7 @@ public struct ChatLoomPreparedText {
             let baseline = lines[decoration.line].frame.minY
             let y = decoration.kind == .strikethrough ? baseline - decoration.frame.height / 2 : baseline + 1
             let rect = CGRect(x: origins[decoration.line].x + decoration.frame.minX, y: y, width: decoration.frame.width, height: .borderSize)
-            return (rect, (decoration.color ?? presentation.colors.text).cgColor)
+            return (rect, decoration.color ?? presentation.colors.text.cgColor)
         }
     }
 
@@ -109,7 +109,7 @@ public struct ChatLoomPreparedText {
             for line in lines {
                 guard let intersection = range.intersection(line.range), intersection.length > 0 else { continue }
                 let start = Self.leadingOffset(of: intersection, in: line)
-                let end = ceil(CTLineGetOffsetForStringIndex(line.line, NSMaxRange(intersection), nil))
+                let end = ceil(line.line.offset(at: NSMaxRange(intersection)))
                 let rtlOffset = line.isRightToLeft ? layout.size.width - line.frame.width : 0
                 let frame = CGRect(x: line.frame.minX + start + rtlOffset, y: line.frame.minY + 1, width: end - start, height: 1)
                 result.append((frame, color.cgColor))
@@ -119,6 +119,6 @@ public struct ChatLoomPreparedText {
     }
 
     private static func leadingOffset(of range: NSRange, in line: TelegramTextLayout.Shape.Line) -> CGFloat {
-        range.location == line.range.location ? 0 : floor(CTLineGetOffsetForStringIndex(line.line, range.location, nil))
+        range.location == line.range.location ? 0 : floor(line.line.offset(at: range.location))
     }
 }

@@ -232,3 +232,9 @@ test "folder names preserve adjacent emoji and their animation policy" {
     expect(m.rows[0].spans[1].emoji == "101" && m.rows[0].spans[2].emoji == "202")
     expect(m.rows[1].spans[0].emoji == "101:still")
 }
+
+test "without premium the first folder reorders when All Chats is not first" {
+    handle("update", args: [[...m, "rows": [m.rows[1], m.rows[0], m.rows[2]]]])
+    move("folder.2", to: 1)
+    expectCall("foldersSidebar.move", args: [0, 1], count: 1)
+}

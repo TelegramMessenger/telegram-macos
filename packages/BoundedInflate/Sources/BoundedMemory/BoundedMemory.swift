@@ -1,6 +1,4 @@
 @_exported import BoundedMemoryNative
-import CoreGraphics
-import CoreVideo
 import Foundation
 import IOSurface
 
@@ -53,9 +51,9 @@ public enum SurfaceBytes {
 
     @discardableResult
     public static func zero(_ surface: IOSurface, offset: Int = 0, count: Int? = nil) -> Bool {
+        guard offset >= 0 else { return false }
         let count = count ?? surface.allocationSize - offset
-        guard offset >= 0, count >= 0 else { return false }
-        return BMSurfaceZero(surface as IOSurfaceRef, offset, count)
+        return count >= 0 && BMSurfaceZero(surface as IOSurfaceRef, offset, count)
     }
 
     @discardableResult

@@ -415,10 +415,32 @@ component StoryStageBackdrop(width, height) {
             .offset(x: width * 0.17, y: height * -0.38)
     }.frame(width: width, height: height).clip()
 }
-component StoryCollageSelection(path, width, height) {
-    Path(path).border("#ffffff", width: 1.0)
-        .frame(width: width, height: height)
-        .id("collageSelection")
+component StoryCollageSelection(path, width, height, dividers = "") {
+    ZStack(alignment: .topLeading) {
+        if dividers != "" {
+            Path(dividers).border("#ffffff59", width: 1.0).frame(width: width, height: height)
+        }
+        if path != "" {
+            Path(path).border("#ffffff", width: 1.0)
+                .frame(width: width, height: height)
+                .id("collageSelection")
+        }
+    }.frame(width: width, height: height)
+}
+component StoryCollageStill(tiles, width, height) {
+    ZStack(alignment: .topLeading) {
+        for tile, i in tiles key i {
+            ZStack(alignment: .topLeading) {
+                Image(tile.image).contentMode("stretch").frame(width: tile.pw, height: tile.ph).offset(x: tile.px, y: tile.py).accessibility(role: "none")
+            }.frame(width: tile.w, height: tile.h).clip().offset(x: tile.x, y: tile.y)
+        }
+    }.frame(width: width, height: height).background("#000000")
+}
+component StoryLinkChip(title, width, height) {
+    ZStack(alignment: .center) {
+        Rect().fill("#000000c7").cornerRadius(height * 0.35).frame(width: width, height: height)
+        Text(title).font(size: height * 0.44, weight: .medium).color("#ffffff").lineLimit(1).frame(maxWidth: width - height * 0.7)
+    }.frame(width: width, height: height)
 }
 component StoryInsetSelection(x, y, size, rotation, handles, width, height) {
     let r = size / 2.0

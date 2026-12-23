@@ -11,6 +11,8 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LottiePlayer", path: "../LottiePlayer"),
+        .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
@@ -19,7 +21,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
-        .package(name: "InputDataUI", path: "../InputDataUI"),
+        .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "InputView", path: "../InputView"),
     ],
     targets: [
         .target(
@@ -27,6 +29,8 @@ let package = Package(
             dependencies: [
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LottiePlayer", package: "LottiePlayer"),
+                .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "SharedCore", package: "SharedCore"),
@@ -36,7 +40,7 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
                 .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
-                .product(name: "InputDataUI", package: "InputDataUI", condition: nil),
+                .product(name: "InputDataUI", package: "InputDataUI", condition: nil), .product(name: "InputView", package: "InputView"),
             ],
             path: "Sources/ChatHistoryModel",
             exclude: ["Loom"],
@@ -45,9 +49,9 @@ let package = Package(
             name: "ChatHistoryModelTests",
             dependencies: [
                 "ChatHistoryModel",
-                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
-                .product(name: "TelegramTheme", package: "TelegramTheme"),
+                .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "InputView", package: "InputView"),
             ],
             path: "Tests/ChatHistoryModelTests"),
     ]

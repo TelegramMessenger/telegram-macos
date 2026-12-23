@@ -1,5 +1,4 @@
 import Foundation
-import AVFoundation
 import LoomAppKit; import FoundationUtils
 import Postbox
 import SwiftSignalKit
@@ -106,7 +105,7 @@ final class ChunkedNativeMediaPlayer : View, UniversalVideoContentView {
         self.mediaPlayer.setVolume(volume: value)
     }
 
-    func setVideoLayerGravity(_ gravity: AVLayerVideoGravity) {
-        self.mediaPlayerView.setVideoLayerGravity(gravity)
+    func setVideoLayerGravity(_ gravity: VideoGravity) {
+        self.mediaPlayerView.setVideoGravity(gravity)
     }
 }

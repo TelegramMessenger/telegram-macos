@@ -25,11 +25,11 @@ public struct LoginWidgetData {
     }
 }
 
-public final class LoginWidgetBinding {
+public final class LoginWidgetBinding: LoomScreenLibrary {
     public let data: LoginWidgetData
     public init(data: LoginWidgetData) { self.data = data }
 
-    static func initialState(context: any AccountContextProtocol, data: LoginWidgetData, reportsResult: Bool) -> [String: Value] {
+    static func state(_ context: any AccountContextProtocol, _ data: LoginWidgetData, reportsResult: Bool) -> [String: Value] {
         let isUrl: Bool = if case .url = data.subject { true } else { false }
         let bot = data.bot._asPeer()
         return [
@@ -73,7 +73,7 @@ public enum LoginWidgetResult {
 }
 
 public func showLoginWidgetConfirmation(context: any AccountContextProtocol, data: LoginWidgetData, completion: ((LoginWidgetResult) -> Void)? = nil) {
-    LoomScreens.present("auth.loginwidget", context: context, native: ["data": data, "reportsResult": completion != nil], onResult: {
+    LoomScreens.present("auth.loginwidget", context: context, state: LoginWidgetBinding.state(context, data, reportsResult: completion != nil), native: ["login": LoginWidgetBinding(data: data)], onResult: {
         LoginWidgetBinding.report($0, to: completion)
     })
 }

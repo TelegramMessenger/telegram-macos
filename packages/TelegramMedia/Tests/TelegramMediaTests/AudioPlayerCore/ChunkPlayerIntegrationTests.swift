@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
-import MediaPlayer
 import MediaPlayerCore
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramMediaPlayer
@@ -74,6 +74,10 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
 
     func testMediaCommandsPauseAndResumeRealVideoPlayback() throws {
         try withPlayer(frameCount: 120) { player, view, _ in
+            let previous = Platform.current
+            Platform.install(Platform.headless(windows: HeadlessWindows()))
+            defer { Platform.install(previous) }
+            let controls = try XCTUnwrap(Platform.current.mediaControls as? MemoryMediaControls)
             let owner = MediaPlaybackControlCenter()
             owner.play = { player.play(); return true }; owner.pause = { player.pause(); return true }
             owner.togglePlayPause = { player.togglePlayPause(faded: false); return true }
@@ -84,24 +88,24 @@ final class ChunkPlayerIntegrationTests: XCTestCase {
             player.play()
             XCTAssertTrue(waitUntil { latest?.status == .playing && (latest?.timestamp ?? 0) > 0.2 })
             if #available(macOS 14.4, *) { XCTAssertTrue(waitUntil { view.videoLayer?.sampleBufferRenderer.displayedPixelBuffer() != nil }) }
-            XCTAssertEqual(MPNowPlayingInfoCenter.default().playbackState, .playing)
+            XCTAssertEqual(controls.item?.state, .playing)
             let gen = owner.commandGeneration
-            XCTAssertEqual(owner.performCommand(generation: gen) { $0.togglePlayPause() }, .success)
+            XCTAssertTrue(owner.performCommand(generation: gen) { $0.togglePlayPause() })
             XCTAssertTrue(waitUntil { latest?.status == .paused })
             let paused = try XCTUnwrap(latest?.timestamp)
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             XCTAssertEqual(try XCTUnwrap(latest?.timestamp), paused, accuracy: 0.03)
-            XCTAssertEqual(MPNowPlayingInfoCenter.default().playbackState, .paused)
-            XCTAssertEqual(owner.performCommand(generation: gen) { $0.togglePlayPause() }, .success)
+            XCTAssertEqual(controls.item?.state, .paused)
+            XCTAssertTrue(owner.performCommand(generation: gen) { $0.togglePlayPause() })
             XCTAssertTrue(waitUntil { latest?.status == .playing && (latest?.timestamp ?? 0) > paused + 0.2 })
-            XCTAssertEqual(owner.performCommand(generation: gen) { $0.pause() }, .success)
+            XCTAssertTrue(owner.performCommand(generation: gen) { $0.pause() })
             XCTAssertTrue(waitUntil { latest?.status == .paused })
-            XCTAssertEqual(owner.performCommand(generation: gen) { $0.play() }, .success)
+            XCTAssertTrue(owner.performCommand(generation: gen) { $0.play() })
             XCTAssertTrue(waitUntil { latest?.status == .playing })
             player.pause(); XCTAssertTrue(waitUntil { latest?.status == .paused })
             owner.clearNowPlaying()
-            XCTAssertEqual(owner.performCommand(generation: gen) { $0.play() }, .commandFailed)
-            XCTAssertEqual(latest?.status, .paused); XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo)
+            XCTAssertFalse(owner.performCommand(generation: gen) { $0.play() })
+            XCTAssertEqual(latest?.status, .paused); XCTAssertNil(controls.item)
         }
     }
 }

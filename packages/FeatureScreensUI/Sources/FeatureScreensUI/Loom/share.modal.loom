@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.ShareHost"
 meta typeFocus = "search"
 meta autoFocus = false
 meta presentation = "modal"
@@ -451,7 +453,7 @@ on moveHighlight(delta) {
 }
 
 on returnPressed() {
-    if highlightedRow() != nil {
+    if highlightedRow() != nil && !(focusedField == "comment" && query == "" && count(tokens) > 0) {
         emit("activateRow", highlighted, "returnKey")
     } else if query != "" {
         let first = firstActionableRow()

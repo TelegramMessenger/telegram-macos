@@ -1,5 +1,4 @@
-import Cocoa
-import CoreText
+import Foundation
 import LoomAppKit; import Colors; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
@@ -40,8 +39,8 @@ struct StoryStreamCaption {
     let layout: LoomHostTextLayout?
     var size: CGSize { layout?.size ?? .zero }
 
-    init(_ text: String, font: NSFont, color: NSColor) {
-        layout = LoomCoreTextBackend.Label(text, font: font, color: color).layout(width: .greatestFiniteMagnitude)
+    init(_ text: String, font: LoomFont, color: PlatformColor) {
+        layout = LoomCoreTextBackend.Label(text, font: font, color: color.cgColor).layout(width: .greatestFiniteMagnitude)
     }
 }
 
@@ -50,7 +49,7 @@ struct StoryStreamStarsText {
         case amount
         case badge
 
-        var color: NSColor { self == .amount ? .white : .white.withAlphaComponent(0.6) }
+        var color: PlatformColor { self == .amount ? .white : .white.withAlphaComponent(0.6) }
         var iconOffset: CGPoint { self == .amount ? CGPoint(x: -1, y: 0) : CGPoint(x: 0, y: 1) }
     }
 
@@ -62,11 +61,11 @@ struct StoryStreamStarsText {
         let title = style == .amount ? String(amount) : amount.prettyNumber
         let label = LoomCoreTextBackend.Label(spans: [
             .init(clown, font: .normal(.text), color: .clear),
-            .init(title, font: .normal(style == .amount ? .text : .small), color: style.color),
+            .init(title, font: .normal(style == .amount ? .text : .small), color: style.color.cgColor),
         ])
         guard let shaped = label.layout(width: .greatestFiniteMagnitude, lineLimit: 1), let line = shaped.lines.first,
               let layout = label.hostLayout(lines: shaped.lines, origins: shaped.origins.map {
-                  CGPoint(x: $0.x + (style == .amount ? CTLineGetPenOffsetForFlush(line, 0.5, Double(shaped.size.width)) : 0), y: $0.y)
+                  CGPoint(x: $0.x + (style == .amount ? line.penOffset(flush: 0.5, width: shaped.size.width) : 0), y: $0.y)
               }, size: shaped.size, lineHeight: shaped.lineHeight, paletteIdentity: 0),
               let iconFrame = layout.embeddedRect(for: NSRange(location: 0, length: clown.utf16.count)) else { return nil }
         self.layout = layout
@@ -80,8 +79,8 @@ struct StoryStreamBodyText {
 
     let layout: LoomHostTextLayout
 
-    init?(content: LoomCaptionContent, width: CGFloat, cutout: CGSize?, emojiIdentifier: ((Int, InlineStickerItem, NSColor) -> String?)? = nil) {
-        let defaultFont = NSFont.normal(.text)
+    init?(content: LoomCaptionContent, width: CGFloat, cutout: CGSize?, emojiIdentifier: ((Int, InlineStickerItem, PlatformColor) -> String?)? = nil) {
+        let defaultFont = LoomFont.normal(.text)
         let blockInputs = zip(content.quotes, content.blockData).map { range, data in
             let headerSize = data.header.map { header in
                 CGSize(width: header.label.layout(width: .greatestFiniteMagnitude, lineLimit: 1)?.size.width ?? header.size.width, height: 20)
@@ -91,7 +90,7 @@ struct StoryStreamBodyText {
         let shape = TextSystem.shapeAttributedParagraph(content.shaped, width: width, blocks: blockInputs, defaultFont: defaultFont, topLeadingCutout: cutout)
         let blocks = shape.blocks.map { (frame: $0.frame, data: content.blockData[$0.index]) }
         let placements = shape.lines.map { line in
-            let penOffset = CTLineGetPenOffsetForFlush(line.line, line.flush, Double(shape.size.width))
+            let penOffset = line.line.penOffset(flush: line.flush, width: shape.size.width)
             let rtlInset: CGFloat = line.flush == 1 && blocks.contains(where: { $0.frame.contains(line.frame.origin) }) ? 28 : 0
             let origin = CGPoint(x: line.frame.minX + penOffset - rtlInset, y: line.frame.minY)
             return (origin: origin, attachmentOffset: rtlInset)
@@ -114,7 +113,7 @@ struct StoryStreamBodyText {
         guard var layout = makeLayout(emojis: []) else {
             let source = content.text as NSString
             let plain = LoomCoreTextBackend.Label(spans: content.runs.map { run in
-                LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font ?? defaultFont, color: run.color ?? presentation.colors.text)
+                LoomCoreTextBackend.Label.Span(source.substring(with: run.range), font: run.font ?? defaultFont, color: (run.color ?? presentation.colors.text).cgColor)
             })
             guard let fallback = plain.layout(width: max(1, width), alignment: .natural) else { return nil }
             self.layout = fallback
@@ -163,22 +162,20 @@ struct StoryStreamBodyText {
         shape.lines.flatMap { line in
             let x = line.frame.minX + (line.flush == 1 ? shape.size.width - line.frame.width : 0)
             let y = line.frame.minY - line.frame.height + 2
-            var descent: CGFloat = 0
-            var leading: CGFloat = 0
-            _ = CTLineGetTypographicBounds(line.line, nil, &descent, &leading)
-            let height = line.frame.height + ceil(descent - leading)
+            let metrics = line.line.metrics
+            let height = line.frame.height + ceil(metrics.descent - metrics.leading)
             return ranges.compactMap { span -> (range: NSRange, rect: CGRect)? in
                 let range = NSIntersectionRange(span, line.range)
                 guard range.length > 0 else { return nil }
-                let start = CTLineGetOffsetForStringIndex(line.line, range.location, nil)
-                let end = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(range), nil)
+                let start = line.line.offset(at: range.location)
+                let end = line.line.offset(at: NSMaxRange(range))
                 return (range, CGRect(x: x + min(start, end), y: y, width: abs(end - start), height: height))
             }
         }
     }
 
     private static func ruleFills(_ content: LoomCaptionContent, shape: TextSystem.AttributedParagraphShape,
-                                  origins: [CGPoint], defaultFont: NSFont) -> [[(rect: CGRect, color: CGColor)]] {
+                                  origins: [CGPoint], defaultFont: LoomFont) -> [[(rect: CGRect, color: CGColor)]] {
         let paragraphFont = content.runs.first?.font ?? defaultFont
         return zip(shape.lines, origins).map { line, origin -> [(rect: CGRect, color: CGColor)] in
             var strikes: [(rect: CGRect, color: CGColor)] = []
@@ -186,14 +183,14 @@ struct StoryStreamBodyText {
             for run in content.runs where (run.strikethrough || run.underline) && !run.customEmoji {
                 let range = NSIntersectionRange(run.range, line.range)
                 guard range.length > 0 else { continue }
-                let start = floor(CTLineGetOffsetForStringIndex(line.line, range.location, nil))
-                let end = ceil(CTLineGetOffsetForStringIndex(line.line, NSMaxRange(range), nil))
+                let start = floor(line.line.offset(at: range.location))
+                let end = ceil(line.line.offset(at: NSMaxRange(range)))
                 let x = origin.x + min(start, end)
                 let width = abs(end - start)
                 let color = (run.color ?? presentation.colors.text).cgColor
                 if run.strikethrough {
                     let font = run.font ?? paragraphFont
-                    let y = origin.y - CTFontGetCapHeight(font) / 2
+                    let y = origin.y - font.capHeight / 2
                     strikes.append((CGRect(x: x, y: y, width: width, height: .borderSize), color))
                 }
                 if run.underline {
@@ -264,7 +261,7 @@ final class StoryStreamMessages {
     private func focus(_ message: GroupCallMessagesContext.Message) {
         guard let id = session.rowId(of: message) else { return }
         if screen.view.reveal(id: id, animated: true, flash: false) {
-            _ = screen.handle("flashRow", [.string(id), .double(CACurrentMediaTime())])
+            _ = screen.handle("flashRow", [.string(id), .double(ProcessInfo.processInfo.systemUptime)])
         }
     }
 
@@ -279,7 +276,8 @@ final class StoryStreamMessages {
             "author": message.author.map { .string($0._asPeer().displayTitle) } ?? .null,
             "hasText": .bool(!(text?.string ?? "").trimmingTrailingSpaces().isEmpty),
             "full": .bool(target.full),
-            "admin": .bool(presentation.entryId == message.author?.id),
+            "admin": .bool(presentation.mediaCall?.state?.canManageCall == true),
+            "ownStory": .bool(presentation.entryId == context.peerId),
             "account": .bool(message.author?.id == context.peerId),
             "sendAs": .bool(presentation.mediaCall?.state?.sendAs.contains { $0.peer.id == message.author?.id } == true)
         ])
@@ -298,8 +296,6 @@ final class StoryStreamMessages {
                     }
                     arguments?.actions?.notice("linkCopied")
                 }
-            case "report":
-                arguments?.actions?.reportMessage()
             case "delete", "deleteMine":
                 arguments?.actions?.deleteMessage(message, action.text == "deleteMine")
             default:
@@ -313,10 +309,10 @@ final class StoryStreamMessages {
 
     func update(state: GroupCallMessagesContext.State, hidden: Bool, arguments: StoryArguments, animated: Bool) {
         self.arguments = arguments
-        CATransaction.begin()
-        CATransaction.setDisableActions(!animated)
-        let scroll = session.update(screen, state: state, arguments: arguments, hidden: hidden, animated: animated)
-        CATransaction.commit()
+        var scroll = false
+        withoutLayerActions(unless: animated) {
+            scroll = session.update(screen, state: state, arguments: arguments, hidden: hidden, animated: animated)
+        }
         if scroll, let list = screen.view.element(id: "ssm.scroll") {
             screen.view.scroll(list, toOffset: list.maxScrollOffset, animated: animated)
         }

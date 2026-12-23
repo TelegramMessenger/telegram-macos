@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public struct ReactionBurstPattern {
     public struct Sample {
@@ -105,6 +104,11 @@ public struct ReactionBurstPattern {
              scale: [Keyframe(8, [8, 8], scaleEasing), Keyframe(19, [14, 14], scaleEasing), Keyframe(50, [17, 17], scaleEasing), Keyframe(60, [5, 5])],
              opacity: [Keyframe(50, [100], fadeEasing), Keyframe(60, [0])]),
     ]
+
+    static let tracks: [[Sample]] = (0 ..< copyCount).map { copy in
+        let steps = Int(ceil(duration * 120))
+        return (0 ... steps).map { sample(copy: copy, frame: frameCount * CGFloat($0) / CGFloat(steps)) }
+    }
 
     public static func sample(copy index: Int, frame: CGFloat) -> Sample {
         let copy = self.copies[index]

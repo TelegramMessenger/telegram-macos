@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatHistoryModel
 import LoomUI
 import Postbox
@@ -45,6 +45,22 @@ extension ChatHistoryMediaModeTests {
             let replyToExpired = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: cardEntry(plainTextMessage(chat: peer, id: 2, text: "Replying", replyTo: story)), interaction: interaction, presentation: theme, channelCommentButton: nil))
             _ = replyToExpired.makeSize(460, oldWidth: 0)
             XCTAssertTrue(replyToExpired.compactReply?.model is ExpiredStoryReplyModel && replyToExpired.body != nil)
+        }
+    }
+
+    func testInvisibleTextDrawsABubbleWithoutABody() throws {
+        try cardContext { _, peer, interaction in
+            let quoted = plainTextMessage(chat: peer, text: "Quoted")
+            for text in ["\u{3164}", "\u{200B}", "\u{2060}", "\u{FEFF}", "\u{200E}"] {
+                for (type, incoming, reply) in [(ChatItemRenderType.bubble, true, nil), (.bubble, false, quoted), (.list, true, quoted), (.list, false, nil)] {
+                    let message = plainTextMessage(chat: peer, id: 2, text: text, incoming: incoming, replyTo: reply)
+                    let entry = ChatHistoryEntry.MessageEntry(message, message.index, false, type, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                    let item = try XCTUnwrap(ChatCompactTextItem(CGSize(width: 460, height: 0), entry: entry, interaction: interaction, presentation: theme, channelCommentButton: nil))
+                    _ = item.makeSize(460, oldWidth: 0)
+                    let row = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0), "\(text.unicodeScalars.map(\.value)) \(type) \(incoming)")
+                    XCTAssertTrue(row.hidesBody && row.time != nil && (item.compactReply != nil) == (reply != nil) && item.shownText.string == text)
+                }
+            }
         }
     }
 
@@ -184,10 +200,11 @@ extension ChatHistoryMediaModeTests {
             let (expanded, expRun, updated) = try buildRow(412)
             XCTAssertEqual(updated.first?.selectedRange.range, NSRange(location: 0, length: title.value.length))
             XCTAssertEqual(expRun.layout.selectedRange.range, selected)
-            selectManager.removeAll()
-            XCTAssertTrue(!expRun.layout.hasSelectText && expRun.frame.height > run.frame.height && expanded.height > collapsed.height)
             _ = collapsed.makeSize(412, oldWidth: 390)
             XCTAssertEqual(collapsed.foldedBody?.selectedRange, expected)
+            selectManager.removeAll()
+            XCTAssertNil(collapsed.foldedBody?.selectedRange)
+            XCTAssertTrue(!expRun.layout.hasSelectText && expRun.frame.height > run.frame.height && expanded.height > collapsed.height)
 
             let appended = "\n\nRecent sessions of user #tq8479455915 were logged out."
             let hash = (appended as NSString).range(of: "#tq8479455915")

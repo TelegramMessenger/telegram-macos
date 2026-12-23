@@ -1,5 +1,5 @@
-import LoomUI
-import Cocoa
+import LoomCore; import LoomUI
+import Foundation
 import TelegramCore
 import Postbox
 import CurrencyFormat
@@ -8,7 +8,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import InlineStickerLayer
 import InputTextView
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 import InputView
 import Strings
 import TelegramTheme
@@ -20,25 +20,25 @@ public enum ChatServicePayloads {
 
     public struct TextBlock {
         public let label: TelegramTextLayout
-        public let image: CGImage?
+        public let image: PlatformImage?
         public let size: NSSize
         public let textOrigin: NSPoint
 
-        public init(_ label: TelegramTextLayout, color: NSColor) {
+        public init(_ label: TelegramTextLayout, color: PlatformColor) {
             let pill = ChatLabelPill(label, color: color)
             self.label = label
-            image = pill?.image
+            image = (pill?.image).map { PlatformImage($0) }
             size = pill?.size ?? label.layoutSize
             textOrigin = pill?.textOrigin ?? .zero
         }
 
-        public init(leadingLine text: LoomCoreTextBackend.Label, width: CGFloat, truncation: CTLineTruncationType, color: NSColor) {
-            func label(_ alignment: NSTextAlignment) -> TelegramTextLayout {
-                TelegramTextLayout(text, width: width, lineLimit: 1, alignment: alignment, truncation: truncation)
+        public init(leadingLine text: LoomCoreTextBackend.Label, width: CGFloat, color: PlatformColor) {
+            func label(_ alignment: LoomTextAlignment) -> TelegramTextLayout {
+                TelegramTextLayout(text, width: width, lineLimit: 1, alignment: alignment, truncation: .middle)
             }
-            let natural = label(.left)
+            let natural = label(.leading)
             let startsAtTheRight = natural.lines.first?.flush == 1
-            self.init(startsAtTheRight ? label(.right) : natural, color: color)
+            self.init(startsAtTheRight ? label(.trailing) : natural, color: color)
         }
     }
 
@@ -46,10 +46,10 @@ public enum ChatServicePayloads {
         public static let textWidth: CGFloat = 200
 
         public struct Ribbon {
-            public let colors: [NSColor]
+            public let colors: [PlatformColor]
             public let text: String
 
-            public init(colors: [NSColor], text: String) {
+            public init(colors: [PlatformColor], text: String) {
                 self.colors = colors
                 self.text = text
             }
@@ -87,7 +87,7 @@ public enum ChatServicePayloads {
             public let header: TelegramTextLayout
             public let attributes: [Attribute]
 
-            public init(header: LoomCoreTextBackend.Label, headerAlignment: NSTextAlignment = .left, attributes: [Attribute], width: CGFloat = GiftData.textWidth) {
+            public init(header: LoomCoreTextBackend.Label, headerAlignment: LoomTextAlignment = .leading, attributes: [Attribute], width: CGFloat = GiftData.textWidth) {
                 self.header = TelegramTextLayout(header, width: width, alignment: headerAlignment)
                 self.attributes = attributes
             }
@@ -107,7 +107,7 @@ public enum ChatServicePayloads {
                     default:
                         return nil
                     }
-                    return (order, .init(name: LoomCoreTextBackend.Label(title, font: .normal(.text), color: NSColor.white.withAlphaComponent(0.8)),
+                    return (order, .init(name: LoomCoreTextBackend.Label(title, font: .normal(.text), color: PlatformColor.white.withAlphaComponent(0.8).cgColor),
                                          value: LoomCoreTextBackend.Label(name, font: .medium(.text), color: .white)))
                 }
                 return (orderForPurchase ? attributes.sorted { $0.order < $1.order } : attributes).map { $0.row }
@@ -172,12 +172,12 @@ public enum ChatServicePayloads {
             self.giftMessage = giftMessage
             self.isPrepaidUpgrade = isPrepaidUpgrade
             authorBlock = authorTitle.map { title in
-                TextBlock(leadingLine: title, width: Self.textWidth, truncation: .middle, color: NSColor.black.withAlphaComponent(0.15))
+                TextBlock(leadingLine: title, width: Self.textWidth, color: PlatformColor.black.withAlphaComponent(0.15))
             }
             self.author = author
         }
         
-        fileprivate static func richLabel(_ text: ChatTextSpans, width: CGFloat, lineLimit: Int = 0, alignment: NSTextAlignment = .left,
+        fileprivate static func richLabel(_ text: ChatTextSpans, width: CGFloat, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
                                           spoilersRevealed: Bool) -> TelegramTextLayout {
             let paragraph = text.paragraph
             let layout = text.hasBlocks ? paragraph.layout(width: width) : paragraph.layout(width: width, lineLimit: lineLimit, alignment: alignment)
@@ -294,13 +294,13 @@ public enum ChatServicePayloads {
                 headerAlignment: .center,
                 attributes: [
                     .init(
-                        name: LoomCoreTextBackend.Label(L.chat.serviceSuggestPostHeaderLabelPrice, font: .normal(.text), color: labelColor),
-                        value: LoomCoreTextBackend.Label(amountString, font: .medium(.text), color: color),
+                        name: LoomCoreTextBackend.Label(L.chat.serviceSuggestPostHeaderLabelPrice, font: .normal(.text), color: labelColor.cgColor),
+                        value: LoomCoreTextBackend.Label(amountString, font: .medium(.text), color: color.cgColor),
                         tableWidth: tableWidth
                     ),
                     .init(
-                        name: LoomCoreTextBackend.Label(L.chat.serviceSuggestPostHeaderLabelTime, font: .normal(.text), color: labelColor),
-                        value: LoomCoreTextBackend.Label(timeString, font: .medium(.text), color: color),
+                        name: LoomCoreTextBackend.Label(L.chat.serviceSuggestPostHeaderLabelTime, font: .normal(.text), color: labelColor.cgColor),
+                        value: LoomCoreTextBackend.Label(timeString, font: .medium(.text), color: color.cgColor),
                         tableWidth: tableWidth
                     )
                 ],
@@ -344,7 +344,7 @@ public enum ChatServicePayloads {
         public let pendingTransactionId: String?
         public let captionLayout: TelegramTextLayout?
 
-        public init(amount: Int64, isIncoming: Bool, transactionId: String, comment: String?, commentEncrypted: Bool = false, peer: EnginePeer?, peerAddress: String, name: String, operationId: String? = nil, pendingTransactionId: String? = nil, textColor: NSColor) {
+        public init(amount: Int64, isIncoming: Bool, transactionId: String, comment: String?, commentEncrypted: Bool = false, peer: EnginePeer?, peerAddress: String, name: String, operationId: String? = nil, pendingTransactionId: String? = nil, textColor: PlatformColor) {
             self.amount = amount
             self.isIncoming = isIncoming
             self.transactionId = transactionId
@@ -361,7 +361,7 @@ public enum ChatServicePayloads {
                 let spans = ChatTextSpans(message: placeholder, entities: [spoiler], fontSize: 13, color: textColor, spoilers: true) ?? ChatTextSpans(placeholder, color: textColor, font: .normal(13))
                 captionLayout = spans.paragraph.layout(width: Self.captionWidth, alignment: .center).selectable(spoilerColor: textColor)
             } else if let comment, !comment.isEmpty {
-                captionLayout = TelegramTextLayout(LoomCoreTextBackend.Label(comment, font: .normal(13), color: textColor), width: Self.captionWidth, alignment: .center)
+                captionLayout = TelegramTextLayout(LoomCoreTextBackend.Label(comment, font: .normal(13), color: textColor.cgColor), width: Self.captionWidth, alignment: .center)
             } else {
                 self.captionLayout = nil
             }

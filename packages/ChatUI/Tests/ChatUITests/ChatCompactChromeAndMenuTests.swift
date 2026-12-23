@@ -1,10 +1,10 @@
-import AppKit
+import Foundation
 import ChatCompactRows
 import ChatModeTypes
 import InlineStickerLayer
 import InputView
 import XCTest
-@testable import LoomNative
+@testable import LoomAppKit
 @testable import ChatUI
 
 final class ChatCompactChromeAndMenuTests: XCTestCase {
@@ -27,9 +27,9 @@ final class ChatCompactChromeAndMenuTests: XCTestCase {
 
     func testRichBodyStrokesOnlyDomainLinks() throws {
         let text = ChatTextSpans("mono abc def and #tag", color: .white, font: .systemFont(ofSize: 13),
-                                 styles: [(NSRange(location: 17, length: 4), .systemBlue, nil, "#tag")])
+                                 styles: [(NSRange(location: 17, length: 4), PlatformColor(0x007aff), nil, "#tag")])
         for isDomain in [false, true] {
-            let body = try XCTUnwrap(ChatCompactRichBody(text, width: 300, selectText: .blue, strokeLinks: true, mayItems: false, spoilerColor: .gray,
+            let body = try XCTUnwrap(ChatCompactRichBody(text, width: 300, selectText: PlatformColor(0x0000ff), strokeLinks: true, mayItems: false, spoilerColor: PlatformColor(white: 0.5, alpha: 1),
                                                          spoilerRevealed: false, interactions: TextViewInteractions(isDomainLink: { _, _ in isDomain })))
             XCTAssertEqual(body.host.backgroundFills.isEmpty, !isDomain)
         }
@@ -53,39 +53,5 @@ final class ChatCompactChromeAndMenuTests: XCTestCase {
             XCTAssertEqual(target.index, expectedIndex, "\(point)")
             XCTAssertEqual(target.useGroupIfNeeded, expectedGroup, "\(point)")
         }
-    }
-
-    func testEventLogServiceMenuItemsAndNameLinkOpening() {
-        func layout(_ string: String) -> TelegramTextLayout { TelegramTextLayout(NSAttributedString(string: string), width: 300) }
-        func moderation(_ titles: [String]) -> [ContextMenuItem] { titles.map { ContextMenuItem($0, handler: {}) } }
-        func titles(_ items: [ContextMenuItem]) -> [String] { items.map { $0.isSeparatorItem ? "-" : $0.title } }
-
-        let copyOnly = ChatCompactEventLogServiceItem.menuItems(layout: layout("Admin edited message:"), point: NSMakePoint(5, 5), window: nil, moderation: [])
-        XCTAssertEqual(copyOnly.count, 1)
-        XCTAssertFalse(copyOnly[0].isSeparatorItem)
-
-        let withMod = ChatCompactEventLogServiceItem.menuItems(layout: layout("Admin banned User"), point: nil, window: nil, moderation: moderation(["Ban", "Restrict"]))
-        XCTAssertEqual(titles(withMod).dropFirst(), ["-", "Ban", "Restrict"])
-
-        let emptyText = ChatCompactEventLogServiceItem.menuItems(layout: layout(""), point: nil, window: nil, moderation: moderation(["Ban"]))
-        XCTAssertEqual(titles(emptyText), ["Ban"])
-
-        XCTAssertTrue(ChatCompactEventLogServiceItem.menuItems(layout: nil, point: nil, window: nil, moderation: []).isEmpty)
-
-        let translatable = layout("Admin edited message:")
-        translatable.interactions.translate = { _, _ in ContextMenuItem("Translate", handler: {}) }
-        let window = Window(contentRect: NSRect(x: -10_000, y: -10_000, width: 100, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
-        let withTranslate = ChatCompactEventLogServiceItem.menuItems(layout: translatable, point: NSMakePoint(5, 5), window: window, moderation: moderation(["Ban"]))
-        XCTAssertEqual(titles(withTranslate).dropFirst(), ["Translate", "-", "Ban"])
-
-        let attributed = NSMutableAttributedString(string: "Admin edited message:", attributes: [.font: NSFont.systemFont(ofSize: 13)])
-        attributed.add(link: "peer:42", for: NSRange(location: 0, length: 5), color: .blue)
-        var opened: [String] = []
-        let linked = TelegramTextLayout(attributed, width: 300).selectable(interactions: TextViewInteractions(processURL: { opened.append(String(describing: $0)) }))
-        XCTAssertTrue(ChatCompactEventLogServiceItem.openLink(layout: linked, point: NSMakePoint(8, linked.layoutSize.height / 2)))
-        XCTAssertEqual(opened, ["peer:42"])
-        opened.removeAll()
-        XCTAssertFalse(ChatCompactEventLogServiceItem.openLink(layout: linked, point: NSMakePoint(linked.layoutSize.width - 2, linked.layoutSize.height / 2)))
-        XCTAssertTrue(opened.isEmpty)
     }
 }

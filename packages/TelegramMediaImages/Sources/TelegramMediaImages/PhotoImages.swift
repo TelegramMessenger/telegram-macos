@@ -1,13 +1,11 @@
 import ImageDecodeXPC
-import Cocoa
+import Foundation
 import SwiftSignalKit
 import TelegramCore
 import ObjcUtils
 import Postbox
-import LoomAppKit; import Colors
-import Accelerate
+import LoomUI; import Colors
 import RangeSet
-import ImageIO
 import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils
@@ -318,7 +316,7 @@ func drawGalleryPhoto(_ image: CGImage?, size: CGSize, drawChessboard: Bool) -> 
     guard size.width > 0, size.height > 0 else { return nil }
     let ctx = CGContext.bitmap(size: size, scale: 1, clear: true)
     if drawChessboard || image == nil {
-        ctx.setFillColor(theme.colors.transparentBackground.cgColor)
+        ctx.setFillColor(theme.colors.transparentBackground)
         ctx.fill(size.bounds)
     }
     if let image { ctx.draw(image, in: size.bounds) }
@@ -339,7 +337,7 @@ public func chatGalleryPhoto(account: Account, imageReference: ImageMediaReferen
                 }
             }
             let thumbnail = data.thumbnailData.flatMap { decodeMediaImage($0, identity: data.thumbnailIdentity, complete: true, maxPixelSize: 150, transform: true) }
-            let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, flipped: false, strong: true) }
+            let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }
             return drawGalleryPhoto(blurred, size: fittedSize, drawChessboard: false)
         }
     }
@@ -366,14 +364,7 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
     
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-            switch arguments.resizeMode {
-            case .none:
-                break
-            default:
-                fittedSize = fittedSize.fitted(arguments.imageSize)
-            }
-            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+            prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
         }, execute: { arguments, data in
             return drawChatMessagePhoto(arguments: arguments, data: data, scale: scale)
         })
@@ -381,144 +372,22 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
 }
 
 func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
-    let fullSizeData = data.fullSizeData
-    let thumbnailData = data.thumbnailData
-    guard fullSizeData != nil || thumbnailData != nil else { return nil }
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-
-    let drawingRect = arguments.drawingRect
-    var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-    switch arguments.resizeMode {
-    case .none:
-        break
-    default:
-        fittedSize = fittedSize.fitted(arguments.imageSize)
+    let size = arguments.mediaSize
+    let image = decodeDisplayImage(data, fitting: size, scale: scale)
+    let covered = data.fullSizeComplete && image.map(isOpaque) == true
+    let thumbnail = covered && !arguments.blursBackground ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity)
+    guard image != nil || thumbnail != nil else { return nil }
+    let blurred = covered ? nil : thumbnail.flatMap { thumbnail -> CGImage? in
+        let small = thumbnail.size.aspectFitted(size.fitted(CGSize(width: 90, height: 90)))
+        let side = max(150, floor(arguments.drawingSize.width * 0.5))
+        let blurred = blurredMediaImage(thumbnail, size: small, strong: true, quality: .default)
+        return side > small.width ? blurred.flatMap { blurredMediaImage($0, size: CGSize(width: side, height: side), strong: false, quality: .default) } : blurred
     }
-    let fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(scale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(scale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
-
-    let fullSizeImage = fullSizeData.flatMap { decodeMediaImage($0, identity: data.fullSizeIdentity, complete: data.fullSizeComplete, maxPixelSize: mediaDecodePixelSize(fittedSize, context)) }
-
-    let thumbnailCovered = data.fullSizeComplete && fullSizeImage.map(isOpaque) == true && !(arguments.boundingSize != arguments.imageSize && arguments.resizeMode == .blurBackground)
-    let thumbnailImage = thumbnailCovered ? nil : decodeMediaThumbnail(thumbnailData, identity: data.thumbnailIdentity)
-    guard fullSizeImage != nil || thumbnailImage != nil else { return nil }
-
-    let fullCoversBlurred: Bool
-    if let fullSizeImage, data.fullSizeComplete {
-        switch fullSizeImage.alphaInfo {
-        case .none, .noneSkipFirst, .noneSkipLast:
-            fullCoversBlurred = true
-        default:
-            fullCoversBlurred = false
-        }
-    } else {
-        fullCoversBlurred = false
+    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image,
+                             isHighQuality: data.fullSizeComplete && image != nil, quality: data.fullSizeComplete ? .low : .medium) { context in
+        arguments.drawBackdrop(thumbnail ?? image, in: context)
+        context.setBlendMode(.copy)
     }
-
-    var blurredThumbnailImage: CGImage?
-    if let thumbnailImage = thumbnailImage, !fullCoversBlurred {
-        let thumbnailSize = CGSize(width: thumbnailImage.width, height: thumbnailImage.height)
-
-        let initialThumbnailContextFittingSize = fittedSize.fitted(CGSize(width: 90.0, height: 90.0))
-
-        let thumbnailContextSize = thumbnailSize.aspectFitted(initialThumbnailContextFittingSize)
-        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-        thumbnailContext.withFlippedContext { c in
-            c.draw(thumbnailImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-        }
-        telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-        var thumbnailContextFittingSize = CGSize(width: floor(arguments.drawingSize.width * 0.5), height: floor(arguments.drawingSize.width * 0.5))
-        if thumbnailContextFittingSize.width < 150.0 || thumbnailContextFittingSize.height < 150.0 {
-            thumbnailContextFittingSize = thumbnailContextFittingSize.aspectFilled(CGSize(width: 150.0, height: 150.0))
-        }
-
-        if thumbnailContextFittingSize.width > thumbnailContextSize.width {
-            let additionalContextSize = thumbnailContextFittingSize
-            let additionalBlurContext = CGContext.bitmap(size: additionalContextSize, scale: 1.0, clear: true)
-            additionalBlurContext.withFlippedContext { c in
-                c.interpolationQuality = .default
-                if let image = thumbnailContext.makeImage() {
-                    c.draw(image, in: CGRect(origin: CGPoint(), size: additionalContextSize))
-                }
-            }
-            telegramFastBlur(Int32(additionalContextSize.width), Int32(additionalContextSize.height), Int32(additionalBlurContext.bytesPerRow), additionalBlurContext.data!)
-            blurredThumbnailImage = additionalBlurContext.makeImage()
-        } else {
-            blurredThumbnailImage = thumbnailContext.makeImage()
-        }
-    }
-
-
-    context.withContext(isHighQuality: data.fullSizeComplete && fullSizeImage != nil, { c in
-        c.setBlendMode(.copy)
-        if arguments.boundingSize != arguments.imageSize {
-            switch arguments.resizeMode {
-            case .blurBackground:
-                let blurSourceImage = thumbnailImage ?? fullSizeImage
-
-                if let fullSizeImage = blurSourceImage {
-                    let thumbnailSize = CGSize(width: fullSizeImage.width, height: fullSizeImage.height)
-                    let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 74.0, height: 74.0))
-                    let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-                    thumbnailContext.withFlippedContext { c in
-                        c.interpolationQuality = .none
-                        c.draw(fullSizeImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-                    }
-                    telegramFastBlurMore(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-                    if let blurredImage = thumbnailContext.makeImage() {
-                        let filledSize = thumbnailSize.aspectFilled(arguments.drawingRect.size)
-                        c.interpolationQuality = .medium
-                        c.draw(blurredImage, in: CGRect(origin: CGPoint(x: arguments.drawingRect.minX + (arguments.drawingRect.width - filledSize.width) / 2.0, y: arguments.drawingRect.minY + (arguments.drawingRect.height - filledSize.height) / 2.0), size: filledSize))
-                        c.setBlendMode(.normal)
-                        c.setFillColor(theme.colors.background.withAlphaComponent(0.5).cgColor)
-                        c.fill(arguments.drawingRect)
-                        c.setBlendMode(.copy)
-                    }
-                } else {
-                    c.fill(arguments.drawingRect)
-                }
-            case let .fill(color):
-                c.setFillColor(color.cgColor)
-                c.fill(arguments.drawingRect)
-            case .fillTransparent:
-                c.setFillColor(theme.colors.transparentBackground.cgColor)
-                c.fill(arguments.drawingRect)
-            case .none:
-                break
-            case .imageColor:
-                break
-            }
-        }
-
-        // (A) Skip the blurred-thumbnail draw when the fully-decoded
-        // image is opaque and will cover the same `fittedRect` — the
-        // blurred draw beneath would be pure overdraw. We only keep
-        // the blurred draw when the full image is incomplete
-        // (incremental decode in progress) or has alpha that would
-        // let the clear context show through.
-        if let blurredThumbnailImage = blurredThumbnailImage, !fullCoversBlurred {
-            c.interpolationQuality = .low
-            c.draw(blurredThumbnailImage, in: fittedRect)
-            c.setBlendMode(.normal)
-        }
-
-
-        if let fullSizeImage = fullSizeImage {
-            // (B) The full image was already sized to the target via
-            // `kCGImageSourceThumbnailMaxPixelSize` when the decode
-            // was complete, so the draw is ~1:1 — `.low` saves real
-            // time vs `.medium` with no perceptible quality loss.
-            c.interpolationQuality = data.fullSizeComplete ? .low : .medium
-            c.draw(fullSizeImage, in: fittedRect)
-        }
-
-    })
-
-
-    addCorners(context, arguments: arguments, scale:scale)
-
-    return context
 }
 
 public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFile, scale:CGFloat, useActualDimensions: Bool = false, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
@@ -544,74 +413,18 @@ public func chatMessageWebFilePhoto(account: Account, photo: TelegramMediaWebFil
 }
 
 func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, useActualDimensions: Bool) -> CGContext? {
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale:scale, clear: true)
-
-    let drawingRect = arguments.drawingRect
-    var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-
-    var fullSizeImage: CGImage?
-    if let fullSizeData = data.fullSizeData {
-        if data.fullSizeComplete {
-            let options = NSMutableDictionary()
-            options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-
-            if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options) {
-                if useActualDimensions,
-                   let properties = remoteImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
-                   let pixelWidth = properties[kCGImagePropertyPixelWidth] as? NSNumber,
-                   let pixelHeight = properties[kCGImagePropertyPixelHeight] as? NSNumber,
-                   pixelWidth.doubleValue > 0,
-                   pixelHeight.doubleValue > 0 {
-                    fittedSize = NSMakeSize(CGFloat(pixelWidth.doubleValue), CGFloat(pixelHeight.doubleValue)).aspectFilled(arguments.boundingSize)
-                }
-                options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-                options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-                fullSizeImage = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary)
-            }
-
-        } else {
-            let imageSource = remoteImageSourceCreateIncremental(nil)
-            remoteImageSourceUpdateData(imageSource, fullSizeData as CFData, data.fullSizeComplete)
-
-            let options = NSMutableDictionary()
-            options.setValue(max(fittedSize.width * context.scale, fittedSize.height * context.scale) as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-            options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-            if let image = remoteImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
-                fullSizeImage = image
-            }
-        }
+    var size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+    if useActualDimensions, data.fullSizeComplete, let bytes = data.fullSizeData, !bytes.isEmpty, bytes.count <= ImageDecodeLimits.maximumInputBytes,
+       let probe = ImageDecodeClient.shared.decodeSynchronously(bytes, options: ImageDecodeOptions(thumbnail: false, transform: false, probeOnly: true)),
+       probe.originalSize.width > 0, probe.originalSize.height > 0 {
+        size = probe.originalSize.aspectFilled(arguments.boundingSize)
     }
-
-    if useActualDimensions, let fullSizeImage {
-        fittedSize = NSMakeSize(CGFloat(fullSizeImage.width), CGFloat(fullSizeImage.height)).aspectFilled(arguments.boundingSize)
+    let image = decodeDisplayImage(data, fitting: size, scale: scale)
+    if useActualDimensions, let image { size = image.size.aspectFilled(arguments.boundingSize) }
+    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: nil, image: image,
+                             isHighQuality: data.fullSizeComplete && image != nil, quality: data.fullSizeComplete ? .low : .medium) { context in
+        if arguments.boundingSize != arguments.imageSize { context.fill(arguments.drawingRect) }
     }
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-
-
-    context.withContext(isHighQuality: data.fullSizeComplete && fullSizeImage != nil, { c in
-        c.setBlendMode(.copy)
-        if arguments.boundingSize != arguments.imageSize {
-           // c.setFillColor(theme.colors.grayBackground.cgColor)
-            c.fill(arguments.drawingRect)
-        }
-
-        c.setBlendMode(.copy)
-        if let fullSizeImage = fullSizeImage {
-            // Same rationale as `chatMessagePhoto`: complete decode
-            // came through `CGImageSourceCreateThumbnailAtIndex` with
-            // `kCGImageSourceThumbnailMaxPixelSize` set to the target,
-            // so the draw is near 1:1 and `.low` is sufficient.
-            c.interpolationQuality = data.fullSizeComplete ? .low : .medium
-            c.draw(fullSizeImage, in: fittedRect)
-        }
-
-    })
-
-
-    addCorners(context, arguments: arguments, scale:scale)
-
-    return context
 }
 
 public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMediaReference, small:Bool) -> Signal<Data?, NoError> {
@@ -643,14 +456,7 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
     let signal = chatMessagePhotoDatas(postbox: account.postbox, imageReference: imageReference, fullRepresentationSize: fullRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad)
     return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-            switch arguments.resizeMode {
-            case .none:
-                break
-            default:
-                fittedSize = fittedSize.fitted(arguments.imageSize)
-            }
-            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, transform: applyOrientation, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+            prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: applyOrientation, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
         }, execute: { arguments, data in
             return drawChatWebpageSnippetPhoto(arguments: arguments, data: data, scale: scale, applyOrientation: applyOrientation)
         })
@@ -658,118 +464,19 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
 }
 
 func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, applyOrientation: Bool) -> CGContext? {
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale:scale, clear: true)
-
-    let fullSizeData = data.fullSizeData
-    let thumbnailData = data.thumbnailData
-
-    let drawingRect = arguments.drawingRect
-    var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize)
-    switch arguments.resizeMode {
-    case .none:
-        break
-    default:
-        fittedSize = fittedSize.fitted(arguments.imageSize)
+    var size = arguments.mediaSize
+    let image = decodeDisplayImage(data, fitting: size, scale: scale, transform: data.fullSizeComplete && applyOrientation)
+    if let image, arguments.resizeMode == .none { size = image.backingSize.aspectFilled(arguments.boundingSize) }
+    let covered = data.fullSizeComplete && image.map(isOpaque) == true && !arguments.blursBackground
+    let thumbnail = covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity)
+    let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }
+    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
+                             coversThumbnail: covered && data.thumbnailData != nil) { context in
+        context.setFillColor(theme.colors.grayForeground.cgColor)
+        let isEmpty = arguments.boundingSize == arguments.imageSize ? blurred == nil && image == nil : arguments.resizeMode == .none
+        if isEmpty { context.fill(arguments.drawingRect) } else { arguments.drawBackdrop(thumbnail ?? image, strong: false, in: context) }
+        context.setBlendMode(.copy)
     }
-    var fittedRect = CGRect(origin: CGPoint(x: floorToScreenPixels(scale, drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0)), y: floorToScreenPixels(scale, drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0))), size: fittedSize)
-    //
-    //            let drawingRect = arguments.drawingRect
-    //            var fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-    //            var fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-    let fullSizeImage = fullSizeData.flatMap { decodeMediaImage($0, identity: data.fullSizeIdentity, complete: data.fullSizeComplete, maxPixelSize: mediaDecodePixelSize(fittedSize, context), transform: data.fullSizeComplete && applyOrientation) }
-    if let image = fullSizeImage {
-        switch arguments.resizeMode {
-        case .none:
-            fittedSize = image.backingSize.aspectFilled(arguments.boundingSize)
-            fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-        default:
-            break
-        }
-    }
-    let usesBlurredBackground = arguments.boundingSize != arguments.imageSize && arguments.resizeMode == .blurBackground
-    let fullCoversThumbnail = data.fullSizeComplete && fullSizeImage.map(isOpaque) == true && !usesBlurredBackground
-    let thumbnailSkipped = fullCoversThumbnail && thumbnailData != nil
-    let thumbnailImage = fullCoversThumbnail ? nil : decodeMediaThumbnail(thumbnailData, identity: data.thumbnailIdentity)
-    let blurredThumbnailImage = thumbnailImage.flatMap { blurredMediaThumbnail($0, flipped: false, strong: true) }
-
-    context.withFlippedContext(isHighQuality: data.fullSizeComplete && fullSizeImage != nil, { c in
-        c.setBlendMode(.copy)
-
-        if arguments.boundingSize != arguments.imageSize {
-            switch arguments.resizeMode {
-            case .blurBackground:
-                let blurSourceImage = thumbnailImage ?? fullSizeImage
-
-                if let fullSizeImage = blurSourceImage {
-                    let thumbnailSize = CGSize(width: fullSizeImage.width, height: fullSizeImage.height)
-                    let thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 74.0, height: 74.0))
-                    let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-                    thumbnailContext.withFlippedContext { c in
-                        c.interpolationQuality = .none
-                        c.draw(fullSizeImage, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-                    }
-                    telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-                    if let blurredImage = thumbnailContext.makeImage() {
-                        let filledSize = thumbnailSize.aspectFilled(arguments.drawingRect.size)
-                        c.interpolationQuality = .low
-                        c.draw(blurredImage, in: CGRect(origin: CGPoint(x: arguments.drawingRect.minX + (arguments.drawingRect.width - filledSize.width) / 2.0, y: arguments.drawingRect.minY + (arguments.drawingRect.height - filledSize.height) / 2.0), size: filledSize))
-                        c.setBlendMode(.normal)
-                        c.setFillColor(theme.colors.background.withAlphaComponent(0.5).cgColor)
-                        c.fill(arguments.drawingRect)
-                        c.setBlendMode(.copy)
-                    }
-                } else {
-                    c.setBlendMode(.normal)
-                    c.setFillColor(theme.colors.grayForeground.cgColor)
-                    c.fill(arguments.drawingRect)
-                }
-            case let .fill(color):
-                c.setBlendMode(.normal)
-                c.setFillColor(color.cgColor)
-                c.fill(arguments.drawingRect)
-            case .fillTransparent:
-                c.setBlendMode(.normal)
-                c.setFillColor(theme.colors.transparentBackground.cgColor)
-                c.fill(arguments.drawingRect)
-            case .none:
-                c.setBlendMode(.normal)
-                c.setFillColor(theme.colors.grayForeground.cgColor)
-                c.fill(arguments.drawingRect)
-            case .imageColor:
-                break
-            }
-        }
-
-        c.setBlendMode(.copy)
-        if let cgImage = blurredThumbnailImage {
-            c.interpolationQuality = .low
-            c.draw(cgImage, in: fittedRect)
-            c.setBlendMode(.normal)
-        }
-
-        if blurredThumbnailImage == nil && thumbnailSkipped {
-
-            c.setBlendMode(.normal)
-
-        }
-
-        if let fullSizeImage = fullSizeImage {
-            c.interpolationQuality = .medium
-            c.draw(fullSizeImage, in: fittedRect)
-        }
-
-        if blurredThumbnailImage == nil && fullSizeImage == nil && arguments.boundingSize == arguments.imageSize {
-            c.setBlendMode(.normal)
-            c.setFillColor(theme.colors.grayForeground.cgColor)
-            c.fill(arguments.drawingRect)
-        }
-    })
-
-    addCorners(context, arguments: arguments, scale:scale)
-
-    return context
 }
 
 public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, autoFetchFullSize: Bool = true) -> Signal<ImageDataTransformation, NoError> {
@@ -792,57 +499,15 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
 
 func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, drawsPlaceholder: Bool = true) -> CGContext? {
     assert(!Thread.isMainThread)
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale:scale, clear: true)
-
-    let thumbnailData = data.thumbnailData
-    let fullSizeData = data.fullSizeData
-    let fullSizeComplete = data.fullSizeComplete
-
-    let drawingRect = arguments.drawingRect
-    let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-    let fullSizeImage = fullSizeData.flatMap { decodeMediaImage($0, identity: data.fullSizeIdentity, complete: fullSizeComplete, maxPixelSize: mediaDecodePixelSize(fittedSize, context)) }
-    let thumbnailSkipped = thumbnailData != nil && fullSizeComplete && fullSizeImage.map(isOpaque) == true
-    let thumbnailImage = thumbnailSkipped ? nil : decodeMediaThumbnail(thumbnailData, identity: data.thumbnailIdentity)
-
-    guard drawsPlaceholder || fullSizeImage != nil || thumbnailImage != nil else { return nil }
-    let blurredThumbnailImage = thumbnailImage.flatMap { blurredMediaThumbnail($0, flipped: false, strong: true) }
-
-    context.withContext(isHighQuality: fullSizeComplete && fullSizeImage != nil, { c in
-        c.setBlendMode(.copy)
-     //   c.setFillColor(theme.colors.grayBackground.cgColor)
-        if arguments.boundingSize != arguments.imageSize {
-            c.fill(arguments.drawingRect)
-        }
-
-        c.setBlendMode(.copy)
-        if let blurredThumbnailImage = blurredThumbnailImage {
-            c.interpolationQuality = .low
-            c.draw(blurredThumbnailImage, in: fittedRect)
-            c.setBlendMode(.normal)
-        }
-
-        if blurredThumbnailImage == nil && thumbnailSkipped {
-
-            c.setBlendMode(.normal)
-
-        }
-
-        if let fullSizeImage = fullSizeImage {
-            c.interpolationQuality = .medium
-            c.draw(fullSizeImage, in: fittedRect)
-        }
-
-        if arguments.boundingSize == arguments.imageSize && fullSizeImage == nil && blurredThumbnailImage == nil {
-            c.setBlendMode(.normal)
-            c.fill(arguments.drawingRect)
-        }
-    })
-
-    addCorners(context, arguments: arguments, scale:scale)
-
-    return context
+    let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+    let image = decodeDisplayImage(data, fitting: size, scale: scale)
+    let covered = data.fullSizeComplete && image.map(isOpaque) == true
+    let blurred = covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity).flatMap { blurredMediaThumbnail($0, strong: true) }
+    guard drawsPlaceholder || image != nil || blurred != nil else { return nil }
+    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
+                             coversThumbnail: covered && data.thumbnailData != nil) { context in
+        if arguments.boundingSize != arguments.imageSize || image == nil && blurred == nil { context.fill(arguments.drawingRect) }
+    }
 }
 
 public func chatSecretPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, synchronousLoad: Bool = false, onlyThumbnail: Bool = true) -> Signal<ImageDataTransformation, NoError> {
@@ -856,93 +521,15 @@ public func chatSecretPhoto(account: Account, imageReference: ImageMediaReferenc
 }
 
 func drawChatSecretPhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, onlyThumbnail: Bool) -> CGContext? {
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
+    let usesFullSize = data.fullSizeComplete && (!onlyThumbnail || data.thumbnailData == nil)
+    return drawConcealedMedia((usesFullSize ? concealedMediaImage(data.fullSizeData, identity: data.fullSizeIdentity) : nil) ?? concealedMediaImage(data.thumbnailData, identity: data.thumbnailIdentity),
+                              size: snappedToBoundingSize(arguments.imageSize, arguments), arguments: arguments, scale: scale)
+}
 
-    let fullSizeData: Data? = data.fullSizeData
-    let thumbnailData = data.thumbnailData
-    let fullSizeComplete = data.fullSizeComplete
-
-    let drawingRect = arguments.drawingRect
-    var fittedSize = snappedToBoundingSize(arguments.imageSize, arguments)
-
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-
-    var blurredImage: CGImage?
-
-    if let fullSizeData = fullSizeData, !onlyThumbnail || thumbnailData == nil {
-        if fullSizeComplete {
-            let options = NSMutableDictionary()
-            options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-            if let imageSource = remoteImageSourceCreateWithData(fullSizeData as CFData, options, sourceIdentity: data.fullSizeIdentity), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
-                let thumbnailSize = CGSize(width: image.width, height: image.height)
-                let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
-                let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-                thumbnailContext.withContext { c in
-                    c.interpolationQuality = .none
-                    c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-                }
-                telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-                let thumbnailContext2Size = thumbnailSize.aspectFitted(CGSize(width: 100.0, height: 100.0))
-                let thumbnailContext2 = CGContext.bitmap(size: thumbnailContext2Size, scale: 1.0, clear: true)
-                thumbnailContext2.withContext { c in
-                    c.interpolationQuality = .none
-                    if let image = thumbnailContext.makeImage() {
-                        c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContext2Size))
-                    }
-                }
-                telegramFastBlur(Int32(thumbnailContext2Size.width), Int32(thumbnailContext2Size.height), Int32(thumbnailContext2.bytesPerRow), thumbnailContext2.data!)
-
-                blurredImage = thumbnailContext2.makeImage()
-            }
-        }
+func drawConcealedMedia(_ image: CGImage?, size: CGSize, arguments: TransformImageArguments, scale: CGFloat) -> CGContext {
+    arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: image, image: nil, isHighQuality: true) { context in
+        if arguments.underfills { context.fill(arguments.drawingRect) }
     }
-
-    if blurredImage == nil {
-        let options = NSMutableDictionary()
-        options[kCGImageSourceShouldCache as NSString] = false as NSNumber
-
-        if let thumbnailData = thumbnailData, let imageSource = remoteImageSourceCreateWithData(thumbnailData as CFData, options, sourceIdentity: data.thumbnailIdentity), let image = remoteImageSourceCreateImageAtIndex(imageSource, 0, options) {
-            let thumbnailSize = CGSize(width: image.width, height: image.height)
-            let thumbnailContextSize = thumbnailSize.aspectFilled(CGSize(width: 20.0, height: 20.0))
-            let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-            thumbnailContext.withFlippedContext { c in
-                c.interpolationQuality = .none
-                c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContextSize))
-            }
-            telegramFastBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-            let thumbnailContext2Size = thumbnailSize.aspectFitted(CGSize(width: 100.0, height: 100.0))
-            let thumbnailContext2 = CGContext.bitmap(size: thumbnailContext2Size, scale: 1.0, clear: true)
-            thumbnailContext2.withFlippedContext { c in
-                c.interpolationQuality = .none
-                if let image = thumbnailContext.makeImage() {
-                    c.draw(image, in: CGRect(origin: CGPoint(), size: thumbnailContext2Size))
-                }
-            }
-            telegramFastBlur(Int32(thumbnailContext2Size.width), Int32(thumbnailContext2Size.height), Int32(thumbnailContext2.bytesPerRow), thumbnailContext2.data!)
-
-            blurredImage = thumbnailContext2.makeImage()
-        }
-    }
-
-    context.withContext { c in
-        c.setBlendMode(.copy)
-        if arguments.imageSize.width < arguments.boundingSize.width || arguments.imageSize.height < arguments.boundingSize.height {
-            //c.setFillColor(NSColor(white: 0.0, alpha: 0.4).cgColor)
-            c.fill(arguments.drawingRect)
-        }
-
-        c.setBlendMode(.copy)
-        if let cgImage = blurredImage {
-            c.interpolationQuality = .low
-            c.draw(cgImage, in: fittedRect)
-        }
-    }
-
-    addCorners(context, arguments: arguments, scale:scale)
-
-    return context
 }
 
 private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: ImageMediaReference, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
@@ -1038,52 +625,96 @@ public func chatMessagePhotoThumbnail(account: Account,  imageReference: ImageMe
 }
 
 func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
+    let image = data.fullSizeComplete ? data.fullSizeData.flatMap { decodeFullMediaImage($0, identity: data.fullSizeIdentity) } : nil
+    let covered = image.map(isOpaque) == true
+    let thumbnail = covered ? nil : data.thumbnailData.flatMap { decodeFullMediaImage($0, identity: data.thumbnailIdentity) }
+    guard image != nil || thumbnail != nil else { return nil }
+    return drawMediaThumbnail(thumbnail, image: image, isHighQuality: image != nil, coversThumbnail: covered && data.thumbnailData != nil, arguments: arguments, scale: scale)
+}
 
-    let fullSizeData = data.fullSizeData
-    let thumbnailData = data.thumbnailData
-    let fullSizeComplete = data.fullSizeComplete
+public func drawMediaThumbnail(_ thumbnail: CGImage?, image: CGImage?, isHighQuality: Bool, coversThumbnail: Bool = false, arguments: TransformImageArguments, scale: CGFloat) -> CGContext {
+    arguments.layered(scale: scale, rect: arguments.centered(snappedToBoundingSize(arguments.imageSize, arguments), scale: scale),
+                      blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: false) }, image: image, isHighQuality: isHighQuality, coversThumbnail: coversThumbnail) { context in
+        if arguments.underfills { context.fill(arguments.drawingRect) }
+    }
+}
 
-    let drawingRect = arguments.drawingRect
-    var fittedSize = snappedToBoundingSize(arguments.imageSize, arguments)
+func blurredMediaImage(_ image: CGImage, size: CGSize, strong: Bool, quality: CGInterpolationQuality = .none) -> CGImage? {
+    let context = CGContext.bitmap(size: size, scale: 1, clear: true)
+    context.interpolationQuality = quality
+    context.draw(image, in: size.bounds)
+    let blur = strong ? telegramFastBlurMore : telegramFastBlur
+    blur(Int32(size.width), Int32(size.height), Int32(context.bytesPerRow), context.data!)
+    return context.makeImage()
+}
 
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
+func blurredMediaThumbnail(_ image: CGImage, strong: Bool) -> CGImage? {
+    blurredMediaImage(image, size: image.size.aspectFitted(CGSize(width: 150, height: 150)), strong: strong)
+}
 
-    let fullSizeImage = fullSizeComplete ? fullSizeData.flatMap { decodeFullMediaImage($0, identity: data.fullSizeIdentity) } : nil
-    let thumbnailSkipped = thumbnailData != nil && fullSizeImage.map(isOpaque) == true
-    let thumbnailImage = thumbnailSkipped ? nil : thumbnailData.flatMap { decodeFullMediaImage($0, identity: data.thumbnailIdentity) }
-    guard fullSizeImage != nil || thumbnailImage != nil else { return nil }
+func concealedMediaImage(_ data: Data?, identity: String? = nil) -> CGImage? {
+    guard let image = data.flatMap({ decodeFullMediaImage($0, identity: identity) }) else { return nil }
+    return blurredMediaImage(image, size: image.size.aspectFilled(CGSize(width: 20, height: 20)), strong: false)
+        .flatMap { blurredMediaImage($0, size: image.size.aspectFitted(CGSize(width: 100, height: 100)), strong: false) }
+}
 
-    let blurredThumbnailImage = thumbnailImage.flatMap { blurredMediaThumbnail($0, flipped: true, strong: false) }
+public extension TransformImageArguments {
+    var mediaSize: CGSize {
+        let filled = imageSize.aspectFilled(boundingSize)
+        return resizeMode == .none ? filled : filled.fitted(imageSize)
+    }
 
-    context.withFlippedContext(isHighQuality: fullSizeImage != nil, { c in
-        c.setBlendMode(.copy)
-        if arguments.imageSize.width < arguments.boundingSize.width || arguments.imageSize.height < arguments.boundingSize.height {
-            //c.setFillColor(NSColor(white: 0.0, alpha: 0.4).cgColor)
-            c.fill(arguments.drawingRect)
+    var underfills: Bool { imageSize.width < boundingSize.width || imageSize.height < boundingSize.height }
+
+    var blursBackground: Bool { boundingSize != imageSize && resizeMode == .blurBackground }
+
+    func centered(_ size: CGSize, scale: CGFloat) -> CGRect {
+        CGRect(origin: CGPoint(x: floorToScreenPixels(scale, (boundingSize.width - size.width) / 2), y: floorToScreenPixels(scale, (boundingSize.height - size.height) / 2)), size: size)
+    }
+
+    func bitmap(scale: CGFloat, isHighQuality: Bool = true, _ draw: (CGContext) -> Void) -> CGContext {
+        let context = CGContext.bitmap(size: drawingSize, scale: scale, clear: true)
+        context.withFlippedContext(isHighQuality: isHighQuality, draw)
+        addCorners(context, arguments: self, scale: scale)
+        return context
+    }
+
+    func layered(scale: CGFloat, rect: CGRect, blurred: CGImage?, image: CGImage?, isHighQuality: Bool, quality: CGInterpolationQuality = .medium, coversThumbnail: Bool = false, background: (CGContext) -> Void) -> CGContext {
+        bitmap(scale: scale, isHighQuality: isHighQuality) { context in
+            context.setBlendMode(.copy)
+            background(context)
+            if let blurred {
+                context.interpolationQuality = .low
+                context.draw(blurred, in: rect)
+                context.setBlendMode(.normal)
+            }
+            if coversThumbnail { context.setBlendMode(.normal) }
+            if let image {
+                context.interpolationQuality = quality
+                context.draw(image, in: rect)
+            }
         }
+    }
 
-
-        c.setBlendMode(.copy)
-        if let cgImage = blurredThumbnailImage {
-            c.interpolationQuality = .low
-            c.draw(cgImage, in: fittedRect)
-            c.setBlendMode(.normal)
+    @discardableResult
+    func drawBackdrop(_ source: CGImage?, strong: Bool = true, in context: CGContext) -> Bool {
+        guard boundingSize != imageSize else { return false }
+        switch resizeMode {
+        case .blurBackground:
+            guard let source, let blurred = blurredMediaImage(source, size: source.size.aspectFitted(CGSize(width: 74, height: 74)), strong: strong) else { break }
+            let filled = source.size.aspectFilled(boundingSize)
+            context.interpolationQuality = strong ? .medium : .low
+            context.draw(blurred, in: CGRect(origin: CGPoint(x: (boundingSize.width - filled.width) / 2, y: (boundingSize.height - filled.height) / 2), size: filled))
+            context.setBlendMode(.normal)
+            context.setFillColor(theme.colors.background.withAlphaComponent(0.5).cgColor)
+        case let .fill(color):
+            context.setFillColor(color)
+        case .fillTransparent:
+            context.setFillColor(theme.colors.transparentBackground)
+        case .none, .imageColor:
+            return false
         }
-
-        if blurredThumbnailImage == nil && thumbnailSkipped {
-
-            c.setBlendMode(.normal)
-
-        }
-
-        if let fullSizeImage = fullSizeImage {
-            c.interpolationQuality = .medium
-            c.draw(fullSizeImage, in: fittedRect)
-        }
-    })
-
-    addCorners(context, arguments: arguments, scale: scale)
-
-    return context
+        context.fill(drawingRect)
+        return true
+    }
 }

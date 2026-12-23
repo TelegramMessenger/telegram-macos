@@ -1,4 +1,5 @@
-import WebKit
+import WebKit; import PlatformServices
+import BrowserFind
 import LockdownDialogs
 import InAppSettings
 import InputDataUI
@@ -16,9 +17,9 @@ func WebsitePage(context: any AccountContextProtocol, url: String, browser: Brow
     let page = WebsiteSession(context: context, url: url, browser: browser)
     guard let login = BrowserHooks.shared.linkAuthorization?(context, { [weak page] token in page?.consumeLogin(token) }) else { return nil }
     page.login = login
-    guard let controller = LoomScreens.make(.bundled(id: "webapp.website", bundle: .module),
-        environment: environment, account: context, state: ["source": .string(login.key), "page": page.record],
-        media: { [weak page] element, _ in element.style.image == "website:page" ? page?.control : nil },
+    let media: LoomNativeControlFactory = { [weak page] element, _ in element.style.image == "website:page" ? page?.control : nil }
+    guard let controller = LoomScreens.controller("webapp.website", environment: environment, account: context,
+        state: ["source": .string(login.key), "address": .string(url)], native: ["media": media],
         onResult: { _ in browser.close(confirm: false) }) as? LoomScreenController else { return nil }
     page.attach(controller)
     return WebpageModalPage(controller: controller, page: page)
@@ -54,7 +55,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         didSet {
             state.set(currentState)
             if currentState.url != oldValue.url || currentState.isBackButton != oldValue.isBackButton {
-                screen?.set("page", record)
+                publishLocation()
             }
         }
     }
@@ -75,7 +76,8 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
 
     private lazy var webView = makeWebView()
     fileprivate lazy var control = WebsiteControl(webView: webView)
-    var findWebView: WKWebView? { webView }
+    private lazy var findTargetStorage = WebKitPageFindTarget { [weak self] in self?.webView }
+    var findTarget: (any BrowserPageFindTarget)? { findTargetStorage }
     var window: Window? { screen?.window }
 
     init(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager) {
@@ -100,14 +102,12 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         state.get()
     }
 
-    var record: Value {
+    private func publishLocation() {
         let address = currentState.url ?? url
-        var mainPage = ""
-        if let url = URL(string: address), let (path, host) = BrowserHooks.shared.urlWithoutScheme(url),
-           path != host, let scheme = url.scheme {
-            mainPage = scheme + "://" + host
-        }
-        return .record(["url": .string(address), "mainPage": .string(mainPage), "canGoBack": .bool(currentState.isBackButton)])
+        let parsed = URL(string: address)
+        let parts = parsed.flatMap(BrowserHooks.shared.urlWithoutScheme)
+        send("location", [.string(address), parsed?.scheme.map(Value.string) ?? .null,
+            parts.map { .string($0.0) } ?? .null, parts.map { .string($0.1) } ?? .null, .bool(currentState.isBackButton)])
     }
 
     func attach(_ controller: LoomScreenController) {
@@ -147,6 +147,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
     func load() {
         guard !didLoad else { return }
         didLoad = true
+        publishLocation()
         MiniAppAgentBridge.register(self)
         guard let url = URL(string: url) else { return }
         if url.isFileURL {
@@ -192,7 +193,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
         let view = WebsiteWebView(frame: .zero, configuration: configuration)
         view.onWindowChange = { [weak self] in self?.windowChanged($0) }
         view.allowsLinkPreview = true
-        if #available(macOS 12.0, *) { view.underPageBackgroundColor = theme.colors.listBackground }
+        if #available(macOS 12.0, *) { view.underPageBackgroundColor = theme.colors.listBackground.nsColor }
         view.navigationDelegate = self
         view.uiDelegate = self
         observations = [
@@ -289,7 +290,7 @@ private final class WebsiteSession: NSObject, BrowserPage, WKNavigationDelegate,
     func enterFullscreen() {
         guard !enteredFullScreen, webView.url?.isFileURL == true, let window, !window.isFullScreen else { return }
         enteredFullScreen = true
-        fullScreenObserver = NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+        fullScreenObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidExitFullScreen), object: window, queue: .main) { [weak self] _ in
             self?.removeFullScreenObserver()
             self?.send("fullscreenExited")
         }

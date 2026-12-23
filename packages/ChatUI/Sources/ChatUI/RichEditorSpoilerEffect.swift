@@ -1,5 +1,7 @@
-import AppKit
+import Foundation
+import Colors
 import InputDataUI
+import PlatformServices
 import LoomCore
 import LoomUI
 import RichTextEditorViews
@@ -8,7 +10,7 @@ import RichTextEditorViews
 final class RichEditorSpoilerEffect: SpoilerEffect {
     private static let document = try? LoomScreenSource.bundled(id: "chat.rich-editor.spoiler", bundle: .module).bundledDocument()
 
-    private let surface: LoomView
+    let surface: LoomView
     private let dust: RichEditorSpoilerParticles
 
     init() {
@@ -32,16 +34,14 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
         }
     }
 
-    var nsView: NSView { surface }
-
     var isRevealed: Bool { surface.runtime.value(of: "revealed")?.isTruthy == true }
 
-    func update(size: CGSize, color: NSColor, lineRects: [CGRect], wordRects: [CGRect]) {
+    func update(size: CGSize, color: CGColor, lineRects: [CGRect], wordRects: [CGRect]) {
         let area = wordRects.reduce(Float.zero) { $0 + Float($1.width * $1.height) }
         surface.performPresentationUpdate {
             surface.runtime.handle("measure", [.double(size.width), .double(size.height), .double(Double(area))])
             let rate = surface.runtime.value(of: "birthRate")?.asFiniteFloat ?? 0
-            SpoilerDust.update(dust.particles, rect: CGRect(origin: .zero, size: size), color: color.cgColor, wordRects: wordRects, birthRate: rate)
+            SpoilerDust.update(dust.particles, rect: CGRect(origin: .zero, size: size), color: color, wordRects: wordRects, birthRate: rate)
             surface.updateNow()
         }
     }
@@ -61,13 +61,9 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
     }
 }
 
-private final class RichEditorSpoilerParticles: LoomHostedLayer {
+private final class RichEditorSpoilerParticles: LoomHostedArtwork {
     let particles = SpoilerDust.make()
-
-    var layer: CALayer { particles }
-    var playsMedia: Bool { true }
     var onPlayback: ((Bool) -> Void)?
-    func setPlayable(_ playable: Bool) { onPlayback?(playable) }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+    init() { super.init(particles) }
+    override func playbackChanged() { onPlayback?(isPlayable) }
 }

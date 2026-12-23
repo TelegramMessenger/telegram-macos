@@ -1,9 +1,7 @@
 import ColorPalette
-import CoreGraphics
 import Foundation
 import InputDataUI
-import LoomCore
-import LoomAppKit
+import LoomAppKit; import LoomCore
 import LoomTelegram
 import LoomUI
 import Postbox
@@ -13,24 +11,11 @@ import TelegramCore
 import TelegramTheme
 import ThemeSettings
 
-public enum AvatarConstructor {
-    public static func register(deliver: @escaping (LoomScreenArguments, MediaObjectToAvatar) -> Void) {
-        LoomScreenRegistry.registerScreen("avatar.constructor", bundle: .module, requiresAccount: true) { _, args in
-            guard let context = args.context else { return nil }
-            let session = AvatarConstructorSession(context: context, videoSignal: args.native("deliver") ?? { deliver(args, $0) })
-            let libraries = LoomTelegramLibraries.requests { command, args, call in
-                if command == "set", case let .record(still)? = args.first { session.set(still) }
-                call.reply(.null)
-            }
-            return LoomScreenConfiguration(state: ["peerId": .string(String(context.peerId.toInt64())), "gradients": session.gradientSwatches],
-                libraries: libraries, media: session.media, layers: session.layers, images: session.images, configure: { content in
-                    if let modal = content as? LoomScreenModal { session.attach(to: modal.screen) }
-                })
-        }
-    }
+public func presentAvatarConstructor(context: any AccountContextProtocol, for window: Window? = nil, deliver: @escaping (MediaObjectToAvatar) -> Void) {
+    LoomScreens.present("avatar.constructor", context: context, native: ["peerId": context.peerId, "avatar": AvatarConstructorSession(context: context, videoSignal: deliver)], window: window)
 }
 
-private final class AvatarConstructorSession {
+private final class AvatarConstructorSession: LoomScreenLibrary {
     private static let premiumPreviewWidth: CGFloat = 540
     private static let stickerPrefix = "avatarConstructor:sticker:"
     private let context: any AccountContextProtocol
@@ -52,7 +37,7 @@ private final class AvatarConstructorSession {
         var swatches: [Value] = []
         for index in 0 ..< 7 {
             let pair = dayClassicPalette.peerColors(index)
-            let colors = [pair.top, pair.bottom].map { Self.deviceRGB($0.cgColor) }
+            let colors = [pair.top, pair.bottom].compactMap { Int(LoomColorHex.clampedSRGB($0, prefixed: false).prefix(6), radix: 16) }
             swatches.append(.record(["id": .string("g\(index)"), "colors": .list(colors.map { .int($0) })]))
         }
         self.gradientSwatches = .list(swatches)
@@ -62,7 +47,16 @@ private final class AvatarConstructorSession {
         wallpapersDisposable.dispose()
     }
 
-    func attach(to screen: LoomScreenController) {
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["gradients"] = gradientSwatches
+        screen.libraries = LoomTelegramLibraries.requests { command, args, call in
+            if command == "set", case let .record(still)? = args.first { self.set(still) }
+            call.reply(.null)
+        }
+        (screen.media, screen.layers, screen.images) = (media, layers, images)
+    }
+
+    func attach(_ screen: LoomScreenController) {
         self.screen = screen
         let wallpapers = screen.hostObject("avatar.wallpapers") { ValuePromise<[TelegramWallpaper]>(ignoreRepeated: true) }
         wallpapersDisposable.set((wallpapers.get() |> deliverOnMainQueue).start(next: { [weak self] wallpapers in
@@ -82,7 +76,18 @@ private final class AvatarConstructorSession {
             let name = element.style.image
             guard name.hasPrefix("avatarConstructor:") else { return nil }
             let kind = String(name.dropFirst("avatarConstructor:".count))
-            guard kind == "emojis" || kind == "stickers", let picker = self.picker(kind) else { return nil }
+            guard kind == "emojis" || kind == "stickers" else { return nil }
+            if self.pickers[kind] == nil {
+                let id = kind == "emojis" ? "entertainment.emojies" : "entertainment.stickers"
+                guard let page = LoomScreens.controller(id, context: self.context, state: ["mode": "selectAvatar"]) as? LoomScreenController else { return nil }
+                page.onResult = { [weak self, weak page] result in
+                    guard case let .record(record) = result, let file = page?.stickerFiles.file(record["file"]?.text ?? "") else { return }
+                    self?.send(kind, event: record["premium"] == true ? "premium" : "pick", file: file)
+                }
+                page.loadViewIfNeeded()
+                self.pickers[kind] = page
+            }
+            guard let picker = self.pickers[kind] else { return nil }
             self.pickerChanged[kind] = changed
             return LoomViewSlot(picker.view, owner: picker)
         }
@@ -117,28 +122,6 @@ private final class AvatarConstructorSession {
         ])
     }
 
-    private func picker(_ kind: String) -> LoomScreenHost? {
-        if let picker = pickers[kind] { return picker }
-        let picker: LoomScreenHost?
-        if kind == "emojis" {
-            picker = AppActions.perform(.avatarEditorMakeEmojiPicker, context, ({ [weak self] file in
-                self?.send(kind, event: "pick", file: file)
-            }, { [weak self] file, _ in
-                self?.send(kind, event: "premium", file: file)
-            })) ?? nil
-        } else {
-            picker = AppActions.perform(.avatarEditorMakeStickerPicker, context, ({ [weak self] file in
-                self?.send(kind, event: "pick", file: file)
-            }, { [weak self] file, _ in
-                self?.send(kind, event: "premium", file: file)
-            })) ?? nil
-        }
-        guard let picker else { return nil }
-        picker.loadViewIfNeeded()
-        pickers[kind] = picker
-        return picker
-    }
-
     private func send(_ kind: String, event: String, file: TelegramMediaFile) {
         files["\(file.fileId.namespace):\(file.fileId.id)"] = file
         var fields: [String: Value] = [
@@ -149,13 +132,6 @@ private final class AvatarConstructorSession {
             fields["preview"] = preview
         }
         pickerChanged[kind]?(.record(fields))
-    }
-
-    private static func deviceRGB(_ color: CGColor) -> Int {
-        let rgb = color.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil) ?? color
-        guard let components = rgb.components, components.count >= 3 else { return 0 }
-        let component: (CGFloat) -> Int = { Int(max(0, min(255, ($0 * 255).rounded()))) }
-        return (component(components[0]) << 16) | (component(components[1]) << 8) | component(components[2])
     }
 
     func set(_ still: LoomRecord) {

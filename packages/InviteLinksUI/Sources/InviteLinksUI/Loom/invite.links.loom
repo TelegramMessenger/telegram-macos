@@ -4,6 +4,7 @@ meta ready = "data"
 meta widthState = "width"
 meta navigationTitleState = "navTitle"
 meta navigationStatusState = "navStatus"
+requires account, peerId
 
 import peers
 import time
@@ -95,9 +96,9 @@ on saved(result) {
 
 on linkShare(url) { ui.share(url) }
 
-on linkUsage(url) { ui.modal("invite.details", ["peerId": peerId, "link": url, "isChannel": isChannel], "detailsClosed", ["source": "primaryUsage"]) }
+on linkUsage(url) { ui.modal("invite.details", ["peerId": peerId, "link": url, "isChannel": data.isChannel], "detailsClosed", ["source": "primaryUsage"]) }
 
-on linkOpen(url, id) { ui.modal("invite.details", ["peerId": peerId, "link": url, "isChannel": isChannel], "detailsClosed", ["source": id]) }
+on linkOpen(url, id) { ui.modal("invite.details", ["peerId": peerId, "link": url, "isChannel": data.isChannel], "detailsClosed", ["source": id]) }
 
 on linkMenu(url) {
     let link = selected(url)
@@ -136,7 +137,7 @@ on linkAction(choice) {
     } else if url != nil && action == "share" && usable(link) {
         ui.share(url)
     } else if url != nil && action == "qr" && (usable(link) || (link != nil && url == data.primary.url)) {
-        ui.modal("invite.qr", ["link": url, "isChannel": isChannel], "qrClosed")
+        ui.modal("invite.qr", ["link": url, "isChannel": data.isChannel], "qrClosed")
     } else if action == "edit" && link != nil && !link.revoked && !link.permanent {
         ui.modal("invite.edit", ["peerId": peerId, "invite": link], "saved")
     } else if action == "delete" && link.revoked && busy == "" {
@@ -263,7 +264,7 @@ SettingsPage(ready: data.ready, sections: [
                     for creator, i in data.creators key creator.id {
                         VStack(spacing: 0) {
                             PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count))
-                                .onTap { ui.push("invite.links", ["peerId": peerId, "adminId": creator.id, "isChannel": isChannel]) }
+                                .onTap { ui.push("invite.links", ["peerId": peerId, "adminId": creator.id, "isChannel": data.isChannel]) }
                             if i < count(data.creators) - 1 { RowSeparator(inset: 46) } else { Spacer().frame(height: 1) }
                         }.fillWidth()
                     }

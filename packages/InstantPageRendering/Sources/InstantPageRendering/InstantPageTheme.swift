@@ -1,12 +1,12 @@
-import Cocoa
+import Colors; import Foundation
 import InAppSettings
 
 public struct InstantPageTextAttributes {
     public let font: InstantPageFont
-    public let color: NSColor
+    public let color: PlatformColor
     public let underline: Bool
     
-    public init(font: InstantPageFont, color: NSColor, underline: Bool = false) {
+    public init(font: InstantPageFont, color: PlatformColor, underline: Bool = false) {
         self.font = font
         self.color = color
         self.underline = underline
@@ -74,43 +74,43 @@ public struct InstantPageTextCategories {
 
 public final class InstantPageTheme {
     public let type: InstantPageThemeType
-    public let pageBackgroundColor: NSColor
+    public let pageBackgroundColor: PlatformColor
     
     public let textCategories: InstantPageTextCategories
     public let serif: Bool
     
-    public let codeBlockBackgroundColor: NSColor
+    public let codeBlockBackgroundColor: PlatformColor
     
-    public let linkColor: NSColor
-    public let textHighlightColor: NSColor
-    public let linkHighlightColor: NSColor
-    public let markerColor: NSColor
+    public let linkColor: PlatformColor
+    public let textHighlightColor: PlatformColor
+    public let linkHighlightColor: PlatformColor
+    public let markerColor: PlatformColor
     
-    public let panelBackgroundColor: NSColor
-    public let panelHighlightedBackgroundColor: NSColor
-    public let panelPrimaryColor: NSColor
-    public let panelSecondaryColor: NSColor
-    public let panelAccentColor: NSColor
+    public let panelBackgroundColor: PlatformColor
+    public let panelHighlightedBackgroundColor: PlatformColor
+    public let panelPrimaryColor: PlatformColor
+    public let panelSecondaryColor: PlatformColor
+    public let panelAccentColor: PlatformColor
     
-    public let tableBorderColor: NSColor
-    public let tableHeaderColor: NSColor
-    public let controlColor: NSColor
+    public let tableBorderColor: PlatformColor
+    public let tableHeaderColor: PlatformColor
+    public let controlColor: PlatformColor
     
-    public let imageTintColor: NSColor?
+    public let imageTintColor: PlatformColor?
     
-    public let overlayPanelColor: NSColor
+    public let overlayPanelColor: PlatformColor
 
-    public let separatorColor: NSColor
-    public let quoteAccentColor: NSColor
+    public let separatorColor: PlatformColor
+    public let quoteAccentColor: PlatformColor
 
-    public let buttonDangerColor: NSColor
-    public let buttonSuccessColor: NSColor
-    public let checklistBorderColor: NSColor
+    public let buttonDangerColor: PlatformColor
+    public let buttonSuccessColor: PlatformColor
+    public let checklistBorderColor: PlatformColor
 
-    public let checkboxFill: NSColor
-    public let checkboxForeground: NSColor
+    public let checkboxFill: PlatformColor
+    public let checkboxForeground: PlatformColor
 
-    public init(type: InstantPageThemeType, pageBackgroundColor: NSColor, textCategories: InstantPageTextCategories, serif: Bool, codeBlockBackgroundColor: NSColor, linkColor: NSColor, textHighlightColor: NSColor, linkHighlightColor: NSColor, markerColor: NSColor, panelBackgroundColor: NSColor, panelHighlightedBackgroundColor: NSColor, panelPrimaryColor: NSColor, panelSecondaryColor: NSColor, panelAccentColor: NSColor, tableBorderColor: NSColor, tableHeaderColor: NSColor, controlColor: NSColor, imageTintColor: NSColor?, overlayPanelColor: NSColor, separatorColor: NSColor, quoteAccentColor: NSColor, buttonDangerColor: NSColor = NSColor(rgb: 0xff3b30), buttonSuccessColor: NSColor = NSColor(rgb: 0x34c759), checklistBorderColor: NSColor? = nil, checkboxFill: NSColor = NSColor(rgb: 0x007aff), checkboxForeground: NSColor = NSColor(rgb: 0xffffff)) {
+    public init(type: InstantPageThemeType, pageBackgroundColor: PlatformColor, textCategories: InstantPageTextCategories, serif: Bool, codeBlockBackgroundColor: PlatformColor, linkColor: PlatformColor, textHighlightColor: PlatformColor, linkHighlightColor: PlatformColor, markerColor: PlatformColor, panelBackgroundColor: PlatformColor, panelHighlightedBackgroundColor: PlatformColor, panelPrimaryColor: PlatformColor, panelSecondaryColor: PlatformColor, panelAccentColor: PlatformColor, tableBorderColor: PlatformColor, tableHeaderColor: PlatformColor, controlColor: PlatformColor, imageTintColor: PlatformColor?, overlayPanelColor: PlatformColor, separatorColor: PlatformColor, quoteAccentColor: PlatformColor, buttonDangerColor: PlatformColor = PlatformColor(rgb: 0xff3b30), buttonSuccessColor: PlatformColor = PlatformColor(rgb: 0x34c759), checklistBorderColor: PlatformColor? = nil, checkboxFill: PlatformColor = PlatformColor(rgb: 0x007aff), checkboxForeground: PlatformColor = PlatformColor(rgb: 0xffffff)) {
         self.type = type
         self.pageBackgroundColor = pageBackgroundColor
         self.textCategories = textCategories
@@ -168,9 +168,9 @@ public final class InstantPageTheme {
 }
 
 private func readerTextCategories(text: UInt32, secondary: UInt32) -> InstantPageTextCategories {
-    let textColor = NSColor(rgb: text)
-    let secondaryColor = NSColor(rgb: secondary)
-    func attributes(_ size: CGFloat, spacing: CGFloat = 1.0, color: NSColor) -> InstantPageTextAttributes {
+    let textColor = PlatformColor(rgb: text)
+    let secondaryColor = PlatformColor(rgb: secondary)
+    func attributes(_ size: CGFloat, spacing: CGFloat = 1.0, color: PlatformColor) -> InstantPageTextAttributes {
         return InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: size, lineSpacingFactor: spacing), color: color)
     }
     return InstantPageTextCategories(
@@ -192,20 +192,20 @@ private func readerTheme(
     panel: UInt32, pressed: UInt32, accent: UInt32, border: UInt32, header: UInt32, control: UInt32,
     panelText: UInt32 = 0, overlay: UInt32? = nil, imageTint: UInt32? = nil
 ) -> InstantPageTheme {
-    let backgroundColor = NSColor(rgb: background)
-    let textColor = NSColor(rgb: text)
-    let secondaryColor = NSColor(rgb: secondary)
+    let backgroundColor = PlatformColor(rgb: background)
+    let textColor = PlatformColor(rgb: text)
+    let secondaryColor = PlatformColor(rgb: secondary)
     return InstantPageTheme(
         type: type, pageBackgroundColor: backgroundColor,
         textCategories: readerTextCategories(text: text, secondary: secondary), serif: false,
-        codeBlockBackgroundColor: NSColor(rgb: code), linkColor: NSColor(rgb: link),
-        textHighlightColor: NSColor(rgb: highlight.0, alpha: highlight.1),
-        linkHighlightColor: NSColor(rgb: link, alpha: linkAlpha), markerColor: NSColor(rgb: marker),
-        panelBackgroundColor: NSColor(rgb: panel), panelHighlightedBackgroundColor: NSColor(rgb: pressed),
-        panelPrimaryColor: NSColor(rgb: panelText), panelSecondaryColor: secondaryColor,
-        panelAccentColor: NSColor(rgb: accent), tableBorderColor: NSColor(rgb: border),
-        tableHeaderColor: NSColor(rgb: header), controlColor: NSColor(rgb: control),
-        imageTintColor: imageTint.map { NSColor(rgb: $0) }, overlayPanelColor: overlay.map { NSColor(rgb: $0) } ?? backgroundColor,
+        codeBlockBackgroundColor: PlatformColor(rgb: code), linkColor: PlatformColor(rgb: link),
+        textHighlightColor: PlatformColor(rgb: highlight.0, alpha: highlight.1),
+        linkHighlightColor: PlatformColor(rgb: link, alpha: linkAlpha), markerColor: PlatformColor(rgb: marker),
+        panelBackgroundColor: PlatformColor(rgb: panel), panelHighlightedBackgroundColor: PlatformColor(rgb: pressed),
+        panelPrimaryColor: PlatformColor(rgb: panelText), panelSecondaryColor: secondaryColor,
+        panelAccentColor: PlatformColor(rgb: accent), tableBorderColor: PlatformColor(rgb: border),
+        tableHeaderColor: PlatformColor(rgb: header), controlColor: PlatformColor(rgb: control),
+        imageTintColor: imageTint.map { PlatformColor(rgb: $0) }, overlayPanelColor: overlay.map { PlatformColor(rgb: $0) } ?? backgroundColor,
         separatorColor: secondaryColor, quoteAccentColor: textColor
     )
 }

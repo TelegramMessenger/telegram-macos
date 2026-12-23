@@ -1,10 +1,10 @@
 import LoomUI
-import Cocoa
-import LoomAppKit
+import LoomCore; import Foundation
+import PlatformServices
 import InputView
 import SwiftSignalKit
 
-public final class ChatLoomDrawnRowInteraction: NSObject, NSViewToolTipOwner {
+public final class ChatLoomDrawnRowInteraction: NSObject {
     public struct HoverText {
         public let frame: CGRect
         public let layout: ChatDrawnSelectableText
@@ -89,8 +89,8 @@ public final class ChatLoomDrawnRowInteraction: NSObject, NSViewToolTipOwner {
 
     public private(set) var hostsAllRows: Bool
     private var assistiveTechnologyObservation: PlatformObservation?
-    private weak var tooltipHost: NSView?
-    public private(set) var tooltip: (key: Int, tips: [CGRect], tags: [NSView.ToolTipTag])?
+    public private(set) var tooltip: (key: Int, tips: [CGRect], shown: AnyObject)?
+    private weak var tooltipHost: LoomView?
     private var longHover: LongHover?
 
     public static var assistiveTechnologyRunning: Bool {
@@ -121,7 +121,6 @@ public final class ChatLoomDrawnRowInteraction: NSObject, NSViewToolTipOwner {
 
     deinit {
         assistiveTechnologyObservation?.cancel()
-        if let tooltip, let host = tooltipHost { tooltip.tags.forEach(host.removeToolTip) }
         longHover?.cancel()
     }
 
@@ -132,27 +131,24 @@ public final class ChatLoomDrawnRowInteraction: NSObject, NSViewToolTipOwner {
         native?.refresh(animated: false)
     }
 
-    public func hover(key: Int?, tips: [CGRect], in host: NSView) {
+    public func hover(key: Int?, tips: [CGRect], in host: LoomView) {
         let tips = tips.filter { !$0.isEmpty && !$0.isNull && !$0.isInfinite }
         guard let key, !tips.isEmpty else {
             removeTooltip()
             return
         }
         if let tooltip, tooltip.key == key, tooltip.tips == tips, tooltipHost === host { return }
-        removeTooltip()
+        tooltip = nil
+        guard let shown = ChatDrawnRowsHooks.shared.makeTooltip(tips, host, { [weak self] in self?.tooltipText?(key) ?? "" }) else { return }
+        tooltip = (key, tips, shown)
         tooltipHost = host
-        tooltip = (key, tips, tips.map { host.addToolTip($0, owner: self, userData: nil) })
     }
 
     public func removeTooltip() {
-        if let tooltip, let host = tooltipHost {
-            tooltip.tags.forEach(host.removeToolTip)
-        }
         tooltip = nil
-        tooltipHost = nil
     }
 
-    public func hoverLink(key: Int, link: HoverLink?, in view: NSView) {
+    public func hoverLink(key: Int, link: HoverLink?, in view: LoomView) {
         guard let link, link.layout.interactions.longHoverOnLink != nil else { return cancelLongHover() }
         if let current = longHover, current.key == key, current.layout?.isSameText(as: link.layout) == true,
            current.range == link.range || current.sameLink(link.value) { return }
@@ -183,10 +179,5 @@ public final class ChatLoomDrawnRowInteraction: NSObject, NSViewToolTipOwner {
         let state = longHover
         longHover = nil
         state?.cancel()
-    }
-
-    public func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
-        guard let tooltip, view === tooltipHost, tooltip.tags.contains(tag) else { return "" }
-        return tooltipText?(tooltip.key) ?? ""
     }
 }

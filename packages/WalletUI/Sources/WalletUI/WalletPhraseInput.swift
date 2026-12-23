@@ -6,7 +6,9 @@ import TelegramUtils
 import WalletContext
 import PasscodeCore
 import AppAnalytics
+import InputDataUI
 import LoomCore
+import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 
@@ -58,7 +60,7 @@ func walletCanSubmitImport(_ state: WalletImportState, walletState: WalletContex
 }
 
 @available(macOS 10.15, *)
-public final class WalletPhraseInput: LoomProtectedWords {
+public final class WalletPhraseInput: LoomProtectedWords, LoomBoundLibrary {
     public var snapshot: (() -> WalletContext.State)?
     public var prepareRecovery: (([String], PasscodeSession) -> Signal<WalletContext.PreparedRecoveryPhraseImport, WalletContext.WalletError>)?
     public var completeRecovery: ((WalletContext.PreparedRecoveryPhraseImport, PasscodeSession) -> Signal<WalletContext.WalletInfo, WalletContext.WalletError>)?
@@ -97,11 +99,13 @@ public final class WalletPhraseInput: LoomProtectedWords {
         return "walletImport.suggestion.\(position)"
     }
 
-    init(context: any AccountContextProtocol, walletContext: WalletContext, mode: WalletImportMode, onVerified: ((LoomSpinnerBinding) -> Void)?) {
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let walletContext: WalletContext = arguments.native("wallet") else { return nil }
+        let mode: WalletImportMode = arguments.native("mode") ?? .importWallet
         self.context = context
         self.walletContext = walletContext
         self.mode = mode
-        self.onVerified = onVerified
+        self.onVerified = arguments.native("verify")
         self.importFlow = WalletFlowAuthorization(walletContext: walletContext, reason: walletConfirmAccessFlowReason)
 
         let verificationIndices: [Int]
@@ -126,6 +130,14 @@ public final class WalletPhraseInput: LoomProtectedWords {
         let hasPasteboard = !self.isVerification && Platform.current.pasteboard.availableType(from: [.string]) != nil
         self.stateValue = Atomic(value: WalletImportState(words: Array(repeating: "", count: fieldCount), hasPasteboardText: hasPasteboard))
         self.actionsDisposable.add(operationDisposable)
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let libraries = LoomLibraries([LoomTelegramLibraries.app])
+        installClipboard(in: libraries)
+        screen.libraries = libraries
+        screen.meta["analytics"] = .string(Self.analytics(for: mode).rawValue)
+        if screen.state["backupVerification"]?.isTruthy == true { screen.meta["presentation"] = "page" }
     }
 
     deinit {

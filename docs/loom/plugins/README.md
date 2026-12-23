@@ -172,4 +172,4 @@ All 10 samples ship as `.loom` source only (no `.loomb`), run at `.user` trust w
 
 The AI Assistant can build and preview plugin drafts. Installing a draft requires a signature accepted by the same installer. See [building UI from plain words](../../../tools/agent-harness/docs/building-ui.md).
 
-[Manifest reference](manifest.md) · [Extension points](extension-points.md) · [Permissions](permissions.md) · [Real-time](realtime.md) · [The composer](permissions.md#the-composer) · [Terminal](terminal.md) · [Runtime isolation](isolation.md)
+[Manifest reference](manifest.md) · [Extension points](extension-points.md) · [Permissions](permissions.md) · [Real-time](realtime.md) · [The composer](permissions.md#the-composer) · [Terminal](terminal.md) · [Runtime isolation](isolation.md) · [Cloud store design (P-13)](cloud-store-design.md) · [Platform gaps & proposals](gaps.md)

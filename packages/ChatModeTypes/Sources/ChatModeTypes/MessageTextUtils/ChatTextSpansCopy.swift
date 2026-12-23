@@ -1,6 +1,6 @@
-import AppKit
+import Foundation
 import InputView
-import LoomAppKit; import FoundationUtils
+import LoomUI; import PlatformServices; import FoundationUtils
 import TelegramCore
 
 extension ChatTextSpans: ChatTextValue {
@@ -56,7 +56,7 @@ extension ChatTextSpans: ChatTextValue {
             .sorted { $0.range.location < $1.range.location }.map { ($0.range, $0.text) }
     }
 
-    public func color(at index: Int) -> NSColor? {
+    public func color(at index: Int) -> PlatformColor? {
         index >= 0 && index < (string as NSString).length ? ink(at: index) : nil
     }
 

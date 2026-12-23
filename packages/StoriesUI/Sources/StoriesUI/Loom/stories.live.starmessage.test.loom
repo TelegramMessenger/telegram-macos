@@ -39,3 +39,10 @@ test "a minimum on or above the first breakpoint keeps its original interval" {
     set(sliderMinimum: 10000)
     expect(sliderPosition(10000) == 10000 && sliderAmount(10000) == 10000)
 }
+
+test "a pin shorter than a minute is shown in seconds" {
+    set(perkTiers: [["minimum": 10, "period": 60, "length": 60, "emojis": 1], ["minimum": 0, "period": 30, "length": 30, "emojis": 0]], amount: 9)
+    expect(element("period").text == "30s pin in chat")
+    set(amount: 10)
+    expect(element("period").text == "1m pin in chat")
+}

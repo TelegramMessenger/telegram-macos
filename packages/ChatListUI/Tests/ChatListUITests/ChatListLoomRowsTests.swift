@@ -3,7 +3,7 @@ import AppKit
 import ObjcUtils
 import Postbox
 import TelegramCore
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import LoomCore
 @testable import LoomUI
 import TelegramTheme
@@ -102,7 +102,7 @@ final class ChatListLoomRowsTests: XCTestCase {
 
     func testTopicTitleLayoutCachesWidthsAndMatchesFirstLineFrame() {
         var cache = ChatListLoomRows.TopicTitleLayout()
-        let font = FontSpec(size: NSFont.normal(.text).pointSize, weight: "regular")
+        let font = FontSpec(size: LoomFont.normal(.text).pointSize, weight: "regular")
         for title in ["", "🤡 General", "Новости", "موضوع جديد", "A\tB", "e\u{301}", String(repeating: "長", count: 80)] {
             XCTAssertEqual(cache.width(title, font: font), LoomTextMetrics.containerSize(title, font: font).width)
             for width: CGFloat in [24, 120, 270] {

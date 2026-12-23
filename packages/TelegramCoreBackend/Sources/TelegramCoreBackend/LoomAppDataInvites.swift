@@ -1,9 +1,12 @@
 import Foundation
+import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+
+extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
 extension LoomAppDataAccountBackend {
     func invites(_ requestRead: LoomReadRequest, _ records: LoomAppDataRecords) -> AppDataSignal? {
@@ -27,7 +30,6 @@ extension LoomAppDataAccountBackend {
         let key = Self.joinRequestsKey(id, query)
         return scoped(\.joinRequestLists[key], { backend in
             if let current = backend.joinRequestLists[key] { return current }
-            if query.isEmpty, let shared = backend.hooks.joinRequests(id) { return shared }
             let requests = backend.engine.peers.peerInvitationImporters(peerId: id, subject: .requests(query: query.isEmpty ? nil : query))
             if query.isEmpty { requests.loadMore() }
             return requests
@@ -48,8 +50,11 @@ extension LoomAppDataAccountBackend {
             }
         }
     }
+    private static func inviteLinkStoreKey(_ id: PeerId, adminId: PeerId?) -> String {
+        "\(id.toInt64())|\(adminId?.toInt64() ?? 0)"
+    }
     public func inviteLinkStore(_ id: PeerId, adminId: PeerId?) -> LoomAppDataInviteLinkStore {
-        let key = "\(id.toInt64())|\(adminId?.toInt64() ?? 0)"
+        let key = Self.inviteLinkStoreKey(id, adminId: adminId)
         if let store = inviteLinkStores[key]?.store { return store }
         let admins = hooks.members.map { members in members(id, .admins, 0) |> map { _ in } }
         let store = LoomAppDataInviteLinkStore(engine: engine, peerId: id, adminId: adminId, admins: admins)
@@ -147,7 +152,12 @@ extension LoomAppDataAccountBackend {
                 complete(call, engine.peers.revokePersistentPeerExportedInvitation(peerId: id) |> ignoreValues)
                 return
             }
-            let revoke = inviteLinkStore(id, holding: link).map { store, _ in store.revoke(link: link) }
+            let revoke = inviteLinkStore(id, holding: link).map { store, _ in
+                guard store.adminId != nil else { return store.revoke(link: link) }
+                return store.revoke(link: link) { [weak self] in
+                    self?.inviteLinkStores[Self.inviteLinkStoreKey(id, adminId: nil)]?.store?.loadCreators()
+                }
+            }
             complete(call, revoke ?? (engine.peers.revokePeerExportedInvitation(peerId: id, link: link) |> ignoreValues))
         case .deleteInviteLink(_, let link):
             guard let (store, invitation) = inviteLinkStore(id, holding: link), invitation.isRevoked else { return call.fail("failed") }

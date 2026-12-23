@@ -3,13 +3,16 @@ meta presentation = "modal"
 meta button = "EncryptedExport.Done"
 meta closeButton = true
 meta closable = false
-meta ready = "data"
+meta ready = "secret"
 
 meta sensitive = true
 
 import ui
 
-state data = ["ready": false, "copied": false, "viewerName": "", "dataFolderName": ""]
+state saved = false
+state secret = nil
+state viewerName = ""
+state dataFolderName = ""
 state closing = false
 
 on primary() { emit("requestClose") }
@@ -18,7 +21,7 @@ on closeButton() { emit("requestClose") }
 on requestClose() {
     if !closing {
         closing = true
-        if data.copied {
+        if saved {
             ui.done()
         } else {
             let answer = await ui.ask(["title": l10n("EncryptedExport.SaveThePassword"), "text": l10n("EncryptedExport.UncopiedPasswordWarning"), "ok": l10n("EncryptedExport.CopyPassword"), "third": l10n("EncryptedExport.CloseAnyway")])
@@ -34,11 +37,9 @@ on requestClose() {
     }
 }
 
-on copied() { data = [...data, "copied": true] }
-
 on copyPassword() {
     ui.publish("copy")
-    emit("copied")
+    saved = true
     ui.toast(l10n("EncryptedExport.PasswordCopiedToClipboard"))
 }
 
@@ -47,16 +48,16 @@ on open(id) {
     if id == "export_reveal" { ui.publish("reveal") }
 }
 
-FormPage(ready: data.ready, sections: [
+FormPage(ready: secret != nil, sections: [
     ["header": l10n("EncryptedExport.PasswordForThisExport"), "trailing": 0, "footerColor": "text",
-     "footer": l10n(data.copied ? "EncryptedExport.PasswordCopiedAdvice" : "EncryptedExport.SavePasswordReminder"), "rows": [["kind": "password", "id": "export_password"]]],
-    ["footer": l10n("EncryptedExport.BrowserInstructions", data.viewerName, data.dataFolderName), "rows": [
+     "footer": l10n(saved ? "EncryptedExport.PasswordCopiedAdvice" : "EncryptedExport.SavePasswordReminder"), "rows": [["kind": "password", "id": "export_password"]]],
+    ["footer": l10n("EncryptedExport.BrowserInstructions", viewerName, dataFolderName), "rows": [
         ["kind": "action", "id": "export_open_browser", "title": l10n("EncryptedExport.OpenInBrowser")],
         ["kind": "action", "id": "export_reveal", "title": l10n("EncryptedExport.ShowInFinder")]]]
 ]) {
     slot row(r) {
         HStack(spacing: 16) {
-            ExportPasswordText(text: data.secret ?? "", label: l10n("EncryptedExport.ExportPassword") + ", " + (data.secret ?? "")).grow().id(r.id)
+            ExportPasswordText(text: secret ?? "", label: l10n("EncryptedExport.ExportPassword") + ", " + (secret ?? "")).grow().id(r.id)
             ImageButton(image: "icon.fastCopyLink", width: 30, height: 30, scale: 1.03)
                 .id("export_copy_password").accessibility(l10n("EncryptedExport.CopyPassword"))
                 .onTap { emit("copyPassword") }

@@ -1,4 +1,4 @@
-import QuartzCore
+import AppKit
 @_exported import LoomCore
 @_exported import LoomUI
 @_exported import PlatformLoom
@@ -7,15 +7,37 @@ import QuartzCore
 import Strings
 import SwiftSignalKit
 
+extension LoomView: @retroactive MacWidgetSurface {}
+
+public enum LoomNativeSlots {
+    private static var factories: [String: Any] = [:]
+
+    public static func register<Input>(_ id: String, _ factory: @escaping (Input) -> LoomViewSlot?) {
+        precondition(Thread.isMainThread)
+        factories[id] = factory
+    }
+
+    public static func slot<Input>(_ id: String, _ input: Input) -> LoomViewSlot? {
+        precondition(Thread.isMainThread)
+        return (factories[id] as? (Input) -> LoomViewSlot?)?(input)
+    }
+}
+
 extension HandlerPriority: ValueComparable {
     public func isValueLess(than rhs: HandlerPriority) -> Bool { rawValue < rhs.rawValue }
 }
+
+public protocol LoomControllerAttachmentKey {
+    associatedtype Value: AnyObject
+}
+
 private final class ControllerSignalBox {
     let ready = Promise<Bool>()
     let isKeyWindow = Promise<Bool>(false)
     let viewOnStage = ValuePromise<Bool>(false, ignoreRepeated: true)
     let atomicSize = Atomic<NSSize>(value: .zero)
     let changes = ValuePipe<Void>()
+    var attachments: [ObjectIdentifier: AnyObject] = [:]
 }
 private let controllerSignalLock = NSLock()
 private extension LoomController {
@@ -24,6 +46,10 @@ private extension LoomController {
         if let box = signalBox as? ControllerSignalBox { return box }
         controllerSignalLock.lock()
         defer { controllerSignalLock.unlock() }
+        return signalBoxLocked()
+    }
+
+    func signalBoxLocked() -> ControllerSignalBox {
         if let box = signalBox as? ControllerSignalBox { return box }
         let box = ControllerSignalBox()
         _ = box.atomicSize.swap(currentSize)
@@ -36,11 +62,117 @@ public typealias View = LoomHostView
 public extension View {
     var _window: Window? { super.window as? Window }
 }
-public extension LoomController {
-    var _window: Window? {
-        get { storedWindow as? Window }
-        set { storedWindow = newValue }
+public extension LoomHost {
+    func observeFrame(_ changed: @escaping () -> Void) -> () -> Void {
+        let observer = NotificationCenter.default.addObserver(forName: View.frameDidChangeNotification, object: self, queue: nil) { _ in changed() }
+        return { NotificationCenter.default.removeObserver(observer) }
     }
+}
+public extension LoomSearchField {
+    static func type(_ event: NSEvent, in target: LoomFocusTarget?) { if let input = target as? NSTextView, input.delegate is LoomSearchField { input.keyDown(with: event) } }
+}
+public extension LoomView {
+    func scrollWheel(with event: PlatformInputEvent, scrolling element: Element) { if let event = event as? NSEvent { scrollWheel(with: event, scrolling: element) } }
+    @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { (event as? LoomInputEvent).map { pagerWheel($0) } == true }
+}
+public extension LoomSections {
+    func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleScrollEvent($0) } == true }
+}
+public protocol HostedPage: AnyObject {
+    var pageHost: LoomHost { get }
+}
+
+public protocol PageStripSource: AnyObject {
+    func pageIdentifier(for object: Any) -> String
+    func pageFrame(for object: Any) -> CGRect
+    func makePage(for identifier: String) -> HostedPage
+    func prepare(_ page: HostedPage, for object: Any)
+    func pageTransitionBegan()
+    func pageSelectionChanged(to index: Int)
+    func pageTransitionEnded()
+}
+
+public final class HostedPageStrip: NSPageController, NSPageControllerDelegate {
+    private weak var source: PageStripSource?
+    private let cache = NSCache<NSString, NSViewController>()
+    private let pages = NSMapTable<NSViewController, AnyObject>.weakToStrongObjects()
+    public var selectedPage: HostedPage? { pages.object(forKey: selectedViewController) as? HostedPage }
+
+    public func install(in slot: LoomLayerSlot, source: PageStripSource, cacheLimit: Int) {
+        self.source = source
+        view = slot.view
+        cache.countLimit = cacheLimit
+        transitionStyle = .horizontalStrip
+        delegate = self
+    }
+
+    public func invalidatePage(_ identifier: String) { cache.removeObject(forKey: identifier as NSString) }
+
+    public func animateSelection(to index: Int) {
+        NSAnimationContext.runAnimationGroup({ _ in self.animator().selectedIndex = index }) { [weak self] in
+            self?.source?.pageTransitionEnded()
+        }
+    }
+
+    public func pageController(_ sender: NSPageController, identifierFor object: Any) -> String {
+        source?.pageIdentifier(for: object) ?? ""
+    }
+
+    public func pageController(_ sender: NSPageController, viewControllerForIdentifier identifier: String) -> NSViewController {
+        if let page = cache.object(forKey: identifier as NSString) { return page }
+        let page = NSViewController()
+        guard let content = source?.makePage(for: identifier), let host = content.pageHost.appKitView else { return page }
+        page.view = host
+        pages.setObject(content, forKey: page)
+        cache.setObject(page, forKey: identifier as NSString)
+        return page
+    }
+
+    public func pageController(_ sender: NSPageController, prepare page: NSViewController, with object: Any?) {
+        guard let object, let content = pages.object(forKey: page) as? HostedPage else { return }
+        source?.prepare(content, for: object)
+    }
+
+    public func pageController(_ sender: NSPageController, frameFor object: Any?) -> CGRect {
+        object.flatMap { source?.pageFrame(for: $0) } ?? view.bounds
+    }
+
+    public func pageControllerWillStartLiveTransition(_ sender: NSPageController) { source?.pageTransitionBegan() }
+    public func pageController(_ sender: NSPageController, didTransitionTo object: Any) {
+        if arrangedObjects.indices.contains(selectedIndex) { source?.pageSelectionChanged(to: selectedIndex) }
+    }
+    public func pageControllerDidEndLiveTransition(_ sender: NSPageController) { source?.pageTransitionEnded() }
+
+    #if !APP_STORE
+    @objc(_updateTemplateImageCache) func skipTemplateImageCache() {}
+    #endif
+}
+
+public protocol LoomPageFocusing: AnyObject { func firstResponder() -> NSResponder? }
+public extension LoomController {
+    subscript<Key: LoomControllerAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
+        get {
+            controllerSignalLock.lock()
+            let value = (signalBox as? ControllerSignalBox)?.attachments[ObjectIdentifier(key)]
+            controllerSignalLock.unlock()
+            return value as? Key.Value
+        }
+        set {
+            if newValue != nil { Window.installLoomBridge() }
+            let id = ObjectIdentifier(key)
+            controllerSignalLock.lock()
+            let previous: AnyObject?
+            if let newValue {
+                previous = signalBoxLocked().attachments.updateValue(newValue, forKey: id)
+            } else {
+                previous = (signalBox as? ControllerSignalBox)?.attachments.removeValue(forKey: id)
+            }
+            controllerSignalLock.unlock()
+            withExtendedLifetime(previous) {}
+        }
+    }
+
+    var _window: Window? { get { storedWindow as? Window } set { storedWindow = newValue } }
     var window: Window? { hostWindow as? Window }
     var ready: Promise<Bool> { signals.ready }
     var isKeyWindow: Promise<Bool> { signals.isKeyWindow }
@@ -53,6 +185,18 @@ public extension LoomNavigationHost {
 }
 
 public extension Window {
+    func performDrag(_ event: PlatformInputEvent) { (event as? NSEvent).map(performDrag(with:)) }
+
+    static func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool {
+        let alert = NSAlert()
+        (alert.alertStyle, alert.messageText, alert.informativeText) = (.critical, title, text)
+        alert.addButton(withTitle: keep)
+        let button = alert.addButton(withTitle: destroy)
+        if #available(macOS 11.0, *) { button.hasDestructiveAction = true }
+        Platform.current.application.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     private static let loomBridgeInstalled: Void = {
         var bridge = LoomWindowBridge()
         bridge.inLiveSwiping = { ($0 as? Window)?.inLiveSwiping == true }
@@ -61,14 +205,14 @@ public extension Window {
         bridge.abortSwiping = { ($0 as? Window)?.abortSwiping() }
         bridge.acceptsFirstMouse = { ($0 as? Window)?.acceptFirstMouse ?? true }
         bridge.ensureSwipeBlocker = { w, f in if let w = w as? Window, w.blocksNavigationSwipe == nil { w.blocksNavigationSwipe = f } }
-        bridge.setScrollWheelHandler = { w, o, f in if let w = w as? Window, let o = o as? NSObject { w.set(mouseHandler: { f($0) ? .invoked : .rejected }, with: o, for: .scrollWheel, priority: .gesture) } }
+        bridge.setScrollWheelHandler = { w, o, f in if let w = w as? Window, let o = o as? NSObject { w.set(mouseHandler: { ($0 as? NSEvent).map(f) == true ? .invoked : .rejected }, with: o, for: .scroll, priority: .gesture) } }
         bridge.trackSwipe = { w, v, f in (w as? Window)?.trackSwipe(for: v, f) }
         bridge.removeAllHandlers = { w, o in if let w = w as? Window, let o = o as? NSObject { w.removeAllHandlers(for: o) } }
         bridge.removeObserver = { w, o in if let w = w as? Window, let o = o as? NSObject { w.removeObserver(for: o) } }
         bridge.removeKeyHandler = { w, o, code in if let w = w as? Window, let o = o as? NSObject, let key = KeyboardKey(rawValue: code) { w.remove(object: o, for: key) } }
         bridge.setKeyHandler = { w, o, code, priority, flags, f in
             guard let window = w as? Window, let o = o as? NSObject, let key = KeyboardKey(rawValue: code) else { return }
-            window.set(handler: f, with: o, for: key, priority: priority, modifierFlags: flags)
+            window.set(handler: { ($0 as? NSEvent).map(f) ?? .rejected }, with: o, for: key, priority: priority, modifierFlags: flags.map { PlatformModifierFlags(rawValue: $0.rawValue) })
         }
         bridge.setResponder = { w, o, priority, f in if let w = w as? Window, let o = o as? NSObject { w.set(responder: f, with: o, priority: priority) } }
         bridge.applyResponderIfNeeded = { ($0 as? Window)?.applyResponderIfNeeded() }
@@ -111,20 +255,7 @@ public extension LoomSpinnerBinding {
     }
 }
 
-public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, window: Window?, delay: Double = LoomSpinnerBinding.link, cancellable: Bool = true) -> Signal<T, E> {
-    if let progress { return progress.track(signal, delay: delay) }
-    guard let window else { return signal }
-    return pendingToast(signal, for: window, cancellable: cancellable)
-}
-
-public func pendingToast<T, E>(_ signal: Signal<T, E>, for window: Window, delay: Double = LoomSpinnerBinding.control, cancellable: Bool = true, shouldPresent: @escaping () -> Bool = { true }) -> Signal<T, E> {
-    delayedProgress(signal, after: delay) { [weak window] cancel in
-        guard let window, shouldPresent(), let close = LoomSpinnerBinding.presentToast?(window, cancellable, cancel) else { return nil }
-        return ActionDisposable { if Thread.isMainThread { close() } else { Queue.mainQueue().async(close) } }
-    }
-}
-
-private func delayedProgress<T, E>(_ signal: Signal<T, E>, after delay: Double, immediate: Bool = false, show: @escaping (@escaping () -> Void) -> Disposable?) -> Signal<T, E> {
+public func delayedProgress<T, E>(_ signal: Signal<T, E>, after delay: Double, immediate: Bool = false, show: @escaping (@escaping () -> Void) -> Disposable?) -> Signal<T, E> {
     Signal { subscriber in
         let work = MetaDisposable(), presentation = MetaDisposable()
         let present = { presentation.set(show { work.dispose(); presentation.dispose() }) }
@@ -178,5 +309,51 @@ public extension LoomImageLoad {
             })
             return LoomImageRequest { sub.dispose() }
         }
+    }
+}
+
+public extension LoomImage {
+    @_disfavoredOverload
+    func precomposed(_ color: PlatformColor?, flipVertical: Bool = false, flipHorizontal: Bool = false, scale: CGFloat = System.backingScale, zoom: CGFloat = 1) -> CGImage {
+        precomposed(color?.cgColor, flipVertical: flipVertical, flipHorizontal: flipHorizontal, scale: scale, zoom: zoom)
+    }
+}
+
+public extension CAMediaTimingFunctionName {
+    var loomMotionCurve: String { self == .easeInEaseOut ? "easeInOut" : rawValue }
+}
+
+public extension PlatformImage {
+    init(_ image: LoomImage) { self.init(image.nsImage) }
+}
+
+extension Window: PlatformAppearanceWindow {
+    public static var appearanceTransition: ((Window, CGImage, Bool, Bool?) -> Bool)?
+    public static var cancelAppearanceTransition: ((Window) -> Bool)?
+    public func prepareAppearanceChange(animated: Bool, dark: Bool, bubbled: Bool?) -> (() -> Void)? {
+        let interrupted = Window.cancelAppearanceTransition?(self) == true
+        guard animated, !interrupted, let content = contentView, isVisible,
+              occlusionState.contains(.visible), windowNumber > 0, let image = windowImageShot() else { return nil }
+        return {
+            guard Window.appearanceTransition?(self, image, dark, bubbled) != true else { return }
+            let cover = LoomPresentationHost(frame: self.bounds)
+            cover.layer?.contents = image
+            content.addSubview(cover)
+            cover._change(opacity: 0, animated: true, removeOnCompletion: false, duration: 0.2) { [weak cover] _ in cover?.removeFromSuperview() }
+        }
+    }
+    public func layoutAfterAppearanceChange() { contentView?.layoutSubtreeIfNeeded() }
+    public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) {
+        contentView?.background = background.cgColor
+        contentView?.subviews.first?.background = background.cgColor
+        self.appearance = appearance.nsAppearance
+        if !showsFilledTitlebar { backgroundColor = titlebar.nsColor }
+        titlebarAppearsTransparent = true
+    }
+}
+
+public extension EmptyAvatartType {
+    static func icon(_ colors: (top: PlatformColor, bottom: PlatformColor), icon: CGImage, iconSize: CGSize, cornerRadius: CGFloat? = nil) -> Self {
+        .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: iconSize, cornerRadius: cornerRadius)
     }
 }

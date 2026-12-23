@@ -131,7 +131,7 @@ component ForumPreview(chat, active, sender) {
         let kind = chat.activity.kind ?? 1
         let width = kind == 4 ? 24 : 26
         HStack(spacing: 0, alignment: .top) {
-            TypingIndicator(kind: kind, color: active ? "listSelectionText" : "grayIcon", base: active && !saved ? "#000000" : "card")
+            TypingIndicator(kind: kind, color: active ? "listSelectionText" : "grayIcon", base: active && !saved ? "clear" : "card")
                 .offset(y: kind == 4 ? -1 : -4).id("chatlist-activity:" + chat.id)
             ChatListText(text: chat.activity.text, role: .previewFixed, active: active, smooth: smoothText, ink: "grayIcon").lineLimit(1).grow()
                 .margin(trailing: 30 - width)

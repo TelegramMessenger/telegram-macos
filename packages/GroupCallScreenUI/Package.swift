@@ -2,6 +2,20 @@
 
 import PackageDescription
 
+#if os(Linux)
+let package = Package(
+    name: "GroupCallScreenUI",
+    targets: [
+        .target(
+            name: "GroupCallScreenUI",
+            path: "Sources/GroupCallScreenUI/Portable"),
+        .testTarget(
+            name: "GroupCallScreenUITests",
+            dependencies: ["GroupCallScreenUI"],
+            path: "Tests/GroupCallScreenUITests/Portable"),
+    ]
+)
+#else
 let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
@@ -30,7 +44,7 @@ let package = Package(
     dependencies: [
         .package(path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
@@ -40,7 +54,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
             path: "Sources/GroupCallScreenUI",
             exclude: ["Loom"],
@@ -62,7 +76,8 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
-                .product(name: "LoomUI", package: "Loom"),
+                .product(name: "LoomUI", package: "Loom"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ]),
     ]
 )
+#endif

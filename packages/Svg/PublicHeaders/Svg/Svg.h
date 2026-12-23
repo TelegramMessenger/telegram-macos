@@ -1,6 +1,12 @@
-#import <AppKit/AppKit.h>
-#import "SvgCore.h"
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 
-NSImage * _Nullable drawSvgImageNano(NSData * _Nonnull data, CGSize size, NSArray<NSDictionary *> * _Nullable slotItems);
-NSImage * _Nullable renderPreparedImage(NSData * _Nonnull data, CGSize size, NSColor * _Nonnull backgroundColor, CGFloat scale);
-NSImage * _Nullable drawSvgImage(NSData * _Nonnull data, CGSize size, NSColor * _Nullable backgroundColor, NSColor * _Nullable foregroundColor, CGFloat scale, bool opaque);
+void SvgSetWorkingMemoryLimit(NSUInteger bytes);
+bool SvgWorkingMemoryLimitExceeded(void);
+
+NSDictionary * _Nullable svgSlotsDataFromSVG(NSData * _Nonnull data, CGSize imageSize);
+NSData * _Nullable prepareSvgImage(NSData * _Nonnull data);
+CGImageRef _Nullable createSvgImageNano(NSData * _Nonnull data, CGSize size, NSArray<NSDictionary *> * _Nullable slotItems) CF_RETURNS_RETAINED;
+CGImageRef _Nullable createSvgImageNanoAtScale(NSData * _Nonnull data, CGSize size, NSArray<NSDictionary *> * _Nullable slotItems, CGFloat canvasScale) CF_RETURNS_RETAINED;
+CGImageRef _Nullable createPreparedSvgImage(NSData * _Nonnull data, CGSize size, CGColorRef _Nullable backgroundColor, CGFloat scale) CF_RETURNS_RETAINED;
+CGImageRef _Nullable createSvgImage(NSData * _Nonnull data, CGSize size, CGColorRef _Nullable backgroundColor, CGColorRef _Nullable foregroundColor, CGFloat scale, bool opaque) CF_RETURNS_RETAINED;

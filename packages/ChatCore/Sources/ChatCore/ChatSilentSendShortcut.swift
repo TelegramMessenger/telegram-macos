@@ -1,15 +1,17 @@
-import Cocoa
+import PlatformServices
+import Foundation
+import LoomCore
 import Strings
-import LoomAppKit; import TelegramTheme
+import LoomUI; import TelegramTheme
 
 public enum ChatSilentSendShortcut {
     public static let keyEquivalent = "\r"
-    public static let modifierFlags: NSEvent.ModifierFlags = [.command, .shift]
+    public static let modifierFlags: PlatformModifierFlags = [.command, .shift]
 
-    public static func matches(_ event: NSEvent) -> Bool {
-        return event.type == .keyDown
-            && (event.keyCode == KeyboardKey.Return.rawValue || event.keyCode == KeyboardKey.KeypadEnter.rawValue)
-            && event.modifierFlags.intersection([.command, .shift, .option, .control]) == modifierFlags
+    public static func matches(_ event: PlatformInputEvent) -> Bool {
+        return event.kind == .keyDown
+            && (event.keyPress == KeyboardKey.Return.rawValue || event.keyPress == KeyboardKey.KeypadEnter.rawValue)
+            && event.modifiers.intersection([.command, .shift, .option, .control]) == modifierFlags
     }
 
     public static func isAvailable(for interaction: ChatInteraction) -> Bool {
@@ -26,7 +28,7 @@ public enum ChatSilentSendShortcut {
 
     public static func invoke(in items: [ContextMenuItem]?) {
         items?.first(where: {
-            $0.keyEquivalent == keyEquivalent && $0.keyEquivalentModifierMask == modifierFlags && $0.isEnabled && !$0.isHidden
+            $0.keyEquivalent == keyEquivalent && $0.keyEquivalentModifierMask.rawValue == modifierFlags.rawValue && $0.isEnabled && !$0.isHidden
         })?.handler?()
     }
 }

@@ -1,19 +1,19 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import LocalAgent
 import LoomCore
 import LoomUI
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 import TelegramCore
 
-final class AIAgentAvatarStickerLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class AIAgentAvatarStickerLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     private let account: Account
     private let file: TelegramMediaFile
     private let avatar: LocalAgentAvatar
     private let fadesOut: Bool
     private let playback: AIAgentAvatarPlayback?
-    private weak var view: NSView?
+    private weak var view: PlatformHost? { didSet { sticker?.superview = view } }
     private var sticker: InlineStickerItemLayer?
     private var played = false
     private var size: CGSize = .zero
@@ -33,9 +33,8 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
         if sticker != nil { finished() }
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
-        sticker?.superview = view
+    func attached(to view: LoomHost?) {
+        self.view = view as? PlatformHost
         playIfNeeded()
     }
 
@@ -49,14 +48,14 @@ final class AIAgentAvatarStickerLayer: LoomHostedLayer {
     private func playIfNeeded() {
         guard size.width > 0, size.height > 0, !played else { return }
         if let playback {
-            guard view?.window != nil, !playback.played else { return }
+            guard view?.hostWindow != nil, !playback.played else { return }
             playback.played = true
         }
         played = true
         let side = min(size.width, size.height)
         let stickerSide = floorToScreenPixels(side * 0.7)
         let current = InlineStickerItemLayer(account: account, file: file, size: CGSize(width: stickerSide, height: stickerSide), playPolicy: .onceEnd, ignorePreview: true)
-        current.superview = view
+        current.superview = view as? PlatformHost
         current.frame = CGRect(x: floorToScreenPixels((size.width - stickerSide) / 2), y: floorToScreenPixels((size.height - stickerSide) / 2), width: stickerSide, height: stickerSide)
         current.opacity = 0
         layer.addSublayer(current)

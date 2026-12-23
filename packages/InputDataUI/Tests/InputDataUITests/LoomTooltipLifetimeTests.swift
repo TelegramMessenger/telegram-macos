@@ -36,6 +36,7 @@ final class LoomTooltipLifetimeTests: XCTestCase {
     private func waitForDismissal() {
         let deadline = Date().addingTimeInterval(5)
         while !tooltips.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertEqual(tooltips.count, 0)
     }
 
     private var tooltips: [NSView] { window.contentView?.subviews.filter { view in !anchors.contains { $0 === view } } ?? [] }
@@ -54,7 +55,6 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         telegramUpdateTheme(original.withUpdatedColors(next), animated: false)
         XCTAssertEqual((tooltips.first as? LoomView)?.theme.colors["tooltip"], next.background.cgColor)
         waitForDismissal()
-        XCTAssertEqual(tooltips.count, 0)
         XCTAssertNotNil(anchors[0].window)
     }
 
@@ -63,7 +63,6 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         LoomTooltip.show(at: .init(view: anchors[1], rect: anchors[1].bounds), text: "Second", timeout: 0.1)
         XCTAssertEqual(tooltips.count, 1)
         waitForDismissal()
-        XCTAssertEqual(tooltips.count, 0)
     }
 
     func testTooltipGoesAwayWhenItsAnchorLeavesTheWindow() {
@@ -71,7 +70,6 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         XCTAssertEqual(tooltips.count, 1)
         anchors[0].removeFromSuperview()
         waitForDismissal()
-        XCTAssertEqual(tooltips.count, 0)
     }
 
     func testTooltipIsReleasedAndOthersShowAfterItsAnchorLeaves() {
@@ -83,7 +81,7 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         waitForDismissal()
         for text in ["Second", "Third"] {
             autoreleasepool { LoomTooltip.show(at: .init(view: anchors[0], rect: anchors[0].bounds), text: text, timeout: 0.1); XCTAssertEqual(tooltips.count, 1) }
-            waitForDismissal(); XCTAssertEqual(tooltips.count, 0)
+            waitForDismissal()
         }
         XCTAssertNil(first)
     }

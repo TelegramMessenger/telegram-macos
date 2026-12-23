@@ -1,6 +1,6 @@
 import Foundation
 import SwiftSignalKit
-import StoreKit
+import PlatformServices
 import Postbox
 import TelegramCore
 import InAppSettings
@@ -49,7 +49,7 @@ private let productIdentifiers = [
 
 ]
 
-public final class InAppPurchaseManager: NSObject {
+public final class InAppPurchaseManager {
     public typealias Product = InAppPurchaseProduct
     public typealias PurchaseState = InAppPurchaseState
     public typealias PurchaseError = InAppPurchaseError
@@ -69,7 +69,7 @@ public final class InAppPurchaseManager: NSObject {
         case purchased(transactionId: String?)
         case restored(transactionId: String?)
         case purchasing
-        case failed(error: SKError?)
+        case failed(error: PlatformStoreError?)
         case assignFailed
         case deferred
     }
@@ -78,7 +78,8 @@ public final class InAppPurchaseManager: NSObject {
     
     private var products: [Product] = []
     private var productsPromise = Promise<[Product]>([])
-    private var productRequest: SKProductsRequest?
+    private var isRequestingProducts = false
+    private var purchaseObservation: PlatformObservation?
     
     let stateQueue = Queue()
     private var paymentContexts: [String: PaymentTransactionContext] = [:]
@@ -94,31 +95,36 @@ public final class InAppPurchaseManager: NSObject {
 
     init(environment: InAppPurchaseEnvironment) {
         self.environment = environment
-                
-        super.init()
         
-        environment.paymentQueue.add(self)
+        self.purchaseObservation = environment.store?.observe { [weak self] event in
+            switch event {
+            case let .updated(transactions):
+                self?.update(transactions)
+            case .restored:
+                self?.finishRestoring()
+            case let .restoreFailed(error):
+                self?.failRestoring(error)
+            }
+        }
         self.requestProducts()
     }
     
-    deinit {
-        self.environment.paymentQueue.remove(self)
-    }
-    
     public var canMakePayments: Bool {
-        return self.environment.canMakePayments()
+        return self.environment.store?.canMakePayments == true
     }
     
     private func requestProducts() {
         Queue.mainQueue().async { [weak self] in
-            guard let self, self.products.isEmpty, self.productRequest == nil else {
+            guard let self, let store = self.environment.store, self.products.isEmpty, !self.isRequestingProducts else {
                 return
             }
             Logger.shared.log("InAppPurchaseManager", "Requesting products")
-            let productRequest = self.environment.makeProductsRequest(Set(productIdentifiers))
-            productRequest.delegate = self
-            self.productRequest = productRequest
-            productRequest.start()
+            self.isRequestingProducts = true
+            store.products(Set(productIdentifiers)) { [weak self] result in
+                Queue.mainQueue().async {
+                    self?.finishProductsRequest(result)
+                }
+            }
         }
     }
     
@@ -129,39 +135,37 @@ public final class InAppPurchaseManager: NSObject {
     
     public func restorePurchases(completion: @escaping (RestoreState) -> Void) {
         Logger.shared.log("InAppPurchaseManager", "Restoring purchases")
+        guard let store = self.environment.store else {
+            completion(.failed)
+            return
+        }
         self.onRestoreCompletion = completion
-        
-        let paymentQueue = self.environment.paymentQueue
-        paymentQueue.restoreCompletedTransactions()
+        store.restorePurchases()
     }
     
     public func finishAllTransactions() {
         Logger.shared.log("InAppPurchaseManager", "Finishing all transactions")
         
-        let paymentQueue = self.environment.paymentQueue
-        let transactions = paymentQueue.transactions
-        for transaction in transactions {
-            paymentQueue.finishTransaction(transaction)
-        }
+        self.environment.store?.purchases.forEach { $0.finish() }
     }
     
     public func buyProduct(_ product: Product, quantity: Int32 = 1, purpose: AppStoreTransactionPurpose) -> Signal<PurchaseState, PurchaseError> {
-        if !self.canMakePayments {
+        guard let store = self.environment.store, store.canMakePayments else {
             return .fail(.cantMakePayments)
+        }
+        guard let storeProduct = product.storeProduct as? PlatformStoreProduct else {
+            return .fail(.generic)
         }
                 
         let accountPeerId = self.environment.accountPeerId
         
-        Logger.shared.log("InAppPurchaseManager", "Buying: account \(accountPeerId), product \(product.skProduct.productIdentifier), price \(product.price)")
+        Logger.shared.log("InAppPurchaseManager", "Buying: account \(accountPeerId), product \(product.id), price \(product.price)")
         
         let purpose = PendingInAppPurchaseState.Purpose(appStorePurpose: purpose)
         
-        let payment = SKMutablePayment(product: product.skProduct)
-        payment.applicationUsername = accountPeerId
-        payment.quantity = Int(quantity)
-        self.environment.paymentQueue.add(payment)
+        store.buy(storeProduct, quantity: Int(quantity), username: accountPeerId)
         
-        let productIdentifier = payment.productIdentifier
+        let productIdentifier = product.id
         let signal = Signal<PurchaseState, PurchaseError> { subscriber in
             let disposable = MetaDisposable()
             
@@ -178,14 +182,14 @@ public final class InAppPurchaseManager: NSObject {
                         case let .failed(error):
                             if let error = error {
                                 let mappedError: PurchaseError
-                                switch error.code {
-                                    case .paymentCancelled:
+                                switch error.reason {
+                                    case .cancelled:
                                         mappedError = .cancelled
-                                    case .cloudServiceNetworkConnectionFailed, .cloudServicePermissionDenied:
+                                    case .network:
                                         mappedError = .network
-                                    case .paymentNotAllowed, .clientInvalid:
+                                    case .notAllowed:
                                         mappedError = .notAllowed
-                                    default:
+                                    case .other:
                                         mappedError = .generic
                                 }
                                 subscriber.putError(mappedError)
@@ -213,62 +217,49 @@ public final class InAppPurchaseManager: NSObject {
         }
         return signal
     }
-}
-
-extension InAppPurchaseManager: SKProductsRequestDelegate {
-    public func productsRequest(_ request: SKProductsRequest, didReceive response: SKProductsResponse) {
-        Queue.mainQueue().async {
-            self.productRequest = nil
-            
-            let products = response.products.map { Product(skProduct: $0) }
-             
-            Logger.shared.log("InAppPurchaseManager", "Received products \(products.map({ $0.skProduct.productIdentifier }).joined(separator: ", "))")
+    
+    private func finishProductsRequest(_ result: Result<[PlatformStoreProduct], Error>) {
+        self.isRequestingProducts = false
+        switch result {
+        case let .success(response):
+            let products = response.map { Product($0) }
+            Logger.shared.log("InAppPurchaseManager", "Received products \(products.map({ $0.id }).joined(separator: ", "))")
             self.products = products
             self.productsPromise.set(.single(products))
-        }
-    }
-    
-    public func request(_ request: SKRequest, didFailWithError error: Error) {
-        Queue.mainQueue().async {
-            self.productRequest = nil
+        case let .failure(error):
             Logger.shared.log("InAppPurchaseManager", "Product request failed: \(error.localizedDescription)")
         }
     }
-}
-
-private func getReceiptData() -> Data? {
-    var receiptData: Data?
-    if let appStoreReceiptURL = Bundle.main.appStoreReceiptURL, FileManager.default.fileExists(atPath: appStoreReceiptURL.path) {
+    
+    private func receiptData() -> Data? {
         do {
-            receiptData = try Data(contentsOf: appStoreReceiptURL, options: .alwaysMapped)
+            return try self.environment.store?.receipt()
         } catch {
             Logger.shared.log("InAppPurchaseManager", "Couldn't read receipt data with error: \(error.localizedDescription)")
+            return nil
         }
     }
-    return receiptData
-}
-
-extension InAppPurchaseManager: SKPaymentTransactionObserver {
-    public func paymentQueue(_ queue: SKPaymentQueue, updatedTransactions transactions: [SKPaymentTransaction]) {
+    
+    private func update(_ transactions: [PlatformPurchase]) {
         self.stateQueue.async { [self] in
             let accountPeerId = self.environment.accountPeerId
             
             let paymentContexts = self.paymentContexts
             
-            var transactionsToAssign: [SKPaymentTransaction] = []
+            var transactionsToAssign: [PlatformPurchase] = []
             for transaction in transactions {
-                if let applicationUsername = transaction.payment.applicationUsername, applicationUsername != accountPeerId {
+                if let applicationUsername = transaction.applicationUsername, applicationUsername != accountPeerId {
                     continue
                 }
                 
-                let productIdentifier = transaction.payment.productIdentifier
+                let productIdentifier = transaction.productIdentifier
                 let transactionState: TransactionState?
-                switch transaction.transactionState {
+                switch transaction.state {
                     case .purchased:
                         switch self.assignments.status(of: transaction.transactionIdentifier) {
                         case .new:
                             transactionState = .purchased(transactionId: transaction.transactionIdentifier)
-                            Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.original?.transactionIdentifier ?? "none") purchased")
+                            Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.originalTransactionIdentifier ?? "none") purchased")
                             transactionsToAssign.append(transaction)
                         case .inProgress:
                             transactionState = nil
@@ -276,24 +267,24 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                         case .finished:
                             transactionState = nil
                             Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") was already assigned, finishing")
-                            queue.finishTransaction(transaction)
+                            transaction.finish()
                         }
                     case .restored:
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.original?.transactionIdentifier ?? "") restroring")
+                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? ""), original transaction \(transaction.originalTransactionIdentifier ?? "") restroring")
                         let transactionIdentifier = transaction.transactionIdentifier
                         transactionState = .restored(transactionId: transactionIdentifier)
-                    case .failed:
-                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") failed \((transaction.error as? SKError)?.localizedDescription ?? "")")
-                        transactionState = .failed(error: transaction.error as? SKError)
-                        queue.finishTransaction(transaction)
+                    case let .failed(error):
+                        Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") failed \(error?.message ?? "")")
+                        transactionState = .failed(error: error)
+                        transaction.finish()
                     case .purchasing:
                         Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") purchasing")
                         transactionState = .purchasing
-                        if let paymentContext = self.paymentContexts[transaction.payment.productIdentifier] {
+                        if let paymentContext = self.paymentContexts[transaction.productIdentifier] {
                             let _ = self.environment.updatePendingState(
-                                transaction.payment.productIdentifier,
+                                transaction.productIdentifier,
                                 PendingInAppPurchaseState(
-                                    productId: transaction.payment.productIdentifier,
+                                    productId: transaction.productIdentifier,
                                     purpose: paymentContext.purpose
                                 )
                             ).start()
@@ -301,7 +292,7 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                     case .deferred:
                         Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transaction \(transaction.transactionIdentifier ?? "") deferred")
                         transactionState = .deferred
-                    default:
+                    case nil:
                         transactionState = nil
                 }
                 if let transactionState = transactionState {
@@ -318,7 +309,7 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                 guard let transaction = transactionsToAssign.first else {
                     return
                 }
-                let productIdentifier = transaction.payment.productIdentifier
+                let productIdentifier = transaction.productIdentifier
                 
                 let products = self.availableProducts
                 |> filter { products in
@@ -356,7 +347,7 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                     }
                 }
                 
-                let receiptData = self.environment.receiptData() ?? Data()
+                let receiptData = self.receiptData() ?? Data()
                 
                 self.environment.saveDebugReceipt(receiptData)
                 
@@ -370,10 +361,10 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
                         return self.environment.sendReceipt(receiptData, purpose)
                     }).start(error: { [weak self] _ in
                         Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transactions [\(transactionIds)] failed to assign")
-                        self?.completeAssignment(of: assignedTransactions, paymentContexts: paymentContexts, failed: true, queue: queue)
+                        self?.completeAssignment(of: assignedTransactions, paymentContexts: paymentContexts, failed: true)
                     }, completed: { [weak self] in
                         Logger.shared.log("InAppPurchaseManager", "Account \(accountPeerId), transactions [\(transactionIds)] successfully assigned")
-                        self?.completeAssignment(of: assignedTransactions, paymentContexts: paymentContexts, failed: false, queue: queue)
+                        self?.completeAssignment(of: assignedTransactions, paymentContexts: paymentContexts, failed: false)
                     }),
                     forKey: transactionIds
                 )
@@ -381,11 +372,11 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
         }
     }
     
-    private func completeAssignment(of transactions: [SKPaymentTransaction], paymentContexts: [String: PaymentTransactionContext], failed: Bool, queue: SKPaymentQueue) {
+    private func completeAssignment(of transactions: [PlatformPurchase], paymentContexts: [String: PaymentTransactionContext], failed: Bool) {
         self.stateQueue.async {
             self.assignments.end(transactions.compactMap { $0.transactionIdentifier })
             
-            for productIdentifier in Set(transactions.map { $0.payment.productIdentifier }) {
+            for productIdentifier in Set(transactions.map { $0.productIdentifier }) {
                 let context = self.paymentContexts[productIdentifier]
                 if let context, context !== paymentContexts[productIdentifier] {
                     continue
@@ -397,18 +388,18 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
             }
             
             for transaction in transactions {
-                queue.finishTransaction(transaction)
+                transaction.finish()
             }
         }
     }
     
-    public func paymentQueueRestoreCompletedTransactionsFinished(_ queue: SKPaymentQueue) {
+    private func finishRestoring() {
         Queue.mainQueue().async {
             if let onRestoreCompletion = self.onRestoreCompletion {
                 Logger.shared.log("InAppPurchaseManager", "Transactions restoration finished")
                 self.onRestoreCompletion = nil
                 
-                if let receiptData = self.environment.receiptData() {
+                if let receiptData = self.receiptData() {
                     self.disposableSet.set(
                         self.environment.sendReceipt(receiptData, .restore).start(error: { error in
                             Queue.mainQueue().async {
@@ -433,10 +424,10 @@ extension InAppPurchaseManager: SKPaymentTransactionObserver {
         }
     }
     
-    public func paymentQueue(_ queue: SKPaymentQueue, restoreCompletedTransactionsFailedWithError error: Error) {
+    private func failRestoring(_ error: PlatformStoreError?) {
         Queue.mainQueue().async {
             if let onRestoreCompletion = self.onRestoreCompletion {
-                Logger.shared.log("InAppPurchaseManager", "Transactions restoration failed with error \((error as? SKError)?.localizedDescription ?? "")")
+                Logger.shared.log("InAppPurchaseManager", "Transactions restoration failed with error \(error?.message ?? "")")
                 onRestoreCompletion(.failed)
                 self.onRestoreCompletion = nil
             }
@@ -523,7 +514,7 @@ final class PendingInAppPurchaseState: Codable {
             case .giveaway:
                 self = .giveaway(
                     boostPeer: EnginePeer.Id(try container.decode(Int64.self, forKey: .boostPeer)),
-                    additionalPeerIds: try container.decode([Int64].self, forKey: .randomId).map { EnginePeer.Id($0) },
+                    additionalPeerIds: try container.decode([Int64].self, forKey: .additionalPeerIds).map { EnginePeer.Id($0) },
                     countries: try container.decodeIfPresent([String].self, forKey: .countries) ?? [],
                     onlyNewSubscribers: try container.decode(Bool.self, forKey: .onlyNewSubscribers),
                     showWinners: try container.decodeIfPresent(Bool.self, forKey: .showWinners) ?? false,
@@ -545,7 +536,7 @@ final class PendingInAppPurchaseState: Codable {
                 self = .starsGiveaway(
                     stars: try container.decode(Int64.self, forKey: .stars),
                     boostPeer: EnginePeer.Id(try container.decode(Int64.self, forKey: .boostPeer)),
-                    additionalPeerIds: try container.decode([Int64].self, forKey: .randomId).map { EnginePeer.Id($0) },
+                    additionalPeerIds: try container.decode([Int64].self, forKey: .additionalPeerIds).map { EnginePeer.Id($0) },
                     countries: try container.decodeIfPresent([String].self, forKey: .countries) ?? [],
                     onlyNewSubscribers: try container.decode(Bool.self, forKey: .onlyNewSubscribers),
                     showWinners: try container.decodeIfPresent(Bool.self, forKey: .showWinners) ?? false,
@@ -709,10 +700,7 @@ private func updatePendingInAppPurchaseState(engine: TelegramEngine, productId: 
 
 struct InAppPurchaseEnvironment {
     let accountPeerId: String
-    let paymentQueue: SKPaymentQueue
-    let canMakePayments: () -> Bool
-    let makeProductsRequest: (Set<String>) -> SKProductsRequest
-    let receiptData: () -> Data?
+    let store: PlatformStore?
     let saveDebugReceipt: (Data) -> Void
     let sendReceipt: (Data, AppStoreTransactionPurpose) -> Signal<Never, AssignAppStoreTransactionError>
     let pendingState: (String) -> Signal<PendingInAppPurchaseState?, NoError>
@@ -721,16 +709,7 @@ struct InAppPurchaseEnvironment {
     static func live(engine: TelegramEngine) -> InAppPurchaseEnvironment {
         return InAppPurchaseEnvironment(
             accountPeerId: "\(engine.account.peerId.toInt64())",
-            paymentQueue: SKPaymentQueue.default(),
-            canMakePayments: {
-                return SKPaymentQueue.canMakePayments()
-            },
-            makeProductsRequest: { productIdentifiers in
-                return SKProductsRequest(productIdentifiers: productIdentifiers)
-            },
-            receiptData: {
-                return getReceiptData()
-            },
+            store: Platform.current.store,
             saveDebugReceipt: { receiptData in
 #if DEBUG
                 let id = Int64.random(in: Int64.min ... Int64.max)
@@ -757,3 +736,11 @@ struct InAppPurchaseEnvironment {
 }
 
 extension InAppPurchaseManager: InAppPurchaseManagerProtocol {}
+
+extension InAppPurchaseProduct {
+    convenience init(_ product: PlatformStoreProduct) {
+        let id = product.identifier
+        let isSubscription = product.isSubscription ?? (id.hasSuffix(".monthly") || id.hasSuffix(".annual") || id.hasSuffix(".semiannual"))
+        self.init(id: id, isSubscription: isSubscription, price: product.price, priceLocale: product.priceLocale, storeProduct: product)
+    }
+}

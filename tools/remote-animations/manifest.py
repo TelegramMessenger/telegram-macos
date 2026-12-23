@@ -204,8 +204,11 @@ def problems(manifest):
             failures.append('%s.%s is in the manifest but not in the repo' % (entry['name'], ext))
             continue
         with open(path, 'rb') as handle:
-            sha = hashlib.sha256(handle.read()).hexdigest()
-        if sha != entry['sha256']:
+            data = handle.read()
+        if len(data) != entry['size']:
+            failures.append('%s.%s: manifest size %d, file size %d; rerun manifest.py generate' %
+                            (entry['name'], ext, entry['size'], len(data)))
+        if hashlib.sha256(data).hexdigest() != entry['sha256']:
             failures.append('%s changed; rerun manifest.py and upload it again' % entry['name'])
     listed = {(entry['name'], entry.get('ext', 'tgs')) for entry in manifest['entries']}
     for name in files:
@@ -265,5 +268,6 @@ strip_parser = sub.add_parser('strip')
 strip_parser.add_argument('resources')
 strip_parser.add_argument('--manifest')
 strip_parser.set_defaults(func=strip)
-arguments = parser.parse_args()
-arguments.func(arguments)
+if __name__ == '__main__':
+    arguments = parser.parse_args()
+    arguments.func(arguments)

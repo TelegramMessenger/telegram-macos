@@ -1,7 +1,7 @@
 import Foundation
-import ObjectiveC
 import Postbox
 import TelegramCore
+import LoomUI
 import LoomAppKit
 import SwiftSignalKit
 
@@ -57,20 +57,19 @@ public final class AnalyticsContext {
 
 public final class AnalyticsPresentation: AnalyticsRevocable {
     private let context: AnalyticsContext
-    private let owner = NSObject()
     private var active = true
 
     fileprivate init(context: AnalyticsContext) {
         self.context = context
         context.policy.sync {
-            context.policy.setExcluded(context.isExcluded || !context.policy.accepts(context.scope), owner: ObjectIdentifier(owner))
+            context.policy.setExcluded(context.isExcluded || !context.policy.accepts(context.scope), owner: ObjectIdentifier(self))
             context.scope?.observePrivacy(self)
         }
     }
 
     func revokeAnalytics() {
         guard active, context.isExcluded else { return }
-        context.policy.setExcluded(true, owner: ObjectIdentifier(owner))
+        context.policy.setExcluded(true, owner: ObjectIdentifier(self))
     }
 
     public func end() {
@@ -78,7 +77,7 @@ public final class AnalyticsPresentation: AnalyticsRevocable {
             guard active else { return }
             active = false
             context.scope?.removePrivacyObserver(self)
-            context.policy.setExcluded(false, owner: ObjectIdentifier(owner))
+            context.policy.setExcluded(false, owner: ObjectIdentifier(self))
         }
     }
 
@@ -136,14 +135,14 @@ extension Analytics {
     }
 }
 
-private var analyticsContextKey: UInt8 = 0
+private enum AnalyticsContextKey: LoomControllerAttachmentKey { typealias Value = AnalyticsContext }
 
 public extension LoomController {
     var analyticsContext: AnalyticsContext? {
-        get { objc_getAssociatedObject(self, &analyticsContextKey) as? AnalyticsContext }
+        get { self[attachment: AnalyticsContextKey.self] }
         set {
             let previous = analyticsContext
-            objc_setAssociatedObject(self, &analyticsContextKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            self[attachment: AnalyticsContextKey.self] = newValue
             previous?.analytics?.screens.contextChanged(self)
             if previous?.analytics !== newValue?.analytics {
                 newValue?.analytics?.screens.contextChanged(self)

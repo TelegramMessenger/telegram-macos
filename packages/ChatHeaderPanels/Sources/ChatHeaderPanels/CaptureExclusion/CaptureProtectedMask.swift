@@ -1,10 +1,10 @@
-import AppKit
+import LoomAppKit
 import AVFoundation
 import CoreVideo
 
 public enum CaptureProtectedMask {
-    public static func update(on view: NSView, enabled: Bool) {
-        guard #available(macOS 10.15, *), let layer = view.layer else {
+    public static func update(on host: LoomHost, enabled: Bool) {
+        guard #available(macOS 10.15, *), let view = host.appKitView, let layer = view.layer else {
             return
         }
         if !enabled {
@@ -21,6 +21,7 @@ public enum CaptureProtectedMask {
             let mask = MaskLayer()
             mask.preventsCapture = true
             mask.videoGravity = .resize
+            mask.actions = Dictionary(uniqueKeysWithValues: ["bounds", "position", "contents", "sublayers", "onOrderIn", "onOrderOut"].map { ($0, NSNull()) })
             mask.frame = frame
             layer.mask = mask
             if #available(macOS 14.0, *) {
@@ -31,11 +32,7 @@ public enum CaptureProtectedMask {
         }
     }
 
-    private final class MaskLayer: AVSampleBufferDisplayLayer {
-        override func action(forKey event: String) -> CAAction? {
-            return NSNull()
-        }
-    }
+    private final class MaskLayer: AVSampleBufferDisplayLayer {}
 
     private static let opaqueSample: CMSampleBuffer? = {
         let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary

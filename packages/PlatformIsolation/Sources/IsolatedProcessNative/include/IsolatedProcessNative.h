@@ -1,0 +1,24 @@
+#pragma once
+#include <stdint.h>
+
+typedef struct {
+    int64_t process;
+    int64_t job;
+    int64_t input;
+    int64_t output;
+    int32_t failure;
+    int64_t memory_watch;
+} isolated_process;
+
+isolated_process isolated_process_launch(const char *program, int32_t cpu_seconds);
+int32_t isolated_process_is_contained(isolated_process process);
+int64_t isolated_process_allow_cpu(isolated_process process, int32_t seconds);
+int32_t isolated_process_is_over_cpu(isolated_process process, int64_t limit);
+void isolated_process_kill(isolated_process process);
+void isolated_process_wait(isolated_process process);
+void isolated_process_close(isolated_process process);
+
+isolated_process isolated_process_enter(void);
+int64_t isolated_process_read(isolated_process process, uint8_t *bytes, int64_t count);
+int32_t isolated_process_write(isolated_process process, const uint8_t *bytes, int64_t count);
+_Noreturn void isolated_process_exit(int32_t status);

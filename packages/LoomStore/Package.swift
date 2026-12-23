@@ -20,6 +20,7 @@ let package = Package(
         .target(
             name: "LoomStore",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomAssetClient", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
@@ -33,7 +34,6 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomTools", package: "Loom"),
             ],
             path: "Tests/LoomStoreTests"),
         .target(
@@ -42,6 +42,7 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "BoundedInflate", package: "BoundedInflate"),
+                .product(name: "ContentDigest", package: "BoundedInflate"),
             ],
             path: "Sources/LoomUpdates"),
         .testTarget(
@@ -57,7 +58,7 @@ let package = Package(
             path: "Sources/DeveloperSocket"),
         .target(
             name: "LoomDeveloperBridge",
-            dependencies: ["DeveloperSocket"],
+            dependencies: ["DeveloperSocket", .product(name: "ContentDigest", package: "BoundedInflate")],
             path: "Sources/LoomDeveloperBridge", resources: [.copy("Arguments.json")]),
         .target(
             name: "LoomDeveloperClient",
@@ -65,7 +66,7 @@ let package = Package(
             path: "Sources/LoomDeveloperClient", resources: [.copy("Tools.json"), .copy("Fields.json"), .copy("Commands.json")]),
         .testTarget(
             name: "LoomDeveloperBridgeTests",
-            dependencies: ["DeveloperSocket", "LoomDeveloperBridge", "LoomDeveloperClient"],
+            dependencies: ["LoomDeveloperBridge", "LoomDeveloperClient"],
             path: "Tests/LoomDeveloperBridgeTests"),
     ]
 )

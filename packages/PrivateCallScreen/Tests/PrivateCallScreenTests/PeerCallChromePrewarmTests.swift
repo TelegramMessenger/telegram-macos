@@ -45,7 +45,7 @@ final class PeerCallChromePrewarmTests: XCTestCase {
                 XCTFail("The call document has no data record")
                 return
             }
-            XCTAssertEqual(data["peer"], .record(["isUser": .bool(false)]))
+            XCTAssertNil(data["peer"])
             guard case let .record(callStatus) = data["callStatus"] else { return XCTFail("Missing raw call status") }
             XCTAssertEqual(callStatus["phase"], .string("connecting"))
             XCTAssertEqual(data["metal"], .bool(PeerCallBackdropMedia.isAvailable))
@@ -61,11 +61,7 @@ final class PeerCallChromePrewarmTests: XCTestCase {
             XCTAssertNotNil(loadedLoomView.element(id: "callBackground"))
             XCTAssertNotEqual(loadedLoomView.element(id: "callBackground")?.kind, .media)
             XCTAssertEqual(loadedLoomView.element(id: "callMeshGradient") != nil, PeerCallBackdropMedia.isAvailable)
-            guard case let .record(video)? = loadedLoomView.runtime.value(of: "video") else {
-                XCTFail("The call document has no video record")
-                return
-            }
-            XCTAssertEqual(video["videos"], .list([]))
+            XCTAssertEqual(data["videos"], .list([]))
             loomView = loadedLoomView
             runtime = loadedLoomView.runtime
         }

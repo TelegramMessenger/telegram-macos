@@ -1,5 +1,3 @@
-import SwiftSignalKit
-
 struct PeerCallVideoRequests {
     private var pending: [Bool: Int] = [:]
     private var next: Int = 0

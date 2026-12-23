@@ -1,4 +1,5 @@
-meta presentation = "modal"
+meta presentation = embedded ? "embedded" : "modal"
+meta backdrop = alone && !embedded ? "blur" : null
 meta size = "fixed"
 meta header = false
 meta modalBackground = "clear"
@@ -13,6 +14,8 @@ meta sizeToWindow = "modalSize"
 
 import ui
 
+state embedded = false
+state alone = false
 state width = 720
 state modalSize = nil
 state toolDragStartSize = -1
@@ -584,6 +587,9 @@ on returnKey() {
 }
 
 on cancel() {
+    if data.isEditingText {
+        ui.publish(["endTextEditing", true])
+    }
     ui.publish(["prepareCancel", "cancelReady"])
 }
 

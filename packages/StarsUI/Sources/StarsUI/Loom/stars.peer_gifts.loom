@@ -3,7 +3,10 @@ meta ready = "data"
 meta widthState = "width"
 meta background = "clear"
 meta priority = "medium"
+requires account, peerId
+meta scrollElasticity = "none"
 
+import giftAlbums
 import account
 import gifts
 import navigate

@@ -30,25 +30,37 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "HeaderStackFacts"),
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(name: "CaptureRegions"),
         .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
+        .target(name: "PinnedPreviewReuse"),
+        .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
         .target(
             name: "ChatHeaderPanels",
             dependencies: [
                 "CaptureRegions",
                 "HeaderStackFacts",
+                "PinnedPreviewReuse",
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "PeerPresenceRefresh", package: "TelegramUtils"),
+                .product(name: "PeerPresenceRefresh", package: "TelegramUtils"), .product(name: "InputView", package: "InputView"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ] + deps.map { .product(name: $0.0, package: $0.0) },
             path: "Sources/ChatHeaderPanels"
+        ),
+        .testTarget(
+            name: "ChatHeaderPanelsTests",
+            dependencies: [
+                "ChatHeaderPanels",
+                .product(name: "LoomAppKit", package: "LoomAppKit"),
+                .product(name: "LoomCore", package: "Loom"),
+                .product(name: "SharedCore", package: "SharedCore"),
+            ]
         ),
     ]
 )
@@ -60,6 +72,8 @@ let package = Package(
         .testTarget(name: "HeaderStackFactsTests", dependencies: ["HeaderStackFacts"]),
         .target(name: "CaptureRegions"),
         .testTarget(name: "CaptureRegionsTests", dependencies: ["CaptureRegions"]),
+        .target(name: "PinnedPreviewReuse"),
+        .testTarget(name: "PinnedPreviewReuseTests", dependencies: ["PinnedPreviewReuse"]),
     ]
 )
 #endif

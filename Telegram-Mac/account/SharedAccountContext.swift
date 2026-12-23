@@ -129,14 +129,9 @@ class SharedAccountContext: NSObject {
     private var isLocked = false
 
     
-    func updateStatusBarImage(_ image: NSImage?) -> Void {
-        let icon: NSImage
-        if let image = image {
-            icon = image
-        } else {
-            icon = (TelegramThemeHooks.shared.image(.statusIcon).copy() as? NSImage) ?? NSImage()
-            icon.isTemplate = true
-        }
+    func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {
+        let icon = image.map { NSImage(cgImage: $0, size: $0.backingSize) } ?? (TelegramThemeHooks.shared.image(.statusIcon).nsImage.copy() as? NSImage) ?? NSImage()
+        icon.isTemplate = isTemplate || image == nil
         menuBarItem.item?.nativeItem?.image = icon
     }
     
@@ -155,8 +150,8 @@ class SharedAccountContext: NSObject {
             let native = menu.addItem(withTitle: item.title, action: #selector(pickStatusItem(_:)), keyEquivalent: "")
             native.target = self
             native.representedObject = item
-            native.image = item.image
-            native.state = item.state
+            native.image = item.image?.nsImage
+            native.state = item.state == .on ? .on : .off
         }
         if let items = callStatusBarMenuItems?() {
             items.forEach(add)
@@ -169,7 +164,7 @@ class SharedAccountContext: NSObject {
                 for account in info.accounts {
                     let id = account.account.id
                     let isPrimary = id == info.primary
-                    let image = accountPhotos[account.account.peerId].map { NSImage(cgImage: $0, size: NSMakeSize(16, 16)) }
+                    let image = accountPhotos[account.account.peerId].map { LoomImage($0, size: NSMakeSize(16, 16)) }
                     add(ContextMenuItem(account.peer.displayTitle, handler: { [weak self] in
                         self?.switchToAccount(id: id, action: nil)
                     }, image: image, state: isPrimary ? .on : nil))
@@ -208,7 +203,7 @@ class SharedAccountContext: NSObject {
         }
         _ = (baseAppSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { settings in
             _ = self._baseSettings.swap(settings)
-            self.menuBarItem.show(settings.statusBar)
+            if self.menuBarItem.show(settings.statusBar) { self.updateStatusBarMenuItem() }
             forceUpdateStatusBarIconByDockTile(sharedContext: self)
             self.syncLiquidGlassWithLite()
         })
@@ -339,6 +334,11 @@ class SharedAccountContext: NSObject {
                         hadUpdates = true
                         self.activeAccountsValue!.accounts.removeAll { $0.0 == id }
                         self.managedAccountDisposables.set(nil, forKey: id)
+                        #if !SHARE
+                        if self.getAudioPlayer()?.account.id == id {
+                            self.endInlinePlayer(animated: false)
+                        }
+                        #endif
                     }
                     let accounts = self.activeAccountsValue!.accounts
                     let primary = accounts.first(where: { $0.0 == primaryId })?.1 ?? accounts.first?.1

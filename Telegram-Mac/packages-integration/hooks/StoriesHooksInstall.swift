@@ -66,11 +66,11 @@ private final class StoryCaptionSuggestionsHostImpl: StoryCaptionSuggestionsHost
         if helper.accessoryView != nil { helper.updateLayout(animated: animated) }
     }
 
-    func showMentions(_ peers: [Peer], in view: NSView, relativeView: NSView, animated: Bool) {
+    func showMentions(_ peers: [Peer], in view: PlatformHost, relativeView: PlatformHost, animated: Bool) {
         helper.context(with: peers.isEmpty ? nil : .mentions(peers), for: view, relativeView: relativeView, animated: animated)
     }
 
-    func dismiss(in view: NSView?, relativeView: NSView) {
+    func dismiss(in view: PlatformHost?, relativeView: PlatformHost) {
         helper.viewWillRemove()
         if let view { helper.context(with: nil, for: view, relativeView: relativeView, animated: false) }
     }
@@ -185,20 +185,15 @@ private final class StoryChatSessionAdapter: StoryChatSession {
 
     func setAlwaysPaidMessage(_ value: Bool) { chatInteraction.update { $0.withUpdatedAlwaysPaidMessage(value) } }
 
-    func setStarsState(_ state: StarsContext.State?) { chatInteraction.update { $0.withUpdatedStarsState(state) } }
+    func setStarsState(_ state: StarsContext.State?) { chatInteraction.update { $0.updatingHeader { $0.starsState = state } } }
 
     func updateStoryPeer(_ peer: Peer?, paidMessage: StarsAmount?, alwaysPaidMessage: Bool, slowModeTimeout: Int32?, slowModeValidUntil: Int32?, timestamp: Int32) {
         chatInteraction.update { current in
-            var current = current.updatedPeer { _ in peer }
-            if peer != nil {
-                current = current.withUpdatedSendPaidMessageStars(paidMessage).withUpdatedAlwaysPaidMessage(alwaysPaidMessage)
+            let current = current.updatingHeader {
+                $0.peer = peer
+                $0.slowMode = slowModeTimeout.map { _ in SlowMode(validUntil: slowModeValidUntil, timeout: slowModeValidUntil.map { max($0, timestamp) - timestamp }) }
             }
-            return current.updateSlowMode { value in
-                guard slowModeTimeout != nil else { return nil }
-                let mode = (value ?? SlowMode()).withUpdatedValidUntil(slowModeValidUntil)
-                guard let until = slowModeValidUntil else { return mode }
-                return mode.withUpdatedTimeout(until > timestamp ? until - timestamp : nil)
-            }
+            return peer == nil ? current : current.withUpdatedSendPaidMessageStars(paidMessage).withUpdatedAlwaysPaidMessage(alwaysPaidMessage)
         }
     }
 
@@ -251,7 +246,7 @@ private final class StoryChatSessionAdapter: StoryChatSession {
         InputPasteboardParser.proccess(pasteboard: pasteboard, chatInteraction: chatInteraction, window: window)
     }
 
-    func updateInputContext(in container: NSView, relativeView: NSView, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void) {
+    func updateInputContext(in container: PlatformHost, relativeView: PlatformHost, animated: Bool, updatedSize: @escaping (NSSize, Bool) -> Void, onDisappear: @escaping () -> Void) {
         inputContextHelper.updatedSize = updatedSize
         inputContextHelper.getHeight = { 150 }
         inputContextHelper.onDisappear = onDisappear
@@ -263,7 +258,7 @@ private func openStoryChatImpl(_ context: any AccountContextProtocol, peerId: Pe
     guard let context = context as? AccountContext else { return }
     let controller = ChatController.binding(context.bindings.rootNavigation().controller)
     if controller?.chatLocation.peerId != peerId {
-        context.bindings.rootNavigation().push(ChatController.makePage(context: context, chatLocation: .peer(peerId), focusTarget: .init(messageId: messageId), initialAction: initial))
+        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["focus": ChatFocusTarget(messageId: messageId) as Any, "action": initial as Any], presentation: .push)
     } else {
         if let target = ChatFocusTarget(messageId: messageId) { controller?.chatInteraction.focusMessageId(nil, target, .CenterEmpty) }
     }
@@ -275,8 +270,8 @@ private final class StoryEntertainmentHostImpl: StoryEntertainmentHost {
     let emojiPanel = EmojiesPanel()
 
     init(context: AccountContext, size: NSSize, presentation: TelegramPresentationTheme, analyticsContext: AnalyticsContext) {
-        self.entertainmentController = EntertainmentPanel.make(size: size, context: context, mode: .stories, presentation: presentation)
-        self.emojiController = EmojiesController(context, panel: emojiPanel, presentation: presentation, glassSurface: true)
+        self.entertainmentController = EntertainmentPanel.screen(context: context, mode: .stories, size: size, presentation: presentation)
+        self.emojiController = LoomScreens.controller("entertainment.emojies", context: context, state: ["glassSurface": .bool(true)], native: ["panel": emojiPanel, "presentation": presentation as Any]) as? LoomScreenController
         self.entertainmentController.analyticsContext = analyticsContext
         self.emojiController?.analyticsContext = analyticsContext
     }
@@ -349,12 +344,8 @@ func installStoriesUIHooks() {
     hooks.reverseGeocodeCityStreet = { latitude, longitude in
         return reverseGeocodeLocation(latitude: latitude, longitude: longitude) |> map { ($0?.city, $0?.street) }
     }
-    hooks.configureLocationPinMap = { map, coordinate in
-        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
-        map.focusVenue(at: coordinate)
-    }
-    hooks.dequeueLocationPinView = { mapView, annotation in
-        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
+    hooks.makeStorySearchMap = { coordinate, presentation in
+        makeStorySearchMapHost(coordinate: coordinate, appearance: presentation.colors.appearance.nsAppearance)
     }
     hooks.fixUndefinedEmojies = { text, entities in fixingUndefinedEmojies(text, entities: entities) }
     hooks.selectStoryPrivacyPeers = { window, context, title, presentation, selectedPeerIds in
@@ -427,49 +418,45 @@ func installStoriesUIHooks() {
         return (panel, LoomDocumentModalView.HostedControl(view: view))
     }
     hooks.makeSeenPeerMenuItem = { title, peer, context, handler in
-        ReactionPeerMenu(title: title, handler: handler, peer: peer, context: context, reaction: nil, destination: .common)
+        ChatPeerMenuItem(peer, title: title, context: context, selfSaved: true, open: handler)
     }
     hooks.openStoryChat = openStoryChatImpl(_:peerId:messageId:initial:)
     hooks.bindPreviewSendValidation = { AttachmentComposer.bindSendSourceValidation($1, to: $0) }
     hooks.attachPreviewJourney = { AttachmentComposer.attachJourney($1, to: $0) }
+    hooks.makeStoryCanvas = makeStoryCanvas
     StoriesHooks.install(hooks)
 }
 
-func makeStoryCanvasController(context: any AccountContextProtocol, image: CGImage, setup: StoryCanvasSetup, previous: (any StoryCanvasEdits)?, apply: @escaping ((any StoryCanvasEdits)?) -> Void, cancel: @escaping () -> Void) -> LoomScreenHost? {
-    let previous = previous as? RetainedStoryCanvasEdits
-    let referenceSize = CGSize(width: image.width, height: image.height)
+private func makeStoryCanvas(context: any AccountContextProtocol, image: CGImage, setup: StoryCanvasSetup, onResult: @escaping (Value) -> Void) -> LoomScreenController? {
+    let previous = setup.output.edits as? RetainedStoryCanvasEdits, referenceSize = CGSize(width: image.width, height: image.height)
     var entities = previous?.entities.map { $0.cameraInsetFitted(to: referenceSize) } ?? []
     if let legacyLink = setup.legacyLink {
-        entities.append(EditImageCanvasLink.migrate(url: legacyLink.url, title: legacyLink.title, coordinates: legacyLink.area.coordinates,
-            referenceSize: CGSize(width: image.width, height: image.height)))
+        entities.append(EditImageCanvasLink.migrate(url: legacyLink.url, title: legacyLink.title, coordinates: legacyLink.area.coordinates, referenceSize: referenceSize))
     }
     var applied = false
     var options = EditImageCanvasOptions(embeddedInStory: true, storyPreviewFrame: setup.previewFrame, alone: true)
     options.pickStoryLocation = { window, previous, completion in
-        let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) } ?? setup.sourceLocation
+        let coordinate = previous.map { CLLocationCoordinate2D(latitude: $0.venue.latitude, longitude: $0.venue.longitude) }
+            ?? setup.sourceLocation.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
         let selection: (MediaArea.Venue, String, String?) -> Void = { completion(EditImageCanvasLocation(venue: $0, title: $1, countryCode: $2)) }
         LoomScreens.present("location.picker", context: context, native: ["destination": SelectLocationDestination.story(coordinate), "story": selection], window: window)
     }
-    let defaultLimit = EngineConfiguration.UserLimits.defaultValue.maxStoriesLinksCount
-    let configuredLimit = context.appConfiguration.data?["stories_area_url_max"] as? Double
-    if let configuredLimit, configuredLimit.isFinite, configuredLimit >= 0, configuredLimit <= Double(Int32.max) {
-        options.maximumStoryLinks = Int(configuredLimit)
-    } else { options.maximumStoryLinks = Int(defaultLimit) }
+    func limit(_ key: String, fallback: Int32) -> Int {
+        guard let value = context.appConfiguration.data?[key] as? Double, value.isFinite, value >= 0, value <= Double(Int32.max) else { return Int(fallback) }
+        return Int(value)
+    }
+    let defaults = EngineConfiguration.UserLimits.defaultValue
+    options.maximumStoryLinks = limit("stories_area_url_max", fallback: defaults.maxStoriesLinksCount)
     options.pickStoryLink = { window, existing, completion in
         guard existing != nil || context.isPremium else {
-            AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil))
-            return
+            AppActions.perform(.featureShowPremiumBoarding, context, (window, nil, false, theme, nil)); return
         }
-        LoomScreens.present(StoryLinkPickerController(context: context, existing: existing, completion: completion), for: window)
+        let preview = StoryLinkPreview(context: context, existing: existing)
+        LoomScreens.open("media.story_link", context: context, state: ["address": .string(existing?.url ?? ""), "label": .string(existing?.title ?? "")], native: ["preview": preview], window: window) { if let link = preview.link($0) { completion(link) } }
     }
+    options.makeStoryReactionPicker = { reaction, select in (context as? AccountContext).flatMap { makeStoryReactionPicker(context: $0, reaction: reaction, select: select) } }
     let reactionLimitKey = "stories_suggested_reactions_limit_" + (context.isPremium ? "premium" : "default")
-    let reactionLimit = context.appConfiguration.data?[reactionLimitKey] as? Double
-    if let reactionLimit, reactionLimit.isFinite, reactionLimit >= 0, reactionLimit <= Double(Int32.max) {
-        options.maximumStoryReactions = Int(reactionLimit)
-    } else { options.maximumStoryReactions = Int(EngineConfiguration.UserLimits.defaultValue.maxStoriesSuggestedReactions) }
-    options.makeStoryReactionPicker = { current, completion in
-        return storyReactionPicker(context: context as! AccountContext, current: current, completion: completion)
-    }
+    options.maximumStoryReactions = limit(reactionLimitKey, fallback: defaults.maxStoriesSuggestedReactions)
     switch setup.tool {
     case .draw: break
     case .text: options.initialTool = .text
@@ -477,13 +464,10 @@ func makeStoryCanvasController(context: any AccountContextProtocol, image: CGIma
     case .link: options.initialTool = .link
     case let .preview(point): options.initialTool = .storyPreview(point)
     }
-    return LoomScreens.controller("media.image_canvas", context: context, native: ["image": image, "actions": previous?.paintings ?? [], "entities": entities,
-        "updated": { (paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) in
-            applied = true
-            apply(paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities))
-        }, "close": {
-            if !applied { cancel() }
-        }, "options": options]) as? LoomScreenHost
+    return makeImageCanvas(image, context: context, actions: previous?.paintings ?? [], entities: entities, options: options, closed: { onResult(.bool(applied)) }, onResult: onResult) { paintings, entities in
+        applied = true
+        setup.output.edits = paintings.isEmpty && entities.isEmpty ? nil : RetainedStoryCanvasEdits(paintings: paintings, entities: entities)
+    } as? LoomScreenController
 }
 
 private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
@@ -492,8 +476,7 @@ private final class RetainedStoryCanvasEdits: StoryCameraInsetEdits {
     private let edits: EditedImageData
 
     init(paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity], forPosting: Bool = false) {
-        self.paintings = paintings
-        self.entities = entities
+        (self.paintings, self.entities) = (paintings, entities)
         self.mediaAreas = entities.compactMap(\.storyMediaArea)
         let rendered = forPosting ? entities.filter { !$0.drawsInStoryViewer } : entities
         self.edits = EditedImageData(originalUrl: FileManager.default.temporaryDirectory, paintings: paintings, entities: rendered)
@@ -549,24 +532,20 @@ private func storyReactionArtwork(account: Account, reaction: MessageReaction.Re
         }
 }
 
-private func storyReactionPicker(context: AccountContext, current: MessageReaction.Reaction,
-                                 completion: @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenHost? {
+private func makeStoryReactionPicker(context: AccountContext, reaction: EditImageCanvasReaction, select: @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenController? {
     let selection: EmojiesSectionRowItem.SelectedItem.Source?
-    switch current {
+    switch reaction.reaction {
     case let .builtin(value): selection = .builtin(value)
     case let .custom(fileId): selection = .custom(fileId)
     case .stars: selection = nil
     }
     let panel = EmojiesPanel(selectedItems: selection.map { [.init(source: $0, type: .normal)] } ?? [])
-    guard let picker = EmojiesController(context, mode: .reactions, panel: panel) else { return nil }
+    guard let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "reactions"], native: ["panel": panel]) as? LoomScreenController else { return nil }
     let interactions = EntertainmentInteractions(.emoji, peerId: context.peerId)
-    let request = MetaDisposable()
+    let request = MetaDisposable(), disposables = DisposableSet()
     let visibility = picker.viewOnStage |> deliverOnMainQueue
-    let disposables = DisposableSet()
     disposables.add(request)
-    disposables.add(visibility.start(next: { shown in
-        if !shown { request.set(nil) }
-    }))
+    disposables.add(visibility.start(next: { if !$0 { request.set(nil) } }))
     picker.onDeinit = { disposables.dispose() }
     interactions.sendAnimatedEmoji = { [weak picker] item, _, _, _, _ in
         let file = item.file._parse()
@@ -592,7 +571,7 @@ private func storyReactionPicker(context: AccountContext, current: MessageReacti
             guard let picker, picker.popover?.isShown == true else { return }
             if let selected {
                 picker.closePopover()
-                completion(selected)
+                select(selected)
             } else if let window = picker.window { LoomAppUI.toast(L.storiesHooksInstall.reactionLoadFailed, for: window) }
         }))
     }

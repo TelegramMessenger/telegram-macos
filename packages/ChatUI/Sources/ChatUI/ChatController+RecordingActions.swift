@@ -1,5 +1,5 @@
 import ChatPermissions
-import LoomAppKit
+import PlatformServices
 import TelegramCore
 import SwiftSignalKit
 import InAppSettings
@@ -37,7 +37,7 @@ extension ChatController {
                 }
                 if let anchor = self?.genericView.inputView.currentActionRegion {
                     journey?.fail(.slowMode)
-                    showSlowModeTimeoutTooltip(slowMode, for: anchor.view, rect: anchor.rect)
+                    showSlowModeTimeoutTooltip(slowMode, at: anchor)
                     return
                 }
             }

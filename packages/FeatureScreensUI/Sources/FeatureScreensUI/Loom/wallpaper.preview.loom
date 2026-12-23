@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.WallpaperPreviewHost"
 meta presentation = "modal"
 meta size = "fixed"
 meta header = false
@@ -143,7 +145,7 @@ on rotate() {
     if count(data.argb) > 2 {
         phase -= 1
     }
-    if count(data.argb) > 0 {
+    if count(data.argb) > 1 {
         wallpaperPreview.rotate(nextRotation(data))
     }
 }
@@ -273,8 +275,8 @@ ZStack(alignment: .topLeading) {
         }
 
         HStack(spacing: 10) {
-            let showRotate = data.wallpaperKind == "gradient" || data.wallpaperKind == "pattern"
-            let showColors = showRotate || data.wallpaperKind == "color"
+            let showColors = data.wallpaperKind == "gradient" || data.wallpaperKind == "pattern" || data.wallpaperKind == "color"
+            let showRotate = (data.wallpaperKind == "gradient" || data.wallpaperKind == "pattern") && count(colors) > 1
             if showColors {
                 let patternActive = mode == "pattern"
                 PillToggle(

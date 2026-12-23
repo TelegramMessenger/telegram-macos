@@ -6,8 +6,8 @@ import Foundation
 import SwiftSignalKit
 import TelegramCore
 import Postbox
-import LoomAppKit; import Colors; import ColorEquality
-import AppKit
+import LoomUI; import PlatformServices; import Colors
+import LoomCore
 import LottiePlayer
 import TelegramMediaResources
 #if SHARE
@@ -57,7 +57,7 @@ private final class MultiTargetAnimationContext {
     private var context: AnimationPlayerContext!
     private var handlers:[Int: Handlers] = [:]
     struct Handlers {
-        let displayFrame:(CGImage?)->Void
+        let displayFrame:(LoomPixelImage?)->Void
         let updateState:(LottiePlayerState)->Void
     }
 
@@ -124,7 +124,7 @@ private final class MultiTargetContextCache {
     #endif
 
 
-    static func create(_ animation: LottieAnimation, key: Key, displayFrame: @escaping(CGImage?)->Void, updateState: @escaping(LottiePlayerState)->Void) -> Int {
+    static func create(_ animation: LottieAnimation, key: Key, displayFrame: @escaping(LoomPixelImage?)->Void, updateState: @escaping(LottiePlayerState)->Void) -> Int {
 
         assert(Thread.isMainThread)
 
@@ -191,8 +191,8 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public struct Key: Hashable {
         public var id: Int64
         public var index: Int
-        public var color: NSColor? = nil
-        public init(id: Int64, index: Int, color: NSColor? = nil) {
+        public var color: PlatformColor? = nil
+        public init(id: Int64, index: Int, color: PlatformColor? = nil) {
             self.id = id
             self.index = index
             self.color = color
@@ -201,7 +201,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
     private let account: Account?
     private var infoDisposable: Disposable?
 
-    public weak var superview: NSView?
+    public weak var superview: PlatformHost?
 
     private let fetchDisposable = MetaDisposable()
     private let resourceDisposable = MetaDisposable()
@@ -251,7 +251,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     public var fileDidUpdate:((TelegramMediaFile?)->Void)?
 
-    private var preview: CGImage? {
+    private var preview: LoomPixelImage? {
         didSet {
             #if DEBUG
             if InlineStickerStats.enabled, oldValue !== preview {
@@ -311,12 +311,12 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     private let aspectFilled: Bool
     private let fitContents: Bool
-    public var contentDidUpdate:((CGImage)->Void)? = nil
+    public var contentDidUpdate:((LoomPixelImage)->Void)? = nil
 
     public override var contents: Any? {
         didSet {
             if let image = contents {
-                self.contentDidUpdate?(image as! CGImage)
+                self.contentDidUpdate?(image as! LoomPixelImage)
             }
         }
     }
@@ -324,22 +324,22 @@ public final class InlineStickerItemLayer : SimpleLayer {
     private var getColors:((TelegramMediaFile)->[LottieColor])?
 
     public struct Shimmer {
-        public let color: NSColor
+        public let color: PlatformColor
         public let blankCornerRadius: CGFloat?
-        public init(color:NSColor = NSColor(0x748391), circle _: Bool, blankCornerRadius: CGFloat? = nil) {
+        public init(color:PlatformColor = PlatformColor(0x748391), circle _: Bool, blankCornerRadius: CGFloat? = nil) {
             self.color = color
             self.blankCornerRadius = blankCornerRadius
         }
     }
     private let shimmerColor: Shimmer
-    public let textColor: NSColor
+    public let textColor: PlatformColor
     public let size: NSSize
     public let synchronyous: Bool
-    public let color: NSColor?
+    public let color: PlatformColor?
     public let isSelected: Bool
-    public let uniqueStarAnimation: NSColor?
+    public let uniqueStarAnimation: PlatformColor?
 
-    public init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: NSSize, playPolicy: LottiePlayPolicy = .loop, checkStatus: Bool = false, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(circle: false), textColor: NSColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: NSColor? = nil, fitContents: Bool = false, contentDidUpdate:((CGImage)->Void)? = nil) {
+    public init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: NSSize, playPolicy: LottiePlayPolicy = .loop, checkStatus: Bool = false, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(circle: false), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, fitContents: Bool = false, contentDidUpdate:((LoomPixelImage)->Void)? = nil) {
         self.aspectFilled = aspectFilled
         self.fitContents = fitContents
         self.account = account
@@ -379,7 +379,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         })
     }
 
-    public init(account: Account, file: TelegramMediaFile, size: NSSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(circle: false), textColor: NSColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: NSColor? = nil, contentDidUpdate:((CGImage)->Void)? = nil, fetchMode: FetchMode = .always) {
+    public init(account: Account, file: TelegramMediaFile, size: NSSize, playPolicy: LottiePlayPolicy = .loop, aspectFilled: Bool = false, getColors:((TelegramMediaFile)->[LottieColor])? = nil, shimmerColor: Shimmer = Shimmer(circle: false), textColor: PlatformColor = theme.colors.accent, ignorePreview: Bool = false, synchronyous: Bool = false, isSelected: Bool = false, uniqueStarAnimation: PlatformColor? = nil, contentDidUpdate:((LoomPixelImage)->Void)? = nil, fetchMode: FetchMode = .always) {
         self.aspectFilled = aspectFilled
         self.fitContents = false
         self.account = account
@@ -404,17 +404,17 @@ public final class InlineStickerItemLayer : SimpleLayer {
 
     }
 
-    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: NSSize, playPolicy: LottiePlayPolicy = .loop, tint: CGColor) {
-        self.init(account: account, inlinePacksContext: inlinePacksContext, emoji: emoji, size: size, playPolicy: playPolicy, textColor: NSColor(cgColor: tint) ?? theme.colors.accent)
+    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, emoji: TextInputTextCustomEmojiAttribute, size: NSSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor) {
+        self.init(account: account, inlinePacksContext: inlinePacksContext, emoji: emoji, size: size, playPolicy: playPolicy, textColor: PlatformColor(tint))
     }
 
-    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, tintedEmoji file: TelegramMediaFile, size: NSSize, playPolicy: LottiePlayPolicy = .loop, tint: CGColor, contentDidUpdate: ((CGImage) -> Void)? = nil) {
-        let color = NSColor(cgColor: tint) ?? theme.colors.accent
+    public convenience init(account: Account, inlinePacksContext: InlineStickersContext?, tintedEmoji file: TelegramMediaFile, size: NSSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor, contentDidUpdate: ((LoomPixelImage) -> Void)? = nil) {
+        let color = PlatformColor(tint)
         self.init(account: account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: color), size: size, playPolicy: playPolicy, textColor: color, contentDidUpdate: contentDidUpdate)
     }
 
-    public convenience init(account: Account, file: TelegramMediaFile, size: NSSize, playPolicy: LottiePlayPolicy = .loop, tint: CGColor, uniqueStarTint: CGColor? = nil, fetchMode: FetchMode = .always) {
-        self.init(account: account, file: file, size: size, playPolicy: playPolicy, textColor: NSColor(cgColor: tint) ?? theme.colors.accent, uniqueStarAnimation: uniqueStarTint.flatMap(NSColor.init(cgColor:)), fetchMode: fetchMode)
+    public convenience init(account: Account, file: TelegramMediaFile, size: NSSize, playPolicy: LottiePlayPolicy = .loop, tint: LoomColor, uniqueStarTint: LoomColor? = nil, fetchMode: FetchMode = .always) {
+        self.init(account: account, file: file, size: size, playPolicy: playPolicy, textColor: PlatformColor(tint), uniqueStarAnimation: uniqueStarTint.map { PlatformColor($0) }, fetchMode: fetchMode)
     }
 
     init(testPlayPolicy: LottiePlayPolicy, size: NSSize, ignorePreview: Bool = false) {
@@ -440,7 +440,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
         self.contentsScale = System.backingScale
     }
 
-    var testPreview: CGImage? {
+    var testPreview: LoomPixelImage? {
         get { preview }
         set { preview = newValue }
     }
@@ -613,11 +613,11 @@ public final class InlineStickerItemLayer : SimpleLayer {
                 }
                 self.contextToken = (MultiTargetContextCache.create(animation, key: key, displayFrame: { image in
                     #if DEBUG
-                    let statsStart = InlineStickerStats.enabled ? CACurrentMediaTime() : 0
-                    defer { if InlineStickerStats.enabled { InlineStickerStats.frame(CACurrentMediaTime() - statsStart) } }
+                    let statsStart = InlineStickerStats.enabled ? ProcessInfo.processInfo.systemUptime : 0
+                    defer { if InlineStickerStats.enabled { InlineStickerStats.frame(ProcessInfo.processInfo.systemUptime - statsStart) } }
                     #endif
                     layer?.contents = image
-                    if layer?.superview?.window == nil {
+                    if layer?.superview?.hostWindow == nil {
                         DispatchQueue.main.async { [weak layer] in
                             layer?.stopPlaybackPreservingAnimation()
                         }
@@ -679,12 +679,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
             dimensionSize = file.dimensions?.size ?? size
             let pack = file.stickerReference ?? file.emojiReference
             let reference = pack.map { FileMediaReference.stickerPack(stickerPack: $0, media: file) } ?? .standalone(media: file)
-            let mediaResource: MediaResourceReference
-            if let pack, file.resource is CloudStickerPackThumbnailMediaResource {
-                mediaResource = .stickerPackThumbnail(stickerPack: pack, resource: file.resource)
-            } else {
-                mediaResource = reference.resourceReference(file.resource)
-            }
+            let mediaResource = reference.stickerResourceReference(file.resource)
 
             let data: Signal<MediaResourceData, NoError>
             if let resource = file.resource as? LocalBundleResource {
@@ -720,13 +715,13 @@ public final class InlineStickerItemLayer : SimpleLayer {
             }
 
             if file.mimeType == "bundle/jpeg", let resource = file.resource as? LocalBundleResource {
-                let image = TelegramVectorIcons.named(resource.name)?.precomposed(self.isSelected ? textColor : resource.color, scale: scale)
+                let image = TelegramVectorIcons.named(resource.name)?.precomposed((self.isSelected ? textColor : resource.color) as PlatformColor?, scale: scale)
                 self.contents = image
 
                 contentsGravity = resource.resize || fitContents ? .resizeAspect : .center
             } else {
                 contentsGravity = fitContents || (!aspectFilled && contents != nil) ? .resizeAspect : .center
-                let emptyColor = getColors?(file).first.map { TransformImageEmptyColor.fill($0.color) }
+                let emptyColor = getColors?(file).first.map { TransformImageEmptyColor.fill($0.color.cgColor) }
                 let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: size, emptyColor: emptyColor, scale: scale)
 
 
@@ -738,7 +733,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
                     signal = chatMessageSticker(postbox: account.postbox, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
                 case "bundle/topic":
                     if let resource = file.resource as? ForumTopicIconResource {
-                        signal = TelegramUtilsHooks.shared.topicImage!(resource.title, resource.bgColors, resource.strokeColors)
+                        signal = TelegramUtilsHooks.shared.topicImage!(resource.title, resource.iconColor)
                     } else {
                         signal = .complete()
                     }
@@ -860,14 +855,14 @@ enum InlineStickerStats {
     static var previewBytes = 0
     private static var frames = 0
 
-    static func bytes(_ image: CGImage?) -> Int {
+    static func bytes(_ image: LoomPixelImage?) -> Int {
         guard let image else { return 0 }
         return image.bytesPerRow * image.height
     }
-    private static var mainTime: CFTimeInterval = 0
+    private static var mainTime: TimeInterval = 0
     private static var timer: Foundation.Timer?
 
-    static func frame(_ duration: CFTimeInterval) {
+    static func frame(_ duration: TimeInterval) {
         frames += 1
         mainTime += duration
         start()

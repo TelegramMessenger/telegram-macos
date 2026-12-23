@@ -1,6 +1,6 @@
-import AppKit
+import LoomAppKit
 import InputDataUI
-import LoomAppKit; import ColorEquality; import FoundationUtils; import TelegramTheme
+import PlatformServices; import FoundationUtils; import TelegramTheme
 import LoomUI
 import SwiftSignalKit
 
@@ -19,9 +19,7 @@ public final class HostedRowView {
     private var appliedFill: String?
     public private(set) var isShowingMenu = false
 
-    public private(set) lazy var accessibilityStandIn = HostedRowAccessibilityElement(row: self)
-
-    public init?(frame: NSRect) {
+    public init?(frame: CGRect) {
         let theme: LoomTheme = presentation.colors.isDark ? .dark : .light
         let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }) }
         guard let screen = LoomEmbeddedScreen(.bundled(id: "hosted.row", bundle: .module), environment: environment, account: nil, frame: frame,
@@ -45,10 +43,8 @@ public final class HostedRowView {
             if self.item?.accessibilityIsSpacer == true || self.isAccessibilityElement() { return [] }
             return defaults()
         }
-        view.hostAccessibilityActions = [
-            #selector(NSAccessibilityProtocol.accessibilityPerformPress): { [weak self] in self?.item?.accessibilityPerformPress() ?? false },
-            #selector(NSAccessibilityProtocol.accessibilityPerformShowMenu): { [weak self] in self?.accessibilityPerformShowMenu() ?? false }
-        ]
+        view.onAccessibility(press: { [weak self] in self?.item?.accessibilityPerformPress() ?? false },
+                             showMenu: { [weak self] in self?.accessibilityPerformShowMenu() ?? false })
     }
 
     public func set(item: HostedRowItem, animated _: Bool = false) {
@@ -62,13 +58,12 @@ public final class HostedRowView {
             appliedFill = fill
             view.runtime.set("fill", .string(fill))
         }
-        view.setAccessibilityRole(Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil)
+        view.setAccessibility(role: Platform.accessibilityTreeEnabled ? item.accessibilityRole ?? .group : nil, actions: item.accessibilityCustomActions)
         view.setAccessibilityLabel(item.accessibilitySpokenLabel)
         view.setAccessibilityValue(item.accessibilitySpokenValue)
         view.setAccessibilityHelp(item.accessibilityHelp)
         view.setAccessibilitySelected(item.accessibilityIsSelected)
         view.setAccessibilityEnabled(item.accessibilityIsEnabled)
-        view.setAccessibilityCustomActions(item.accessibilityCustomActions)
     }
 
     public func isAccessibilityElement() -> Bool {
@@ -77,9 +72,8 @@ public final class HostedRowView {
 
     public func accessibilityPerformShowMenu() -> Bool {
         guard let window = view.window, item != nil else { return false }
-        let point = view.convert(NSMakePoint(view.bounds.midX, view.bounds.midY), to: nil)
-        guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
+        let point = view.convert(view.bounds.center, to: nil)
+        guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
         showContextMenu(event)
         return true
     }
@@ -91,7 +85,7 @@ public final class HostedRowView {
         menuDisposable?.set(nil)
     }
 
-    public func showContextMenu(_ event: NSEvent) {
+    public func showContextMenu(_ event: PlatformInputEvent) {
         menuVersion &+= 1
         let version = menuVersion
         menuRequestActive = true
@@ -107,8 +101,8 @@ public final class HostedRowView {
         let request = combineLatest(queue: .mainQueue(), items, item.menuAdditionView, item.menuSideView).start(next: { [weak self, weak item] items, topWindow, sideWindow in
             guard let self, let item, self.menuVersion == version else { return }
             let menu = LoomMenuHost.menu(items, presentation: item.menuPresentation)
-            menu.options.topWindow = topWindow
-            menu.options.sideWindow = sideWindow
+            menu.options.topWindow = topWindow as? Window
+            menu.options.sideWindow = sideWindow as? Window
             menu.options.onClose = { [weak self] in
                 self?.isShowingMenu = false
                 self?.cancelMenuRequest()
@@ -145,57 +139,5 @@ public final class HostedRowView {
 
     deinit {
         menuDisposable?.dispose()
-    }
-}
-
-public final class HostedRowAccessibilityElement: NSAccessibilityElement {
-    private weak var row: HostedRowView?
-
-    init(row: HostedRowView) {
-        self.row = row
-        super.init()
-    }
-
-    private var view: LoomView? { row?.view }
-
-    override public func isAccessibilityElement() -> Bool { row?.isAccessibilityElement() ?? false }
-    override public func accessibilityRole() -> NSAccessibility.Role? { view?.accessibilityRole() }
-    override public func accessibilitySubrole() -> NSAccessibility.Subrole? { view?.accessibilitySubrole() }
-    override public func accessibilityRoleDescription() -> String? { view?.accessibilityRoleDescription() }
-    override public func accessibilityLabel() -> String? { view?.accessibilityLabel() }
-    override public func accessibilityTitle() -> String? { view?.accessibilityTitle() }
-    override public func accessibilityValue() -> Any? { view?.accessibilityValue() }
-    override public func accessibilityHelp() -> String? { view?.accessibilityHelp() }
-    override public func isAccessibilityEnabled() -> Bool { view?.isAccessibilityEnabled() ?? false }
-    override public func isAccessibilitySelected() -> Bool { view?.isAccessibilitySelected() ?? false }
-    override public func accessibilityFrame() -> NSRect { view?.accessibilityFrame() ?? .zero }
-    override public func accessibilityParent() -> Any? { view?.superview }
-    override public func accessibilityWindow() -> Any? { view?.window }
-    override public func accessibilityTopLevelUIElement() -> Any? { view?.window }
-    override public func accessibilityChildren() -> [Any]? { [] }
-    override public func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? { view?.accessibilityCustomActions() }
-    override public func isAccessibilityFocused() -> Bool { view?.isAccessibilityFocused() ?? false }
-    override public func setAccessibilityFocused(_ accessibilityFocused: Bool) { view?.setAccessibilityFocused(accessibilityFocused) }
-    override public func accessibilityPerformPress() -> Bool { row?.item?.accessibilityPerformPress() ?? false }
-    override public func accessibilityPerformShowMenu() -> Bool { row?.accessibilityPerformShowMenu() ?? false }
-    override public func accessibilityPerformIncrement() -> Bool { row?.item?.accessibilityPerformIncrement() ?? false }
-    override public func accessibilityPerformDecrement() -> Bool { row?.item?.accessibilityPerformDecrement() ?? false }
-
-    override public func accessibilityIndex() -> Int {
-        guard let view, let table = view.superview as? NSTableView else { return 0 }
-        return max(0, table.row(for: view))
-    }
-
-    override public func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
-        if selector == #selector(accessibilityPerformIncrement) || selector == #selector(accessibilityPerformDecrement) {
-            return Platform.accessibilityTreeEnabled && row?.item?.accessibilityIsAdjustable == true
-        }
-        return super.isAccessibilitySelectorAllowed(selector)
-    }
-
-    override public func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        guard let view else { return nil }
-        let hit = view.accessibilityHitTest(point)
-        return (hit as AnyObject?) === view ? self : hit
     }
 }

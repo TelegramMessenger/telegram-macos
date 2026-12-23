@@ -78,11 +78,11 @@ component RowIcon(name, tile = "") {
             let side = startsWith(glyph, "td_menu_") || startsWith(glyph, "td_profile_row_") ? 32 : 24
             let action = contains(["icon.folderShareCreate", "icon.contactSetPhoto", "icon.notificationSoundAdd", "icon.notify.add"], name)
             let ink = name == "icon.clearChatHistory" || name == "icon.notify.deleteAll" ? "red" : name == "icon.folderShareRevokedLink" ? "grayIcon" : action ? "accent" : "rowText"
-            ZStack { Image(glyph).tint(ink).frame(width: side, height: side) }.frame(width: 24, height: 24).offset(x: glyph == "td_row_2sv" ? 2 : -2).margin(trailing: 14).accessibility(role: "none")
+            ZStack { Image(glyph).tint(ink).frame(width: side, height: side) }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14).accessibility(role: "none")
         } else if tile == "" {
             Image(name).mask("thumb").offset(x: -2).padding(trailing: 14)
         } else {
-            ZStack { Image(name).tint("rowText") }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14)
+            ZStack { Image(name).tint("rowText") }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14)
         }
     }
 }

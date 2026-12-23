@@ -1,3 +1,5 @@
+requires account
+meta host = "TelegramCoreBackend.PeerPickerSession"
 title "SelectPeers.Title.SelectChat"
 meta presentation = "modal"
 meta button = "Modal.OK"
@@ -267,7 +269,7 @@ PickerSurface(fill: "card") { ScrollView {
             RecipientInput(placeholder: l10n("SearchField.Search"), text: $query, tokens: tokenItems())
                 .fillWidth()
         }
-        if list.ready {
+        if list.ready && (count(initialPeerIds) == 0 || initialized) {
             List(spacing: 0) {
                 for item in list.items key item.id {
                     if item.kind == "peer" {

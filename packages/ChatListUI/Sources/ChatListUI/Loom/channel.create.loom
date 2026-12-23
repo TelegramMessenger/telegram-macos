@@ -4,6 +4,8 @@ meta doneState = "bar"
 meta analytics = "create.channel"
 meta ready = "options"
 meta priority = "medium"
+meta host = "ChatListUI.CreationPhoto"
+requires account
 
 import "./compose.username_status.loom"
 import peers

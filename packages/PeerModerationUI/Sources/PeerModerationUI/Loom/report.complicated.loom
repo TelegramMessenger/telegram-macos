@@ -1,16 +1,38 @@
+requires account
+meta host = "PeerModerationUI.ComplicatedReportSession"
+meta presentation = "modal"
+meta closeButton = true
+meta keepsHeaderEdgeVisible = true
+meta titleState = "title"
+meta navigationTitleState = "title"
 meta analytics = "report.reason"
 meta returnKey = "primary"
 meta priority = "medium"
 
+import app
 import navigate
 import ui
 
 state page = nil
+state title = ""
+state nested = false
 state heading = ""
 state info = nil
 state choice = nil
 state comment = ""
 state finished = false
+
+on appear() {
+    if page.kind == "comment" { app.analyticsScreen("report.details") }
+    else if nested { app.analyticsScreen("report.option") }
+}
+
+on finish(result) {
+    if !finished {
+        finished = true
+        if nested { ui.publish(result) } else { ui.done(result) }
+    }
+}
 
 on choose(option) {
     if choice == nil && !finished {
@@ -18,13 +40,12 @@ on choose(option) {
         var response = nil
         try { response = await ui.request(["choose", option]) } catch _ {}
         choice = nil
-        if response != nil && response.received {
+        if !finished && response != nil && response.received {
             let nextPage = response.page
             if nextPage == nil {
-                finished = true
-                ui.done()
+                emit("finish", nil)
             } else if nextPage.kind == "list" || nextPage.kind == "comment" {
-                try { await ui.request(["openPage", nextPage]) } catch _ {}
+                ui.push("report.complicated", ["nested": true, "title": nextPage.title, "heading": nextPage.title, "info": info, "page": nextPage], "finish")
             }
         }
     }
@@ -37,8 +58,7 @@ on primary() {
         if utf16(comment) > 128 || (!page.optional && isEmpty(comment)) {
             ui.shake("comment")
         } else {
-            finished = true
-            ui.done(["id": page.id, "text": comment])
+            emit("finish", ["id": page.id, "text": comment])
         }
     }
 }

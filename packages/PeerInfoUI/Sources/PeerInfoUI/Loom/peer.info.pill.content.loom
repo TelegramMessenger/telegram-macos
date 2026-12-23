@@ -61,23 +61,33 @@ component PillContent(d, key) {
 
 func pillGlassAppearance(appearance) = appearance == "forceDark" ? "dark" : appearance == "forceLight" ? "light" : (appearance == "automatic" || appearance == "" ? nil : appearance)
 
+component ProfilePillLabel(data, key, lifted) {
+    if data.layout == "balance" {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) { PillContent(d: data, key: key) }
+                .frame(width: data.w, height: data.h).offset(y: lifted ? -data.h : 0)
+        }.frame(width: data.w, height: data.h).clip()
+    } else {
+        PillContent(d: data, key: key)
+    }
+}
+
 component ProfilePill(data, key, slot = false, lifted = false) {
     ZStack(alignment: .topLeading) {
         if slot {
             ProfileSolidAction(width: data.w, height: data.h, fill: data.fill, radius: data.h / 2) {
-                ZStack(alignment: .topLeading) { PillContent(d: data, key: key) }
-                    .frame(width: data.w, height: data.h).offset(y: lifted ? -data.h : 0)
+                ProfilePillLabel(data: data, key: key, lifted: lifted)
             }.clip().pressScale(1).pressOpacity(1)
                 .onTap { emit("pillTap", key) }
                 .accessibility(data.label, role: "button").id(key)
         } else if data.glass != nil {
-            ProfileGlassAction(width: data.w, height: data.h, glass: data.glass, appearance: pillGlassAppearance(data.glass.appearance)) { PillContent(d: data, key: key) }
+            ProfileGlassAction(width: data.w, height: data.h, glass: data.glass, appearance: pillGlassAppearance(data.glass.appearance)) { ProfilePillLabel(data: data, key: key, lifted: lifted) }
                 .onTap { emit("pillTap", key) }
                 .accessibility(data.label, role: "button")
                 .margin(leading: data.outset, top: data.outset)
                 .id(key)
         } else {
-            ProfileSolidAction(width: data.w, height: data.h, fill: data.fill, radius: data.radius ?? data.h / 2) { PillContent(d: data, key: key) }.pressScale(1.03)
+            ProfileSolidAction(width: data.w, height: data.h, fill: data.fill, radius: data.radius ?? data.h / 2) { ProfilePillLabel(data: data, key: key, lifted: lifted) }.pressScale(1.03)
                 .onTap { emit("pillTap", key) }
                 .accessibility(data.label, role: "button")
                 .margin(leading: data.outset, top: data.outset)

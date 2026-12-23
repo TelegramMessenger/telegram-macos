@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ColorPalette
 import LoomAppKit; import FoundationUtils; import Colors
 import Strings
@@ -9,13 +9,13 @@ import LoomUI
 public extension LoomSearchField.Style {
     init(_ theme: SearchTheme) {
         self.init(background: theme.backgroundColor.cgColor, searchImage: theme.searchImage, clearImage: theme.clearImage,
-                  placeholder: theme.placeholder(), textColor: theme.textColor, placeholderColor: theme.placeholderColor,
+                  placeholder: theme.placeholder(), textColor: theme.textColor.cgColor, placeholderColor: theme.placeholderColor.cgColor,
                   font: .normal(.text), cornerRadius: 15, imageScale: System.backingScale)
     }
 }
 public struct LoomSearchBandStyle {
-    let background: NSColor?, search: SearchTheme?, ink: NSColor?
-    public init(background: NSColor?, search: SearchTheme?, ink: NSColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
+    let background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?
+    public init(background: PlatformColor?, search: SearchTheme?, ink: PlatformColor?) { (self.background, self.search, self.ink) = (background, search, ink) }
 }
 final class LoomSearchBand {
     private let screen: LoomEmbeddedScreen
@@ -48,8 +48,8 @@ final class LoomSearchBand {
                 window.makeFirstResponder(self.field.textInput)
             }
         }
-        field.onCommand = { [weak self] in
-            guard $0 == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        field.onEditCommand = { [weak self] in
+            guard $0 == .cancel else { return false }
             self?.onCancel?()
             return true
         }
@@ -94,15 +94,15 @@ final class LoomPasteHandlerNode {
     }
 }
 private struct LoomMenuAnchor {
-    weak var view: NSView?
-    let event: NSEvent
+    weak var view: PlatformHost?
+    let event: PlatformInputEvent
 }
 private var loomMenuAnchor: LoomMenuAnchor?
 extension LoomView {
-    var menuAnchor: (view: NSView, event: NSEvent)? {
+    var menuAnchor: (view: PlatformHost, event: PlatformInputEvent)? {
         guard let anchor = loomMenuAnchor, let window else { return nil }
-        if let view = anchor.view, view.window === window { return (view, anchor.event) }
-        return anchor.event.window === window ? (self, anchor.event) : nil
+        if let view = anchor.view, view.hostWindow === window { return (view, anchor.event) }
+        return anchor.event.hostWindow === window ? (self, anchor.event) : nil
     }
 }
 extension LoomScreenController {
@@ -131,7 +131,7 @@ extension LoomScreenController {
         insetSectionsForSearch(shown, animated: animated)
         band.layer?.removeAnimation(forKey: "opacity")
         band.layer?.removeAnimation(forKey: "position")
-        LoomHostMotion.stop(on: band.layer)
+        band.layer?.stopLoomMotion()
         if shown {
             if inContent { band.frame = target }
             band.isHidden = false
@@ -182,13 +182,13 @@ extension LoomScreenController {
         handle("search", [.string(query)])
     }
     func handleAnchoredAtClickedControl(_ name: String) {
-        guard let event = Platform.current.input.nativeEvent, let content = event.window?.contentView else { handleAnchored(name, to: nil); return }
+        guard let event = Platform.current.input.currentEvent, let window = loomView?.window, event.hostWindow === window, let content = window.contentView else { handleAnchored(name, to: nil); return }
         var anchor = content.hitTest(content.convert(event.locationInWindow, from: nil))
         while let view = anchor, !(view is LoomAttributedText) { anchor = view.superview }
         handleAnchored(name, to: anchor)
     }
-    func handleAnchored(_ name: String, _ arguments: [Value] = [], to view: NSView?) {
-        guard let view, let event = Platform.current.input.nativeEvent else { handle(name, arguments); return }
+    func handleAnchored(_ name: String, _ arguments: [Value] = [], to view: PlatformHost?) {
+        guard let view, let event = Platform.current.input.currentEvent else { handle(name, arguments); return }
         loomMenuAnchor = LoomMenuAnchor(view: view, event: event)
         handle(name, arguments)
         loomMenuAnchor = nil
@@ -197,8 +197,8 @@ extension LoomScreenController {
     func runKey(_ name: String, send: Bool = false) -> Bool {
         guard takesKeys, let view = loomView else { return false }
         if view.fieldKey(name, send: send) { return true }
-        let event = Platform.current.input.nativeEvent
-        return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event?.modifierFlags ?? []), .bool(event?.isARepeat ?? false)])
+        let event = Platform.current.input.currentEvent
+        return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event?.modifiers ?? []), .bool(event?.isARepeat ?? false)])
     }
     func installSwipeHandler() {
         guard takesSwipes, let window else { return }

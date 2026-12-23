@@ -1,5 +1,5 @@
 import LoomCore
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -44,7 +44,7 @@ extension ChatController {
             if let chatInteraction = self?.chatInteraction, let peer = chatInteraction.presentation.mainPeer {
                 if peer.isUser || peer.isBot {
                     if peer.isBot, chatInteraction.presentation.peerStatus?.peerStatusSettings?.botInviterId != nil {
-                        self?.reportPeerDisposable.set((chatAsk(L.blockContact.title(peer.compactDisplayTitle), title: L.chat.controllerBlockBot, ok: L.chat.controllerBlockBot, cancel: L.modal.cancel, for: context.window)
+                        self?.run(.report, (chatAsk(L.blockContact.title(peer.compactDisplayTitle), title: L.chat.controllerBlockBot, ok: L.chat.controllerBlockBot, cancel: L.modal.cancel, in: context)
                         |> filter { $0.ok }
                         |> mapToSignal { _ -> Signal<Never, NoError> in
                             return withLoomSpinner(context.blockedPeersContext.add(peerId: peer.id) |> `catch` { _ in .complete() }, progress: progress, window: nil)
@@ -108,14 +108,14 @@ extension ChatController {
             if let strongSelf = self {
                 let presentation = strongSelf.chatInteraction.presentation
                 if let peer = presentation.mainPeer {
-                    strongSelf.unblockDisposable.set(withLoomSpinner(context.blockedPeersContext.remove(peerId: peer.id), progress: LoomSpinnerBinding.current, window: nil).start())
+                    strongSelf.run(.unblock, withLoomSpinner(context.blockedPeersContext.remove(peerId: peer.id), progress: LoomSpinnerBinding.current, window: nil).start())
                 }
             }
         }
 
         chatInteraction.reportBotInvitationSpam = { [weak self] in
             let progress = LoomSpinnerBinding.current
-            self?.reportPeerDisposable.set((chatAsk(L.chat.controllerReportThePersonWhoInvitedYouToThisBot, title: L.chat.confirmReportSpamHeader, ok: L.message.contextReport, cancel: L.modal.cancel, for: context.window)
+            self?.run(.report, (chatAsk(L.chat.controllerReportThePersonWhoInvitedYouToThisBot, title: L.chat.confirmReportSpamHeader, ok: L.message.contextReport, cancel: L.modal.cancel, in: context)
             |> filter { $0.ok }
             |> mapToSignal { _ in
                 return withLoomSpinner(context.engine.peers.reportBotInvitationSpam(botPeerId: peerId), progress: progress, window: context.window)
@@ -137,7 +137,7 @@ extension ChatController {
                 title = L.chat.confirmReportSpam
             }
             
-            self?.reportPeerDisposable.set((chatAsk(title, title: L.chat.confirmReportSpamHeader, ok: L.message.contextReport, cancel: L.modal.cancel, for: context.window) |> filter { $0.ok }
+            self?.run(.report, (chatAsk(title, title: L.chat.confirmReportSpamHeader, ok: L.message.contextReport, cancel: L.modal.cancel, in: context) |> filter { $0.ok }
             |> mapToSignal { _ in
                 return confirmLockdownDestructiveActionSignal(for: context.window, scope: .extended, title: L.chat.confirmReportSpamHeader, information: title, action: L.message.contextReport)
             }

@@ -1,61 +1,11 @@
 import Foundation
-import IOSurface
 import CoreMedia
-import CoreVideo
 import MediaDecodeTransport
 import BoundedMemory
 @_exported import MediaDecodeValidation
 
-public final class MediaDecodeRequest {
-    private let lock = NSLock()
-    private var cancelled = false
-    private var cancellation: (() -> Void)?
-
-    public init() {}
-
-    public var isCancelled: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return cancelled
-    }
-
-    public func cancel() {
-        lock.lock()
-        cancelled = true
-        let action = cancellation
-        cancellation = nil
-        lock.unlock()
-        action?()
-    }
-
-    func onCancel(_ action: @escaping () -> Void) {
-        lock.lock()
-        if cancelled { lock.unlock(); action(); return }
-        cancellation = action
-        lock.unlock()
-    }
-
-    func finish() {
-        lock.lock(); cancellation = nil; lock.unlock()
-    }
-}
-
 @objc public protocol MediaDecodeInputXPC {
     func read(_ offset: Int64, count: Int32, reply: @escaping (Data?) -> Void)
-}
-
-public protocol MediaDecodeInputLifecycle: AnyObject {
-    func cancelPendingReads()
-}
-
-enum MediaDecodeInputRecovery {
-    static func cancelPendingReads(_ inputs: [MediaDecodeInputXPC]) {
-        var cancelled = Set<ObjectIdentifier>()
-        for input in inputs {
-            guard let lifecycle = input as? MediaDecodeInputLifecycle,
-                  cancelled.insert(ObjectIdentifier(lifecycle)).inserted else { continue }
-            lifecycle.cancelPendingReads()
-        }
-    }
 }
 
 @objc public protocol MediaDecodeServiceXPC {
@@ -176,74 +126,19 @@ extension MediaDecodeLimits {
     }
 }
 
-public enum MediaDecodeWire {
-    public static func encode(_ values: [Int64]) -> Data {
-        let words = values.map(\.littleEndian)
-        return Data(bytes: words, count: words.count * MemoryLayout<Int64>.size)
+extension MediaDecodeInfo {
+    public var duration: CMTime {
+        CMTime(value: durationValue, timescale: durationTimescale)
     }
 
-    public static func decode(_ data: Data, count: Int) -> [Int64]? {
-        guard count > 0, count <= 16, data.count == count * MemoryLayout<Int64>.size else { return nil }
-        var words = [Int64](repeating: 0, count: count)
-        (data as NSData).getBytes(&words, length: data.count)
-        return words.map { Int64(littleEndian: $0) }
-    }
-}
-
-public struct MediaDecodeInfo {
-    public let width: Int
-    public let height: Int
-    public let sampleRate: Int
-    public let channels: Int
-    public let duration: CMTime
-    public let rotationRadians: Double
-    public let sampleAspectRatio: Double
-    public let displayTransform: CGAffineTransform
-    public let frameRate: Double
-
-    public init?(wire: Data) {
-        guard wire.count == 64 || wire.count == 120 || wire.count == 128, let values = MediaDecodeWire.decode(wire, count: wire.count / 8), values[4] >= 0, MediaDecodeLimits.acceptsTime(value: values[4], timescale: values[5]) else { return nil }
-        let video = values[0] > 0 && values[1] > 0 && values[0] <= MediaDecodeLimits.maximumSide && values[1] <= MediaDecodeLimits.maximumSide && values[0] <= Int64(MediaDecodeLimits.maximumPixels) / values[1] && values[2] == 0 && values[3] == 0
-        let audio = values[0] == 0 && values[1] == 0 && (8000 ... 192000).contains(values[2]) && (1 ... 2).contains(values[3])
-        let rotation = Double(bitPattern: UInt64(bitPattern: values[6]))
-        let aspect = Double(bitPattern: UInt64(bitPattern: values[7]))
-        guard (video || audio), rotation.isFinite, aspect.isFinite, aspect > 0, aspect <= 100 else { return nil }
-        let rate = video && values.count == 16 ? Double(bitPattern: UInt64(bitPattern: values[15])) : 0
-        guard rate.isFinite, (0 ... 1000).contains(rate) else { return nil }
-        frameRate = rate
-        width = Int(values[0]); height = Int(values[1]); sampleRate = Int(values[2]); channels = Int(values[3])
-        duration = CMTime(value: values[4], timescale: Int32(values[5]))
-        rotationRadians = rotation; sampleAspectRatio = aspect
-        if values.count >= 15 && values[14] == 1 {
-            let transform = values[8 ..< 14].map { Double(bitPattern: UInt64(bitPattern: $0)) }
-            guard transform.allSatisfy({ $0.isFinite && abs($0) <= 32768 }), abs(transform[0] * transform[3] - transform[1] * transform[2]) > 0.000000000001 else { return nil }
-            displayTransform = CGAffineTransform(a: transform[0], b: transform[1], c: transform[2], d: transform[3], tx: transform[4], ty: transform[5])
-        } else {
-            guard values.count == 8 || values[8 ... 14].allSatisfy({ $0 == 0 }) else { return nil }
-            displayTransform = CGAffineTransform(rotationAngle: rotation)
-        }
+    public var displayTransform: CGAffineTransform {
+        guard let matrix = displayMatrix else { return CGAffineTransform(rotationAngle: rotationRadians) }
+        return CGAffineTransform(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, tx: matrix.tx, ty: matrix.ty)
     }
 }
 
 public enum MediaDecodeStreamState {
     case ready, recovering, failed(MediaDecodeError)
-}
-
-public enum MediaDecodeError: Error, Equatable, CustomStringConvertible {
-    case unavailable, rejected, interrupted, poisoned, invalidReply, busy, closed, missingTrack
-
-    public var description: String {
-        switch self {
-        case .unavailable: return "unavailable"
-        case .rejected: return "rejected"
-        case .interrupted: return "interrupted"
-        case .poisoned: return "poisoned"
-        case .invalidReply: return "invalidReply"
-        case .busy: return "busy"
-        case .closed: return "closed"
-        case .missingTrack: return "missingTrack"
-        }
-    }
 }
 
 public struct MediaDecodeVideoFrame {
@@ -290,6 +185,40 @@ public struct MediaDecodeAudioFrame {
     public init(data: Data, sampleCount: Int, sampleRate: Int, channels: Int, pts: CMTime, duration: CMTime, format: MediaDecodePCMFormat = .int16) {
         self.data = data; self.sampleCount = sampleCount; self.sampleRate = sampleRate; self.channels = channels
         self.pts = pts; self.duration = duration; self.format = format
+    }
+}
+
+public struct MediaDecodeAudioRecord {
+    public let data: Data
+    public let pts: CMTime
+    public let sampleCount: Int
+
+    public init(data: Data, pts: CMTime, sampleCount: Int) {
+        self.data = data; self.pts = pts; self.sampleCount = sampleCount
+    }
+}
+
+extension MediaDecodeAudioBatch {
+    public static func encode(_ records: [MediaDecodeAudioRecord], channels: Int) -> Data? {
+        let packets = records.lazy.map { record in
+            Packet(data: record.data, sampleCount: record.sampleCount, ptsValue: record.pts.value,
+                   ptsTimescale: record.pts.isNumeric ? record.pts.timescale : 0)
+        }
+        return encodePackets(packets, channels: channels)
+    }
+
+    public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
+        decode(data, count: count, sampleRate: sampleRate, channels: channels) { packet in
+            MediaDecodeAudioFrame(data: packet.data, sampleCount: packet.sampleCount, sampleRate: sampleRate, channels: channels,
+                                  pts: CMTime(value: packet.ptsValue, timescale: packet.ptsTimescale),
+                                  duration: CMTime(value: Int64(packet.sampleCount), timescale: Int32(sampleRate)))
+        }
+    }
+}
+
+extension MediaDecodeAudioReadBuffer where Frame == MediaDecodeAudioFrame, Position == CMTime {
+    convenience init() {
+        self.init(position: .zero) { CMTimeAdd($0.pts, $0.duration) }
     }
 }
 

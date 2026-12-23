@@ -252,7 +252,8 @@ final class LoomShareSession {
             let (user, rawTop, rawRecent, visibility) = values
             let recent = rawRecent.filter { visibility.allowsActivity(from: $0.peer.peerId) }
             let top: [Peer] = if case let .peers(peers) = rawTop { peers.filter { visibility.allowsActivity(from: $0.id) } } else { [] }
-            var seen: Set<PeerId> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = [(user, RenderedPeer(peer: user), "")]
+            var seen: Set<PeerId> = [user.id], entries: [(peer: Peer, rendered: RenderedPeer, section: String)] = []
+            if session.host?.shareExcludedPeerIds.contains(user.id.toInt64()) != true { entries.append((user, RenderedPeer(peer: user), "")) }
             for peer in top where session.host?.shareCanDisplayPeer(peer) == true && seen.insert(peer.id).inserted { entries.append((peer, RenderedPeer(peer: peer), "popular")) }
             var recentIds: Set<PeerId> = [user.id]
             for rendered in recent {
@@ -367,6 +368,10 @@ final class LoomShareSession {
         }
     }
 
+    static func shareTimestamp(_ local: TimeInterval, _ timeDifference: TimeInterval) -> Int32 {
+        Int32(local + timeDifference)
+    }
+
     private func restrictions(_ ids: [PeerId]) -> Signal<([(TelegramChannel, CachedChannelData?)], Set<PeerId>), NoError> {
         let channels = engine.account.postbox.transaction { tx in ids.compactMap { id in (tx.getPeer(id) as? TelegramChannel).map { ($0, tx.getPeerCachedData(peerId: id) as? CachedChannelData) } } }
         return combineLatest(channels, engine.account.postbox.unsentMessageIdsView() |> take(1) |> map { Set($0.ids.map(\.peerId)) })
@@ -420,7 +425,7 @@ final class LoomShareSession {
             var threadMap: [Int64: Int64] = [:]
             for (k, v) in inputThreadIds { if let p = Int64(k), let t = Int64(v.text) { threadMap[p] = t } }
             let prices: Signal<[Int64: Int64], NoError> = host.shareIsSelectCallback ? .single([:]) : paidMessageStars(peerIds)
-            let now = Int32(Date().timeIntervalSince1970 - (hooks.context?.timeDifference ?? 0))
+            let now = Self.shareTimestamp(Date().timeIntervalSince1970, hooks.context?.timeDifference ?? 0)
             actionDisposable.set((combineLatest(queue: .mainQueue(), restrictions(peerIds), LoomAppDataAccountHooks.balance(hooks.context?.starsContext) |> take(1), prices) |> take(1)).start(next: { [weak host] rest, stars, paid in
                 guard let host else { return }
                 let blocked = host.shareIsSelectCallback ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty, timestamp: now)

@@ -52,9 +52,14 @@ test "Timer icon and accessibility label retain their own duration boundaries" {
     expect(fieldButtonTimerIcon(604800) == "7d")
     expect(fieldButtonTimerIcon(604801) == "1w")
     expect(fieldButtonTimerIcon(2419200) == "1M")
+    expect(fieldButtonTimerIcon(2678400) == "1M")
+    expect(fieldButtonTimerIcon(15552000) == "6M")
+    expect(fieldButtonTimerIcon(31536000) == "12M")
     expect(fieldButtonTimerLabel(120) == "2 minutes")
     expect(fieldButtonTimerLabel(7200) == "2 hours")
     expect(fieldButtonTimerLabel(172800) == "2 days")
+    expect(fieldButtonTimerLabel(15552000) == "6 months")
+    expect(fieldButtonTimerLabel(31536000) == "1 years")
 }
 
 test "Emoji picker popover preserves window limits and suppresses hover over the sidebar" {

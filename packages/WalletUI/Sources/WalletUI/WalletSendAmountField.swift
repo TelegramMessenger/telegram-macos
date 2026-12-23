@@ -1,14 +1,13 @@
-import Cocoa
-import Metal
-import MetalEngine
-import LoomAppKit; import FoundationUtils
+import Foundation
+import LoomAppKit
+import FoundationUtils
 import TelegramTheme
 import LoomCore
 import LoomUI
 import SceneEffects
 
 @available(macOS 10.15, *)
-final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl {
+final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnimatedControl, LoomHostProvider {
     private var diamondWidth: CGFloat = 0
     private var openingScale: CGFloat = 1
     private var stillSide: CGFloat = 0
@@ -17,7 +16,7 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
     private let diamondView = InteractiveDiamondView(frame: .zero)
     private var released = false
     private var liveDiamond: InteractiveDiamondView? { released ? nil : diamondView }
-    private var refractionMask: (mask: LoomGlyphMask, texture: MTLTexture)?
+    private var refractionMask: (mask: LoomGlyphMask, region: LoomTextureRegion)?
     #else
     private let iconView = LottiePlayerView(frame: .zero)
     private var didStartAnimation = false
@@ -46,7 +45,7 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
         #endif
     }
 
-    var view: NSView {
+    var nativeHost: LoomHost {
         #if arch(arm64)
         return diamondView.slot.view
         #else
@@ -158,20 +157,16 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
             return
         }
         if refractionMask?.mask != mask {
-            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: mask.width, height: mask.height, mipmapped: false)
-            descriptor.usage = .shaderRead
-            guard let texture = MetalEngine.shared.device.makeTexture(descriptor: descriptor) else {
-                refractionMask = nil
-                diamondView.updateRefractionSource(nil)
-                return
-            }
-            texture.replace(region: MTLRegionMake2D(0, 0, mask.width, mask.height), mipmapLevel: 0, withBytes: mask.bytes, bytesPerRow: mask.width)
-            refractionMask = (mask, texture)
+            refractionMask = InteractiveDiamondView.refraction(mask: mask).map { (mask, $0) }
         }
-        guard let texture = refractionMask?.texture else { return }
+        guard var region = refractionMask?.region else {
+            diamondView.updateRefractionSource(nil)
+            return
+        }
         let dx = CGFloat(fields["dx"]?.asDouble ?? 0)
         let dy = CGFloat(fields["dy"]?.asDouble ?? 0)
-        diamondView.updateRefractionSource(InteractiveDiamondView.RefractionSource(texture: texture, uv: SIMD4(0, 0, 1, 1), rect: mask.rect.offsetBy(dx: dx, dy: dy)))
+        region.rect = mask.rect.offsetBy(dx: dx, dy: dy)
+        diamondView.updateRefractionSource(region)
     }
 
     func takeTransferDiamond() -> WalletSendTransferAnimationSource? {
@@ -179,12 +174,9 @@ final class WalletSendDiamondControl: LoomNativePlaybackControl, LoomNativeAnima
               let source = WalletSendTransferAnimationSource.capture(diamond: diamond, width: diamondWidth) else {
             return nil
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
         released = true
         refractionMask = nil
-        diamond.prepareForWalletTransfer()
+        withoutLayerActions { diamond.prepareForWalletTransfer() }
         return source
     }
     #endif

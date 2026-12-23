@@ -1,5 +1,5 @@
 import AppKit
-import RichTextEditorCore
+import LoomUI; import RichTextEditorCore
 
 @available(macOS 12, *)
 public extension RGBAColor {
@@ -17,12 +17,57 @@ public extension NSColor {
 }
 
 @available(macOS 12, *)
+public extension StyleSheet {
+    func font(for style: ParagraphStyleName, attributes: CharacterAttributes) -> NSFont {
+        let traits = fontTraits(for: style, attributes: attributes)
+        return FontResolver.font(family: attributes.fontFamily, size: traits.size, bold: attributes.bold,
+                                 italic: traits.italic, headingWeight: traits.headingWeight)
+    }
+
+    func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
+                        list: ListMembership? = nil) -> NSParagraphStyle {
+        let resolved = resolvedParagraph(for: style, attributes: attributes, list: list)
+        let ps = NSMutableParagraphStyle()
+        switch resolved.alignment {
+        case .left: ps.alignment = .left
+        case .center: ps.alignment = .center
+        case .right: ps.alignment = .right
+        case .justified: ps.alignment = .justified
+        case .natural: ps.alignment = .natural
+        }
+        ps.firstLineHeadIndent = CGFloat(resolved.firstLineIndent)
+        ps.headIndent = CGFloat(resolved.headIndent)
+        ps.paragraphSpacingBefore = CGFloat(resolved.paragraphSpacingBefore)
+        ps.paragraphSpacing = CGFloat(resolved.paragraphSpacingAfter)
+        ps.lineHeightMultiple = CGFloat(resolved.lineHeightMultiple)
+        return ps
+    }
+}
+
+@available(macOS 12, *)
+extension StyleSheet {
+    static var quoteButtonInk: CGColor { NSColor.systemBlue.cgColor }
+    static var quoteButtonFill: CGColor { NSColor.systemBlue.withAlphaComponent(0.15).cgColor }
+
+    var bodyLineHeight: CGFloat {
+        let font = self.font(for: .body, attributes: .plain)
+        return font.ascender - font.descender + font.leading
+    }
+
+    func quotePreviewAttributes(foreground: NSColor) -> [NSAttributedString.Key: Any] {
+        let paragraph = paragraphStyle(for: .body, attributes: .default).mutableCopy() as! NSMutableParagraphStyle
+        paragraph.lineBreakMode = .byTruncatingTail
+        return [.font: font(for: .body, attributes: .plain), .foregroundColor: foreground, .paragraphStyle: paragraph]
+    }
+}
+
+@available(macOS 12, *)
 enum FontResolver {
-    static func font(family: String?, size: CGFloat, bold: Bool, italic: Bool, serif: Bool = false, weight: NSFont.Weight = .regular) -> NSFont {
+    static func font(family: String?, size: CGFloat, bold: Bool, italic: Bool, headingWeight: StyleSheet.HeadingWeight? = nil) -> NSFont {
         var descriptor: NSFontDescriptor
         if let family, let custom = NSFont(name: family, size: size) {
             descriptor = custom.fontDescriptor
-        } else if serif, let serifDesc = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) {
+        } else if headingWeight != nil, let serifDesc = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) {
             descriptor = serifDesc
         } else {
             descriptor = NSFont.systemFont(ofSize: size).fontDescriptor
@@ -33,9 +78,17 @@ enum FontResolver {
         if !traits.isEmpty {
             descriptor = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(traits))
         }
-        if weight != .regular {
+        if let headingWeight {
+            let weight: NSFont.Weight = headingWeight == .bold ? .bold : .medium
             descriptor = descriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight]])
         }
         return NSFont(descriptor: descriptor, size: size) ?? NSFont.systemFont(ofSize: size)
     }
+}
+
+@available(macOS 12, *)
+func placeholderLabel(_ text: String, font: NSFont, color: NSColor? = nil, alignment: NSTextAlignment? = nil) -> LoomCoreTextBackend.Label {
+    let text = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color ?? .placeholderTextColor])
+    if let alignment { text.setAlignment(alignment, range: NSRange(location: 0, length: text.length)) }
+    return LoomCoreTextBackend.Label(input: text)
 }

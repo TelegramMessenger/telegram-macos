@@ -1,0 +1,178 @@
+use std::{
+    collections::HashMap,
+    io::{self, Read, Seek, SeekFrom},
+    sync::{Arc, Mutex, MutexGuard},
+};
+
+pub const BLOCK: u64 = 256 << 10;
+pub const MAX_PROVIDED: usize = 4 << 20;
+const MAX_BLOCKS: usize = 192;
+const MAX_REQUEST: u64 = 2 << 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Missing {
+    pub offset: u64,
+    pub length: u64,
+}
+
+struct Blocks {
+    size: u64,
+    items: HashMap<u64, (u64, Vec<u8>)>,
+    clock: u64,
+    missing: Option<Missing>,
+    last: Option<Missing>,
+}
+
+#[derive(Clone)]
+pub struct Store(Arc<Mutex<Blocks>>);
+
+impl Store {
+    pub fn new(size: u64) -> Self {
+        Self(Arc::new(Mutex::new(Blocks { size, items: HashMap::new(), clock: 0, missing: None, last: None })))
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Blocks> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn size(&self) -> u64 {
+        self.lock().size
+    }
+
+    pub fn provide(&self, offset: u64, bytes: &[u8]) -> bool {
+        let mut blocks = self.lock();
+        let end = offset.saturating_add(bytes.len() as u64);
+        if !offset.is_multiple_of(BLOCK) || bytes.is_empty() || bytes.len() > MAX_PROVIDED || end > blocks.size || (end < blocks.size && !end.is_multiple_of(BLOCK)) {
+            return false;
+        }
+        for (index, part) in bytes.chunks(BLOCK as usize).enumerate() {
+            blocks.clock += 1;
+            let clock = blocks.clock;
+            blocks.items.insert(offset / BLOCK + index as u64, (clock, part.to_vec()));
+        }
+        while blocks.items.len() > MAX_BLOCKS {
+            let Some(oldest) = blocks.items.iter().min_by_key(|(_, item)| item.0).map(|(key, _)| *key) else { break };
+            blocks.items.remove(&oldest);
+        }
+        true
+    }
+
+    pub fn missing(&self) -> Option<Missing> {
+        self.lock().missing.take()
+    }
+
+    pub fn read(&self, offset: u64, out: &mut [u8]) -> io::Result<usize> {
+        let mut blocks = self.lock();
+        let end = blocks.size.min(offset.saturating_add(out.len() as u64));
+        if offset >= end {
+            return Ok(0);
+        }
+        blocks.clock += 1;
+        let (clock, mut at) = (blocks.clock, offset);
+        while at < end {
+            let index = at / BLOCK;
+            let Some(block) = blocks.items.get_mut(&index) else {
+                if at > offset {
+                    return Ok((at - offset) as usize);
+                }
+                blocks.miss(index * BLOCK, end);
+                return Err(io::Error::other("missing"));
+            };
+            block.0 = clock;
+            let from = (at % BLOCK) as usize;
+            let count = (block.1.len().saturating_sub(from)).min((end - at) as usize);
+            if count == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            let to = (at - offset) as usize;
+            out[to..to + count].copy_from_slice(&block.1[from..from + count]);
+            at += count as u64;
+        }
+        Ok((end - offset) as usize)
+    }
+
+    pub fn range(&self, offset: u64, length: usize) -> Option<Vec<u8>> {
+        let mut data = vec![0; length];
+        let mut done = 0;
+        while done < length {
+            match self.read(offset + done as u64, &mut data[done..]) {
+                Ok(count) if count > 0 => done += count,
+                _ => return None,
+            }
+        }
+        Some(data)
+    }
+
+    pub fn whole(&self, limit: u64) -> Option<Vec<u8>> {
+        let size = self.size();
+        if size > limit { None } else { self.range(0, size as usize) }
+    }
+}
+
+impl Blocks {
+    fn miss(&mut self, offset: u64, wanted: u64) {
+        let grown = match self.last {
+            Some(last) if last.offset + last.length == offset => last.length * 2,
+            _ => BLOCK,
+        };
+        let length = grown.max(wanted.div_ceil(BLOCK) * BLOCK - offset).min(MAX_REQUEST).min(self.size - offset);
+        self.missing = Some(Missing { offset, length });
+        self.last = self.missing;
+    }
+}
+
+pub struct Reader {
+    store: Store,
+    position: u64,
+}
+
+impl Reader {
+    pub fn new(store: &Store) -> Self {
+        Self { store: store.clone(), position: 0 }
+    }
+
+    pub fn size(&self) -> u64 {
+        self.store.size()
+    }
+}
+
+impl Read for Reader {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let count = self.store.read(self.position, out)?;
+        self.position += count as u64;
+        Ok(count)
+    }
+}
+
+impl Seek for Reader {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        let target = match to {
+            SeekFrom::Start(at) => Some(at),
+            SeekFrom::End(delta) => self.store.size().checked_add_signed(delta),
+            SeekFrom::Current(delta) => self.position.checked_add_signed(delta),
+        };
+        self.position = target.ok_or(io::ErrorKind::InvalidInput)?;
+        Ok(self.position)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_for_what_is_missing() {
+        let bytes: Vec<u8> = (0..BLOCK as usize * 3 + 10).map(|i| i as u8).collect();
+        let store = Store::new(bytes.len() as u64);
+        assert!(store.range(BLOCK * 3 + 2, 8).is_none());
+        assert_eq!(store.missing(), Some(Missing { offset: BLOCK * 3, length: 10 }));
+        assert!(!store.provide(BLOCK * 3, &bytes[BLOCK as usize * 3..BLOCK as usize * 3 + 4]));
+        assert!(!store.provide(5, &bytes[5..10]));
+        assert!(store.provide(BLOCK * 3, &bytes[BLOCK as usize * 3..]));
+        assert_eq!(store.range(BLOCK * 3 + 2, 8).as_deref(), Some(&bytes[BLOCK as usize * 3 + 2..]));
+        assert!(store.range(10, BLOCK as usize * 2).is_none());
+        assert_eq!(store.missing(), Some(Missing { offset: 0, length: BLOCK * 3 }));
+        assert!(store.provide(0, &bytes[..BLOCK as usize * 3]));
+        assert_eq!(store.whole(u64::MAX).as_deref(), Some(&bytes[..]));
+    }
+}

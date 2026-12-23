@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramContext
 
 extension ChatController {
-    func installMentionsReactionsActions(chatLocation: @escaping () -> ChatLocation) {
+    func installMentionsReactionsActions() {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
@@ -17,13 +17,13 @@ extension ChatController {
         chatInteraction.clearMentions = { [weak self] in
             guard let `self` = self else {return}
             self.cancelMessageFocus()
-            _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: self.chatInteraction.peerId, threadId: chatLocation().threadId).start()
+            _ = clearPeerUnseenPersonalMessagesInteractively(account: context.account, peerId: self.chatInteraction.peerId, threadId: self.chatLocation.threadId).start()
         }
 
         chatInteraction.clearReactions = { [weak self] in
             guard let `self` = self else {return}
             self.cancelMessageFocus()
-            _ = clearPeerUnseenReactionsAndPollVotesInteractively(account: context.account, peerId: self.chatInteraction.peerId, threadId: chatLocation().threadId).start()
+            _ = clearPeerUnseenReactionsAndPollVotesInteractively(account: context.account, peerId: self.chatInteraction.peerId, threadId: self.chatLocation.threadId).start()
         }
 
         chatInteraction.reactionPressed = { [weak self] in
@@ -43,14 +43,9 @@ extension ChatController {
 
     private func focusEarliestUnseen(_ request: (Int64?) -> Signal<EarliestUnseenPersonalMentionMessageResult, NoError>) {
         cancelMessageFocus()
-        let requestId = messageFocusRequestId
-        let chatLocation = self.chatLocation
-        let locationTag = locationValue?.tag
         let signal = request(chatLocation.threadId)
-        navigationActionDisposable.set((signal |> deliverOnMainQueue).start(next: { [weak self] result in
-            guard let self, self.messageFocusRequestId == requestId,
-                  self.chatLocation == chatLocation, self.locationValue?.tag == locationTag,
-                  case let .result(messageId?) = result else { return }
+        run(.nextUnseen, (signal |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard let self, case let .result(messageId?) = result else { return }
             self.chatInteraction.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
         }))
     }

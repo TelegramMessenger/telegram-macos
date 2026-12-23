@@ -41,11 +41,13 @@ def plain_literal_is_exact(text):
     return True
 
 
-def loom_string(text):
+def loom_string(text, where):
+    if re.search(r"[\ud800-\udfff]", text):
+        raise FixtureError(f"{where}: unpaired Unicode surrogate in fixture string")
     if plain_literal_is_exact(text):
         escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
         return '"' + escaped + '"'
-    return "jsonParse(" + loom_string(json.dumps(text, ensure_ascii=True)) + ")"
+    return "jsonParse(" + loom_string(json.dumps(text, ensure_ascii=True), where) + ")"
 
 
 def loom_int(value, where):
@@ -78,13 +80,13 @@ def loom_value(value, where):
     if isinstance(value, float):
         return loom_double(value, where)
     if isinstance(value, str):
-        return loom_string(value)
+        return loom_string(value, where)
     if isinstance(value, list):
         return "[" + ", ".join(loom_value(item, where) for item in value) + "]"
     if isinstance(value, dict):
         if not value:
             return "[:]"
-        return "[" + ", ".join(f"{loom_string(key)}: {loom_value(item, where)}" for key, item in value.items()) + "]"
+        return "[" + ", ".join(f"{loom_string(key, where)}: {loom_value(item, where)}" for key, item in value.items()) + "]"
     raise FixtureError(f"{where}: unsupported value {value!r}")
 
 
@@ -109,6 +111,8 @@ def read_cases(paths):
         handle = sys.stdin if path == "-" else open(path, encoding="utf-8")
         with handle:
             for number, line in enumerate(handle, 1):
+                if number == 1:
+                    line = line.removeprefix("\ufeff")
                 text = line.strip()
                 if not text.startswith("{"):
                     skipped += bool(text)
@@ -171,7 +175,7 @@ def render(cases, prefix, per_test, tolerance):
 
 
 def generated_block(prefix):
-    return re.compile(r'test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}\n\n?')
+    return re.compile(r'test "' + re.escape(prefix) + r' fixtures \d+" \{\n(?:    .*\n)*\}(?:\n\n?|\Z)')
 
 
 def write(path, text, prefix):
@@ -184,9 +188,9 @@ def write(path, text, prefix):
         handle.write((kept + "\n\n" if kept else "") + text)
 
 
-def check(screen, prefix, lines, loom):
+def check(screen, prefix, lines, loom, per_test=50):
     command = [loom, "test", screen, "--filter", f"{prefix} fixtures", "--json"]
-    process = subprocess.run(command, capture_output=True, text=True)
+    process = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
     start = process.stdout.find("{")
     try:
         report = json.loads(process.stdout[start:]) if start >= 0 else None
@@ -197,7 +201,17 @@ def check(screen, prefix, lines, loom):
         raise FixtureError(f"{' '.join(command)} printed no test report")
     tests = report["tests"]
     failed = [test for test in tests if test.get("error")]
+    if process.returncode and not failed:
+        raise FixtureError(process.stderr.strip() or f"loom test exited with status {process.returncode}")
+    if not tests:
+        raise FixtureError(f'no tests matched "{prefix} fixtures" in {screen}')
     cases = sum(len(names) for names in lines.values())
+    if not failed:
+        names = {test.get("name") for test in tests}
+        for index in range(1, (cases + per_test - 1) // per_test + 1):
+            expected = f"{prefix} fixtures {index}"
+            if expected not in names:
+                raise FixtureError(f'loom test did not run "{expected}" in {screen}')
     print(f"{prefix}: {len(tests)} tests, {len(tests) - len(failed)} passed, {len(failed)} failed ({cases} cases)")
     sources = {}
     for test in failed:
@@ -248,7 +262,7 @@ def main():
         if options.tolerance is not None and nested:
             print(f"{nested} results hold doubles inside lists or records; --tolerance applies only to a result that is a number", file=sys.stderr)
         if options.check:
-            return check(options.check, prefix, lines, options.loom)
+            return check(options.check, prefix, lines, options.loom, options.per_test)
         return 0
     except FixtureError as error:
         print(f"fixtures-to-test: {error}", file=sys.stderr)
@@ -256,4 +270,7 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdin, sys.stdout):
+        if stream is not None and not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
     sys.exit(main())

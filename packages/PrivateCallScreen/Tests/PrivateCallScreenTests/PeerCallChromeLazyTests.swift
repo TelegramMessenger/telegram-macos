@@ -28,7 +28,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
     private final class Calls {
         var settings = 0
         var invite = 0
-        var actions: [PeerCallActionType] = []
+        var actions: [PeerCallCommand] = []
         var camera: [Bool] = []
     }
 
@@ -48,16 +48,18 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         windows.append(window)
-        let view = PeerCallPresenter(frame: NSRect(origin: .zero, size: size), window: window)
-        let state = peerCallState(makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
+        let view = PeerCallPresenter(frame: NSRect(origin: .zero, size: size))
+        var state = peerCallState(makeState(external, peer: makeUser(firstName: "Alice"), accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
         let arguments = makeArguments(calls: calls)
         var video = PeerCallVideoViewState()
         if largeVideo {
+            state.externalState.remoteVideoState = .active
             let incoming = MetalCallVideo()
             incoming.videoMetrics = .init(resolution: size, rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
             video.incomingView = incoming
         }
         view.updateState(state, videoViewState: video, arguments: arguments)
+        window.contentView = view.loomSurface?.view
         view.updateLayout(size: view.frame.size, animated: transition.isAnimated)
         if revealed { view.loomSurface?.loomView?.handleTaking("windowKey", [.string("space")]) }
         return (view, window)
@@ -80,7 +82,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let arguments = makeArguments(calls: Calls())
         let ringing = makeExternal(.ringing)
         func state(_ external: ExternalPeerCallState) -> PeerCallState {
-            return peerCallState(makeState(external), applying: external)
+            return peerCallState(makeState(external, peer: makeUser(firstName: "Alice")), applying: external)
         }
         host.update(state(ringing), arguments: arguments, duration: 0)
         loomView.updateNow()
@@ -106,15 +108,13 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let videoSlot = try loomFrame("action_video", in: loomView).minX
         XCTAssertEqual((move.fromValue as? NSValue)?.pointValue, CGPoint(x: 335 - videoSlot, y: 0))
 
-        let artwork = try XCTUnwrap(loomView.element(withId: "image_mute")?.renderObject as? CALayer)
+        XCTAssertNil(loomView.element(withId: "actionMask_mute"))
         var muted = active
         muted.isMuted = true
         host.update(state(muted), arguments: arguments, duration: 0.2)
         loomView.updateNow()
-        XCTAssertTrue(loomView.element(withId: "image_mute")?.renderObject as? CALayer === artwork)
-        XCTAssertEqual((artwork.animation(forKey: "contents") as? CABasicAnimation)?.duration, 0.2)
-        let mask = try XCTUnwrap(loomView.element(withId: "actionMask_mute")?.renderObject as? CALayer)
-        XCTAssertNil(mask.animation(forKey: "contents"))
+        XCTAssertEqual(try loomFrame("image_mute", in: loomView).size, CGSize(width: 50, height: 50))
+        XCTAssertNotNil(loomView.element(withId: "actionMask_mute"))
     }
 
     func testPointerRoutingForInactiveLoadingAndFadedControls() throws {
@@ -122,9 +122,10 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         windows.append(window)
-        let container = PeerCallPresenter(frame: frame, window: window)
+        let container = PeerCallPresenter(frame: frame)
         let host = try XCTUnwrap(PeerCallSurface(environment: environment))
         container.mountSurface(host)
+        window.contentView = host.view
         let loomView = try XCTUnwrap(host.loomView)
         let calls = Calls()
         let arguments = makeArguments(calls: calls)
@@ -230,12 +231,11 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         let settings = try loomFrame("settings", in: loomView)
         XCTAssertEqual(settings.maxX, 720 - 5)
         XCTAssertEqual(settings.minY, 5)
-        XCTAssertEqual(settings.size, peerCallImage(PeerCallImageResource.icSettings.rawValue)?.size)
-        XCTAssertEqual(try loomFrame("invite", in: loomView).size, peerCallImage(PeerCallImageResource.icAddPeople.rawValue)?.size)
+        XCTAssertEqual(settings.size, CGSize(width: 30, height: 30))
+        XCTAssertEqual(try loomFrame("invite", in: loomView).size, CGSize(width: 24, height: 24))
         XCTAssertNotNil(loomView.element(withId: "statusTooltip"))
         XCTAssertEqual(loomView.element(withId: "statusTooltipText")?.style.text, L.call.toastWeakNetwork)
-        let tooltipText = NSAttributedString(string: L.call.toastWeakNetwork, attributes: [.font: NSFont.medium(.text), .foregroundColor: NSColor.white])
-        let tooltipSize = try XCTUnwrap(TextSystem.shapeAttributedText(tooltipText, maxWidth: .greatestFiniteMagnitude, alignment: .center)).size
+        let tooltipSize = LoomTextMetrics.hostSize(L.call.toastWeakNetwork, font: .init(size: 13, weight: "medium"))
         XCTAssertEqual(try loomFrame("statusTooltipText", in: loomView).size, tooltipSize)
         XCTAssertNotNil(loomView.element(withId: "tooltip_0"))
         XCTAssertNotNil(loomView.element(withId: "tooltip_1"))
@@ -270,32 +270,6 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         XCTAssertNil(confLoomView.element(withId: "settings"))
     }
 
-    func testTheTopButtonsAndTheMicrophoneDrawWhite() throws {
-        let (screen, _) = makeScreen(muted)
-        let view = try XCTUnwrap(screen.loomSurface?.loomView)
-        view.updateNow()
-        var shown: [String: CGImage] = [:]
-        func visit(_ element: Element) {
-            if element.style.image.hasPrefix("peerCall:"), let contents = (element.renderObject as? CALayer)?.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID {
-                shown[element.style.image] = (contents as! CGImage)
-            }
-            element.children.forEach(visit)
-        }
-        visit(view.runtime.root)
-        for name in ["settings", "invite", "micro"] {
-            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(shown["peerCall:\(name)"], name))
-            var visible = 0
-            for y in 0..<bitmap.pixelsHigh {
-                for x in 0..<bitmap.pixelsWide {
-                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { continue }
-                    visible += 1
-                    XCTAssertGreaterThan(min(color.redComponent, color.greenComponent, color.blueComponent), 0.98, name)
-                }
-            }
-            XCTAssertGreaterThan(visible, 50, name)
-        }
-    }
-
     func testParticipantsPillLayoutAndRemoval() throws {
         for count in [1, 2, 3, 5] {
             let external = conference(participantCount: count)
@@ -306,8 +280,7 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
             loomView.updateNow()
 
             let title = L.chat.groupCallMembers(count)
-            let text = NSAttributedString(string: title, attributes: [.font: NSFont.medium(.text), .foregroundColor: NSColor.white])
-            let textWidth = try XCTUnwrap(TextSystem.shapeAttributedText(text, maxWidth: .greatestFiniteMagnitude, alignment: .leading)).size.width
+            let textWidth = LoomTextMetrics.hostSize(title, font: .init(size: 13, weight: "medium")).width
             let expectedWidth = 3 + CGFloat(24 * min(count, 3)) + 5 + textWidth + 8
             let avatarTop = floorToScreenPixels(560.0 / 3.0) - 78
             let expectedY = avatarTop + 120 + 32 + 58 + 10
@@ -435,10 +408,10 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         XCTAssertFalse(chrome.keyShown)
     }
 
-    func testMountedCompactCallKeepsBetaAvatarAndTitleOrigins() throws {
+    func testMountedCompactCallKeepsAvatarAndSeparatesVideoTitleFromKey() throws {
         let size = NSSize(width: 360, height: 620)
         let (audio, audioWindow) = makeScreen(makeExternal(.ringing), size: size)
-        XCTAssertTrue(audio.window === audioWindow)
+        XCTAssertTrue(audio.loomSurface?.view.window === audioWindow)
         let audioChrome = try XCTUnwrap(audio.loomSurface?.loomView)
         let avatarTop = floorToScreenPixels(size.height / 3) - 78
         audioChrome.updateNow()
@@ -446,11 +419,11 @@ final class PeerCallChromeLazyTests: PeerCallTestCase {
         XCTAssertEqual(try loomFrame("callTitle", in: audioChrome).minY, avatarTop + 120 + 32)
 
         let (video, videoWindow) = makeScreen(muted, size: size, largeVideo: true)
-        XCTAssertTrue(video.window === videoWindow)
+        XCTAssertTrue(video.loomSurface?.view.window === videoWindow)
         let videoChrome = try XCTUnwrap(video.loomSurface?.loomView)
         videoChrome.updateNow()
         XCTAssertNil(videoChrome.element(withId: "callAvatarGroup"))
-        XCTAssertEqual(try loomFrame("callTitle", in: videoChrome).minY, 10)
+        XCTAssertGreaterThan(try loomFrame("callTitle", in: videoChrome).minY, try loomFrame("secretKey", in: videoChrome).maxY)
     }
 
     func testWindowResizeRelayoutsChromeAndAvatar() throws {

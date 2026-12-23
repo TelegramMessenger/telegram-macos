@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import InputTextView
 import LoomCore
 import LoomUI
@@ -9,7 +9,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import Colors; import FoundationUtils
 
 extension ChatLoomBubbleFamilies {
     public static let markup = ChatLoomBubbleFamilies(rawValue: 1 << 40)
@@ -58,28 +58,28 @@ public struct ChatLoomDrawnElement {
     public var kind: Kind
     public var id: String
     public var frame: CGRect
-    public var color: NSColor?
+    public var color: PlatformColor?
     public var radius: CGFloat = 0
     public var corners: Corners?
     public var continuous = true
-    public var borderColor: NSColor?
+    public var borderColor: PlatformColor?
     public var borderWidth: CGFloat = 0
-    public var image: CGImage?
+    public var image: LoomPixelImage?
     var webpageLabel: ChatLoomDrawnWebpage.Label?
     public var name: String?
     public var mode = "stretch"
     public var alpha: CGFloat = 1
-    public var material: NSColor?
+    public var material: PlatformColor?
     public var animation: Double = 0
     public var custom: String?
     public var extra: [String: Value] = [:]
     public var overlay = false
 
-    public static func rect(_ id: String, _ frame: CGRect, color: NSColor, radius: CGFloat = 0) -> Self {
+    public static func rect(_ id: String, _ frame: CGRect, color: PlatformColor, radius: CGFloat = 0) -> Self {
         Self(kind: .rect, id: id, frame: frame, color: color, radius: radius)
     }
 
-    public static func circle(_ id: String, _ frame: CGRect, color: NSColor?, border: NSColor? = nil, width: CGFloat = 0) -> Self {
+    public static func circle(_ id: String, _ frame: CGRect, color: PlatformColor?, border: PlatformColor? = nil, width: CGFloat = 0) -> Self {
         Self(kind: .circle, id: id, frame: frame, color: color, borderColor: border, borderWidth: width)
     }
 
@@ -88,14 +88,14 @@ public struct ChatLoomDrawnElement {
     }
 
     public static func source(_ id: String, _ label: ChatLoomDrawnWebpage.Label, _ frame: CGRect, mode _: String) -> Self {
-        var element = Self.rect(id, frame, color: label.duration ? NSColor(0x000000, 0.8) : .clear,
+        var element = Self.rect(id, frame, color: label.duration ? PlatformColor(0x000000, 0.8) : .clear,
                                 radius: label.duration ? ChatLoomDrawnWebpage.durationRadius : 0)
         element.continuous = false
         element.webpageLabel = label
         return element
     }
 
-    public static func barBox(_ id: String, _ frame: CGRect, color: NSColor, radius: CGFloat, bar: ChatLoomReplyBar?) -> Self {
+    public static func barBox(_ id: String, _ frame: CGRect, color: PlatformColor, radius: CGFloat, bar: ChatLoomReplyBar?) -> Self {
         var element = Self(kind: .rect, id: id, frame: frame, color: color, radius: radius)
         element.custom = "rb"
         element.extra = ["bar": bar?.value ?? .null]
@@ -106,7 +106,7 @@ public struct ChatLoomDrawnElement {
         Self(kind: .media, id: id, frame: frame, name: "\(kind):\(argument)")
     }
 
-    public var images: [CGImage] {
+    public var images: [LoomPixelImage] {
         image.map { [$0] } ?? []
     }
 
@@ -235,7 +235,7 @@ public struct ChatLoomDrawnChrome {
         return ChatLoomTextBubble.Text(layout, drawingSize: size, origin: origin)
     }
 
-    public mutating func mark(_ image: CGImage, frame: CGRect) -> Bool {
+    public mutating func mark(_ image: LoomPixelImage, frame: CGRect) -> Bool {
         guard Self.valid(frame) else { return false }
         extras.marks.append(ChatLoomTextBubble.Check(image: image, frame: frame))
         return true
@@ -390,7 +390,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
 
     private struct Avatar {
         let peer: Peer
-        let font: NSFont
+        let font: LoomFont
     }
 
     private static var avatars: [String: Avatar] = [:]
@@ -415,7 +415,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
         name.hasPrefix(ChatLoomDrawnWebpage.imagePrefix) ? webpageImages : fallback
     }
 
-    public static func avatar(_ peer: Peer, token: String, font: NSFont) -> String {
+    public static func avatar(_ peer: Peer, token: String, font: LoomFont) -> String {
         let name = avatarPrefix + token
         if avatars.count >= avatarLimit, avatars[name] == nil { avatars.removeAll(keepingCapacity: true) }
         avatars[name] = Avatar(peer: peer, font: font)
@@ -437,11 +437,11 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
             && imageSource(for: name)?.appliesTransforms(name) == true
     }
 
-    public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    public func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         fallback?.inlineMedia(id, size: size, tint: tint)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if ChatLoomDrawnGeneratedImages.handles(name) || ChatLoomDrawnInvoiceImages.handles(name) || name.hasPrefix(Self.avatarPrefix) {
             return loadImage(name, size: size, scale: scale, update: update)
         }
@@ -450,7 +450,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
             : source.loadImage(name, size: size, scale: scale, update: update)
     }
 
-    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    public func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if ChatLoomDrawnGeneratedImages.handles(name) {
             update(ChatLoomDrawnGeneratedImages.image(name), false)
             return nil
@@ -469,7 +469,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
     }
 
     public static func signal(_ peer: Peer, message: Message? = nil, account: Account, size: CGSize, scale: CGFloat,
-                              font: NSFont) -> Signal<(CGImage?, Bool), NoError> {
+                              font: LoomFont) -> Signal<(LoomPixelImage?, Bool), NoError> {
         if let emptyAvatar = peer.emptyAvatar {
             return .single((renderEmptyPhoto(size, type: emptyAvatar, bubble: false), false))
         }
@@ -482,7 +482,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
 public enum ChatLoomDrawnGeneratedImages {
     public static let prefix = "chatrichimg:"
     public static let limit = 512
-    private static var images: [String: CGImage] = [:]
+    private static var images: [String: LoomPixelImage] = [:]
     private static var order: [String] = []
     private static var names: [ObjectIdentifier: String] = [:]
     private static var next = 0
@@ -492,7 +492,7 @@ public enum ChatLoomDrawnGeneratedImages {
         name.hasPrefix(prefix)
     }
 
-    public static func name(_ image: CGImage) -> String {
+    public static func name(_ image: LoomPixelImage) -> String {
         let id = ObjectIdentifier(image)
         lock.lock()
         defer { lock.unlock() }
@@ -509,13 +509,13 @@ public enum ChatLoomDrawnGeneratedImages {
         return name
     }
 
-    public static func image(_ name: String) -> CGImage? {
+    public static func image(_ name: String) -> LoomPixelImage? {
         lock.lock()
         defer { lock.unlock() }
         return images[name]
     }
 
-    public static func element(_ id: String, _ image: CGImage, _ frame: CGRect, mode: String = "stretch") -> ChatLoomDrawnElement {
+    public static func element(_ id: String, _ image: LoomPixelImage, _ frame: CGRect, mode: String = "stretch") -> ChatLoomDrawnElement {
         ChatLoomDrawnElement.source(id, name(image), frame, mode: mode)
     }
 }

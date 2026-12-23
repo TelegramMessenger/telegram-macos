@@ -2,6 +2,7 @@ meta removeAfterDisappear = true
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
 meta done = "Navigation.Done"
+requires account
 
 import account
 import navigate

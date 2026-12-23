@@ -1,28 +1,32 @@
-import AppKit
+import Foundation
 
 @available(macOS 12, *)
 extension DocumentCanvasSession {
-    func applyCharacterAttribute(_ mutate: (NSTextStorage, NSRange) -> Void) {
+    private func editLinks(_ mutate: (CharacterFormatTarget) -> Void) {
         let covered = characterFormatTargets()
         guard !covered.isEmpty else { return }
         editing {
-            for c in covered { mutate(c.storage, c.range) }
+            for target in covered { mutate(target) }
         }
     }
 
     func setLink(_ url: String) {
         if selectionIsEntirelyInCodeLanguageRegion() { return }
-        applyCharacterAttribute { storage, range in
-            storage.addAttribute(.link, value: url, range: range)
-            storage.addAttribute(.foregroundColor, value: editorAppearance.linkColor, range: range)
+        editLinks { target in
+            target.storage.addAttribute(.link, value: url, range: target.range)
+            target.storage.addAttribute(.foregroundColor, value: editorAppearance.linkColor, range: target.range)
         }
     }
 
     func removeLink() {
-        applyCharacterAttribute { storage, range in
-            storage.removeAttribute(.link, range: range)
-            storage.removeAttribute(.underlineStyle, range: range)
-            storage.addAttribute(.foregroundColor, value: editorAppearance.defaultForeground, range: range)
+        editLinks { target in
+            let color = editorAppearance.unlinkedForeground(for: target.ref)
+            target.storage.enumerateAttribute(.link, in: target.range) { link, range, _ in
+                guard link != nil else { return }
+                target.storage.removeAttribute(.link, range: range)
+                target.storage.removeAttribute(.underlineStyle, range: range)
+                target.storage.addAttribute(.foregroundColor, value: color, range: range)
+            }
         }
     }
 

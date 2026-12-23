@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit; import FoundationUtils
 import TelegramContext
 import TelegramTheme
@@ -44,11 +44,11 @@ final class AIFloatingBubbleView {
     var eagerness: Int { source.snapshot.eagerness }
     private(set) var duckSkin = AIDuckSkin.current
 
-    var onPress: ((NSEvent) -> Void)?
-    var onRightClick: ((NSEvent) -> Void)?
+    var onPress: ((PlatformInputEvent) -> Void)?
+    var onRightClick: ((PlatformInputEvent) -> Void)?
     var passesThrough: (() -> Bool)?
-    var onDrag: ((NSEvent) -> Void)?
-    var onRelease: ((NSEvent) -> Void)?
+    var onDrag: ((PlatformInputEvent) -> Void)?
+    var onRelease: ((PlatformInputEvent) -> Void)?
     var onAccessibilityPress: (() -> Void)?
     var onAccessibilityMenu: (() -> Void)?
     var onAttach: (() -> Void)?
@@ -92,9 +92,15 @@ final class AIFloatingBubbleView {
         onAttach?()
     }
 
-    func deform(_ transform: (CGSize) -> CGAffineTransform) {
+    func deform(_ shape: (angle: CGFloat, along: CGFloat, across: CGFloat)) {
         let pivot = self.pivot
-        content?.layer?.sublayerTransform = CATransform3DMakeAffineTransform(transform(CGSize(width: pivot.x * 2, height: pivot.y * 2)))
+        let transform = CGAffineTransform(translationX: -pivot.x, y: -pivot.y)
+            .concatenating(CGAffineTransform(rotationAngle: -shape.angle))
+            .concatenating(CGAffineTransform(scaleX: shape.along, y: shape.across))
+            .concatenating(CGAffineTransform(rotationAngle: shape.angle))
+            .concatenating(CGAffineTransform(translationX: pivot.x, y: pivot.y))
+        content?.layer?.sublayerTransform = CATransform3D(m11: transform.a, m12: transform.b, m13: 0, m14: 0, m21: transform.c, m22: transform.d, m23: 0, m24: 0,
+                                                         m31: 0, m32: 0, m33: 1, m34: 0, m41: transform.tx, m42: transform.ty, m43: 0, m44: 1)
     }
 
     func install(context: any AccountContextProtocol) {
@@ -116,7 +122,7 @@ final class AIFloatingBubbleView {
             account: account,
             frame: frame,
             state: ["bubble": source.encoded],
-            images: AIDuckFrostImages(frost: frost, fallback: images),
+            images: AIDuckImages(prefix: AIDuckFrost.imagePrefix, image: { [weak frost] in frost?.image(named: $0) }, fallback: images),
             layers: { [weak self] element in
                 self?.hostedLayer(named: element.style.image)
             },
@@ -155,13 +161,13 @@ final class AIFloatingBubbleView {
         self.screen = screen
     }
 
-    private func pointer(_ event: NSEvent) -> Bool {
-        switch event.type {
-        case .leftMouseDown:
+    private func pointer(_ event: PlatformInputEvent) -> Bool {
+        switch event.kind {
+        case .mouseDown:
             onPress?(event)
-        case .leftMouseDragged:
+        case .mouseDragged:
             onDrag?(event)
-        case .leftMouseUp:
+        case .mouseUp:
             onRelease?(event)
         default:
             return false
@@ -210,9 +216,9 @@ final class AIFloatingBubbleView {
     }
 
     func apply(theme: PresentationTheme) {
-        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .labelColor
-        if #available(macOS 11.0, *), let symbol = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 22, weight: .semibold)) {
-            mark = symbol.precomposed(color, flipVertical: false)
+        let color = (theme as? TelegramPresentationTheme)?.colors.text ?? .text
+        if #available(macOS 11.0, *), let symbol = LoomImage(symbol: "sparkles", size: 22, weight: .semibold) {
+            mark = symbol.precomposed(color.cgColor)
         }
         refreshLayout()
     }
@@ -493,10 +499,7 @@ final class AIFloatingAvatarHost: LoomHostedLayer {
     let layer = CALayer()
 
     func set(_ image: CGImage?) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.contents = image
-        CATransaction.commit()
+        withoutLayerActions { layer.contents = image }
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
@@ -506,18 +509,17 @@ final class AIFloatingAvatarHost: LoomHostedLayer {
     }
 }
 
-final class AIFloatingDuckHost: LoomHostedLayer {
-    let layer: CALayer
+final class AIFloatingDuckHost: LoomLayerProvider {
+    var nativeContent: LoomHostLayer { duck.layer }
     private let duck: AIDuckRig
-    private weak var view: NSView?
+    private weak var view: LoomView?
 
     init(duck: AIDuckRig) {
         self.duck = duck
-        self.layer = duck.layer
     }
 
-    func hosted(in view: NSView?) {
-        self.view = view
+    func attached(to host: LoomHost?) {
+        view = host as? LoomView
         refresh()
     }
 
@@ -527,12 +529,11 @@ final class AIFloatingDuckHost: LoomHostedLayer {
 
     func refresh() {
         let window = view?.window
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        duck.layer.contentsScale = window?.backingScaleFactor ?? 2
-        duck.displayColorSpace = window?.colorSpace?.cgColorSpace
-        duck.layout()
-        CATransaction.commit()
+        withoutLayerActions {
+            duck.layer.contentsScale = window?.backingScaleFactor ?? 2
+            duck.displayColorSpace = window?.colorSpace?.cgColorSpace
+            duck.layout()
+        }
     }
 }
 

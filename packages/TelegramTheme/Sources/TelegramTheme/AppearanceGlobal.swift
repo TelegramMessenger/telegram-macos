@@ -1,11 +1,11 @@
 import Strings
-import Cocoa
+import Foundation; import LoomCore; import LoomUI; import ThemeInk
 import FoundationUtils
 import TelegramCore
 import Localization
 import Postbox
 import SwiftSignalKit
-import LoomAppKit; import Colors
+import Colors
 import LoomNavigation
 
 public final class Appearance : ValueEquatable {
@@ -42,17 +42,12 @@ public var theme: TelegramPresentationTheme {
 }
 
 
-public func generateSettingsIcon(_ icon: CGImage, background: NSColor = .white) -> CGImage {
-    generateShapeImage(NSMakeSize(24, 24), fill: .rect(background, inset: 3), icon: icon, placement: .fill)
+public func generateSettingsIcon(_ icon: LoomPixelImage, background: PlatformColor = .white, scale: CGFloat = System.backingScale) -> LoomPixelImage {
+    generateShapeImage(NSMakeSize(24, 24), fill: .rect(background, inset: 3), icon: icon, placement: .fill, scale: scale)
 }
 
-public func monochromeIcon(_ icon: CGImage) -> CGImage {
-    let bounds = CGRect(x: 0, y: 0, width: icon.width, height: icon.height)
-    guard let context = CGContext(data: nil, width: icon.width, height: icon.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return icon
-    }
-    context.draw(icon, in: bounds)
-    return context.makeImage() ?? icon
+public func monochromeIcon(_ icon: LoomPixelImage) -> LoomPixelImage {
+    ThemeInk.monochromeIcon.bitmap(icon, state: ["width": .int(icon.width), "height": .int(icon.height)]) ?? icon
 }
 
 

@@ -118,9 +118,6 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
         if let soundName = request.soundName {
             content.sound = soundName == PlatformNotificationRequest.defaultSoundName ? .default : UNNotificationSound(named: UNNotificationSoundName(soundName))
         }
-        if let threadIdentifier = request.threadIdentifier {
-            content.threadIdentifier = threadIdentifier
-        }
         if let categoryIdentifier = request.categoryIdentifier {
             content.categoryIdentifier = categoryIdentifier
         }
@@ -134,8 +131,8 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
         UNUserNotificationCenter.current().add(nativeRequest, withCompletionHandler: completion)
     }
 
-    static func imageData(_ image: CGImage) -> Data? {
-        NSImage(cgImage: image, size: NSSize(width: 50, height: 50)).tiffRepresentation(using: .jpeg, factor: 1)
+    static func imageData(_ image: PlatformImage) -> Data? {
+        image.cgImage.flatMap { NSImage(cgImage: $0, size: NSSize(width: 50, height: 50)).tiffRepresentation(using: .jpeg, factor: 1) }
     }
 
     @available(macOS 10.14, *)
@@ -209,7 +206,21 @@ final class MacNotifications: NSObject, PlatformNotifications, NSUserNotificatio
     }
 
     func userNotificationCenter(_ center: NSUserNotificationCenter, didActivate notification: NSUserNotification) {
+        if let response = MacNotifications.response(notification.activationType, notification.response?.string) {
+            delegate?.platformNotification(MacNotifications.described(notification.identifier, notification.userInfo), didReceive: response)
+        }
         center.removeDeliveredNotification(notification)
+    }
+
+    static func response(_ activation: NSUserNotification.ActivationType, _ reply: String?) -> PlatformNotificationResponse? {
+        switch activation {
+        case .contentsClicked, .actionButtonClicked:
+            return .opened
+        case .replied:
+            return reply.map(PlatformNotificationResponse.replied)
+        default:
+            return nil
+        }
     }
 }
 

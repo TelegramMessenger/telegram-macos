@@ -1,31 +1,16 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class TextStoreTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class TextStoreTests: WindowTestCase {
     private func makeView(_ source: String) throws -> LoomView {
         var theme = LoomTheme.light
         theme.images = nil
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.colorSpace = .sRGB
-        windows.append(window)
-        window.contentView = view
-        view.updateNow()
-        return view
+        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        return mountTestView(view, windows: &windows, sRGB: true)
     }
 
     private func texts(_ view: LoomView) -> [TextLayer] {

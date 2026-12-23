@@ -1,5 +1,6 @@
 import FeatureNavigation
 import Cocoa
+import CryptoKit
 import TelegramHelpers
 import InlineStickerLayer
 import LocalAnimations
@@ -7,7 +8,7 @@ import LockdownDialogs
 import LoomUI
 import SceneEffects
 import SwiftSignalKit
-import LoomAppKit
+import LoomAppKit; import Colors
 import TelegramCore
 import TelegramMedia
 import LottieRenderXPC
@@ -16,22 +17,13 @@ import ImageDecodeXPC
 import MediaDecodeXPC
 import CodeHighlightXPC
 
-extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {
-    public func renderFrameIfPossible(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32) -> Bool {
-        guard LottieFramePixels.fit(pixels, width: width, height: height, bytesPerRow: bytesPerRow) else {
-            return false
-        }
-        return renderFrameIfPossible(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
-
-    public func renderFrameWaiting(with index: Int32, pixels: inout [UInt8], width: Int32, height: Int32, bytesPerRow: Int32, timeout: TimeInterval) -> Bool {
-        guard LottieFramePixels.fit(pixels, width: width, height: height, bytesPerRow: bytesPerRow) else {
-            return false
-        }
-        return renderFrameWaiting(with: index, into: &pixels, width: width, height: height, bytesPerRow: bytesPerRow, timeout: timeout)
+extension LottieRemoteRenderer: @retroactive LottieFrameRenderer {}
+extension LottieRemoteRenderer: @retroactive LottieRendererBridge {
+    public func setColor(_ color: PlatformColor, forKeyPath keyPath: String) {
+        guard let rgb = color.nsColor.usingColorSpace(.deviceRGB) else { return }
+        setColor(keyPath: keyPath, red: Double(rgb.redComponent), green: Double(rgb.greenComponent), blue: Double(rgb.blueComponent))
     }
 }
-extension LottieRemoteRenderer: @retroactive LottieRendererBridge {}
 
 private final class IsolatedServiceEarlyLog {
     static let shared = IsolatedServiceEarlyLog()
@@ -120,21 +112,15 @@ private func installIsolatedServiceLogs() {
 }
 
 private func installLockdownDialogsHooks() {
+    LottiePlayerView.registerAnimationSlot()
     LockdownDialogsHooks.install(LockdownDialogsHooks(
         startRadialDust: { panel, host, originView, origin, backdrop, prepareFallback, done in
+            guard let panel = panel.appKitView, let host = host.appKitView, let originView = originView.appKitView, let backdrop = backdrop.appKitView else { done(); return {} }
             let effect = RadialDustView(panel: panel, host: host, originView: originView, origin: origin, prepareFallback: prepareFallback)
             effect.start(backdrop: backdrop, completion: done)
             return {
                 effect.cancel()
             }
-        },
-        makeLottieWarningView: { data, size, reducedMotion in
-            let player = LottiePlayerView(frame: NSRect(origin: .zero, size: size))
-            player.userInteractionEnabled = false
-            player.setAccessibilityElement(false)
-            let key = LottieAnimationEntryKey(key: .bundle("LockdownWarning"), size: player.frame.size)
-            player.set(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: reducedMotion ? .framesCount(1) : .onceEnd))
-            return player
         },
         renderLockFrames: { scale in
             guard let data = LocalAnimatedSticker.menu_lock.data else { return [] }
@@ -166,7 +152,8 @@ private func installRemoteAnimationsEmojiHooks() {
             )
         },
         sign: { data, privateKey in
-            EmojiOrdering.sign(data, privateKey: privateKey)
+            guard #available(macOS 10.15, *) else { return nil }
+            return try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).signature(for: data)
         },
         verify: { data, signature in
             EmojiOrdering.verify(data: data, signature: signature, publicKey: EmojiOrdering.publicKey)
@@ -204,10 +191,12 @@ private func installSceneEffectsHooks() {
                 }
             }
         },
-        makeInlineStickerLayer: { context, fileId, file, size in
-            let sublayer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
-            sublayer.isPlayable = true
-            return sublayer
+        inlineStickerContent: { context, fileId, file in
+            LoomSizedLayer.Content { size in
+                let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
+                sticker.isPlayable = true
+                return sticker
+            }
         },
         isDefaultStatusesPack: { file in
             isDefaultStatusesPackId(file.emojiReference)
@@ -223,14 +212,14 @@ func installLottieRenderHooks() {
     let log: (String) -> Void = { text in
         IsolatedServiceEarlyLog.shared.log("LottieRender", text)
     }
-    LottieRenderPool.install(log: log)?.prewarm()
+    LottieRenderPool.install(log: log).prewarm()
     LottieRenderHooks.install(LottieRenderHooks(makeRendererFromData: { data, fitzModifier, maximumOutputSize in
         return makeAppLottieRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize)
     }))
 }
 
-func makeAppLottieRenderer(_ data: Data, color: NSColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
-    let color = color.map { $0.usingColorSpace(.deviceRGB) ?? .black }
+func makeAppLottieRenderer(_ data: Data, color: PlatformColor? = nil, fitzModifier: Int32? = nil, maximumOutputSize: Int = 8 * 1024 * 1024) -> LottieRemoteRenderer? {
+    let color = color.map { $0.sRGB }
     let options = LottieRenderOptions(fitzModifier: fitzModifier, color: color.map { [Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)] }, maximumOutputSize: maximumOutputSize)
     return LottieRenderPool.shared?.makeRenderer(data: data, options: options)
 }

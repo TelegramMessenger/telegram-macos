@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ColorPalette
 import LoomCore
 import LoomAppKit
@@ -11,8 +11,8 @@ final class EditableInputToken {
     var expand: (() -> Void)?
     private let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private var iconSize: CGSize = .zero
-    private var accent: NSColor?
-    private var font: NSFont?
+    private var accent: PlatformColor?
+    private var font: LoomFont?
     private var fontSize: CGFloat?
     private var scale: CGFloat = 0
     private var previousArguments: [Value]?
@@ -66,17 +66,16 @@ final class EditableInputToken {
         font = .medium(CGFloat(titleSize))
         shapedTitle = nil
 
-        let image: CGImage?
+        let image: LoomPixelImage?
         if #available(macOS 11.0, *),
-           let symbol = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)?
-               .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: CGFloat(iconFont), weight: .medium)) {
+           let symbol = LoomImage(symbol: "doc.on.clipboard", size: CGFloat(iconFont), weight: .medium) {
             image = symbol.precomposed(theme.accentColor, scale: scale)
         } else {
             image = nil
         }
         iconSize = image?.backingSize ?? .zero
         var look = LoomTheme(colors: [
-            "clear": NSColor.clear.cgColor,
+            "clear": PlatformColor.clear.cgColor,
             "tokenAccent": theme.accentColor.withAlphaComponent(1).cgColor,
             "tokenIcon": theme.accentColor.cgColor
         ], isDark: false, images: { _ in image })
@@ -90,7 +89,7 @@ final class EditableInputToken {
         guard shapedTitle?.text != title || shapedTitle?.width != maxWidth else { return }
 
         shapedTitle = (title, maxWidth)
-        if let layout = LoomCoreTextBackend.Label(title, font: font, color: accent).layout(width: maxWidth, lineLimit: 1, alignment: .natural) {
+        if let layout = LoomCoreTextBackend.Label(title, font: font, color: accent.cgColor).layout(width: maxWidth, lineLimit: 1, alignment: .natural) {
             let generation = hostText.register("title", layout.withLinks([], paletteIdentity: view.theme.identity))
             view.runtime.handle("shapeTitle", [LoomHostText.spans(id: "title", generation: generation, text: title), Self.size(layout.size)])
         } else {

@@ -1,4 +1,3 @@
-import AppKit
 import InlineStickerLayer
 import LoomCore
 import LoomTelegram
@@ -8,7 +7,7 @@ import SwiftSignalKit
 import TelegramCore
 import LottiePlayer
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 
 final class StoryChromeAreaState {
     var areas: [MediaArea] = []
@@ -64,7 +63,7 @@ extension StoryChromeView {
                 fields["count"] = .int(state.counts[index])
             case let .weather(_, emoji, temperature, argb):
                 sticker = weatherSticker(index: index, emoji: emoji)
-                let color = NSColor(argb: UInt32(bitPattern: argb))
+                let color = PlatformColor(argb: UInt32(bitPattern: argb))
                 fields["color"] = .string(LoomColorHex.clampedSRGB(color.withAlphaComponent(1), omittingOpaqueAlpha: true))
                 fields["cornerRadius"] = c.cornerRadius.map(Value.double) ?? .null
                 fields["lightness"] = .double(color.lightness)
@@ -100,7 +99,7 @@ extension StoryChromeView {
         let name = "storyChrome:layer.reaction.\(areaState.key).\(index).\(key)" + (dark ? "d" : "l")
         let context = self.context
         let reactions = areaState.reactions
-        let tint: NSColor = dark ? .white : .black
+        let tint: PlatformColor = dark ? .white : .black
         hub.layerMakers[name] = { size, view in
             let layer: InlineStickerItemLayer?
             switch reaction {

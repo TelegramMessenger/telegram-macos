@@ -1,32 +1,56 @@
 title ""
+requires account
+meta host = "PeerMediaUI.PeerMediaTab"
 meta background = "clear"
 meta acceptsFocus = false
 meta ready = "data"
+meta widthState = "width"
+meta heightState = "height"
 
 import motion
+import app
 import ui
 import navigate
 import media
+import scroll
+import "./peermedia.window.loom"
 import entities from "telegram:entities"
 import "./peermedia.track.loom"
 
 state session = ""
+state appLocale = nil from app.locale()
 state data = ["ready": false, "rows": [], "mode": "history", "loading": true, "search": nil, "selecting": false] from media.shared(session)
 state audio = ["id": "", "playing": false] from media.audio()
 state reduceMotion = false from motion.reduced()
-state lastSearch = nil
+state width = 600
+state height = 400
+state batch = 0
+state mediaIndex = [:]
+state viewport = nil
+state window = nil
 state menuRow = ""
 state menuLink = ""
 
-on change(slot) {
-    if slot == "data" && data.ready && data.search != lastSearch {
-        let reset = lastSearch != nil
-        lastSearch = data.search
-        if reset { ui.publish(["action": "resetScroll"]) }
-    }
+func query() = data.search[0] ?? (data.mode == "search" ? "search" : "")
+
+func restore() {
+    window = mediaWindow(window, query(), data.loading, viewport, data.rows, nil)
+    viewport = nil
+    if window.reset { scroll.toOffset("shared", 0, false) }
+    if window.target != nil { scroll.to(window.target.id, "top", false, window.target.offset) }
 }
 
-on loadMore(id) { media.page(session, data.mode) }
+on appear() {
+    batch = max(5, floor(height / 50) + 5)
+    if session != "" { media.page(session, "history") }
+}
+
+on loadMore(id) {
+    if data.ready && !data.loading {
+        batch = max(1, floor(height / 50)) * 3
+        media.page(session, data.mode)
+    }
+}
 
 on audioNotQueued(id) { ui.publish(["action": "startAudio", "id": id]) }
 on rowMenu(action) { ui.publish(["action": "messageAction", "id": menuRow, "choice": action]) }
@@ -41,15 +65,15 @@ func fileSizeText(size, separator) {
     let unit = size >= 1073741824 ? 1073741824 : (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1))
     let remainder = size % unit
     let whole = unit == 1 ? size : floor((size - remainder) / unit)
-    let tenth = unit == 1 ? 0 : floor(remainder / (unit == 1024 ? 102 : unit / 10))
+    let tenth = unit == 1 ? 0 : min(9, floor(remainder / (unit == 1024 ? 102 : unit / 10)))
     let text = tenth == 0 ? str(whole) : str(whole) + separator + str(tenth)
     return unit == 1073741824 ? l10n("FileSize.GB", text) : unit == 1048576 ? l10n("FileSize.MB", text) :
         unit == 1024 ? l10n("FileSize.KB", text) : l10n("FileSize.B", text)
 }
 
-func sectionTitle(row) = formatDate(row.timestamp, ["pattern": "MMMM yyyy"], data.locale, data.zone)
+func sectionTitle(row) = formatDate(row.timestamp, ["pattern": "MMMM yyyy"], data.locale ?? appLocale.language, data.zone)
 
-func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style)
+func mediaDate(row, style) = formatDate(row.postedAt - (data.timeDifference ?? 0), style, appLocale.language)
 func fileSubtitle(row) = fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? ".") + " • " + mediaDate(row, ["pattern": "MMM d, yyyy"])
 
 func formattedRow(row) {
@@ -141,8 +165,8 @@ component FileText(row) {
                     else { ui.publish(["action": "messageAction", "id": row.id, "choice": "finder"]) }
                 }
         } else {
-            HStack(spacing: 2, alignment: .top) {
-                if row.status != "" {
+            HStack(spacing: row.status == "" ? 0 : 2, alignment: .top) {
+                if row.status != "" && row.status != "local" {
                     PeerMediaFileActionIcon(fetching: row.status == "fetching", ink: data.accent, tinted: data.tinted == true).margin(top: 25).id("fileAction_" + row.id)
                 }
                 TintedLabel(text: row.subtitle, font: 12.5, ink: data.secondary)
@@ -178,13 +202,23 @@ func sharedLinkBody(row) {
 func sharedLink(row, previous) {
     let host = sharedLinkDomain(first(row.links).url ?? "")
     let title = row.hasPage && row.title != "" || host == "" ? row.title : host
-    let day = formatDate(row.postedAt, ["pattern": "MMMM d"])
+    let day = formatDate(row.postedAt, ["pattern": "MMMM d"], appLocale.language)
     return [...row, "directory": true, "headline": title, "snippet": sharedLinkBody(row),
         "letter": linkInitial(host == "" ? row.initial : substring(host, 0, 1)),
         "day": previous != nil && formatDate(previous, ["pattern": "yyyyMMdd"]) == formatDate(row.postedAt, ["pattern": "yyyyMMdd"]) ? "" : day]
 }
 
-func listRows(rows) {
+func listPosition(i, size, top) = i == 0 && !top ? (size == 1 ? "single" : "first")
+    : i == size - 1 ? "last" : "inner"
+
+func listMonth(items, top, index) {
+    let id = first(items).id
+    let heading = top ? [] : [["kind": "date", "id": "date_" + id, "timestamp": index[id].month]]
+    return heading + map(items, (row, i) => [...row, "position": listPosition(i, count(items), top), "hasNext": i + 1 < count(items)])
+}
+
+func listRows(raw) {
+    let rows = mediaIndex[first(raw).id] == nil ? raw : reduce(mediaMonths(raw, mediaIndex), [], (result, items, i) => result + listMonth(items, i == 0, mediaIndex))
     return profileMediaList == 1 && any(rows, row => row.kind == "link" && row.postedAt != nil) ? linkDirectory(rows) : rows
 }
 
@@ -193,9 +227,11 @@ func linkDirectory(rows) {
     return map(items, (row, i) => row.kind == "link" ? sharedLink(row, i == 0 ? nil : items[i - 1].postedAt) : row)
 }
 
+func matchesPage(link, pageURL) = pageURL != nil && (link.url == pageURL || link.webURL == pageURL)
+
 func openSharedLink(row, tapped) {
-    let link = tapped ?? first(row.links)
-    let preview = tapped == nil || count(row.links) == 1 || (row.pageURL != nil && (link.url == row.pageURL || link.webURL == row.pageURL))
+    let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)
+    let preview = tapped == nil || count(row.links) == 1 || matchesPage(link, row.pageURL)
     if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
     else if row.instant && preview { ui.publish(["action": "instant", "id": row.id]) }
     else if link.webURL != nil { navigate.link(link.webURL) }
@@ -345,12 +381,14 @@ component SkeletonRows() {
     }.fillWidth().id("historySkeleton")
 }
 
+func listPhase() = mediaPhase(data.ready, data.loading, query(), data.rows)
+
 ScrollView {
-    if count(data.rows) > 0 {
+    if listPhase() == "content" {
         List(spacing: 0) {
             for row in listRows(data.rows) key row.id {
                 if row.kind == "date" {
-                    MediaMonthHeader(text: sectionTitle(row), ink: data.section, fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
+                    MediaMonthHeader(text: sectionTitle(row), ink: mediaSection(data), fill: data.dateBackground, tinted: data.tinted == true).id(row.id).sticky("fixed")
                 } else {
                     if row.kind == "unsupported" { Surface(role: "plain") {}.frame(height: 1).fillWidth().id(row.id) }
                     else { MediaRow(row: formattedRow(row)) }
@@ -358,19 +396,20 @@ ScrollView {
             }
         }
     } else {
-        if data.mode == "search" {
-            ZStack { Icon(name: data.searchIcon).frame(width: data.searchWidth, height: data.searchHeight) }
-                .fillWidth().fillHeight().id("searchEmpty")
-        } else if data.loading {
+        if listPhase() == "noResults" {
+            MediaEmpty(available: width, search: true)
+        } else if listPhase() == "loading" {
             SkeletonRows()
         } else {
             if data.ready {
                 ColorFill(color: data.emptyBackground) {
                     Icon(name: data.emptyIcon).frame(width: data.emptyWidth, height: data.emptyHeight).offset(y: -data.emptyHeight / 2)
                     TintedLabel(text: emptyText(data.kind), font: 15, ink: data.secondary).padding(h: 30)
-.offset(y: 25)
+                    .offset(y: 25)
                 }.fillWidth().fillHeight().id("historyEmpty")
             }
         }
     }
-}.fillHeight().loadMore(threshold: data.mode == "history" ? 150 : 1500, loading: data.loading, token: [data.mode, data.kind, data.search, count(data.rows)])
+}.fillHeight().id("shared")
+    .loadMore(threshold: data.mode == "history" ? 150 : 1500, loading: data.loading, token: [data.kind, query(), count(data.rows), last(data.rows).id])
+    .onChange(of: [width, query(), data.loading, count(data.rows), first(data.rows).id, last(data.rows).id]) { restore() }

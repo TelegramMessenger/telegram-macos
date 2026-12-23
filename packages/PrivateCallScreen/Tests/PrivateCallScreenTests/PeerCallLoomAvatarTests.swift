@@ -44,7 +44,7 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
             loads.append((name, size))
             update(LoomRaster.image(in: size.bounds, scale: scale, flipped: true, space: deviceColorSpace, draw: { context in
                 context.clear(CGRect(origin: .zero, size: size))
-                context.setFillColor(NSColor.red.cgColor)
+                context.setFillColor(PlatformColor(0xff0000).cgColor)
                 context.fillEllipse(in: CGRect(origin: .zero, size: size))
             }), false)
             onLoad?(name)
@@ -62,7 +62,7 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
             arguments.loomEnvironment = { environment }
             arguments.loomCallAvatar = source
             window.isReleasedWhenClosed = false
-            view = PeerCallPresenter(frame: NSMakeRect(0, 0, 720, 560), window: window)
+            view = PeerCallPresenter(frame: NSMakeRect(0, 0, 720, 560))
         }
 
         deinit {
@@ -71,14 +71,17 @@ final class PeerCallLoomAvatarTests: PeerCallTestCase {
 
         func update(peer: EnginePeer, largeVideo: Bool = false, transition: ContainedViewLayoutTransition = .immediate) {
             let external = makeExternal(.active(startTime: startedSecondsAgo(5), reception: 4, emoji: ""), videoState: .inactive(true))
-            let state = peerCallState(makeState(external, peer: peer, accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
+            var state = peerCallState(makeState(external, peer: peer, accountPeer: makeUser(id: 2, firstName: "Me")), applying: external)
             var video = PeerCallVideoViewState()
             if largeVideo {
+                state.externalState.remoteVideoState = .active
                 let incoming = MetalCallVideo()
                 incoming.videoMetrics = .init(resolution: CGSize(width: 720, height: 560), rotationAngle: 0, followsDeviceOrientation: false, sourceId: 0)
                 video.incomingView = incoming
             }
             view.updateState(state, videoViewState: video, arguments: arguments)
+            window.contentView = view.loomSurface?.view
+            view.updateAnimationsActivity()
             view.updateLayout(size: view.frame.size, animated: transition.isAnimated)
             loomView?.setDeveloperRasterScale(CGFloat(System.backingScale))
             loomView?.updateNow()

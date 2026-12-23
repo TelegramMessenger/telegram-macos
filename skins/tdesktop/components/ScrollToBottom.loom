@@ -1,5 +1,5 @@
-component ScrollToBottom(b, tint, appearance, centered = false, badge = false, badgeHeight = 0, badgeX = 0) {
-    let ink = "grayIcon"
+component ScrollToBottom(kind, count = 0) {
+    let glyph = ["scroller": "down_arrow", "mentions": "unread_mention", "reactions": "unread_reaction", "pollVotes": "unread_poll_vote"][kind]
     ZStack(alignment: .topLeading) {
         Rect()
             .frame(width: 42, height: 42)
@@ -11,15 +11,13 @@ component ScrollToBottom(b, tint, appearance, centered = false, badge = false, b
             .shadow(color: "black", radius: 1.5, y: 0.5, opacity: 0.25)
             .margin(leading: -1, top: -1)
             .accessibility(role: "none")
-        if b.id == "scroller" {
-            Rect().frame(width: 11.5, height: 1.75).background(ink).cornerRadius(0.875).rotation(45).margin(leading: 10.55, top: 20.625).accessibility(role: "none")
-            Rect().frame(width: 11.5, height: 1.75).background(ink).cornerRadius(0.875).rotation(-45).margin(leading: 17.95, top: 20.625).accessibility(role: "none")
+        if glyph != nil {
+            Image("td_history_" + glyph).tint("#999999|#ADB4BA").hoverTint("#8A8A8A|#DCDCDC").pressTint("#8A8A8A|#DCDCDC")
+                .frame(width: 40, height: 40).accessibility(role: "none")
         } else {
-            Icon(name: b.icon).pressImage(b.active).frame(width: b.iw, height: b.ih).margin(leading: (40 - b.iw) / 2, top: (40 - b.ih) / 2)
+            ZStack { Icon("icon.chatNavigation." + kind) }.frame(width: 40, height: 40)
         }
-        if badge {
-            ChatScreenBadge(b: b, height: badgeHeight, x: badgeX)
-        }
+        ChatScreenBadge(count: count)
     }
         .frame(width: 40, height: 40)
         .transition("slideBottomFade@12/0.15/easeOut|slideBottomFade@12/0.15/easeOut")

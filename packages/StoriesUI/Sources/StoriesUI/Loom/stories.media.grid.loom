@@ -1,3 +1,4 @@
+requires account
 meta ready = "cacheRead"
 meta readyWithoutTimeout = true
 meta navigationTitleState = "titleKey"
@@ -11,6 +12,7 @@ meta lazyMargin = 0.5
 import format
 import dates from "telegram:dates"
 import stories
+import storyGrid
 import ui
 
 state session = ""
@@ -37,7 +39,7 @@ on total(value) {
 on willAppear() { emit("resume") }
 on willDisappear() { emit("suspend") }
 on key(name) {
-    if name == "escape" && data.selecting { ui.publish(["action": "toggleSelection"]) }
+    if name == "escape" && data.selecting { storyGrid.perform(["action": "toggleSelection"]) }
     else { ui.pass() }
 }
 on panelVisibility(visible) {
@@ -53,6 +55,7 @@ on panelVisibility(visible) {
 
 state mutation = nil from stories.mediaPending(session)
 state pendingDelete = ""
+state savedToProfile = false
 state data = ["standalone": false, "transparent": true, "albums": false, "isMy": false, "archive": false, "album": false, "isChannel": false, "pinnedIds": [], "pinLimit": 3, "selecting": false, "selected": [:], "loading": false, "plain": false, "theme": nil, "items": []] from stories.mediaGrid(session)
 
 func card() = min(600, width - 40)
@@ -116,7 +119,7 @@ func tilePrivacy(item) = !item.own || item.audience == nil || data.selecting ? n
     : (item.pinned ? "theme:Icon_PeerStory_Pinned:white" : privacyIcon(item.audience))
 func durationText(item) = item.seconds == nil ? "" : padStart(format.duration(item.seconds), 5, "0")
 
-func archiveToast() = data.archive
+func archiveToast() = savedToProfile
     ? l10n(data.isChannel ? "Story.Tooltip.SavedToProfile.Channel" : "Story.Tooltip.SavedToProfile")
     : l10n(data.isChannel ? "Story.Tooltip.RemovedFromProfile.Channel" : "Story.Tooltip.RemovedFromProfile")
 func togglePinned(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : ids + [id]
@@ -129,7 +132,7 @@ func albumItems(menu) = (count(menu.albums) < menu.albumsLimit ? [["title": l10n
     + map(menu.albums, a => ["title": a.title, "id": ["album", menu.id, a.id], "checked": a.contains, "image": a.image])
 
 func storyItems(menu) = (count(albumItems(menu)) > 0 ? [["title": l10n("StoryMedia.Album.ContextMenu.AddToAlbum"), "icon": "menu_add_to_folder", "items": albumItems(menu)], ["separator": true]] : [])
-    + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id], "icon": "menu_save_to_profile"]]
+    + [menu.inProfile ? ["title": l10n("StoryMedia.Archive"), "id": ["archive", menu.id, false], "icon": "menu_archive"] : ["title": l10n("StoryMedia.Unarchive"), "id": ["archive", menu.id, true], "icon": "menu_save_to_profile"]]
     + (data.archive ? [] : [["title": l10n(menu.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"), "id": ["pin", menu.id, menu.storyId], "icon": menu.pinned ? "menu_unpin" : "menu_pin"]])
     + [["title": l10n("Message.Context.Select"), "id": ["select", menu.id], "icon": "menu_check_selected"], ["separator": true]]
     + [["title": l10n("Message.Context.Delete"), "id": ["delete", menu.id], "icon": "menu_delete", "destructive": true]]
@@ -140,16 +143,17 @@ on storyMenu(menu) {
 
 on storyPick(pick) {
     if pick[0] == "album" {
-        ui.publish(["action": "album", "key": pick[1], "id": pick[2]])
+        storyGrid.perform(["action": "album", "key": pick[1], "id": pick[2]])
     } else if pick[0] == "pin" {
         emit("togglePin", pick[2])
     } else if pick[0] == "delete" {
         pendingDelete = pick[1]
         ui.confirm("deleteConfirmed", nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))
     } else if pick[0] == "archive" {
+        savedToProfile = pick[2]
         stories.mediaStoryAction(session, "archive", pick[1])
     } else {
-        ui.publish(["action": pick[0], "key": pick[1]])
+        storyGrid.perform(["action": pick[0], "key": pick[1]])
     }
 }
 
@@ -178,7 +182,7 @@ on unpinned() {
 }
 
 on archived() {
-    ui.toast(archiveToast(), l10n(data.archive ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
+    ui.toast(archiveToast(), l10n(savedToProfile ? "Story.Tooltip.Saved.Title" : "Story.Tooltip.Removed.Title"))
 }
 
 on albumAdded(title) {
@@ -199,9 +203,9 @@ on notice(kind) {
 
 on press(item) {
     if data.selecting {
-        ui.publish(["action": "toggleStory", "key": item.id])
+        storyGrid.perform(["action": "toggleStory", "key": item.id])
     } else {
-        ui.publish(["action": "openStory", "key": item.id])
+        storyGrid.perform(["action": "openStory", "key": item.id])
     }
 }
 
@@ -249,7 +253,7 @@ component Tile(item, corners, g) {
     }.frame(width: g.tileWidth, height: g.tileHeight).pressOpacity(1).busy(pending)
         .accessibility(l10n("VoiceOver.Common.Story") + ", " + dates.fullDate(item.timestamp), role: data.selecting ? "checkBox" : "button", value: data.selecting ? data.selected[item.id] == true : spokenValue(item))
         .onTap { emit("press", item) }
-        .onMenu { if mutation == nil && data.isMy && !data.selecting { ui.publish(["action": "storyMenu", "key": item.id]) } }
+        .onMenu { if mutation == nil && data.isMy && !data.selecting { storyGrid.perform(["action": "storyMenu", "key": item.id]) } }
         .id(item.id)
 }
 
@@ -287,7 +291,7 @@ component OwnEmpty(archive) {
                 .textAlign(.center).frame(maxWidth: card() - 28).id("emptyText")
             if !archive {
                 TextButton(title: l10n("StoryMedia.Empty.Open"), size: 14, weight: "medium", color: accentText(), background: accent(), radius: 10, padH: 13, height: 40, scale: 1.03)
-                    .margin(top: 13).id("openArchive").onTap { ui.publish(["action": "openArchive"]) }
+                    .margin(top: 13).id("openArchive").onTap { storyGrid.perform(["action": "openArchive"]) }
             }
             Spacer().frame(height: archive ? 26 : 16)
         }.padding(top: 12)
@@ -301,7 +305,7 @@ component AlbumEmpty() {
         TintedLabel(text: l10n("StoryMedia.Album.Empty.Header"), font: 15, ink: ink()).textAlign(.center).frame(maxWidth: width - 60).id("albumHeader")
         TintedLabel(text: l10n("StoryMedia.Album.Empty.Text"), font: 14, ink: gray()).textAlign(.center).frame(maxWidth: width - 60).padding(top: 10).id("albumText")
         TextButton(title: l10n("StoryMedia.Album.Empty.Action"), size: 13, color: "accentText", background: "accent", radius: 20, width: min(260, width - 40), height: 40, scale: 1.03, loading: mutation != nil && mutation.action == "addStories")
-            .margin(top: 15).id("addStories").onTap { if mutation == nil { ui.publish(["action": "addStories"]) } }
+            .margin(top: 15).id("addStories").onTap { if mutation == nil { storyGrid.perform(["action": "addStories"]) } }
         Spacer()
     }.fillWidth().id("empty")
 }
@@ -347,7 +351,7 @@ component StoryGrid() {
                 slot albums(selected, normal, fill, font) {
                     Label(text: "+" + l10n("StoryMedia.Album.Add"), role: .headline, tone: .secondary)
                 }
-            }.fillWidth().frame(height: 40).onTap { ui.publish(["action": "newAlbum"]) }
+            }.fillWidth().frame(height: 40).onTap { storyGrid.perform(["action": "newAlbum"]) }
                 .accessibility(l10n("StoryMedia.Album.Add"), role: "button").id("account-album")
         }
         if g.gap != nil { Spacer().frame(height: 8) }
@@ -386,7 +390,7 @@ ZStack(alignment: .bottom) {
                     TintedIcon(name: "td_profile_add_story", ink: "accentText", size: 23)
                     TintedLabel(text: title, font: 14, ink: "accentText", weight: "semibold").lineLimit(1)
                 }.padding(h: 20).frame(height: 40)
-            }.onTap { ui.publish(["action": "addStory"]) }.accessibility(title, role: "button").id("account-story").margin(4)
+            }.onTap { storyGrid.perform(["action": "addStory"]) }.accessibility(title, role: "button").id("account-story").margin(4)
         }.aboveNatives().margin(bottom: 8)
     }
     if panelMounted {

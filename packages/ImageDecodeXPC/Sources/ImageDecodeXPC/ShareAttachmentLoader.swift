@@ -1,6 +1,6 @@
-import AppKit
-import CoreServices
+import Foundation
 import ImageIO
+import PlatformServices
 
 public enum ShareLoadedAttachment: Equatable {
     case fileURL(URL)
@@ -40,7 +40,7 @@ public enum ShareAttachmentLoader {
 
     static func concreteImageType(of provider: NSItemProvider) -> String? {
         let candidates = provider.registeredTypeIdentifiers.filter {
-            $0 != imageType && UTTypeConformsTo($0 as CFString, imageType as CFString)
+            $0 != imageType && Platform.current.application.typeIdentifier($0, conformsTo: imageType)
         }
         return preferredImageTypeIdentifiers.first(where: candidates.contains) ?? candidates.first
     }
@@ -64,6 +64,9 @@ public enum ShareImagePreparation {
         options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
         guard let source = remoteImageSourceCreateWithData(data as CFData, nil, client: client),
               let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.83])
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.83] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }

@@ -1,5 +1,5 @@
 import LoomUI
-import Cocoa
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -12,14 +12,13 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import Colors; import FoundationUtils
-import Quartz.ImageKit
+import LoomCore; import PlatformServices; import Colors; import FoundationUtils
 
 enum ChatServiceClockIcons {
     private static let lock = NSLock()
     private static var cache: [UInt32: (face: CGImage, hour: CGImage, minute: CGImage)] = [:]
 
-    static func icons(_ color: NSColor) -> (face: CGImage, hour: CGImage, minute: CGImage) {
+    static func icons(_ color: PlatformColor) -> (face: CGImage, hour: CGImage, minute: CGImage) {
         let key = color.argb
         lock.lock()
         defer { lock.unlock() }
@@ -154,15 +153,15 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
         self.peer = peer
         if data.showsAuthor, let peer {
             let color = ChatCompactChrome.authorColor(peer, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: false)
-            var name = LoomCoreTextBackend.Label.Span(peer.displayTitle, font: .medium(.text), color: color)
+            var name = LoomCoreTextBackend.Label.Span(peer.displayTitle, font: .medium(.text), color: color.cgColor)
             name.linkValue = ChatHistoryLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo)
             var spans = [name]
             if data.message.hasInlineAttribute, data.message.forwardInfo?.psaType == nil, let bot = data.message.inlinePeer, let address = bot.username {
-                var via = LoomCoreTextBackend.Label.Span("@" + address, font: .medium(.text), color: presentation.chat.bubble(incoming, false).link)
+                var via = LoomCoreTextBackend.Label.Span("@" + address, font: .medium(.text), color: presentation.chat.bubble(incoming, false).link.cgColor)
                 via.linkValue = LinkHooks.shared.callbackLink("@" + address, { [weak interaction] parameter in
                     interaction?.updateInput(with: parameter + " ")
                 })
-                spans += [.init(" ", font: .normal(.text)), .init("\(L.chat.messageVia) ", font: .medium(.text), color: presentation.colors.grayText), via]
+                spans += [.init(" ", font: .normal(.text)), .init("\(L.chat.messageVia) ", font: .medium(.text), color: presentation.colors.grayText.cgColor), via]
             }
             let title = LoomCoreTextBackend.Label(spans: spans, color: nil)
             authorTitle = title
@@ -174,14 +173,14 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
         self.statusLook = look
         let time = Date(timeIntervalSince1970: TimeInterval(data.message.timestamp) - context.timeDifference)
         let dateString = ChatCompactChrome.stampTime(data.message, interaction: interaction, date: time, sticker: true)
-        let date = TelegramTextLayout(LoomCoreTextBackend.Label(dateString, font: look.font, color: look.ink), lineLimit: 1)
+        let date = TelegramTextLayout(LoomCoreTextBackend.Label(dateString, font: look.font, color: look.ink.cgColor), lineLimit: 1)
         self.date = date
         let state = ChatCompactChrome.Delivery.state([data.message], updating: false)
         self.sending = state.sending
         self.isFailed = state.failed
         let marked = !(incoming || interaction.isLogInteraction || state.sending || state.failed)
         if let dice = data.message.media.first as? TelegramMediaDice, let amount = dice.tonAmount, amount > 0 {
-            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", Double(amount) / 1_000_000_000), font: look.font, color: look.ink), lineLimit: 1)
+            self.stake = TelegramTextLayout(LoomCoreTextBackend.Label(String(format: "%.2f", Double(amount) / 1_000_000_000), font: look.font, color: look.ink.cgColor), lineLimit: 1)
         } else {
             self.stake = nil
         }
@@ -205,7 +204,7 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
     public var chromeContent: CGRect { geometry.content }
     public var chromeStamp: CGRect { stamp }
     public override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
-    public override var backdorColor: NSColor { .clear }
+    public override var backdorColor: PlatformColor { .clear }
     public override var height: CGFloat { geometry.height + bubbleGapDelta }
     public var fullDate: String {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
@@ -274,11 +273,11 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
 
     public var menuText: ChatDrawnSelectableText? { nil }
 
-    public override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    public override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         ChatCompactRowsHooks.shared.chatMenuItems(parent, entry, (menuText, nil), chatInteraction)
     }
-    public override var menuAdditionView: Signal<Window?, NoError> { historyRowActions.menuAdditionView() }
-    public override var menuSideView: Signal<Window?, NoError> { historyRowActions.menuSideView() }
+    public override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
+    public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     public var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? 0) }
     public var nameHide: String? { nil }
@@ -309,16 +308,5 @@ public class ChatCompactStickerLocationRow: HostedRowItem, ChatCompactMediaChrom
         }
         return activateMedia()
     }
-    public override var accessibilityCustomActions: [NSAccessibilityCustomAction]? {
-        guard chatInteraction.presentation.selectionState == nil else { return nil }
-        var actions = [NSAccessibilityCustomAction(name: L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
-            self?.view?.accessibilityPerformShowMenu() ?? false
-        }]
-        if chatInteraction.presentation.canReplyInRestrictedMode, ChatCompactVisibilityBadge.allowsReply(parent, accountPeerId: context.peerId) {
-            actions.append(NSAccessibilityCustomAction(name: L.voiceOver.messageContextReply) { [weak self] in
-                self?.historyRowActions.reply() ?? false
-            })
-        }
-        return actions
-    }
+    public override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions }
 }

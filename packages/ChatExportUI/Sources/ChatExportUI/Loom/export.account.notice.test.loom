@@ -2,7 +2,9 @@ test "the delay counts whole hours, starts at one second and rolls the date over
     expect(contains(exportDelayText(-5, 1767223800, "en_GB", "UTC"), "your data in less than an hour. We") && contains(exportDelayText(-5, 1767223800, "en_GB", "UTC"), "come back on 31 December 2025") && contains(exportDelayText(-5, 1767223800, "en_GB", "UTC"), "23:30 and repeat"))
     expect(contains(exportDelayText(0, 1767223800, "en_GB", "UTC"), "your data in less than an hour. We") && contains(exportDelayText(0, 1767223800, "en_GB", "UTC"), "come back on 31 December 2025") && contains(exportDelayText(0, 1767223800, "en_GB", "UTC"), "23:30 and repeat"))
     expect(contains(exportDelayText(3599, 1767223800, "en_GB", "UTC"), "your data in less than an hour. We") && contains(exportDelayText(3599, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(3599, 1767223800, "en_GB", "UTC"), "00:29 and repeat"))
-    expect(contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "your data in 1 hours. We") && contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "00:30 and repeat"))
+    expect(contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "your data in 1 hour. We") && contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(3600, 1767223800, "en_GB", "UTC"), "00:30 and repeat"))
+    expect(contains(exportDelayText(7199, 1767223800, "en_GB", "UTC"), "your data in 1 hour. We"))
+    expect(contains(exportDelayText(7199, 1767223800, "en_GB", "UTC"), "01:29 and repeat"))
     expect(contains(exportDelayText(7200, 1767223800, "en_GB", "UTC"), "your data in 2 hours. We") && contains(exportDelayText(7200, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(7200, 1767223800, "en_GB", "UTC"), "01:30 and repeat"))
     expect(contains(exportDelayText(86400, 1767223800, "en_GB", "UTC"), "your data in 24 hours. We") && contains(exportDelayText(86400, 1767223800, "en_GB", "UTC"), "come back on 1 January 2026") && contains(exportDelayText(86400, 1767223800, "en_GB", "UTC"), "23:30 and repeat"))
 }
@@ -20,5 +22,34 @@ test "each delayed request shows one notice and asks nothing of the export" {
     handle("delayed", args: [7200, 1767223800])
     expectCall("ui.info", args: [exportDelayText(7200, 1767223800, nil, nil)], count: 1)
     expectCall("ui.info", count: 2)
+    expectCall("ui.done", args: [], count: 2)
+}
+
+test "every export failure has its own text" {
+    expect(failureText(["kind": "password"]) == "Couldn't create a password for the export. Try again.")
+    expect(failureText(["kind": "copyRestricted"]) == "Sorry, copying from this chat is disabled.")
+    expect(failureText(["kind": "unverified"]) == "Could not check this chat")
+    expect(failureText(["kind": "folder"]) == "Could not create export folder")
+    expect(failureText(["kind": "history"]) == "Could not load message history")
+    expect(failureText(["kind": "pagination"]) == "Message history pagination did not advance")
+    expect(failureText(["kind": "stagingDiskFull"]) == "Your Mac's disk is full, so the export couldn't be prepared. Free up some space and try again.")
+    expect(failureText(["kind": "stagingFolder"]) == "Couldn't prepare a private folder for the export.")
+    expect(failureText(["kind": "stagingRead"]) == "Couldn't read the exported files to encrypt them. Try exporting again.")
+    expect(failureText(["kind": "lowDiskSpace"]) == "Free space on the disk ran low, so Telegram stopped the export to keep your Mac working. Free up some space and try again.")
+    expect(failureText(["kind": "cancelled"]) == "The export was cancelled.")
+    expect(failureText(["kind": "diskFull"]) == "The disk is full, so the encrypted export couldn't be saved.")
+    expect(failureText(["kind": "permissionDenied"]) == "Telegram can't save files to the chosen folder. Choose another folder and try again.")
+    expect(failureText(["kind": "folderUnavailable"]) == "The chosen folder is no longer available. Choose another folder and try again.")
+    expect(failureText(["kind": "creation"]) == "Couldn't create the encrypted export.")
+    expect(failureText(["kind": "files", "detail": "The disk is full."]) == "Could not write export files: The disk is full.")
+    expect(failureText(["kind": "insufficientSpace", "required": 2000000000, "available": 45000000]) == "Not enough free space to save the encrypted export. It needs about 2 GB, but only 45 MB is available.")
+    expect(failureText(["kind": "insufficientSpace", "required": 2000000000, "available": -1]) == failureText(["kind": "insufficientSpace", "required": 2000000000, "available": 0]))
+}
+
+test "failed and completed exports show one toast each" {
+    handle("failed", args: [["kind": "history"]])
+    expectCall("ui.toast", args: ["Could not load message history"], count: 1)
+    handle("completed")
+    expectCall("ui.toast", args: ["Chat history exported successfully."], count: 1)
     expectCall("ui.done", args: [], count: 2)
 }

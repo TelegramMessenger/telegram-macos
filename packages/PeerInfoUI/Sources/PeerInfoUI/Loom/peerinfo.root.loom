@@ -1,6 +1,7 @@
 import account
 import "./peer.info.header-palette.loom"
 
+requires account
 meta background = "listBackground"
 meta containerBackground = "listBackground"
 meta acceptsFocus = false

@@ -1,16 +1,16 @@
-import AppAnalytics
+import LoomAppKit
+import Foundation
+import AppAnalytics; import LoomCore
 import TelegramMedia
 import ChatCore
 import ChatHistoryModel
 import ChatInputPanel
-import Cocoa
 import InputDataUI
 import InputTextView
 import LoomUI
 import Postbox
 import RichTextEditorCore
 import SwiftSignalKit
-import LoomAppKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -21,9 +21,6 @@ private let installChatInputPanelHooksOnce: Void = {
     var hooks = ChatInputPanelHooks()
     hooks.contextQueryRange = { input, includeContext in
         textInputStateContextQueryRangeAndType(input, includeContext: includeContext)?.0
-    }
-    hooks.isSilentSendShortcut = { event in
-        ChatSilentSendShortcut.matches(event)
     }
     hooks.showWalletSendMoney = { chatInteraction, user, flyIntoChat, morphRegion in
         if #available(macOS 10.15, *) {
@@ -48,7 +45,7 @@ private let installChatInputPanelHooksOnce: Void = {
         InputPasteboardParser.richText(pasteboard)
     }
     hooks.launchVoiceSendFlight = { interaction, overlay in
-        interaction.voiceSendFlight?.launch(overlay: overlay) ?? false
+        interaction.voiceSendFlight?.launch(from: overlay) ?? false
     }
     hooks.isRecordingNavigationHit = { window, point in
         ChatScreenChromeHost.isRecordingNavigationHit(in: window, at: point)
@@ -120,13 +117,6 @@ extension ChatActionChipsLoom: ChatInputActionChipsHost {
 
 extension ChatDocumentPasteCoordinator: ChatInputDocumentPasteCoordinator {}
 
-extension ChatControllerView {
-    public var composerInputView: NSView {
-        _ = installChatInputPanelHooksOnce
-        return inputView.view
-    }
-}
-
 extension ChatInteraction: ChatVoiceTranscriptionInteraction {
     public func dictationChatLanguageSignal() -> Signal<String?, NoError> {
         if let floor = hiddenChatsFloor {
@@ -138,16 +128,13 @@ extension ChatInteraction: ChatVoiceTranscriptionInteraction {
     public func prepareAudioFileTranscriptionClip(_ clip: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError> {
         prepareAudioFileTranscription(clip, trimRange: trimRange)
     }
-
-    public func audioFileTranscriptionErrorDescription(_ error: AudioFileTranscriptionError) -> String {
-        audioFileTranscriptionErrorText(error)
-    }
 }
 
 extension ChatInteraction: InputContextInteraction {
-    public func launchMediaSendFlight(_ view: LoomView, _ rect: CGRect, _ layer: CALayer, _ mediaId: MediaId) {
+    public func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId) {
         guard let mediaSendFlight else { return }
-        if let flight = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: layer) {
+        let rect = view.rect(of: element)
+        if let flight = ChatMediaSendFlightSource(view: view, rect: rect, sourceLayer: element.renderObject as? CALayer, capture: view.snapshotBitmap(in: rect)?.cgImage) {
             mediaSendFlight.launch(flight, mediaId: mediaId)
         }
     }

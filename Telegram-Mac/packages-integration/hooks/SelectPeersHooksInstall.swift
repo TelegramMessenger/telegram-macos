@@ -7,7 +7,6 @@ import TelegramContext
 import TelegramCoreBackend
 
 func installSelectPeersUIHooks() {
-    FeatureLoomScreens.peerPickerConfigure = LoomPeerPicker.configure
     var hooks = PeerPickerHooks()
     let mapVis: (FeatureHiddenChatsVisibility) -> PeerPickerVisibility = { PeerPickerVisibility(isPrivate: $0.isPrivate, hiddenPeerIds: $0.hiddenPeerIds, allowsActivity: $0.allowsActivity(from:), showsAsStranger: $0.showsAsStranger(_:query:)) }
     hooks.visibility = { FeatureHiddenChatsHooks.context(for: $0).visibility |> map(mapVis) }; hooks.currentVisibility = { mapVis(FeatureHiddenChatsHooks.context(for: $0).current) }

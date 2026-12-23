@@ -1,5 +1,5 @@
 import AVFoundation
-import AudioDecodeCore
+import AudioDecodeHelperCore
 import AudioDecodeServer
 import LoomAudioPayload
 import XCTest

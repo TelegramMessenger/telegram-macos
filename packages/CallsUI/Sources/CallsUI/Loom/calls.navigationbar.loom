@@ -17,7 +17,7 @@ func wholeSeconds(value) = value < 0 ? ceil(value) : floor(value)
 func elapsedCall(seconds) {
     let hours = wholeSeconds(seconds / 3600)
     let minutes = wholeSeconds(seconds / 60) % 60
-    return (seconds > 3600 ? twoDigits(hours) + ":" : "") + twoDigits(minutes) + ":" + twoDigits(seconds % 60)
+    return (seconds >= 3600 ? twoDigits(hours) + ":" : "") + twoDigits(minutes) + ":" + twoDigits(seconds % 60)
 }
 
 func callPhaseText(phase, account) =

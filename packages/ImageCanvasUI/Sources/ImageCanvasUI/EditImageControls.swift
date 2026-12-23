@@ -1,7 +1,6 @@
 import ImageDecodeXPC
 import FoundationUtils
-import Cocoa
-import LoomAppKit
+import Foundation
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
@@ -11,35 +10,36 @@ private let editImageCanvasSourceQueue = DispatchQueue(label: "org.telegram.Edit
 
 public struct EditedImageData : Equatable {
 
+    public enum Orientation { case right, down, left }
+
     public enum UndoRedoAction : Equatable {
         case images([Image], AnyHashable?)
     }
 
     public struct Image : Equatable {
         public let url: URL
-        public let img: NSImage
+        public let image: CGImage
         public let stableId: AnyHashable
         public var rect: NSRect
         public var multiplier: CGSize = NSMakeSize(1, 1)
         public var rotation: CGFloat
 
-        public init(url: URL, img: NSImage, stableId: AnyHashable, rect: NSRect, multiplier: CGSize = NSMakeSize(1, 1), rotation: CGFloat) {
+        public init(url: URL, image: CGImage, stableId: AnyHashable, rect: NSRect, multiplier: CGSize = NSMakeSize(1, 1), rotation: CGFloat) {
             self.url = url
-            self.img = img
+            self.image = image
             self.stableId = stableId
             self.rect = rect
             self.multiplier = multiplier
             self.rotation = rotation
         }
-
-        public init(url: URL, image: CGImage, stableId: AnyHashable, rect: NSRect, multiplier: CGSize, rotation: CGFloat) {
-            self.init(url: url, img: NSImage(cgImage: image, size: image.size), stableId: stableId, rect: rect, multiplier: multiplier, rotation: rotation)
-        }
     }
 
     public var originalUrl: URL
-    public var selectedRect: NSRect = .zero
-    public var orientation: CGImagePropertyOrientation?
+    public var selectedRect: NSRect = .zero {
+        didSet { selectedPixelRect = nil }
+    }
+    var selectedPixelRect: CGRect?
+    public var orientation: Orientation?
     public var dimensions: String = "none"
     public var isHorizontalFlipped: Bool = false
     public var paintings: [EditImageDrawTouch] = []
@@ -50,7 +50,7 @@ public struct EditedImageData : Equatable {
     public var undo: [UndoRedoAction] = []
     public var redo: [UndoRedoAction] = []
 
-    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: CGImagePropertyOrientation? = nil, dimensions: String = "none", isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = [], images: [Image] = []) {
+    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, dimensions: String = "none", isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = [], images: [Image] = []) {
         self.originalUrl = originalUrl
         self.selectedRect = selectedRect
         self.orientation = orientation
@@ -109,8 +109,7 @@ public struct EditedImageData : Equatable {
         if overlays {
             for layer in images {
                 let rect = layer.rect.apply(multiplier: layer.multiplier)
-                guard let bitmap = layer.img._cgImage else { page.endPDFPage(); page.closePDF(); return nil }
-                page.draw(bitmap, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height))
+                page.draw(layer.image, in: CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height))
             }
         }
         page.endPDFPage()
@@ -130,23 +129,20 @@ public struct EditedImageData : Equatable {
 
     fileprivate static func makeImage(_ image: CGImage, data: EditedImageData, interface: Bool, applyPainting: Bool = true) -> CGImage? {
         var image: CGImage = image
-        var orientation = data.orientation
         
         if !data.paintings.isEmpty || !data.entities.isEmpty, applyPainting {
             guard let painted = drawPaint(over: image, size: image.size, paintings: data.paintings, entities: data.entities) else { return nil }
             image = painted
         }
         
-        if data.isHorizontalFlipped {
+        if let orientation = data.orientation {
+            let oriented: CGImage?
             switch orientation {
-            case .left?: orientation = .leftMirrored
-            case .right?: orientation = .rightMirrored
-            case .down?: orientation = .downMirrored
-            default: orientation = nil
+            case .left: oriented = LoomImageTransform.undoOrientation(data.isHorizontalFlipped ? .leftMirrored : .left, of: image)
+            case .right: oriented = LoomImageTransform.undoOrientation(data.isHorizontalFlipped ? .rightMirrored : .right, of: image)
+            case .down: oriented = LoomImageTransform.undoOrientation(data.isHorizontalFlipped ? .downMirrored : .down, of: image)
             }
-        }
-        if let orientation {
-            guard let oriented = LoomImageTransform.undoOrientation(orientation, of: image) else { return nil }
+            guard let oriented else { return nil }
             image = oriented
         } else if data.isHorizontalFlipped {
             return LoomImageTransform.undoOrientation(.upMirrored, of: image)
@@ -159,7 +155,7 @@ public struct EditedImageData : Equatable {
             context.translateBy(x: 0, y: size.height)
             context.scaleBy(x: 1, y: -1)
             for image in data.images {
-                context.draw(image.img.precomposed(flipVertical: true), in: image.rect.apply(multiplier: image.multiplier))
+                context.draw(LoomImage(image.image, size: image.image.size).precomposed(flipVertical: true), in: image.rect.apply(multiplier: image.multiplier))
             }
         }
     }
@@ -334,7 +330,7 @@ public struct EditedImageData : Equatable {
 
     private func exportImageSize(_ size: CGSize) -> CGSize {
         switch orientation {
-        case .left, .right, .leftMirrored, .rightMirrored:
+        case .left, .right:
             return CGSize(width: size.height, height: size.width)
         default:
             return size
@@ -431,7 +427,7 @@ public struct EditedImageData : Equatable {
 
 }
 
-func editCanvasImage(_ name: String) -> NSImage? {
+func editCanvasImage(_ name: String) -> LoomImage? {
     TelegramVectorIcons.image(named: name)
 }
 

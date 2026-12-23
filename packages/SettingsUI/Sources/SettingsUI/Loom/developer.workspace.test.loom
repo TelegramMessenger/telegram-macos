@@ -362,6 +362,19 @@ test "the screen trims typed names, suggests the export file name and names a ne
     expectCall("loomdev.searchDocs", args: ["glass"])
 }
 
+test "renaming the open project shows its field in the Projects navigator" {
+    set(navFilter: "home", ws: [
+        "projects": [["key": "/tmp/addon", "kind": "addon", "name": "Weather", "pluginID": "weather"]],
+        "project": ["key": "/tmp/addon", "kind": "addon", "name": "Weather"], "diagnostics": [], "log": [], "journal": [], "notice": ""
+    ])
+    handle("tool", args: ["projectMenu"])
+    handle("picked", args: ["rename"])
+    expect(element("renameField").visible)
+    set(renameText: "Forecast")
+    handle("rename")
+    expectCall("loomdev.rename", args: ["/tmp/addon", "Forecast", "Rename Project"])
+}
+
 test "a skin has an editable source tree, Save and MCP setup without the add-on runner" {
     scenario("skin")
     expect(element("schemeName").text == "Paper")

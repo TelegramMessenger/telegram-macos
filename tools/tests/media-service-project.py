@@ -1,14 +1,17 @@
-import json
 from pathlib import Path
 import plistlib
-import subprocess
+import sys
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = json.loads(subprocess.check_output([
-    "plutil", "-convert", "json", "-o", "-", str(ROOT / "Telegram.xcodeproj/project.pbxproj")
-]))
+TOOLS = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(TOOLS))
+
+from xcode_project import load as load_xcode_project
+
+PROJECT = load_xcode_project(ROOT / "Telegram.xcodeproj/project.pbxproj")
 OBJECTS = PROJECT["objects"]
 
 

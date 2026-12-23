@@ -1,15 +1,11 @@
-import CoreGraphics
 import Foundation
+import LoomAppKit
 
 enum StoryImageHistograms {
-    static func bins(of image: CGImage) -> [[Int]]? {
+    static func bins(of image: PlatformImage) -> [[Int]]? {
         let side = 64
-        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
-                                      bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
-        guard let drawn = context.makeImage(), drawn.bytesPerRow == side * 4, let pixels = drawn.dataProvider?.data as Data?, pixels.count >= side * side * 4 else { return nil }
-        let data = [UInt8](pixels.prefix(side * side * 4))
+        guard let pixels = image.pixels(width: side, height: side) else { return nil }
+        let data = [UInt8](pixels.premultipliedRGBA)
         var bins = Array(repeating: Array(repeating: 0, count: 48), count: 4)
         for index in stride(from: 0, to: data.count, by: 4) {
             let red = Int(data[index])

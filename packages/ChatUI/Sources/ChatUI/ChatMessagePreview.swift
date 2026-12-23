@@ -1,6 +1,6 @@
-import Cocoa
+import LoomAppKit
+import PlatformServices
 import ChatHistoryModel
-import CoreText
 import InlineStickerLayer
 import InputDataUI
 import InputTextView
@@ -12,7 +12,7 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import Foundation; import FoundationUtils; import Colors
 import ChatCore
 import ChatDrawnRows
 import Strings
@@ -44,7 +44,7 @@ public enum ChatMessagePreview {
         public let collapsedHeight: CGFloat?
         public let shortCollapsedHeight: CGFloat?
         public let shortCollapsedLineEnd: CGPoint?
-        public let makeView: () -> NSView
+        public let makeView: () -> LoomView
         public let claimOwner: (AnyObject) -> AnyObject?
         public var sections: String = ""
     }
@@ -52,16 +52,16 @@ public enum ChatMessagePreview {
     public static func makeNewsContent(for message: Message, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsContent? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
         let initialWidth = column + 120
-        let itemStarted = CACurrentMediaTime()
+        let itemStarted = PlatformClock.now
         guard let item = ChatCompactTextItem(CGSize(width: initialWidth, height: 0), entry: entry, interaction: interaction,
                                              presentation: presentation, channelCommentButton: nil, preview: .news),
               item.isNewsPreview, let document = ChatPreviewRowPlan.document else { return nil }
-        let firstSizeStarted = CACurrentMediaTime()
+        let firstSizeStarted = PlatformClock.now
         _ = item.makeSize(initialWidth, oldWidth: item.width)
         guard let blockWidth = item.geometry?.blockWidth else { return nil }
-        let secondSizeStarted = CACurrentMediaTime()
+        let secondSizeStarted = PlatformClock.now
         _ = item.makeSize(min(800, column + item.width - blockWidth), oldWidth: item.width)
-        let linesStarted = CACurrentMediaTime()
+        let linesStarted = PlatformClock.now
         guard let contentFrame = item.geometry?.contentFrame, let text = item.previewText, text.lineCount > 0 else { return nil }
         let layout = text
 
@@ -74,7 +74,7 @@ public enum ChatMessagePreview {
         let textLineBottoms = textLineBottoms(for: layout)
         let shortCollapsed = textLineBottoms.count > 4 ? min(size.height, textOrigin.y + textLineBottoms[2]) : nil
         let shortLineEnd = shortCollapsed == nil ? nil : textLineEnd(for: layout, index: 2).map { CGPoint(x: textOrigin.x + $0.x, y: textOrigin.y + $0.y) }
-        let linesEnded = CACurrentMediaTime()
+        let linesEnded = PlatformClock.now
         let sections = String(format: "item %.1f size %.1f+%.1f lines %.1f", (firstSizeStarted - itemStarted) * 1000, (secondSizeStarted - firstSizeStarted) * 1000, (linesStarted - secondSizeStarted) * 1000, (linesEnded - linesStarted) * 1000)
         let owners = ChatPreviewNewsOwners()
         var content = NewsContent(size: size, textOrigin: textOrigin, collapsedHeight: collapsed, shortCollapsedHeight: shortCollapsed, shortCollapsedLineEnd: shortLineEnd, makeView: {
@@ -84,7 +84,7 @@ public enum ChatMessagePreview {
         return content
     }
 
-    public static func openNativeLink(_ hit: NSView, atWindowPoint point: NSPoint) -> Bool {
+    public static func openNativeLink(_ hit: PlatformHost, atWindowPoint point: NSPoint) -> Bool {
         ChatPreviewParagraph.owner(of: hit)?.openLink(atWindowPoint: point) ?? false
     }
 
@@ -120,14 +120,14 @@ public enum ChatMessagePreview {
 
     public static func makeNewsPreview(for message: Message, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsPreview? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
-        let layoutStarted = CACurrentMediaTime()
+        let layoutStarted = PlatformClock.now
         guard let layout = ChatLoomDrawnNewsPreview.layout(message, entry: entry, interaction: interaction, presentation: presentation) else { return nil }
-        let measureStarted = CACurrentMediaTime()
+        let measureStarted = PlatformClock.now
         layout.measure(width: column)
-        let hostStarted = CACurrentMediaTime()
+        let hostStarted = PlatformClock.now
         let host = ChatLoomDrawnNewsPreviewHost(layout)
         guard let drawn = ChatLoomDrawnNewsPreview.prepare(layout, message: message, host: host, scale: System.backingScale) else { return nil }
-        let hostEnded = CACurrentMediaTime()
+        let hostEnded = PlatformClock.now
         let rowTop = ChatCompactRowGeometry.listTopOffset
         let cropY = rowTop - newsTextTop
         let content = ChatCompactRowGeometry.webpageInset + drawn.size.height
@@ -155,7 +155,7 @@ public enum ChatMessagePreview {
 
     public static func chatBubblePrepareCost(for message: Message, width: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> Double? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-        let started = CACurrentMediaTime()
+        let started = PlatformClock.now
         guard let item = ChatCompactTextItem(CGSize(width: width, height: 0), entry: entry, interaction: interaction,
                                              presentation: presentation, channelCommentButton: nil) else { return nil }
         _ = item.makeSize(width, oldWidth: 0)
@@ -169,27 +169,27 @@ public enum ChatMessagePreview {
             }
             _ = ChatLoomTextBubble.hostLayout(body.layout, drawingSize: body.drawingSize, paletteIdentity: 0, links: ranges, fold: body.fold)
         }
-        return (CACurrentMediaTime() - started) * 1000
+        return (PlatformClock.now - started) * 1000
     }
 
     public static func makeNewsBody(for message: Message, column: CGFloat, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> NewsBody? {
         let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, .list, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
-        let itemStarted = CACurrentMediaTime()
+        let itemStarted = PlatformClock.now
         guard let item = ChatCompactTextItem(CGSize(width: column, height: 0), entry: entry, interaction: interaction,
                                              presentation: presentation, channelCommentButton: nil, preview: .news),
               let news = item.newsInteractions else { return nil }
-        let measureStarted = CACurrentMediaTime()
+        let measureStarted = PlatformClock.now
         let spans = item.textSpans
         let fast = !spans.spoilerRanges.isEmpty || !spans.emojis.isEmpty || ChatCompactTextEntry.hasBlocks(message, replacement: nil) ? nil
             : ChatLoomDrawnNewsBody.host(spans, width: column, interactions: news.interactions, strokeLinks: presentation.chat.bubble(item.isIncoming, false).strokeLinks)
         let fastHost = fast?.host
         let body = fastHost == nil ? item.newsText(width: column) : nil
         guard fastHost != nil || body.map({ $0.lineCount > 0 }) == true else { return nil }
-        let hostStarted = CACurrentMediaTime()
+        let hostStarted = PlatformClock.now
         let prepared = fast.map { ChatLoomDrawnNewsBody.prepare($0.host, value: $0.spans, interactions: news.interactions, mayItems: news.mayItems) }
             ?? body.flatMap(ChatLoomDrawnNewsBody.prepare)
         guard let drawn = prepared else { return nil }
-        let linesStarted = CACurrentMediaTime()
+        let linesStarted = PlatformClock.now
         let rowTop = ChatCompactRowGeometry.listTopOffset
         let cropY = rowTop - newsTextTop
         let textHeight = fastHost?.size.height ?? body?.layoutSize.height ?? 0
@@ -210,7 +210,7 @@ public enum ChatMessagePreview {
         let shortCollapsed = textLineBottoms.count > 4 ? min(size.height, textOrigin.y + textLineBottoms[2]) : nil
         let lineEnd = shortCollapsed == nil ? nil : fastHost.map { ChatLoomDrawnNewsBody.textLineEnd($0, index: 2) } ?? layout.flatMap { textLineEnd(for: $0, index: 2) }
         let shortLineEnd = lineEnd.map { CGPoint(x: textOrigin.x + $0.x, y: textOrigin.y + $0.y) }
-        let linesEnded = CACurrentMediaTime()
+        let linesEnded = PlatformClock.now
         let links = ChatLoomDrawnNewsBody.targets(drawn.links)
         var newsBody = NewsBody(size: size, textOrigin: textOrigin, collapsedHeight: collapsed, shortCollapsedHeight: shortCollapsed,
                                 shortCollapsedLineEnd: shortLineEnd, text: drawn.text, openLink: { target in
@@ -229,7 +229,7 @@ public enum ChatMessagePreview {
         let lines = layout.lines.filter { hasText($0, in: layout.label.string) }
         guard lines.indices.contains(index) else { return nil }
         let line = lines[index]
-        let width = CGFloat(CTLineGetTypographicBounds(line.line, nil, nil, nil)) - CGFloat(CTLineGetTrailingWhitespaceWidth(line.line))
+        let width = line.line.width - line.line.trailingWhitespace
         return CGPoint(x: line.frame.minX + max(0, width), y: line.frame.minY)
     }
 
@@ -247,9 +247,7 @@ public enum ChatMessagePreview {
     }
 
     private static func bottom(of line: TelegramTextLayout.Shape.Line, in layout: TelegramTextLayout) -> CGFloat? {
-        var descent: CGFloat = 0
-        CTLineGetTypographicBounds(line.line, nil, &descent, nil)
-        let bottom = ceil(line.frame.minY + descent)
+        let bottom = ceil(line.frame.minY + line.line.metrics.descent)
         return bottom <= layout.size.height + 1 ? bottom : nil
     }
 }
@@ -267,14 +265,14 @@ private final class ChatPreviewNewsOwners {
     }
 }
 
-final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
+final class ChatDirectPreviewMount: HostedRowPreviewMount {
     var view: LoomView { chrome.view }
 
     private let chrome: ChatPreviewChromeSurface
     private let content: ChatPreviewRowContent
     private var item: ChatCompactTextItem
     private let news: Bool
-    private var tracking: NSTrackingArea?
+    private var tracking: HoverTracker?
     private let menu = MetaDisposable()
     private var menuRevision = 0
 
@@ -290,13 +288,13 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
         self.news = news
         content = ChatPreviewRowContent(chrome: chrome)
         content.showsChrome = !news
-        super.init()
         let view = chrome.view
         view.runtime.set("previewDirectRow", .bool(true))
         view.hostHitTest = { [weak self, weak view] point, fallback in
             let hit = fallback()
             guard let self, let view else { return hit }
-            return self.content.filterHit(hit, at: point, from: view.superview)
+            let route = self.content.filterHit(hit, at: point, from: view.superview)
+            return route === hit ? hit : route as? LoomView
         }
         view.hostAccessibilityIsElement = { [weak self] in
             guard let self else { return false }
@@ -308,22 +306,18 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
             if self.item.accessibilityIsSpacer || (!self.item.accessibilityIncludesChildren && view.isAccessibilityElement()) { return [] }
             let children = previousChildren.map { $0(defaults) } ?? defaults()
             if view.isAccessibilityElement(), let children {
-                let spoken = [self.item.accessibilitySpokenLabel, self.item.accessibilitySpokenValue as? String]
+                let ax = Platform.current.accessibility, spoken = [self.item.accessibilitySpokenLabel, self.item.accessibilitySpokenValue as? String]
                 return children.filter { child in
-                    guard let element = child as? NSAccessibilityProtocol, element.accessibilityRole() == .staticText,
-                          let text = ((element.accessibilityValue() as? String) ?? element.accessibilityLabel())?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    guard ax.role(of: child) == .staticText, let text = ax.spokenText(of: child)?.trimmingCharacters(in: .whitespacesAndNewlines),
                           !text.isEmpty, spoken.contains(where: { $0?.contains(text) == true }) else { return true }
-                    return element.accessibilityChildren()?.contains {
-                        guard let link = $0 as? NSAccessibilityProtocol else { return false }
-                        return link.isAccessibilityElement() && link.accessibilityRole() == .link
-                    } == true
+                    return ax.children(of: child).contains { ax.role(of: $0) == .link }
                 }
             }
             return children
         }
         view.hostAccessibilityHitTest = { [weak view] point, fallback in
             guard let view, let window = view.window else { return fallback() }
-            guard Platform.accessibilityTreeEnabled, !view.isHiddenOrHasHiddenAncestor else { return nil }
+            guard Platform.accessibilityTreeEnabled, !view.isConcealed else { return nil }
             let local = view.convert(window.convertPoint(fromScreen: point), from: nil)
             guard view.bounds.contains(local) else { return nil }
             if let native = view.subviews.reversed().lazy.compactMap({ $0.hitTest(local) }).first {
@@ -331,19 +325,13 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
             }
             return fallback()
         }
-        view.hostAccessibilityActions = [
-            #selector(NSAccessibilityProtocol.accessibilityPerformPress): { [weak self] in
-                self?.item.accessibilityPerformPress() ?? false
-            },
-            #selector(NSAccessibilityProtocol.accessibilityPerformShowMenu): { [weak self] in
-                guard let self, let window = self.view.window else { return false }
-                let point = self.view.convert(CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY), to: nil)
-                guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return false }
-                self.showMenu(event)
-                return true
-            }
-        ]
+        view.onAccessibility(press: { [weak self] in self?.item.accessibilityPerformPress() ?? false }, showMenu: { [weak self] in
+            guard let self, let window = self.view.window else { return false }
+            let point = self.view.convert(CGPoint(x: self.view.bounds.midX, y: self.view.bounds.midY), to: nil)
+            guard let event = Platform.current.input.pointerEvent(.rightMouseDown, at: point, in: window) else { return false }
+            self.showMenu(event)
+            return true
+        })
         view.onEmit = { [weak self, weak view] event, _ in
             if event == "previewRowMenu", let native = view?.menuEvent { self?.showMenu(native) }
         }
@@ -354,7 +342,6 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
     }
 
     deinit {
-        if let tracking { view.removeTrackingArea(tracking) }
         menu.dispose()
     }
 
@@ -363,13 +350,12 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
         if self.item.stableId != item.stableId { cancelMenu() }
         self.item = item
         view.frame = frame
-        view.setAccessibilityRole(item.accessibilityRole ?? .group)
+        view.setAccessibility(role: item.accessibilityRole ?? .group, actions: item.accessibilityCustomActions)
         view.setAccessibilityLabel(item.accessibilitySpokenLabel)
         view.setAccessibilityValue(item.accessibilitySpokenValue)
         view.setAccessibilityHelp(item.accessibilityHelp)
         view.setAccessibilitySelected(item.accessibilityIsSelected)
         view.setAccessibilityEnabled(item.accessibilityIsEnabled)
-        view.setAccessibilityCustomActions(item.accessibilityCustomActions)
         content.bind(item, size: frame.size, animated: animated)
         return true
     }
@@ -389,7 +375,7 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
         menu.set(nil)
     }
 
-    private func showMenu(_ event: NSEvent) {
+    private func showMenu(_ event: PlatformInputEvent) {
         cancelMenu()
         let revision = menuRevision
         let item = self.item
@@ -397,7 +383,7 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
         let sources = ChatLoomDrawnRowNative.rowMenuSources(items, addition: item.menuAdditionView, side: item.menuSideView)
         let disposable = sources.start(next: { [weak self, weak item] items, top, side in
             guard let self, let item, self.menuRevision == revision else { return }
-            self.chrome.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side) { [weak self] in
+            self.chrome.view.showRowMenu(items, event: event, appearance: item.menuPresentation, top: top, side: side) { [weak self] in
                 guard let self, self.menuRevision == revision else { return }
                 self.cancelMenu()
             }
@@ -412,30 +398,16 @@ final class ChatDirectPreviewMount: NSObject, HostedRowPreviewMount {
     private func updateAuthorTracking() {
         let needed = chrome.tracksAuthorPointer && view.window != nil
         guard needed != (tracking != nil) else { return }
-        if let tracking {
-            view.removeTrackingArea(tracking)
-            self.tracking = nil
-        }
-        guard needed else { return }
-        let tracking = NSTrackingArea(rect: .zero, options: [.activeInActiveApp, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate], owner: self)
-        view.addTrackingArea(tracking)
-        self.tracking = tracking
-    }
-
-    @objc(mouseEntered:) func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
-    @objc(mouseExited:) func mouseExited(with _: NSEvent) { chrome.moveAuthorPointer(to: nil) }
-    @objc(cursorUpdate:) func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }
-    @objc(mouseMoved:) func mouseMoved(with event: NSEvent) {
-        chrome.moveAuthorPointer(to: view.convert(event.locationInWindow, from: nil))
+        tracking = needed ? HoverTracker(view, moved: chrome.moveAuthorPointer) : nil
     }
 }
 
 private final class ChatPreviewRowContent {
     private(set) var chromeSurface: ChatPreviewChromeSurface?
-    var row: NSView? { chromeSurface?.view }
+    var row: LoomView? { chromeSurface?.view }
     private var backdrop: ChatPreviewBackdrop?
     private var paragraph: ChatPreviewParagraph?
-    private var bodyView: NSView? { paragraph?.view }
+    private var bodyView: LoomView? { paragraph?.view }
     private var bodyText: ChatDrawnSelectableText? { paragraph?.text }
     private var stamp: ChatPreviewStamp?
     private var avatarArtwork: ChatLoomAvatar?
@@ -447,7 +419,7 @@ private final class ChatPreviewRowContent {
 
     private var item: ChatCompactTextItem?
     var onAuthorTracking: (() -> Void)?
-    var onRowMenu: ((NSEvent) -> Void)?
+    var onRowMenu: ((PlatformInputEvent) -> Void)?
 
     init(chrome: ChatPreviewChromeSurface) {
         chromeSurface = chrome
@@ -481,18 +453,18 @@ private final class ChatPreviewRowContent {
         updateFrames(size: size, item: item, animated: animated)
     }
 
-    func filterHit(_ hit: NSView?, at point: NSPoint, from source: NSView?) -> NSView? {
+    func filterHit(_ hit: PlatformHost?, at point: NSPoint, from source: PlatformHost?) -> PlatformHost? {
         let disablesSelection = item?.chatInteraction.disableSelectAbility == true
         if let paragraph, paragraph.protectsBody, let hit, hit === row,
-           paragraph.containsBody(at: paragraph.view.convert(point, from: source)) {
+           paragraph.containsBody(at: paragraph.view.point(point, fromHost: source)) {
             return disablesSelection ? nil : row
         }
         guard disablesSelection else { return hit }
         if let paragraph, hit === paragraph.view {
-            return paragraph.ownsLink(at: paragraph.view.convert(point, from: source)) ? paragraph.view : nil
+            return paragraph.ownsLink(at: paragraph.view.point(point, fromHost: source)) ? paragraph.view : nil
         }
         if let row, hit === row {
-            let local = row.convert(point, from: source)
+            let local = row.point(point, fromHost: source)
             let hitsAuthor = chromeSurface?.hitsAuthor(at: local) == true
             if !hitsAuthor && backdrop?.frame?.contains(local) != true {
                 return nil
@@ -592,8 +564,7 @@ private final class ChatPreviewRowContent {
         avatarArtwork?.view.frame = avatarFrame
         avatarArtwork?.view.updateNow()
         if let chromeSurface {
-            chromeSurface.updateAuthor(author, frame: authorFrame, animated: animated)
-            chromeSurface.update(badge, in: row.frame, frame: badgeFrame,
+            chromeSurface.update(author: author, authorFrame: authorFrame, badge: badge, in: row.frame, frame: badgeFrame,
                                  background: (item.isList ? item.listHeader : item.chrome.header)?.badgeBox,
                                  backgroundFrame: badgeBackground, animated: animated,
                                  isMemberTagPreview: item.chatInteraction.isMemberTagPreview, dark: item.presentation.colors.isDark)
@@ -640,7 +611,7 @@ private final class ChatPreviewBackdrop {
     let view: LoomView
     private var images: [String: CGImage] = [:]
     private var revision = 0
-    private var source: (mask: CGImage?, insets: NSEdgeInsets, fill: CGImage)?
+    private var source: (mask: CGImage?, insets: PlatformEdgeInsets, fill: CGImage)?
     private var size = CGSize.zero
     private var gradient: [Value] = []
 
@@ -655,12 +626,12 @@ private final class ChatPreviewBackdrop {
         view.theme.images = { [weak self] name in self?.images[name] }
     }
 
-    func update(mask: (CGImage, NSEdgeInsets)?, fill: CGImage, base: NSColor) {
+    func update(mask: (CGImage, PlatformEdgeInsets)?, fill: CGImage, base: PlatformColor) {
         view.isHidden = false
-        let changed = source?.mask !== mask?.0 || source?.fill !== fill || !NSEdgeInsetsEqual(source?.insets ?? NSEdgeInsetsZero, mask?.1 ?? NSEdgeInsetsZero)
+        let changed = source?.mask !== mask?.0 || source?.fill !== fill || source?.insets ?? .zero != mask?.1 ?? .zero
         if changed {
             revision &+= 1
-            source = (mask?.0, mask?.1 ?? NSEdgeInsetsZero, fill)
+            source = (mask?.0, mask?.1 ?? .zero, fill)
             images = [:]
             gradient = []
         }
@@ -962,7 +933,7 @@ final class ChatPreviewParagraph: NSObject {
     private var hasBodyWidth: Bool { (text?.layoutSize.width ?? 0) > 0 }
     private var permitsSelection: Bool { !isShell && mayCopy && hasBodyWidth }
     var protectsBody: Bool { !mayCopy }
-    var onRowMenu: ((NSEvent) -> Void)?
+    var onRowMenu: ((PlatformInputEvent) -> Void)?
     private let hover = ChatTextLinkHover()
     private let menuRequest = TextMenuRequest()
     private weak var presentedMenu: LoomMenuHost?
@@ -970,12 +941,13 @@ final class ChatPreviewParagraph: NSObject {
     private var pressX: CGFloat?
     private var extendsPastEnd = true
     private var keyboardRange: NSRange?
-    private var shellLinks: [ChatPreviewShellLink] = []
+    private var shellLinks: [(node: ChatPreviewShellLink, element: AnyObject)] = []
+    private var hoverTracker: HoverTracker?
     private var shellLinkRevision = 0
     private var codeCopies: [ChatLoomDrawnTextRun] = []
     private var concealsSpoilers = false
     private var dates: [TextViewFormattedDateData] = []
-    var presentDateMenu: (TextViewFormattedDateData, NSEvent, LoomView) -> Void = { date, event, view in
+    var presentDateMenu: (TextViewFormattedDateData, PlatformInputEvent, LoomView) -> Void = { date, event, view in
         guard let pick = date.menuPick else { return }
         LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData, event: event, for: view, pick: pick)
     }
@@ -992,7 +964,7 @@ final class ChatPreviewParagraph: NSObject {
             }
             view.hostAccessibilityChildren = { [weak self] defaults in
                 guard let self, Platform.accessibilityTreeEnabled, view.window != nil else { return defaults() }
-                return (defaults() ?? []) + shellLinks
+                return (defaults() ?? []) + shellLinks.map(\.element)
             }
         }
         view.permitsTextSelection = { [weak self] in self?.permitsSelection == true }
@@ -1032,7 +1004,7 @@ final class ChatPreviewParagraph: NSObject {
                 finishHover()
             case "previewCode":
                 if let index = arguments.first?.asInt, codeCopies.indices.contains(index) {
-                    codeCopies[index].copyCode(window: view.window as? Window)
+                    codeCopies[index].copyCode(window: view.window)
                 }
             case "previewDate":
                 if let index = arguments.first?.asInt, dates.indices.contains(index) {
@@ -1048,8 +1020,7 @@ final class ChatPreviewParagraph: NSObject {
                 break
             }
         }
-        view.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow],
-                                           owner: self, userInfo: nil))
+        hoverTracker = HoverTracker(view, exited: { [weak self] in self?.finishHover() })
     }
 
     deinit {
@@ -1091,9 +1062,9 @@ final class ChatPreviewParagraph: NSObject {
     private static func rightToLeftQuoteGeometry(_ host: LoomHostTextLayout) -> LoomHostTextDecoration.SelectionGeometry? {
         let origins = host.origins
         let quoted = zip(host.lines, origins).map { line, origin in
-            let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
-            let rightToLeft = runs.first.map { CTRunGetStatus($0).contains(.rightToLeft) } ?? false
-            return rightToLeft && origin.x < CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(host.size.width))) - 1
+            let runs = line.runs
+            let rightToLeft = runs.first.map { $0.isRightToLeft } ?? false
+            return rightToLeft && origin.x < line.penOffset(flush: 1, width: host.size.width) - 1
         }
         guard quoted.contains(true) else { return nil }
         return .init(paintX: { _, origin in origin.x },
@@ -1199,18 +1170,16 @@ final class ChatPreviewParagraph: NSObject {
         presentDateMenu(date, event, view)
     }
 
-    private func dateMenuEvent(at rect: CGRect?) -> NSEvent? {
+    private func dateMenuEvent(at rect: CGRect?) -> PlatformInputEvent? {
         guard let window = view.window else { return nil }
         let body = view.element(id: "body-ink").map(view.rect(of:))
         let anchor = rect.flatMap { rect in body.map { rect.offsetBy(dx: $0.minX, dy: $0.minY) } }
-        if let event = Platform.current.input.nativeEvent, event.window === window, [.leftMouseDown, .leftMouseUp].contains(event.type),
+        if let event = Platform.current.input.currentEvent, event.hostWindow === window, [.mouseDown, .mouseUp].contains(event.kind),
            anchor?.insetBy(dx: -2, dy: -2).contains(view.convert(event.locationInWindow, from: nil)) ?? true {
             return event
         }
         guard let anchor else { return nil }
-        let point = view.convert(CGPoint(x: anchor.midX, y: anchor.midY), to: nil)
-        return NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        return view.centeredMenuEvent(in: anchor)
     }
 
     private func permittedLink(at point: CGPoint) -> ChatLoomTextBubble.Link? {
@@ -1241,10 +1210,11 @@ final class ChatPreviewParagraph: NSObject {
             guard let target = value.asString, let link = links[target] else { return nil }
             let label = String.spokenLabel(text.value.substring(link.range) ?? "")
             guard !label.isEmpty else { return nil }
-            return ChatPreviewShellLink(label: label, view: view, enabled: { [weak self, weak text] in
+            let node = ChatPreviewShellLink(label: label, view: view, enabled: { [weak self, weak text] in
                 guard let self, let text, self.text === text, shellLinkRevision == revision, view.window != nil else { return false }
                 return permittedLink(target) != nil
             }, activate: { [weak self] in self?.openLink(target) })
+            return (node, Platform.current.accessibility.element(for: node))
         }
     }
 
@@ -1255,7 +1225,7 @@ final class ChatPreviewParagraph: NSObject {
 
     private func openLink(_ target: String) {
         guard let link = permittedLink(target) else { return }
-        if let event = Platform.current.input.nativeEvent, event.type == .leftMouseUp, let window = view.window,
+        if let event = Platform.current.input.currentEvent, event.kind == .mouseUp, let window = view.window,
            let hit = linkHit(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
            hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
             LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))
@@ -1263,7 +1233,7 @@ final class ChatPreviewParagraph: NSObject {
         link.layout.interactions.processURL(link.value)
     }
 
-    private func openMenu(_ event: NSEvent) {
+    private func openMenu(_ event: PlatformInputEvent) {
         guard permitsSelection else {
             menuRequest.cancel()
             view.clearTextSelection()
@@ -1294,7 +1264,8 @@ final class ChatPreviewParagraph: NSObject {
         let subscription = combineLatest(queue: .mainQueue(), items, topWindow).start(next: { [weak self] items, topWindow in
             guard let self, permitsSelection, menuRequest.isCurrent(version) else { return }
             for item in items { gateMenuActions(item, guarded: guarded) }
-            let menu = LoomMenuHost.menu(items, topWindow: topWindow)
+            let menu = LoomMenuHost.menu(items)
+            ChatDrawnRowsHooks.shared.attachMenuWindows(menu, topWindow, nil)
             menu.options.onClose = { [weak self, weak menu] in
                 guard let self, let menu, presentedMenu === menu, menuRequest.isCurrent(version) else { return }
                 menuRequest.cancel()
@@ -1337,12 +1308,6 @@ final class ChatPreviewParagraph: NSObject {
         return permitsSelection && view.runtime.value(of: "selectable")?.isTruthy == true ? .iBeam : nil
     }
 
-    @objc(mouseEntered:) private func mouseEntered(with _: NSEvent) {}
-
-    @objc(mouseExited:) private func mouseExited(with _: NSEvent) {
-        finishHover()
-    }
-
     private func finishHover() {
         text?.interactions.hoverOnLink(.exited)
         hover.cancel()
@@ -1355,17 +1320,17 @@ final class ChatPreviewParagraph: NSObject {
         guard permitsSelection, focused, let window = view.window as? Window else { return }
         keyWindow = window
         for key: KeyboardKey in [.LeftArrow, .RightArrow] {
-            window.set(handler: { [weak self] event in
+            window.set(key, .shift, with: self, priority: .modal) { [weak self] event in
                 guard let self, view.window?.firstResponder === view,
                       let name = LoomView.keyName(event) else { return .rejected }
-                return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifierFlags)]) ? .invoked : .rejected
-            }, with: self, for: key, priority: .modal, modifierFlags: .shift)
+                return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
+            }
         }
     }
 
     private func updatePress(_ pressed: Bool) {
         guard permitsSelection else { return }
-        let x = view.window?.mouseLocationOutsideOfEventStream.x
+        let x = view.window?.pointerLocation.x
         if pressed {
             pressX = x
         } else {
@@ -1393,7 +1358,7 @@ final class ChatPreviewParagraph: NSObject {
     }
 }
 
-private final class ChatPreviewShellPointer: LoomViewPlugin {
+private final class ChatPreviewShellPointer: PointerPlugin {
     private static let registration: Void = {
         LoomPlugins.register { _, document in
             document.meta["previewInkShell"]?.isTruthy == true ? ChatPreviewShellPointer() : nil
@@ -1404,20 +1369,15 @@ private final class ChatPreviewShellPointer: LoomViewPlugin {
 
     var linkTarget: ((CGPoint) -> String?)?
 
-    func didRender(_ view: LoomView) {}
-    func transform(for element: Element) -> CATransform3D? { nil }
-    func detach(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
-    func windowChanged(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
-    var blocksScrollFastPath: Bool { false }
+    override func detach(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
+    override func windowChanged(_ view: LoomView) { view.runtime.handle("resetShellPointer") }
 
-    func mouseDown(_ view: LoomView, at point: CGPoint, event: NSEvent) -> Bool {
-        view.runtime.handle("shellPointerDown", [.int(event.clickCount), LoomView.keyModifiers(event.modifierFlags)])
+    override func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
+        view.runtime.handle("shellPointerDown", [.int(event.clickCount), LoomView.keyModifiers(event.modifiers)])
         return false
     }
 
-    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { false }
-
-    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
+    override func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
         let runtime = view.runtime
         defer { runtime.handle("resetShellPointer") }
         let target = runtime.value(of: "shellPointerArmed")?.isTruthy == true ? linkTarget?(point) : nil
@@ -1429,8 +1389,8 @@ private final class ChatPreviewShellPointer: LoomViewPlugin {
     }
 }
 
-private final class ChatPreviewShellLink: NSAccessibilityElement {
-    private let label: String
+private final class ChatPreviewShellLink: PlatformAccessibilityNode {
+    let label: String?
     private weak var view: LoomView?
     private let enabled: () -> Bool
     private let activate: () -> Void
@@ -1440,17 +1400,14 @@ private final class ChatPreviewShellLink: NSAccessibilityElement {
         self.view = view
         self.enabled = enabled
         self.activate = activate
-        super.init()
     }
 
-    override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { .link }
-    override func accessibilityLabel() -> String? { label }
-    override func accessibilityParent() -> Any? { view.flatMap { NSAccessibility.unignoredAncestor(of: $0) } }
-    override func accessibilityFrame() -> CGRect { .zero }
-    override func isAccessibilityEnabled() -> Bool { enabled() }
+    var role: PlatformAccessibilityRole { .link }
+    var parent: Any? { view.flatMap(Platform.current.accessibility.exposedAncestor) }
+    var isEnabled: Bool { enabled() }
+    var commands: [PlatformAccessibilityCommand] { [.press] }
 
-    override func accessibilityPerformPress() -> Bool {
+    func perform(_ command: PlatformAccessibilityCommand) -> Bool {
         guard enabled() else { return false }
         activate()
         return true

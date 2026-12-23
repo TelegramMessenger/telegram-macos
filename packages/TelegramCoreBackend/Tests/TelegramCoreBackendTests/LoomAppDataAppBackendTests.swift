@@ -339,6 +339,11 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(copies, ["13.6.283798 Beta|Copied", "plain|"])
     }
 
+    func testShareSlowModeUsesTheServerClock() {
+        XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, 120), 1_120)
+        XCTAssertEqual(LoomShareSession.shareTimestamp(1_000, -30), 970)
+    }
+
     func testTheUpdaterReadsAndActsThroughTheHooks() throws {
         let backend = backend()
         let updates = read(backend, .update) { self.update.set(LoomAppUpdate(status: "downloading", downloadedBytes: 10, totalBytes: 40, version: "Version 13.7", text: "Fixed")) }

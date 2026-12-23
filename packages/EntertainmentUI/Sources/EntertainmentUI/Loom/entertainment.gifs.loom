@@ -1,4 +1,6 @@
 title "Telegram.GifKeyboardController"
+requires account
+meta barHeight = 0
 meta assistantTitle = "PeerMedia.Gifs"
 meta typeFocus = "search"
 meta background = "clear"
@@ -180,6 +182,9 @@ on scrollup() {
 }
 
 on selectTab(id) {
+    if searching() || query != "" {
+        emit("closeSearch")
+    }
     tab = id
     if id != "recent" && feeds[id] == nil {
         done[id] = nil

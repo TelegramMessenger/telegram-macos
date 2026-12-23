@@ -68,6 +68,12 @@ test "a subscription row shows its renewal from the raw timestamp" {
     expect(subDateText(["cancelled": false, "observedAt": 1765756800, "renewDate": 1767225600 - dateParts(1767225600).tzOffset]) == "renews on Jan 1 at " + shortTime(0, 0))
 }
 
+test "a cancelled subscription expires in the future and has expired in the past" {
+    set(now: 1765756800)
+    expect(subDateText(["cancelled": true, "observedAt": 1765756800, "renewDate": 1767225600 - dateParts(1767225600).tzOffset]) == "expires on Jan 1 at " + shortTime(0, 0))
+    expect(indexOf(subDateText(["cancelled": true, "observedAt": 1765756800, "renewDate": 1764547200]), "expired on ") == 0)
+}
+
 test "an option shows its price in its own currency" {
     set(data: ["source": "buy", "currency": "stars", "balance": 120, "options": [["id": "250", "amount": 250, "price": 399, "currency": "USD"], ["id": "500", "amount": 500, "price": 1234567, "currency": "AED"]]])
     expect(contains(element("option.250").text, "$3.99"))
@@ -104,4 +110,11 @@ test "paid media takes precedence over a photo or avatar" {
     expect(thumbnailKind(["photo": "media:photo", "avatar": "peer:3"]) == "photo")
     expect(thumbnailKind(["avatar": "peer:3"]) == "avatar")
     expect(thumbnailKind([:]) == "icon")
+}
+
+test "a tiny TON balance is not shown as whole dollars" {
+    expect(usdText(10000, 3) == "0" && usdText(21700, 3) == "0" && usdText(3400000, 3) == "0.01")
+    set(data: ["currency": "ton", "source": "account", "balance": 10000, "subscriptions": [], "transactions": [], "overviewAvailable": ["ton": 10000, "rate": 3], "overviewTotal": ["ton": 21700, "rate": 3]])
+    expect(element("balance-info").text == "~0$")
+    expect(contains(element("overview-available").text, "≈$0 ") && contains(element("overview-total").text, "≈$0 "))
 }

@@ -24,7 +24,9 @@ def target_picker(root, found, requested):
     missing = set(requested)
     for target in found:
         relative = target.package_dir.relative_to(root)
-        names = {target.name, target.package_dir.name, str(relative), f"{relative}:{target.name}"}
+        names = {target.name, target.package_dir.name}
+        for path in (str(relative), relative.as_posix()):
+            names.update((path, f"{path}:{target.name}"))
         matches = names.intersection(requested)
         if matches:
             selected.append(target)
@@ -68,7 +70,7 @@ def collect(targets, catalog, root):
             entry = tables[ref.kind].get(ref.spelling)
             if entry is None:
                 if ref.required:
-                    issues.add(f"{ref.file.relative_to(root)}:{ref.line}: unknown localization {ref.kind} {ref.spelling!r}")
+                    issues.add(f"{ref.file.relative_to(root).as_posix()}:{ref.line}: unknown localization {ref.kind} {ref.spelling!r}")
             else:
                 used_keys.add(entry.key)
                 if ref.kind in ("typed", "legacy"):
@@ -107,18 +109,22 @@ def apply_changes(changes):
                     temporary.unlink(missing_ok=True)
 
 
+def read_output(path):
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def generated_changes(root, targets, accessors):
     changes = {}
     for target in targets:
         path = output_for(target)
         if require_workspace_file(root, path) != path:
-            raise ValueError(f"generated output must have its own path: {path.relative_to(root)}")
+            raise ValueError(f"generated output must have its own path: {path.relative_to(root).as_posix()}")
         entries = accessors[target].values()
         expected = render(entries, import_runtime=target.name != "Localization").encode() if entries else None
-        actual = path.read_bytes() if path.is_file() else None
+        actual = read_output(path) if path.is_file() else None
         if actual != expected:
             if actual is not None and not is_generated(actual):
-                raise ValueError(f"{path.relative_to(root)}: generated output path is occupied by ordinary source")
+                raise ValueError(f"{path.relative_to(root).as_posix()}: generated output path is occupied by ordinary source")
             changes[path] = expected
     return changes
 
@@ -131,7 +137,7 @@ def orphaned_outputs(root, targets):
             for name in sorted(files):
                 if name.startswith("Strings+") and name.endswith(".swift"):
                     path = Path(current) / name
-                    if path not in expected and not path.is_symlink() and is_generated(path.read_bytes()):
+                    if path not in expected and not path.is_symlink() and is_generated(read_output(path)):
                         yield path
 
 
@@ -163,13 +169,13 @@ def translation_issues(root, catalog):
             for key, raw in localized.items():
                 original = catalog.entries.get(key)
                 if original is None:
-                    issues.append(f"{path.relative_to(root)}:{raw.line}: no English localization for {key!r}")
+                    issues.append(f"{path.relative_to(root).as_posix()}:{raw.line}: no English localization for {key!r}")
                     continue
-                actual, errors = parameter_types(raw.value)
+                actual, errors = parameter_types(raw.value, compatibility_key=key)
                 expected, _ = parameter_types(original.raw.value, compatibility_key=key)
                 if actual != expected:
                     errors.append(f"placeholder types are {actual}, expected {expected}")
-                issues.extend(f"{path.relative_to(root)}:{raw.line}: {key}: {error}" for error in errors)
+                issues.extend(f"{path.relative_to(root).as_posix()}:{raw.line}: {key}: {error}" for error in errors)
             locale = path.parent.stem
             missing.extend(f"{directory}/{locale}: {key}" for key in sorted(translated_keys - set(localized)))
     return issues, missing
@@ -217,7 +223,7 @@ def main(argv=None):
         targets = target_picker(root, known_targets, selectors)
         if args.command == "list":
             for target in targets:
-                print(f"{target.package_dir.relative_to(root)}:{target.name}\t{output_for(target).relative_to(root)}")
+                print(f"{target.package_dir.relative_to(root).as_posix()}:{target.name}\t{output_for(target).relative_to(root).as_posix()}")
             return 0
         catalog = Catalog.load(root / ENGLISH_CATALOG)
         accessors, used_keys, references = collect(targets, catalog, root)
@@ -245,7 +251,7 @@ def main(argv=None):
             generated.update((path, None) for path in orphaned_outputs(root, known_targets))
         if getattr(args, "check", False):
             for path in generated:
-                print(f"{path.relative_to(root)}: generated output is stale; run tools/l10n gen", file=sys.stderr)
+                print(f"{path.relative_to(root).as_posix()}: generated output is stale; run tools/l10n gen", file=sys.stderr)
             return int(bool(generated))
         if args.command == "migrate":
             apply_changes(migrated)

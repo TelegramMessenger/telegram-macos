@@ -25,11 +25,17 @@ final class SidebarUITests: XCTestCase {
         let renamed = orig.withUpdatedTitle(string: "Team", entities: [], enableAnimations: true), newData = filter(42, categories: .bots).data!
         XCTAssertTrue(!orig.isAllChats && orig.sidebarId == 42 && orig.title == "🔥 Work" && orig.entities == [entity] && !orig.enableAnimations && renamed.title == "Team" && renamed.entities.isEmpty && renamed.enableAnimations && renamed.sidebarId == 42 && orig.withUpdatedData(newData).data == newData)
 
-        let ids = (1...105).map { peer(Int64($0)) }, added = sidebarMenuAddingPeers(filter(exclude: [peer(1), peer(105)]).data!, peerIds: [ids[0]] + ids)
+        let ids = (1...105).map { peer(Int64($0)) }, added = sidebarMenuAddingPeers(filter(exclude: [peer(1), peer(105)]).data!, peerIds: [ids[0]] + ids, limit: 100)
         XCTAssertTrue(added.includePeers.peers == Array(ids.prefix(100)) && added.excludePeers == [peer(105)])
 
         let hid = filter(include: [peer(1), peer(99)], exclude: [peer(2), peer(88)])
-        XCTAssertEqual(sidebarMenuAddingPeers(hid.data!, peerIds: [peer(5)], keepsUnlisted: { $0 == peer(99) }).includePeers.peers, [peer(5), peer(99)])
+        XCTAssertEqual(sidebarMenuAddingPeers(hid.data!, peerIds: [peer(5)], limit: 100, keepsUnlisted: { $0 == peer(99) }).includePeers.peers, [peer(5), peer(99)])
+    }
+
+    func testMenuAddingPeersUsesTheAccountLimitAndKeepsExistingChats() {
+        let ids = (1...151).map { peer(Int64($0)) }, data = filter(include: Array(ids.prefix(150))).data!
+        XCTAssertEqual(sidebarMenuAddingPeers(data, peerIds: ids, limit: 200).includePeers.peers, ids)
+        XCTAssertEqual(sidebarMenuAddingPeers(data, peerIds: ids, limit: 100).includePeers.peers, Array(ids.prefix(150)))
     }
 
     func testSharingLimitsEmojiSessionAndMenuActions() {

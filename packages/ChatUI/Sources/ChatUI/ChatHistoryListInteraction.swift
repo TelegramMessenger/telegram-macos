@@ -1,8 +1,7 @@
+import PlatformServices
 import PlatformMac
-import LoomAppKit; import FoundationUtils
+import FoundationUtils
 import Foundation
-import class AppKit.NSEvent
-import CoreGraphics
 import ChatHistoryModel
 import ChatModeTypes
 import HostedRows
@@ -13,11 +12,11 @@ import TelegramCore
 import TelegramTheme
 
 extension ChatLoomHistoryList {
-    private var mouseUpEvent: NSEvent? {
-        Platform.current.input.nativeEvent.flatMap { $0.type == .leftMouseUp ? $0 : nil }
+    private var mouseUpEvent: PlatformInputEvent? {
+        Platform.current.input.currentEvent.flatMap { $0.kind == .mouseUp ? $0 : nil }
     }
 
-    func handleNative(_ event: NSEvent) -> Bool {
+    func handleNative(_ event: PlatformInputEvent) -> Bool {
         guard let native = interaction?.native, root.window != nil else { return false }
         if let row = lastList.lazy.compactMap({ $0 as? ChatHistoryMessageRow }).first { native.observe(row.chatInteraction) }
         return native.handle(event)
@@ -29,8 +28,8 @@ extension ChatLoomHistoryList {
         return (hit.key, space.local(point), space, row, registered)
     }
 
-    func prepareInteraction(for event: NSEvent) {
-        guard event.type == .mouseMoved, let interaction, let window = root.window, event.window === window else { return }
+    func prepareInteraction(for event: PlatformInputEvent) {
+        guard event.kind == .mouseMoved, let interaction, let window = root.window, event.hostWindow === window else { return }
         let location = event.locationInWindow
         let exposed = window.contentView?.hitTest(location)?.isDescendant(of: root) == true
         drawnDateHover(event, exposed: exposed)
@@ -48,9 +47,6 @@ extension ChatLoomHistoryList {
     private func drawnCursor(at point: CGPoint) -> PlatformCursorShape? {
         guard root.window?.contentView?.hitTest(root.convert(point, to: nil))?.isDescendant(of: root) == true,
               let hit = pointerTarget(point) else { return nil }
-        if let log = hit.row as? ChatCompactEventLogServiceItem {
-            return log.hasLink(at: CGPoint(x: point.x - hit.space.row.minX - hit.space.dx, y: point.y - hit.space.row.minY)) ? .pointingHand : nil
-        }
         if let text = hit.row as? ChatCompactTextItem, let index = ChatLoomDrawnRichText.buttonAnchor(at: hit.local, in: hit.registered.anchors),
            text.isRichButtonActionable(index) { return .pointingHand }
         guard let row = hit.row as? any ChatHistoryMessageRow, let content = drawnContent(row, registration: hit.registered, key: hit.key) else { return nil }
@@ -106,10 +102,11 @@ extension ChatLoomHistoryList {
         guard root.window != nil, let list = root.runtime.lazyForEaches.first, let rows = list.lazyRows,
               let span = list.realizedSpan else { return nil }
         guard root.bounds.contains(local) else { return nil }
-        for index in span where index >= 0 && index < rows.count && index < order.count {
-            guard let row = rows[index], let element = Self.tagged(row, key: order[index]) else { continue }
+        for index in span where rows.indices.contains(index) {
+            guard let row = rows[index], let key = rows.count == order.count ? order[index] : root.runtime.rowKey(of: row)?.asInt,
+                  let element = Self.tagged(row, key: key) else { continue }
             let rect = root.rect(of: element)
-            if rect.contains(local) { return (order[index], rect) }
+            if rect.contains(local) { return (key, rect) }
         }
         return nil
     }
@@ -283,8 +280,10 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     func realizedRowElement(key: Int) -> Element? {
-        guard let rows = root.runtime.lazyForEaches.first?.lazyRows, let index = positions[key].map({ order.count - 1 - $0 }),
-              index < rows.count, let row = rows[index], let element = Self.tagged(row, key: key), element.rendered else { return nil }
+        guard let list = root.runtime.lazyForEaches.first, let rows = list.lazyRows, let position = positions[key] else { return nil }
+        let index = order.count - 1 - position
+        let row = rows.count == order.count ? rows[index] : list.children.first { root.runtime.rowKey(of: $0) == .int(key) }
+        guard let row, let element = Self.tagged(row, key: key), element.rendered else { return nil }
         return element
     }
 
@@ -297,8 +296,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     func drawnPressable(key: Int, id: String) -> Element? {
-        guard let rows = root.runtime.lazyForEaches.first?.lazyRows, let index = positions[key].map({ order.count - 1 - $0 }),
-              index < rows.count, let row = rows[index], let element = Self.tagged(row, key: key) else { return nil }
+        guard let element = realizedRowElement(key: key) else { return nil }
         var found: Element?
         element.forEachDescendant { if found == nil, $0.style.id == id { found = $0 } }
         return found
@@ -321,6 +319,8 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
         return owner.registration(for: key) != nil
     }
 
+    private static let raised: Set<ChatLoomTextBubble.Region> = [.reply, .replyInfo, .verification, .status, .effect]
+
     func drawnTarget(key: Int, rect: CGRect) -> ChatLoomDrawnRowTarget? {
         guard let owner = drawnRows, let registration = owner.registration(for: key), let item = drawnRowItem(for: key),
               let width = drawnWidth?.points else { return nil }
@@ -328,15 +328,11 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
         let content = drawnContent(item, registration: registration, key: key) ?? DrawnContent()
         let space = drawnSpace(key: key, rect: rect)
         var regions = registration.regions
-        if item.compactReply != nil, let row = realizedRowElement(key: key) {
-            let header = "reply-\(key)"
-            let info = "reply-info-\(key)"
-            row.forEachDescendant { element in
-                guard element.style.id == header || element.style.id == info else { return }
-                let frame = root.rect(of: element)
-                let origin = space.local(CGPoint(x: space.rightToLeft ? frame.maxX : frame.minX, y: frame.minY))
-                regions.append((element.style.id == info ? .replyInfo : .reply, CGRect(origin: origin, size: frame.size)))
-            }
+        realizedRowElement(key: key)?.forEachDescendant { element in
+            guard let region = ChatLoomDrawnRowChrome.region(id: element.style.id, key: key) else { return }
+            let frame = root.rect(of: element)
+            let origin = space.local(CGPoint(x: space.rightToLeft ? frame.maxX : frame.minX, y: frame.minY))
+            regions.insert((region, CGRect(origin: origin, size: frame.size)), at: Self.raised.contains(region) ? regions.count : 0)
         }
         return ChatLoomDrawnRowTarget(key: key, item: item, actions: item.historyRowActions, row: rect, dx: space.dx, bubble: bubble, time: content.time,
                                       texts: content.texts, body: content.selectables.first, selectables: content.selectables,
@@ -360,7 +356,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
             let point = target.local(root.convert(location, from: nil))
             return !cell.frame.contains(point)
         }
-        return target.body != nil
+        return target.body != nil && root.deepestElement(at: root.convert(location, from: nil), where: { $0.style.onDrag != nil }) == nil
     }
 
     var hasDrawnReveals: Bool { interaction?.native?.hasReveals == true }

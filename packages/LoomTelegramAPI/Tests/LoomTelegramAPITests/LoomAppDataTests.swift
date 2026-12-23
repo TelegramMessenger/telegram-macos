@@ -232,14 +232,14 @@ final class LoomAppDataTests: XCTestCase {
     }
 
     func testEmojiWindowAndRecentMutations() throws {
-        try exercise([(.emojiWindow, "", ["sections": [], "packTabs": []])],
-                     actions: [#"account.setEmojiStatus("saved", "1_99")"#, #"stickers.searchEmoji("heart", "")"#, "stickers.moreEmoji()", #"stickers.forgetAnimatedEmoji("1_99")"#,
+        try exercise([(.emojiWindow, "", ["ready": true, "packs": []])],
+                     actions: [#"account.setEmojiStatus("saved", "1_99")"#, "stickers.moreEmoji()", #"stickers.forgetAnimatedEmoji("1_99")"#,
                                #"stickers.forgetEmoji("👍")"#, #"stickers.setSkinTone("👍", nil, "")"#])
         XCTAssertNil(LoomAppDataAction.setEmojiStatus.normalized(["", "1_99"]))
         XCTAssertNil(LoomAppDataAction.setEmojiStatus.normalized(["saved", "1_bad"]))
         XCTAssertNil(LoomAppDataAction.forgetAnimatedEmoji.normalized(["abc_12"]))
         XCTAssertNil(LoomAppDataAction.setSkinTone.normalized(["", .null, ""]))
-        XCTAssertNil(LoomAppDataAction.searchEmoji.normalized(["term", 7]))
+        XCTAssertEqual(LoomReadRequest(.emojiFound, ["cat", ["🐈"], ["🐈"], true])?.values, ["cat", ["🐈"], ["🐈"], true])
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
@@ -1142,12 +1142,12 @@ final class LoomAppDataTests: XCTestCase {
     }
 
     func testCommandDecodersAndHelperTypes() {
-        XCTAssertNotNil(LoomMediaCommand.decode("app.sendSticker", ["file", "", false, true]))
-        XCTAssertNil(LoomMediaCommand.decode("app.sendSticker", ["file", "", 1, true]))
-        XCTAssertNil(LoomMediaCommand.decode("app.restoreMedia", [["key": "x", "offset": .double(.infinity)]]))
-        XCTAssertNotNil(LoomMediaCommand.decode("app.restoreMedia", [.null]))
-        XCTAssertNil(LoomMediaCommand.decode("app.scrollMedia", ["h", "s", 0, ""]))
-        XCTAssertNil(LoomMediaCommand.decode("app.dragMedia", [.string(String(repeating: "x", count: 1025)), true]))
+        XCTAssertNotNil(LoomMediaCommand.decode("stickerPanel.sendSticker", ["file", "", false, true]))
+        XCTAssertNil(LoomMediaCommand.decode("stickerPanel.sendSticker", ["file", "", 1, true]))
+        XCTAssertNil(LoomMediaCommand.decode("stickerPanel.restoreMedia", [["key": "x", "offset": .double(.infinity)]]))
+        XCTAssertNotNil(LoomMediaCommand.decode("stickerPanel.restoreMedia", [.null]))
+        XCTAssertNil(LoomMediaCommand.decode("stickerPanel.scrollMedia", ["h", "s", 0, ""]))
+        XCTAssertNil(LoomMediaCommand.decode("stickerPanel.dragMedia", [.string(String(repeating: "x", count: 1025)), true]))
 
         XCTAssertNil(LoomCardCommand.decode("app.panCard", [.double(.nan), 2, true]))
         XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["send"]))
@@ -1161,10 +1161,10 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomAttachmentCommand.decode("app.groupAttachments", [1]))
         XCTAssertNotNil(LoomAttachmentCommand.decode("app.openSendMenu", ["choice", "anchor", [], false, ""]))
 
-        XCTAssertNotNil(LoomEmojiCommand.decode("app.insertCustomEmoji", ["1_3", "", .null, "cell"]))
-        XCTAssertNil(LoomEmojiCommand.decode("app.insertCustomEmoji", ["1_3", "", .int(Int.max), "cell"]))
-        XCTAssertNil(LoomEmojiCommand.decode("app.focusMediaSearch", ["false"]))
-        XCTAssertNotNil(LoomEmojiCommand.decode("app.dragEmoji", ["unicode", "⭐", 0, 0, true]))
+        XCTAssertNotNil(LoomEmojiCommand.decode("emojiPanel.insertCustomEmoji", ["1_3", "", .null, "cell"]))
+        XCTAssertNil(LoomEmojiCommand.decode("emojiPanel.insertCustomEmoji", ["1_3", "", .int(Int.max), "cell"]))
+        XCTAssertNil(LoomEmojiCommand.decode("emojiPanel.focusMediaSearch", ["false"]))
+        XCTAssertNotNil(LoomEmojiCommand.decode("emojiPanel.dragEmoji", ["unicode", "⭐", 0, 0, true]))
 
         XCTAssertNil(LoomListCommand.decode("app.activateRow", ["one", "bad"]))
         guard case .activate("one", .story) = LoomListCommand.decode("app.activateRow", ["one", "story"]) else { return XCTFail() }
@@ -1341,6 +1341,7 @@ final class LoomAppDataTests: XCTestCase {
             (.chatCalendar, ["", .null], ["", .null]), (.chatCalendar, ["42", 1770000000], ["42", 1770000000]),
             (.communityView, ["42"], ["42"]), (.communityEdit, ["42"], ["42"]),
             (.channelAdmins, ["10"], ["10"]), (.channelAdminInfo, ["10", "77"], ["10", "77"]),
+            (.recentActionsHistory, ["weekend", 8192, ["10"]], ["weekend", 8192, ["10"]]), (.recentActionsHistory, ["", 65211, .null], ["", 65211, .null]),
             (.loginWidgetEmoji, [.null], [.list([])]), (.videoRecorderDuration, [true], [true]),
         ]
         for (read, args, expected) in valid {
@@ -1349,7 +1350,7 @@ final class LoomAppDataTests: XCTestCase {
 
         let invalid: [(LoomAppDataRead, [Value])] = [
             (.downloadSettings, ["unknown"]), (.stars, ["true"]),
-            (.inlineEmoji, ["0"]), (.inlineEmoji, ["bad"]), (.inlineEmoji, [.double(123.4)]), (.setContents, [-1]), (.emojiMatches, [1, ""]),
+            (.inlineEmoji, ["0"]), (.inlineEmoji, ["bad"]), (.inlineEmoji, [.double(123.4)]), (.setContents, [-1]), (.emojiKeywords, [7]), (.emojiFound, ["cat", [7], [], true]),
             (.contactLink, [true, -1]), (.nonContactFee, ["true"]), (.shareStyle, ["invalid"]),
             (.animatedEmoji, [["🐈", 1]]), (.savedGifs, [1]), (.gifRestriction, [-1]), (.canSend, [1]), (.statusEmoji, [1]),
             (.peerList, [.list(Array(repeating: .string("1"), count: 201))]), (.playbackState, [""]),
@@ -1361,7 +1362,7 @@ final class LoomAppDataTests: XCTestCase {
             (.searchCommunity, [true, "", "", false, -1, "chats", "all"]), (.starsInvoice, ["5"]), (.premiumOptions, ["5"]), (.auction, [0]),
             (.starsRevenue, ["x"]), (.limitUsage, ["pinned", -1]), (.displayAs, ["invalid"]),
             (.room, ["call", -1]), (.storyMentions, ["editor", 1]), (.viewers, ["list", "hidden", "", ""]),
-            (.albumStories, [""]), (.articleViewport, ["page", -1, 500]), (.articleAudio, [""]),
+            (.albumStories, [""]), (.articleTables, ["page", 500]), (.articleAudio, [""]),
             (.agentModels, ["", "", .null, 1]), (.agentModels, ["p", "", 4, 1]), (.agentProviders, [-1]),
             (.linkPreview, ["draft", ""]), (.pollTimeline, [42, 0]), (.callInputLevel, [1]),
             (.aiGroupAgents, ["bad"]), (.assistantTabPresentation, ["yes"]), (.newsHiddenChannels, [["query": "a"]]),
@@ -1418,7 +1419,7 @@ final class LoomAppDataTests: XCTestCase {
 
         for action: LoomAppDataAction in [.refreshSelection, .measurePasscode, .refreshDataStorageUsage, .resetAutoDownload,
                                           .storageUsageClearSelected, .storageUsageScrollTop, .clearRecentSettings,
-                                          .deleteHiddenSpace, .channelAdminTwoStep, .recentActionsLatest, .recentActionsPlayAudio,
+                                          .deleteHiddenSpace, .channelAdminTwoStep, .recentActionsLoadMore, .recentActionsPlayAudio,
                                           .recentActionsRestoreAudio, .foldersCreate, .channelWallpapersCancelImport,
                                           .cancelWallpaperImport, .wallpaperPreviewToggleBlur, .giveawayCelebrate,
                                           .installUpdateWithNotes, .videoRecorderStart] {
@@ -1486,8 +1487,7 @@ final class LoomAppDataTests: XCTestCase {
             (.channelAdminUpdate, ["10", "77", "dismissed", .null, .null, false], ["10", "77", "dismissed", .null, .null, false]),
             (.channelAdminUpgradeForTransfer, ["10", "up"], ["10", "up"]),
             (.channelAdminTransfer, ["10", "77", "done", "T", "D", ["generic": "err"]], ["10", "77", "done", "T", "D", ["generic": "err"]]),
-            (.recentActionsRequest, ["hello", .null], ["hello", .null]), (.recentActionsRequest, ["", ["full": true]], ["", ["full": true]]),
-            (.recentActionsRevealRows, [["a"], ["b"]], [["a"], ["b"]]), (.recentActionsOpenPeer, ["42"], ["42"]), (.recentActionsFocusMessage, [7], [7]),
+            (.recentActionsMessages, [["10"], ["10"], "a", "Original"], [["10"], ["10"], "a", "Original"]), (.recentActionsMenu, [[]], [[]]), (.recentActionsOpenPeer, ["42"], ["42"]), (.recentActionsFocusMessage, [7], [7]),
             (.foldersOpen, ["4"], ["4"]), (.foldersAddRecommended, [1], [1]), (.foldersMove, [0, 2], [0, 2]),
             (.foldersSidebarSelect, ["-1"], ["-1"]), (.foldersSidebarSelect, [2], ["2"]),
             (.foldersSidebarPerform, ["3", "unmute"], ["3", "unmute"]), (.foldersSidebarMove, [2, 1], [2, 1]),
@@ -1504,8 +1504,9 @@ final class LoomAppDataTests: XCTestCase {
             (.wallpaperPreviewSetColors, [[0xff112233], 45], [[0xff112233], 45]),
             (.wallpaperPreviewRotate, [90], [90]), (.wallpaperPreviewRotate, [.null], [.null]),
             (.wallpaperPreviewSelectPattern, ["none"], ["none"]), (.wallpaperPreviewSetIntensity, [80], [80]), (.wallpaperPreviewApply, [true], [true]),
-            (.giveawayPickRecipients, ["picked", ["1", "2"]], ["picked", ["1", "2"]]),
-            (.giveawayPickChannel, ["picked", []], ["picked", []]), (.giveawayPickCountries, ["picked", ["US"]], ["picked", ["US"]]),
+            (.giveawayPickRecipients, ["picked", ["1", "2"], true], ["picked", ["1", "2"], true]),
+            (.giveawayPickRecipients, ["picked", ["1"]], ["picked", ["1"]]),
+            (.giveawayPickChannel, ["picked", []], ["picked", []]),
             (.giveawayPurchase, ["done", ["mode": "stars"]], ["done", ["mode": "stars"]]),
             (.videoRecorderSeekPreview, [[0.5, 2.0], 1.25, true], [[0.5, 2.0], .double(1.25), true]),
             (.videoRecorderSubmitAtLimit, ["limitRequested"], ["limitRequested"]),
@@ -1522,10 +1523,10 @@ final class LoomAppDataTests: XCTestCase {
             (.editSticker, ["done", "1", "replace", ""]), (.editSticker, ["done", "1", "create", "7"]), (.deleteSticker, ["done", "1", "0"]),
             (.chooseMedia, ["result", "file", 0, "tile"]), (.chooseMedia, ["result", "file", .int(Int.max), "tile"]),
             (.copyEmoji, ["id", "a", 1]), (.setFocusEmoji, [""]),
-            (.searchStickers, ["found", 1, "cat", "", -1]), (.retainStickerSearch, [1, [-1], []]), (.favoriteSticker, ["ok", "file", -1]),
+            (.searchStickers, ["found", 1, "cat", "", -1, [:]]), (.retainStickerSearch, [1, [-1], []]), (.favoriteSticker, ["ok", "file", -1]),
             (.saveShareStyle, [true]), (.prepareAttachments, [""]),
             (.sendAttachments, ["sent", true, "invalid", false, "enter"]), (.sendAttachments, ["sent", true, "", "yes", "enter"]),
-            (.forgetAnimatedEmoji, ["abc_12"]), (.setSkinTone, ["", .null, ""]), (.searchEmoji, ["term", 7]),
+            (.forgetAnimatedEmoji, ["abc_12"]), (.setSkinTone, ["", .null, ""]),
             (.pageDialogs, ["left"]), (.movePinned, [0, -1]), (.movePinned, [1, 1]),
             (.searchGifs, ["page", "recent", "", "", 0, 0]), (.searchGifs, ["page", "search", "", "", 0, 6]),
             (.setGifSaved, ["", true]), (.cancelGifSearch, []),
@@ -1718,7 +1719,7 @@ final class LoomAppDataTests: XCTestCase {
             (.addBotAdmin, ["10", "77", true, ["unknown"], .null]), (.addBotAdmin, ["x", "77", true, [], .null]),
             (.addBotAdmin, ["10", "77", "yes", [], .null]), (.addBotAdmin, ["10", "77", true, [], 1]),
             (.setDataSensitive, ["yes"]), (.confirmColorGift, ["other"]),
-            (.developerReset, ["other"]), (.developerEngine, ["other"]), (.openSettingsHelp, ["other", true]),
+            (.developerReset, ["other"]), (.openSettingsHelp, ["other", true]),
             (.deletePasskey, [""]), (.chartDetail, ["growthGraph", 1]), (.chartDetail, ["chart:a#1", .double(.infinity)]),
             (.customStyleSlugs, ["x"]), (.styleExample, ["", 0]), (.styleExample, ["concise", -1]),
             (.createStyle, ["", "Arr", true, "123", 5]), (.createStyle, ["Pirate", "", true, "123", 5]),

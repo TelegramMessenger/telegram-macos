@@ -57,31 +57,21 @@ public final class CaptionStreams {
     }
 
     public func open(_ stream: Int64, languages: String, reply: (Bool) -> Void) {
+        reply(openStream(stream, languages: languages))
+    }
+
+    private func openStream(_ stream: Int64, languages: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         guard let models, languages.utf8.count <= LiveCaptionsXPCInterface.maximumLanguagesLength, streams[stream] != nil || streams.count < LiveCaptionsXPCInterface.maximumStreams else {
-            reply(false)
-            return
+            return false
         }
         let codes = languages.split(separator: ",").map(String.init).filter { models.languages.contains($0) }
         guard !codes.isEmpty, let decoder = models.openDecoder(languages: codes) else {
-            reply(false)
-            return
+            return false
         }
         streams[stream] = Stream(decoder: decoder, queue: DispatchQueue(label: "LiveCaptionsService.stream.\(stream)", qos: .userInitiated))
-        reply(true)
-    }
-
-    public func append(_ stream: Int64, samples: Data, deliver: @escaping (Data) -> Void) {
-        lock.lock()
-        let current = streams[stream]
-        lock.unlock()
-        guard let current, let decoded = LiveCaptionsXPCInterface.decode(samples), !decoded.isEmpty else {
-            return
-        }
-        current.queue.async {
-            deliver(current.decoder.pushRaw(decoded))
-        }
+        return true
     }
 
     public func decodeOrdered(_ stream: Int64, samples: Data, reply: @escaping (Data?) -> Void) {
@@ -110,7 +100,7 @@ public final class CaptionStreams {
         }
     }
 
-    public func close(_ stream: Int64, deliver: @escaping (Data) -> Void, reply: @escaping () -> Void) {
+    public func close(_ stream: Int64, reply: @escaping () -> Void) {
         lock.lock()
         let current = streams.removeValue(forKey: stream)
         lock.unlock()
@@ -118,10 +108,7 @@ public final class CaptionStreams {
             reply()
             return
         }
-        current.queue.async { [weak self] in
-            if self != nil { deliver(current.decoder.finishRaw()) }
-            reply()
-        }
+        current.queue.async { reply() }
     }
 
     public func closeAll() {

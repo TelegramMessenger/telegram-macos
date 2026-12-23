@@ -1,0 +1,25 @@
+test "a reveal cell appears only when the third row cannot contain a locked or not installed pack" {
+    expect(!collapsed(["isInstalled": false], 24, 8, "emoji", false, false))
+    expect(collapsed(["isInstalled": false], 25, 8, "emoji", false, false))
+    expect(!collapsed(["isInstalled": false, "revealed": true], 25, 8, "emoji", false, false))
+    expect(!collapsed(["isInstalled": true, "hasPremium": false], 40, 8, "emoji", false, false))
+    expect(collapsed(["isInstalled": true, "hasPremium": true], 40, 8, "emoji", false, false))
+}
+
+test "premium access, channel reactions and group packs preserve their exceptions" {
+    expect(!collapsed(["isInstalled": true, "hasPremium": true, "packId": "6"], 30, 8, "emoji", true, false))
+    expect(!collapsed(["isInstalled": true, "hasPremium": true, "packId": "6"], 30, 8, "emoji", false, true))
+    expect(!collapsed(["isInstalled": true, "hasPremium": true, "packId": "6", "groupEmojiPack": true], 30, 8, "emoji", false, false))
+    expect(collapsed(["isInstalled": true, "hasPremium": true, "packId": "6", "isInstalled": false], 30, 8, "channelReactions", false, false))
+    expect(headerAction(["isInstalled": true, "hasPremium": true, "packId": "6"], "emoji", false, false) == "restore")
+    expect(headerAction(["isInstalled": true, "hasPremium": true, "packId": "6"], "emoji", true, false) == "")
+    expect(headerAction(["isInstalled": true, "hasPremium": true, "packId": "6", "isInstalled": false], "emoji", false, false) == "unlock")
+    expect(headerAction(["isInstalled": true, "hasPremium": true, "packId": "6", "isInstalled": false], "emoji", true, false) == "add")
+    expect(headerAction(["isInstalled": true, "hasPremium": true, "packId": "6"], "channelReactions", false, false) == "")
+}
+
+test "columns change with the panel width and the popup inset" {
+    expect(gridColumns(335, gridInset(false), 40) == 7)
+    expect(gridColumns(335, gridInset(true), 40) == 8)
+    expect(gridColumns(440, gridInset(false), 40) == 10)
+}

@@ -1,6 +1,7 @@
-import CoreGraphics
+import Foundation
 import ChatCore
 import ChatDrawnRows
+import HostedRows; import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -75,6 +76,21 @@ extension ChatCompactChrome {
     }
 }
 
+extension ChatCompactMediaChromeRow where Self: HostedRowItem {
+    public var menuAndReplyActions: [PlatformAccessibilityAction]? {
+        guard chatInteraction.presentation.selectionState == nil else { return nil }
+        var actions = [PlatformAccessibilityAction(L.voiceOver.messageContextOpenMessageMenu) { [weak self] in
+            self?.view?.accessibilityPerformShowMenu() ?? false
+        }]
+        if chatInteraction.presentation.canReplyInRestrictedMode, ChatMessageEligibility.allowsPrivateReply(parent, accountPeerId: context.peerId) {
+            actions.append(PlatformAccessibilityAction(L.voiceOver.messageContextReply) { [weak self] in
+                self?.historyRowActions.reply() ?? false
+            })
+        }
+        return actions
+    }
+}
+
 extension ChatCompactMediaChromeRow {
     public var context: any AccountContextProtocol { chatInteraction.interactionContext }
     public var message: Message? { parent }
@@ -133,8 +149,8 @@ extension ChatCompactMediaChromeRow {
         if message?.id.peerId.namespace == Namespaces.Peer.SecretChat {
             chrome.families.insert(.secret)
         }
-        func add(_ suffix: String, _ text: ChatHostSelectableText, at point: CGPoint) -> CGRect {
-            chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: text.layoutSize, origin: point)))
+        func add(_ suffix: String, _ text: ChatHostSelectableText, at point: CGPoint, region: ChatLoomTextBubble.Region? = nil) -> CGRect {
+            chrome.parts.append(.init(suffix: suffix, text: .init(text, drawingSize: text.layoutSize, origin: point), region: region))
             return CGRect(origin: point, size: text.layoutSize)
         }
         let headerWidth = chromeContent.width - chromeHeaderLeading * 2
@@ -146,13 +162,11 @@ extension ChatCompactMediaChromeRow {
                 if let used = ChatLoomTextBubble.textFamilies(header.author) {
                     chrome.families.formUnion(used)
                 }
-                let frame = add("ln", header.author, at: name.origin)
-                chrome.regions.append((.senderName, frame))
+                _ = add("ln", header.author, at: name.origin, region: .senderName)
             }
             if let peer = header.verification, let rect = ink.verification {
                 let color = ChatAuthorVerification.color(incoming: isIncoming, bubbled: isBubbled, presentation: presentation)
                 chrome.addVerification(peer, message: message, color: color, frame: rect)
-                chrome.regions.append((.verification, rect))
                 chrome.families.insert(.authorStatus)
             }
             if let status = header.status, let rect = ink.status {
@@ -185,12 +199,8 @@ extension ChatCompactMediaChromeRow {
             }
             chrome.families.insert(.status)
         }
-        if isSharable || chatInteraction.showsPinnedMessageSource, let share = ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation,
-                                                                 scale: presentation.scaleFactor, source: chatInteraction.showsPinnedMessageSource, leading: !isIncoming && chatInteraction.showsPinnedMessageSource) {
-            chrome.share = share
-            chrome.regions.append((.share, share.frame))
-            chrome.families.insert(.share)
-        }
+        ChatCompactChrome.shareButton(bubble: chromeBubble, stamp: chromeStamp, presentation: presentation, scale: presentation.scaleFactor,
+                                      shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming).map { chrome.addShare($0) }
         if let edit = mediaChrome.edit, let label = edit.label, let frame = edit.frame {
             _ = add("le", label, at: frame.offsetBy(dx: chromeStamp.minX + chromeStampLeading, dy: chromeStamp.minY).origin)
             chrome.families.insert(.status)

@@ -1,5 +1,5 @@
 import ChatCore
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import Postbox
 import SwiftSignalKit
 import LockdownDialogs
@@ -111,7 +111,6 @@ extension ChatController {
         }
     }
 }
-
 
 private enum ChatMembershipPresentation {
     private static let document = ChatPresentationDocument("chat.membership.presentation", bundle: .module)

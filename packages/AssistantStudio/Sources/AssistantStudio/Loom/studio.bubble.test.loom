@@ -1,0 +1,6 @@
+test "Return keeps the typed message while the assistant is working" {
+    set(busy: true)
+    set(prompt: "and add a button")
+    tap("prompt")
+    expectEvent("send", count: 0)
+}

@@ -15,6 +15,7 @@ import LockdownMode
 import SettingsUI
 import FeatureNavigation
 import InputDataUI
+import InviteLinksUI
 import LoomCore
 import FeatureScreensUI
 import ChatModeTypes
@@ -289,7 +290,7 @@ func execute(inapp: inAppLink, window: Window? = nil, isExternal: Bool = false, 
             return
         default:
             let link = inapp.link
-            if URLComponents(string: link)?.scheme != nil || link.lowercased().hasPrefix("t.me/") || link.hasPrefix("@") {
+            if isAddressedTelegramLink(link) {
                 confirmLockdownCategory(for: window ?? mainWindow, category: .links, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: isExternal) { confirmed in
                     if confirmed { resolve(inapp) } else { afterComplete(false) }
                 }
@@ -420,7 +421,7 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: Window?, isExterna
         }
     case let .wallpaper(_, context, preview): resolver(context).wallpaper(preview)
     case let .stickerPack(_, reference, context, peerId):
-        LoomScreens.present(LoomScreens.modal("stickers.set", context: context, native: ["references": [reference], "peerId": peerId as Any]), for: window ?? context.window)
+        LoomScreens.present(stickerSetScreen(context: context, [reference], peerId: peerId), for: window ?? context.window)
     case let .socks(_, settings, _, applyProxy): applyProxy(settings)
     case .nothing, .instantView:
         break
@@ -567,7 +568,7 @@ private extension LinkResolver {
             } else {
                 let mode: ReplyThreadMode = peer.isChannel ? .comments(origin: threadMessageId)
                     : peerIsChannelForum(peer) ? .topic(origin: threadMessageId) : .replies(origin: threadMessageId)
-                let controller = ChatController.makePage(context: context, chatLocation: .thread(result.message), mode: .thread(mode: mode), focusTarget: .init(messageId: commentMessageId), initialAction: nil, chatLocationContextHolder: result.contextHolder)
+                let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": ChatLocation.thread(result.message), "mode": ChatMode.thread(mode: mode), "focus": ChatFocusTarget(messageId: commentMessageId) as Any, "holder": result.contextHolder as Any]) as! LoomScreenController
                 if let analyticsContext = origin.context { ChatController.binding(controller)?.inheritAnalyticsContext(analyticsContext) }
                 navigation.push(controller)
             }
@@ -694,8 +695,9 @@ private extension LinkResolver {
                             }
                         }]))
                     } else {
-                        let native: [String: Any] = origin.context.map { ["invite": state, "analytics": $0] } ?? ["invite": state]
-                        _ = LoomScreens.present(state.flags.requestNeeded ? "invite.requestJoin" : "invite.joinPreview", context: context, state: ["hash": .string(hash)], native: native, window: window, onResult: { result in
+                        var native = InviteJoinScreens.native(state)
+                        native["analyticsContext"] = origin.context
+                        _ = LoomScreens.present(state.flags.requestNeeded ? "invite.requestJoin" : "invite.joinPreview", context: context, state: InviteJoinScreens.state(state).merging(["hash": .string(hash)]) { $1 }, native: native, window: window, onResult: { result in
                             guard case let .record(fields) = result else { return }
                             let peerId: (String) -> PeerId? = { fields[$0]?.asString.flatMap(Int64.init).map(PeerId.init) }
                             switch fields["status"]?.asString {
@@ -731,7 +733,7 @@ private extension LinkResolver {
         let morphSource = LoomModalMorphContext.current
         let morphSnapshot = LoomModalMorphContext.consumeSnapshot()
         _ = pending(context.engine.calls.getCurrentGroupCall(reference: .link(slug: slug))).start(next: { summary in
-            if let summary, let controller = LoomScreens.modal("calls.joinconference", context: context, state: ["slug": .string(slug)], native: ["summary": summary]) {
+            if let summary, let controller = conferencePreview(context: context, summary: summary, slug: slug) {
                 _ = LoomModalMorphContext.withSource(morphSource ?? LoomModalMorphContext.current) {
                     LoomScreens.present(controller, for: window, source: morphSnapshot.map(LoomModalSource.snapshot) ?? .automatic)
                 }
@@ -774,7 +776,7 @@ private extension LinkResolver {
             } else if let modal = findPremiumBoarding(in: window) {
                 _ = modal.screen.handle("buy")
             } else {
-                prem(with: PremiumBoardingController(context: context, source: .deeplink(ref)), for: window)
+                prem(with: LoomScreens.controller("premium.boarding", context: context, native: ["source": PremiumLogEventsSource.deeplink(ref)]), for: window)
             }
         }
     }
@@ -805,7 +807,7 @@ private extension LinkResolver {
 
     func chooseGiftRecipients() {
         _ = LoomPeerPicker.present(window: window, context: context, title: L.premium.giftTitle, source: .contacts(settings: [.contacts, .remote, .excludeBots]), limit: 10).start(next: { peerIds in
-            present(PremiumGiftingController(context: context, peerIds: peerIds))
+            LoomScreens.open("premium.gifting", context: context, native: ["order": PremiumGiftOrder(context: context, recipients: peerIds)], window: window)
         })
     }
 
@@ -825,21 +827,18 @@ private extension LinkResolver {
                 return
             }
             if auctionContext.isActive {
-                present(Star_AuctionBidController(context: context, peerId: context.peerId, gift: auctionContext.gift.generic!, auctionContext: auctionContext))
+                LoomScreens.open("stars.auctionbid", context: context, native: ["request": GiftBidRequest(context: context, auction: auctionContext, peerId: context.peerId) as Any], window: window)
                 return
             }
-            if let preview = Star_AuctionPreviewController(context: context, auctionContext: auctionContext, peerId: context.peerId, callback: {
+            openGiftAuctionPreview(auctionContext.gift, context: context, window: window) { result in
+                guard result == "join" else { return }
                 if auctionContext.gift.generic?.upgradeVariantsCount != nil {
                     _ = pending(context.engine.payments.getStarGiftUpgradeAttributes(giftId: auctionContext.gift.giftId)).startStandalone(next: { attributes in
-                        if let attributes, let modal = StarGift_SelfAuction_Controller(context: context, gift: auctionContext.gift, attributes: attributes, giftAuctionContext: auctionContext) {
-                            LoomScreens.present(modal, for: window)
-                        }
+                        if let attributes, let modal = giftSelfAuction(auctionContext.gift, attributes, context: context) { LoomScreens.present(modal, for: window) }
                     })
                 } else if let gift = auctionContext.gift.generic, let peer = context.myPeer {
                     LoomScreens.present("stars.gift.preview", context: context, native: ["gift": gift, "peer": EnginePeer(peer)], window: window)
                 }
-            }) {
-                LoomScreens.present(preview, for: window)
             }
         })
     }
@@ -878,16 +877,14 @@ private extension LinkResolver {
 }
 
 private extension LinkResolver {
-    func wallpaper(_ preview: WallpaperPreview) {
+    func wallpaper(_ preview: ParsedWallpaperLink) {
         let present: (TelegramWallpaper, WallpaperSettings?) -> Void = { wallpaper, settings in
             let display = settings.map { Wallpaper(wallpaper).withUpdatedSettings($0) } ?? Wallpaper(wallpaper)
             LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": display, "source": WallpaperSource.link(wallpaper)])
         }
         switch preview {
         case let .gradient(id, colors, settings):
-            present(.gradient(.init(id: id, colors: colors.map { $0.argb }, settings: settings)), nil)
-        case let .color(color):
-            present(.color(color.argb), nil)
+            present(.gradient(.init(id: id, colors: colors, settings: settings)), nil)
         case let .slug(slug, settings):
             _ = linkProgress(getWallpaper(network: context.account.network, slug: slug) |> deliverOnMainQueue, progress: progress, window: context.window).start(next: { wallpaper in
                 present(wallpaper, settings)
@@ -900,7 +897,7 @@ private extension LinkResolver {
     func previewTheme(_ name: String) {
         _ = pending(getTheme(account: context.account, slug: name)).start(next: { value in
             if value.file == nil && value.settings == nil {
-                showEditThemeModalController(context: context, theme: value)
+                LoomScreens.open("appearance.edittheme", context: context, native: ["theme": value, "initial": theme])
             } else {
                 LoomScreens.present("settings.themepreview", context: context, native: ["theme": value], window: window)
             }
@@ -935,7 +932,7 @@ private extension LinkResolver {
         let signal = fetchAiStylePreviewInfo(context: context, slug: slug, analyticsContext: origin) |> deliverOnMainQueue
         _ = origin.preservingPresentation(pending(signal)).start(next: { info in
             if let info {
-                present(AiStylePreviewModalController(context: context, slug: slug, info: info, analyticsContext: origin))
+                LoomScreens.open("translate.ai_style_preview", context: context, state: info, native: ["analyticsContext": origin], window: window)
             } else {
                 LoomAppUI.toast(L.inAppLinks.styleNotFound, for: window)
             }
@@ -1010,7 +1007,7 @@ enum inAppLink {
     case socks(link: String, ProxyServerSettings, context: AccountContext, applyProxy:(ProxyServerSettings)->Void)
     case passportUnavailable(link: String, context: AccountContext?, cancellationURL: String?)
     case unsupportedScheme(link: String, context: AccountContext, path: String)
-    case wallpaper(link: String, context: AccountContext, preview: WallpaperPreview)
+    case wallpaper(link: String, context: AccountContext, preview: ParsedWallpaperLink)
     case theme(link: String, context: AccountContext, name: String)
     case instantView(link: String, webpage: TelegramMediaWebpage, anchor: String?)
     case settings(link: String, context: AccountContext, section: InAppSettingsSection)
@@ -1148,7 +1145,7 @@ func inApp(for url:NSString, context: AccountContext? = nil, peerId:PeerId? = ni
     case let .socks(link, settings): return applyProxy.map { .socks(link: link, settings, context: context, applyProxy: $0) } ?? .nothing
     case let .unsupportedScheme(link, path): return .unsupportedScheme(link: link, context: context, path: path)
     case let .applyLocalization(link, value): return .action(link, context) { $0.applyLocalization(value) }
-    case let .wallpaper(link, preview): return .wallpaper(link: link, context: context, preview: preview.wallpaperPreview)
+    case let .wallpaper(link, preview): return .wallpaper(link: link, context: context, preview: preview)
     case let .theme(link, name): return .theme(link: link, context: context, name: name)
     case let .tonTransfer(link, _):
         if #available(macOS 10.15, *), WalletContext.transferAddress(from: link) == nil { return .nothing }

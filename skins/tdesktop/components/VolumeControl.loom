@@ -4,6 +4,7 @@ component VolumeControl(volume) {
         Slider(volume, step: 0.01, vertical: true, lineWidth: 3)
             .padding(h: 9, bottom: 11).frame(width: 27, height: 100)
             .id("slider").onChange { emit("setVolume", newValue) }
+            .accessibility(l10n("VoiceOver.Common.Volume"), role: "slider", value: "\(round(volume * 100))%")
         ZStack(alignment: .topLeading) {
             Rect().frame(width: 3, height: 80).background("#E1EAEF|#364554").margin(leading: 12, top: 4)
             Rect().frame(width: 3, height: 80 - offset).background("#40A7E3|#5288C1").margin(leading: 12, top: 4 + offset)

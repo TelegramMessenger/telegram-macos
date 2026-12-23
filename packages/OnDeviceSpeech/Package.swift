@@ -11,24 +11,20 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "ApiCredentials", path: "../ApiCredentials"),
         .package(name: "LiveCaptions", path: "../LiveCaptions"),
-        .package(name: "DocumentXPC", path: "../DocumentXPC"),
+        .package(name: "DocumentXPC", path: "../DocumentXPC"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
+        .package(name: "PlatformServices", path: "../PlatformServices"),
     ],
     targets: [
         .target(name: "SpeechNative", linkerSettings: [.linkedLibrary("z")]),
         .target(
-            name: "DetectSpeech",
-            dependencies: [],
-            path: "Sources/DetectSpeech",
-            publicHeadersPath: "."),
-        .target(
             name: "OnDeviceSpeech",
             dependencies: [
                 "SpeechNative",
-                "DetectSpeech",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "ApiCredentials", package: "ApiCredentials"),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Sources/OnDeviceSpeech"),
         .testTarget(
@@ -37,7 +33,7 @@ let package = Package(
                 "OnDeviceSpeech",
                 .product(name: "DocumentXPC", package: "DocumentXPC"),
                 .product(name: "DocumentServer", package: "DocumentXPC"),
-                .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomAppKit", package: "LoomAppKit"),
             ],
             path: "Tests/OnDeviceSpeechTests"),
     ]

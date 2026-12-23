@@ -1,3 +1,10 @@
+test "the pending badge is enabled only when it can cancel" {
+    set(data: ["mode": "pending", "cancellable": false])
+    expect(element("pending").disabled)
+    set(data: ["mode": "pending", "cancellable": true])
+    expect(!element("pending").disabled)
+}
+
 test "pending mode is a small spinner pill that cancels only when allowed" {
     set(data: ["mode": "pending", "cancellable": false])
     expect(element("pending").exists == true)

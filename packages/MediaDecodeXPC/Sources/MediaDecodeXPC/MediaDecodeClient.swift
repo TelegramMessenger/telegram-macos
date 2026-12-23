@@ -1,10 +1,32 @@
 import Foundation
-import CoreMedia
-import CoreVideo
-import IOSurface
-import CommonCrypto
+#if canImport(Darwin)
 import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+import CoreMedia
+import ContentDigest
 import MediaDecodeTransport
+
+public extension MediaDecodeAudioFrame {
+    var presentationTimeSeconds: Double { pts.seconds }
+}
+
+private func openMediaFile(_ path: String) -> Int32 {
+    #if canImport(Darwin)
+    return Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    #else
+    return Glibc.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    #endif
+}
+
+private func closeMediaFile(_ descriptor: Int32) {
+    #if canImport(Darwin)
+    Darwin.close(descriptor)
+    #else
+    Glibc.close(descriptor)
+    #endif
+}
 
 public final class MediaDecodeStream {
     public let info: MediaDecodeInfo
@@ -12,10 +34,10 @@ public final class MediaDecodeStream {
     private let token: UUID
     private let replyQueue: DispatchQueue
     private let explicitReplyQueue: DispatchQueue?
-    private let audioBuffer: MediaDecodeAudioReadBuffer?
-    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput>?
+    private let audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, CMTime>?
+    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, CMTime>?
 
-    init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer? = nil, prefetchVideo: Bool = false) {
+    init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, CMTime>? = nil, prefetchVideo: Bool = false) {
         self.client = client; self.token = token; self.info = info
         self.explicitReplyQueue = replyQueue; self.audioBuffer = audioBuffer
         self.replyQueue = replyQueue ?? DispatchQueue(label: "org.telegram.MediaDecode.stream-replies", qos: .userInteractive, autoreleaseFrequency: .workItem)
@@ -51,6 +73,14 @@ public final class MediaDecodeStream {
         }
         let replyQueue = self.replyQueue
         client.read(token) { result in replyQueue.async { completion(result) } }
+    }
+
+    public func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) {
+        guard seconds.isFinite, seconds >= 0, preferredTimescale > 0 else {
+            replyQueue.async { completion(false) }
+            return
+        }
+        seek(to: CMTime(seconds: seconds, preferredTimescale: preferredTimescale), completion: completion)
     }
 
     public func seek(to time: CMTime, completion: @escaping (Bool) -> Void) {
@@ -105,7 +135,7 @@ public final class MediaDecodeClient {
         var operationDeadline: DispatchTime?
         var operationTimer: DispatchSourceTimer?
         var initialVideo: MediaDecodeVideoFrame?
-        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput>?
+        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, CMTime>?
         var id: Int64 = 0
         var info: MediaDecodeInfo?
         var remoteGeneration: UInt64 = 0
@@ -515,24 +545,24 @@ public final class MediaDecodeClient {
     private func prepare(path: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, completion: @escaping (UUID?, MediaDecodeError?) -> Void) {
         guard admit(audio: audio) else { queue.async { completion(nil, .busy) }; return }
         inputQueue.async {
-            let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            let descriptor = openMediaFile(path)
             var info = stat()
-            guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, MediaDecodeInput.accepts(size: info.st_size) else {
-                if descriptor >= 0 { Darwin.close(descriptor) }
+            guard descriptor >= 0, fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, MediaDecodeInput.accepts(size: Int64(info.st_size)) else {
+                if descriptor >= 0 { closeMediaFile(descriptor) }
                 self.releaseAdmission(audio: audio); self.queue.async { completion(nil, .rejected) }; return
             }
             let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            guard let fingerprint = MediaDecodeInput.fingerprint(file: descriptor, size: info.st_size) else {
+            guard let fingerprint = MediaDecodeInput.fingerprint(file: descriptor, size: Int64(info.st_size)) else {
                 self.releaseAdmission(audio: audio); self.queue.async { completion(nil, .rejected) }; return
             }
             let key = MediaDecodeInput.identity(info: info, fingerprint: fingerprint)
             self.queue.async {
                 guard !self.policy.contains(key) else { self.releaseAdmission(audio: audio); completion(nil, .poisoned); return }
                 guard !self.fingerprintsBeingAttributed.contains(fingerprint) else { self.releaseAdmission(audio: audio); completion(nil, .busy); return }
-                let input = Input.file(file, fingerprint: fingerprint, size: info.st_size)
+                let input = Input.file(file, fingerprint: fingerprint, size: Int64(info.st_size))
                 if self.policy.contains(fingerprint: fingerprint) {
                     self.hashQueue.async {
-                        let digest = MediaDecodeInput.contentKey(file: descriptor, size: info.st_size)
+                        let digest = MediaDecodeInput.contentKey(file: descriptor, size: Int64(info.st_size))
                         self.queue.async {
                             guard let digest else { self.releaseAdmission(audio: audio); completion(nil, .rejected); return }
                             guard !self.policy.contains(fingerprint: fingerprint, digest: digest) else { self.releaseAdmission(audio: audio); completion(nil, .poisoned); return }
@@ -1124,12 +1154,8 @@ public final class MediaDecodeClient {
                     guard self.finish(token, operation) != nil else { return }
                     defer { self.remove(token) }
                     guard success, let wire = MediaDecodeLimits.readMetadata(board: board, slot: entry.slot, count: 9) else { completion(.failure(.rejected)); return }
-                    if let artwork {
-                        guard artwork.width <= 320, artwork.height <= 320, artwork.pixelFormat == kCVPixelFormatType_32BGRA,
-                              MediaDecodeLimits.pixelBuffer(artwork) != nil else { completion(.failure(.invalidReply)); return }
-                    }
-                    guard let metadata = MediaDecodeMetadata(wire: wire, title: title, performer: performer) else { completion(.failure(.invalidReply)); return }
-                    if let cacheKey { self.metadataCache.store(metadata, key: cacheKey) }
+                    guard let metadata = MediaDecodeMetadata(wire: wire, title: title, performer: performer, artwork: artwork) else { completion(.failure(.invalidReply)); return }
+                    if let cacheKey, artwork == nil { self.metadataCache.store(metadata, key: cacheKey) }
                     completion(.success(metadata))
                 }
             }
@@ -1302,19 +1328,20 @@ enum MediaDecodeInput {
     static func accepts(size: Int64) -> Bool { size > 0 && size <= 68_719_476_736 }
 
     static func digest(_ data: Data) -> String {
-        var result = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        _ = CC_SHA256(Array(data), CC_LONG(data.count), &result)
-        let digits = Array("0123456789abcdef".utf8)
-        var hex = [UInt8](repeating: 0, count: result.count * 2)
-        for (index, byte) in result.enumerated() {
-            hex[index * 2] = digits[Int(byte >> 4)]
-            hex[index * 2 + 1] = digits[Int(byte & 15)]
-        }
-        return String(decoding: hex, as: UTF8.self)
+        SHA256Digest.hexadecimal(SHA256Digest.hash(data))
+    }
+
+    private static func fileTimes(_ info: stat) -> (modificationSeconds: Int64, modificationNanoseconds: Int64, changeSeconds: Int64, changeNanoseconds: Int64) {
+        #if os(Linux)
+        return (Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
+        #else
+        return (Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
+        #endif
     }
 
     static func identity(info: stat, fingerprint: String) -> String {
-        digest(Data("file:\(info.st_dev):\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec):\(info.st_ctimespec.tv_sec):\(info.st_ctimespec.tv_nsec):\(fingerprint)".utf8))
+        let times = fileTimes(info)
+        return digest(Data("file:\(info.st_dev):\(info.st_ino):\(info.st_size):\(times.modificationSeconds):\(times.modificationNanoseconds):\(times.changeSeconds):\(times.changeNanoseconds):\(fingerprint)".utf8))
     }
 
     static func fingerprint(file: Int32, size: Int64) -> String? {
@@ -1325,7 +1352,7 @@ enum MediaDecodeInput {
         for offset in offsets {
             var bytes = [UInt8](repeating: 0, count: length)
             var count: Int
-            repeat { count = pread(file, &bytes, length, offset) } while count < 0 && errno == EINTR
+            repeat { count = pread(file, &bytes, length, off_t(offset)) } while count < 0 && errno == EINTR
             guard count == length else { return nil }
             data.append(contentsOf: bytes)
         }
@@ -1333,21 +1360,18 @@ enum MediaDecodeInput {
     }
 
     static func contentKey(file: Int32, size: Int64) -> String? {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
+        var digest = SHA256Digest()
         var bytes = [UInt8](repeating: 0, count: 256 * 1024)
         var offset: Int64 = 0
         while offset < size {
             let length = min(bytes.count, Int(size - offset))
-            let count = pread(file, &bytes, length, offset)
+            let count = pread(file, &bytes, length, off_t(offset))
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { return nil }
-            _ = CC_SHA256_Update(&context, bytes, CC_LONG(count))
+            digest.update(count == bytes.count ? bytes : Array(bytes[..<count]))
             offset += Int64(count)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return SHA256Digest.hexadecimal(digest.finalize())
     }
 }
 

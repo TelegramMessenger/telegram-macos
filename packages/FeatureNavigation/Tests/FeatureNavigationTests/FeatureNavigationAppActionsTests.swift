@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import XCTest
 import AppAnalytics
 import Postbox
@@ -22,9 +22,7 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
         AppActions.unregister(.featureShowInactiveChannels)
         AppActions.unregister(.featureReportContent)
         AppActions.unregister(.featureShowSponsoredReport)
-        AppActions.unregister(.featureOpenStoryStats)
         AppActions.unregister(.featureShowBoostInfo)
-        AppActions.unregister(.featureMakeCalendarController)
         AppActions.unregister(.featureOpenInstantView)
         AppActions.unregister(.featureBringMiniAppsToFront)
         AppActions.unregister(.featureOpenMainMiniApp)
@@ -50,7 +48,7 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
     func testFeatureNavigationAppActionsRegisterByTypedKey() {
         XCTAssertEqual(AppAction<(Window, PremiumBoardingSource?, Bool, TelegramPresentationTheme?, AnalyticsContext?), Void>.featureShowPremiumBoarding.name, "feature.showPremiumBoarding")
         XCTAssertEqual(AppAction<PeerId, Void>.featureShowProfilePremiumBoarding.name, "feature.showProfilePremiumBoarding")
-        XCTAssertEqual(AppAction<(AnalyticsContext, (() -> NSView?)?), Void>.featureShowSavedTagsPremiumBoarding.name, "feature.showSavedTagsPremiumBoarding")
+        XCTAssertEqual(AppAction<(AnalyticsContext, (() -> PlatformHost?)?), Void>.featureShowSavedTagsPremiumBoarding.name, "feature.showSavedTagsPremiumBoarding")
         XCTAssertEqual(AppAction<(PremiumLimitKind, AnalyticsContext?), Void>.featureShowPremiumLimit.name, "feature.showPremiumLimit")
         XCTAssertEqual(AppAction<(Window, CurrencyAmount.Currency, String?, Int64?, AnalyticsContext?), Void>.featureShowStarsPurchase.name, "feature.showStarsPurchase")
         XCTAssertEqual(AppAction<(Window, Int64, AnalyticsContext, (Bool) -> Void), Void>.featureShowStarsPurchaseForStoryReply.name, "feature.showStarsPurchaseForStoryReply")
@@ -58,9 +56,7 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(InactiveChannelsReason, AnalyticsContext?), Void>.featureShowInactiveChannels.name, "feature.showInactiveChannels")
         XCTAssertEqual(AppAction<(ReportContentSubject, String), Void>.featureReportContent.name, "feature.reportContent")
         XCTAssertEqual(AppAction<(Window, String, String?, String, SponsoredReportPage, (SponsoredReportOption) -> Signal<SponsoredReportPage?, NoError>), Void>.featureShowSponsoredReport.name, "feature.showSponsoredReport")
-        XCTAssertEqual(AppAction<(EngineStoryItem, EnginePeer, AnalyticsContext?), Void>.featureOpenStoryStats.name, "feature.openStoryStats")
         XCTAssertEqual(AppAction<(Window, Peer, ChannelBoostStatus, MyBoostStatus?, BoostInfoSource, TelegramPresentationTheme?), Void>.featureShowBoostInfo.name, "feature.showBoostInfo")
-        XCTAssertEqual(AppAction<(Date, Int, Bool, CGFloat?, (Date) -> Void), LoomPresentable?>.featureMakeCalendarController.name, "feature.makeCalendarController")
         XCTAssertEqual(AppAction<(String, TelegramMediaWebpage), Void>.featureOpenInstantView.name, "feature.openInstantView")
         XCTAssertEqual(AppAction<Void, Void>.featureBringMiniAppsToFront.name, "feature.bringMiniAppsToFront")
         XCTAssertEqual(AppAction<EnginePeer, Void>.featureOpenMainMiniApp.name, "feature.openMainMiniApp")
@@ -73,11 +69,11 @@ final class FeatureNavigationAppActionsTests: XCTestCase {
         XCTAssertEqual(AppAction<(String, [PeerId]), Signal<[PeerId], NoError>>.communitySelectChatToAdd.name, "community.selectChatToAdd")
         XCTAssertEqual(AppAction<PeerId, Void>.featureShowCommunityView.name, "feature.showCommunityView")
         XCTAssertEqual(AppAction<(PeerId, Bool), Signal<CommunityViewSnapshot, NoError>>.featureCommunityViewSnapshot.name, "feature.communityViewSnapshot")
-        XCTAssertEqual(AppAction<([PeerId], (() -> NSView?)?), Void>.featureShowMultigift.name, "feature.showMultigift")
+        XCTAssertEqual(AppAction<([PeerId], (() -> PlatformHost?)?), Void>.featureShowMultigift.name, "feature.showMultigift")
         XCTAssertEqual(AppAction<(Window, EnginePeer, Int64), Void>.featureShowStarsProlongSubscriptionTopup.name, "feature.showStarsProlongSubscriptionTopup")
-        XCTAssertEqual(AppAction<(Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> NSView?)?), Void>.featureShowPremiumBoardingPrompt.name, "feature.showPremiumBoardingPrompt")
+        XCTAssertEqual(AppAction<(Window, FeaturePremiumBoardingPrompt, Bool, AnalyticsContext?, (() -> PlatformHost?)?), Void>.featureShowPremiumBoardingPrompt.name, "feature.showPremiumBoardingPrompt")
         XCTAssertEqual(AppAction<StoryPreloadInfo, Signal<Never, NoError>>.featurePreloadStoryMedia.name, "feature.preloadStoryMedia")
-        XCTAssertEqual(AppAction<(Window, NSView?), Void>.featureShowStoryCreator.name, "feature.showStoryCreator")
+        XCTAssertEqual(AppAction<(Window, PlatformHost?, PeerId?), Void>.featureShowStoryCreator.name, "feature.showStoryCreator")
         XCTAssertEqual(AppAction<Void, Void>.featurePushMyStories.name, "feature.pushMyStories")
         XCTAssertEqual(AppAction<Void, Void>.featurePushArchivedStories.name, "feature.pushArchivedStories")
         AppActions.register(.featureShowPremiumBoarding) { _, _ in }

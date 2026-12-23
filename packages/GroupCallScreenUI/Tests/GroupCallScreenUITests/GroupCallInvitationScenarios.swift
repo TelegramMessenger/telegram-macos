@@ -19,7 +19,7 @@ enum GroupCallInvitationScenarios {
         let pixel = LoomRaster.image(in: NSSize(width: 4, height: 4).bounds, scale: System.backingScale, flipped: true, space: deviceColorSpace, draw: { _ in })!
         let image = NSImage(cgImage: pixel, size: NSSize(width: 4, height: 4))
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { _ in image },
+            image: { _ in LoomImage(image) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },

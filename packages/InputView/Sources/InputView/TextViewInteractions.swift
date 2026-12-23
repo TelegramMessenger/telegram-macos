@@ -1,5 +1,7 @@
-import Cocoa
+import PlatformServices
+import Foundation
 import LoomAppKit
+import LoomUI
 import SwiftSignalKit
 
 public enum LinkType {
@@ -31,11 +33,11 @@ public final class TextViewInteractions {
     public var copyValue: (ChatTextValue, NSRange) -> Bool = { _, _ in false }
     public var copyToClipboard:((String)->Void)?
     public var hoverOnLink: (LinkHoverValue)->Void
-    public var topWindow:(()->Signal<Window?, NoError>)? = nil
+    public var topWindow:(()->Signal<PlatformWindow?, NoError>)? = nil
     public var translate:((String, Window)->ContextMenuItem?)? = nil
     public var translation:((String, Window)->(()->Void)?)? = nil
-    public var longHoverOnLink: ((Any, NSView)->Disposable?)?
-    public init(processURL:@escaping (Any)->Void = {_ in}, copy:(()-> Bool)? = nil, menuItems:((LinkType?)->Signal<[ContextMenuItem], NoError>)? = nil, isDomainLink:@escaping(Any, String?)->Bool = {_, _ in return true}, makeLinkType:@escaping((Any, String)) -> LinkType = {_ in return .plain}, localizeLinkCopy:@escaping(LinkType)-> String = {_ in return localizedString("Text.Copy")}, resolveLink: @escaping(Any)->String? = { _ in return nil }, copyAttributedString: @escaping(NSAttributedString)->Bool = { _ in return false}, copyToClipboard: ((String)->Void)? = nil, hoverOnLink: @escaping(LinkHoverValue)->Void = { _ in }, topWindow:(()->Signal<Window?, NoError>)? = nil, translate:((String, Window)->ContextMenuItem?)? = nil, translation:((String, Window)->(()->Void)?)? = nil, longHoverOnLink: ((Any, NSView)->Disposable?)? = nil) {
+    public var longHoverOnLink: ((Any, LoomView)->Disposable?)?
+    public init(processURL:@escaping (Any)->Void = {_ in}, copy:(()-> Bool)? = nil, menuItems:((LinkType?)->Signal<[ContextMenuItem], NoError>)? = nil, isDomainLink:@escaping(Any, String?)->Bool = {_, _ in return true}, makeLinkType:@escaping((Any, String)) -> LinkType = {_ in return .plain}, localizeLinkCopy:@escaping(LinkType)-> String = {_ in return localizedString("Text.Copy")}, resolveLink: @escaping(Any)->String? = { _ in return nil }, copyAttributedString: @escaping(NSAttributedString)->Bool = { _ in return false}, copyToClipboard: ((String)->Void)? = nil, hoverOnLink: @escaping(LinkHoverValue)->Void = { _ in }, topWindow:(()->Signal<PlatformWindow?, NoError>)? = nil, translate:((String, Window)->ContextMenuItem?)? = nil, translation:((String, Window)->(()->Void)?)? = nil, longHoverOnLink: ((Any, LoomView)->Disposable?)? = nil) {
         self.processURL = processURL
         self.copy = copy
         self.menuItems = menuItems

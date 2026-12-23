@@ -1,11 +1,10 @@
-import CryptoKit
+import ContentDigest
 import Foundation
 import XCTest
 @testable import AIAssistantUI
 
 final class AIAssistantWidgetHTMLTests: XCTestCase {
-    func testBuiltInHTMLMatchesPersistedWidgetSignatures() throws {
-        guard #available(macOS 10.15, *) else { throw XCTSkip("SHA-256 requires CryptoKit") }
+    func testBuiltInHTMLMatchesPersistedWidgetSignatures() {
         let widgets = [
             (AIAssistantActivityWidget.html, "b459140d3ce9a2c24cf3cd75e939f8ba9967106230104aa59a4be82ac8360a2c"),
             (AIAssistantStatusWidget.html, "21470f41102177934212843931b6954c07fdb89e7778c36676b494306036a7d0"),
@@ -15,7 +14,7 @@ final class AIAssistantWidgetHTMLTests: XCTestCase {
             (AIAssistantConfirmWidget.html, "635faece38e24259269752cc27578a62b15e0f6a0969b3d270550c94bc2fe66a"),
         ]
         for (html, signature) in widgets {
-            let digest = SHA256.hash(data: Data(html.utf8)).map { String(format: "%02x", $0) }.joined()
+            let digest = SHA256Digest.hexadecimal(SHA256Digest.hash(Data(html.utf8)))
             XCTAssertEqual(digest, signature)
         }
     }

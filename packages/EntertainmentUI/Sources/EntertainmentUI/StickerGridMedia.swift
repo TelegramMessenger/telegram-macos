@@ -1,6 +1,6 @@
-import Cocoa
 import ChatPermissions
-import LoomAppKit; import ColorEquality
+import Foundation
+import LoomAppKit
 import Postbox
 import TelegramCore
 import SwiftSignalKit
@@ -11,13 +11,13 @@ import TelegramTheme
 import TelegramUtils
 import TelegramMedia
 import FoundationUtils
-import ObjcUtils
 import InputDataUI
 import ChatModeTypes
 import AppAnalytics
 import LoomCore
 import LoomUI
 import LoomTelegramAPI
+import LoomTelegram
 
 public final class StickersPanelChat {
     public private(set) var interactions: EntertainmentInteractions?
@@ -27,6 +27,11 @@ public final class StickersPanelChat {
 
     public init() {}
 
+    func bindPicker(peerId: PeerId, interaction: (any ChatInteractionProtocol)?) {
+        interactions = EntertainmentInteractions(.stickers, peerId: peerId)
+        chatInteraction = interaction
+        self.peerId = peerId
+    }
     public func update(interactions: EntertainmentInteractions, chatInteraction: any ChatInteractionProtocol) {
         self.interactions = interactions
         self.chatInteraction = chatInteraction
@@ -35,7 +40,7 @@ public final class StickersPanelChat {
     }
 }
 
-public final class StickerGridMedia: LoomMediaViewport {
+public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary {
     static let mediaPrefix = "stickerPanel:"
 
     static func collectionId(_ key: String) -> ItemCollectionId? {
@@ -104,7 +109,6 @@ public final class StickerGridMedia: LoomMediaViewport {
     let context: any AccountContextProtocol
     let chat: StickersPanelChat
     let lifecycle = EmojiesDataLifecycle()
-    let searchRouting = PanelSearchRouting()
     let featuredPacks = PanelFeaturedPacks<FeaturedStickerPackItem>(isUnread: { $0.unread }, id: { AnyHashable($0.info.id) })
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<PeerId>(PeerId(0), ignoreRepeated: true)
@@ -135,6 +139,31 @@ public final class StickerGridMedia: LoomMediaViewport {
     private weak var observed: (any ChatInteractionProtocol)?
     private let chatDisposable = MetaDisposable()
     private var applying = 0
+
+    private var bindsPicker = false
+
+    public convenience init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let mode = arguments.state["mode"]?.asString.flatMap(EntertainmentViewControllerMode.init(rawValue:)) else { return nil }
+        let supplied: StickersPanelChat? = arguments.native("chat"), chat = supplied ?? StickersPanelChat()
+        if supplied == nil {
+            chat.bindPicker(peerId: arguments.state["peerId"]?.asInt.map { PeerId(Int64($0)) } ?? context.peerId, interaction: arguments.native("chatInteraction"))
+        }
+        self.init(context: context, mode: mode, chat: chat)
+        bindsPicker = supplied == nil
+    }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        let libraries = LoomLibraries([LoomTelegramLibraries.stickerPanel, LoomTelegramLibraries.ui])
+        LoomMediaCommand.install(libraries, host: self)
+        if #available(macOS 14.0, *) { screen.state["canCreate"] = true }
+        (screen.libraries, screen.layers, screen.images) = (libraries, layers, avatars)
+    }
+
+    public func attach(_ screen: LoomScreenController) {
+        if bindsPicker { chat.interactions?.bindPicker(screen, close: mode == .intro) }
+        screen.analyticsScreen = analyticsScreen
+        screen._frameRect = NSMakeRect(0, 0, 350, 350)
+    }
 
     init(context: any AccountContextProtocol, mode: EntertainmentViewControllerMode, chat: StickersPanelChat) {
         self.context = context
@@ -177,13 +206,14 @@ public final class StickerGridMedia: LoomMediaViewport {
                 update(snapshot.items.count, snapshot.isLoaded, unread)
             })
             return { disposable.dispose(); featuredPacks.stop() }
-        }, searchRouting.categories(picker: "stickers", mode: mode.rawValue), { signal in
+        }, mode == .selectAvatar ? nil : .combinedChatStickers, { signal in
             var revision = 0
             return combineLatest(signal, themeSignal) |> deliverOnMainQueue |> map { [self] categories, presentation in
                 revision &+= 1
                 let groups = categories?.groups ?? []
-                let chosen = searchRouting.stickerCategories(groups, mode: mode.rawValue)
-                self.categories = Dictionary(chosen.map { (String(groups[$0].id), groups[$0]) }, uniquingKeysWith: { first, _ in first })
+                self.categories = Dictionary(groups.map { (String($0.id), $0) }, uniquingKeysWith: { first, next in
+                    mode == .intro && next.kind == .greeting && first.kind != .greeting ? next : first
+                })
                 return groups.map { group in
                     let icon = self.categories[String(group.id)]?.categoryIcon(theme: presentation)
                     return (group, icon == nil ? nil : "stickerPanel:g:\(group.id):\(revision)")
@@ -201,23 +231,8 @@ public final class StickerGridMedia: LoomMediaViewport {
         })
     }
 
-    public typealias Query = (category: EmojiSearchCategories.Group?, premium: Bool, packs: Bool, query: String?, delay: Double, remoteDelay: Double, keywords: (@escaping (String, Bool) -> Signal<[String], NoError>) -> Signal<([String], String), NoError>)
-    public var media: (query: (String, String) -> Query, previews: ([(Int, Int)], Int) -> [Int],
-        resolve: (String, @escaping (TelegramMediaFile) -> Void) -> Void) {
-        ({ [self] text, id in
-            let category = categories[id]
-            let request = searchRouting.stickers(query: text, category: category, singleEmoji: text.isSingleEmoji)
-            let input: Signal<String, NoError> = Signal { subscriber in
-                subscriber.putNext(currentKeyboardLanguage())
-                subscriber.putCompletion()
-                return EmptyDisposable
-            } |> runOn(.mainQueue())
-            return (request.lane == .category ? category : nil, request.premium, request.packs, request.stickerQuery, request.delay, request.remoteDelay, { lookup in
-                combineLatest(lookup(text, request.completeMatch), input) |> map { emojis, language in
-                    (panelSearchAppendingUnique([], emojis.map { $0.basicEmoji.0 }, id: { $0 }), language)
-                }
-            })
-        }, { PanelSearchRouting.stickerPreviews($0, limit: $1) }, { name, done in self.actionSource(name)?.resolve(done) })
+    public var media: (category: (String) -> EmojiSearchCategories.Group?, language: () -> String, resolve: (String, @escaping (TelegramMediaFile) -> Void) -> Void) {
+        ({ self.categories[$0] }, { Platform.current.input.keyboardLocale }, { name, done in self.actionSource(name)?.resolve(done) })
     }
 
     public func observeRelease(_ update: @escaping (Bool, Value?, Double) -> Void) -> () -> Void {
@@ -278,7 +293,7 @@ public final class StickerGridMedia: LoomMediaViewport {
             }
         case .peek:
             guard let view = call.origin as? LoomView, let window = view.window as? Window else { return }
-            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.cells[name]?.value?.anchor() }) { [weak self] name in
+            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.cells[name]?.value?.anchor() as? PlatformHost }) { [weak self] name in
                 self?.file(media: name)
             }
             guard let name = preview.media(at: window.mouseLocationOutsideOfEventStream) else { return }
@@ -366,14 +381,13 @@ public final class StickerGridMedia: LoomMediaViewport {
     }
 
     func showPack(_ reference: StickerPackReference) {
-        guard let peerId = chat.chatInteraction?.peerId,
-              let preview = LoomScreens.modal("stickers.set", context: context, native: ["references": [StickerPackPreviewSource.stickers(reference)], "peerId": peerId as Any]) else { return }
-        LoomScreens.present(preview, for: context.window)
+        guard let peerId = chat.chatInteraction?.peerId else { return }
+        LoomScreens.present(stickerSetScreen(context: context, [.stickers(reference)], peerId: peerId), for: context.window)
     }
 
     func send(_ file: TelegramMediaFile, name: String, packId: String, silent: Bool, schedule: Bool) {
         if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
-            if let anchor = cells[name]?.value?.anchor() { showSlowModeTimeoutTooltip(slowMode, for: anchor) }
+            if let anchor = cells[name]?.value?.anchor() { showSlowModeTimeoutTooltip(slowMode, at: .init(host: anchor, rect: anchor.bounds)) }
             return
         }
         if !schedule, let chatInteraction = chat.chatInteraction, let layer = cells[name]?.value?.sticker, let anchor = cells[name]?.value?.anchor() {
@@ -470,8 +484,8 @@ private struct StickerPanelPlayback {
     }
 }
 
-private final class StickersPanelCell: LoomHostedLayer {
-    let layer = CALayer()
+private final class StickersPanelCell: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     var playsMedia: Bool { true }
     private(set) var sticker: InlineStickerItemLayer?
     private weak var view: LoomView?
@@ -491,23 +505,20 @@ private final class StickersPanelCell: LoomHostedLayer {
             pending = source.resolve { [weak self] file in
                 guard let self else { return }
                 self.source = .file(file)
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                self.install()
-                CATransaction.commit()
+                withoutLayerActions { self.install() }
             }
         }
     }
 
     deinit { pending?.dispose() }
 
-    func hosted(in view: NSView?) {
-        self.view = view as? LoomView
-        sticker?.superview = view
+    func attached(to host: LoomHost?) {
+        view = host as? LoomView
+        sticker?.superview = host as? PlatformHost
         updatePlayback()
     }
 
-    func anchor() -> NSView? {
+    func anchor() -> LoomPresentationHost? {
         guard let element, layer.superlayer != nil else { return nil }
         return view?.popoverAnchor(id: element.style.id)
     }
@@ -553,7 +564,7 @@ private final class StickersPanelCell: LoomHostedLayer {
         case let .category(group):
             layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: group.id, file: nil, emoji: ""), size: size, playPolicy: playback.animation, getColors: { _ in tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? [] }, ignorePreview: true)
         }
-        layer.superview = view
+        layer.superview = view as? PlatformHost
         layer.frame = size.bounds
         self.layer.addSublayer(layer)
         sticker = layer

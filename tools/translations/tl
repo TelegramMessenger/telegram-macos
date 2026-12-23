@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+import argparse
+import concurrent.futures
+import json
+import os
+import queue
+import shlex
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import tl_api
+import tl_check
+import tl_plan
+from tl_strings import IOS_SUFFIX, MAC_SUFFIX, english_key, parse
+
+WORK = os.path.expanduser(os.environ.get('TL_WORK', '~/.translation-shots/macos'))
+TOKEN = os.path.expanduser(os.environ.get('TL_TOKEN', '~/.translation-shots/token-macos'))
+JOB_ITEMS = 100
+JOB_CHARS = 30000
+SUBMIT_ITEMS = 200
+SUBMIT_BYTES = 60 * 1024
+WORKER_FILES = ('tl_worker.py', 'tl_check.py', 'tl_strings.py')
+EXIT_LIMIT = 75
+
+
+def path(*parts):
+    return os.path.join(WORK, *parts)
+
+
+def read_json(file, default=None):
+    if not os.path.exists(file):
+        return default
+    with open(file, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def write_json(file, value, indent=None):
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    temporary = file + '.tmp'
+    with open(temporary, 'w', encoding='utf-8') as f:
+        json.dump(value, f, ensure_ascii=False, indent=indent, sort_keys=indent is not None)
+    os.replace(temporary, file)
+
+
+def export_path(code, pack):
+    return path('pull', 'export', '{}_{}.strings'.format(code, pack))
+
+
+def api(out=print):
+    return tl_api.Api(tl_api.read_token(TOKEN), out=out)
+
+
+def languages():
+    ios = {l['code']: l for l in read_json(path('pull', 'langs-ios.json'))}
+    mac = {l['code']: l for l in read_json(path('pull', 'langs-macos.json'))}
+    merged = {}
+    for code, info in ios.items():
+        if code == 'en':
+            continue
+        entry = dict(info)
+        if code in mac:
+            entry['plural_forms'] = mac[code].get('plural_forms') or info.get('plural_forms')
+            entry['macos_enabled'] = True
+        merged[code] = entry
+    return merged
+
+
+def selected(options):
+    langs = languages()
+    if options.langs:
+        wanted = options.langs.split(',')
+        unknown = [c for c in wanted if c not in langs]
+        if unknown:
+            raise SystemExit('unknown languages: ' + ', '.join(unknown))
+        return {c: langs[c] for c in wanted}
+    return langs
+
+
+def command_pull(options):
+    client = api()
+    write_json(path('pull', 'langs-macos.json'), client.languages('macos'), 1)
+    write_json(path('pull', 'langs-ios.json'), client.languages('ios'), 1)
+    codes = ['en'] + sorted(languages())
+    if options.langs:
+        codes = ['en'] + options.langs.split(',')
+    jobs = [(code, pack) for code in codes for pack in ('macos', 'ios')]
+
+    def fetch(job):
+        code, pack = job
+        text = client.export(code, pack)
+        target = export_path(code, pack)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target + '.tmp', 'w', encoding='utf-8') as f:
+            f.write(text)
+        os.replace(target + '.tmp', target)
+        return job
+
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        for code, pack in pool.map(fetch, jobs):
+            pass
+    print('exports: {} files'.format(len(jobs)))
+    etags = read_json(path('pull', 'kb', 'etags.json'), {})
+    names = ['glossary'] + ['rulings/' + code for code in codes if code != 'en']
+    for name in names:
+        text, etag = client.kb(name, etags.get(name))
+        target = path('pull', 'kb', name.replace('/', '-') + '.md')
+        if text is not None:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, 'w', encoding='utf-8') as f:
+                f.write(text)
+        if etag:
+            etags[name] = etag
+    write_json(path('pull', 'kb', 'etags.json'), etags, 1)
+    print('knowledge base: glossary and {} rulings files'.format(len(names) - 1))
+    return 0
+
+
+def read_text(file):
+    if not os.path.exists(file):
+        return ''
+    with open(file, encoding='utf-8') as f:
+        return f.read()
+
+
+def english():
+    en_mac, budgets = tl_plan.load_pack(export_path('en', 'macos'), MAC_SUFFIX)
+    en_ios, _ = tl_plan.load_pack(export_path('en', 'ios'), IOS_SUFFIX)
+    return en_mac, en_ios, budgets
+
+
+def similar_for(en_mac, en_ios):
+    cache = path('pull', 'similar.json')
+    signature = tl_plan.english_hash([sorted(en_mac), sorted(en_ios)])
+    cached = read_json(cache, {})
+    if cached.get('signature') == signature:
+        return cached['similar']
+    started = time.time()
+    similar = tl_plan.similar_index(en_mac, en_ios, list(en_mac))
+    write_json(cache, {'signature': signature, 'similar': similar})
+    print('similar strings indexed in {:.0f} s'.format(time.time() - started))
+    return similar
+
+
+def posted(code):
+    return {e['key']: e['value'] for e in read_json(path('lang', code, 'submit-log.json'), [])
+            if e['status'] in ('applied', 'unchanged')}
+
+
+def rejected(code):
+    found = {}
+    for entry in read_json(path('lang', code, 'submit-log.json'), []):
+        if entry['status'] in ('applied', 'unchanged', 'suggested'):
+            found.pop(entry['key'], None)
+        elif entry['status'] == 'invalid' and 'RPC_CALL_FAIL' not in json.dumps(entry.get('detail')):
+            found[entry['key']] = {'value': entry['value'], 'platform': entry.get('detail')}
+    return found
+
+
+def command_plan(options):
+    en_mac, en_ios, budgets = english()
+    similar = similar_for(en_mac, en_ios)
+    ios_by_en = tl_plan.by_english(en_ios)
+    mac_by_en = tl_plan.by_english(en_mac)
+    print('{:<8} {:>6} {:>7} {:>7} {:>7}'.format('lang', 'have', 'missing', 'reuse', 'model'))
+    for code, info in sorted(selected(options).items()):
+        language = tl_plan.load_language(export_path, code, info, en_mac, en_ios, budgets, similar,
+                                         read_text(path('pull', 'kb', 'rulings-{}.md'.format(code))), posted(code))
+        reuse, items = language.plan(ios_by_en, mac_by_en, rejected(code))
+        write_json(path('lang', code, 'reuse.json'), reuse)
+        write_json(path('lang', code, 'items.json'), {'lang': code, 'language': info['name'],
+                                                      'pluralForms': language.forms, 'rtl': bool(info.get('rtl')),
+                                                      'alwaysOn': language.rulings['alwaysOn'], 'items': items})
+        print('{:<8} {:>6} {:>7} {:>7} {:>7}'.format(code, len(language.mac), len(reuse) + len(items), len(reuse),
+                                                    len(items)))
+    return 0
+
+
+def command_jobs(options):
+    glossary = tl_plan.parse_glossary(read_text(path('pull', 'kb', 'glossary.md')))
+    total = 0
+    for code in sorted(selected(options)):
+        plan = read_json(path('lang', code, 'items.json'))
+        if not plan:
+            continue
+        current_hashes = job_item_hashes(plan['items'])
+        done = translated_keys(code, current_hashes) - set(read_json(path('lang', code, 'check.json'), {}).get('errors', {}))
+        items = [item for item in plan['items'] if item['k'] not in done]
+        chunks = []
+        current = []
+        size = 0
+        for item in items:
+            length = len(json.dumps(item, ensure_ascii=False))
+            if current and (len(current) >= options.size or size + length > JOB_CHARS * options.size / JOB_ITEMS):
+                chunks.append(current)
+                current = []
+                size = 0
+            current.append(item)
+            size += length
+        if current:
+            chunks.append(current)
+        folder = path('jobs', code)
+        for name in os.listdir(folder) if os.path.isdir(folder) else []:
+            if not os.path.exists(path('out', code, name)):
+                os.remove(os.path.join(folder, name))
+        stamp = time.strftime('%m%d%H%M')
+        used = set()
+        for folder in (path('jobs', code), path('out', code)):
+            if os.path.isdir(folder):
+                used.update(name[:-5] for name in os.listdir(folder) if name.endswith('.json'))
+        index = 1
+        for chunk in chunks:
+            while '{}-{}-{:03d}'.format(code, stamp, index) in used:
+                index += 1
+            job_id = '{}-{}-{:03d}'.format(code, stamp, index)
+            used.add(job_id)
+            index += 1
+            english_texts = [t for item in chunk for t in (item['en'].values() if isinstance(item['en'], dict) else [item['en']])]
+            job = {'id': job_id, 'lang': code, 'language': plan['language'],
+                   'pluralForms': plan['pluralForms'], 'rtl': plan['rtl'], 'alwaysOn': plan['alwaysOn'],
+                   'glossary': tl_plan.glossary_for(glossary, english_texts),
+                   'items': chunk}
+            write_json(path('jobs', code, job['id'] + '.json'), job)
+        total += len(chunks)
+        print('{:<8} {:>5} items in {:>3} jobs'.format(code, len(items), len(chunks)))
+    print('{} jobs'.format(total))
+    return 0
+
+
+def job_item_hashes(items):
+    hashes = {}
+    for item in items:
+        key = item.get('k')
+        source = item.get('hash')
+        if not source and 'en' in item:
+            source = tl_plan.english_hash(item['en'])
+        if key and source:
+            hashes[key] = source
+    return hashes
+
+
+def result_source_hashes(code, name):
+    result = read_json(path('out', code, name), {})
+    job = read_json(path('jobs', code, name), {})
+    hashes = job_item_hashes(job.get('items', []))
+    recorded = result.get('hashes')
+    if isinstance(recorded, dict):
+        hashes.update({key: value for key, value in recorded.items() if isinstance(key, str) and isinstance(value, str)})
+    return hashes
+
+
+def translated_keys(code, expected):
+    keys = set()
+    folder = path('out', code)
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):
+            result = read_json(os.path.join(folder, name), {})
+            hashes = result_source_hashes(code, name)
+            for key in result.get('translations', {}):
+                if hashes.get(key) == expected.get(key):
+                    keys.add(key)
+    return keys
+
+
+class Host:
+    def __init__(self, name, slots, ssh=None, env=None):
+        self.name = name
+        self.slots = slots
+        self.ssh = ssh
+        self.env = env or ''
+        self.paused_until = 0
+
+    def command(self):
+        worker = 'export PATH=$HOME/.local/bin:/opt/homebrew/bin:$PATH; {} cd ~/tl-farm && python3 tl_worker.py'.format(self.env)
+        if not self.ssh:
+            return ['/bin/bash', '-c', 'cd {} && TL_RUN_DIR={} python3 tl_worker.py'.format(
+                shlex.quote(HERE), shlex.quote(path('run')))]
+        return ['ssh', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30'] + self.ssh + [worker]
+
+    def install(self):
+        if not self.ssh:
+            os.makedirs(path('run'), exist_ok=True)
+            return
+        subprocess.run(['ssh', '-o', 'BatchMode=yes'] + self.ssh + ['mkdir -p ~/tl-farm'], check=True)
+        target = self.ssh[-1] + ':tl-farm/'
+        subprocess.run(['scp', '-q'] + self.ssh[:-1] + [os.path.join(HERE, f) for f in WORKER_FILES] + [target],
+                       check=True)
+
+
+def load_hosts(options):
+    config = read_json(path('hosts.json'), [{'name': 'local', 'slots': 4}])
+    hosts = []
+    wanted = options.hosts.split(',') if options.hosts else None
+    for entry in config:
+        if wanted and entry['name'] not in wanted:
+            continue
+        hosts.append(Host(entry['name'], entry.get('slots', 4), entry.get('ssh'), entry.get('env')))
+    return hosts
+
+
+def command_farm(options):
+    hosts = load_hosts(options)
+    pending = queue.Queue()
+    jobs = []
+    for code in sorted(selected(options)):
+        folder = path('jobs', code)
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            if name.endswith('.json') and not os.path.exists(path('out', code, name)):
+                jobs.append(os.path.join(folder, name))
+    langs = languages()
+    jobs.sort(key=lambda j: (not langs.get(os.path.basename(os.path.dirname(j)), {}).get('macos_enabled'),
+                             os.path.basename(j).rsplit('-', 1)[-1], j))
+    for job in jobs:
+        pending.put(job)
+    print('{} jobs on {}'.format(len(jobs), ', '.join('{}×{}'.format(h.name, h.slots) for h in hosts)), flush=True)
+    for host in hosts:
+        host.install()
+    lock = threading.Lock()
+    stats = {'done': 0, 'failed': 0, 'cost': 0.0, 'keys': 0, 'bad': 0, 'started': time.time()}
+    failures = {}
+    log = open(path('farm.log'), 'a', encoding='utf-8')
+
+    def note(text):
+        with lock:
+            line = time.strftime('%H:%M:%S ') + text
+            log.write(line + '\n')
+            log.flush()
+            print(line, flush=True)
+
+    def slot(host, number):
+        while True:
+            if host.paused_until > time.time():
+                time.sleep(min(60, host.paused_until - time.time()))
+                continue
+            try:
+                job_file = pending.get_nowait()
+            except queue.Empty:
+                return
+            name = os.path.basename(job_file)
+            code = os.path.basename(os.path.dirname(job_file))
+            with open(job_file, 'rb') as f:
+                payload = f.read()
+            started = time.time()
+            try:
+                process = subprocess.run(host.command(), input=payload, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                         timeout=5400)
+                code_exit = process.returncode
+                output = process.stdout.decode('utf-8', 'replace')
+            except subprocess.TimeoutExpired:
+                code_exit, output = -1, ''
+            result = None
+            try:
+                result = json.loads(output)
+            except ValueError:
+                pass
+            if code_exit == 0 and result and 'translations' in result:
+                write_json(path('out', code, name), result)
+                with lock:
+                    stats['done'] += 1
+                    stats['cost'] += result['usage']['cost']
+                    stats['keys'] += len(result['translations'])
+                    stats['bad'] += len(result['failed'])
+                    elapsed = time.time() - stats['started']
+                note('{} {} ok {} keys, {} failed, {:.0f} s, ${:.2f} | {} done, {} left, ${:.2f}, {:.0f} keys/min'.format(
+                    host.name, name, len(result['translations']), len(result['failed']), time.time() - started,
+                    result['usage']['cost'], stats['done'], pending.qsize(), stats['cost'],
+                    stats['keys'] / max(elapsed / 60, 0.1)))
+                continue
+            if code_exit == EXIT_LIMIT:
+                pending.put(job_file)
+                host.paused_until = time.time() + 600
+                note('{} paused 10 min: {}'.format(host.name, (result or {}).get('problem', '')[:200]))
+                continue
+            with lock:
+                failures[name] = failures.get(name, 0) + 1
+                count = failures[name]
+            note('{} {} failed (exit {}, attempt {}): {}'.format(host.name, name, code_exit, count,
+                                                               (output or process.stderr.decode('utf-8', 'replace') if code_exit != -1 else 'timeout')[-300:].replace('\n', ' ')))
+            if count >= 3:
+                with lock:
+                    stats['failed'] += 1
+                note('{} given up'.format(name))
+            else:
+                pending.put(job_file)
+            time.sleep(30)
+
+    threads = []
+    for host in hosts:
+        for number in range(host.slots):
+            thread = threading.Thread(target=slot, args=(host, number), daemon=True)
+            thread.start()
+            threads.append(thread)
+            time.sleep(2)
+    for thread in threads:
+        thread.join()
+    note('farm finished: {} jobs done, {} given up, ${:.2f}'.format(stats['done'], stats['failed'], stats['cost']))
+    return 0
+
+
+def merged(code):
+    reuse = read_json(path('lang', code, 'reuse.json'), {})
+    plan = read_json(path('lang', code, 'items.json'), {'items': []})
+    hashes = job_item_hashes(plan['items'])
+    values = {key: {'value': entry['value'], 'source': entry['source'], 'en': entry['en']} for key, entry in reuse.items()}
+    folder = path('out', code)
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            result = read_json(os.path.join(folder, name), {})
+            source_hashes = result_source_hashes(code, name)
+            for key, value in result.get('translations', {}).items():
+                if key in hashes and source_hashes.get(key) == hashes[key]:
+                    values[key] = {'value': value, 'source': 'model', 'en': hashes[key]}
+    return values, plan
+
+
+def command_merge(options):
+    print('{:<8} {:>7} {:>7} {:>7} {:>7} {:>7}'.format('lang', 'reuse', 'model', 'left', 'errors', 'warn'))
+    for code in sorted(selected(options)):
+        values, plan = merged(code)
+        items = plan['items']
+        translations = {k: v['value'] for k, v in values.items() if v['source'] == 'model'}
+        report, _ = tl_check.check_items(items, translations, plan.get('pluralForms') or ['other'])
+        errors = {k: e for k, e in report.items() if e['errors'] and k in translations}
+        english_of = {item['k']: item['en'] for item in items}
+        for key, value in translations.items():
+            if key not in errors and tl_check.wrong_script(code, english_of[key], value):
+                errors[key] = {'errors': ['not in the language\'s script'], 'warnings': []}
+        warnings = {k: e for k, e in report.items() if e['warnings']}
+        for key in errors:
+            values.pop(key, None)
+        write_json(path('lang', code, 'translations.json'), values)
+        write_json(path('lang', code, 'check.json'), {'errors': errors, 'warnings': warnings}, 1)
+        model = sum(1 for v in values.values() if v['source'] == 'model')
+        print('{:<8} {:>7} {:>7} {:>7} {:>7} {:>7}'.format(code, len(values) - model, model,
+                                                         len(items) - model, len(errors), len(warnings)))
+    return 0
+
+
+def payload(key, value):
+    if isinstance(value, dict):
+        return {'key': key, 'plural_forms': value}
+    return {'key': key, 'value': value}
+
+
+def batches(entries):
+    result = []
+    current = []
+    for entry in entries:
+        size = len(json.dumps({'strings': current + [entry]}, ensure_ascii=False).encode('utf-8'))
+        if current and (len(current) >= SUBMIT_ITEMS or size > SUBMIT_BYTES):
+            result.append(current)
+            current = []
+        current.append(entry)
+    if current:
+        result.append(current)
+    return result
+
+
+def command_submit(options):
+    client = api()
+    code = options.lang
+    values = read_json(path('lang', code, 'translations.json'))
+    if values is None:
+        raise SystemExit('no translations for {}: run merge first'.format(code))
+    sources = options.sources.split(',') if options.sources else None
+    log_file = path('lang', code, 'submit-log.json')
+    log = read_json(log_file, [])
+    posted = {(e['key'], json.dumps(e['value'], sort_keys=True, ensure_ascii=False)) for e in log
+              if e['status'] in ('applied', 'suggested', 'unchanged')}
+    fresh_en, _ = parse(client.export('en'), MAC_SUFFIX)
+    fresh_lang, _ = parse(client.export(code), MAC_SUFFIX)
+    entries = []
+    outdated = 0
+    for key in sorted(values):
+        entry = values[key]
+        if sources and entry['source'] not in sources:
+            continue
+        if (key, json.dumps(entry['value'], sort_keys=True, ensure_ascii=False)) in posted:
+            continue
+        if key in fresh_lang or key not in fresh_en or tl_plan.english_hash(fresh_en[key]) != entry['en']:
+            outdated += 1
+            continue
+        entries.append((key, entry))
+    if options.limit is not None:
+        entries = entries[:options.limit]
+    print('{}: {} to post, {} outdated or already translated'.format(code, len(entries), outdated))
+    if options.dry_run:
+        for key, entry in entries[:40]:
+            print('  {} [{}] = {}'.format(key, entry['source'], json.dumps(entry['value'], ensure_ascii=False)))
+        return 0
+    counts = {}
+    by_key = dict(entries)
+    for batch in batches([payload(key, entry['value']) for key, entry in entries]):
+        results = {r.get('key'): r for r in client.post_strings(code, batch)}
+        for item in batch:
+            result = results.get(item['key']) or {'status': 'no result'}
+            status = result.get('status', 'unknown')
+            record = {'key': item['key'], 'value': by_key[item['key']]['value'], 'source': by_key[item['key']]['source'],
+                      'status': status, 'at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+            if 'detail' in result:
+                record['detail'] = result['detail']
+            log.append(record)
+            counts[status] = counts.get(status, 0) + 1
+            if status not in ('applied', 'suggested', 'unchanged'):
+                print('  {} {}: {}'.format(status, item['key'], json.dumps(result.get('detail'), ensure_ascii=False)[:300]))
+        write_json(log_file, log, 1)
+        print('  batch of {}: {}'.format(len(batch), ', '.join('{} {}'.format(c, s) for s, c in sorted(counts.items()))),
+              flush=True)
+    return 0 if all(s in ('applied', 'suggested', 'unchanged') for s in counts) else 1
+
+
+def command_status(options):
+    print('{:<8} {:>7} {:>6} {:>6} {:>6} {:>7}'.format('lang', 'planned', 'reuse', 'jobs', 'out', 'model'))
+    for code in sorted(selected(options)):
+        plan = read_json(path('lang', code, 'items.json'))
+        if not plan:
+            continue
+        reuse = read_json(path('lang', code, 'reuse.json'), {})
+        jobs = len(os.listdir(path('jobs', code))) if os.path.isdir(path('jobs', code)) else 0
+        outs = len(os.listdir(path('out', code))) if os.path.isdir(path('out', code)) else 0
+        print('{:<8} {:>7} {:>6} {:>6} {:>6} {:>7}'.format(code, len(plan['items']) + len(reuse), len(reuse), jobs, outs,
+                                                          len(translated_keys(code, job_item_hashes(plan['items'])))))
+    return 0
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description='Translate the macos pack on translations.telegram.org: pull, reuse '
+                                                 'iOS and macOS translations of the same English, translate the rest '
+                                                 'with Claude on a farm of machines, check and submit.')
+    commands = parser.add_subparsers(dest='command', required=True)
+    for name in ('pull', 'plan', 'jobs', 'farm', 'merge', 'status'):
+        p = commands.add_parser(name)
+        p.add_argument('--langs')
+        if name == 'jobs':
+            p.add_argument('--size', type=int, default=JOB_ITEMS)
+        if name == 'farm':
+            p.add_argument('--hosts')
+    submit = commands.add_parser('submit')
+    submit.add_argument('--lang', required=True)
+    submit.add_argument('--limit', type=int)
+    submit.add_argument('--dry-run', action='store_true')
+    submit.add_argument('--sources')
+    options = parser.parse_args(argv)
+    return globals()['command_' + options.command](options)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

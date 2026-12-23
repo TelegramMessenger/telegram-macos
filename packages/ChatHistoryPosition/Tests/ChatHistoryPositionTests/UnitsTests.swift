@@ -1,5 +1,4 @@
 import XCTest
-import QuartzCore
 @testable import ChatHistoryPosition
 
 final class UnitsTests: XCTestCase {
@@ -31,11 +30,8 @@ final class UnitsTests: XCTestCase {
     }
 
     func testMotionCurveNavigationControlPointsAndSpringDuration() {
-        let fn = CAMediaTimingFunction(controlPoints: 0.5, 1.0 + 0.4 / 3.0, 1.0, 1.0)
-        var first: [Float] = [0, 0], second: [Float] = [0, 0]
-        fn.getControlPoint(at: 1, values: &first)
-        fn.getControlPoint(at: 2, values: &second)
-        XCTAssertEqual(MotionCurve.navigation, .bezier(x1: Double(first[0]), y1: Double(first[1]), x2: Double(second[0]), y2: Double(second[1]), duration: 0.35))
+        let overshoot: Float = 1.0 + 0.4 / 3.0
+        XCTAssertEqual(MotionCurve.navigation, .bezier(x1: 0.5, y1: Double(overshoot), x2: 1, y2: 1, duration: 0.35))
         let omega = 9.23 / 0.35
         XCTAssertEqual(MotionCurve.spring(mass: 1, stiffness: omega * omega, damping: 2 * omega, duration: 0.35, delay: 0.1).duration, 0.45, accuracy: 1e-12)
     }

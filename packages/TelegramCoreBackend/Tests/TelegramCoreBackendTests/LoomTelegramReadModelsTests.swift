@@ -61,6 +61,24 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         XCTAssertNil(loomMessageCounterStartId(after: .max))
     }
 
+    func testOneOffReadContextLivesUntilItsSubscriptionIsDisposed() {
+        final class Context {
+            let updates = ValuePipe<Int>()
+            var state: Signal<Int, NoError> { updates.signal() }
+        }
+        weak var held: Context?
+        var values: [Int] = []
+        let disposable: Disposable = {
+            let context = Context()
+            held = context
+            return loomContextState(context, \.state).start(next: { values.append($0) })
+        }()
+        held?.updates.putNext(1)
+        XCTAssertEqual(values, [1])
+        disposable.dispose()
+        XCTAssertNil(held)
+    }
+
     func testMissingUnreadFolderClearsThePageAndCancelsItsHistoryRead() {
         let filters = ValuePipe<[ChatListFilter]>()
         let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [.groups], excludeMuted: false,
@@ -218,6 +236,22 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         filters.putNext([folder(7, "Closed")])
         XCTAssertEqual(subscriptions, 9)
         XCTAssertEqual(stops, 9)
+    }
+
+    func testPagedReadLoadsUntilTheRequestedRowsArrive() {
+        let states = ValuePipe<(rows: [Int], isLoading: Bool, canLoadMore: Bool)>()
+        var loads = 0
+        var result: [Int] = []
+        let disposable = loomFilledRows(states.signal(), offset: 2, count: 2, loadMore: { loads += 1 })
+            .start(next: { rows, _ in result = rows })
+        states.putNext((rows: [], isLoading: false, canLoadMore: true))
+        states.putNext((rows: [], isLoading: true, canLoadMore: true))
+        states.putNext((rows: [1, 2, 3], isLoading: false, canLoadMore: true))
+        XCTAssertEqual(result, [])
+        states.putNext((rows: [1, 2, 3, 4], isLoading: false, canLoadMore: true))
+        XCTAssertEqual(result, [1, 2, 3, 4])
+        XCTAssertEqual(loads, 2)
+        disposable.dispose()
     }
 
     func testEngineIdentifiersAndCursorsPreserveReadBounds() {

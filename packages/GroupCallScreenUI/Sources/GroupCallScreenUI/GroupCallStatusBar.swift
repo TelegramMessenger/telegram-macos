@@ -1,9 +1,9 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import Localization
 import LoomCore
 @_spi(LoomTools) import LoomUI
-import LoomAppKit
+import PlatformServices
 import TelegramContext
 import TelegramTheme
 
@@ -22,9 +22,9 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
         return document
     }()
 
-    private static let pulseFrames: [NSImage?] = {
+    private static let pulseFrames: [LoomPixelImage?] = {
         var theme = LoomTheme.dark
-        theme.colors["background"] = NSColor.clear.cgColor
+        theme.colors["background"] = PlatformColor.clear.cgColor
         let atlas = LoomView(document: document, theme: theme, initialState: ["drawAtlas": .bool(true)],
                              trust: .app, startsSources: false, rendersInitially: false)
         guard let width = atlas.runtime.value(of: "frameWidth")?.asDouble,
@@ -36,7 +36,7 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
         let frameWidth = image.width / count
         return (0..<count).map { index in
             let rect = CGRect(x: index * frameWidth, y: 0, width: frameWidth, height: image.height)
-            return image.cropping(to: rect).map { NSImage(cgImage: $0, size: NSSize(width: width, height: height)) }
+            return image.cropping(to: rect)
         }
     }()
 
@@ -70,7 +70,7 @@ final class GroupCallStatusBar: LoomRuntimeDelegate {
         case "statusIconFrame":
             guard let index = args.first?.asInt, Self.pulseFrames.indices.contains(index),
                   let image = Self.pulseFrames[index] else { return }
-            sharedContext.updateStatusBarImage(image)
+            sharedContext.updateStatusBarImage(image, isTemplate: false)
         case "restoreStatusIcon":
             restoreStatusIcon()
         default:

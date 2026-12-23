@@ -60,6 +60,28 @@ final class LanguageSignalTests: XCTestCase {
         wait(for: [published], timeout: 5)
     }
 
+    func testReadersSeeAWholeLanguageWhileItIsReplaced() {
+        defer { resetLanguage() }
+        apply("0")
+        weak var original: TelegramLocalization?
+        original = appCurrentLanguage
+        DispatchQueue.concurrentPerform(iterations: 8) { worker in
+            for step in 0 ..< 500 {
+                if worker < 2 {
+                    apply("\(worker * 500 + step)")
+                } else {
+                    let language = appCurrentLanguage
+                    XCTAssertEqual(language.languageCode, "fr")
+                    XCTAssertNotNil(language.primaryLanguage.table["Test.Title"].flatMap { Int($0) })
+                }
+            }
+        }
+        XCTAssertNil(original)
+        apply("last")
+        let key = "Test.Title"
+        XCTAssertEqual(translate(key: key, []), "last")
+    }
+
     func testExpandedPluralTablesMatchFlatStorageAndReleaseOnReplacement() {
         defer { resetLanguage() }
         let forms = ["zero", "one", "two", "few", "many", "other"]

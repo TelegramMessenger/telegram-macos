@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation; import LoomCore
 import ChatModeTypes
 import SwiftSignalKit
 import TelegramCore
@@ -35,5 +35,5 @@ public final class ChatLoadingReferenceModel: ChatAccessoryModel {
     }
 
     public override var mediaInset: CGFloat { story ? plate.mediaInset : 0 }
-    public override var quoteIcon: CGImage? { quote == nil ? nil : presentation.quoteIcon }
+    public override var quoteIcon: LoomPixelImage? { quote == nil ? nil : presentation.quoteIcon }
 }

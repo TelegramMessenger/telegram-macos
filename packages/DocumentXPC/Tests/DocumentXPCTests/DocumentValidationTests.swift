@@ -64,7 +64,7 @@ final class DocumentValidationTests: XCTestCase {
     }
 
     func testValidationCannotBeForgedInCodableInput() throws {
-        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false}],"isValid":true}"#.utf8)
+        let json = Data(#"{"text":"🦆","runs":[{"location":0,"length":1,"bold":false,"italic":false,"monospaced":false}],"isValid":true}"#.utf8)
         let value = try JSONDecoder().decode(DocumentAttributedText.self, from: json)
         XCTAssertFalse(value.isValid)
         XCTAssertNil(value.makeAttributedString())
@@ -94,12 +94,12 @@ final class DocumentValidationTests: XCTestCase {
         let first = rebuilt.attributes(at: 0, effectiveRange: nil)
         XCTAssertTrue(try XCTUnwrap(first[.font] as? NSFont).fontDescriptor.symbolicTraits.contains(.bold))
         XCTAssertEqual((first[.font] as? NSFont)?.pointSize, 15)
-        XCTAssertEqual(first[.foregroundColor] as? NSColor, NSColor(deviceRed: 0.1, green: 0.2, blue: 0.3, alpha: 1))
+        XCTAssertEqual((first[.foregroundColor] as? NSColor)?.cgColor, NSColor(deviceRed: 0.1, green: 0.2, blue: 0.3, alpha: 1).cgColor)
         XCTAssertEqual((first[.paragraphStyle] as? NSParagraphStyle)?.alignment, .center)
         let second = rebuilt.attributes(at: 5, effectiveRange: nil)
         XCTAssertTrue(try XCTUnwrap(second[.font] as? NSFont).fontDescriptor.symbolicTraits.contains(.italic))
         XCTAssertEqual(second[.underlineStyle] as? Int, 1)
-        XCTAssertEqual(second[.backgroundColor] as? NSColor, NSColor(deviceRed: 0.7, green: 0.6, blue: 0.5, alpha: 0.4))
+        XCTAssertEqual((second[.backgroundColor] as? NSColor)?.cgColor, NSColor(deviceRed: 0.7, green: 0.6, blue: 0.5, alpha: 0.4).cgColor)
         XCTAssertEqual((second[.paragraphStyle] as? NSParagraphStyle)?.alignment, .right)
         XCTAssertNil(second[.foregroundColor])
         let third = rebuilt.attributes(at: 12, effectiveRange: nil)

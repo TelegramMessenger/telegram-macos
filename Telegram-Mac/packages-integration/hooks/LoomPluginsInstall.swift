@@ -232,8 +232,8 @@ enum TelegramLoomPlugins {
         }
         let semaphore = DispatchSemaphore(value: 0)
         var outcome: Result<Data, ModelPreviewRemoteError> = .failure(.timeout)
-        let deadline = DispatchTime.now() + ModelPreviewServiceInterface.clientTimeout
-        _ = ModelPreviewRemote.shared.importPluginModel(path: tempURL.path, fileExtension: fileExtension, deadline: deadline) { result, finish in
+        let deadline = DispatchTime.now() + ModelPreviewRemote.clientTimeout
+        _ = ModelPreviewRemote.shared.importModel(path: tempURL.path, fileExtension: fileExtension, trust: .plugin, deadline: deadline) { result, finish in
             outcome = result
             finish()
             semaphore.signal()
@@ -252,12 +252,9 @@ enum TelegramLoomPlugins {
     }
 
     private static func decodeAudioViaXPC(data: Data, fileExtension: String) throws -> Data {
-        guard AudioDecodeClient.shared.isAvailable else {
-            throw LoomPluginError.unavailable("Audio decode service is unavailable")
-        }
         do {
             return try AudioDecodeClient.shared.decodeSync(data, fileExtension: fileExtension)
-        } catch AudioDecodeClientError.rejected(let failure) where failure != .busy && failure != .notSandboxed {
+        } catch IsolatedServiceError.rejected, IsolatedServiceError.invalidRequest {
             throw LoomPluginError.invalid("Sound could not be decoded")
         } catch {
             throw LoomPluginError.unavailable("Audio decode service failed")
@@ -316,7 +313,9 @@ enum TelegramLoomPlugins {
         WidgetPluginHooks.cards = points.contains(.widget) ? { context in
             guard let service = existing(context), let context = service.context else { return [] }
             return service.runtime.contributions(LoomPluginPoint.widget).prefix(4).compactMap {
-                PluginMount.make(context, item: $0, widgets: service)
+                let mount = PluginMount(context, item: $0)
+                mount.widgets = service
+                return LoomScreens.controller("plugin.mount", context: context, native: ["mount": mount]) as? LoomScreenController
             }
         } : nil
     }
@@ -336,7 +335,7 @@ enum TelegramLoomPlugins {
                 }, changed: changed)
             }
         }
-        LoomDeveloperHooks.makeAssistant = { context, window, request in
+        LoomDeveloperHooks.assistantContents = { context, window, request in
             let attachment = AIAssistantAttachment(
                 key: request.key,
                 title: request.title,
@@ -349,7 +348,7 @@ enum TelegramLoomPlugins {
                     AIAssistantAttachment.Command(text: "stop", description: "Stop the running project", run: request.stop),
                 ]
             )
-            return AIAssistantEmbeddedChat.make(context: context, window: window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
+            return AIAssistantEmbeddedChat.contents(context: context, window: window, key: request.key, title: request.title, place: "Loom Developer", attachment: attachment, newChat: request.newChat, greeting: request.greeting)
         }
         LoomDeveloperHooks.dictatorState = {
             let service = AIAssistantService.shared
@@ -419,9 +418,8 @@ enum TelegramLoomPlugins {
 
     private static func showUnsupportedSettings(_ context: any AccountContextProtocol) {
         guard let context = context as? AccountContext,
-              let screen = SettingsPluginHooks.controller(context: context, bundle: LoomPluginInterface.settingsBundle,
-                                                          state: ["available": .bool(false), "requiresNewerOS": .bool(true)],
-                                                          images: nil, onClose: {}) else { return }
+              let screen = LoomScreens.controller("plugin.settings", context: context,
+                  state: ["available": false, "requiresNewerOS": true]) as? LoomScreenController else { return }
         context.bindings.rootNavigation().push(screen)
     }
 
@@ -524,7 +522,7 @@ enum TelegramLoomPlugins {
     static func routeArrows(_ owner: NSObject, window: Window?, route: @escaping (NSEvent) -> Bool) {
         guard let window else { return }
         for key in arrowKeys {
-            window.set(handler: { event in route(event) ? .invoked : .rejected }, with: owner, for: key, priority: .high)
+            window.set(handler: { event in (event as? NSEvent).map(route) == true ? .invoked : .rejected }, with: owner, for: key, priority: .high)
         }
     }
 
@@ -642,15 +640,13 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         let postbox = context.account.postbox
         let publisherKey = (Bundle.main.object(forInfoDictionaryKey: "LoomPluginPublisherKey") as? String)
             .flatMap { Data(base64Encoded: $0) }
-        let trust: LoomPluginInstallTrust?
-        if #available(macOS 10.15, *) { trust = LoomPluginInstallTrust(publisherKey: publisherKey) }
-        else { trust = nil }
+        let trust = LoomPluginInstallTrust(publisherKey: publisherKey)
         let repository = (Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String)
             .flatMap { URL(string: $0) }
-            .flatMap { url in trust.flatMap { LoomPluginRepository(baseURL: url, trust: $0) } }
+            .flatMap { LoomPluginRepository(baseURL: $0, trust: trust) }
         let registry = try LoomPluginRegistry(root: root, store: { [weak context] in
             context?.loomStore ?? LoomStorePostbox.makeStore(postbox: postbox)
-        }, verifier: trust?.verifier, requireTrustedInstall: true, prepared: preparedRegistry,
+        }, verifier: trust.verifier, requireTrustedInstall: true, prepared: preparedRegistry,
            previousRunCrashed: AppDelegate.previousRunCrashed)
         let themeProvider = { [weak context] in context?.loomUI.refreshTheme().theme ?? .light }
         self.themeProvider = themeProvider
@@ -822,18 +818,15 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
             }
         }
         interface.pushPage = { [weak context] page in
-            guard let context, let screen = PluginMount.make(context, page: page) else { return false }
-            context.bindings.rootNavigation().push(screen)
-            return true
+            guard let context else { return false }
+            return LoomScreens.open("plugin.mount", context: context, native: ["mount": PluginMount(context, page: page)], presentation: .push) != nil
         }
         interface.showDetails = { [weak self] id in
             self?.showPluginDetailsModal(id, source: nil)
         }
         interface.presentModal = { [weak context, weak pluginInterface] request, event, closed in
-            guard let context, let pluginInterface, let modal = LoomScreens.make(
-                .bundled(id: request.id, bundle: LoomPluginInterface.settingsBundle), environment: context.loomUI, account: context,
-                state: request.state, media: request.media, images: pluginInterface.settingsImages, onClose: closed
-            ) as? LoomScreenModal else { return nil }
+            guard let context, let pluginInterface, let modal = LoomScreens.modal(request.id, context: context, state: request.state,
+                native: ["media": request.media as Any, "images": pluginInterface.settingsImages], onClose: closed) else { return nil }
             modal.screen.onEvent = event
             _ = LoomModalMorphContext.withSource(request.source ?? LoomModalMorphContext.current) {
                 LoomScreens.present(modal, for: context.window)
@@ -1038,11 +1031,8 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
                 if navigation.controller !== settingsScreen { navigation.to(index: index) }
                 return
             }
-            guard let screen = SettingsPluginHooks.controller(
-                context: context, bundle: LoomPluginInterface.settingsBundle,
-                state: interface.settingsState(), images: interface.settingsImages,
-                onClose: { [weak interface] in interface?.closeSettings() }
-            ) else { return }
+            guard let screen = LoomScreens.controller("plugin.settings", context: context, state: interface.settingsState(), native: ["images": interface.settingsImages],
+                onClose: { [weak interface] in interface?.closeSettings() }) as? LoomScreenController else { return }
             screen.onEvent = { [weak self, weak interface, weak screen] action, args in
                 let source = LoomPluginInterface.morphSource(of: screen?.loomView)
                     ?? (action == "add" ? { [weak screen] in screen?.navigationBarSurface?.interactionView(id: "navigation.action.0") ?? screen?.navigationBarSurface } : nil)
@@ -1079,17 +1069,14 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         guard runtime.available, let context else { return }
         if let detailsScreen, detailsScreen.hostModal != nil { return }
         interface.handleSettingsAction("details", args: [.string(id)])
-        guard let modal = LoomScreens.make(
-            .bundled(id: "plugin.details", bundle: LoomPluginInterface.settingsBundle), environment: context.loomUI, account: context,
-            state: interface.settingsState(), images: interface.settingsImages,
-            meta: ["presentation": .string("modal"), "width": .double(420), "height": .double(560), "closeButton": .bool(true)],
+        guard let modal = LoomScreens.modal("plugin.details", context: context, state: interface.settingsState().merging(["selectedID": .string(id)]) { $1 }, native: ["images": interface.settingsImages],
             onClose: { [weak self] in
                 guard let self else { return }
                 self.detailsID = nil
                 self.interface.handleSettingsAction("details", args: [.string("")])
                 if self.settingsScreen == nil { self.interface.settingsChanged = nil }
             }
-        ) as? LoomScreenModal else { return }
+        ) else { return }
         modal.screen.onEvent = { [weak interface, weak modal] action, args in
             interface?.handleSettingsAction(action, args: args, source: LoomPluginInterface.morphSource(of: modal?.screen.loomView))
         }
@@ -1317,10 +1304,10 @@ private final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
     }
 }
 
-final class PluginMount {
+final class PluginMount: LoomScreenLibrary {
     weak var screen: LoomScreenController?
     private weak var context: AccountContext?
-    private weak var widgets: TelegramLoomPluginAccount?
+    fileprivate weak var widgets: TelegramLoomPluginAccount?
     private let item: LoomPluginContribution?
     private var session: LoomPluginSession?
     private var widgetView: LoomView?
@@ -1328,7 +1315,7 @@ final class PluginMount {
     private(set) var page: LoomPluginPage?
     var onEnded: (() -> Void)?
 
-    private init(_ context: AccountContext, item: LoomPluginContribution?, page: LoomPluginPage?) {
+    init(_ context: AccountContext, item: LoomPluginContribution? = nil, page: LoomPluginPage? = nil) {
         self.context = context
         self.item = item
         self.page = page
@@ -1336,11 +1323,11 @@ final class PluginMount {
 
     deinit {
         appearance.dispose()
-        close()
+        release()
     }
 
     static func binding(_ controller: LoomScreenHost?) -> PluginMount? {
-        (controller as? LoomScreenController)?.hostObject("plugin.mount")
+        (controller as? LoomScreenController)?.host()
     }
 
     static func emptyPane(_ controller: LoomScreenHost?) -> PluginMount? {
@@ -1348,42 +1335,36 @@ final class PluginMount {
         return mount
     }
 
-    static func make(_ context: AccountContext, item: LoomPluginContribution) -> LoomScreenController? {
-        make(context, item: item, widgets: nil)
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.title = item?.title ?? page?.title
+        screen.state = [
+            "kind": .string(item?.point.rawValue ?? "page"),
+            "keepsInNavigation": page.map { .bool($0.keepsInNavigation) } ?? .null,
+            "controlsInset": LoomSkinHost.token("windowControlsInset", screen: "plugin.mount").map(Value.int) ?? .null
+        ]
+        screen.media = { [weak self] element, _ in self?.content(element) }
     }
 
-    fileprivate static func make(_ context: AccountContext, item: LoomPluginContribution? = nil, page: LoomPluginPage? = nil,
-                                 widgets: TelegramLoomPluginAccount? = nil) -> LoomScreenController? {
-        let mount = PluginMount(context, item: item, page: page)
-        mount.widgets = widgets
-        guard let screen = LoomScreens.make(.bundled(id: "plugin.mount", bundle: LoomPluginInterface.settingsBundle),
-            environment: context.loomUI, account: context, title: item?.title ?? page?.title, state: [
-                "kind": .string(item?.point.rawValue ?? "page"),
-                "transient": .bool(page?.keepsInNavigation == false),
-                "controlsInset": LoomSkinHost.token("windowControlsInset", screen: "plugin.mount").map(Value.int) ?? .null
-            ], media: { [weak mount] element, _ in mount?.content(element) }) as? LoomScreenController else { return nil }
-        _ = screen.hostObject("plugin.mount") { mount }
-        mount.screen = screen
-        screen.onEvent = { [weak mount] event, _ in mount?.perform(event) }
+    func attach(_ screen: LoomScreenController) {
+        self.screen = screen
+        screen.onEvent = { [weak self] event, _ in self?.perform(event) }
         screen.isEmbeddedPage = page?.ownsHeader != false
         screen.isBarReal = page != nil
-        if let page {
-            screen._frameRect = page.view.frame
-            screen.trailingBarFactory = { [weak page] screen in
-                guard let badge = page?.badge else { return nil }
-                badge.frame.size.height = screen.barHeight
-                return LoomDocumentModalView.HostedControl(view: badge)
-            }
-            page.onDismiss = { [weak mount] in mount?.ended() }
-            page.onBack = { [weak screen] in
-                guard let screen, let navigation = screen.navigationController, navigation.controller === screen else { return }
-                navigation.back()
-            }
+        guard let page else { return }
+        screen._frameRect = page.view.frame
+        screen.trailingBarFactory = { [weak page] screen in
+            guard let badge = page?.badge else { return nil }
+            badge.frame.size.height = screen.barHeight
+            return LoomDocumentModalView.HostedControl(view: badge)
         }
-        return screen
+        page.onDismiss = { [weak self] in self?.ended() }
+        page.onBack = { [weak screen] in
+            guard let screen, let navigation = screen.navigationController, navigation.controller === screen else { return }
+            navigation.back()
+        }
     }
 
-    func close() {
+    func release() {
         session?.cancel()
         page?.close()
     }
@@ -1431,9 +1412,9 @@ final class PluginMount {
             TelegramLoomPlugins.routeArrows(screen, window: screen.window) { [weak self] event in self?.page?.routeArrow(event) ?? false }
         case "stopRouting": TelegramLoomPlugins.stopRoutingArrows(screen, window: screen.window)
         case "clearPeer": context?.globalPeerHandler.set(.single(nil))
-        case "close": close()
-        case "checkStack": if screen.navigationController?.stack.firstIndex(of: screen) == nil { close() }
-        case "removed": if screen.view.window == nil { close() }
+        case "close": release()
+        case "checkStack": if screen.navigationController?.stack.firstIndex(of: screen) == nil { release() }
+        case "removed": if screen.view.window == nil { release() }
         case "fallback": onEnded?()
         case "dismiss":
             guard let navigation = screen.navigationController, navigation.stack.firstIndex(of: screen) != nil else { return }
@@ -1554,7 +1535,7 @@ final class LoomShareObject: ShareObject, ShareObjectPrefill {
         let context = self.context
         let threadIds = self.threadIds
         let silent = withoutSound
-        let atDate = scheduleDate
+        let atDate = scheduleDate, repeatPeriod = scheduleRepeatPeriod
         let caption = comment ?? ChatTextInputState()
         let media: Signal<Media?, NoError>
         let isQR = qrPath != nil
@@ -1582,10 +1563,10 @@ final class LoomShareObject: ShareObject, ShareObjectPrefill {
                     return context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> mapToSignal { peer -> Signal<[MessageId?], NoError> in
                         let replyId = makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer?._asPeer().isMonoForum ?? false)
                         func sendText() -> Signal<[MessageId?], NoError> {
-                            Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, sendPaidMessageStars: stars)
+                            Sender.enqueue(input: caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars)
                         }
                         guard let media else { return sendText() }
-                        let send = Sender.enqueue(media: [media], caption: isQR ? ChatTextInputState() : caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, sendPaidMessageStars: stars)
+                        let send = Sender.enqueue(media: [media], caption: isQR ? ChatTextInputState() : caption, context: context, peerId: peerId, replyId: replyId, threadId: threadId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendPaidMessageStars: stars)
                         return isQR && !caption.inputText.isEmpty ? (sendText() |> then(send)) : send
                     }
                 }

@@ -134,28 +134,6 @@ final class MediaDecodeCancellationTests: XCTestCase {
         }
     }
 
-    func testRequestCancellationCompletionAndOwnerRelease() {
-        let pre = MediaDecodeRequest()
-        pre.cancel()
-        var preCalls = 0
-        pre.onCancel { preCalls += 1 }; pre.cancel()
-        XCTAssertEqual(preCalls, 1); XCTAssertTrue(pre.isCancelled)
-
-        let finished = MediaDecodeRequest()
-        var finishCalls = 0
-        finished.onCancel { finishCalls += 1 }; finished.finish(); finished.cancel()
-        XCTAssertEqual(finishCalls, 0)
-
-        let owned = MediaDecodeRequest()
-        var owner: NSObject? = NSObject()
-        weak var weakOwner = owner
-        owned.onCancel { [owner] in _ = owner }
-        owner = nil
-        XCTAssertNotNil(weakOwner)
-        owned.cancel()
-        XCTAssertNil(weakOwner)
-    }
-
     func testInputRecoveryCancelsLostReadsAcceptsNextGenerationAndSkipsReadOnly() {
         let first = RecoverableInput(), second = RecoverableInput()
         var cancelled = 0

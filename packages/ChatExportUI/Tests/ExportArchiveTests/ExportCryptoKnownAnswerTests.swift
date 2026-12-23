@@ -1,11 +1,9 @@
-import CommonCrypto
+import ContentDigest
 import XCTest
 @testable import ExportArchive
 
 private func sha256Hex(_ bytes: [UInt8]) -> String {
-    var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-    _ = CC_SHA256(bytes, CC_LONG(bytes.count), &digest)
-    return ExportCrypto.hex(digest)
+    return SHA256Digest.hexadecimal(SHA256Digest.hash(bytes))
 }
 
 private func pattern(_ count: Int, seed: UInt32) -> [UInt8] {
@@ -40,6 +38,15 @@ final class ExportCryptoKnownAnswerTests: XCTestCase {
         XCTAssertThrowsError(try ExportCrypto.deriveKeys(password: "", salt: salt, iterations: 1))
         XCTAssertThrowsError(try ExportCrypto.deriveKeys(password: "x", salt: [], iterations: 1))
         XCTAssertThrowsError(try ExportCrypto.deriveKeys(password: "x", salt: salt, iterations: 0))
+    }
+
+    func testAuthenticationMatchesRFC4231() {
+        let message = Array("what do ya want for nothing?".utf8)
+        let expected = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        XCTAssertEqual(ExportCrypto.hex(ExportCrypto.hmac(key: Array("Jefe".utf8), [ExportCrypto.MessagePart(message)])), expected)
+        XCTAssertEqual(ExportCrypto.hex(ExportCrypto.hmac(key: Array("Jefe".utf8), [ExportCrypto.MessagePart(message, count: 5), ExportCrypto.MessagePart(Array(message[5...]))])), expected)
+        let longKey = [UInt8](repeating: 0xaa, count: 131)
+        XCTAssertEqual(ExportCrypto.hex(ExportCrypto.hmac(key: longKey, [ExportCrypto.MessagePart(Array("Test Using Larger Than Block-Size Key - Hash Key First".utf8))])), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
     }
 
     func testExpandAndPasswordCheckKnownAnswers() {

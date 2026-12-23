@@ -7,14 +7,17 @@ meta width = 340
 meta height = 300
 meta titleState = "titleKey"
 meta buttonState = "button"
-meta analytics = "chat.poll_create"
+meta analytics = existingOptions == nil ? "chat.poll_create" : "chat.poll_add_option"
+requires account
 
 import "./poll.text.loom"
 import account
+import app
 import messages
 import ui
 
 state session = ""
+state appLocale = nil from app.locale()
 state preset = nil from messages.pollPreset(session)
 state existingOptions = nil
 state configuredLimit = nil from account.config("poll_answers_max")
@@ -69,7 +72,7 @@ func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit()]
 
 func deadlineText() = deadlineDate != nil
-    ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")])
+    ? formatDate(deadlineDate, ["pattern": l10n("NewPoll.DateFormat")], appLocale.language)
     : (deadlineTimeout == 3600 ? l10n("NewPoll.Duration.1Hour")
     : (deadlineTimeout == 10800 ? l10n("NewPoll.Duration.3Hours")
     : (deadlineTimeout == 28800 ? l10n("NewPoll.Duration.8Hours")

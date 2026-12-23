@@ -3,7 +3,7 @@
 import PackageDescription
 
 let common: [Target.Dependency] = [
-    .product(name: "SharedCore", package: "SharedCore"),
+    .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
 ]
 
 let package = Package(
@@ -14,7 +14,7 @@ let package = Package(
         .library(name: "TelegramContextShare", targets: ["TelegramContextShare"]),
     ],
     dependencies: [
-        .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "Loom", path: "../Loom"), .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
@@ -26,6 +26,6 @@ let package = Package(
             dependencies: common,
             path: "Sources/TelegramContextShare",
             swiftSettings: [.define("SHARE")]),
-        .testTarget(name: "TelegramContextTests", dependencies: ["TelegramContext"] + common),
+        .testTarget(name: "TelegramContextTests", dependencies: ["TelegramContext", .product(name: "SharedCore", package: "SharedCore")]),
     ]
 )

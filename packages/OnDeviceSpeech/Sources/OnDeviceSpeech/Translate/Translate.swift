@@ -1,3 +1,4 @@
+import FoundationUtils
 import SwiftSignalKit
 import NaturalLanguage
 import Foundation
@@ -283,18 +284,10 @@ public struct Translate {
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.55 Safari/537.36" // 4.8%
         ]
     
-    @available(macOS 10.14, *)
-    private static let languageRecognizer = Atomic(value: NLLanguageRecognizer())
-
     public static func detectLanguage(for text: String) -> String? {
         let text = String(text.prefix(256))
         if #available(macOS 10.14, *) {
-            let hypotheses = languageRecognizer.with { recognizer -> [NLLanguage: Double] in
-                recognizer.processString(text)
-                let hypotheses = recognizer.languageHypotheses(withMaximum: 4)
-                recognizer.reset()
-                return hypotheses
-            }
+            let hypotheses = TextLanguageDetector.hypotheses(for: text, maximum: 4)
             
             
             func normalize(_ code: String) -> String {
@@ -318,18 +311,21 @@ public struct Translate {
         return nil
     }
 
+    static func translationURL(text: String, from: String?, to: String) -> URL? {
+        var uri = "https://translate.goo";
+        uri += "gleapis.com/transl";
+        uri += "ate_a";
+        uri += "/singl";
+        uri += "e?client=gtx&sl=" + (from ?? "auto") + "&tl=" + to + "&dt=t" + "&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
+        uri += text.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=;")))!
+        return URL(string: uri)
+    }
+
     public static func translateText(text: String, from: String?, to: String) -> Signal<(detect: String?, result: String), Error> {
         return Signal { subscriber in
             
             
-            var uri = "https://translate.goo";
-            uri += "gleapis.com/transl";
-            uri += "ate_a";
-            uri += "/singl";
-            uri += "e?client=gtx&sl=" + (from ?? "auto") + "&tl=" + to + "&dt=t" + "&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=";
-            uri += text.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlQueryAllowed)!
-            
-            var request = URLRequest(url: URL(string: uri)!)
+            var request = URLRequest(url: translationURL(text: text, from: from, to: to)!)
             request.httpMethod = "GET"
             request.setValue(userAgents[Int.random(in: 0 ..< userAgents.count)], forHTTPHeaderField: "User-Agent")
             let session = URLSession.shared

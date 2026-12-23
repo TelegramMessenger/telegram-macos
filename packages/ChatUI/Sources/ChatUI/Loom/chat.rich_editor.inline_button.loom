@@ -6,6 +6,7 @@ meta height = 300
 meta button = "Modal.Done"
 meta returnKey = "primary"
 meta analytics = "chat.rich_editor.inline_button"
+requires account
 
 import peers
 import app
@@ -18,6 +19,8 @@ state profileId = ""
 state pickedProfileName = ""
 state profile = nil from peers.peer(profileId)
 state style = "none"
+state isLink = false
+state color = nil
 state isBlockPill = false
 state showsDelete = true
 state pickVersion = 0
@@ -27,6 +30,10 @@ func displayProfileName() {
     if pickedProfileName != "" { return pickedProfileName }
     if profile == nil || profile.id != profileId { return "" }
     return profile.deleted ? l10n("Peer.DeletedUser") : (profile.title != "" ? profile.title : (profile.phone != "" ? profile.phone : " "))
+}
+
+on appear() {
+    if isLink { style = "link" } else if color != nil { style = color }
 }
 
 on submit(id) {

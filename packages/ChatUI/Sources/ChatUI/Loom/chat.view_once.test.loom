@@ -114,3 +114,9 @@ test "A supergroup message by this account has the outgoing close action" {
     set(attachment: ["incoming": true, "supergroup": true, "own": true, "audioVoiceFlags": []])
     expect(element("close").text == "Close")
 }
+
+test "waveform peaks include sparse and partial buckets" {
+    expect(waveformPeaks([2, 4, 1], 16) == [0.5, 1, 0.25, 0])
+    expect(waveformPeaks([1, 0, 2, 4, 3], 8) == [0.5, 1])
+    expect(waveformPeaks([], 8) == [0, 0])
+}

@@ -1,7 +1,10 @@
 test "the public total includes stake and distinguishes a positive reward" {
     set(data: ["peerId": 2, "accountPeerId": 1, "name": "Alice", "balance": 12500000000, "staked": 3500000000, "reward": 12000000], locale: ["decimalSeparator": ".", "groupingSeparator": ","])
     expect(contains(element("notice").text, "12.5") && contains(element("notice").text, "3.5"))
-    expect(contains(element("stake").text, "+0.012"))
+    expect(cardStake(data, locale).amount == "3.5 staked")
+    expect(contains(cardStake(data, locale).reward, "+0.012"))
+    expect(cardStake(["staked": 0], locale) == nil)
+    expect(cardStake(["staked": 1000000000000, "reward": 0], locale) == ["amount": "1,000 staked", "reward": ""])
 }
 
 test "peer card caps its width and opens receive for a populated address" {
@@ -1242,15 +1245,15 @@ test "the card returns in 0.3 seconds of the way it has come, or fades where it 
 
 test "the source is held only for a flight from it, and Reduce Motion drops the source on the way in and out" {
     handle("enter", args: [["from": 0, "since": 5, "dismissing": false, "source": [100, -180, 100, 30], "card": [0, 0, 360, 215], "inset": 10]])
-    expectEvent("hold", count: slotFlight() ? 0 : 1)
+    expectEvent("slot", args: [true], count: 1)
     handle("enter", args: [["from": 0, "since": 5, "dismissing": false, "source": nil, "card": [0, 0, 360, 215], "inset": 10]])
-    expectEvent("hold", count: slotFlight() ? 0 : 1)
+    expectEvent("slot", args: [true], count: 1)
     set(reduceMotion: true)
     handle("enter", args: [["from": 0, "since": 5, "dismissing": false, "source": [100, -180, 100, 30], "card": [0, 0, 360, 215], "inset": 10]])
-    expectEvent("hold", count: slotFlight() ? 0 : 1)
+    expectEvent("slot", args: [true], count: 1)
     expectEvent("flies", args: [0.25], count: 1)
     handle("leave", args: [["from": 1, "since": 5, "dismissing": true, "source": [100, -180, 100, 30], "card": [0, 0, 360, 215], "inset": 10]])
-    expectEvent("hold", count: slotFlight() ? 0 : 1)
+    expectEvent("slot", args: [true], count: 1)
     expect(state("faded"))
     advance(160)
     expectEvent("left", count: 1)
@@ -1321,4 +1324,55 @@ test "slot restores the balance only as the card returns" {
     expectEvent("slot", args: [false], count: 0)
     advance(20)
     expectEvent("slot", args: [false], count: 1)
+}
+
+test "the card preserves its projected corners without cutting through the backdrop" {
+    set(data: ["from": 0, "since": 5, "dismissing": false, "source": [100, -180, 150, 20], "card": [0, 0, 360, 215], "inset": 10], cardMotion: 0)
+    handle("enter", args: [state("data")])
+    expect(state("cardTrack").matrix[24][2] == 0 && state("cardTrack").matrix[24][6] == 0)
+    expect(state("cardTrack").matrix[24][3] != 0 || state("cardTrack").matrix[24][7] != 0)
+    expect(state("buttonTrack").opacity[22] == 0 && last(state("buttonTrack").opacity) == 1)
+    advance(200)
+    expect(!state("buttonShown"))
+    advance(600)
+    expect(state("buttonShown"))
+    handle("leave", args: [[...state("data"), "from": 1, "since": 5.8, "dismissing": true]])
+    expect(first(state("buttonTrack").opacity) == 1 && state("buttonTrack").opacity[18] == 0)
+    advance(170)
+    expectEvent("slot", args: [false], count: 0)
+    advance(20)
+    expectEvent("slot", args: [false], count: 1)
+}
+
+test "a rapid return cancels the delayed controls" {
+    set(cardMotion: 0)
+    handle("enter", args: [["from": 0, "since": 5, "source": [100, -180, 150, 20], "card": [0, 0, 360, 215], "inset": 10]])
+    handle("leave", args: [["from": 0.1, "since": 5.08, "source": [100, -180, 150, 20], "card": [0, 0, 360, 215], "inset": 10]])
+    advance(900)
+    expectEvent("slot", args: [false], count: 1)
+    expect(!state("buttonShown") && !state("noticeVisible") && !state("cardEnabled"))
+}
+
+test "hiding the notice leaves the return flight and backdrop running together" {
+    set(cardMotion: 0, data: ["source": [100, -180, 150, 20], "card": [0, 0, 360, 215], "inset": 10])
+    handle("enter", args: [[...state("data"), "from": 0, "since": 5, "dismissing": false]])
+    advance(800)
+    expect(state("noticeVisible"))
+    handle("leave", args: [[...state("data"), "from": 1, "since": 5.8, "dismissing": true]])
+    advance(60)
+    expect(!state("noticeVisible") && !state("faded"))
+    expect(state("backdropTrack").since == state("cardTrack").since)
+    expect(state("backdropTrack").duration == state("cardTrack").duration)
+    expect(abs(backdropAt(5.86) - 0.8) < 0.001)
+    expect(state("cardTrack").opacity[7] == 1)
+    expect(backdropAt(5.95) < backdropAt(5.86) && backdropAt(6.11) == 0)
+}
+
+test "My Profile shows a positive stake with the public balance notice" {
+    set(data: ["peerId": 1, "accountPeerId": 1, "balance": 12500000000, "staked": 3500000000, "reward": 12000000], locale: ["decimalSeparator": ".", "groupingSeparator": ","])
+    expect(element("notice").text == "Your balance is public due to blockchain transparency.")
+    expect(cardStake(data, locale).amount == "3.5 staked")
+    expect(contains(cardStake(data, locale).reward, "+0.012"))
+    expect(cardStake([...data, "staked": 0], locale) == nil)
+    expect(cardStake([...data, "staked": nil], locale) == nil)
 }

@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import Postbox
 import SwiftSignalKit
 
@@ -63,7 +62,7 @@ enum ChatLoomDrawnActivityMotion {
     }
 
     static func schedule(_ id: MessageId, at time: Double) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, time - CACurrentMediaTime())) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, time - ProcessInfo.processInfo.systemUptime)) {
             notify(id)
         }
     }

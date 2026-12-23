@@ -1,0 +1,11 @@
+state height = 300
+state ink = "#000000"
+state colors = []
+state shape = []
+state logo = 0
+state plane = ""
+state line = nil
+
+ZStack(alignment: .topLeading) {
+    QrStudioCardFace(height: height, ink: ink, colors: colors, shape: shape, logo: logo, line: line, plane: plane).id("card")
+}

@@ -5,6 +5,9 @@ test "a short name keeps the full size on the fixed card baseline" {
     expect(state("result").height == 29)
     expect(state("result").y == 269.5)
     expect(state("result").origin == 23.5703125)
+    expect(state("result").text == "DUROV")
+    expect(abs(state("result").x * 2 + state("result").sign + state("result").body - 301.5) <= 0.5)
+    expect(abs(state("result").signTop - state("result").top) < 1)
     handle("place", args: ["durov", 300, 369, 200, 2])
     expect(state("result").y == 294.5)
 }
@@ -15,4 +18,6 @@ test "a long name shrinks and stops at twelve points" {
     expect(state("result").size >= 12)
     handle("place", args: ["WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", 300, 319, 200, 2])
     expect(state("result").size == 12)
+    expect(state("result").sign + state("result").body == 260)
+    expect(state("result").x >= 20)
 }

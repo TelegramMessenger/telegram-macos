@@ -13,6 +13,8 @@ enum AnalyticsCommon {
     }
 }
 
+private final class AnalyticsFlowOwner {}
+
 public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
     public typealias Sink = (_ type: String, _ data: JSON) -> Void
     public static var maxSteps: Int { 50 }
@@ -49,7 +51,7 @@ public final class AnalyticsFlow<Spec: AnalyticsFlowSpec>: AnalyticsRevocable {
 
     convenience init(sink: @escaping Sink, clock: @escaping () -> TimeInterval, source: String? = nil) {
         let policy = AnalyticsCollectionPolicy()
-        let owner = NSObject()
+        let owner = AnalyticsFlowOwner()
         policy.setOwner(owner)
         policy.isEnabled = true
         self.init(scope: policy.makeScope(owner: owner, privacy: .ordinary), sink: sink, clock: clock, source: source)

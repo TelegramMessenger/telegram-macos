@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ChatCore
 import LoomCore
 import ChatCompactRows
@@ -13,7 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import Colors
+import Colors
 import InputView
 import InputDataUI
 
@@ -47,10 +47,10 @@ struct ChatCompactPollCard {
     }
 
     struct RichStyle {
-        let selectText: NSColor
+        let selectText: PlatformColor
         let strokeLinks: Bool
         let mayItems: Bool
-        let spoilerColor: NSColor
+        let spoilerColor: PlatformColor
         let spoilerRevealed: Bool
 
         func strokingLinks(_ value: Bool) -> RichStyle {
@@ -71,7 +71,7 @@ struct ChatCompactPollCard {
         let message: Message
         let isIncoming: Bool
         let isBubbled: Bool
-        let grayColor: NSColor
+        let grayColor: PlatformColor
         let identifiers: [Data]
         let isLoading: Bool
         let isClosed: Bool
@@ -106,7 +106,7 @@ struct ChatCompactPollCard {
     }
 
     static var maxWidth: CGFloat { ChatHistoryMetrics.current.pollMaxWidth }
-    static let explanationInsets = NSEdgeInsets(left: 8, right: 6, top: 3, bottom: 5)
+    static let explanationInsets = PlatformEdgeInsets(top: 3, left: 8, bottom: 5, right: 6)
     static let explanationMaxWidth: CGFloat = 300
     static let explanationMaxLines = 10
 
@@ -223,7 +223,7 @@ struct ChatCompactPollCard {
                                         isLoading: state.isLoading && optionIsMultiple,
                                         hideResults: hideResults && voted, recentVoters: recentVoters, media: option.media))
         }
-        let actionText = ChatPollActions.actionButtonText(poll: poll, isClosed: isClosed, isBotQuiz: isBotQuiz, hasSelected: hasSelected)
+        let actionText = ChatLoomDrawnPoll.actionLabel(closed: isClosed, multiple: poll.isMultiple, selected: hasSelected, botQuiz: isBotQuiz, isPublic: poll.publicity != .anonymous, count: poll.results.totalVoters ?? 0)
         var total: ChatTextSpans?
         if actionText == nil, !isBotQuiz {
             let totalCount = poll.results.totalVoters ?? 0
@@ -288,7 +288,7 @@ struct ChatCompactPollCard {
                                                         embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: image, file: file,
                                                         story: nil, attributes: [], instantPage: nil)
         let wp = WPLayoutPresentation(text: bubble.text, activity: activity, link: bubble.link, selectText: bubble.selectText,
-                                      ivIcon: chat.instantPageIcon(isIncoming, isBubbled, presentation: presentation), renderType: isBubbled ? .bubble : .list, pattern: nil)
+                                      renderType: isBubbled ? .bubble : .list, pattern: nil)
         let layout = WPMediaLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wp,
                                    approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings, autoplayMedia: entry.autoplayMedia,
                                    theme: presentation, mayCopyText: !message.isCopyProtected(cachedData: interaction.presentation.cachedData), entities: entities)
@@ -609,7 +609,7 @@ struct ChatCompactPollCard {
             let message = source.message
             if message.flags.contains(.Failed) || message.flags.contains(.Unsent) || message.flags.contains(.Sending) { return true }
             let existing = source.poll.options.map { $0.text }
-            ChatNavigationHooks.shared.showNewPoll(interaction, .addOption(messageId: message.id, existingOptions: existing), interaction.interactionContext.window, nil)
+            ChatNavigationHooks.shared.showNewPoll(interaction, .addOption(messageId: message.id, existingOptions: existing), nil)
             return true
         default:
             return false

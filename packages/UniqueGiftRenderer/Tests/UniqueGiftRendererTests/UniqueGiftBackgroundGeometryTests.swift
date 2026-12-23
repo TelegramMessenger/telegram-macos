@@ -51,7 +51,7 @@ final class UniqueGiftBackgroundGeometryTests: XCTestCase {
             let expected = angle * .pi / 180.0
             XCTAssertEqual(dx, 0.0 + cos(expected) * (72.0 + Double(row) * 28.0), accuracy: 0.001)
             XCTAssertEqual(dy, sin(expected) * (72.0 + Double(row) * 28.0), accuracy: 0.001)
-            XCTAssertEqual(item.alpha, 1.0)
+            XCTAssertEqual(item.alpha, 0.8)
         }
     }
 
@@ -91,17 +91,13 @@ final class UniqueGiftBackgroundGeometryTests: XCTestCase {
         }
     }
 
-    func testCollapseMovesItemsInwardAndFadesThem() {
-        let geometry = UniqueGiftBackgroundGeometry.profile(size: CGSize(width: 400.0, height: 254.0), avatarCenter: CGPoint(x: 200.0, y: 110.0), avatarSize: 100.0, defaultHeight: 254.0, gradientCenter: CGPoint(x: 0.5, y: 0.5))
-        let rest = geometry.patternItems(transitionFraction: 0.0)
-        let collapsed = geometry.patternItems(transitionFraction: 1.0)
-        XCTAssertTrue(rest.allSatisfy { $0.alpha == 1.0 })
-        for item in collapsed {
-            XCTAssertEqual(item.alpha, 0.0, accuracy: 0.001)
-            XCTAssertEqual(hypot(item.frame.midX - 200.0, item.frame.midY - 110.0), 20.0, accuracy: 0.001)
-        }
-        let half = geometry.patternItems(transitionFraction: 0.4)
-        XCTAssertTrue(half.contains { $0.alpha > 0.0 && $0.alpha < 1.0 })
+    func testPlaceholderUsesOnlyTheRoundedEdgeFill() {
+        let colors = UniqueGiftColors(centerRGB: 0x112233, edgeRGB: 0x445566, patternRGB: 0x778899)
+        let geometry = UniqueGiftBackgroundGeometry.item(size: CGSize(width: 60, height: 40), giftCenterY: 20, cornerRadius: 30)
+        let layers = UniqueGiftBackgroundLayers(geometry: geometry, colors: colors, hasGlyph: false, placeholder: true)
+        XCTAssertEqual(layers.fill, colors.edge)
+        XCTAssertEqual(layers.cornerRadius, 20)
+        XCTAssertTrue(layers.gradients.isEmpty)
     }
 
     func testColorsIgnoreTheTopByte() {

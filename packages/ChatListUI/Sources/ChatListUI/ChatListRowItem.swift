@@ -1,6 +1,6 @@
 import ChatModeTypes
-import CoreText
-import LoomAppKit; import FoundationUtils
+import LoomAppKit
+import FoundationUtils
 import Postbox
 import TelegramCore
 import ObjcUtils
@@ -111,8 +111,8 @@ final class ChatListMiniAppMenu {
         guard let layout = TextSystem.shapeSpans(text, font: .init(size: 13, weight: "medium"), theme: .light, maxWidth: .greatestFiniteMagnitude, alignment: .center),
               let line = layout.lines.first, let origin = layout.origins.first else { return nil }
         let localX = x - origin.x
-        guard localX < CTLineGetTypographicBounds(line, nil, nil, nil) else { return nil }
-        let index = CTLineGetStringIndexForPosition(line, CGPoint(x: localX, y: 0))
+        guard localX < line.width else { return nil }
+        let index = line.index(at: CGPoint(x: localX, y: 0))
         guard index >= 0, index <= layout.string.length else { return nil }
         let position = min(index, layout.string.length - 1)
         let string = layout.string
@@ -1328,7 +1328,7 @@ public class ChatListRowItem: ChatListRow {
     }
 
     private static func showPreview(context: any AccountContextProtocol, chatLocation: ChatLocation, holder: Atomic<ChatLocationContextHolder?>?) {
-        guard let controller = AppActions.perform(.chatListMakeChatControllerWithMode, context, (chatLocation, .preview, holder)) else { return }
+        guard let controller = LoomScreens.controller("chat.screen", context: context, native: ["location": chatLocation, "mode": ChatMode.preview, "holder": holder as Any]) as? LoomScreenController else { return }
         let navigation:LoomNavigationHost = LoomNavigationHost(controller, context.window)
         navigation._frameRect = NSMakeRect(0, 0, 400, 500)
         

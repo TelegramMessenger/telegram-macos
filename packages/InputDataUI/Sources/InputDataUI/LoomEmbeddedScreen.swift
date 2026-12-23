@@ -1,5 +1,4 @@
-import Cocoa
-import LoomCore
+import Foundation; import LoomCore
 import LoomUI
 import SwiftSignalKit
 import TelegramTheme
@@ -10,7 +9,7 @@ public final class LoomEmbeddedScreen {
     public let source: LoomScreenSource
     public private(set) var document: Document
     public weak var account: AnyObject?
-    public var externalScroll: ((NSEvent) -> Bool)?
+    public var externalScroll: ((PlatformInputEvent) -> Bool)?
     public var bindLazyRowResources: ((LoomView) -> Void)?
     public var onEvent: ((String, [Value]) -> Void)?
 
@@ -74,7 +73,7 @@ public final class LoomEmbeddedScreen {
         self.view = view
         self.account = account
         Self.live.add(self)
-        view.adoptBacking(of: NSApp.keyWindow ?? NSApp.mainWindow)
+        view.adoptBacking(of: nil)
         if let mediaMeasure { view.mediaMeasure = mediaMeasure }
         view.applyScreenDefaults(from: resolved.document)
         view.hostedViewsFollowScroll = true
@@ -203,7 +202,7 @@ public final class LoomEmbeddedScreen {
 }
 
 extension LoomScreenController {
-    public static func account(of view: NSView) -> AnyObject? {
+    public static func account(of view: PlatformHost) -> AnyObject? {
         owner(of: view)?.account ?? LoomEmbeddedScreen.live.allObjects.first { $0.view === view }?.account
     }
 }

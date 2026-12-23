@@ -148,13 +148,18 @@ class ShareObject {
 
     private func sendMedia(_ path: URL?, _ data: Data? = nil, to peerId: PeerId, threadId: Int32?) -> Signal<Float, NoError> {
         let sent: Signal<Float, StandaloneSendMessageError> = prepareMedia(path, data) |> mapToSignal { media in
-            return standaloneSendMessage(account: self.context.account, peerId: peerId, text: "", attributes: [], media: media, replyToMessageId: nil, threadId: threadId)
+            return standaloneSendMessage(account: self.context.account, peerId: peerId, text: "", attributes: self.topicAttributes(peerId, threadId: threadId), media: media, replyToMessageId: nil)
         }
         return tracked(sent)
     }
 
     private func sendText(_ text: String, to peerId: PeerId, threadId: Int32?) -> Signal<Float, NoError> {
-        return tracked(standaloneSendMessage(account: context.account, peerId: peerId, text: text, attributes: [], media: nil, replyToMessageId: nil, threadId: threadId) |> map { _ in return 1 })
+        return tracked(standaloneSendMessage(account: context.account, peerId: peerId, text: text, attributes: topicAttributes(peerId, threadId: threadId), media: nil, replyToMessageId: nil) |> map { _ in return 1 })
+    }
+
+    private func topicAttributes(_ peerId: PeerId, threadId: Int32?) -> [MessageAttribute] {
+        guard let threadId, threadId != 1 else { return [] }
+        return [ReplyMessageAttribute(messageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: threadId), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)]
     }
 
     private func tracked(_ sent: Signal<Float, StandaloneSendMessageError>) -> Signal<Float, NoError> {

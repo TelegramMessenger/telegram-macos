@@ -1,6 +1,6 @@
-import Cocoa
+import Foundation
 import TelegramUtils
-import LoomAppKit; import ColorEquality; import Colors
+import Colors
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -19,25 +19,21 @@ public final class PeerInfoSpawnEmojiPattern {
     private static let layout = Atomic(value: LoomLayoutPlan(document: document))
     private var patternTarget: InlineStickerItemLayer?
 
-    private let avatarBackgroundPatternContainer: CALayer = SimpleLayer()
-
-    public var patternLayer: CALayer {
-        return avatarBackgroundPatternContainer
-    }
+    public let patternLayer = SimpleLayer()
 
     private var avatarPatternContentLayers:[SimpleLayer] = []
-    private var patternColor: NSColor = .clear
+    private var patternColor: PlatformColor = .clear
 
     public var alphaOverride: CGFloat? = nil
     public var patternCenter: CGPoint?
-    public var size: NSSize
+    public var size: CGSize
 
     public var darkensCover: Bool = false
 
-    public init(size: NSSize) {
+    public init(size: CGSize) {
         self.size = size
-        avatarBackgroundPatternContainer.frame = prepare().frame("frame")
-        avatarBackgroundPatternContainer.masksToBounds = false
+        patternLayer.frame = prepare().frame("frame")
+        patternLayer.masksToBounds = false
     }
 
     private func prepare() -> LoomRecord {
@@ -45,14 +41,14 @@ public final class PeerInfoSpawnEmojiPattern {
     }
 
     public func set(fileId: Int64, tint: CGColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
-        set(fileId: fileId, color: NSColor(cgColor: tint) ?? .black, context: context, inlinePacksContext: inlinePacksContext, animated: animated)
+        set(fileId: fileId, color: PlatformColor(tint), context: context, inlinePacksContext: inlinePacksContext, animated: animated)
     }
 
-    public func set(fileId: Int64, color: NSColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
-        let color: NSColor = prepare().layoutName("tint") == "black" ? .black : color
+    public func set(fileId: Int64, color: PlatformColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
+        let color: PlatformColor = prepare().layoutName("tint") == "black" ? .black : color
         self.patternColor = color
         if patternTarget?.fileId != fileId || patternTarget?.textColor != color {
-            let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: NSMakeSize(64, 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in
+            let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: CGSize(width: 64, height: 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in
                 self?.updatePatternLayerImages(content)
             })
             patternTarget.noDelayBeforeplay = true
@@ -75,14 +71,14 @@ public final class PeerInfoSpawnEmojiPattern {
         }
     }
 
-    public func updateLayout(size: NSSize, transition: ContainedViewLayoutTransition) {
+    public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
         self.size = size
         let center = patternCenter.map { Value.list([.double($0.x), .double($0.y)]) }
         let plan = Self.layout.with {
             $0.evaluate("place", [.double(size.width), .double(size.height), center ?? .null, .double(fraction),
                 .bool(darkensCover), alphaOverride.map { .double($0) } ?? .null, .double(ContainerLayout.metric("patternScale"))])
         }
-        avatarBackgroundPatternContainer.frame = plan.frame("frame")
+        patternLayer.frame = plan.frame("frame")
         let items = plan["items"]?.asList ?? []
         while avatarPatternContentLayers.count > items.count {
             avatarPatternContentLayers.removeLast().removeFromSuperlayer()
@@ -92,7 +88,7 @@ public final class PeerInfoSpawnEmojiPattern {
             if avatarPatternContentLayers.count == index {
                 let layer = SimpleLayer()
                 layer.contents = patternTarget?.contents
-                avatarBackgroundPatternContainer.addSublayer(layer)
+                patternLayer.addSublayer(layer)
                 avatarPatternContentLayers.append(layer)
             }
             let layer = avatarPatternContentLayers[index]
@@ -106,7 +102,7 @@ public final class PeerInfoSpawnEmojiPattern {
     public func animateIn(delay: Double = 0) {
         let offsets: [Value] = avatarPatternContentLayers.map { [.double(-$0.position.x), .double(-$0.position.y)] }
         let items = avatarPatternContentLayers.enumerated().map { LoomKeyframePlayer.Target.play("spawn.item.\($0.offset)", on: $0.element) }
-        Self.motion.play("spawnIn", [.list(offsets), .double(delay), .double(ContainerLayout.metric("patternSpawn"))], items + [.play("spawn.container", on: avatarBackgroundPatternContainer)])
+        Self.motion.play("spawnIn", [.list(offsets), .double(delay), .double(ContainerLayout.metric("patternSpawn"))], items + [.play("spawn.container", on: patternLayer)])
     }
 
     private func updatePatternLayerImages(_ image: CGImage) {

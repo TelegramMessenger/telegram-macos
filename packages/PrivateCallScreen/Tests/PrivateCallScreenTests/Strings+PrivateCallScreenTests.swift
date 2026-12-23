@@ -26,6 +26,7 @@ enum L {
         static var commonCamera: String { Localization.translate(key: "VoiceOver.Common.Camera", hash: 0xdd948a37df84c061) }
         static var commonDecline: String { Localization.translate(key: "VoiceOver.Common.Decline", hash: 0x32ef5f4128c8e9e2) }
         static var commonEndCall: String { Localization.translate(key: "VoiceOver.Common.EndCall", hash: 0x050e2e3fe8cd7be2) }
+        static var commonExpand: String { Localization.translate(key: "VoiceOver.Common.Expand", hash: 0xe03d74a2edd97911) }
         static var commonHide: String { Localization.translate(key: "VoiceOver.Common.Hide", hash: 0x6213a2b54d9898ef) }
         static var commonInvite: String { Localization.translate(key: "VoiceOver.Common.Invite", hash: 0x3c836fee2c1b280c) }
         static var commonMute: String { Localization.translate(key: "VoiceOver.Common.Mute", hash: 0x9842d6f6fb72bc0b) }
@@ -33,5 +34,6 @@ enum L {
         static var commonSettings: String { Localization.translate(key: "VoiceOver.Common.Settings", hash: 0x80dde176c354be0f) }
         static var commonShareScreen: String { Localization.translate(key: "VoiceOver.Common.ShareScreen", hash: 0x226a43aa893c508d) }
         static var commonUnmute: String { Localization.translate(key: "VoiceOver.Common.Unmute", hash: 0x5ee547b2d7d04079) }
+        static var commonVideo: String { Localization.translate(key: "VoiceOver.Common.Video", hash: 0x8cfd3c0833120ebe) }
     }
 }

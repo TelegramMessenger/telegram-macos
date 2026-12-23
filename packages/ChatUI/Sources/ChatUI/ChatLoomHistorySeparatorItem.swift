@@ -1,4 +1,5 @@
-import AppKit
+import Colors
+import Foundation
 import ChatCore
 import ChatDrawnRows
 import ChatHistoryModel
@@ -162,7 +163,7 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
 
     override var stableId: AnyHashable { entry.stableId }
     override var instantlyResize: Bool { true }
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var accessibilityLabel: String? {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
@@ -230,7 +231,7 @@ final class ChatLoomHistoryDateItem: ChatLoomHistorySeparatorItem, ChatHistoryDa
 
 final class ChatLoomHistoryTopicItem: ChatLoomHistorySeparatorItem {
     var context: (any AccountContextProtocol)? { interaction?.interactionContext }
-    var color: NSColor { presentation.chatServiceItemTextColor }
+    var color: PlatformColor { presentation.chatServiceItemTextColor }
     var allowsBlur: Bool { !TelegramUtilsHooks.shared.isLite(.blur) }
     override func accessibilityPerformPress() -> Bool {
         ChatLoomDrawnService.perform(.topic, item: self)

@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import FeatureNavigation
 import InlineStickerLayer
@@ -14,7 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
-import LoomAppKit; import Colors; import ColorEquality; import FoundationUtils
+import LoomAppKit; import Colors; import FoundationUtils
 
 final class ChatEmptyPeerOverlay {
     private enum Asset {
@@ -116,7 +116,7 @@ final class ChatEmptyPeerOverlay {
         let art = item.managedBotColors.map { colors in
             func icon(_ name: TelegramThemeImage) -> Value {
                 let icon = TelegramThemeHooks.shared.image(name)
-                guard let image = icon.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return .null }
+                guard let image = icon.cgImage else { return .null }
                 return assetRecord(.image(image), key: name.rawValue, size: icon.size)
             }
             return dimensions(Metrics.managedBotPreview, [
@@ -324,7 +324,7 @@ final class ChatEmptyPeerOverlay {
     }
 }
 
-private final class EmptyPeerStickerLayer: LoomHostedLayer {
+private final class EmptyPeerStickerLayer: LoomLayerProvider {
     private let sticker: InlineStickerItemLayer
     private weak var context: (any AccountContextProtocol)?
 
@@ -336,17 +336,17 @@ private final class EmptyPeerStickerLayer: LoomHostedLayer {
 
     deinit { sticker.isPlayable = false }
 
-    var layer: CALayer { sticker }
+    var nativeContent: LoomHostLayer { sticker }
     var playsMedia: Bool { true }
 
-    func hosted(in view: NSView?) {
-        sticker.superview = view
+    func attached(to view: LoomHost?) {
+        sticker.superview = view as? PlatformHost
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
 
     func setPlayable(_ value: Bool) {
-        let playable = value && context?.isLite(.emoji) == false && sticker.superview?.window?.isKeyWindow == true
+        let playable = value && context?.isLite(.emoji) == false && sticker.superview?.hostWindow?.isKeyWindow == true
         sticker.isPlayable = playable
         if playable { sticker.resumeIfNeeded() }
     }

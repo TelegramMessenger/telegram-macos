@@ -23,13 +23,17 @@ struct ImageDecodeProcessIdentity: Hashable {
         self.generation = generation
     }
 
-    init?(connection: NSXPCConnection) {
+    init?(connection: ImageDecodeConnection) {
         let pid = connection.processIdentifier
         guard pid > 0 else { return nil }
+        #if os(macOS)
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         let read = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)
         self.init(pid: pid, generation: read == size ? info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec : 0)
+        #else
+        self.init(pid: pid, generation: 0)
+        #endif
     }
 }
 
@@ -320,8 +324,11 @@ public final class ImageDecodeClient {
     private static func embedded(bundle: Bundle) -> ImageDecodeClient {
         let url = bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(ImageDecodeLimits.bundleName)")
         return ImageDecodeClient {
-            guard let name = Bundle(url: url)?.bundleIdentifier else { return nil }
-            return NSXPCConnection(serviceName: name)
+            #if os(macOS)
+            return Bundle(url: url)?.bundleIdentifier.map { NSXPCConnection(serviceName: $0) }
+            #else
+            return nil
+            #endif
         }
     }
 
@@ -411,13 +418,13 @@ public final class ImageDecodeClient {
     private let queue = DispatchQueue(label: "org.telegram.ImageDecode.client", qos: .userInitiated, autoreleaseFrequency: .workItem, target: nil)
     private let controlQueue = DispatchQueue(label: "org.telegram.ImageDecode.control", qos: .userInitiated, autoreleaseFrequency: .workItem, target: nil)
     private var sendSequence: UInt64 = 0
-    private let makeConnection: () -> NSXPCConnection?
+    private let makeConnection: () -> ImageDecodeConnection?
     private let cachesResults: Bool
     private let cache: ImageDecodeCache<CacheKey, CachedResult>
     private let identityIndex: IdentityIndex
     private let admission = ImageDecodeAdmission(maximumCount: ImageDecodeLimits.maximumQueued, maximumBytes: ImageDecodeLimits.maximumPendingBytes)
     private var state = State.stopped
-    private var connection: NSXPCConnection?
+    private var connection: ImageDecodeConnection?
     private var processIdentity: ImageDecodeProcessIdentity?
     private var serviceProgress: ImageDecodeServiceProgress?
     private var generation: UInt64 = 0
@@ -457,7 +464,7 @@ public final class ImageDecodeClient {
         set { instanceLog = newValue }
     }
 
-    public init(cachesResults: Bool = true, makeConnection: @escaping () -> NSXPCConnection?) {
+    public init(cachesResults: Bool = true, makeConnection: @escaping () -> ImageDecodeConnection?) {
         self.makeConnection = makeConnection
         self.cachesResults = cachesResults
         let identityIndex = IdentityIndex()
@@ -513,9 +520,9 @@ public final class ImageDecodeClient {
     private func updateVisibility() {
         guard state == .ready else { return }
         let generation = self.generation
-        let proxy = connection?.remoteObjectProxyWithErrorHandler { [weak self] _ in
+        let proxy = connection?.service(blocking: false) { [weak self] _ in
             self?.queue.async { [weak self] in self?.lost(generation: generation) }
-        } as? ImageDecodeServiceXPC
+        }
         proxy?.setVisibleConsumer?(!visibleConsumers.isEmpty)
     }
 
@@ -900,13 +907,10 @@ public final class ImageDecodeClient {
         generation &+= 1
         let generation = self.generation
         state = .starting
-        connection.remoteObjectInterface = ImageDecodeLimits.interface()
-        connection.interruptionHandler = { [weak self] in self?.queue.async { [weak self] in self?.lost(generation: generation) } }
-        connection.invalidationHandler = { [weak self] in self?.queue.async { [weak self] in self?.lost(generation: generation) } }
-        connection.resume()
+        connection.open { [weak self] in self?.queue.async { [weak self] in self?.lost(generation: generation) } }
         sendSequence = 0
         controlQueue.async { [weak self] in
-            let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "handshake") } } as? ImageDecodeServiceXPC
+            let proxy = connection.service(blocking: true) { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "handshake") } }
             if let board = board { proxy?.attachBoard(board) }
             proxy?.pingProgress? { [weak self] sandboxed, completed in
                 self?.queue.async { [weak self] in
@@ -1003,9 +1007,9 @@ public final class ImageDecodeClient {
                             }
                         }
                     }
-                    guard let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler({ [weak self] error in
+                    guard let proxy = connection.service(blocking: true, onError: { [weak self] error in
                         self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "skip") }
-                    }) as? ImageDecodeServiceXPC else {
+                    }) else {
                         releaseSlot()
                         return
                     }
@@ -1013,7 +1017,7 @@ public final class ImageDecodeClient {
                     return
                 }
                 guard action == 1 else { return }
-                let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "decode") } } as? ImageDecodeServiceXPC
+                let proxy = connection.service(blocking: true) { [weak self] error in self?.queue.async { [weak self] in self?.connectionFailed(error, generation: generation, phase: "decode") } }
                 proxy?.decode?(request.data, options: sentOptions, slot: slot, sequence: sequence) { [weak self] surface, pixels, metadata in
                     progress?.noteReply()
                     let isBusy = metadata?["status"] as? String == "busy"
@@ -1139,9 +1143,9 @@ public final class ImageDecodeClient {
             self.heartbeatTimeoutTask = timeoutTask
             self.queue.asyncAfter(deadline: .now() + self.responseTimeout, execute: timeoutTask)
             self.controlQueue.async { [weak self] in
-                let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { [weak self] _ in
+                let proxy = connection.service(blocking: true) { [weak self] _ in
                     self?.queue.async { [weak self] in self?.lost(generation: generation) }
-                } as? ImageDecodeServiceXPC
+                }
                 proxy?.pingProgress? { [weak self] sandboxed, completed in
                     self?.queue.async { [weak self] in
                         guard let self = self, self.generation == generation, self.state == .ready else { return }

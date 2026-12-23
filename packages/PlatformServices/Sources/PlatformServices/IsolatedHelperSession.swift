@@ -1,0 +1,108 @@
+import Foundation
+
+public struct IsolatedHelperRequest {
+    public let id: UInt64
+    public let operation: IsolatedOperationID
+    public let payload: Data
+    public let timeLimit: TimeInterval
+    public var attachments = IsolatedAttachments()
+
+    public var message: IsolatedMessage { IsolatedMessage(payload, attachments: attachments) }
+}
+
+public struct IsolatedHelperSession {
+    public enum Event {
+        case start
+        case request(IsolatedHelperRequest)
+        case cancel(UInt64)
+        case respond(IsolatedMessage)
+    }
+
+    private enum Phase {
+        case idle, starting, ready
+    }
+
+    private let helper: IsolatedHelper
+    private var phase = Phase.idle
+    private var generation: UInt64 = 0
+    private var active: [UInt64: IsolatedHelperRequest] = [:]
+    private var lastID: UInt64 = 0
+    private var decoder = IsolatedFrameDecoder()
+
+    public init(helper: IsolatedHelper) { self.helper = helper }
+
+    public mutating func receive(_ bytes: Data, attachments: IsolatedAttachments = IsolatedAttachments()) throws -> [Event] {
+        decoder.append(IsolatedMessage(bytes, attachments: attachments))
+        var events: [Event] = []
+        while let frame = try nextFrame() {
+            let header = frame.header
+            switch header.kind {
+            case .start:
+                phase = .starting
+                generation = header.generation
+                events.append(.start)
+            case .request:
+                let request = IsolatedHelperRequest(id: header.requestID, operation: header.operation, payload: frame.payload,
+                                                    timeLimit: TimeInterval(header.detail) / 1000, attachments: frame.attachments)
+                active[request.id] = request
+                lastID = request.id
+                if helper.operations[request.operation]?.accepts(request: request.message) == true {
+                    events.append(.request(request))
+                } else if let refusal = fail(.malformedInput, to: request.id) {
+                    events.append(.respond(refusal))
+                }
+            case .cancel:
+                if active[header.requestID] != nil { events.append(.cancel(header.requestID)) }
+            case .ready, .reply, .failure:
+                throw IsolatedFrameError.unexpectedFrame
+            }
+        }
+        return events
+    }
+
+    public func finish() throws { try decoder.finish() }
+
+    public mutating func ready() -> IsolatedMessage? {
+        guard case .starting = phase else { return nil }
+        phase = .ready
+        return IsolatedMessage(IsolatedFrame(IsolatedFrame.Header(kind: .ready, generation: generation)).encoded)
+    }
+
+    public mutating func reply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedMessage? {
+        guard let request = active[id] else { return nil }
+        guard helper.operations[request.operation]?.accepts(reply: message, to: request.message) == true else { return fail(.internalError, to: id) }
+        return answer(request, .reply, message: message)
+    }
+
+    mutating func uncheckedReply(_ message: IsolatedMessage, to id: UInt64) -> IsolatedMessage? {
+        active[id].map { answer($0, .reply, message: message) }
+    }
+
+    public mutating func fail(_ code: IsolatedFailureCode, to id: UInt64) -> IsolatedMessage? {
+        guard let request = active[id] else { return nil }
+        return answer(request, .failure, detail: code.rawValue)
+    }
+
+    private mutating func answer(_ request: IsolatedHelperRequest, _ kind: IsolatedFrame.Kind, detail: UInt32 = 0,
+                                 message: IsolatedMessage = IsolatedMessage(Data())) -> IsolatedMessage {
+        active[request.id] = nil
+        let frame = IsolatedFrame(IsolatedFrame.Header(kind: kind, generation: generation, requestID: request.id, operation: request.operation, detail: detail), payload: message.data)
+        return IsolatedMessage(frame.encoded, attachments: message.attachments)
+    }
+
+    private mutating func nextFrame() throws -> IsolatedFrame? {
+        let phase = self.phase, generation = self.generation, isBusy = active.count >= helper.maximumConcurrentRequests, lastID = self.lastID, operations = helper.operations
+        return try decoder.next { header in
+            switch (header.kind, phase) {
+            case (.start, .idle): return
+            case (.request, .ready):
+                guard header.generation == generation, !isBusy, header.requestID > lastID,
+                      let operation = operations[header.operation] else { throw IsolatedFrameError.unexpectedFrame }
+                guard header.payloadBytes <= operation.maximumRequestBytes else { throw IsolatedFrameError.excessLength }
+            case (.cancel, .ready):
+                guard header.generation == generation, header.requestID <= lastID else { throw IsolatedFrameError.unexpectedFrame }
+            default: throw IsolatedFrameError.unexpectedFrame
+            }
+        }
+    }
+}

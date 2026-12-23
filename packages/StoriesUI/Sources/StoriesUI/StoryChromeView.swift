@@ -1,10 +1,9 @@
-import AppKit
 import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramContext
 import TelegramTheme
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
 
 final class StoryChromeView {
     private let screen: LoomEmbeddedScreen
@@ -27,11 +26,11 @@ final class StoryChromeView {
     private lazy var liveBadge = generateLiveStreamBadge(fontSize: 9.5)
 
     var onEvent: ((String, [Value]) -> Void)?
-    weak var magnifyTarget: NSView?
-    var yieldsSurface: ((NSPoint) -> Bool)?
+    weak var magnifyTarget: PlatformHost?
+    var yieldsSurface: ((CGPoint) -> Bool)?
 
     init?(context: any AccountContextProtocol) {
-        let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { NSFont.avatar($0.width > 20 ? 13 : 4) })
+        let images = LoomPeerAvatars.make(account: context.account, fallback: badges, placeholderFont: { LoomFont.avatar($0.width > 20 ? 13 : 4) })
         let hub = StoryChromeHub()
         let libraries = LoomLibraries([])
         let captionText = LoomHostText(limit: 2)
@@ -70,7 +69,7 @@ final class StoryChromeView {
         }
         screen.view.onHostMagnify = { [weak self] event in
             guard let self, let magnifyTarget = self.magnifyTarget, self.surfaceTakes(event: event) else { return false }
-            if event.type == .smartMagnify { magnifyTarget.smartMagnify(with: event) } else { magnifyTarget.magnify(with: event) }
+            magnifyTarget.deliver(event)
             return true
         }
         libraries.linkValue = { [weak self] in self?.captionLinkValue($0) }
@@ -84,7 +83,7 @@ final class StoryChromeView {
         }
         screen.externalScroll = { [weak self] event in
             guard let self, captionArguments?.interaction.presentation.inTransition == true else { return false }
-            view.superview?.scrollWheel(with: event)
+            view.parentHost?.deliver(event)
             return true
         }
         screen.onEvent = { [weak self] name, arguments in
@@ -93,20 +92,20 @@ final class StoryChromeView {
         }
     }
 
-    var currentEvent: NSEvent? {
-        screen.view.menuEvent ?? Platform.current.input.nativeEvent
+    var currentEvent: PlatformInputEvent? {
+        screen.view.menuEvent ?? Platform.current.input.currentEvent
     }
 
-    private func surfaceTakes(_ point: NSPoint) -> Bool {
-        surfaceTakes(local: screen.view.convert(point, from: screen.view.superview))
+    private func surfaceTakes(_ point: CGPoint) -> Bool {
+        surfaceTakes(local: screen.view.point(point, fromHost: screen.view.parentHost))
     }
 
-    private func surfaceTakes(local: NSPoint) -> Bool {
+    private func surfaceTakes(local: CGPoint) -> Bool {
         screen.view.interactiveElement(at: local)?.style.id == "surface"
     }
 
-    private func surfaceTakes(event: NSEvent) -> Bool {
-        surfaceTakes(local: screen.view.convert(event.locationInWindow, from: nil))
+    private func surfaceTakes(event: PlatformInputEvent) -> Bool {
+        surfaceTakes(local: screen.view.point(event.locationInWindow, fromHost: nil))
     }
 
     func layout() {

@@ -1,4 +1,3 @@
-import Cocoa
 import ChatDrawnRows
 import LoomCore
 import LoomUI
@@ -10,8 +9,8 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit
-import Quartz.ImageKit
+import PlatformServices
+import Foundation
 
 final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     static let verticalInset: CGFloat = 4
@@ -37,14 +36,14 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     }
     private(set) var cardFrame: CGRect = .zero
 
-    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool?) -> ChatCompactUnsupportedItem? {
         guard let message = ChatMessageEligibility.unsupportedMessage(in: entry), let itemType = entry.itemType else { return nil }
         return ChatCompactUnsupportedItem(size, entry: entry, message: message, itemType: itemType, interaction: interaction,
                                           presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, message: Message, itemType: ChatItemType, interaction: ChatInteraction,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, message: Message, itemType: ChatItemType, interaction: ChatInteraction,
                  presentation: TelegramPresentationTheme, channelCommentButton: Bool?) {
         self.entry = entry
         self.chatInteraction = interaction
@@ -61,7 +60,7 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     var isSharable: Bool { false }
     var canHasFloatingPhoto: Bool { false }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { cardFrame.height + Self.verticalInset * 2 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id }
     override var accessibilityIsSelected: Bool { isSelectedMessage }
@@ -99,12 +98,12 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
         #endif
     }
 
-    static func updateLink(color: NSColor, font: NSFont) -> ChatTextSpans {
+    static func updateLink(color: PlatformColor, font: LoomFont) -> ChatTextSpans {
         let title = L.chat.unsupportedUpdate
         return ChatTextSpans(segments: [.init(title, link: LinkHooks.shared.callbackLink(title, { _ in openAppUpdate() }))], color: color, font: font)
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }
@@ -159,8 +158,8 @@ extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupported
     func drawnAdmit(images: ChatLoomBubbleImages) -> ChatLoomTextBubble.Registered? {
         let pill = layout.pillRect(in: cardFrame)
         guard ChatLoomDrawnRecord.validRect(cardFrame), ChatLoomDrawnRecord.validRect(pill), cardFrame.contains(pill),
-              let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground)._cgImage,
-              let foreground = TelegramThemeHooks.shared.image(.iconUnsupportedForeground)._cgImage,
+              let background = TelegramThemeHooks.shared.image(.iconUnsupportedBackground).cgImage,
+              let foreground = TelegramThemeHooks.shared.image(.iconUnsupportedForeground).cgImage,
               let names = images.admit([background, foreground]) else { return nil }
         return .init(value: ["kind": "unsupported", "svc": true, "frame": ChatLoomDrawnRecord.rect(cardFrame), "card": warningCard,
                              "silhouette": .string(names[0]), "plane": .string(names[1])],

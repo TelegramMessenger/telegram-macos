@@ -32,6 +32,9 @@ final class DeveloperBubbleDropTests: StudioTestCase {
         defaults.removePersistentDomain(forName: suite)
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let pluginIdx = try XCTUnwrap(items.firstIndex { $0.pluginID == "assistant.unread" })
+        XCTAssertEqual(StudioWorkbench.selectedItem(in: items, projectID: "assistant.unread"), pluginIdx)
+        XCTAssertEqual(StudioWorkbench.selectedItem(in: items, projectID: "assistant.missing"), 0)
+        XCTAssertEqual(StudioWorkbench.selectedItem(in: items, projectID: nil), 0)
         let browser = LoomEditorBrowserView(items: items, selected: pluginIdx, frame: NSRect(x: 0, y: 0, width: 1380, height: 840), layoutStore: LoomEditorLayoutStore(defaults: defaults, prefix: "drop."))
         let window = NSWindow(contentRect: browser.frame, styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         LoomEditorWindowStyle.configure(window)
@@ -58,6 +61,15 @@ final class DeveloperBubbleDropTests: StudioTestCase {
         XCTAssertEqual(pluginTarget.zone, .sidebarPlugin)
         XCTAssertEqual(workbench.session.attachedContext?.chipTitle, "Working with: Plugin · Unread")
         XCTAssertTrue(pluginTarget.contextSummary()?.contains("plugin.json") == true)
+
+        XCTAssertEqual(workbench.bubble.view.frame, StudioBubbleLayout.frame(in: editor.bounds.size))
+        window.setContentSize(NSSize(width: 1200, height: 560))
+        browser.layoutSubtreeIfNeeded()
+        XCTAssertEqual(workbench.bubble.view.frame, StudioBubbleLayout.frame(in: editor.bounds.size))
+        XCTAssertLessThan(workbench.bubble.view.frame.height, StudioBubbleLayout.size.height)
+        window.setContentSize(NSSize(width: 1380, height: 840))
+        browser.layoutSubtreeIfNeeded()
+        XCTAssertEqual(workbench.bubble.view.frame, StudioBubbleLayout.frame(in: editor.bounds.size))
 
         editor.select((editor.source as NSString).range(of: #"Header(text: "Unread")"#))
         let editorTarget = try drop(at: try XCTUnwrap(editor.zoneCenterInWindow(for: .editor)))

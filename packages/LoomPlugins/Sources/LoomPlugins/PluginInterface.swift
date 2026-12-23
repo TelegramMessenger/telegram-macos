@@ -809,25 +809,22 @@ public final class LoomPluginInterface {
         let pages = Dictionary(grouping: runtime.contributions(LoomPluginPoint.settings), by: \.pluginID)
         let plugins = records.map { plugin in
             let id = plugin.manifest.id
-            let titles = plugin.grants.sorted().map { permission($0, bot: plugin.manifest.bot).title }
             let reasons = id == selectedJournal ? runtime.registry.permissionReasons(id, locale: locale()) : [:]
             return Value.record([
                 "id": .string(id), "name": .string(plugin.manifest.name),
-                "initial": .string(String(plugin.manifest.name.prefix(1)).uppercased()),
                 "icon": .string(iconName(plugin)),
-                "publisher": .string(format("PublisherVersion", plugin.manifest.author, plugin.manifest.version.description)),
-                "signer": .string(signerText(plugin.signer)),
-                "places": .string(id == selectedJournal ? installationPlaces(plugin.manifest) : ""),
+                "author": .string(plugin.manifest.author), "version": .string(plugin.manifest.version.description),
+                "signature": plugin.signer.map(Value.string) ?? .null,
+                "points": .list(id == selectedJournal ? plugin.manifest.places(localize: localize).map(Value.string) : []),
                 "enabled": .bool(plugin.enabled), "notice": .string(plugin.notice ?? ""),
                 "hasEmptyChat": .bool(plugin.manifest.emptyChatEntry != nil), "emptyChat": .bool(plugin.showsWhenNoChat == true),
                 "origin": .string(origin?(id) ?? ""), "undoable": .bool(undo != nil && origin?(id) != nil),
                 "editable": .bool(editInDeveloper != nil && origin?(id) == nil), "modified": .bool(plugin.origin != nil),
-                "editedFrom": .string(plugin.origin.map { format("EditedFrom", $0.version.description, signerText($0.signer)) } ?? ""),
-                "pendingUpdate": .string(plugin.origin?.update.map { format("CopyUpdateNotice", plugin.manifest.name, $0.version.description) } ?? ""),
+                "originalVersion": plugin.origin.map { .string($0.version.description) } ?? .null,
+                "originalSigner": plugin.origin?.signer.map(Value.string) ?? .null,
+                "pendingVersion": plugin.origin?.update.map { .string($0.version.description) } ?? .null,
                 "updateDismissed": .bool(plugin.origin?.update?.dismissed == true),
-                "granted": .string(titles.isEmpty ? localize("Plugins.NoGranted") : format("Granted", titles.joined(separator: ", "))),
                 "grants": permissionValues(plugin.manifest, allowed: plugin.grants, reasons: reasons),
-                "requiredExplanation": .string(requiredExplanation(plugin.manifest.requiredGrants.subtracting(plugin.grants), bot: plugin.manifest.bot)),
                 "pages": .list((pages[id] ?? []).map { .record(["id": .string($0.entryID), "title": .string($0.title)]) }),
                 "opens": .string(openable(id)?.item.point.rawValue ?? ""),
                 "updates": .string(updater?.sourceName(plugin) ?? ""),
@@ -842,12 +839,11 @@ public final class LoomPluginInterface {
         }
         let journal = runtime.available ? runtime.registry.journal(selectedJournal) : []
         return [
-            "copyingPlugins": .list(copyingPlugins.sorted().map(Value.string)),
+            "copyingPlugins": .list(copyingPlugins.map(Value.string)),
             "plugins": .list(plugins), "selectedID": .string(selectedJournal),
             "journal": .list(journal.map { event in
                 .record(["time": .string(journalDate.string(from: event.time)), "operation": .string(event.operation), "allowed": .bool(event.allowed)])
             }),
-            "journalLabels": .record(["allowed": .string(localize("Plugins.On")), "denied": .string(localize("Plugins.Off"))]),
             "busy": .bool(working), "available": .bool(runtime.available),
             "autoUpdates": .bool(runtime.registry.automaticUpdates),
             "updatable": .bool(records.contains { updater?.isUpdatable($0) == true })
@@ -1354,7 +1350,7 @@ public final class LoomPluginInterface {
     }
 
     func isDirectInput(_ view: LoomView) -> Bool {
-        guard view.runtime.isHandlingDirectInput, let event = currentEvent(),
+        guard view.runtime.isHandlingDirectInput, let event = currentEvent() as? NSEvent,
               event.type == .leftMouseUp || event.type == .keyDown else { return false }
         return event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == 0
     }

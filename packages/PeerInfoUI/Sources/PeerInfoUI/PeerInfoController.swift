@@ -1,11 +1,12 @@
 import ChatCore
 import Strings
-import Cocoa
+import Foundation
 import FoundationUtils
 import HostedRows
-import LoomAppKit; import ColorEquality; import Colors
+import LoomAppKit; import Colors
 import FeatureNavigation
 import InputDataUI
+import PlatformServices
 import LoomCore
 import LoomUI
 import TelegramCore
@@ -75,7 +76,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
     func captureAnalyticsContext() -> AnalyticsContext { Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: getAnalyticsContext()) }
 
-    func openQrStudio(from control: NSView) {
+    func openQrStudio(from control: LoomHost) {
         PeerInfoAppActions.openQrStudioObserved(context, peerId, { [weak control] in control }, analyticsContext: captureAnalyticsContext())
     }
 
@@ -107,9 +108,9 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     @discardableResult
-    func pushLoomScreen(_ id: String, state: [String: Value] = [:], native: [String: Any] = [:], onResult: ((Value) -> Void)? = nil) -> LoomScreenHost? {
+    func pushLoomScreen(_ id: String, state: [String: Value] = [:], native: [String: Any] = [:], onResult: ((Value) -> Void)? = nil) -> LoomPresentable? {
         guard let navigation = pullNavigation() else { return nil }
-        return LoomScreens.open(id, context: context, state: state, native: native, presentation: .push, navigation: navigation, onResult: onResult) as? LoomScreenHost
+        return LoomScreens.open(id, context: context, state: state, native: native, presentation: .push, navigation: navigation, onResult: onResult)
     }
 
     func showBoostModal(infoOnly: Bool = false, autotranslationLevel: Int32? = nil) {
@@ -129,9 +130,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func archiveStories() {
-        if let controller = PeerInfoUIHooks.shared.makeStandaloneArchivedStoriesController(context, peerId, PeerStoryListContext(account: context.account, peerId: peerId, isArchived: true, folderId: nil)) {
-            pushViewController(controller)
-        }
+        pushLoomScreen("stories.media.grid", state: ["archived": true], native: ["peerId": peerId, "standalone": true])
     }
 
     func blocked() { pushLoomScreen("peer.blocklist", native: ["peerId": peerId]) }
@@ -188,15 +187,13 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func openWelcomeMessages() {
-        AppActions.perform(.peerInfoMakeWelcomeMessageController, context, peerId).map(pushViewController)
+        guard let contents = AppActions.perform(.peerInfoWelcomeContents, context, peerId) ?? nil else { return }
+        pushLoomScreen("chat.screen", state: ["peerId": .int(Int(peerId.toInt64()))], native: ["contents": contents])
     }
 
     func setupDiscussion() {
         manageStep?(.openLinkedChat)
-        _ = (context.engine.profileLoadedPeer(peerId) |> deliverOnMainQueue).start(next: { [weak self] peer in
-            guard let self else { return }
-            AppActions.perform(.peerInfoMakeChannelDiscussionSetupController, self.context, peer).map(self.pushViewController)
-        })
+        pushLoomScreen("channel.discussion", state: ["peerId": .string(String(peerId.toInt64()))])
     }
 
     func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool { true }
@@ -229,7 +226,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func peerChat(_ peerId: PeerId, postId: MessageId? = nil) {
-        PeerInfoUIHooks.shared.makeChatAdditionController(context, peerId, postId, nil).map(pushViewController)
+        (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)], native: ["focus": ChatFocusTarget(messageId: postId) as Any]) as? LoomScreenController).map(pushViewController)
     }
 
     func openPeer(_ peerId: PeerId, toChat: Bool, postId: MessageId? = nil) { if toChat { peerChat(peerId, postId: postId) } else { peerInfo(peerId) } }
@@ -239,7 +236,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
             let previous = navigation.previousController
             navigation.back()
             PeerInfoUIHooks.shared.openChatSearch(previous)
-        } else if let chat = PeerInfoUIHooks.shared.makeChatAdditionController(context, peerId, nil, nil) {
+        } else if let chat = (LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "additional": .bool(true)]) as? LoomScreenController) {
             PeerInfoUIHooks.shared.openChatSearch(chat)
             pushViewController(chat)
         }
@@ -396,7 +393,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private var sharedClub: SimpleLayer?
     private var hasProfileLighting = false
     let pushBackdrop: PeerInfoBackdrop
-    let profilePatternLayer = SimpleLayer()
+    private var showsProfilePattern = false
     private(set) var profileCardAppearance: PeerInfoCardAppearance?
     var bodyCardAppearance: PeerInfoCardAppearance? { PeerInfoCardAppearance.colorsBody ? profileCardAppearance : nil }
     private(set) var isEditingContact = false
@@ -410,8 +407,6 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         list.profileOwner = self
         profileBackdrop.screen?.view.layer?.masksToBounds = true
         pushBackdrop.screen?.view.alphaValue = 0
-        profilePatternLayer.isHidden = true
-        list.installCover(pattern: profilePatternLayer)
         navigationBar.runtime.set("surface", .bool(false))
     }
 
@@ -433,7 +428,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         }
     }
 
-    func setProfileGradient(_ colors: [NSColor]?, editingContact: Bool) {
+    func setProfileGradient(_ colors: [PlatformColor]?, editingContact: Bool) {
         let wasEditingContact = isEditingContact
         isEditingContact = editingContact
         let hadColor = profileCardAppearance != nil
@@ -453,10 +448,10 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         guard let runtime = profileBackdrop.screen?.view.runtime, runtime.handle("cover", [.bool(hasColor), .bool(editingContact)]),
               case let .record(decor)? = runtime.value(of: "decor") else { return }
         page?.set("backdrop", .bool(hasColor))
-        profilePatternLayer.isHidden = decor["pattern"]?.isTruthy != true
+        showsProfilePattern = decor["pattern"]?.isTruthy == true
         updateProfileCover()
         if hadColor != hasColor { pushBackdrop.screen?.view.alphaValue = decor.dimension("opacity") }
-        if profilePatternLayer.isHidden { setProfileMusicLighting(night: 0, avatar: .zero, pulse: .silence, lights: []) }
+        if !showsProfilePattern { setProfileMusicLighting(night: 0, avatar: .zero, pulse: .silence, lights: []) }
         if gradientChanged || hadColor != hasColor {
             updateNavigationBackdrop()
             layoutProfileIdentity()
@@ -479,7 +474,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     func setProfileMusicLighting(night: CGFloat, avatar: CGRect, pulse: ProfileOrbitPulse, lights: [Float]) {
-        let available = night > 0 && !profilePatternLayer.isHidden && ProfileGiftDropLayer.supportsClubLighting
+        let available = night > 0 && showsProfilePattern && ProfileGiftDropLayer.supportsClubLighting
         guard let local = profileBackdrop.screen?.view, local.runtime.handle("music", [.double(night), .bool(available)]),
               case let .record(light)? = local.runtime.value(of: "light") else { return }
         hasProfileLighting = light["active"]?.isTruthy == true
@@ -495,23 +490,23 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 
     private func updateProfileCards() {
-        let fill: (CGFloat) -> CGColor = { [weak self] y in
+        let fill: (CGFloat) -> LoomColor = { [weak self] y in
             (self?.profileBackdrop.profileGradientColor(at: y, sample: "sampleCard") ?? .clear).cgColor
         }
         list.peerInfoUpdateEditCards(appearance: isEditingContact ? bodyCardAppearance : nil, fill: fill)
         list.peerInfoUpdateCards(appearance: bodyCardAppearance, color: fill)
     }
 
-    func profileColor(at y: CGFloat) -> NSColor? { profileCardAppearance.map { _ in profileBackdrop.profileGradientColor(at: y) } }
+    func profileColor(at y: CGFloat) -> PlatformColor? { profileCardAppearance.map { _ in profileBackdrop.profileGradientColor(at: y) } }
 
     private func updateProfileCover() {
         list.setProfileCover(stops: profileCardAppearance.map { _ in profileBackdrop.hexStops }, outerSize: bounds.size,
-                             pattern: !profilePatternLayer.isHidden, nativeLighting: hasProfileLighting)
+                             pattern: showsProfilePattern, nativeLighting: hasProfileLighting)
     }
 
     func updateLayout(size: NSSize) {
         guard let page else { return }
-        let reserved = PeerInfoUIHooks.shared.detachedWindowReservedWidth(window) - 12
+        let reserved = ChatComponentsHooks.detachedWindowReservedWidth(window) - 12
         page.handle("layout", [cardInset, navigationHeaderHeight, navigationOverflow, reserved, Self.navigationHeight].map { .double(Double($0)) })
         guard case let .record(geometry)? = page.loomView?.runtime.value(of: "geometry") else { return }
         func number(_ key: String) -> CGFloat { CGFloat(geometry[key]?.asDouble ?? 0) }
@@ -519,7 +514,6 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         navigationBar.frame = navigationFrame
         for key in ["w", "barW"] { navigationBar.runtime.set(key, .double(navigationFrame.width)) }
         for key in ["h", "barH"] { navigationBar.runtime.set(key, .double(navigationFrame.height)) }
-        profilePatternLayer.frame = size.bounds
         updateProfileCover()
         updateNavigationBackdrop()
         updateBotProfileWidgetViewport(height: number("contentH"))
@@ -575,14 +569,15 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     private(set) var cardInset: CGFloat = 0
 
     func setCard(inset: CGFloat, cornerRadius: CGFloat, transition: ContainedViewLayoutTransition = .immediate) {
-        guard cardInset != inset || list.layer?.cornerRadius != cornerRadius else { return }
+        guard cardInset != inset || list.screen?.view.layer?.cornerRadius != cornerRadius else { return }
         cardInset = inset
-        if let layer = list.layer {
+        list.setCardRadius(cornerRadius)
+        if let listView = list.screen?.view, let layer = listView.layer {
             let previous = layer.cornerRadius
             layer.cornerRadius = cornerRadius
             if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
             if case let .animated(duration, _) = transition, previous != cornerRadius,
-               let listView = list.screen?.view, let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius)), .double(duration)]) {
+               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius)), .double(duration)]) {
                 motion.mirrorKeyframes(of: "page.card-corner", onto: listView)
             }
         }
@@ -630,7 +625,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
     }
 }
 
-public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
+public final class PeerInfoSession<Context: AccountContextProtocol> {
     let context: Context
     public private(set) weak var page: LoomScreenController?
     let surface: PeerInfoView<Context>
@@ -654,8 +649,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         }
         surface.list.attach(environment: environment, account: context)
         PeerInfoNavigationFade.install(in: surface.list.screen?.loomView, context: environment.context)
-        guard let page = LoomScreens.make(.bundled(id: "peerinfo.root", bundle: .module), environment: environment, account: context, state: ["pushedManagement": .bool(pushedManagement)],
-                                         media: { [weak self] element, _ in self?.surface.slot(element.style.image) }) as? LoomScreenController else { return LoomScreenHost() }
+        let media: LoomNativeControlFactory = { [weak self] element, _ in self?.surface.slot(element.style.image) }
+        guard let page = LoomScreens.controller("peerinfo.root", context: context, state: ["pushedManagement": .bool(pushedManagement)], native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         self.page = page
         page.sizingSection = surface.list.screen
         _ = page.hostObject("peerinfo.root") { self }
@@ -785,7 +780,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
 
     private weak var navigationBarSource: LoomScreenHost?
     private var botProfileWidgetCenterShown = false
-    private var navigationSample: NSColor?
+    private var navigationSample: PlatformColor?
     private var navigationPhoto = false
 
     func showNavigationBar(of source: LoomScreenHost?) {
@@ -937,14 +932,10 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         self.mediaPeerId = linkedBotChannelId ?? peerId
         self.context = context
         surface = PeerInfoView(frame: .zero, environment: (context as? LoomUIContextProviding)?.loomUI)
-        super.init()
         self.analyticsContext = origin
         if (peer.isGroup || peer.isSupergroup), threadInfo == nil, mediaMode == nil, LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1 {
             let list = ProfileMemberList(context: context, peerId: peerId, origin: origin, editing: .single(false), colors: .single(nil))
-            if let registration = PeerInfoUIHooks.shared.members?(context, list) {
-                list.close = registration.close
-                surface.list.sidebarMembers = (registration.key, { list.images = $0 }, list.present)
-            }
+            if let source = list.source { surface.list.sidebarMembers = (source.key, { list.images = $0 }, list.present) }
         }
         if mediaMode != nil { _ = ensureMediaController() }
         let pushViewController: (LoomScreenHost) -> Void = { [weak self] page in
@@ -996,7 +987,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         isProfileActive = true
         mediaController?.library.setProfileActive(true)
         isAnalyticsVisible = true
-        let submit: (NSEvent) -> KeyHandlerResult = { [weak self] _ in self?.returnKeyAction() ?? .rejected }
+        let submit: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in self?.returnKeyAction() ?? .rejected }
         window?.set(handler: submit, with: self, for: .Return, priority: .high)
         window?.set(handler: submit, with: self, for: .Return, priority: .high, modifierFlags: [.command])
 
@@ -1074,7 +1065,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
     private func updateProfileAppearance() {
         let view = surface
         let table = view.list
-        var gradient: [NSColor]?
+        var gradient: [PlatformColor]?
         var mediaPane: PeerMediaBlockRowItem?
         var editingContact = false
         table.enumerateItems { item in
@@ -1094,19 +1085,18 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         let mediaIsEmbedded = mediaController.map { $0.isLoaded && table.peerInfoHostsMediaPane($0.profileBlockScreen.view) && $0.mainTable != nil } ?? false
         view.profileMediaPane = mediaIsEmbedded ? mediaPane : nil
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        view.setProfileGradient(gradient, editingContact: editingContact)
-        mediaController?.library.setProfileAppearance(view.bodyCardAppearance)
-        updateNavigationGlassTint()
-        if mediaIsEmbedded { mediaController?.setProfileBlockVisible(isPinned) }
-        CATransaction.commit()
+        withoutLayerActions {
+            view.setProfileGradient(gradient, editingContact: editingContact)
+            mediaController?.library.setProfileAppearance(view.bodyCardAppearance)
+            updateNavigationGlassTint()
+            if mediaIsEmbedded { mediaController?.setProfileBlockVisible(isPinned) }
+        }
     }
 
     private func updateNavigationGlassTint() {
         let view = surface
         let expandedPhoto = view.list.firstRow(of: PeerInfoProfileHeader<Context>.self)?.isAvatarExpanded == true
-        let sample = view.profileColor(at: view.navigationBar.frame.midY)?.usingColorSpace(.sRGB)
+        let sample = view.profileColor(at: view.navigationBar.frame.midY)?.sRGB
         guard expandedPhoto != navigationPhoto || sample != navigationSample else { return }
         guard page?.loomView?.runtime.handle("glassTint", [.bool(expandedPhoto), sample.map(PeerInfoHeaderInk.rgba) ?? .null]) == true else { return }
         navigationSample = sample
@@ -1130,8 +1120,11 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
     private func ensureMediaController() -> PeerMediaLoomProfileBlock<Context>? {
         if didCreateMediaController { return mediaController }
         didCreateMediaController = true
-        let block = makePeerMediaLoomPage(context: context, peerId: mediaPeerId, threadInfo: threadInfo, isBot: peer.isBot, mode: mediaMode,
-                                          analyticsContext: analyticsContext, isProfileIntended: true, starGiftsProfile: starGiftsProfile).map { PeerMediaLoomProfileBlock(screen: $0.screen, library: $0.library) }
+        guard let screen = LoomScreens.controller("peerinfo.media", context: context,
+            state: ["peerId": .int(Int(mediaPeerId.toInt64())), "isBot": .bool(peer.isBot), "profile": true],
+            native: ["thread": threadInfo as Any, "mode": mediaMode as Any, "analytics": analyticsContext as Any, "gifts": starGiftsProfile as Any]) as? LoomScreenController,
+              let library: PeerMediaPages<Context> = screen.hostObject("peerinfo.media") else { return nil }
+        let block: PeerMediaLoomProfileBlock<Context>? = PeerMediaLoomProfileBlock(screen: screen, library: library)
         mediaController = block
         if let block {
             block.library.accountDirectory = sidebarClose == nil && mediaPeerId == context.peerId && mediaMode == nil && threadInfo == nil && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
@@ -1174,7 +1167,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
         _userArguments.openedFromChat = PeerInfoUIHooks.shared.isChatControllerForPeer(navigationController?.controller, peerId, true)
         surface.updateScrollState(scrollState, animated: false)
         if threadInfo == nil, state == .Normal { requestUpdateCenterBar() }
-        page?.view.layer?.masksToBounds = false
+        page?.clipsContent = false
         surface.list.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { [weak self] _ in
             self?.updateProfileAppearance()
             self?.updateProfileScrollState(animated: true)
@@ -1401,8 +1394,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: NSObject {
 
     func releaseLoomEditFocus(for session: PeerInfoEditSession) {
         defer { surface.list.screen?.set("editSaving", .bool(session.hasPendingLoomSubmission)) }
-        guard let window = surface.list.window, let editor = window.firstResponder,
-              surface.list.peerInfoEditInputViews.contains(where: { $0 === editor || window.fieldEditor(false, for: $0) === editor }), window.makeFirstResponder(nil) else { return }
+        guard let window = surface.list.window,
+              surface.list.peerInfoEditInputViews.contains(where: window.hasFocus(in:)), window.makeFirstResponder(nil) else { return }
         session.focusOriginAfterRelease = PeerInfoEditFocusOrigin(window)
     }
 
@@ -1428,15 +1421,15 @@ enum PeerInfoBirthdayFlight {
     static let source = LoomScreenSource.bundled(id: "peer.info.birthday", bundle: .module)
     private static let digitSize: CGFloat = 80
 
-    private final class Digit: LoomHostedLayer {
+    private final class Digit: LoomLayerProvider {
         let sticker: InlineStickerItemLayer
-        var layer: CALayer { sticker }
+        var nativeContent: LoomHostLayer { sticker }
 
         init(account: Account, file: TelegramMediaFile) {
             sticker = InlineStickerItemLayer(account: account, file: file, size: NSMakeSize(PeerInfoBirthdayFlight.digitSize, PeerInfoBirthdayFlight.digitSize))
         }
 
-        func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {}
+        func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
     }
 
     static func present(digits files: [TelegramMediaFile], account: Account, from row: LoomView, over presenter: LoomView) {

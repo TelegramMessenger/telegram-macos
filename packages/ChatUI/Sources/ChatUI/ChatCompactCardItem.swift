@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import ChatHistoryModel
 import DocumentXPC
 import LoomUI
@@ -11,8 +11,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import HostedRows
-import LoomAppKit; import FoundationUtils; import Colors
-import Quartz.ImageKit
+import LoomCore; import FoundationUtils; import Colors
 import InputDataUI
 
 final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompactListRow, ChatReactionsRow, ChatCompactVerifiedRow {
@@ -78,7 +77,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     var peer: Peer? { listChrome?.peer ?? chrome.peer }
     var canHasFloatingPhoto: Bool { !chatInteraction.mode.isSavedMode && (listChrome.map { isIncoming && $0.showsAvatar } ?? (isIncoming && chrome.avatarInset > 0 || chrome.showsWideAvatar(rowWidth: width))) }
 
-    override var backdorColor: NSColor { .clear }
+    override var backdorColor: PlatformColor { .clear }
     override var height: CGFloat { geometry.map { $0.height + bubbleGapDelta } ?? 0 }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id && firstMessage?.adAttribute == nil }
     override var accessibilityIsSelected: Bool {
@@ -126,7 +125,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
             || ChatCompactGiveawayCard.handles(message) || ChatCompactGiftCodeCard.handles(message)
     }
 
-    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+    static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                      channelCommentButton: Bool? = nil) -> ChatCompactCardItem? {
         guard eligible(entry, interaction: interaction),
               case let .MessageEntry(message, _, entryIsRead, _, itemType, _, _) = entry else { return nil }
@@ -218,7 +217,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return item
     }
 
-    private static func makeAd(_ size: NSSize, entry: ChatHistoryEntry, message: Message, isRead: Bool, itemType: ChatItemType, interaction: ChatInteraction,
+    private static func makeAd(_ size: CGSize, entry: ChatHistoryEntry, message: Message, isRead: Bool, itemType: ChatItemType, interaction: ChatInteraction,
                                presentation: TelegramPresentationTheme, channelCommentButton: Bool?) -> ChatCompactCardItem? {
         let bubbled = entry.renderType == .bubble
         let blockWidth = bubbled ? ChatCompactCardGeometry.blockWidth(rowWidth: size.width) : ChatCompactCardGeometry.listAdBlockWidth(rowWidth: size.width)
@@ -256,7 +255,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         callRequest.dispose()
     }
 
-    private init(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
+    private init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, message: Message,
                  isRead: Bool, isIncoming: Bool, statusLook: ChatHistoryStatus.Look, itemType: ChatItemType, chrome: ChatCompactChrome.Layout, card: Card, date: ChatHostSelectableText?, fullDate: ChatMessageFullDate?,
                  neighbors: MessageBubbleImageNeighbors, channelCommentButton: Bool?, list: ChatCompactChrome.List?) {
         self.entry = entry
@@ -306,7 +305,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
 
     var pin: (icon: CGImage, frame: CGRect)? {
         guard firstMessage?.tags.contains(.pinned) == true, let icon = statusLook.icon("pinIcon") else { return nil }
-        var rect = NSMakeSize(.greatestFiniteMagnitude, ChatCompactRowGeometry.rightHeight).bounds.focus(icon.backingSize)
+        var rect = CGSize(width: .greatestFiniteMagnitude, height: ChatCompactRowGeometry.rightHeight).bounds.focus(icon.backingSize)
         rect.origin.x = 2
         return (icon, rect)
     }
@@ -416,7 +415,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return CGRect(x: content.minX, y: y, width: reactions.size.width, height: reactions.size.height)
     }
 
-    var bubbleMask: (CGImage, NSEdgeInsets) {
+    var bubbleMask: (CGImage, PlatformEdgeInsets) {
         messageBubbleMaskImage(incoming: geometry?.leading ?? isIncoming, neighbors: neighbors)
     }
 
@@ -575,9 +574,8 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
     }
 
     private func share(_ geometry: ChatCompactCardGeometry) -> ChatLoomDrawnRowChrome.Button? {
-        guard isSharable || chatInteraction.showsPinnedMessageSource else { return nil }
-        return ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: geometry.stampFrame, presentation: presentation,
-                                             scale: presentation.scaleFactor, source: chatInteraction.showsPinnedMessageSource, leading: !isIncoming && chatInteraction.showsPinnedMessageSource)
+        ChatCompactChrome.shareButton(bubble: geometry.bubbleFrame, stamp: geometry.stampFrame, presentation: presentation,
+                                      scale: presentation.scaleFactor, shares: isSharable, pinned: chatInteraction.showsPinnedMessageSource, incoming: isIncoming)
     }
 
     func perform(_ region: ChatLoomTextBubble.Region) -> Bool {
@@ -758,12 +756,12 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return geometry(rowWidth: rowWidth)?.bubbleFrame ?? .zero
     }
 
-    override var menuAdditionView: Signal<Window?, NoError> {
+    override var menuAdditionView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.reactionMenu(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    override var menuSideView: Signal<Window?, NoError> {
+    override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message, message.adAttribute == nil else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
     }
@@ -793,7 +791,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
         return ChatHistoryRowActions.performQuickReaction(for: message, entry: entry, interaction: chatInteraction)
     }
 
-    override func menuItems(in location: NSPoint) -> Signal<[ContextMenuItem], NoError> {
+    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
         guard let message, !context.isFrozen else { return .single([]) }
         if case let .todo(todo) = card, let index = todo.optionIndex(at: location) {
             return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction, source: .todo(taskId: todo.options[index].item.id))
@@ -816,7 +814,7 @@ final class ChatCompactCardItem: HostedRowItem, ChatHistoryMessageRow, ChatCompa
                                   guard let self else { return .single([]) }
                                   let content = (self.geometry.flatMap { $0.rowWidth == width && $0.drawable ? $0 : nil } ?? self.geometry(rowWidth: width))?.contentFrame ?? .zero
                                   let optionInset = self.isBubbled ? 0 : ChatCompactRowGeometry.bubbleInset
-                                  return self.menuItems(in: NSPoint(x: point.x - content.minX + optionInset, y: point.y - content.minY))
+                                  return self.menuItems(in: CGPoint(x: point.x - content.minX + optionInset, y: point.y - content.minY))
                               },
                               menuAdditionView: { [weak self] in self?.menuAdditionView ?? .single(nil) },
                               menuSideView: { [weak self] in self?.menuSideView ?? .single(nil) },

@@ -1,6 +1,7 @@
-import Cocoa
+import LoomAppKit
+import Foundation
 import InlineStickerLayer
-import LoomAppKit; import Colors
+import PlatformServices; import Colors
 import LoomUI
 import Postbox
 import TelegramMedia
@@ -13,7 +14,7 @@ public struct ChatMediaSendFlightSource {
     public let sourceLayer: CALayer?
     private let screenRect: NSRect?
 
-    public init(rect: NSRect, snapshot: CGImage?, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil, window: NSWindow? = nil) {
+    public init(rect: NSRect, snapshot: CGImage?, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil, window: PlatformWindow? = nil) {
         self.rect = rect
         self.snapshot = snapshot
         self.cornerRadius = cornerRadius
@@ -21,21 +22,16 @@ public struct ChatMediaSendFlightSource {
         self.screenRect = window?.convertToScreen(rect)
     }
 
-    public init?(view: NSView, rect: NSRect, snapshot: CGImage? = nil, cornerRadius: CGFloat = 0, sourceLayer: CALayer? = nil) {
-        guard let window = view.window, rect.width >= 1, rect.height >= 1 else {
-            return nil
+    public init?(view: PlatformHost, rect: NSRect, sourceLayer: CALayer?, isOwnLayer: Bool = false, capture: @autoclosure () -> CGImage?) {
+        guard let window = view.hostWindow, rect.width >= 1, rect.height >= 1 else { return nil }
+        var image = GifPlayerBuffer.snapshot(for: sourceLayer)
+        if image == nil, !isOwnLayer, let sourceLayer {
+            image = LoomLayerSnapshot.image(of: sourceLayer, native: sourceLayer is InlineStickerItemLayer ? (window.backingScaleFactor, deviceColorSpace) : nil)
         }
-        var image = snapshot ?? GifPlayerBuffer.snapshot(for: view.layer)
-        if image == nil, let sourceLayer, sourceLayer !== view.layer {
-            image = LoomLayerSnapshot.image(of: sourceLayer, native: sourceLayer is InlineStickerItemLayer ? (view.backingScaleFactor, deviceColorSpace) : nil)
-        }
-        if image == nil {
-            image = view.snapshotBitmap(in: rect)?.cgImage
-        }
-        self.init(rect: view.convert(rect, to: nil), snapshot: image, cornerRadius: cornerRadius, sourceLayer: sourceLayer, window: window)
+        self.init(rect: view.rect(rect, toHost: nil), snapshot: image ?? capture(), sourceLayer: sourceLayer, window: window)
     }
 
-    func windowRect(in window: NSWindow) -> NSRect {
+    func windowRect(in window: PlatformWindow) -> NSRect {
         screenRect.map { window.convertFromScreen($0) } ?? rect
     }
 }
@@ -51,7 +47,7 @@ public final class ChatMediaSendFlight {
 
     public func launch(_ source: ChatMediaSendFlightSource, mediaId: MediaId? = nil) {
         guard !TelegramUtilsHooks.shared.isLite(.animations), self.canLaunch(), let view = self.view, view.chatTheme?.bubbled == true,
-              let window = view.window, view.history.documentOffset.y < 20 else {
+              let window = view.view.window, view.history.documentOffset.y < 20 else {
             return
         }
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.media, media: mediaId)

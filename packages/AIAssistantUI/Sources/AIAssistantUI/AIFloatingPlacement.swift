@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 import PlatformServices
 
 enum AIFloatingPlacement {
@@ -13,7 +13,13 @@ enum AIFloatingPlacement {
     }
 
     static func restored(_ saved: [Double]?, in space: CGRect, size: CGSize, flipped: Bool) -> CGPoint {
-        let inset = saved.map { CGPoint(x: $0[0], y: $0[1]) } ?? CGPoint(x: margin + size.width / 2 + 8, y: margin + size.height / 2 + 64)
+        let defaultInset = CGPoint(x: margin + size.width / 2 + 8, y: margin + size.height / 2 + 64)
+        let inset: CGPoint
+        if let saved, saved.count == 2, saved[0].isFinite, saved[1].isFinite {
+            inset = CGPoint(x: saved[0], y: saved[1])
+        } else {
+            inset = defaultInset
+        }
         return AIFloatingPhysics.clamp(CGPoint(x: space.maxX - inset.x, y: flipped ? space.maxY - inset.y : space.minY + inset.y), in: space, size: size, margin: margin)
     }
 

@@ -1,8 +1,8 @@
-import Cocoa
+import Foundation
 import InputDataUI
 import LoomCore
 import LoomUI
-import LoomAppKit; import TelegramTheme
+import TelegramTheme
 import Localization
 
 protocol HTMLBubbleRendererOwner: AnyObject {
@@ -11,7 +11,7 @@ protocol HTMLBubbleRendererOwner: AnyObject {
 
 protocol HTMLBubbleRenderMount: HTMLBubbleRendererOwner {
     var state: HTMLBubbleState? { get }
-    var widgetHostView: NSView { get }
+    var widgetHostView: LoomView { get }
     func releaseRenderer(snapshot: HTMLTwidgetSnapshot?)
 }
 
@@ -43,8 +43,8 @@ public enum HTMLBubbleView {
     }
 }
 
-final class HTMLSnapshotLayer: LoomHostedLayer {
-    let layer = CALayer()
+final class HTMLSnapshotLayer: LoomLayerProvider {
+    let nativeContent: LoomHostLayer = SimpleLayer()
     var image: HTMLTwidgetSnapshot? {
         didSet {
             guard image !== oldValue else { return }

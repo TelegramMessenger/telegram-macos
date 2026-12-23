@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.telegram.lab.isolated" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <instrumentation android:name="org.telegram.lab.isolated.Checks" android:targetPackage="org.telegram.lab.isolated"/>
+    <application android:label="Isolated service checks" android:extractNativeLibs="true" android:allowBackup="false">
+        <service android:name="org.telegram.platform.isolated.IsolatedFixtureHelper" android:process=":fixture" android:isolatedProcess="true" android:exported="false"/>
+        <service android:name="org.telegram.platform.isolated.NoLibraryHelper" android:process=":nolibrary" android:isolatedProcess="true" android:exported="false"/>
+        <service android:name="org.telegram.platform.isolated.NotIsolatedHelper" android:process=":notisolated" android:exported="false"/>
+        <service android:name="org.telegram.platform.isolated.ExportedHelper" android:process=":exported" android:isolatedProcess="true" android:exported="true"/>
+        <service android:name="org.telegram.platform.isolated.DisabledHelper" android:process=":disabled" android:isolatedProcess="true" android:exported="false" android:enabled="false"/>
+    </application>
+</manifest>

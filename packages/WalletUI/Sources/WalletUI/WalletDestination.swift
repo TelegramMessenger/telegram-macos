@@ -1,3 +1,4 @@
+import AppAnalytics
 import Foundation
 import LoomAppKit
 import Postbox
@@ -18,10 +19,11 @@ public func normalizedWalletAddress(_ input: String) -> String? {
 }
 
 @available(macOS 10.15, *)
-public final class WalletDestination {
+public final class WalletDestination: LoomBoundLibrary {
     let context: any AccountContextProtocol
     let environment: WalletUIEnvironment
     public let walletContext: WalletContext
+    private let usernameAssets: WalletCollectibleAssets?
     let mode: WalletRecipientMode
     let initialAmount: Int64?
     let transferAnimation: WalletSendTransferAnimation?
@@ -37,16 +39,18 @@ public final class WalletDestination {
     private weak var sendPage: LoomScreenController?
     weak var modal: LoomScreenModal?
 
-    init(query: String, context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, mode: WalletRecipientMode, initialAmount: Int64?, transferAnimation: WalletSendTransferAnimation?, onSuccess: (() -> Void)?, avatars: any FeaturePeerAvatarSource) {
-        initialQuery = query
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let (context, environment, walletContext) = arguments.walletServices else { return nil }
+        initialQuery = arguments.state["initialAddress"]?.asString.flatMap { $0.isEmpty ? nil : walletParseRecipient($0) }?.address ?? ""
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
-        self.mode = mode
-        self.initialAmount = initialAmount
-        self.transferAnimation = transferAnimation
-        self.onSuccess = onSuccess
-        self.avatars = avatars
+        usernameAssets = WalletCollectibleAssets(arguments)
+        mode = arguments.native("mode") ?? .transfer
+        initialAmount = arguments.state["initialAmount"]?.asInt.map { Int64($0) }
+        transferAnimation = arguments.native("animation")
+        onSuccess = arguments.native("success")
+        avatars = FeaturePeerAvatars.make(account: context.account)
     }
 
     var window: Window {
@@ -109,18 +113,18 @@ public final class WalletDestination {
         LoomScreens.present("wallet.receive", context: context, state: ["address": .string(address)], native: ["environment": environment, "wallet": walletContext], window: window)
     }
 
-    var modalBuilder: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal {
-        { [self] screen, interactions, size in
-            _ = screen.hostObject("walletDestination") { self }
-            let controller = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-            modal = controller
-            return controller
+    public func bind(_ screen: inout LoomScreenConfiguration) {
+        if let usernameAssets {
+            usernameAssets.bind(&screen)
+            screen.state["usernameMode"] = true
+            screen.meta.merge(WalletLoomScreens.usernameRecipientMeta) { $1 }
         }
+        screen.images = avatars
+        guard case let .collectible(item) = mode else { return }
+        screen.state["collectible"] = ["isGift": .bool(item.kind == .gift), "slug": item.giftSlug.map(Value.string) ?? .null,
+                                       "restrictsTrading": .bool(environment.restrictsCollectibleTrading)]
+        screen.meta["analytics"] = .string(AnalyticsScreen.walletCollectibleRecipient.rawValue)
     }
 
-    var collectibleState: [String: Value] {
-        guard case let .collectible(item) = mode else { return [:] }
-        return ["collectible": .record(["isGift": .bool(item.kind == .gift), "slug": item.giftSlug.map(Value.string) ?? .null,
-                                         "restrictsTrading": .bool(environment.restrictsCollectibleTrading)])]
-    }
+    public func attach(_ screen: LoomScreenController) { modal = screen.hostModal; usernameAssets?.attach(screen) }
 }

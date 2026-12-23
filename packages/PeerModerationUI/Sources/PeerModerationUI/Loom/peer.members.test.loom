@@ -77,3 +77,16 @@ test "a filtered list does not request more pages as members arrive" {
     set(data: [...data, "recent": data.recent + [["id": "41", "title": "More", "role": "member"]]])
     expectCall("peers.moreChannelMembers", count: 2)
 }
+
+test "a removal in flight stays pending when another member is removed" {
+    scenario("slowRemoval")
+    handle("remove", args: ["30"])
+    handle("remove", args: ["32"])
+    handle("remove", args: ["30"])
+    handle("picked", args: [["peer": "30", "action": "openInfo"]])
+    expectCall("peers.setBanned", count: 2)
+    expectCall("navigate.peer", count: 0)
+    advance(200)
+    handle("picked", args: [["peer": "30", "action": "openInfo"]])
+    expectCall("navigate.peer", args: ["30"])
+}

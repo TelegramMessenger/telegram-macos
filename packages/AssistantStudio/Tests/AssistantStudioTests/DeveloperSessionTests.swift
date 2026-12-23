@@ -123,6 +123,34 @@ final class DeveloperSessionTests: DeveloperTestCase {
         XCTAssertEqual(session.phase, .failed)
     }
 
+    func testClosingBeforeSyncSavesTheLastEditWithoutTheEditor() throws {
+        startPanel()
+        let id = try XCTUnwrap(session.projectID)
+        var editing: StudioDeveloperSession? = StudioDeveloperSession(studio: studio, model: model, projectID: id)
+        editing?.syncDelay = 60
+        var surface: StudioEditorAdapter? = StudioEditorAdapter()
+        editing?.surface = surface
+        let updated = main + "\n// last edit"
+        surface?.onUserEdit?(main + "\n// first edit")
+        surface?.onUserEdit?(updated)
+        surface = nil
+        XCTAssertNotEqual(main, updated)
+        editing = nil
+        XCTAssertEqual(main, updated)
+        XCTAssertEqual(studio.edits.entries(id).last?.actor, "user")
+    }
+
+    func testDelayedHandEditDoesNotOverwriteANewerSave() throws {
+        startPanel()
+        let id = try XCTUnwrap(session.projectID)
+        session.syncDelay = 60
+        let newer = main + "\n// saved by another editor"
+        editor.replaceSource(in: NSRange(location: 0, length: 0), with: "// local\n")
+        try studio.writeByUser(id, files: ["documents/main.loom": newer])
+        session.flushUserEdits()
+        XCTAssertEqual(main, newer)
+    }
+
     func testStopMidStreamThenHandEditAndFileModeSwitching() throws {
         startPanel()
         session.streamer.charactersPerTick = 1
@@ -231,7 +259,7 @@ final class DeveloperSessionTests: DeveloperTestCase {
             let key = Curve25519.Signing.PrivateKey()
             let signed = try XCTUnwrap(session.export(to: folder.appendingPathComponent("signed.loomplugin"),
                                                       sign: { LoomPluginSignature(keyID: "dev", signature: try key.signature(for: $0)) },
-                                                      verifier: LoomPluginPackage.ed25519(keys: ["dev": key.publicKey])))
+                                                      verifier: LoomPluginPackage.ed25519(keys: ["dev": key.publicKey.rawRepresentation])))
             XCTAssertNotNil(signed.signer)
             XCTAssertEqual(signed.digest, export.digest)
         }

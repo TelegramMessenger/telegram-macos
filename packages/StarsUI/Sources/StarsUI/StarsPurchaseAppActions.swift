@@ -1,6 +1,5 @@
 import InputDataUI
 import TelegramContext
-import LoomAppKit
 
 public extension StarsHooks {
     static func installPurchaseAppActions() {

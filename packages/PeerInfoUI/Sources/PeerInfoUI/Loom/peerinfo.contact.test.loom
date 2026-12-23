@@ -11,7 +11,7 @@ test "contact editor respects the window height" {
 }
 
 test "opening and confirming unchanged contact data writes nothing" {
-    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Example", "entities": []])
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
     handle("appear")
     expect(first == "Noor" && last == "Ali" && note == "Example")
     handle("primary")
@@ -19,23 +19,57 @@ test "opening and confirming unchanged contact data writes nothing" {
     expect(!saving)
 }
 
-test "note edits keep names untouched and allow retry on failure" {
-    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Example", "entities": []])
+test "a note-only save sends its entities, survives a failure and closes once" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
     handle("appear")
-    set(note: "")
+    set(note: "Bold", entities: [["type": "bold", "offset": 0, "length": 4]])
     handle("primary")
-    expectEvent("save", args: [nil, nil, "", []])
-    expect(saving)
+    expectCall("app.contactSave", args: [nil, nil, "Bold", [["type": "bold", "offset": 0, "length": 4]]], count: 1)
+    handle("primary")
+    handle("cancel")
+    handle("perform", args: ["delete"])
+    expectCall("app.contactSave", count: 1)
+    expectCall("app.contactDelete", count: 0)
+    expectCall("ui.done", count: 0)
     handle("failed")
-    expect(!saving)
+    expect(!saving && note == "Bold")
+    expectCall("ui.alert", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("app.contactSave", args: [nil, nil, "Bold", [["type": "bold", "offset": 0, "length": 4]]], count: 2)
+    handle("saved")
+    expectCall("ui.done", count: 1)
+}
+
+test "formatting alone or clearing the note saves only the note" {
+    set(first: "Noor", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(entities: [["type": "italic", "offset": 0, "length": 7]])
+    handle("primary")
+    expectCall("app.contactSave", args: [nil, nil, "Example", [["type": "italic", "offset": 0, "length": 7]]])
+    handle("failed")
+    set(note: "", entities: [])
+    handle("primary")
+    expectCall("app.contactSave", args: [nil, nil, "", []])
+}
+
+test "a last name alone becomes the first name only when edited" {
+    set(last: "Ali", draft: nil)
+    handle("appear")
+    handle("primary")
+    expectCall("ui.done", count: 1)
+    expectCall("app.contactSave", count: 0)
+    set(last: " Doe ")
+    handle("primary")
+    expectCall("app.contactSave", args: ["Doe", "", nil, []], count: 1)
 }
 
 test "renaming keeps the existing note" {
-    set(draft: ["firstName": "Noor", "lastName": "Ali", "note": "Keep", "entities": []])
+    set(first: "Noor", last: "Ali", note: "Keep", entities: [], draft: nil)
     handle("appear")
     set(last: "Doe")
     handle("primary")
-    expectEvent("save", args: ["Noor", "Doe", nil, []])
+    expectCall("app.contactSave", args: ["Noor", "Doe", nil, []])
 }
 
 test "cancel closes without submitting" {
@@ -45,18 +79,52 @@ test "cancel closes without submitting" {
     expect(!saving)
 }
 
-test "the contact dialog routes a photo suggestion without saving" {
+test "photo and birthday actions run without saving or closing" {
     scenario("contact")
+    expect(!element("reset").exists)
     tap("suggest")
-    expectEvent("suggest")
-    expect(!saving)
+    expectCall("app.contactPhoto", args: [true], count: 1)
+    tap("set")
+    expectCall("app.contactPhoto", args: [false], count: 1)
+    tap("birthday")
+    expectCall("app.contactBirthday", count: 1)
+    expectCall("app.contactSave", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a personal photo can be reset only over a profile photo" {
+    scenario("contact")
+    set(personalPhoto: true)
+    expect(!element("reset").exists)
+    set(personalPhoto: false, profilePhoto: true)
+    expect(!element("reset").exists)
+    set(personalPhoto: true)
+    tap("reset")
+    expectCall("app.contactPhotoReset", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("windowSize", args: [900, 1000])
+    expect(modalSize == [400, 824])
+}
+
+test "a cancelled deletion keeps the editor and a confirmed one closes it" {
+    scenario("contact")
+    set(first: "Grace")
+    tap("delete")
+    expectCall("app.contactDelete", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(first == "Grace" && !saving && !element("delete").disabled)
+    tap("delete")
+    expectCall("app.contactDelete", count: 2)
+    handle("deleted")
+    expectCall("ui.done", count: 1)
+    expectCall("app.contactSave", count: 0)
 }
 
 test "the Done button submits a single rename" {
     scenario("contact")
     set(first: "Grace")
     tap("done")
-    expectEvent("save", args: ["Grace", "Quinn", nil, []])
+    expectCall("app.contactSave", args: ["Grace", "Quinn", nil, []])
     expect(saving)
 }
 

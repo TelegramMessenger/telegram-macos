@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 import IOSurface
 import BoundedMemory
 import ImageDecodeTransportNative
@@ -157,6 +156,11 @@ public struct ImageDecodeResult {
     public let originalSize: CGSize
     public let orientation: Int
 
+    public var gifFrameDuration: Double? {
+        guard let gif = properties["{GIF}"] as? [String: Any] else { return nil }
+        return (gif["UnclampedDelayTime"] as? NSNumber)?.doubleValue ?? (gif["DelayTime"] as? NSNumber)?.doubleValue ?? 0.1
+    }
+
     public init?(surface: IOSurface?, pixels: Data? = nil, metadata: NSDictionary, maximumPixelSize: Int = ImageDecodeLimits.maximumSide, expectsPixels: Bool? = nil, displayColorSpace: ImageDecodeColorSpace? = nil, preserveSourceColorSpace: Bool = false, preserveSourceBitDepth: Bool = false) {
         guard metadata.count <= 16, maximumPixelSize > 0, maximumPixelSize <= ImageDecodeLimits.maximumSide,
               surface == nil || pixels == nil, pixels == nil || pixels!.count <= ImageDecodeLimits.maximumOutputBytes,
@@ -169,14 +173,9 @@ public struct ImageDecodeResult {
         if properties["PixelWidth"] != nil { properties["PixelWidth"] = width }
         if properties["PixelHeight"] != nil { properties["PixelHeight"] = height }
         if properties["Orientation"] != nil { properties["Orientation"] = orientation }
-        for key in ["duration", "DelayTime", "UnclampedDelayTime"] {
-            if let duration = properties[key] as? NSNumber, !(0 ... 86400).contains(duration.doubleValue) { return nil }
-        }
-        if let gif = properties["{GIF}"] as? [String: Any] {
-            for key in ["DelayTime", "UnclampedDelayTime"] {
-                if let duration = gif[key] as? NSNumber, !(0 ... 86400).contains(duration.doubleValue) { return nil }
-            }
-        }
+        let gif = properties["{GIF}"] as? [String: Any]
+        let durations = [properties["duration"], properties["DelayTime"], properties["UnclampedDelayTime"], gif?["DelayTime"], gif?["UnclampedDelayTime"]]
+        guard durations.lazy.compactMap({ $0 as? NSNumber }).allSatisfy({ (0 ... 86400).contains($0.doubleValue) }) else { return nil }
         if let expectsPixels = expectsPixels, expectsPixels != (surface != nil || pixels != nil) { return nil }
         let type = metadata["type"] as? String
         guard type == nil || type!.utf8.count <= 256 else { return nil }
@@ -246,6 +245,7 @@ extension ImageDecodeLimits {
         return IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, (width * bytesPerPixel + 63) & ~63)
     }
 
+    #if os(macOS)
     public static func interface() -> NSXPCInterface {
         let interface = NSXPCInterface(with: ImageDecodeServiceXPC.self)
         let classes = NSSet(array: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self]) as! Set<AnyHashable>
@@ -258,6 +258,7 @@ extension ImageDecodeLimits {
         interface.setClasses(stringClasses, for: #selector(ImageDecodeServiceXPC.loadedFrameworks(reply:)), argumentIndex: 1, ofReply: true)
         return interface
     }
+    #endif
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
         guard bytesPerPixel == 4 || bytesPerPixel == 8, validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }

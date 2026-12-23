@@ -246,7 +246,7 @@ final class VideoAvatarFlowTests: XCTestCase {
             runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             updatePosition = { [weak runtime] in runtime?.set("playhead", $0) }
             updateFilmstrip = { [weak runtime] in runtime?.set("filmstrip", $0) }
-            runtime.set("video", .record(["width": .int(640), "height": .int(360), "duration": .double(duration)]))
+            runtime.set("videoDuration", .double(duration))
             runtime.activateSources()
             event("appear")
         }

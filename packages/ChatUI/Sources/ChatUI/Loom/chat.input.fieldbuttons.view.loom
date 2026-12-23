@@ -30,23 +30,16 @@ func fieldButtonSlots(v, old) {
 
 func shownButtonIds(buttons) = map(filter(buttons, button => button.state == "shown"), button => button.id)
 
-func fieldButtonUpdate(old, next, animate, waiting, ticket) {
+func fieldButtonUpdate(old, next, animate, ticket) {
     let ids = map(next.buttons, button => button.id)
-    let visible = shownButtonIds(next.buttons)
-    let previous = shownButtonIds(old.buttons)
-    let changed = animate && sort(visible) != sort(previous)
-    let pending = filter(old.buttons, button => button.state == "gone" && indexOf(ids, button.id) < 0)
-    let leaving = changed ? filter(old.buttons, button => button.state == "shown" && indexOf(ids, button.id) < 0) : []
-    let gone = map(leaving, button => [...button, "state": "gone", "ticket": ticket])
-    return [...next, "buttons": next.buttons + pending + gone, "anim": changed || (waiting && old.anim),
-        "departure": count(gone) > 0 ? ticket : (waiting ? old.departure : nil)]
+    let changed = animate && sort(shownButtonIds(next.buttons)) != sort(shownButtonIds(old.buttons))
+    let leaving = filter(old.buttons, button => indexOf(ids, button.id) < 0 && (button.state == "gone" || (changed && button.state == "shown")))
+    return [...next, "buttons": next.buttons + map(leaving, button => button.state == "gone" ? button : [...button, "state": "gone", "ticket": ticket]),
+        "anim": changed || old.anim, "ticket": changed ? ticket : old.ticket]
 }
 
-func fieldButtonExpiry(old, ticket) {
-    let buttons = filter(old.buttons, button => button.state != "gone" || button.ticket > ticket)
-    return count(buttons) == count(old.buttons) ? old : old.departure > ticket ? [...old, "buttons": buttons]
-        : [...old, "buttons": buttons, "anim": false, "departure": nil]
-}
+func fieldButtonExpiry(old, ticket) = [...old, "anim": old.anim && old.ticket > ticket,
+    "buttons": filter(old.buttons, button => button.state != "gone" || button.ticket > ticket)]
 
 func fieldButtonOrder() = ["shortcuts", "keyboard", "mute", "gift", "suggestPost", "scheduled", "secretTimer"]
 func fieldButtonRect(x, y, height) = [x, y + (40 - height) / 2, 40, height]
@@ -58,14 +51,15 @@ func fieldButtonTimerLabel(ttl) = ttl < 60 ? l10n("Timer.Seconds_other", ttl)
     : ttl < 86400 ? l10n("Timer.Hours_other", floor(ttl / 3600))
     : ttl < 604800 ? l10n("Timer.Days_other", floor(ttl / 86400))
     : ttl < 2419200 ? l10n("Timer.Weeks_other", floor(ttl / 604800))
-    : l10n("Timer.Months_other", floor(ttl / 2419200))
+    : ttl < 31104000 ? l10n("Timer.Months_other", floor(ttl / 2419200))
+    : l10n("Timer.Years_other", max(1, floor(ttl / 31536000)))
 func fieldButtonTimerIcon(ttl) = ttl == nil ? nil
     : ttl < 60 ? l10n("MessageTimer.ShortSeconds", "\(max(1, ttl))")
     : ttl < 3600 ? l10n("MessageTimer.ShortMinutes", "\(max(1, floor(ttl / 60)))")
     : ttl < 86400 ? l10n("MessageTimer.ShortHours", "\(max(1, floor(ttl / 3600)))")
     : ttl <= 604800 ? l10n("MessageTimer.ShortDays", "\(max(1, floor(ttl / 86400)))")
     : ttl < 2419200 ? l10n("MessageTimer.ShortWeeks", "\(floor(ttl / 604800))")
-    : l10n("MessageTimer.ShortMonths", "\(floor(ttl / 2419200))")
+    : l10n("MessageTimer.ShortMonths", "\(floor(ttl / (ttl < 31104000 ? 2419200 : 2592000)))")
 func fieldButtonLabel(id, s) = id == "entertainments" ? (s.emoji ? l10n("VoiceOver.Common.Emoji") : l10n("VoiceOver.Stickers"))
     : id == "shortcuts" ? l10n("Chat.InputActionsView.Shortcuts")
     : id == "keyboard" ? l10n("VoiceOver.BotKeyboard")

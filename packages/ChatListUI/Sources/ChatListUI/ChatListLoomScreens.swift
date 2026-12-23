@@ -1,8 +1,8 @@
+import Foundation; import ImageDecodeXPC
 import FeatureNavigation
-import Foundation
 import InputDataUI
 import LoomCore
-import LoomAppKit; import FoundationUtils
+import LoomUI; import FoundationUtils
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -10,107 +10,106 @@ import TelegramCore
 import TelegramMediaImages
 import TelegramUtils
 
-public enum ChatListLoomScreens {
-    public static func register() {
-        for id in ["channel.create", "group.create"] {
-            LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, args in
-                guard let context = args.context, let host = context as? LoomUIContextProviding else { return nil }
-                let channel = id == "channel.create"
-                let complete = args.native("onComplete", as: ((PeerId) -> Void).self)
-                guard !channel || complete != nil else { return nil }
-                let media = LoomMediaImages(fallback: host.loomImages)
-                let requires = args.native("requires", as: CreateChannelRequires.self) ?? []
-                let state: [String: Value] = ["linkPrefix": .string(context.meUrlDisplayPrefix), "requiresUsername": .bool(requires.contains(.username))]
-                return LoomScreenConfiguration(state: state, images: LoomPeerAvatars.make(account: context.account, fallback: media), onResult: { value in
-                    guard let complete, let raw = Int64(value.text) else { return }
-                    DispatchQueue.main.async { complete(PeerId(raw)) }
-                }, configure: { controller in
-                    guard let page = controller as? LoomScreenController else { return }
-                    bindCreationPhoto(context, page: page, media: media, channel: channel, publish: args.native("publish") ?? { _ in })
-                })
-            }
-        }
-        LoomScreenRegistry.registerScreen("folder.sharing", bundle: .module, requiresAccount: true) { _, args in sharedFolder(args) }
-        LoomScreenRegistry.registerScreen("folder.sharelink", bundle: .module, requiresAccount: true) { _, args in folderLink(args) }
-        LoomScreenRegistry.register("contacts.list", bundle: .module)
-        LoomScreenRegistry.register("contacts.add", bundle: .module)
-        LoomScreenRegistry.register("main.update", bundle: .module)
-        LoomScreenRegistry.register("main.connecting", bundle: .module)
-        LoomScreenRegistry.registerScreen("chatlist.folders", bundle: .module, requiresAccount: true) { _, arguments in
-            guard let context = arguments.context else { return nil }
-            return LoomScreenConfiguration(
-                images: ChatListRowLoomMenu.emojiImages(context: context),
-                configure: { controller in
-                    (controller as? LoomScreenController)?.isEmbeddedPage = true
-                }
-            )
-        }
+final class DialogAvatars: LoomBoundLibrary {
+    private let images: LoomImageSource
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        images = ChatListLoomRows.dialogAvatars(context)
     }
+    func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
 }
 
-private func bindCreationPhoto(_ context: any AccountContextProtocol, page: LoomScreenController, media: LoomMediaImages, channel: Bool, publish: @escaping (Value) -> Void) {
-    let loading = MetaDisposable()
-    var selection: (key: String, data: Data)?
-    var picking = false
-    func discard() {
+final class CreationPhoto: LoomBoundLibrary {
+    private let context: any AccountContextProtocol, media: LoomMediaImages
+    private let complete: ((PeerId) -> Void)?, publish: ((Value) -> Void)?
+    private let loading = MetaDisposable()
+    private var selection: (key: String, data: Data)?
+    private var picking = false
+    private weak var page: LoomScreenController?
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        (self.context, complete, publish) = (context, arguments.native("onComplete"), arguments.native("publish"))
+        media = LoomMediaImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
+    }
+
+    deinit { loading.dispose() }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.state["linkPrefix"] = .string(context.meUrlDisplayPrefix)
+        screen.images = LoomPeerAvatars.make(account: context.account, fallback: media)
+    }
+
+    func finish(_ result: Value) {
+        guard let complete, let raw = Int64(result.text) else { return }
+        DispatchQueue.main.async { complete(PeerId(raw)) }
+    }
+
+    private func discard() {
         loading.set(nil)
         if let selection { media.remove([selection.key]) }
         selection = nil
     }
-    weak var owner = page
-    func preview(_ url: URL) {
+
+    private func preview(_ url: URL) {
         let source = isolatedImageSignal(url) |> deliverOnMainQueue |> afterDisposed { removeFile(at: url.path) }
-        loading.set(source.start(next: { image in
-            guard let page = owner, let image, let data = try? Data(contentsOf: url) else { return }
+        loading.set(source.start(next: { [weak self] image in
+            guard let self, let page, let image, let data = try? Data(contentsOf: url) else { return }
             let id = arc4random64()
             let key = "channel-photo-" + String(id)
             if let selection { media.remove([selection.key]) }
             selection = (key, data)
-            let placeholder = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-            media.update([key: .localPhoto(id: id, data: data, dimensions: image.size, placeholder: placeholder)])
+            media.update([key: .localPhoto(id: id, data: data, dimensions: image.size, placeholder: image)])
             _ = page.handle("pickedPhoto", [.string(LoomMediaImages.name(key))])
         }))
     }
-    page.onDeinit = { loading.dispose() }
-    page.onPublish = { [weak page] value in
-        switch value {
-        case .string("pickPhoto"):
-            guard !picking else { return }
-            picking = true
-            FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { [weak page] paths in
-                guard page != nil, let path = paths?.first else {
-                    picking = false
-                    return
-                }
-                let image = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
-                    guard let image else { return .complete() }
-                    return putToTemp(image: image, compress: true)
-                } |> deliverOnMainQueue
-                var prepared = false
-                loading.set(image.start(next: { path in
-                    prepared = true
-                    let input = URL(fileURLWithPath: path)
-                    var previewingInput = false
-                    AppActions.perform(.composeCropSquareCirclePhoto, context, (input, { output in
+
+    private func pick() {
+        guard !picking else { return }
+        picking = true
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts, allowMultiple: false, canChooseDirectories: false, for: context.window) { [weak self] paths in
+            guard let self, let path = paths?.first else {
+                self?.picking = false
+                return
+            }
+            let image = isolatedImageSignal(URL(fileURLWithPath: path)) |> mapToSignal { image -> Signal<String, NoError> in
+                guard let image else { return .complete() }
+                return putToTemp(image: image, compress: true)
+            } |> deliverOnMainQueue
+            var prepared = false
+            loading.set(image.start(next: { [weak self] path in
+                prepared = true
+                let input = URL(fileURLWithPath: path)
+                var previewingInput = false
+                let close = { self?.picking = false; if !previewingInput { removeFile(at: path) } }
+                isolatedEditorImage(contentsOf: input) { image in
+                    guard let image, let context = self?.context else { return close() }
+                    let editor = LoomScreens.open("avatar.editimage", context: context, state: ["avatar": true], native: ["url": input, "image": image], style: .alert, onClose: close) { result in
+                        guard let output = result.fileURL else { return }
                         previewingInput = output == input
-                        preview(output)
-                    }, {
-                        if !previewingInput { removeFile(at: path) }
-                        picking = false
-                    }, { controller in
-                        guard let controller else { removeFile(at: path); picking = false; return }
-                        LoomScreens.present(controller, for: context.window, style: .alert)
-                    }))
-                }, completed: { if !prepared { picking = false } }))
+                        self?.preview(output)
+                    }
+                    if editor == nil { close() }
+                }
+            }, completed: { [weak self] in if !prepared { self?.picking = false } }))
+        }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        page = screen
+        screen.onPublish = { [weak self] value in
+            guard let self else { return }
+            switch value {
+            case .string("pickPhoto"): pick()
+            case .string("removePhoto"): discard()
+            case .string("inactiveChannels"): AppActions.perform(.featureShowInactiveChannels, context, (.create, nil))
+            default:
+                if case let .list(items) = value, items.count == 2, let raw = Int64(items[0].text),
+                   let selection, items[1].text == LoomMediaImages.name(selection.key) {
+                    uploadAvatar(selection.data, context: context, peerId: PeerId(raw), channel: complete != nil)
+                }
+                publish?(value)
             }
-        case .string("removePhoto"): discard()
-        case .string("inactiveChannels"): AppActions.perform(.featureShowInactiveChannels, context, (.create, nil))
-        default:
-            if case let .list(items) = value, items.count == 2, let raw = Int64(items[0].text),
-               let selection, items[1].text == LoomMediaImages.name(selection.key) {
-                uploadAvatar(selection.data, context: context, peerId: PeerId(raw), channel: channel)
-            }
-            publish(value)
         }
     }
 }

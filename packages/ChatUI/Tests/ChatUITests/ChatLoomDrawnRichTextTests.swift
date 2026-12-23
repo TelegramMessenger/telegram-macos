@@ -1,13 +1,12 @@
 import InlineStickerLayer
 import AppKit
-import CoreText
 import XCTest
 import InstantPageRendering
 import LoomUI
 import Postbox
 import TelegramCore
 import TelegramTheme
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import LoomAppKit; import FoundationUtils; import Colors
 import InputView
 @testable import ChatDrawnRows
 @testable import ChatUI
@@ -63,7 +62,7 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
 
     private func plainEntry(_ text: String, y: CGFloat = 14) -> ChatLoomDrawnRichTextHost.Entry {
         let label = LoomCoreTextBackend.Label(text, font: .systemFont(ofSize: 13), color: .black)
-        return ChatLoomDrawnRichTextHost.Entry(lines: [label.line], origins: [CGPoint(x: 0, y: y)],
+        return ChatLoomDrawnRichTextHost.Entry(origins: [CGPoint(x: 0, y: y)],
                                                size: CGSize(width: 120, height: 18), lineHeight: 16, label: label)
     }
 
@@ -76,7 +75,7 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         XCTAssertEqual(entry.links.map(\.value.url), [url])
 
         let label = LoomCoreTextBackend.Label("Link", font: .systemFont(ofSize: 13), color: .black)
-        let linked = ChatLoomDrawnRichTextHost.Entry(lines: [label.line], origins: [CGPoint(x: 0, y: 14)], size: CGSize(width: 40, height: 18),
+        let linked = ChatLoomDrawnRichTextHost.Entry(origins: [CGPoint(x: 0, y: 14)], size: CGSize(width: 40, height: 18),
                                                      lineHeight: 16, label: label, links: [(NSRange(location: 0, length: 4), InstantPageUrlItem(url: url, webpageId: nil))])
         let source = try XCTUnwrap(linked.drawingSource())
         let prebuilt = try XCTUnwrap(ChatLoomDrawnRichTextHost.prebuilt(source, id: "row.rt1", palette: 7))
@@ -165,7 +164,7 @@ final class ChatLoomDrawnRichTextTests: XCTestCase {
         let inlineBtn = InstantPageBlock.paragraph(.concat([.plain("Open "), .textButton(InstantPageButton(text: label, action: .url("https://telegram.org"), color: nil))]))
         for btnBlocks in [[btnRow], [inlineBtn], [.details(title: .plain("More"), blocks: [btnRow, inlineBtn], expanded: true)]] as [[InstantPageBlock]] {
             let labels = texts(try XCTUnwrap(content(btnBlocks))).filter { $0.0.label.string.hasSuffix(" Buy") }
-            XCTAssertTrue(!labels.isEmpty && labels.allSatisfy { $0.0.emojis.count == 1 && $0.0.label.firstColor == NSColor.clear })
+            XCTAssertTrue(!labels.isEmpty && labels.allSatisfy { $0.0.emojis.count == 1 && $0.0.label.firstColor == PlatformColor.clear.cgColor })
         }
     }
 

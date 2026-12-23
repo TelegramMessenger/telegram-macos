@@ -19,6 +19,10 @@ test "profile row controls use the Swift fixture positions" {
     expect(element("more:background:r2").frame.y - element("value:r2").frame.y == 34)
     expect(element("more:shadow:r2").frame.x - element("r2").frame.x == 270)
     expect(element("more:shadow:r2").frame.y - element("value:r2").frame.y == 31)
+    set(data: [...data, "rows": [[...data.rows[0], "button": "", "qr": false]]])
+    expect(element("value:r0").exists && !element("copy:r0").exists && !element("qr:r0").exists)
+    set(data: [...data, "rows": [[...data.rows[0], "qr": true]]])
+    expect(element("qr:r0").exists && !element("copy:r0").exists)
 }
 
 test "profile map and pin retain measured placement" {
@@ -61,6 +65,10 @@ test "profile actions keep the measured accessory positions" {
     expect(element("permissionSwitch:r4").frame.y - element("r4").frame.y == 8)
     tap("r2")
     expectCall("ui.request", args: [["rowPress", 2, "row", nil]], count: 1)
+    set(data: [...data, "rows": [[...data.rows[2], "check": nil]]])
+    expect(element("r2").exists && !element("check:r2").exists)
+    tap("r2")
+    expectCall("ui.request", args: [["rowPress", 2, "row", nil]], count: 2)
 }
 
 test "business hours keeps the chevron attachment" {
@@ -362,7 +370,7 @@ test "Loading personal channel keeps the Swift preview and date shimmer position
             "preview": nil,
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "status": ["height": 20, "peerId": "8589938716", "width": 20],
             "subscribers": ["height": 13, "spans": [["gen": 3, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 160],
             "title": ["height": 16, "spans": [["gen": 5, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -412,7 +420,7 @@ test "Empty personal channel keeps the Swift title and hides subscribers and shi
             "preview": nil,
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "status": ["height": 20, "peerId": "8589938716", "width": 20],
             "subscribers": nil,
             "title": ["height": 16, "spans": [["gen": 7, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -456,7 +464,7 @@ test "Personal channel keeps the Swift verified mark, post preview and date" {
             "preview": ["model": ["text": "The weekly update covers the new document format.", "marks": []], "plain": true, "tint": "#b3fbffff", "width": 181],
             "radius": 26,
             "rightInset": 14,
-            "status": ["height": 20, "image": "peerRowsStatus:8589938716:#2481ccff", "width": 20],
+            "status": ["height": 20, "peerId": "8589938716", "width": 20],
             "subscribers": ["height": 13, "spans": [["gen": 8, "host": "personal-channel/subscribers", "text": "Peer.Status.Subscribers_other"]], "text": "Peer.Status.Subscribers_other", "width": 119],
             "title": ["height": 16, "spans": [["gen": 10, "host": "personal-channel/title", "text": "Document editors"]], "text": "Document editors", "width": 111],
         ]]
@@ -876,20 +884,15 @@ test "Business hours local time pill right-aligns with today hours and keeps 4 p
 }
 
 test "channel disclosure rows format positive counts and keep empty context, spacing, actions and accessible values" {
-    let missing = ["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let zero = ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let negative = ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let positive = ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]
-    let card = ["icon": "", "width": 260, "fill": "card", "rows": [missing, zero, negative, positive]]
-    set(data: card)
-    expect(call("actionContext", [missing]) == nil)
-    expect(call("actionContext", [zero]) == nil)
-    expect(call("actionContext", [negative]) == nil)
-    expect(call("actionContext", [positive]) == "42")
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [missing, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [zero, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [negative, card])]) == nil)
-    expect(call("actionAccessibilityValue", [call("actionMeasured", [positive, card])]) == "42")
+    set(data: ["icon": "", "width": 260, "fill": "card", "rows": [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]])
+    expect(call("actionContext", [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]) == nil)
+    expect(call("actionContext", [["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]) == nil)
+    expect(call("actionContext", [["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]) == nil)
+    expect(call("actionContext", [["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]) == "42")
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["icon": "", "width": 260, "fill": "card", "rows": [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]]])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["icon": "", "width": 260, "fill": "card", "rows": [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]]])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["icon": "", "width": 260, "fill": "card", "rows": [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]]])]) == nil)
+    expect(call("actionAccessibilityValue", [call("actionMeasured", [["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["icon": "", "width": 260, "fill": "card", "rows": [["id": "m", "index": 0, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": nil, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "z", "index": 1, "kind": "action", "enabled": true, "name": "Administrators", "nameSize": 14, "nameColor": "text", "contextCount": 0, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "n", "index": 2, "kind": "action", "enabled": true, "name": "Removed Users", "nameSize": 14, "nameColor": "text", "contextCount": -5, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20], ["id": "p", "index": 3, "kind": "action", "enabled": true, "name": "Subscribers", "nameSize": 14, "nameColor": "text", "contextCount": 42, "contextColor": "grayText", "next": ["image": "next", "width": 7, "height": 12], "titleTopInset": 12, "titleBottomInset": 12, "titleInset": 14, "rightEdge": 246, "outerInset": 20]]]])]) == "42")
     expect(!element("value:m").exists && !element("value:z").exists && !element("value:n").exists)
     expect(element("value:p").exists && element("value:p").text == "42")
     expect(element("value:p").frame.x + element("value:p").frame.width <= element("next:p").frame.x)
@@ -901,4 +904,46 @@ test "channel disclosure rows format positive counts and keep empty context, spa
     expectCall("ui.request", args: [["rowPress", 0, "row", nil]], count: 1)
     tap("p")
     expectCall("ui.request", args: [["rowPress", 3, "row", nil]], count: 1)
+}
+
+test "Personal channel composes lossless status keys from peerId across reuse and themes" {
+    expect(personalChannelStatus(["peerId": "9007199254740993", "width": 20, "height": 20]) == "peerStatus:9007199254740993:big:tint=accent")
+    expect(personalChannelStatus(["peerId": "-1001234567890", "width": 20, "height": 20]) == "peerStatus:-1001234567890:big:tint=accent")
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
+            "avatar": ["image": "peer:9007199254740993"],
+            "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
+            "loading": false, "preview": nil,
+            "status": ["peerId": "9007199254740993", "width": 20, "height": 20],
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["text": "Channel A"]], "text": "Channel A", "width": 90],
+        ]]
+    ])
+    expect(element("status:r0").exists)
+    expect(element("status:r0").frame.width == 20)
+    set(data: [
+        "fill": "#1c1c1eff", "icon": "white", "resizeDuration": 0, "separator": "#ffffff26", "width": 280, "rows": [[
+            "avatar": ["image": "peer:9007199254740999"],
+            "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
+            "loading": false, "preview": nil,
+            "status": ["peerId": "9007199254740999", "width": 20, "height": 20],
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
+        ]]
+    ])
+    expect(element("status:r0").exists)
+    set(data: [
+        "fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 280, "rows": [[
+            "avatar": ["image": "peer:9007199254740999"],
+            "cardY": 29, "date": nil, "header": ["height": 14, "spans": [["text": "PERSONAL CHANNEL"]], "text": "PERSONAL CHANNEL", "width": 140],
+            "height": 98, "id": "r0", "index": 0, "kind": "personalChannel", "layoutWidth": 280, "leftInset": 14, "rightInset": 14,
+            "loading": false, "preview": nil,
+            "status": nil,
+            "subscribers": nil,
+            "title": ["height": 16, "spans": [["text": "Channel B"]], "text": "Channel B", "width": 90],
+        ]]
+    ])
+    expect(!element("status:r0").exists)
 }

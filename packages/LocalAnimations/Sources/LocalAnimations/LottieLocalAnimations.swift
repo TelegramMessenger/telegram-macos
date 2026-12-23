@@ -1,8 +1,7 @@
-import Cocoa
+import Foundation
 import TelegramCore
-import LoomAppKit
-import Postbox
-import SwiftSignalKit
+import LoomCore; import LoomUI; import PlatformServices
+import Postbox; import SwiftSignalKit
 import TelegramMediaResources
 import TelegramTheme
 
@@ -376,12 +375,12 @@ public enum LocalAnimatedSticker : String, CaseIterable {
         return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs"), .CustomEmoji(isPremium: false, isSingleColor: true, alt: "", packReference: nil)], alternativeRepresentations: [])
     }
     
-    public var skinMenuIcon: NSImage? {
+    public var skinMenuIcon: LoomImage? {
         TelegramVectorIcons.skinImage(named: self.rawValue)
     }
 
-    public func menuIcon(_ color: NSColor, scale: Int = Int(System.backingScale)) -> CGImage? {
-        if let skinMenuIcon { return skinMenuIcon.precomposed(color) }
+    public func menuIcon(_ color: PlatformColor, scale: Int = Int(System.backingScale)) -> LoomPixelImage? {
+        if let skinMenuIcon { return skinMenuIcon.precomposed(color.cgColor) }
         return MenuIconFrames.cached(self, color: color, scale: scale)
     }
     

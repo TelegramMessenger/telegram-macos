@@ -1,4 +1,5 @@
-import AppKit
+import Foundation
+import Colors
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -12,15 +13,15 @@ final class ChatTextSpansRecoloringTests: XCTestCase {
             let range = (text as NSString).range(of: part)
             return MessageTextEntity(range: range.location ..< NSMaxRange(range), type: type)
         }
-        let message = try XCTUnwrap(ChatTextSpans(message: text, entities: entities, fontSize: 13, color: .black, linkColor: .blue, codeColor: .brown,
-                                                  blocks: .init(quote: .init(main: .green, secondary: .cyan, tertiary: nil), code: .brown, pre: .gray, isDark: false),
+        let message = try XCTUnwrap(ChatTextSpans(message: text, entities: entities, fontSize: 13, color: .black, linkColor: PlatformColor(0x0000ff), codeColor: PlatformColor(0x996633),
+                                                  blocks: .init(quote: .init(main: PlatformColor(0x00ff00), secondary: PlatformColor(0x00ffff), tertiary: nil), code: PlatformColor(0x996633), pre: PlatformColor(white: 0.5, alpha: 1), isDark: false),
                                                   link: { type, _ in if case let .TextUrl(url) = type { return url } else { return nil } }))
-        let emoji = ChatTextSpans.customEmoji(7, color: .orange, font: .systemFont(ofSize: 15), spoken: "party", text: "🎉")
+        let emoji = ChatTextSpans.customEmoji(7, color: PlatformColor(0xff8000), font: .systemFont(ofSize: 15), spoken: "party", text: "🎉")
         let composer = ChatTextComposer("start ", color: .black, font: .systemFont(ofSize: 13))
-        composer.add(link: url, for: composer.append(string: "رابط", color: .blue, font: .boldSystemFont(ofSize: 13)), color: .blue)
-        for source in [message, emoji.appending(message).appending(emoji), composer.spans(color: .gray)] {
-            for ink in [NSColor.red, .white] {
-                let result = source.recolored(.purple).recolored(ink)
+        composer.add(link: url, for: composer.append(string: "رابط", color: PlatformColor(0x0000ff), font: .boldSystemFont(ofSize: 13)), color: PlatformColor(0x0000ff))
+        for source in [message, emoji.appending(message).appending(emoji), composer.spans(color: PlatformColor(white: 0.5, alpha: 1))] {
+            for ink in [PlatformColor(0xff0000), .white] {
+                let result = source.recolored(PlatformColor(0x800080)).recolored(ink)
                 XCTAssertEqual(result.string, source.string)
                 XCTAssertEqual(result.spoken, source.spoken)
                 XCTAssertEqual(result.marks.map { "\($0)" }, source.marks.map { "\($0)" })
@@ -39,10 +40,10 @@ final class ChatTextSpansRecoloringTests: XCTestCase {
                 }
                 let quotes = try XCTUnwrap(result.quotedParagraph()).quotes
                 XCTAssertEqual(quotes.map(\.range), source.blocks.map(\.range))
-                XCTAssertTrue(quotes.allSatisfy { $0.main == ink && $0.secondary == ink && $0.tertiary == nil && $0.style.collapsible })
+                XCTAssertTrue(quotes.allSatisfy { $0.main == ink.cgColor && $0.secondary == ink.cgColor && $0.tertiary == nil && $0.style.collapsible })
             }
         }
         XCTAssertEqual(message.links.map { $0.value as? String }, [url + "/ar", url])
-        XCTAssertTrue(emoji.appending(message).recolored(.red).spoken.contains("party"))
+        XCTAssertTrue(emoji.appending(message).recolored(PlatformColor(0xff0000)).spoken.contains("party"))
     }
 }

@@ -9,7 +9,6 @@ import InputDataUI
 import LockdownDialogs
 import Postbox
 import SwiftSignalKit
-import LoomAppKit
 import LoomUI
 import TelegramContext
 import TelegramMedia
@@ -74,7 +73,7 @@ private let installChatCoreHooksOnce: Void = {
         },
         dismissVoiceTranscription: { ( $0 as? ChatVoiceTranscription)?.dismiss(animated: false) },
         isVoiceTranscriptionActive: { ($0 as? ChatVoiceTranscription)?.isActive ?? false },
-        confirmLockdownDestructiveAction: { confirmLockdownDestructiveActionSignal(for: $0, scope: .extended, title: $1, information: $2, action: $3) }
+        confirmLockdownDestructiveAction: { confirmLockdownDestructiveActionSignal(for: $0.window, scope: .extended, title: $1, information: $2, action: $3) }
     )
 }()
 
@@ -193,11 +192,5 @@ extension ChatLoomHistoryListHost {
         guard let scroll = list.scrollElement else { return nil }
         let loomTarget = CGFloat(scale.points(target)) + scroll.contentInsetTop + scroll.contentLead
         return max(0, scroll.maxScrollOffset - loomTarget)
-    }
-
-    public func surfaceTraceRow(_ item: HostedRowItem, seconds: Double) {
-        #if DEBUG
-        traceRow(item, seconds: seconds)
-        #endif
     }
 }

@@ -20,6 +20,15 @@ final class LinkParsingTests: XCTestCase {
     }
 
 
+    func testAddressedLinksIncludeEveryTelegramHostWithoutScheme() {
+        for value in ["t.me/durov", "telegram.me/durov", "telegram.dog/+inviteHash", "Telegram.Me/joinchat/inviteHash", "https://telegram.me/durov", "tg://resolve?domain=durov", "@durov"] {
+            XCTAssertTrue(isAddressedTelegramLink(value), value)
+        }
+        for value in ["durov", "telegram.me.example.com/durov", "/start", "#telegram", ""] {
+            XCTAssertFalse(isAddressedTelegramLink(value), value)
+        }
+    }
+
     func testBotInvitationLinks() {
         for value in ["https://t.me/botinvite/Some_Bot", "t.me/botinvite/Some_Bot", "tg://botinvite?username=Some_Bot"] {
             guard case let .botInvite(_, username) = parse(value) else {
@@ -48,6 +57,26 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
+    func testSubdomainLinkKeepsItsQueryWithoutASlash() {
+        guard case let .followResolvedName(_, username, _, _, action) = parse("https://somebot.t.me?start=ref"),
+              case .start("ref", _) = action else {
+            return XCTFail("Lost the start parameter")
+        }
+        XCTAssertEqual(username, "somebot")
+    }
+
+    func testTrailingSlashKeepsInviteAndSlugLinks() {
+        guard case .joinchat(_, "abc") = parse("https://t.me/joinchat/abc/") else {
+            return XCTFail("Expected an invite link")
+        }
+        for value in ["https://t.me/$bill/", "https://t.me/invoice/bill/"] {
+            guard case .invoice(_, "bill") = parse(value) else {
+                XCTFail("Expected an invoice: \(value)")
+                continue
+            }
+        }
+    }
+
     func testTelegramDomainsAndSubdomains() {
         for domain in ["t.me", "telegram.me", "telegram.dog"] {
             assertPeer("https://\(domain)/alice/42", username: "alice", post: 42)
@@ -55,6 +84,35 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://alice.t.me/42", username: "alice", post: 42)
         assertPeer("@alice", username: "alice")
         assertPeer("TG://resolve?domain=alice&post=42", username: "alice", post: 42)
+    }
+
+    func testTrailingSlashKeepsTheTarget() {
+        guard case let .joinchat(_, hash) = parse("https://t.me/+AbCdEf/") else {
+            return XCTFail("Expected an invite link")
+        }
+        XCTAssertEqual(hash, "AbCdEf")
+        assertPeer("https://t.me/+1112223333/", username: "1112223333")
+        assertPeer("https://t.me/alice/42/", username: "alice", post: 42)
+        assertPeer("https://t.me/c/123/45/", username: "_private_123", post: 45)
+    }
+
+    func testTelegramHostIgnoresCase() {
+        for value in ["T.me/Alice", "T.ME/Alice", "https://T.me/Alice", "HTTPS://T.ME/Alice", "Telegram.me/Alice", "https://Telegram.Dog/Alice", "Alice.T.me", "https://Alice.T.Me"] {
+            assertPeer(value, username: "Alice")
+        }
+        assertPeer("https://T.me/Alice/42", username: "Alice", post: 42)
+        guard case let .joinchat(link, hash) = parse("T.me/+AbCdEf") else {
+            return XCTFail("Expected an invite link")
+        }
+        XCTAssertEqual(link, "t.me/+AbCdEf")
+        XCTAssertEqual(hash, "AbCdEf")
+        for value in ["https://Example.com/T.me/Alice", "https://Not-T.me/Alice", "Example.com/?to=T.me/Alice"] {
+            guard case let .external(link, _) = parse(value) else {
+                XCTFail("Expected an external link: \(value)")
+                continue
+            }
+            XCTAssertEqual(link, value)
+        }
     }
 
     func testFreeMessageLinks() {
@@ -206,6 +264,53 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice/42?t=1h2m3s", username: "alice", post: 42, action: .openMedia(3723))
         assertPeer("https://t.me/c/123/42?t=90", username: "_private_123", post: 42, action: .openMedia(90))
         assertPeer("https://t.me/alice/42?t=90&option=AQ", username: "alice", post: 42, action: .pollOption(Data([1])))
+    }
+
+    func testSlashesAndQuestionMarksInTheQueryDoNotChangeTheTarget() {
+        for text in ["24/7", "Why?"] {
+            assertPeer("https://t.me/alice?text=\(text)", username: "alice", action: .inputText(text: text, behavior: .automatic))
+        }
+        assertPeer("https://t.me/alice/42?x=a/b", username: "alice", post: 42)
+        assertPeer("https://t.me/c/123/42?x=a/b?", username: "_private_123", post: 42)
+    }
+
+    func testOtherParametersDoNotChangeTheTarget() {
+        for query in ["", "?utm_source=site", "?fbclid=a/b", "?single&x=1#top", "#top"] {
+            guard case let .joinchat(link, "abc") = parse("https://t.me/joinchat/abc" + query) else { return XCTFail("Expected an invite: \(query)") }
+            XCTAssertEqual(link, "https://t.me/joinchat/abc" + query)
+            guard case .stickerPack(_, .stickers("cats"), _) = parse("https://t.me/addstickers/cats" + query) else { return XCTFail("Expected stickers: \(query)") }
+            guard case .stickerPack(_, .emoji("cats"), _) = parse("t.me/addemoji/cats" + query) else { return XCTFail("Expected emoji: \(query)") }
+            guard case .applyLocalization(_, "en") = parse("https://t.me/setlanguage/en" + query) else { return XCTFail("Expected a language: \(query)") }
+            guard case .boost(_, "alice") = parse("https://t.me/boost/alice" + query) else { return XCTFail("Expected a boost: \(query)") }
+            assertPeer("https://t.me/alice" + query, username: "alice")
+            assertPeer("https://t.me/alice/42" + query, username: "alice", post: 42)
+        }
+        for query in ["x=1", "x=a/b"] {
+            guard case .boost(_, "_private_123") = parse("https://t.me/boost?c=123&" + query) else { return XCTFail("The query names a private channel: \(query)") }
+        }
+        guard case .shareUrl(_, "https://example.com/#part", "Hi") = parse("https://t.me/share/url?url=https://example.com/#part&text=Hi") else { return XCTFail("Shared addresses keep their fragment") }
+    }
+
+    func testFlagsWorkNextToOtherParameters() {
+        for query in ["?startapp&mode=compact", "?mode=compact&startapp"] {
+            assertPeer("https://t.me/alice" + query, username: "alice", action: .makeWebview(appname: "", command: nil))
+        }
+        assertPeer("https://t.me/alice?videochat&x=1", username: "alice", action: .joinVoiceChat(nil))
+        assertPeer("https://t.me/alice?videochat&text=hi", username: "alice", action: .inputText(text: "hi", behavior: .automatic))
+        assertPeer("https://t.me/alice?direct&x=1", username: "alice", action: .direct)
+        for link in ["https://t.me/alice?boost&x=1", "https://t.me/alice?x&boost"] {
+            guard case .boost(_, "alice") = parse(link) else { return XCTFail("Expected a boost: \(link)") }
+        }
+        for query in ["?boost&single", "?single&boost", "?x&y&boost"] {
+            guard case .boost(_, "_private_123") = parse("https://t.me/c/123" + query) else { return XCTFail("Expected a boost: \(query)") }
+        }
+        for (link, profile) in [("https://t.me/alice?text=hi&profile", true), ("https://t.me/alice?profile&text=hi", true), ("https://t.me/profile", false), ("https://t.me/profile/42", false)] {
+            guard case let .followResolvedName(_, _, _, forceProfile, _) = parse(link) else { return XCTFail("Expected a peer: \(link)") }
+            XCTAssertEqual(forceProfile, profile, link)
+        }
+        for name in ["direct", "livestream", "startattach", "startapp"] {
+            assertPeer("https://t.me/" + name, username: name)
+        }
     }
 
     func testSchemeMessageLinksKeepThePollOption() {
@@ -939,6 +1044,7 @@ final class LinkParsingTests: XCTestCase {
             ("https://t.me/s/alice", nil, { if case .external(_, false) = $0 { return true }; return false }),
             ("https://t.me/iv?url=https://example.com", nil, { if case .external(_, false) = $0 { return true }; return false }),
             ("https://t.me/share/url?url=https%3A%2F%2Fexample.com&text=hi+there", nil, { if case .shareUrl(_, "https://example.com", "hi there") = $0 { return true }; return false }),
+            ("https://t.me/share?url=https%3A%2F%2Fexample.com", nil, { if case .shareUrl(_, "https://example.com", nil) = $0 { return true }; return false }),
             ("https://t.me/alice?startgroup=p&admin=ban", nil, { if case .inviteBotToGroup(_, "alice", .start(parameter: "p", behavior: .automatic), "ban", false) = $0 { return true }; return false }),
             ("https://t.me/alice?startchannel&admin=post", nil, { if case .inviteBotToGroup(_, "alice", nil, "post", true) = $0 { return true }; return false }),
             ("https://t.me/alice?profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
@@ -959,6 +1065,8 @@ final class LinkParsingTests: XCTestCase {
             ("tg://resolve?domain=alice&post=42&comment=7", nil, { if case .comments(_, "alice", 42, 7) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&post=42&thread=10", nil, { if case .comments(_, "alice", 10, 42) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&topic=5&comment=7", nil, { if case .comments(_, "alice", 5, 7) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&post=42&topic=10", nil, { if case .topic(_, "alice", 10, 42) = $0 { return true }; return false }),
+            ("tg://resolve?domain=alice&topic=5", nil, { if case .topic(_, "alice", 5, nil) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&story=9", nil, { if case .story(_, "alice", 9, nil) = $0 { return true }; return false }),
             ("tg://resolve?domain=alice&profile", nil, { if case .followResolvedName(_, "alice", nil, true, _) = $0 { return true }; return false }),
             ("tg://resolve?phone=12345&profile", nil, { if case .followResolvedName(_, "12345", nil, true, _) = $0 { return true }; return false }),

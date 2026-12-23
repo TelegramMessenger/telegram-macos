@@ -1,7 +1,7 @@
 import Foundation
-import ObjectiveC
 import TelegramCore
 import Postbox
+import LoomUI
 import LoomAppKit
 
 public final class Analytics {
@@ -286,12 +286,12 @@ extension AnalyticsScreen {
     }
 }
 
-private var analyticsScopeKey: UInt8 = 0
+private enum AnalyticsScopeKey: LoomControllerAttachmentKey { typealias Value = AnalyticsScope }
 
 public extension LoomController {
     var analyticsScope: AnalyticsScope? {
-        get { objc_getAssociatedObject(self, &analyticsScopeKey) as? AnalyticsScope }
-        set { objc_setAssociatedObject(self, &analyticsScopeKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+        get { self[attachment: AnalyticsScopeKey.self] }
+        set { self[attachment: AnalyticsScopeKey.self] = newValue }
     }
 
     var analyticsScreen: AnalyticsScreen? {

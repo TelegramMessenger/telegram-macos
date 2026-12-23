@@ -1,8 +1,7 @@
-import QuartzCore
+import Foundation
 import LoomCore
 import LoomUI
 import SwiftSignalKit
-import LoomAppKit
 
 final class NewsFeedPage {
     static let sources: [(String, KeyPath<NewsFeedPage, ValuePromise<Value>>)] = [
@@ -15,8 +14,8 @@ final class NewsFeedPage {
         enum Refresh {
             case idle
             case pull(gap: CGFloat)
-            case loading(at: CFTimeInterval)
-            case finishing(at: CFTimeInterval)
+            case loading(at: TimeInterval)
+            case finishing(at: TimeInterval)
 
             var phase: String {
                 switch self {
@@ -38,7 +37,7 @@ final class NewsFeedPage {
         private struct Fade {
             let id: Int
             let documentY: Double
-            let at: CFTimeInterval
+            let at: TimeInterval
             let skeleton: Value
         }
 
@@ -174,7 +173,7 @@ final class NewsFeedPage {
             fadeCount += 1
             let id = fadeCount
             let skeleton = NewsShimmerMetrics().skeleton(width: frame.width, height: frame.height)
-            fades.append(Fade(id: id, documentY: Double(frame.minY), at: CACurrentMediaTime(), skeleton: skeleton))
+            fades.append(Fade(id: id, documentY: Double(frame.minY), at: ProcessInfo.processInfo.systemUptime, skeleton: skeleton))
             publishChrome()
             fadeTimers[id] = newsAfter(Self.fadeDuration) { [weak self] in
                 guard let self else {
@@ -261,7 +260,7 @@ final class NewsFeedPage {
 
         private func publishRefresh() {
             var gap: CGFloat = 0
-            var at: CFTimeInterval = 0
+            var at: TimeInterval = 0
             switch refreshState {
             case .idle:
                 break

@@ -51,6 +51,22 @@ test "chat queues use message index order while profile queues keep source order
     expect(trackQueue(nil) == nil)
 }
 
+test "chat queues page older above and newer below while profile queues load more at the end" {
+    set(compact: true, anchored: true, tracks: ["mode": "chat", "hasEarlier": true, "hasLater": false, "items": []])
+    handle("playlistScrolled", args: [100, 0])
+    expectCall("audioPlaylist.page", args: ["bottom"], count: 1)
+    handle("scrollEnd")
+    expectCall("audioPlaylist.page", count: 1)
+    set(tracks: ["mode": "chat", "hasEarlier": false, "hasLater": true, "items": []])
+    handle("playlistScrolled", args: [100, 0])
+    expectCall("audioPlaylist.page", count: 1)
+    handle("scrollEnd")
+    expectCall("audioPlaylist.page", args: ["top"], count: 1)
+    set(tracks: ["mode": "profile", "hasEarlier": false, "hasLater": false, "items": []])
+    handle("scrollEnd")
+    expectCall("audioPlaylist.page", args: ["bottom"], count: 2)
+}
+
 test "profile gradient prefers gifts then profile colours then status colours" {
     expect(shownPalette(nil) == nil)
     expect(shownPalette(["nameMain": 255, "status": "17"]).top == "#0000ff")

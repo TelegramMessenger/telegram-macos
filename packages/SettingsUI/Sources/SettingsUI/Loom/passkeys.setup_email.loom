@@ -78,7 +78,7 @@ on codeInput(event) {
                 if !closed && activeVerify == attempt && stage == "code" {
                     activeVerify = 0
                     ui.toast(l10n("Login.EmailChanged"))
-                    ui.done()
+                    ui.done(true)
                 }
             } catch err {
                 if !closed && activeVerify == attempt && stage == "code" {

@@ -22,6 +22,7 @@ USAGE = """tgtest: run Swift package tests on every core, for local development.
   --serial      one process, in order, as a bare swift test runs them
   --no-retry    report parallel failures without running them again alone
 
+Every requested class or target must match at least one test.
 Tests run as parallel processes. A test that fails under that load runs again alone: when it passes, it is reported
 as timing-sensitive, not failed. Exit 1 when a test fails alone. On a 36-core Mac Studio every test of packages/Loom
 takes about 1 minute instead of 7 serially."""
@@ -31,13 +32,15 @@ def default_workers():
     return max(2, (os.cpu_count() or 8) - 4)
 
 
-def class_pattern(name):
-    return re.compile(r"^\s*(?:final\s+)?(?:@\w+\s+)*(?:final\s+)?class\s+%s\b" % re.escape(name), re.M)
+def defines_tests(source, name):
+    attribute = r"@\w+(?:\((?:[^()\n]|\([^()\n]*\))*\))?"
+    match = re.search(r"^\s*(?:(?:%s|final|public|open|internal)\s+)*(class|struct|actor|enum)\s+%s\b" % (attribute, re.escape(name)), source, re.M)
+    return match is not None and (match.group(1) == "class" or re.search(r"^\s*import\s+Testing\b", source, re.M) is not None)
 
 
 def test_packages():
     preferred = [os.path.join(ROOT, "packages", name) for name in ("Loom", "LoomTelegram")]
-    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(ROOT, "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
+    others = sorted(os.path.dirname(path) for path in glob.glob(os.path.join(glob.escape(ROOT), "packages", "*", "Tests")) if os.path.dirname(path) not in preferred)
     return [path for path in preferred if os.path.isdir(os.path.join(path, "Tests"))] + others
 
 
@@ -45,23 +48,19 @@ def locate(names):
     found = {}
     missing = []
     for name in names:
-        targets = glob.glob(os.path.join(ROOT, "packages", "*", "Tests", name))
-        if targets:
-            found.setdefault(os.path.dirname(os.path.dirname(targets[0])), []).append(name)
-            continue
-        pattern = class_pattern(name)
-        owner = None
+        owners = []
         for package in test_packages():
-            for path in glob.glob(os.path.join(package, "Tests", "**", "*.swift"), recursive=True):
+            if name == os.path.basename(name) and os.path.isdir(os.path.join(package, "Tests", name)):
+                owners.append(package)
+                continue
+            for path in glob.glob(os.path.join(glob.escape(package), "Tests", "**", "*.swift"), recursive=True):
                 with open(path, encoding="utf-8", errors="replace") as handle:
-                    if pattern.search(handle.read()):
-                        owner = package
+                    if defines_tests(handle.read(), name):
+                        owners.append(package)
                         break
-            if owner:
-                break
-        if owner is None:
+        if not owners:
             missing.append(name)
-        else:
+        for owner in owners:
             found.setdefault(owner, []).append(name)
     return found, missing
 
@@ -74,11 +73,13 @@ def run_swift_test(package, arguments, log_path):
     return code, time.time() - started
 
 
-def cases(xunit_path):
+def cases(xunit_path, executed_only=False):
     if not os.path.isfile(xunit_path):
         return []
     result = []
     for case in ElementTree.parse(xunit_path).getroot().iter("testcase"):
+        if executed_only and case.find("skipped") is not None:
+            continue
         failed = case.find("failure") is not None or case.find("error") is not None
         result.append((case.get("classname", ""), case.get("name", ""), failed))
     return result
@@ -99,19 +100,43 @@ def selector(package, name):
     return r"\.%s(/|$)" % re.escape(name)
 
 
+def passes_alone(package, case_class, case_name, swift, retry_path):
+    separator = "." if swift and "." not in case_class else "/"
+    pattern = "^" + re.escape(case_class + separator + case_name)
+    arguments = ["--skip-build", "--filter", pattern if swift else pattern + "$"]
+    if not swift:
+        arguments.extend(["--parallel", "--num-workers", "1"])
+    arguments.extend(["--xunit-output", retry_path + ".xml"])
+    report = retry_path + ("-swift-testing.xml" if swift else ".xml")
+    try:
+        os.remove(report)
+    except FileNotFoundError:
+        pass
+    code, _ = run_swift_test(package, arguments, retry_path + ".log")
+    return code == 0 and (case_class, case_name, False) in cases(report, executed_only=True)
+
+
 def run_package(package, classes, workers, serial, retry, scratch):
-    name = os.path.relpath(package, ROOT)
+    try:
+        name = os.path.relpath(package, ROOT)
+    except ValueError:
+        name = package
     tag = re.sub(r"\W", "-", name)
-    filter_arguments = ["--filter", "|".join(selector(package, c) for c in classes)] if classes else []
+    filters = {c: selector(package, c) for c in classes}
     build_log = os.path.join(scratch, tag + "-build.log")
     print("%s: building tests" % name, flush=True)
-    code, seconds = run_swift_test_build(package, build_log)
+    code, seconds, listing = run_swift_test_build(package, build_log, bool(filters))
     if code != 0:
         print("%s: the test build failed (%.0f s), see %s" % (name, seconds, build_log))
         for line in failure_lines(build_log):
             print("  " + line)
         return False
     print("%s: built in %.0f s" % (name, seconds), flush=True)
+    missing = [c for c, pattern in filters.items() if not re.search(pattern, listing, re.MULTILINE)]
+    if missing:
+        print("%s: no tests matched %s" % (name, ", ".join(missing)))
+        return False
+    filter_arguments = ["--filter", "|".join(filters.values())] if filters else []
     log_path = os.path.join(scratch, tag + ".log")
     if serial:
         code, seconds = run_swift_test(package, ["--skip-build"] + filter_arguments, log_path)
@@ -122,9 +147,11 @@ def run_package(package, classes, workers, serial, retry, scratch):
         return code == 0
     xunit_path = os.path.join(scratch, tag + ".xml")
     code, seconds = run_swift_test(package, ["--skip-build", "--parallel", "--num-workers", str(workers), "--xunit-output", xunit_path] + filter_arguments, log_path)
-    results = cases(xunit_path)
-    failed = [(c, n) for c, n, f in results if f]
-    print("%s: %d tests in %.0f s on %d workers; log %s" % (name, len(results), seconds, workers, log_path), flush=True)
+    xctest = cases(xunit_path)
+    testing = cases(os.path.join(scratch, tag + "-swift-testing.xml"))
+    failed = [(c, n, False) for c, n, f in xctest if f]
+    failed.extend((c, n, True) for c, n, f in testing if f)
+    print("%s: %d tests in %.0f s on %d workers; log %s" % (name, len(xctest) + len(testing), seconds, workers, log_path), flush=True)
     if code != 0 and not failed:
         print("%s: swift test exited %d without a failed test in its report" % (name, code))
         for line in failure_lines(log_path):
@@ -133,14 +160,14 @@ def run_package(package, classes, workers, serial, retry, scratch):
     if not failed:
         return True
     if not retry:
-        for case_class, case_name in failed:
+        for case_class, case_name, _ in failed:
             print("  FAILED %s/%s" % (case_class, case_name))
         return False
     real = []
-    for case_class, case_name in failed:
-        alone_log = os.path.join(scratch, "%s-%s-%s.log" % (tag, case_class, case_name))
-        alone_code, _ = run_swift_test(package, ["--skip-build", "--filter", "^%s/%s$" % (re.escape(case_class), re.escape(case_name))], alone_log)
-        if alone_code == 0:
+    for index, (case_class, case_name, swift) in enumerate(failed):
+        retry_path = os.path.join(scratch, "%s-retry-%d" % (tag, index))
+        alone_log = retry_path + ".log"
+        if passes_alone(package, case_class, case_name, swift, retry_path):
             print("  timing-sensitive %s/%s: failed under parallel load, passed alone" % (case_class, case_name))
         else:
             real.append((case_class, case_name, alone_log))
@@ -151,11 +178,17 @@ def run_package(package, classes, workers, serial, retry, scratch):
     return not real
 
 
-def run_swift_test_build(package, log_path):
+def run_swift_test_build(package, log_path, list_tests):
     started = time.time()
+    if list_tests:
+        command = ["swift", "test", "--package-path", package, "list"]
+    else:
+        command = ["swift", "build", "--build-tests", "--package-path", package]
     with open(log_path, "w") as log:
-        code = subprocess.call(["swift", "build", "--build-tests", "--package-path", package], stdout=log, stderr=subprocess.STDOUT)
-    return code, time.time() - started
+        result = subprocess.run(command, stdout=subprocess.PIPE if list_tests else log, stderr=log, text=True, errors="replace")
+        if result.stdout:
+            log.write(result.stdout)
+    return result.returncode, time.time() - started, result.stdout
 
 
 def main(arguments):
@@ -172,13 +205,22 @@ def main(arguments):
         argument = arguments[index]
         if argument == "--workers":
             index += 1
-            workers = int(arguments[index])
+            try:
+                workers = int(arguments[index]) if index < len(arguments) else 0
+            except ValueError:
+                workers = 0
+            if workers < 1:
+                print("tgtest: --workers requires a positive integer", file=sys.stderr)
+                return 2
         elif argument == "--serial":
             serial = True
         elif argument == "--no-retry":
             retry = False
         elif argument == "--package":
             index += 1
+            if index >= len(arguments) or not arguments[index] or arguments[index].startswith("-"):
+                print("tgtest: --package requires a path", file=sys.stderr)
+                return 2
             package = os.path.realpath(os.path.join(ROOT, arguments[index]) if not os.path.isabs(arguments[index]) else arguments[index])
         elif argument.startswith("-"):
             print("unknown option %s\n\n%s" % (argument, USAGE))
@@ -192,7 +234,7 @@ def main(arguments):
         plan, missing = locate(names)
         for name in missing:
             print("no test class %s under packages/*/Tests" % name)
-        if missing and not plan:
+        if missing:
             return 2
     else:
         plan = {os.path.join(ROOT, "packages", "Loom"): []}

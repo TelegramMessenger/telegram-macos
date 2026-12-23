@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import Colors; import FoundationUtils
+import LoomCore; import Foundation; import PlatformServices
+import Colors; import FoundationUtils
 import LoomUI
 import ThemeInk
 
@@ -109,8 +109,8 @@ private struct MessageBubbleImageKey: Hashable {
 }
 
 private struct MessageBubbleArtwork {
-    let mask: CGImage
-    let caps: NSEdgeInsets
+    let mask: LoomPixelImage
+    let caps: PlatformEdgeInsets
     let body: LoomContextInk.Geometry
     let drawTail: Bool
 }
@@ -122,7 +122,7 @@ private struct TintedBubbleKey: Hashable {
 
 private let messageBubbleImageLock = NSLock()
 private var messageBubbleImageCache: [MessageBubbleImageKey: MessageBubbleArtwork] = [:]
-private var tintedBubbles: [TintedBubbleKey: CGImage] = [:]
+private var tintedBubbles: [TintedBubbleKey: LoomPixelImage] = [:]
 
 func clearMessageBubbleImageCache() {
     messageBubbleImageLock.lock()
@@ -149,7 +149,7 @@ private func bubbleArtwork(_ key: MessageBubbleImageKey) -> MessageBubbleArtwork
         guard let body = ink.geometry(of: "body"), let stretch = ink.geometry(of: "stretch")?.frame,
               stretch.width > 0, stretch.height > 0, CGRect(origin: .zero, size: ink.size).contains(stretch),
               let image = ink.renderedImage(scale: key.scale, colorSpace: currentDisplayColorSpace() ?? deviceColorSpace) else { return nil }
-        let caps = NSEdgeInsets(top: stretch.minY, left: stretch.minX, bottom: ink.size.height - stretch.maxY, right: ink.size.width - stretch.maxX)
+        let caps = PlatformEdgeInsets(top: stretch.minY, left: stretch.minX, bottom: ink.size.height - stretch.maxY, right: ink.size.width - stretch.maxX)
         return MessageBubbleArtwork(mask: image, caps: caps, body: body, drawTail: ink.geometry(of: "tail") != nil)
     }
     messageBubbleImageLock.lock()
@@ -175,12 +175,12 @@ public func messageBubbleCorners(incoming: Bool, neighbors: MessageBubbleImageNe
     )
 }
 
-public func messageBubbleMaskImage(incoming: Bool, neighbors: MessageBubbleImageNeighbors) -> (CGImage, NSEdgeInsets) {
+public func messageBubbleMaskImage(incoming: Bool, neighbors: MessageBubbleImageNeighbors) -> (LoomPixelImage, PlatformEdgeInsets) {
     let art = bubbleArtwork(bubbleKey(incoming, neighbors))
     return (art.mask, art.caps)
 }
 
-public func messageBubbleImageModern(incoming: Bool, fillColor: NSColor, neighbors: MessageBubbleImageNeighbors) -> (CGImage, NSEdgeInsets) {
+public func messageBubbleImageModern(incoming: Bool, fillColor: PlatformColor, neighbors: MessageBubbleImageNeighbors) -> (LoomPixelImage, PlatformEdgeInsets) {
     let key = bubbleKey(incoming, neighbors)
     let art = bubbleArtwork(key)
     let tint = TintedBubbleKey(bubble: key, color: fillColor.argb)
@@ -188,7 +188,7 @@ public func messageBubbleImageModern(incoming: Bool, fillColor: NSColor, neighbo
     let cached = tintedBubbles[tint]
     messageBubbleImageLock.unlock()
     if let cached { return (cached, art.caps) }
-    let image = LoomImageTransform.tinted(art.mask, color: fillColor, space: deviceColorSpace)
+    let image = LoomImageTransform.tinted(art.mask, color: fillColor.cgColor, space: deviceColorSpace)
     messageBubbleImageLock.lock()
     if tintedBubbles.count >= 128 { tintedBubbles.removeAll(keepingCapacity: true) }
     tintedBubbles[tint] = image

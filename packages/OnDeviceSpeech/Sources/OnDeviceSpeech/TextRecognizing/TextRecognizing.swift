@@ -1,4 +1,4 @@
-import DocumentXPC
+import DocumentXPC; import LoomGeometry
 import SwiftSignalKit
 import Foundation
 import Postbox
@@ -152,7 +152,7 @@ public final class TextRecognizing {
         }
 
         case progress(Double)
-        case finish(image: CGImage, text: [Detected], barcodes: [Barcode])
+        case finish(image: DocumentRecognitionImage, text: [Detected], barcodes: [Barcode])
         
         public var barcodes: [Barcode] {
             if case let .finish(_, _, barcodes) = self {
@@ -170,7 +170,7 @@ public final class TextRecognizing {
             }
         }
     }
-    public static func recognize(_ cgImage: CGImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
+    public static func recognize(_ cgImage: DocumentRecognitionImage, postbox: Postbox?, stableId: MediaId?, failsWhenUnavailable: Bool = false) -> Signal<Result, Error> {
         return Signal { subscriber in
             documentClient.prewarmRecognition()
             let actionDisposable = MetaDisposable()

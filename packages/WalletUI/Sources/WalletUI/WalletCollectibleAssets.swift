@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation; import PlatformServices
 import LoomAppKit
 import SwiftSignalKit
 import TelegramCore
@@ -16,6 +16,8 @@ import LoomUI
 struct WalletCollectibleDetailsState: Equatable {
     var collectible: WalletContext.Collectible?
     var currentAddress: String { collectible?.address ?? "" }
+    var usernameInfo: TelegramCollectibleItemInfo?
+    var assignedTitle: String?
     var uniqueGift: StarGift.UniqueGift?
     var ownListing: StarGift.UniqueGift?
     var listed = false
@@ -34,7 +36,7 @@ struct WalletCollectibleDetailsState: Equatable {
 }
 
 @available(macOS 10.15, *)
-public final class WalletCollectibleAssets {
+public final class WalletCollectibleAssets: LoomScreenLibrary {
     let context: any AccountContextProtocol
     let environment: WalletUIEnvironment
     public let walletContext: WalletContext
@@ -42,9 +44,11 @@ public final class WalletCollectibleAssets {
 
     let statePromise: ValuePromise<WalletCollectibleDetailsState>
     let stateValue: Atomic<WalletCollectibleDetailsState>
-    private var usernameSelection: (address: String, name: String, previous: PeerId?, peers: [PeerId])?
+    private let paymentObserver = MetaDisposable()
+    private var usernameSelection: (address: String, name: String, previous: PeerId?, peers: [PeerId], bots: Set<PeerId>, botAllowed: Bool)?
     public let disposables = DisposableSet()
     public let loadMoreDisposable = MetaDisposable()
+    private let usernameLookup = MetaDisposable()
     private let artworkDisposable = MetaDisposable()
     private let restoreDisposable = MetaDisposable()
     private let valueDisposable = MetaDisposable()
@@ -59,24 +63,26 @@ public final class WalletCollectibleAssets {
     private var artworkAddress: String?
     weak var lottiePlayer: WalletCollectibleLottieLayer?
 
-    init(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible, cardStage: WalletCollectablesStage?) {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context, let walletContext: WalletContext = arguments.native("wallet"),
+              let environment: WalletUIEnvironment = arguments.native("environment"), let collectible: WalletContext.Collectible = arguments.native("collectible") else { return nil }
         self.context = context
         self.environment = environment
         self.walletContext = walletContext
-        self.cardStage = cardStage
+        cardStage = arguments.native("stage")
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
 
         let initialState = WalletCollectibleDetailsState(collectible: collectible)
         self.statePromise = ValuePromise(initialState, ignoreRepeated: true)
         self.stateValue = Atomic(value: initialState)
-        [artworkDisposable, loadMoreDisposable, restoreDisposable, valueDisposable].forEach { disposables.add($0) }
+        [paymentObserver, usernameLookup, artworkDisposable, loadMoreDisposable, restoreDisposable, valueDisposable].forEach { disposables.add($0) }
     }
 
-    deinit { deactivate() }
+    deinit { close() }
 
     var window: Window { walletUIWindow(context, modal) }
 
-    func deactivate() {
+    public func close() {
         isActive = false
         disposables.dispose()
         restoreAuthorization.end()
@@ -90,15 +96,15 @@ public final class WalletCollectibleAssets {
         })
     }
 
-    func updateBackingScale(from window: NSWindow?) {
+    func updateBackingScale(from window: PlatformWindow?) {
         guard isActive, let window else { return }
         let scale = window.backingScaleFactor
         updateState { $0.backingScale = scale }
     }
 
     func start() {
-        let backingObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeBackingPropertiesNotification, object: nil, queue: .main) { [weak self] notification in
-            guard let self, let window = notification.object as? NSWindow, window === modal?.modal?.window else { return }
+        let backingObserver = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidChangeBacking), object: nil, queue: .main) { [weak self] notification in
+            guard let self, let window = notification.object as? PlatformWindow, window === modal?.modal?.window else { return }
             updateBackingScale(from: window)
         }
         disposables.add(ActionDisposable { NotificationCenter.default.removeObserver(backingObserver) })
@@ -111,15 +117,26 @@ public final class WalletCollectibleAssets {
     public var visualAssets: Signal<LoomRecord, NoError> {
         statePromise.get() |> map { [weak self] state -> LoomRecord in
             guard let self else { return [:] }
-            let scale = state.backingScale ?? modal?.modal?.window.backingScaleFactor ?? System.backingScale
+            let scale = state.backingScale ?? (modal?.modal?.window as PlatformWindow?)?.backingScaleFactor ?? System.backingScale
             let gift = state.uniqueGift ?? state.collectible?.nft?.gift
-            return ["hasChance": .bool((gift?.craftChancePermille ?? state.collectible?.nft?.gift?.craftChancePermille) != nil),
+            let info = state.usernameInfo
+            let colors = info?.backdrop.map { backdrop in
+                [backdrop.centerColor, backdrop.edgeColor, backdrop.patternColor].map { Value.string(String(format: "#%06X", $0 & 0xffffff)) }
+            }
+            let destination = info?.assignedToPeerId.map { String($0.toInt64()) } ?? (info?.isAssignedToMyWallet == true ? "wallet" : nil)
+            return ["purchaseDate": info.map { .int(Int($0.purchaseDate)) } ?? .null,
+                    "cryptoAmount": info.map { .string(String($0.cryptoCurrencyAmount)) } ?? .null,
+                    "fiatAmount": info.map { .string(String($0.currencyAmount)) } ?? .null, "ownerAddress": info?.ownerAddress.map(Value.string) ?? .null,
+                    "currency": info.map { .string($0.currency) } ?? .null, "cryptoCurrency": info.map { .string($0.cryptoCurrency) } ?? .null,
+                    "current": destination.map(Value.string) ?? .null, "currentTitle": state.assignedTitle.map(Value.string) ?? .null,
+                    "usernameColors": colors.map(Value.list) ?? .null, "isViewer": false, "profile": .string(String(self.context.peerId.toInt64())),
+                    "hasChance": .bool((gift?.craftChancePermille ?? state.collectible?.nft?.gift?.craftChancePermille) != nil),
                     "minted": .bool(gift?.giftAddress != nil), "mintedFirst": .bool(context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false)),
-                    "themeRevision": .int(state.themeRevision), "backdropRevision": .int(state.backdropRevision),
+                    "revision": .int(artwork.revision),
                     "hasBackdrop": .bool(artwork.styleSource != nil), "hasArt": .bool(artwork.art != nil),
                     "modelAddress": state.heroModelShown.map(Value.string) ?? .null, "departedAddress": state.heroDeparted.map(Value.string) ?? .null,
                     "hasPhoto": .bool(state.collectible.map { walletCollectibleWebFile($0.image) != nil } ?? false),
-                    "style": walletCollectibleStyleColors(artwork), "contentFilter": walletContentFilterRecord(theme.contentFilter),
+                    "style": ((try? LoomValueEncoder.encode(artwork.shades)) ?? .null), "contentFilter": ((try? LoomValueEncoder.encode(theme.contentFilter)) ?? .null),
                     "tradingRestricted": .bool(environment.restrictsCollectibleTrading), "scale": .double(Double(scale)),
                     "card": state.card.map { ["hasSticker": .bool($0.hasSticker), "hasStyle": .bool($0.hasStyle),
                         "colorRestricted": .bool($0.colorRestricted), "canApplyColor": .bool($0.canApplyColor)] } ?? .null]
@@ -134,6 +151,8 @@ public final class WalletCollectibleAssets {
     public func display(_ item: WalletContext.Collectible, gift: StarGift.UniqueGift?, listed: Bool, own: StarGift.UniqueGift?, reload: Bool) {
         updateState {
             if $0.currentAddress != item.address {
+                $0.usernameInfo = nil
+                $0.assignedTitle = nil
                 $0.heroModelShown = nil
                 $0.heroDeparted = nil
             }
@@ -142,7 +161,34 @@ public final class WalletCollectibleAssets {
             $0.listed = listed
             $0.ownListing = own
         }
-        if reload { fetchArtwork() } else { refreshCardActions() }
+        if reload { fetchArtwork(); loadUsername(item) } else { refreshCardActions() }
+    }
+
+    private func loadUsername(_ item: WalletContext.Collectible) {
+        usernameLookup.set(nil)
+        guard item.kind == .username else { return }
+        var name = item.name.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        if name.lowercased().hasSuffix(".t.me") { name.removeLast(5) }
+        guard !name.isEmpty else { return }
+        let engine = context.engine, username = name
+        WalletUsernameBotPayments.resume(context: context, username: username)
+        usernameLookup.set((engine.peers.getCollectibleUsernameInfo(username: username)
+        |> mapToSignal { info -> Signal<(TelegramCollectibleItemInfo?, EnginePeer?), NoError> in
+            guard let id = info?.assignedToPeerId else { return .single((info, nil)) }
+            return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
+            |> mapToSignal { peer -> Signal<(TelegramCollectibleItemInfo?, EnginePeer?), NoError> in
+                if let peer { return .single((info, peer)) }
+                return engine.peers.resolvePeerByName(name: username, referrer: nil)
+                |> map { result in
+                    if case let .result(found) = result, found?.id == id { return (info, found) }
+                    return (info, nil)
+                }
+            }
+        } |> deliverOnMainQueue).start(next: { [weak self] info, peer in
+            guard let self, self.isActive, self.selected?.address == item.address else { return }
+            let title = peer.map { self.environment.peerTitle($0._asPeer(), compact: false) }
+            self.updateState { $0.usernameInfo = info; $0.assignedTitle = title }
+        }))
     }
 
     func refreshCardActions() {
@@ -181,7 +227,7 @@ public final class WalletCollectibleAssets {
     private func presentTransfer(_ current: WalletContext.Collectible, call: LoomCall, event: String) {
         LoomScreens.present("wallet.recipient", context: context, native: ["wallet": walletContext, "environment": environment, "mode": WalletRecipientMode.collectible(current), "success": {
             call.send(event, [.string(current.address)])
-        } as () -> Void], window: window)
+        } as () -> Void], source: (call.origin as? LoomView).map { .element("action_transfer", in: $0) } ?? .automatic, window: window)
     }
 
     public func transfer(call: LoomCall, event: String) {
@@ -272,75 +318,64 @@ public final class WalletCollectibleAssets {
         if giftModelAddress == address { giftModel?.replay() }
     }
 
-    func artImage(for name: String) -> CGImage? {
-        let address = stateValue.with { $0.currentAddress }
-        guard name.hasPrefix("walletCollectible:art:\(address):"), let inset = name.split(separator: ":").last.flatMap({ Double($0) }) else { return nil }
-        return artwork.artInset == inset ? artwork.art : WalletCollectibleArtworks.shared.art(address, inset: inset)
-    }
-
-    static func make(context: any AccountContextProtocol, environment: WalletUIEnvironment, walletContext: WalletContext, collectible: WalletContext.Collectible, cardStage: WalletCollectablesStage?) -> (layers: LoomHostedLayerFactory, images: LoomImageSource, modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal, deactivate: () -> Void) {
-        let session = WalletCollectibleAssets(context: context, environment: environment, walletContext: walletContext, collectible: collectible, cardStage: cardStage)
+    public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = LoomImagePipeline()
-        images.register("walletCollectible:backdrop:") { [weak session] name, size, scale, deliver in
-            let center = name.split(separator: ":").dropFirst(2).first.flatMap { Double($0) }
-            deliver(session.flatMap { session in center.flatMap { walletCollectibleBackdropImage(artwork: session.artwork, centerY: CGFloat($0), size: size, scale: scale) } }, false)
-            return nil
-        }
+        let item: (String) -> WalletContext.Collectible? = { [weak self] address in self?.selected.flatMap { $0.address == address ? $0 : nil } }
+        WalletCollectibleImages.register(images, context: context, environment: environment, item: item)
 
-        images.register("walletCollectible:art:", baking: { [weak session] name, _, _, _, deliver in
-            deliver(session?.artImage(for: name), true)
-            return nil
-        })
-        images.register("walletCollectible:photo:") { [weak session] _, size, scale, deliver in
-            guard let session, let collectible = session.selected, collectible.kind != .gift, let file = walletCollectibleWebFile(collectible.image) else {
-                deliver(nil, true)
-                return nil
-            }
-            return walletCollectiblePhoto(file, context: context, environment: environment, size: size, scale: scale, corners: LoomImageOptions(), actualDimensions: true, deliver: deliver)
-        }
-
-        let layers: LoomHostedLayerFactory = { [weak session] element in
+        let layers: LoomHostedLayerFactory = { [weak self] element in
             let prefix = "walletCollectible:model:"
             if element.style.image.hasPrefix(prefix) {
-                return session?.makeGiftModel(address: String(element.style.image.dropFirst(prefix.count)))
+                return self?.makeGiftModel(address: String(element.style.image.dropFirst(prefix.count)))
             }
-            guard let session, let current = session.selected, current.kind != .gift,
-                  let file = walletCollectibleWebFile(current.lottie),
-                  element.style.image == "walletCollectible:lottie:\(current.address):\(file.resource.id.stringRepresentation)" else { return nil }
-            let address = current.address
-            let host = WalletCollectibleLottieLayer(context: context, file: file, synchronous: true, cacheKey: { data in
-                "wallet_collectible_hero_\(address)_\(data.hashValue)"
-            })
-            session.lottiePlayer = host
+            guard let self, let host = WalletCollectibleImages.lottie(element, context: context, synchronous: true, item: item) else { return nil }
+            lottiePlayer = host
             return host
         }
 
-        let modal: (LoomScreenController, ModalInteractions?, NSSize) -> LoomScreenModal = { [weak session] screen, interactions, size in
-            let modal = LoomScreenModal(screen, modalInteractions: interactions, size: size)
-            if let session { _ = screen.hostObject("collectible") { session } }
-            session?.modal = modal
-            screen.onEvent = { [weak session] event, args in
-                if event == "replayCollectibleGift", let address = args.first?.text { session?.replayGiftModel(address: address) }
-                if event == "replayCollectibleLottie" { session?.lottiePlayer?.replay() }
-            }
-            modal.onAppear = { [weak session] modal in
-                session?.updateBackingScale(from: modal.modal?.window)
-            }
-            return modal
-        }
+        start()
+        (screen.layers, screen.images) = (layers, images)
+    }
 
-        session.start()
-        return (layers, images, modal, { session.deactivate() })
+
+    public func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("collectible") { self }
+        modal = screen.hostModal
+        screen.onEvent = { [weak self, weak screen, context, environment, walletContext] event, args in
+            if event == "openUsernameRecipient", let item = self?.selected, item.kind == .username {
+                LoomScreens.present("wallet.recipient", context: context, native: ["environment": environment, "wallet": walletContext, "collectible": item], source: screen?.loomView.map { .element(args.first?.text ?? "action_assignUsername", in: $0) } ?? .automatic, onResult: { [weak screen] result in
+                    if let values = result.asList { screen?.handle("refreshAssignment", values) }
+                })
+            }
+            if event == "replayCollectibleGift", let address = args.first?.text { self?.replayGiftModel(address: address) }
+            if event == "replayCollectibleLottie" { self?.lottiePlayer?.replay() }
+        }
+        modal?.onAppear = { [weak self] in self?.updateBackingScale(from: $0.modal?.window) }
     }
 }
 
 @available(macOS 10.15, *)
 extension WalletCollectibleAssets {
-    private struct Target: LoomEncodableRecord { let id, title: String }
+    private struct Target: LoomEncodableRecord {
+        let id, title, avatar: String
+        let group: Bool
+        let count: Int?
+        let username: String?
+    }
     private struct Targets: LoomEncodableRecord {
-        let current: String?
-        let profile: String
+        let current, currentTitle, pending: String?
+        let profile, profileTitle, profileAvatar, walletAddress: String
+        let botAllowed: Bool
         let chats, bots: [Target]
+    }
+
+    private func observePayment(_ payment: WalletUsernameBotPayments?, address: String, call: LoomCall) {
+        guard let payment else { return }
+        paymentObserver.set((payment.results |> take(1)).start(next: { [weak self] result in
+            guard let self, self.isActive, self.selected?.address == address else { return }
+            if result == "assigned" { self.selection?(nil) }
+            call.send("usernameResolved", [.string(result), .string(payment.username), .string(payment.bot)])
+        }))
     }
 
     public func usernameTargets(_ username: String, _ call: LoomCall) {
@@ -348,33 +383,59 @@ extension WalletCollectibleAssets {
               let item = self.selected, item.kind == .username, !username.isEmpty,
               [username.lowercased(), username.lowercased() + ".t.me"].contains(item.name.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@")).lowercased()) else { return call.reply(.null) }
         usernameSelection = nil
-        let peers = context.engine.peers
-        disposables.add((combineLatest(peers.getCollectibleUsernameInfo(username: username), peers.adminedPublicChannels(), peers.getPossibleStarRefBotTargets())
-        |> take(1) |> deliverOnMainQueue).start(next: { [weak self] info, channels, users in
+        let peers = context.engine.peers, profile = context.peerId
+        let personal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: profile))
+        disposables.add((combineLatest(peers.getCollectibleUsernameInfo(username: username), peers.adminedPublicChannels(), peers.getPossibleStarRefBotTargets(), personal, WalletUsernameBotPayments.load(context, username))
+        |> take(1) |> deliverOnMainQueue).start(next: { [weak self] info, channels, users, account, payment in
             guard let self, self.isActive, let info, self.selected?.address == item.address else { return call.reply(.null) }
-            let profile = self.context.peerId
-            let bots = info.isBotAllowed ? users.filter { ($0._asPeer() as? TelegramUser)?.botInfo != nil } : []
+            let bots = users.filter { ($0._asPeer() as? TelegramUser)?.botInfo != nil }
             let chats = channels.map(\.peer)
-            self.usernameSelection = (item.address, username, info.assignedToPeerId, [profile] + (chats + bots).map(\.id))
-            func target(_ peer: EnginePeer) -> Target { Target(id: String(peer.id.toInt64()), title: self.environment.peerTitle(peer._asPeer(), compact: false)) }
+            self.usernameSelection = (item.address, username, info.assignedToPeerId, [profile] + (chats + bots).map(\.id), Set(bots.map(\.id)), info.isBotAllowed)
+            func title(_ peer: EnginePeer) -> String { self.environment.peerTitle(peer._asPeer(), compact: false) }
+            func target(_ peer: EnginePeer, count: Int?) -> Target {
+                let id = String(peer.id.toInt64())
+                var group = false
+                if case let .channel(channel) = peer, case .group = channel.info { group = true }
+                return Target(id: id, title: title(peer), avatar: id, group: group, count: count, username: peer.addressName)
+            }
+            self.observePayment(payment, address: item.address, call: call)
+            let current = ([account].compactMap { $0 } + chats + bots).first { $0.id == info.assignedToPeerId }
             call.reply(Targets(current: info.assignedToPeerId.map { String($0.toInt64()) } ?? (info.isAssignedToMyWallet ? "wallet" : nil),
-                               profile: String(profile.toInt64()), chats: chats.map(target), bots: bots.map(target)))
+                               currentTitle: current.map(title) ?? self.stateValue.with { $0.usernameInfo?.assignedToPeerId == info.assignedToPeerId ? $0.assignedTitle : nil }, pending: payment?.bot, profile: String(profile.toInt64()), profileTitle: account.map(title) ?? "",
+                               profileAvatar: String(profile.toInt64()), walletAddress: self.walletContext.stateValue.walletAddress ?? "", botAllowed: info.isBotAllowed,
+                               chats: channels.map { target($0.peer, count: $0.subscriberCount) }, bots: bots.map { target($0, count: nil) }))
         }))
+    }
+
+    static func confirmBinding(_ call: LoomCall, target: String, amount: Int64, cost: Int64, rates: Value, window: Window, completion: @escaping (Bool) -> Void) {
+        guard let view = call.origin as? LoomView,
+              view.handle("usernameBinding", [.string(target), .int(Int(amount)), .int(Int(cost)), rates]),
+              let spec = view.runtime.value(of: "bindingAlert"), spec != .null else { return completion(false) }
+        LoomAsk.present(for: window, spec: spec, appName: "Telegram", images: view.images) { completion(LoomAskAnswer($0).ok) }
+    }
+
+    private static func bindingError(_ error: WalletContext.WalletError) -> Value {
+        if case let .insufficientBalance(required) = error { return .string("insufficient:\(required)") }
+        return error == .authorizationCancelled ? "cancelled" : "failed"
     }
 
     public func assignUsername(_ username: String, _ target: String, _ call: LoomCall) {
         guard isActive, let usernameSelection, usernameSelection.name == username, self.selected?.address == usernameSelection.address else { return call.reply(.null) }
         let peer = usernameSelection.peers.first { String($0.toInt64()) == target }
         guard target == "wallet" || peer != nil else { return call.reply(.null) }
-        self.usernameSelection = nil
+        let bot = peer.flatMap { usernameSelection.bots.contains($0) ? $0 : nil }
+        guard WalletUsernameBotPayments.pending(context, username) == nil else { return call.reply("pending") }
         call.waiveTimeout()
-        disposables.add((self.context.engine.peers.assignCollectibleUsername(username: username, to: peer, previousPeerId: usernameSelection.previous)
+        let assignment = context.engine.peers.assignCollectibleUsername(username: username, to: peer, previousPeerId: peer == nil ? nil : usernameSelection.previous)
+        disposables.add((assignment
         |> deliverOnMainQueue).start(next: { [weak self] result in
             switch result {
-            case .assigned: call.reply("assigned")
+            case .assigned:
+                if self?.selected?.address == usernameSelection.address { self?.selection?(nil) }
+                call.reply("assigned")
             case let .wallet(address, payload, amount):
-                guard let self, peer == nil, self.isActive, self.selected?.address == usernameSelection.address,
-                      WalletContext.isSelfTransfer(recipient: address, walletAddress: usernameSelection.address) else { return call.reply(.null) }
+                guard let self, self.isActive, self.selected?.address == usernameSelection.address, amount > 0, !payload.isEmpty,
+                      peer == nil ? WalletContext.isSelfTransfer(recipient: address, walletAddress: usernameSelection.address) : bot != nil && !usernameSelection.botAllowed else { return call.reply(.null) }
                 let wallet = self.walletContext
                 self.disposables.add((wallet.whenIdle { wallet.prepareUsernameBinding(nftAddress: address, payload: payload, amount: amount, applicationName: "@" + username, domain: "fragment.com") }
                 |> deliverOnMainQueue).start(next: { [weak self] prepared in
@@ -382,34 +443,37 @@ extension WalletCollectibleAssets {
                         wallet.discardUsernameBinding(prepared)
                         return call.reply(.null)
                     }
-                    var submitted = false
-                    var approvalDismiss: (() -> Void)?
-                    func cancel() {
-                        guard !submitted else { return }
-                        submitted = true
+                    guard let cost = bot == nil ? prepared.totalCost : prepared.fee else {
                         wallet.discardUsernameBinding(prepared)
-                        call.reply("cancelled")
+                        return call.reply(.null)
                     }
-                    guard let approval = WalletTonConnectController(context: self.context, environment: self.environment, walletContext: wallet, subject: .operation(prepared.request), approve: { [weak self] finish in
-                        guard let self, self.isActive, self.selected?.address == usernameSelection.address else {
-                            cancel()
-                            approvalDismiss?()
-                            return
+                    Self.confirmBinding(call, target: target, amount: amount, cost: cost, rates: walletFiatRates(wallet.stateValue), window: self.window) { [weak self] approved in
+                        guard approved, let self, self.isActive, self.selected?.address == usernameSelection.address else {
+                            wallet.discardUsernameBinding(prepared)
+                            return call.reply("cancelled")
                         }
-                        guard !submitted else { return }
-                        submitted = true
-                        _ = (wallet.submitUsernameBinding(prepared) |> deliverOnMainQueue).startStandalone(error: { error in
-                            finish(.failure(error))
-                            approvalDismiss?()
-                            call.reply(error == .authorizationCancelled ? "cancelled" : "failed")
+                        guard WalletUsernameBotPayments.pending(self.context, username) == nil else {
+                            wallet.discardUsernameBinding(prepared)
+                            return call.reply("pending")
+                        }
+                        let payment = bot.map { WalletUsernameBotPayments.reserve(self.context, username, $0.toInt64()) }
+                        self.observePayment(payment, address: usernameSelection.address, call: call)
+                        let persisted = payment?.persist(self.context.engine) ?? .complete()
+                        _ = (persisted |> castError(WalletContext.WalletError.self) |> deliverOnMainQueue
+                        |> then(wallet.submitUsernameBinding(prepared)) |> deliverOnMainQueue).startStandalone(error: { error in
+                            if error == .network, let payment {
+                                payment.poll()
+                                call.reply("pending")
+                            } else {
+                                payment?.end()
+                                call.reply(Self.bindingError(error))
+                            }
                         }, completed: {
-                            finish(.success(()))
-                            call.reply("submitted")
+                            payment?.poll()
+                            call.reply(payment == nil ? "submitted" : "pending")
                         })
-                    }, cancelled: cancel, closed: cancel) else { return cancel() }
-                    approvalDismiss = approval.1
-                    LoomScreens.present(approval.0, for: self.window)
-                }, error: { _ in call.reply(.null) }))
+                    }
+                }, error: { call.reply(Self.bindingError($0)) }))
             }
         }, error: { error in
             switch error {

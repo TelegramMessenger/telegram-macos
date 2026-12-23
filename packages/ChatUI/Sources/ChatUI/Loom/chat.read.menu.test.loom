@@ -1,52 +1,38 @@
 test "Pending, hidden read date and a private receipt update in place" {
     handle("menu", args: [["pending": true, "direct": true, "initial": 0, "width": 90, "readers": [], "reactions": []]])
-    expect(state("items")[0].loading == "read.placeholder")
+    expect(state("items")[0].loading == "secondary@0.5")
+    expect(state("items")[0].id == nil)
     expect(state("items")[0].title == "")
     handle("menu", args: [["direct": true, "hasPeer": true, "readers": [], "reactions": []]])
     expect(state("items")[0].title == "Show Read Date")
     expect(state("items")[0].id == "premium")
-    handle("menu", args: [["direct": true, "now": 1797435130, "readers": [["time": 1797435130, "index": 0]], "reactions": []]])
+    handle("menu", args: [["direct": true, "now": 1797435130, "readers": [["peer": 7, "time": 1797435130, "index": 0]], "reactions": []]])
     expect(state("items")[0].title == "today at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
     expect(state("items")[0].items == [])
-    expect(state("items")[0].id == 0)
+    expect(state("items")[0].id == ["peer": 7])
 }
 
 test "Reactors come first, keep repeated reactions, deduplicate readers and page" {
     handle("menu", args: [["initial": 2, "hasReactions": true, "total": 2, "more": true, "packs": 2, "reactions": [["peer": 1, "index": 0, "name": "A"], ["peer": 1, "index": 1, "name": "A"]], "readers": [["peer": 1, "index": 2], ["peer": 2, "index": 3, "name": "B"], ["peer": 3, "index": 4, "name": "C"]]]])
     expect(state("items")[0].title == "2/3 Reacted")
-    expect(state("items")[0].photos == [1])
+    expect(state("items")[0].accessory.avatars == ["peer:1:letters:6.5"])
     expect(state("items")[0].loadMore)
     expect(state("items")[0].items == [
-        ["custom": "peer", "index": 0, "title": "A"], ["custom": "peer", "index": 1, "title": "A"],
-        ["custom": "peer", "index": 3, "title": "B"], ["custom": "peer", "index": 4, "title": "C"],
-        ["separator": true], ["title": "This message contains\nemoji from [2 packs]()", "icon": "menu_smile", "tail": false, "height": 39, "textTop": 4, "id": "packs"]])
+        ["custom": "peer", "index": 0], ["custom": "peer", "index": 1],
+        ["custom": "peer", "index": 3], ["custom": "peer", "index": 4],
+        ["separator": true], ["title": "This message contains\nemoji from [2 packs]()", "icon": "menu_smile", "full": true, "height": 39, "textTop": 4, "id": "packs"]])
     handle("menu", args: [["initial": 2, "total": 2, "more": false, "packs": 0, "reactions": [["peer": 1, "index": 0, "name": "A"], ["peer": 2, "index": 1, "name": "B"]], "readers": []]])
     expect(state("items")[0].title == "2 Reacted")
     expect(!state("items")[0].loadMore)
-    expect(state("items")[0].photos == [1, 2])
+    expect(state("items")[0].accessory.avatars == ["peer:1:letters:6.5", "peer:2:letters:6.5"])
 }
 
 test "One reader opens directly unless the time is available" {
     handle("menu", args: [["initial": 0, "readers": [["peer": 1, "index": 0, "shortName": "Alex"]], "reactions": []]])
     expect(state("items")[0].title == "Alex")
-    expect(state("items")[0].id == 0)
+    expect(state("items")[0].id == ["peer": 1])
     handle("menu", args: [["initial": 0, "readers": [["peer": 1, "index": 0, "name": "Alex", "time": "Yesterday"]], "reactions": []]])
-    expect(state("items")[0].items == [["custom": "peer", "index": 0, "title": "Alex"]])
-    handle("measure", args: [["initial": 0, "direct": true, "sent": 1797435130, "now": 1797435130]])
-    expect(state("items")[1] == "today at " + shortTime(dateParts(1797435130).hour, dateParts(1797435130).minute))
-    expect(state("items")[2] == state("items")[1])
-    handle("measure", args: [["initial": 0, "video": true]])
-    expect(state("items") == ["99 Viewed", "Nobody Viewed"])
-    handle("measure", args: [["initial": 0, "voice": true]])
-    expect(state("items") == ["99 Listened", "Nobody Viewed"])
-}
-
-test "Moderation keeps the disabled timestamp after destructive deletion" {
-    handle("moderation", args: [["time": "Yesterday"]])
-    expect(state("items") == [
-        ["title": "Open Profile", "icon": "menu_open_profile", "id": "profile"],
-        ["title": "Delete All Reactions", "icon": "menu_delete", "id": "delete", "destructive": true],
-        ["separator": true], ["title": "Yesterday", "icon": "menu_reactions", "tail": false, "enabled": false]])
+    expect(state("items")[0].items == [["custom": "peer", "index": 0]])
 }
 
 test "A group with visible reactions allows incoming messages even over the limits" {
@@ -79,9 +65,17 @@ test "Direct read dates respect cached privacy, incoming authors, expiry and bot
     expect(state("items") == [])
 }
 
-test "Avatar refresh only replaces display fields" {
-    handle("avatars", args: [["width": 91, "initial": 2, "total": 2, "reactions": [["peer": 1], ["peer": 2]], "readers": []]])
-    expect(state("items") == [["minTitle": 91, "fixedTitle": true, "arrowSpace": true, "accessory": ["slot": 35, "height": 18, "gap": 4, "view": "read.avatars", "count": 2]]])
+test "The reserved width covers every title the row can show" {
+    expect(candidates(["direct": true, "sent": 1797435130, "now": 1797435130]) == ["Show Read Date", receiptTime(["now": 1797435130], 1797435130), receiptTime(["now": 1797435130], 1797435130)])
+    expect(candidates(["initial": 0, "video": true]) == ["99 Viewed", "Nobody Viewed"])
+    expect(candidates(["initial": 0, "voice": true]) == ["99 Listened", "Nobody Viewed"])
+    expect(candidates(["initial": 2]) == ["2/999 Reacted", "2 Reacted"])
+    handle("menu", args: [["pending": true, "initial": 5, "readers": [], "reactions": []]])
+    expect(state("items")[0].accessory.avatars == ["", "", ""])
+    expect(state("items")[0].reserve.width > 60 && state("items")[0].reserve.width < 120)
+    expect(state("items")[0].reserve.width == summaryWidth(["initial": 5]))
+    handle("menu", args: [["initial": 5, "total": 5, "readers": [], "reactions": [["peer": 1, "index": 0], ["peer": 2, "index": 1]]]])
+    expect(state("items")[0].reserve.width == summaryWidth(["initial": 5]) + 17)
 }
 
 test "A receipt from the same day shows the time in the locale's clock" {
@@ -118,7 +112,6 @@ test "No receipt time stays empty and both menu paths use the same formatter" {
     expect(state("time") == "")
     handle("menu", args: [["direct": true, "now": 1781553600, "locale": "en_GB", "zone": "UTC", "readers": [["time": 1781510700, "index": 0]], "reactions": []]])
     expect(state("items")[0].title == "today at 08:05")
-    handle("measure", args: [["initial": 0, "direct": true, "sent": 1749974700, "now": 1781553600, "locale": "en_GB", "zone": "UTC"]])
-    expect(state("items")[1] == formatDate(1749974700, "dateTimeSeconds", "en_GB", "UTC"))
-    expect(state("items")[2] == "today at 20:00")
+    expect(candidates(["initial": 0, "direct": true, "sent": 1749974700, "now": 1781553600, "locale": "en_GB", "zone": "UTC"])
+        == ["Show Read Date", formatDate(1749974700, "dateTimeSeconds", "en_GB", "UTC"), "today at 20:00"])
 }

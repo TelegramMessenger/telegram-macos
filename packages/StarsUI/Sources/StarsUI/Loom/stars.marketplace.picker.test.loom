@@ -1,9 +1,18 @@
+test "collection prices use the withdrawal rate and preserve sub-tenth amounts" {
+    set(withdrawRate: 1300, gramRate: 2.0, decimalSeparator: ",")
+    expect(collectionPrice(375) == "2,4")
+    expect(collectionPrice(1) == "0,0065")
+    expect(collectionPrice(nil) == "" && collectionPrice(0) == "" && collectionPrice(-1) == "")
+    set(gramRate: 0)
+    expect(collectionPrice(375) == "")
+}
+
 test "catalogue prices sort by the numeric floor without a rarity badge" {
     set(kind: "collection", price: true, items: [
         ["id": "collection:1", "name": "Moon", "count": 12, "floorStars": 1000, "image": "art:1"],
         ["id": "collection:2", "name": "Sun", "count": 4, "floorStars": 950, "image": "art:2"]
     ])
-    expect(element("item.collection:1").text == "Moon 12 on sale 1,000")
+    expect(element("item.collection:1").text == "Moon 12 on sale 12")
     expect(element("item.collection:1").frame.y < element("item.collection:2").frame.y)
     tap("sortPrice")
     expect(element("item.collection:2").frame.y < element("item.collection:1").frame.y)
@@ -43,11 +52,11 @@ test "sorting by price places collections without a floor price after priced one
 }
 
 test "picker localizes sale counts and floor prices while owned counts stay ungrouped" {
-    set(kind: "collection", price: true, groupingSeparator: ".", items: [
-        ["id": "collection:1", "name": "Moon", "count": 12005, "floorStars": 1500, "image": "art:1"],
+    set(kind: "collection", price: true, groupingSeparator: ".", decimalSeparator: ",", withdrawRate: 1200, gramRate: 2, items: [
+        ["id": "collection:1", "name": "Moon", "count": 12005, "floorStars": 250090, "image": "art:1"],
         ["id": "model:1", "name": "Gold", "count": 12005, "owned": true]
     ])
-    expect(element("item.collection:1").text == "Moon 12.005 on sale 1.500")
+    expect(element("item.collection:1").text == "Moon 12.005 on sale 1.500,5")
     expect(element("item.model:1").text == "Gold 12005")
 }
 

@@ -6,6 +6,8 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+from l10n_source import swift_code_tokens
+
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 ROOTS = ("packages", "Telegram-Mac", "TelegramShare", "tools")
 SKIP = ("packages/Loom/", "packages/TGUIKit/", "packages/SharedCore/", "tools/agent-harness/")
@@ -18,9 +20,10 @@ and the TGUIKit package and product in tool Package.swift files. Run it after me
   tools/tguikit-imports           rewrite the tracked and untracked files
   tools/tguikit-imports --check   list the files that still name TGUIKit; exit 1 if any"""
 
-IMPORT = re.compile(r"^(\s*)(@testable\s+)?import\s+TGUIKit\s*$")
+CONDITIONAL = re.compile(r"^\s*#(if|elseif|else|endif)\b")
+IMPORT = re.compile(r"^(\s*)(@testable\s+)?import\s+TGUIKit(\s*//.*)?\s*$")
 SCOPED = re.compile(r"^(\s*import\s+(?:class|struct|enum|protocol|func|var|let|typealias)\s+)TGUIKit\.")
-LOOM_NATIVE = re.compile(r"^\s*(@testable\s+)?import\s+LoomNative\s*$")
+LOOM_NATIVE = re.compile(r"^\s*(@testable\s+)?import\s+LoomNative\s*(?://.*)?$")
 QUALIFIED = re.compile(r"(?<![\w.\"])TGUIKit\.(?=[A-Za-z_])")
 PACKAGE_DEP = re.compile(r"\.package\((name:\s*\"TGUIKit\",\s*)?path:\s*\"([^\"]*/)TGUIKit\"\)")
 PRODUCT = re.compile(r"\.product\(name:\s*\"TGUIKit\",\s*package:\s*\"TGUIKit\"")
@@ -28,6 +31,8 @@ TARGET_NAME = re.compile(r"(?<=[\[,\s])\"TGUIKit\"(?=\s*[,\]])")
 LOOM_NATIVE_PACKAGE = re.compile(r"path:\s*\"[^\"]*/LoomNative\"")
 PACKAGE_LINE = re.compile(r"\n[ \t]*\.package\((?:name:\s*\"TGUIKit\",\s*)?path:\s*\"[^\"]*/TGUIKit\"\),[ \t]*(?=\n)")
 PRODUCT_LINE = re.compile(r"\n[ \t]*(?:\.product\(name:\s*\"TGUIKit\",\s*package:\s*\"TGUIKit\"[^)]*\)|\"TGUIKit\"),[ \t]*(?=\n)")
+DEPENDENCIES = re.compile(r'\bdependencies\s*:\s*\[(?:[^\[\]]|\[[.\w,\s]*\])*\]')
+NATIVE_PRODUCT = re.compile(r'(?:\[|,)\s*(?:\.product\(name:\s*"LoomNative",\s*package:\s*"LoomNative"\)|"LoomNative")\s*(?=,|\])')
 
 
 def tracked():
@@ -36,60 +41,70 @@ def tracked():
     return sorted({path for path in output.decode().split("\0") if path and not path.startswith(SKIP)})
 
 
-def code_segments(line):
-    parts = []
-    in_string = False
-    start = 0
-    index = 0
-    while index < len(line):
-        character = line[index]
-        if not in_string and line.startswith("//", index):
-            parts.append((line[start:index], True))
-            parts.append((line[index:], False))
-            return parts
-        if character == "\\" and in_string:
-            index += 2
-            continue
-        if character == "\"":
-            parts.append((line[start:index], not in_string))
-            start = index
-            in_string = not in_string
-        index += 1
-    parts.append((line[start:], not in_string))
-    return parts
+def swift_lines(text):
+    starts = {token.start for token in swift_code_tokens(text) if token.text in ("#", "@", "import", "TGUIKit")}
+    offset = 0
+    for line in text.split("\n"):
+        declaration = line if offset + len(line) - len(line.lstrip()) in starts else ""
+        updated = line
+        if "TGUIKit." in line:
+            updated = QUALIFIED.sub(lambda m: "LoomNative." if offset + m.start() in starts else m[0], line)
+            if SCOPED.match(declaration):
+                updated = SCOPED.sub(r"\1LoomNative.", updated)
+        yield updated, declaration
+        offset += len(line) + 1
+
+
+def import_scopes(lines):
+    stack = [set()]
+    for line in lines:
+        directive = CONDITIONAL.match(line)
+        if directive:
+            branch = directive.group(1)
+            if branch == "if":
+                stack.append(set())
+            elif len(stack) > 1:
+                if branch == "endif":
+                    stack.pop()
+                else:
+                    stack[-1] = set()
+        native = LOOM_NATIVE.match(line)
+        if native:
+            stack[-1].add("testable" if native.group(1) else "plain")
+        yield stack[-1]
 
 
 def rewrite_swift(text):
-    lines = text.split("\n")
-    has_plain = any(LOOM_NATIVE.match(line) and "@testable" not in line for line in lines)
-    has_testable = any(LOOM_NATIVE.match(line) and "@testable" in line for line in lines)
+    lines = list(swift_lines(text))
+    scopes = list(import_scopes(declaration for _, declaration in lines))
     result = []
-    for line in lines:
-        match = IMPORT.match(line)
+    for (line, declaration), imports in zip(lines, scopes):
+        match = IMPORT.match(declaration)
         if match:
-            testable = bool(match.group(2))
-            if testable:
-                if has_testable:
-                    continue
-                has_testable = True
-                result.append(f"{match.group(1)}@testable import LoomNative")
-            else:
-                if has_plain or has_testable:
-                    continue
-                has_plain = True
-                result.append(f"{match.group(1)}import LoomNative")
+            kind = "testable" if match.group(2) else "plain"
+            comment = match.group(3) or ""
+            if kind in imports or "testable" in imports:
+                if comment:
+                    result.append(match.group(1) + comment.lstrip())
+                continue
+            imports.add(kind)
+            result.append(f"{match.group(1)}{match.group(2) or ''}import LoomNative{comment}")
             continue
-        line = SCOPED.sub(r"\1LoomNative.", line)
-        if "TGUIKit." in line:
-            line = "".join(QUALIFIED.sub("LoomNative.", part) if code else part for part, code in code_segments(line))
         result.append(line)
     return "\n".join(result)
+
+
+def drop_duplicate_products(match):
+    dependencies = match.group()
+    if "#if" in dependencies or not NATIVE_PRODUCT.search(dependencies):
+        return dependencies
+    return PRODUCT_LINE.sub("", dependencies)
 
 
 def rewrite_manifest(text):
     if LOOM_NATIVE_PACKAGE.search(text):
         text = PACKAGE_LINE.sub("", text)
-        text = PRODUCT_LINE.sub("", text)
+        text = DEPENDENCIES.sub(drop_duplicate_products, text)
     text = PACKAGE_DEP.sub(lambda m: f'.package(name: "LoomNative", path: "{m.group(2)}LoomNative")', text)
     text = PRODUCT.sub('.product(name: "LoomNative", package: "LoomNative"', text)
     return TARGET_NAME.sub('.product(name: "LoomNative", package: "LoomNative")', text)

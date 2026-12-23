@@ -1,28 +1,15 @@
+import Colors
 import XCTest
-import Cocoa
+import Foundation
 import Postbox
 import SwiftSignalKit
 @testable import LottiePlayer
 
-final class LottiePlayerStateTests: XCTestCase {
-    private final class FixedFrame: RenderedFrame {
-        let key: LottieAnimationEntryKey
-        let frame: Int32
-        let duration: TimeInterval = 1.0 / 30.0
-        let size: NSSize
-        let backingScale: Int = 1
-        let mirror: Bool = false
-        let bytesPerRow: Int = 64
-        let pixels: [UInt8]? = nil
-        let image: CGImage? = nil
-        init(key: LottieAnimationEntryKey, frame: Int32) {
-            self.key = key
-            self.frame = frame
-            self.size = key.size
-        }
-        func releaseData() {}
-    }
+private func timingFrame(key: LottieAnimationEntryKey, frame: Int32, fps: Int) -> RenderedLottieFrame {
+    RenderedLottieFrame(key: key, fps: fps, frame: frame, size: key.size, pixels: [], backingScale: 1)
+}
 
+final class LottiePlayerStateTests: XCTestCase {
     func testAnimationKeysDistinguishCasesAndPayloads() {
         let file = LottieAnimationKey.media(MediaId(namespace: 0, id: 1))
         let otherFile = LottieAnimationKey.media(MediaId(namespace: 0, id: 2))
@@ -35,7 +22,7 @@ final class LottiePlayerStateTests: XCTestCase {
     private func makeAnimation(id: String) -> LottieAnimation {
         return LottieAnimation(
             compressed: Data(),
-            key: LottieAnimationEntryKey(key: .bundle(id), size: NSMakeSize(32, 32)),
+            key: LottieAnimationEntryKey(key: .bundle(id), size: CGSize(width: 32, height: 32)),
             type: .lottie,
             cachePurpose: .none,
             playPolicy: .loop,
@@ -43,8 +30,24 @@ final class LottiePlayerStateTests: XCTestCase {
         )
     }
 
+    func testFrameLayerFollowsTheCurrentAnimation() throws {
+        let player = LottieLayerPlayer(frame: CGRect(x: 4, y: 6, width: 32, height: 32))
+        let animation = makeAnimation(id: "first")
+        player.set(animation)
+        let first = try XCTUnwrap(player.frameLayer)
+        XCTAssertEqual(first.frame, player.layer.bounds)
+        player.set(animation)
+        XCTAssertTrue(player.frameLayer === first)
+        player.set(makeAnimation(id: "second"), saveContext: true)
+        let second = try XCTUnwrap(player.frameLayer)
+        XCTAssertFalse(second === first)
+        XCTAssertTrue(second.superlayer === player.layer)
+        player.set(nil)
+        XCTAssertNil(player.frameLayer)
+    }
+
     func testReplacingAnimationWithoutSaveContextDoesNotEmitStaleStoppedState() {
-        let view = LottiePlayerView(frame: NSMakeRect(0, 0, 32, 32))
+        let view = LottiePlayerView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
         let animA = makeAnimation(id: "replace-a")
         let animB = makeAnimation(id: "replace-b")
 
@@ -65,7 +68,7 @@ final class LottiePlayerStateTests: XCTestCase {
     }
 
     func testSetNilFollowedByNewAnimationDoesNotEmitStaleStoppedState() {
-        let view = LottiePlayerView(frame: NSMakeRect(0, 0, 32, 32))
+        let view = LottiePlayerView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
         let animA = makeAnimation(id: "nil-a")
         let animB = makeAnimation(id: "nil-b")
 
@@ -97,31 +100,40 @@ final class LottiePlayerStateTests: XCTestCase {
     }
 
     func testMaximumFpsSeparatesCacheKeys() {
-        let anim30 = LottieAnimation(compressed: Data([1]), key: LottieAnimationEntryKey(key: .bundle("fps-key"), size: NSMakeSize(16, 16)), type: .lottie, cachePurpose: .temporaryLZ4(.effect), playPolicy: .loop, maximumFps: 30)
-        let anim60 = LottieAnimation(compressed: Data([1]), key: LottieAnimationEntryKey(key: .bundle("fps-key"), size: NSMakeSize(16, 16)), type: .lottie, cachePurpose: .temporaryLZ4(.effect), playPolicy: .loop, maximumFps: 60)
+        let anim30 = LottieAnimation(compressed: Data([1]), key: LottieAnimationEntryKey(key: .bundle("fps-key"), size: CGSize(width: 16, height: 16)), type: .lottie, cachePurpose: .temporaryLZ4(.effect), playPolicy: .loop, maximumFps: 30)
+        let anim60 = LottieAnimation(compressed: Data([1]), key: LottieAnimationEntryKey(key: .bundle("fps-key"), size: CGSize(width: 16, height: 16)), type: .lottie, cachePurpose: .temporaryLZ4(.effect), playPolicy: .loop, maximumFps: 60)
         XCTAssertNotEqual(anim30.cacheKey, anim60.cacheKey)
     }
 
-    func testFrameStepAdvancesEvenlyAndFiresLastTrigger() {
-        final class StubFrame: RenderedFrame {
-            let key: LottieAnimationEntryKey
-            let frame: Int32
-            let duration: TimeInterval
-            let size: NSSize
-            let backingScale: Int
-            let mirror: Bool = false
-            let bytesPerRow: Int = 64
-            let pixels: [UInt8]? = nil
-            let image: CGImage? = nil
-            init(key: LottieAnimationEntryKey, frame: Int32, fps: Int) {
-                self.key = key
-                self.frame = frame
-                self.duration = 1.0 / TimeInterval(fps)
-                self.size = key.size
-                self.backingScale = 1
-            }
-            func releaseData() {}
+    func testFinishedCacheRestoresTimingAndRepeatedFrames() throws {
+        let id = UUID().uuidString
+        let directory = NSTemporaryDirectory() + "lottie-index-\(id)/"
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let animation = makeAnimation(id: id)
+        let pixels = [UInt8](repeating: 42, count: animation.bufferSize)
+        func openCache() -> LottieFileSupplyment {
+            LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue(), directory: directory)
         }
+        do {
+            let cache = openCache()
+            cache.initialize(fps: 24, startFrame: 2, endFrame: 4)
+            cache.addFrame(pixels: pixels, frame: 2)
+            cache.addFrame(pixels: pixels, frame: 3)
+            XCTAssertNil(cache.readFrame(frame: 2))
+            cache.markFinished()
+            XCTAssertEqual(cache.readFrame(frame: 2), pixels)
+        }
+        let restored = openCache()
+        XCTAssertTrue(restored.isFinished)
+        XCTAssertEqual([restored.fps, restored.startFrame, restored.endFrame], [24, 2, 4])
+        XCTAssertEqual(restored.readFrame(frame: 2), pixels)
+        guard case .sameAsPrevious? = restored.readFrame(frame: 3, previousFrame: 2) else {
+            return XCTFail("Expected the repeated frame to reuse its predecessor")
+        }
+    }
+
+    func testFrameStepAdvancesEvenlyAndFiresLastTrigger() {
         final class StubContainer: RenderContainer {
             let key: LottieAnimationEntryKey
             let lock = NSLock()
@@ -136,14 +148,14 @@ final class LottiePlayerStateTests: XCTestCase {
                 lock.lock()
                 requestedFrames.append(frame)
                 lock.unlock()
-                return StubFrame(key: key, frame: frame, fps: fps)
+                return timingFrame(key: key, frame: frame, fps: fps)
             }
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
             func markFinished() {}
-            func setColor(_ color: NSColor, keyPath: String) {}
+            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
-        let key = LottieAnimationEntryKey(key: .bundle("step-60-to-30"), size: NSMakeSize(16, 16))
+        let key = LottieAnimationEntryKey(key: .bundle("step-60-to-30"), size: CGSize(width: 16, height: 16))
         let container = StubContainer(key: key)
         let animation = LottieAnimation(compressed: Data([1]), key: key, type: .lottie, cachePurpose: .none, playPolicy: .once, maximumFps: 30)
         animation.testContainerFactory = { container }
@@ -190,14 +202,14 @@ final class LottiePlayerStateTests: XCTestCase {
             let mainFps: Int = 30
             init(key: LottieAnimationEntryKey) { self.key = key }
             func render(at frame: Int32, frames: [RenderedFrame], previousFrame: RenderedFrame?) -> RenderedFrame? {
-                frame == 0 ? FixedFrame(key: key, frame: 0) : nil
+                frame == 0 ? timingFrame(key: key, frame: frame, fps: fps) : nil
             }
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
             func markFinished() {}
-            func setColor(_ color: NSColor, keyPath: String) {}
+            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
-        let key = LottieAnimationEntryKey(key: .bundle("single-frame"), size: NSMakeSize(16, 16))
+        let key = LottieAnimationEntryKey(key: .bundle("single-frame"), size: CGSize(width: 16, height: 16))
         let animation = LottieAnimation(compressed: Data([1]), key: key, type: .lottie, cachePurpose: .none, playPolicy: .once, maximumFps: 30)
         animation.testContainerFactory = { SingleFrameContainer(key: key) }
         let displayed = expectation(description: "frame 0 displayed")
@@ -220,10 +232,10 @@ final class LottiePlayerStateTests: XCTestCase {
         let lottieZero = RenderedLottieFrame(key: zeroKey, fps: 30, frame: 0, size: .zero, pixels: [], backingScale: 2)
         XCTAssertNil(lottieZero.image)
 
-        let shortKey = LottieAnimationEntryKey(key: .bundle("short"), size: NSMakeSize(16, 16))
-        let webmShort = RenderedWebmFrame(key: shortKey, frame: 0, fps: 30, size: NSMakeSize(16, 16), pixels: [1, 2, 3], backingScale: 2)
+        let shortKey = LottieAnimationEntryKey(key: .bundle("short"), size: CGSize(width: 16, height: 16))
+        let webmShort = RenderedWebmFrame(key: shortKey, frame: 0, fps: 30, size: shortKey.size, pixels: [1, 2, 3], backingScale: 2)
         XCTAssertNil(webmShort.image)
-        let lottieShort = RenderedLottieFrame(key: shortKey, fps: 30, frame: 0, size: NSMakeSize(16, 16), pixels: [1, 2, 3], backingScale: 2)
+        let lottieShort = RenderedLottieFrame(key: shortKey, fps: 30, frame: 0, size: shortKey.size, pixels: [1, 2, 3], backingScale: 2)
         XCTAssertNil(lottieShort.image)
     }
 
@@ -247,7 +259,7 @@ final class LottiePlayerStateTests: XCTestCase {
                 if !ready {
                     return .waiting
                 }
-                return frame == 0 ? .value(FixedFrame(key: key, frame: 0)) : .end
+                return frame == 0 ? .value(timingFrame(key: key, frame: frame, fps: fps)) : .end
             }
             func setOnFrameAvailable(_ callback: (() -> Void)?) -> Bool {
                 lock.lock()
@@ -259,9 +271,9 @@ final class LottiePlayerStateTests: XCTestCase {
             func renderWaiting(at frame: Int32, timeout: TimeInterval) -> RenderedFrame? { nil }
             func cacheFrame(_ current: RenderedFrame) {}
             func markFinished() {}
-            func setColor(_ color: NSColor, keyPath: String) {}
+            func setColor(_ color: PlatformColor, keyPath: String) {}
         }
-        let key = LottieAnimationEntryKey(key: .bundle("waiting-cb"), size: NSMakeSize(16, 16))
+        let key = LottieAnimationEntryKey(key: .bundle("waiting-cb"), size: CGSize(width: 16, height: 16))
         let container = WaitingContainer(key: key)
         let animation = LottieAnimation(compressed: Data([1]), key: key, type: .lottie, cachePurpose: .none, playPolicy: .once, maximumFps: 30)
         animation.testContainerFactory = { container }
@@ -290,7 +302,7 @@ final class LottiePlayerStateTests: XCTestCase {
         let directory = NSTemporaryDirectory() + "webm-end-\(id)/"
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
-        let key = LottieAnimationEntryKey(key: .bundle("webm-\(id)"), size: NSMakeSize(16, 16), backingScale: 1)
+        let key = LottieAnimationEntryKey(key: .bundle("webm-\(id)"), size: CGSize(width: 16, height: 16), backingScale: 1)
         let animation = LottieAnimation(compressed: Data((directory + "missing.webm").utf8), key: key, type: .webm, cachePurpose: .temporaryLZ4(.chat))
         let cache = LottieFileSupplyment(animation, bufferSize: animation.bufferSize, queue: Queue(), comparesFrames: false, directory: directory)
         cache.initialize(fps: 24, startFrame: 0, endFrame: cachedEnd)

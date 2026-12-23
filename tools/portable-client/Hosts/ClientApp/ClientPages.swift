@@ -1,0 +1,301 @@
+import Foundation
+import LoomCore
+import LoomTelegramAPI
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+
+final class ClientPages {
+    private static let known: Set<String> = ["settings.privacy", "settings.privacy.selective", "settings.sessions", "settings.blocked", "settings.notifications", "settings.reactionnotifications", "settings.notificationcategory",
+                                             "settings.notificationsound"]
+    private static let sheets = ["sessions.session": "Modal.OK", "settings.notificationexception": "Modal.Done"]
+    private static let offered: [String: Set<String>] = [
+        "settings.root": ["headerLogout"],
+        "settings.notificationcategory": ["mute1h", "mute8h", "mute3d", "muteForever", "unmute", "previews", "storyOn", "storyOff", "sender", "sound", "remove"],
+    ]
+    private static let sections = ["privacy": "settings.privacy", "sessions": "settings.sessions", "notifications": "settings.notifications"]
+
+    let destination = Promise<Value>(.null)
+    private unowned let app: ClientApp
+    let account: ClientAccount
+    let labels: ClientLabels
+    let avatars: ClientAvatars
+    var chat: (PeerId) -> Void = { _ in }
+    var reveal: (MessageId) -> Void = { _ in }
+    var leave: (PeerId) -> Void = { _ in }
+    private struct Page {
+        let id: String
+        let screen: Screen
+        var peer: PeerId?
+        var facts: ClientProfile?
+        var title = ""
+        var focus: [String] = []
+    }
+
+    private var stack: [Page] = []
+    private var modal: (screen: Screen, title: String, button: String?, done: (Value) -> Void)?
+    private var focus: [String] = []
+
+    init(_ app: ClientApp, account: ClientAccount, labels: ClientLabels, avatars: ClientAvatars) {
+        (self.app, self.account, self.labels, self.avatars) = (app, account, labels, avatars)
+        account.pages = self
+    }
+
+    func showSettings() {
+        guard let root = make("settings.root") else { return }
+        app.place(root, "settings")
+        app.show(["settings": true])
+    }
+
+    func leaveSettings() {
+        clear()
+        app.place(nil, "settings")
+        app.show(["settings": false])
+    }
+
+    func section(_ id: String) {
+        switch id {
+        case "headerEdit":
+            app.choose([["id": "editProfile", "title": .string(labels.text("EditAccount.Title")), "icon": "menu_edit"], ["id": "proxy", "title": .string(labels.text("AccountSettings.Proxy")), "icon": "menu_lock"], ["id": "headerLogout", "title": .string(labels.text("LogoutOptions.LogOut")), "icon": "menu_leave", "destructive": true]]) { [weak self] in self?.section($0.asString ?? "") }
+        case "editProfile":
+            clear()
+            editProfile()
+        case "proxy": app.proxies?.show()
+        case "headerLogout":
+            app.ask(ClientDialog(title: labels.text("Account.Confirm.Logout"), text: labels.text("Account.Confirm.LogoutText"), ok: labels.text("LogoutOptions.LogOut"), destructive: true)) { [weak self] in
+                if $0 == "ok" { self?.app.logout() }
+            }
+        case "stories", "myAccount", "info", "info-photo":
+            clear()
+            profile(account.account.peerId)
+        default:
+            guard let page = Self.sections[id] else { return unavailable() }
+            section(screen: page)
+        }
+    }
+
+    func section(screen id: String) {
+        guard Self.known.contains(id) else { return unavailable() }
+        clear()
+        open(id)
+    }
+
+    func open(_ id: String, _ state: [String: Value] = [:]) {
+        guard Self.known.contains(id), id != "settings.notificationsound" || state["target"] != nil else { return unavailable() }
+        if let screen = make(id, state) { push(Page(id: id, screen: screen)) }
+    }
+
+    func push(_ id: String, _ state: [String: Value], title: String, focus: [String] = [], backend: (any LoomAppDataBackend)? = nil, _ published: @escaping (Value, Screen?) -> Void) {
+        let screen = make(id, state, backend: backend) { libraries in libraries.implementAction("ui.publish") { arguments, call in published(arguments.first ?? .null, call.origin as? Screen) } }
+        guard let screen else { return }
+        screen.emitted = { [weak self] name, _ in
+            if name == "submit" { self?.act() }
+            return name == "submit"
+        }
+        push(Page(id: id, screen: screen, title: title, focus: focus))
+    }
+
+    private func push(_ page: Page) {
+        page.screen.settled = { [weak self, weak screen = page.screen] in
+            guard let self, let screen, self.stack.last?.screen === screen else { return false }
+            if self.modal == nil, self.focus.contains(where: { screen.focus(on: $0) }) { self.focus = [] }
+            self.showTitle()
+            return false
+        }
+        (focus, stack) = (page.focus, stack + [page])
+        _ = page.screen.send("appear")
+        present()
+    }
+
+    func back() {
+        guard let page = stack.popLast()?.screen else { return }
+        _ = page.send("willDisappear")
+        _ = page.send("removed")
+        focus = stack.last?.focus ?? []
+        _ = stack.last?.screen.send("reappear")
+        _ = stack.last?.screen.send("willAppear")
+        present()
+    }
+
+    func leave(_ family: String) {
+        while stack.last?.id.hasPrefix(family) == true { back() }
+    }
+
+    func clear() {
+        while !stack.isEmpty { back() }
+    }
+
+    func push(_ id: String, _ screen: Screen) {
+        _ = stack.last?.screen.send("willDisappear")
+        push(Page(id: id, screen: screen))
+        guard screen.value("bar") == .null, screen.value("canSave") != .null, let settled = screen.settled else { return }
+        screen.settled = { [weak self, weak screen] in
+            let isChanged = settled()
+            guard let self, let screen, self.stack.last?.screen === screen else { return isChanged }
+            self.app.show(["page": ["title": .string(self.title), "action": ["title": .string(self.labels.text("Navigation.Done")), "enabled": screen.value("canSave"), "loading": false]]])
+            return isChanged
+        }
+    }
+
+    func close(_ screen: Screen?) { if let screen, stack.last?.screen === screen { back() } }
+
+    func closeModal() {
+        modal = nil
+        app.place(nil, "modal")
+        app.show(["modal": .null])
+    }
+
+    func handle(_ name: String) -> Bool {
+        switch name {
+        case "settings": showSettings()
+        case "pageAction" where action == nil: if stack.last?.screen.value("canSave") == true { _ = stack.last?.screen.send("done") }
+        case "settingsClosed": leaveSettings()
+        case "pageClosed": back()
+        case "pageAction": act()
+        case "modalClosed": if modal?.screen.send("close") != true { closeModal() }
+        case "modalPrimary": _ = modal?.screen.send("primary")
+        default: return false
+        }
+        return true
+    }
+
+    func help(_ kind: String) {
+        guard kind == "support" else { return app.visit("https://telegram.org/faq") }
+        let _ = (account.engine.peers.supportPeerId() |> deliverOnMainQueue).start(next: { [weak self] in if let id = $0 { self?.chat(id) } })
+    }
+
+    func profile(_ id: PeerId) {
+        guard let page = make("client.profile") else { return }
+        page.emitted = { [weak self] name, arguments in self?.handle(id, name, arguments.first?.asString ?? "") ?? false }
+        push(Page(id: "client.profile", screen: page, peer: id, facts: ClientProfile(page, id, engine: account.engine, account: account.account, labels: labels, avatars: avatars)))
+    }
+
+    private func handle(_ id: PeerId, _ name: String, _ value: String) -> Bool {
+        let engine = account.engine
+        switch (name, value) {
+        case ("copy", _): _ = Screen.copy(value)
+        case ("member", _): if let member = Int64(value) { profile(PeerId(member)) }
+        case ("action", "message"): chat(id)
+        case ("action", "mute"): let _ = engine.peers.togglePeerMuted(peerId: id, threadId: nil).start()
+        case ("action", "join"): let _ = engine.peers.joinChannel(peerId: id, hash: nil).start()
+        case ("action", "leave"): leave(id)
+        case ("action", "block"):
+            let _ = (account.account.postbox.transaction { ($0.getPeerCachedData(peerId: id) as? CachedUserData)?.isBlocked == true } |> mapToSignal { engine.privacy.requestUpdatePeerIsBlocked(peerId: id, isBlocked: !$0) }).start()
+        default: return stack.last?.facts?.handle(name, value, on: self) == true
+        }
+        return true
+    }
+
+    func ask(_ dialog: ClientDialog, _ done: @escaping (String) -> Void = { _ in }) { app.ask(dialog, done) }
+
+    func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
+
+    func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }
+
+    private var title: String {
+        guard let page = stack.last else { return "" }
+        return labels.text([page.title, page.screen.value("barTitle").asString ?? "", page.screen.title].first { !$0.isEmpty && $0 != page.id } ?? "")
+    }
+
+    private var action: (title: String, enabled: Bool, loading: Bool, id: Value?)? {
+        let bar = stack.last?.screen.value("bar"), button = bar?.asList?.first?.fields
+        guard let item = button ?? bar?.fields, let title = item["title"]?.asString, item["hidden"]?.isTruthy != true else { return nil }
+        return (labels.text(title), item["enabled"]?.isTruthy != false, item["loading"]?.isTruthy == true, button?["id"])
+    }
+
+    private func act() {
+        guard let page = stack.last?.screen, let action, action.enabled, !action.loading else { return }
+        _ = action.id.map { page.send("barButton", [$0]) } ?? page.send("done")
+    }
+
+    private func showTitle() {
+        let action = action.map { ["title": .string($0.title), "enabled": .bool($0.enabled), "loading": .bool($0.loading)] as Value } ?? .null
+        app.show(["page": stack.isEmpty ? .null : ["title": .string(title), "action": action]])
+    }
+
+    private func present() {
+        app.place(stack.last?.screen, "page")
+        destination.set(.single(stack.first.map { ["screen": .string($0.id), "ownProfile": .bool($0.peer == account.account.peerId)] } ?? .null))
+        showTitle()
+    }
+
+    func make(_ id: String, _ state: [String: Value] = [:], backend: (any LoomAppDataBackend)? = nil, extend: @escaping (LoomLibraries) -> Void = { _ in }) -> Screen? {
+        do {
+            let account = backend ?? account
+            let made = try app.screen(id, state: state, backend: { _ in account }) { [weak self] in
+                self?.install($0, id)
+                extend($0)
+            }
+            avatars.attach(made)
+            return made
+        } catch {
+            Log.warn("\(error)")
+            return nil
+        }
+    }
+
+    private func install(_ libraries: LoomLibraries, _ id: String) {
+        func text(_ arguments: [Value], _ index: Int = 0) -> String { arguments.indices.contains(index) ? arguments[index].asString ?? "" : "" }
+        func state(_ arguments: [Value]) -> [String: Value] { arguments.count > 1 ? arguments[1].fields?.reduce(into: [:]) { $0[$1.key] = $1.value } ?? [:] : [:] }
+        libraries.implementAction("ui.open") { [weak self] arguments, _ in
+            if text(arguments, 2) == "modal" { self?.show(text(arguments), state(arguments)) } else { self?.open(text(arguments), state(arguments)) }
+        }
+        libraries.implementAction("ui.done") { [weak self] arguments, _ in self?.finish(arguments.first ?? .null) }
+        libraries.implementAction("ui.pickPeer") { [weak self] arguments, call in
+            func values(_ index: Int) -> [String] { arguments.indices.contains(index) ? arguments[index].asList?.compactMap(\.asString) ?? [] : [] }
+            self?.pick(ClientPicker.Request(title: text(arguments, 1), kinds: Set(values(2)), excluded: Set(values(3).compactMap(Int64.init).map { PeerId($0) }))) { ids, peers in
+                guard let labels = self?.labels, let id = ids.first, let peer = Int64(id).flatMap({ peers[PeerId($0)] }) else { return }
+                call.send(text(arguments), [.string(id), ["title": .string(labels.person(peer))]])
+            }
+        }
+        libraries.implementAction("ui.modal") { [weak self] _, _ in self?.unavailable() }
+        libraries.implementAction("ui.copy") { arguments, _ in _ = Screen.copy(text(arguments)) }
+        libraries.implementAction("app.presentModal") { [weak self] arguments, _ in self?.show(text(arguments), state(arguments)) }
+        libraries.implementAction("app.closeModal") { [weak self] _, _ in self?.closeModal() }
+        libraries.implementAction("navigate.back") { [weak self] _, _ in self?.back() }
+        libraries.implementAction("navigate.peer") { [weak self] arguments, _ in if let id = Int64(text(arguments)) { self?.profile(PeerId(id)) } }
+        libraries.implementSource("peers.get") { [weak self] arguments, _, emit in
+            let ids = arguments.first?.asList?.compactMap { ($0.asString ?? $0.asInt.map(String.init)).flatMap(Int64.init) } ?? []
+            let disposable = self?.account.people(ids.map { PeerId($0) }).start(next: { emit($0) })
+            return { disposable?.dispose() }
+        }
+        libraries.implementAsync("ui.choose") { [weak self] arguments, call in
+            self?.app.ask(ClientDialog(title: text(arguments, 2), text: text(arguments), ok: text(arguments, 3), third: text(arguments, 1))) { call.reply($0 == "ok" ? .int(0) : $0 == "third" ? .int(1) : .null) }
+        }
+        guard let offered = Self.offered[id] else { return }
+        libraries.implementAction("ui.menu") { [weak self] arguments, call in
+            self?.app.choose(ClientMenus.kept(arguments.count > 1 ? arguments[1].asList ?? [] : [], offered)) { call.send(text(arguments), [$0]) }
+        }
+    }
+
+    private func show(_ id: String, _ state: [String: Value]) {
+        guard let button = Self.sheets[id] else { return unavailable() }
+        if let made = make(id, state) { show(made, button: button) }
+    }
+
+    func show(_ made: Screen, title: String = "", button: String? = nil, focus: [String] = [], _ done: @escaping (Value) -> Void = { _ in }) {
+        (modal, self.focus) = ((made, title, button, done), focus)
+        made.settled = { [weak self, weak made] in
+            guard let self, let made, self.modal?.screen === made else { return false }
+            if self.focus.contains(where: { made.focus(on: $0) }) { self.focus = [] }
+            self.showModal()
+            return false
+        }
+        app.place(made, "modal")
+        _ = made.send("appear")
+        showModal()
+    }
+
+    private func finish(_ value: Value) {
+        guard let done = modal?.done else { return back() }
+        closeModal()
+        done(value)
+    }
+
+    private func showModal() {
+        guard let (made, title, key, _) = modal else { return }
+        let button = made.value("primaryButton").fields, heading = made.value("heading").fields?["text"]?.asString
+        app.show(["modal": ["title": .string(title.isEmpty ? heading ?? labels.text(made.title) : title), "button": .string(key.map { labels.text(button?["title"]?.asString ?? $0) } ?? ""), "destructive": button?["destructive"] ?? false,
+                            "loading": button?["loading"] ?? false]])
+    }
+}

@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "LocalAnimations", targets: ["LocalAnimations"]),
     ],
     dependencies: [
+        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
@@ -20,6 +21,8 @@ let package = Package(
         .target(
             name: "LocalAnimations",
             dependencies: [
+                .product(name: "ContentDigest", package: "BoundedInflate"),
+                .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer", condition: nil),

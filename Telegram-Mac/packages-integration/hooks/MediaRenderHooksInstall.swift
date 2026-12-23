@@ -28,19 +28,18 @@ func installMediaRenderHooks() {
         return generateThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode)
     }, drawBackground: { backgroundMode, palette, bubbled, rect, ctx in
         drawBg(backgroundMode, isDark: palette.isDark, bubbled: bubbled, rect: rect, in: ctx)
-    }, topicIcon: { size, backgroundColors, strokeColors, title in
-        return generateTopicIcon(size: size, backgroundColors: backgroundColors, strokeColors: strokeColors, title: title)
     }, interactiveSymbolData: { baseSymbol, synchronous in
         appDelegate?.currentApplicationContext?.context.diceCache.interactiveSymbolData(baseSymbol: baseSymbol, synchronous: synchronous) ?? .complete()
     }, savePanel: { path, ext, window, defaultName in
-        savePanel(file: path, ext: ext, for: window, defaultName: defaultName)
+        savePanel(file: path, ext: ext, for: window as! Window, defaultName: defaultName)
     }, showSavedPathSuccess: { path in
         FeatureFilePanelsHooks.showSavedPathSuccess(path)
     }, confirmLockdownCategory: { window, category, scope, title, information, action, blockedInformation, useLoomCaption, completion in
-        confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: information, action: action, blockedInformation: blockedInformation, useLoomCaption: useLoomCaption, completion: completion)
+        confirmLockdownCategory(for: window as! Window, category: category, scope: scope, title: title, information: information, action: action, blockedInformation: blockedInformation, useLoomCaption: useLoomCaption, completion: completion)
     }, alert: { window, info in
-        LoomAppUI.info(info, for: window)
+        LoomAppUI.info(info, for: window as! Window)
     }, toast: { window, text, button, callback in
+        guard let window = window as? Window else { return }
         LoomAppUI.toast(text, button: button, for: window, callback: callback.map { action in { _ in action() } })
     }, fetchArchiveMediaResource: { resource in
         return Signal { subscriber in
@@ -90,15 +89,12 @@ func installMediaRenderHooks() {
         return DocumentReceivedMedia.requiresPDFService(data, isLocal: isLocal)
     }, renderReceivedPDFPreview: { data, completion in
         let request = DocumentClient.shared.renderReceivedPDFPreview(data: data) { page in
-            completion(page.map { NSImage(cgImage: $0.image, size: $0.imageSize) })
+            completion(page.map { LoomImage($0.image, size: $0.imageSize) })
         }
         return ActionDisposable { request.cancel() }
     }, makeLottieRendererFromData: { data, fitz, maxSize in
         LottieRenderHooks.shared.makeRendererFromData(data, fitz, maxSize).map { r in
             MediaLottieRenderer(endFrame: { r.endFrame() }, renderFrameIfPossible: { r.renderFrameIfPossible(with: $0, pixels: &$1, width: $2, height: $3, bytesPerRow: $4) })
         }
-    }))
-    QRCodeHooks.install(QRCodeHooks(addCorners: { context, arguments, scale in
-        addCorners(context, arguments: arguments, scale: scale)
     }))
 }

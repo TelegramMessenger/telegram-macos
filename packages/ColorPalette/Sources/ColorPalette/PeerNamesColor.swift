@@ -1,5 +1,5 @@
 import Foundation
-import Cocoa
+import Colors
 import Strings
 
 public class PeerNameColors: ValueEquatable {
@@ -10,23 +10,23 @@ public class PeerNameColors: ValueEquatable {
     }
     
     public struct Colors: Equatable {
-        public let main: NSColor
-        public let secondary: NSColor?
-        public let tertiary: NSColor?
+        public let main: PlatformColor
+        public let secondary: PlatformColor?
+        public let tertiary: PlatformColor?
         
-        public init(main: NSColor, secondary: NSColor?, tertiary: NSColor?) {
+        public init(main: PlatformColor, secondary: PlatformColor?, tertiary: PlatformColor?) {
             self.main = main
             self.secondary = secondary
             self.tertiary = tertiary
         }
         
-        public init(main: NSColor) {
+        public init(main: PlatformColor) {
             self.main = main
             self.secondary = nil
             self.tertiary = nil
         }
         
-        public init?(colors: [NSColor]) {
+        public init?(colors: [PlatformColor]) {
             guard let first = colors.first else {
                 return nil
             }
@@ -46,13 +46,13 @@ public class PeerNameColors: ValueEquatable {
     
     public static var defaultSingleColors: [Int32: Colors] {
         return [
-            0: Colors(main: NSColor(rgb: 0xcc5049)),
-            1: Colors(main: NSColor(rgb: 0xd67722)),
-            2: Colors(main: NSColor(rgb: 0x955cdb)),
-            3: Colors(main: NSColor(rgb: 0x40a920)),
-            4: Colors(main: NSColor(rgb: 0x309eba)),
-            5: Colors(main: NSColor(rgb: 0x368ad1)),
-            6: Colors(main: NSColor(rgb: 0xc7508b))
+            0: Colors(main: PlatformColor(rgb: 0xcc5049)),
+            1: Colors(main: PlatformColor(rgb: 0xd67722)),
+            2: Colors(main: PlatformColor(rgb: 0x955cdb)),
+            3: Colors(main: PlatformColor(rgb: 0x40a920)),
+            4: Colors(main: PlatformColor(rgb: 0x309eba)),
+            5: Colors(main: PlatformColor(rgb: 0x368ad1)),
+            6: Colors(main: PlatformColor(rgb: 0xc7508b))
         ]
     }
     

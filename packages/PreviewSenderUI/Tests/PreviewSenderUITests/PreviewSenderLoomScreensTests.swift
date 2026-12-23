@@ -1,4 +1,4 @@
-import Cocoa
+import Foundation
 import XCTest
 import InputDataUI
 import LoomCore
@@ -12,22 +12,8 @@ import TelegramTheme
 
 final class PreviewSenderLoomScreensTests: XCTestCase {
     override func tearDown() {
-        LoomScreenRegistry.unregister("media.paidprice")
         AppActions.unregister(.previewSenderMakeEmojies)
         super.tearDown()
-    }
-
-    func testRegisterPopulatesPreviewSenderScreensWithBundledDocuments() throws {
-        PreviewSenderLoomScreens.register()
-        let entry = try XCTUnwrap(LoomScreenRegistry.entry("media.paidprice"))
-        XCTAssertEqual(entry.id, "media.paidprice")
-        XCTAssertEqual(entry.access, .app)
-        guard case let .bundled(bundledId, bundle) = entry.source else {
-            XCTFail("media.paidprice must be bundled")
-            return
-        }
-        XCTAssertEqual(bundledId, "media.paidprice")
-        XCTAssertNotNil(bundle.url(forResource: "media.paidprice", withExtension: "loomb", subdirectory: "Loom"))
     }
 
     func testPreviewSenderAppActionsRegisterByTypedKey() {

@@ -1,6 +1,6 @@
-import InlineStickerLayer
+import InlineStickerLayer; import PlatformServices
 import FeatureNavigation
-import Cocoa
+import Foundation
 import AppAnalytics
 import Strings
 import LockdownMode
@@ -135,18 +135,17 @@ public final class BrowserStateContext {
         }
     }
 
-    public static func checkKey(_ event: NSEvent) -> NSEvent? {
-        guard event.modifierFlags.contains(.command) else { return event }
-        let keyCodes: [KeyboardKey] = [.Escape, .Zero, .One, .Two, .Three, .Four, .Five, .Six, .Seven, .Eight, .Nine]
+    public static func checkKey(_ event: PlatformInputEvent) -> PlatformInputEvent? {
+        guard let shortcut = BrowserShortcut(event) else { return event }
         var invoked = false
-        for value in accountHolder.with({ $0.values }) where value.browser?.window == event.window {
-            if event.keyCode == KeyboardKey.W.rawValue {
+        for value in accountHolder.with({ $0.values }) where value.browser?.window === event.hostWindow {
+            switch shortcut {
+            case .closeTab:
                 value.browser?.closeTab()
-                invoked = true
-            } else if keyCodes.contains(where: { $0.rawValue == event.keyCode }) {
-                event.window?.sendEvent(event)
-                invoked = true
+            case .forwardToWindow:
+                (event.hostWindow as? Window)?.sendEvent(event)
             }
+            invoked = true
         }
         return invoked ? nil : event
     }
@@ -316,7 +315,7 @@ public final class BrowserStateContext {
                     complete(false)
                     return
                 }
-                if confirmed, let peer = tab.peer { FastSettings.markWebAppAsConfirmed(peer.id) }
+                if confirmed, let peer = tab.peer { FastSettings.markWebAppAsConfirmed(peer.id, accountId: context.peerId) }
                 if let browser = self.browser, !browser.markAsDeinit {
                     browser.addConfirmed(tab, uniqueId: uniqueId, analyticsContext: origin.context)
                     browser.makeKeyAndOrderFront()
@@ -340,7 +339,7 @@ public final class BrowserStateContext {
             confirmLockdownCategory(for: window, category: category, scope: scope, title: title, information: tab.lockdownInformation, action: L.lockdown.confirmOpen, blockedInformation: blocked, useLoomCaption: true) { confirmed in
                 if confirmed { invoke(false) } else { request.resolve { complete(false) } }
             }
-        } else if let peer = tab.peer, FastSettings.shouldConfirmWebApp(peer.id), peer.addressName != verifyAgeBot {
+        } else if let peer = tab.peer, FastSettings.shouldConfirmWebApp(peer.id, accountId: context.peerId), peer.addressName != verifyAgeBot {
             let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.BotPrivacyPolicyUrl(id: peer.id)) |> take(1) |> deliverOnMainQueue
             policyDisposable.set(origin.preserving(signal).start(next: { [weak self] privacyUrl in
                 guard !cancelled.with({ $0 }), let self else { return }

@@ -1,10 +1,11 @@
-import QuartzCore
+import Foundation
 import AppAnalytics
 import AVFoundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 import TelegramMedia
@@ -28,10 +29,7 @@ final class EditVideoEditorSurfaceView: View {
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        playerLayer.frame = bounds
-        CATransaction.commit()
+        withoutLayerActions { playerLayer.frame = bounds }
     }
 
     override func viewDidMoveToWindow() {
@@ -40,7 +38,7 @@ final class EditVideoEditorSurfaceView: View {
     }
 }
 
-final class EditVideoEditorSession {
+final class EditVideoEditorSession: LoomScreenLibrary {
     private let context: (any AccountContextProtocol)?
     private let asset: AVURLAsset
     let duration: Double
@@ -48,7 +46,7 @@ final class EditVideoEditorSession {
     private let displaySize: NSSize
     private let initialData: EditedVideoData?
     private(set) var data: EditedVideoData
-    private var overlay: CGImage?
+    private var overlay: LoomPixelImage?
     private let completion: (URL, EditedVideoData?) -> Void
     private let onCancelled: (() -> Void)?
     var analyticsContext: AnalyticsContext?
@@ -176,7 +174,7 @@ final class EditVideoEditorSession {
         overlay = image.videoPaintOverlay(size: size)
     }
 
-    private func refreshPreview() {
+    private func refreshPreview(seekTo seconds: Double? = nil) {
         let preview = spec(includeQuality: false)
         if preview.needsRender {
             item.videoComposition = EditVideoRenderer.videoComposition(for: asset, spec: preview, outputSize: nil, enhanceAt: data.trimStart)
@@ -185,7 +183,7 @@ final class EditVideoEditorSession {
         }
         videoSize = EditVideoRenderer.croppedSize(display: displaySize, spec: preview)
         if !isPlaying {
-            seekExact(currentTime)
+            seekExact(seconds ?? currentTime)
         }
         publish()
     }
@@ -256,68 +254,50 @@ final class EditVideoEditorSession {
         analyticsContext ?? Analytics.shared.unresolvedContext()
     }
 
-    private func openAdjustment(_ id: String, arguments: () -> [String: Any]) {
-        guard let window = windowAttachment.window, let still = EditVideoExport.still(asset, at: currentTime),
-              let base = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()) else { return }
+    private func open(_ id: String, context: (any AccountContextProtocol)? = nil, state: (CGSize) -> [String: Value], _ host: (LoomPixelImage) -> LoomScreenLibrary) {
+        guard let window = windowAttachment.window, let still = EditVideoExport.still(asset, at: currentTime) else { return }
         pause()
-        var native = arguments()
-        native["still"] = still
-        native["size"] = EditVideoWindowAttachment.size(for: window)
-        native["analyticsContext"] = editorAnalytics
-        if let editor = LoomScreens.modal(id, environment: base, native: native) {
-            LoomScreens.present(editor, for: window, style: .fade.animated(false))
-        }
+        let size = EditVideoWindowAttachment.size(for: window) ?? NSMakeSize(720, 600)
+        guard let editor = makeMediaEditor(id, context: context, state: state(size), host: host(still), analytics: editorAnalytics) as? LoomScreenModal else { return }
+        LoomScreens.present(editor, for: window, style: .fade.animated(false))
     }
 
     func openCrop() {
-        openAdjustment("media.video_crop") {
-            let completion: (EditVideoOrientation, CGRect?) -> Void = { [weak self] orientation, crop in
+        open("media.video_crop", state: editorSize) {
+            EditVideoCropImages.preview($0, orientation: data.orientation, crop: data.crop) { [weak self] orientation, crop in
                 self?.data.orientation = orientation
                 self?.data.crop = crop
                 self?.refreshPreview()
             }
-            var native: [String: Any] = ["orientation": data.orientation, "completion": completion]
-            if let crop = data.crop { native["crop"] = crop }
-            return native
         }
     }
 
     func openPaint() {
-        guard let window = windowAttachment.window, let still = EditVideoExport.still(asset, at: currentTime) else {
-            return
-        }
-        pause()
-        guard let environment = InputDataUIHooks.shared.loomEnvironment(TelegramThemeHooks.shared.darkAppearance()),
-              let editor = LoomScreens.modal("media.image_canvas", environment: environment, account: context, native: [
-            "image": still, "actions": data.paintings, "entities": data.entities,
-            "updated": { [weak self] (paintings: [EditImageDrawTouch], entities: [EditImageCanvasEntity]) in
+        open("media.image_canvas", context: context, state: { _ in ["alone": true] }) {
+            EditImageCanvasSession(image: $0, actions: data.paintings, entities: data.entities, context: context, updatedImage: { [weak self] paintings, entities in
                 self?.data.paintings = paintings
                 self?.data.entities = entities
                 self?.renderOverlay()
                 self?.refreshPreview()
-            },
-            "options": EditImageCanvasOptions(alone: true, analyticsContext: editorAnalytics)
-        ]) else {
-            return
+            }, closeHandler: {}, options: EditImageCanvasOptions(alone: true, analyticsContext: editorAnalytics))
         }
-        LoomScreens.present(editor, for: window, style: .fade.animated(false))
     }
 
     func openTools() {
-        openAdjustment("media.video_tools") {
-            let completion: ([EditVideoTool: Int], EditVideoTint) -> Void = { [weak self] tools, tint in
+        open("media.video_tools", state: editorSize) {
+            EditVideoToolsSession.preview($0, spec: spec(includeQuality: false)) { [weak self] tools, tint in
                 self?.data.tools = tools
                 self?.data.tint = tint
                 self?.refreshPreview()
             }
-            return ["spec": spec(includeQuality: false), "completion": completion]
         }
     }
 
     private func updateThumbnailsIfNeeded() {
         guard presentationActive, !isClosing, duration.isFinite, duration > 0 else { return }
-        timeline.requestThumbnails(asset: asset, displaySize: displaySize) { asset, composition, size, count in
-            generateVideoScrubberThumbs(for: asset, composition: composition, size: size, count: count, gradually: true, blur: true)
+        timeline.requestThumbnails(displaySize: displaySize, scale: System.backingScale) { size, count in
+            generateVideoScrubberThumbs(for: asset, composition: nil, size: size, count: count, gradually: true, blur: true)
+            |> map { images, _ in images.map { PlatformImage($0) } }
         }
     }
 
@@ -367,8 +347,11 @@ final class EditVideoEditorSession {
         timeline.minimumDuration = EditVideoExport.minimumTrimDuration
         timeline.isTrimmingEnabled = duration >= EditVideoExport.minimumTrimmableDuration
         timeline.update(duration: duration, trimStart: data.trimStart, trimEnd: data.trimEnd, position: data.trimStart)
+        var startBeforeTrim = data.trimStart
         timeline.onBeginTrimming = { [weak self] in
-            self?.pause()
+            guard let self else { return }
+            startBeforeTrim = self.data.trimStart
+            self.pause()
         }
         timeline.onTrim = { [weak self] start, end, isEnd in
             guard let self = self, self.presentationActive, !self.isClosing else {
@@ -384,7 +367,11 @@ final class EditVideoEditorSession {
             }
             self.applyRange()
             self.timeline.update(duration: self.duration, trimStart: self.data.trimStart, trimEnd: self.data.trimEnd, position: self.currentTime)
-            self.publish()
+            if self.data.trimStart != startBeforeTrim, (self.data.tools[.enhance] ?? 0) > 0 {
+                self.refreshPreview(seekTo: self.data.trimStart)
+            } else {
+                self.publish()
+            }
             if self.isGif {
                 self.play()
             }
@@ -424,7 +411,8 @@ final class EditVideoEditorSession {
         presentationActive = true
         windowAttachment.attach(window, modal: { [weak self] in self?.modal },
             onResize: { [weak self] in self?.updateThumbnailsIfNeeded() })
-        window.set(handler: { [weak self] _ -> KeyHandlerResult in
+        window.set(handler: { [weak self, weak window] _ -> KeyHandlerResult in
+            if window?.hasEditableTextResponder == true { return .invokeNext }
             self?.togglePlay()
             return .invoked
         }, with: windowAttachment.keyOwner, for: .Space, priority: .modal)
@@ -443,48 +431,42 @@ final class EditVideoEditorSession {
         windowAttachment.detach()
     }
 
-    static func make(context: (any AccountContextProtocol)?, url: URL, edited: EditedVideoData?, analyticsContext: AnalyticsContext?, size: NSSize? = nil, onCancelled: (() -> Void)?, completion: @escaping (URL, EditedVideoData?) -> Void) -> LoomScreenConfiguration {
-        let session = EditVideoEditorSession(context: context, url: url, edited: edited, onCancelled: onCancelled, completion: completion)
-        session.analyticsContext = analyticsContext
+    func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries([LoomTelegramLibraries.videoTrim])
-        session.trimBinding.install(on: libraries)
-        let media: LoomNativeControlFactory = { element, _ in
-            switch element.style.image {
-            case "videoEditor:player":
-                return ImageCanvasNativeControl(session.makeSurface())
-            default:
-                return nil
-            }
+        trimBinding.install(on: libraries)
+        screen.state["editor"] = state
+        screen.libraries = libraries
+        screen.media = { [weak self] element, _ in
+            element.style.image == "videoEditor:player" ? self.map { LoomHostedControl($0.makeSurface()) } : nil
         }
-
-        let modal = makeEditVideoModal(analyticsContext: analyticsContext) { screen, modal in
-            session.modal = modal
-            screen.onPublish = { value in
-                switch value.asString {
-                case "play": session.togglePlay()
-                case "mute": session.toggleMute()
-                case "crop": session.openCrop()
-                case "paint": session.openPaint()
-                case "tools": session.openTools()
-                default:
-                    if case let .record(fields) = value, let id = fields["quality"]?.asString { session.setQuality(id) }
-                }
-            }
-        }
-
-        let modalSize = size ?? EditVideoWindowAttachment.size(for: context?.window) ?? NSMakeSize(720, 600)
-        return LoomScreenConfiguration(
-            state: ["editor": session.state],
-            libraries: libraries,
-            media: media,
-            images: session.trimBinding,
-            modal: modal,
-            meta: editorSizeMeta(modalSize),
-            onResult: { value in
-                if value == .string("finish") { session.finish() }
-                if value == .string("cancelled") { session.cancelled() }
-            },
-            onClose: session.detach
-        )
+        screen.images = trimBinding
     }
+
+    func attach(_ screen: LoomScreenController) {
+        modal = screen.hostModal
+        screen.onPublish = { [weak self] value in
+            switch value.asString {
+            case "play": self?.togglePlay()
+            case "mute": self?.toggleMute()
+            case "crop": self?.openCrop()
+            case "paint": self?.openPaint()
+            case "tools": self?.openTools()
+            default:
+                if case let .record(fields) = value, let id = fields["quality"]?.asString { self?.setQuality(id) }
+            }
+        }
+    }
+
+    func finish(_ result: Value) {
+        if result == "finish" { finish() }
+        if result == "cancelled" { cancelled() }
+    }
+
+    func close() { detach() }
+}
+
+public func makeVideoEditor(context: any AccountContextProtocol, url: URL, edited: EditedVideoData?, analytics: AnalyticsContext, onCancelled: @escaping () -> Void, completion: @escaping (URL, EditedVideoData?) -> Void) -> LoomScreenModal? {
+    let session = EditVideoEditorSession(context: context, url: url, edited: edited, onCancelled: onCancelled, completion: completion)
+    session.analyticsContext = analytics
+    return makeMediaEditor("media.video_editor", state: editorSize(EditVideoWindowAttachment.size(for: context.window) ?? NSMakeSize(720, 600)), host: session, analytics: analytics) as? LoomScreenModal
 }

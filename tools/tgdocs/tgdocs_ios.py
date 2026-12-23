@@ -2,6 +2,8 @@ import os
 import re
 import subprocess
 
+from tgdocs_where import read_grep_lines, stop_grep
+
 IOS_STRINGS = "Telegram/Telegram-iOS/en.lproj/Localizable.strings"
 STRING_ENTRY = re.compile(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;', re.M)
 IOS_PLURAL = re.compile(r"^(.*?)_(0|1|2|3_10|many|any)$")
@@ -12,7 +14,7 @@ PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:@|l?l?d|l?u|\.?\d*f|s)|\{[a-z_]+\}")
 IDENTIFIER = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 LINE_WIDTH = 190
 CACHE_NAME = "ios.marshal"
-IOS_CACHE_VERSION = 2
+IOS_CACHE_VERSION = 3
 
 WEAK = {"chat", "message", "peer", "telegram", "list", "controller", "screen"}
 GENERIC = set("""node item itemnode component components screen controller view content contentnode bubble impl sources ui container
@@ -156,9 +158,9 @@ def load(root, cache):
         cached["source"] = source
         return cached
     strings = read_strings(os.path.join(ios, IOS_STRINGS), "utf-8")
-    files = [line for line in git(ios, "ls-files", "--", "*.swift", "*.m", "*.mm", "*.h").split("\n") if line]
+    files = [line for line in git(ios, "ls-files", "-z", "--", "*.swift", "*.m", "*.mm", "*.h").split("\0") if line]
     swift = [path for path in files if path.endswith(".swift") and not path.startswith(("third-party/", "build-system/"))]
-    guides = [line for line in git(ios, "ls-files", "--", "*CLAUDE.md", "*AGENTS.md", "docs/*.md", "docs/**/*.md").split("\n") if line]
+    guides = [line for line in git(ios, "ls-files", "-z", "--", "*CLAUDE.md", "*AGENTS.md", "docs/*.md", "docs/**/*.md").split("\0") if line]
     data = {
         "version": INDEX_VERSION,
         "root": root,
@@ -263,25 +265,23 @@ def mac_keys_for(ios_key, ios_strings, mac_table, by_value, context=()):
     return found[:4]
 
 
+def grep_command(directory):
+    return ["git", "-C", directory, "-c", "core.quotePath=false", "grep", "--no-color"]
+
+
 def ios_grep(data, arguments, limit=10, paths=("*.swift",)):
-    command = ["git", "-C", data["ios"], "grep", "-n", "-I", "--no-color"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
-    lines = []
-    more = False
+    command = grep_command(data["ios"]) + ["-n", "--no-column", "-I"] + arguments + ["--"] + list(paths) + [":(exclude)third-party", ":(exclude)build-system"]
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
         return [], False
     try:
-        for raw in process.stdout:
-            if len(lines) >= limit:
-                more = True
-                break
-            lines.append(shorten("submodules/telegram-ios/" + raw.decode("utf-8", "replace").strip()))
+        raw_lines = read_grep_lines(process, limit)
     finally:
-        if more:
-            process.kill()
-        process.stdout.close()
-        process.wait()
+        stop_grep(process)
+    more = len(raw_lines) > limit
+    lines = [shorten("submodules/telegram-ios/" + raw.decode("utf-8", "replace").strip())
+             for raw in raw_lines[:limit]]
     return lines, more
 
 
@@ -481,7 +481,7 @@ def key_prefixes(keys, words, limit=3):
 
 def files_using_prefix(data, prefix, limit=6):
     accessor = prefix.replace(".", "_") + "_"
-    command = ["git", "-C", data["ios"], "grep", "-c", "-F", accessor, "--", "*.swift", ":(exclude)third-party"]
+    command = grep_command(data["ios"]) + ["-c", "-F", accessor, "--", "*.swift", ":(exclude)third-party"]
     try:
         output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout.decode("utf-8", "replace")
     except (OSError, subprocess.SubprocessError):
@@ -623,11 +623,12 @@ def ios_type(root, data, name, modules, mac_table, by_value):
 
 
 def mac_users(root, keys, limit=6):
+    from tgdocs_where import key_patterns
     if not keys:
         return []
-    command = ["git", "-C", root, "grep", "-c", "-F"]
+    command = grep_command(root) + ["-c", "-F"]
     for key in keys[:40]:
-        command += ["-e", '"%s"' % key]
+        command += key_patterns(key)
     command += ["--", "*.loom", "packages/*/Strings+*.swift", "Telegram-Mac/Strings+*.swift"]
     try:
         output = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout.decode("utf-8", "replace")
@@ -687,7 +688,7 @@ def ios_feature(root, data, query, modules, mac_table, by_value):
                 paths.extend(strip_prefix(u.split(":", 1)[0]) for u in uses)
         named = score_paths(data, words)
         if named:
-            sections.append({"title": "iOS files (by name)", "lines": ["submodules/telegram-ios/" + p + ("  (shared with macOS: call it, do not port it)" if p.startswith(("submodules/TelegramCore/", "submodules/Postbox/", "submodules/SSignalKit/", "submodules/TelegramApi/", "submodules/MtProtoKit/")) else "") for p in named]})
+            sections.append({"title": "iOS files (by name)", "lines": ["submodules/telegram-ios/" + p + ("  (shared with macOS: call it, do not port it)" if p.startswith(("submodules/TelegramCore/", "submodules/Postbox/", "submodules/SSignalKit/", "submodules/TelegramApi/", "submodules/MTProtoRustEngine/")) else "") for p in named]})
             paths.extend(p for p in named if p not in paths)
         guides = nearest_guides(data, paths)
         topical = [g for g in data["guides"] if any(w in g.lower() for w in words if len(w) >= 4)]

@@ -1,4 +1,5 @@
-import CoreGraphics
+import Foundation
+import LoomCore
 import TelegramCore
 
 public struct EditImageCanvasReaction: Codable, Equatable {
@@ -7,7 +8,7 @@ public struct EditImageCanvasReaction: Codable, Equatable {
     var isDark = false
     let isTemplate: Bool
 
-    public init(reaction: MessageReaction.Reaction, image: CGImage, isTemplate: Bool = false) {
+    public init(reaction: MessageReaction.Reaction, image: LoomPixelImage, isTemplate: Bool = false) {
         self.reaction = reaction
         self.icon = EditImageCanvasEntity.Sticker(image: image, baseSize: CGSize(width: image.width, height: image.height), fileId: nil)
         self.isTemplate = isTemplate

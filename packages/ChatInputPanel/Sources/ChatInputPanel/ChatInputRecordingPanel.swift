@@ -1,55 +1,49 @@
-import ChatCore; import Cocoa; import AppAnalytics
-import LoomAppKit; import ColorEquality; import FoundationUtils; import Colors
+import ChatCore; import PlatformServices; import AppAnalytics
+import LoomAppKit; import FoundationUtils; import Colors
 import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings
 import AppTooltips; import InputDataUI; import MediaRecorder
-import LoomCore; import LoomUI; import AVFoundation
+import LoomCore; import LoomTelegram; import LoomUI; import Foundation
 
-public protocol ChatVoiceFlightOverlay: AnyObject {
-    var view: LoomView { get }
-    var blobView: ChatRecordingBlobView { get }
+enum ChatRecordingOverlayState: String { case voice, video, fixed }
+
+public struct ChatDictationButtonOrigin {
+    public let screenFrame: CGRect
+    public let icon: CGImage?
 }
 
-final class ChatInputRecordingFlightOverlay: ChatVoiceFlightOverlay {
-    let blobView: ChatRecordingBlobView
-    private let screen: LoomEmbeddedScreen
-    var view: LoomView { screen.view }
+struct ChatRecordingConvertTooltip {
+    private var isHovering = false
 
-    init?(frame frameRect: NSRect, blob: ChatRecordingBlobView, environment: LoomUIEnvironment, state: Value) {
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.input.recording.flight", bundle: ChatInputPanelBundle.bundle), environment: environment, account: nil, frame: frameRect, state: ["s": state], media: { element, _ in
-            element.style.image == "recording:blob" ? ChatInputHostedView(blob) : nil
-        }) else { return nil }
-        self.blobView = blob
-        self.screen = screen
-        screen.view.layer?.masksToBounds = false
-    }
-}
-
-enum ChatRecorderLockAnimations {
-    static let idleData: Data? = Bundle.main.path(forResource: "LockWait", ofType: "json").flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
-    static let lockData: Data? = Bundle.main.path(forResource: "Lock", ofType: "json").flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
-    static func colors(_ theme: PresentationTheme) -> [LottieColor] { [LottieColor(keyPath: "", color: theme.colors.text)] }
-
-    static func idle(size: NSSize, colors: [LottieColor]) -> LottieAnimation? {
-        idleData.map { LottieAnimation(compressed: $0, key: .init(key: .bundle("LockWait"), size: size), cachePurpose: .none, playPolicy: .loop, maximumFps: 60, colors: colors) }
-    }
-
-    static func locking(_ targetFrame: Int32, size: NSSize, colors: [LottieColor]) -> LottieAnimation? {
-        guard let data = lockData else { return nil }
-        return LottieAnimation(compressed: data, key: .init(key: .bundle("Lock_\(targetFrame)"), size: size), cachePurpose: .none, playPolicy: .loopAt(firstStart: targetFrame, range: targetFrame...targetFrame), maximumFps: 60, colors: colors)
+    mutating func update(at location: CGPoint, in source: PlatformWindow, presenter: LoomView?) {
+        guard let presenter, let button = presenter.element(id: "transcribe"), let window = presenter.window as? Window else {
+            isHovering = false
+            return
+        }
+        let frame = presenter.rect(of: button), isInside = frame.contains(presenter.convert(window.point(location, from: source), from: nil))
+        guard isInside != isHovering else { return }
+        isHovering = isInside
+        if isInside { LoomTooltip.show(at: .init(view: presenter, rect: frame), text: L.chat.inputDictationStart, alignment: .leading) }
     }
 }
 
 final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
-    private struct TrimDrag {
-        var range: Range<Double>
-        var isEnd: Bool
-        var width: CGFloat
+    private struct PanelFacts: LoomEncodableRecord {
+        let w, h, width, scale, statusWidth, iw, ih: CGFloat, m, tm, icon: Value
+        let hold, transcribing, canTranscribe, attached: Bool
+    }
+    private struct TrimFacts: LoomEncodableRecord {
+        struct Strip: Encodable { let video, wave: Bool, peaks: Value }
+        let resuming, submitting: Bool, timeline: Value, separator: CGFloat, thumbs: [Value], t: Strip
+    }
+    private struct OverlayFacts: LoomEncodableRecord {
+        let w, h, scale, cx, cy: CGFloat, anchor: CGFloat?, fade: Double, mx, my, m, tm: Value, state, more: String, videoShape: Int?
+        let flat, ready, paused, transcribing, handedOff, dismiss, premium, canPause, canTranscribe, once, resuming, submitting: Bool
     }
 
     let screen: ChatInputPartScreen
     static let dismissFade: Double = 0.18
     private var glassMotion = ChatInputDocumentMotion.immediate
-    var glassInset: NSEdgeInsets = NSEdgeInsetsZero
+    var glassInset: PlatformEdgeInsets = .zero
     var sendCenterInWindow: (() -> NSPoint?)?
     let chatInteraction: ChatInteraction
     let recorder: ChatRecordingState
@@ -59,10 +53,8 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
     private var theme: TelegramPresentationTheme { chatInputResolvedTheme(chatTheme) }
     private let images: ChatInputLoomImageMap
     private var peaksCache: (waveform: AudioWaveform, count: Int, values: Value)?
-    private let clock = RecordingTimerClock()
-    private let blob: ChatRecordingBlobView
-    private let lockIdle = LottiePlayerView(), lockLocking = LottiePlayerView()
-    private var overlayWindow: ChatRecorderOverlayWindow?
+    private var clock = LoomRecord()
+    private var overlayWindow: CompanionWindow?, convertTooltip = ChatRecordingConvertTooltip()
     private(set) var overlayScreen: ChatInputPartScreen?
     private weak var attachedWindow: Window?
 
@@ -70,8 +62,6 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
     private var size: NSSize = .zero
     private var startMouseLocation: NSPoint = .zero, sendButtonCenter: NSPoint = .zero
     private var didLayoutOverlay = false, didUpdateSendButtonCenter = false
-    private var lockFrame: Int32 = 0
-    private var transcribeProgress: CGFloat = 0
     private(set) var isTranscribing = false
     private var didPlayStartFeedback = false, descHold = false
     private var columnAnchor: NSPoint?
@@ -79,33 +69,26 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
     private var isDismissing = false, overlayHandedOff = false, draggingPreview = false
     private var preview: ChatRecordingPreviewData?
     private(set) var previewPlayer: RecordingPreviewPlayer?
-    private(set) var trimRange: Range<Double> = 0 ..< 0
+    private(set) var timeline = LoomRecord()
+    var trimRange: Range<Double> { (timeline["start"]?.asDouble ?? 0) ..< (timeline["end"]?.asDouble ?? 0) }
     private var previewGeneration = UUID()
     private var isResuming = false
     private var blinks = 1
     private var morphGlassHidden = false
     private var controlsFade: Double = 0, controlsFadeGeneration = 0
 
-    private(set) var trimDuration: Double = 0
-    private var trimPosition: Double = 0, trimPlaying = false
-    private var trimDrag: TrimDrag?
     private var videoPath: String?
     private var videoPlaceholder: CGImage?
     private var thumbnails: [CGImage] = []
     private var thumbnailsRequest: (path: String, count: Int, size: NSSize)?
     private var thumbnailsGeneration = UUID()
 
-    private var onceSelected = false, blobFlat = false
-    private var blobColor: NSColor?
+    private var onceSelected = false
     private var lastOverlay: Value = .null, lastPanel: Value = .null
-    private var lastProgress: Double = .nan
 
     private let disposable = MetaDisposable(), micLevelDisposable = MetaDisposable()
     private let previewDisposable = MetaDisposable(), resumeDisposable = MetaDisposable()
     private let submissionDisposable = MetaDisposable(), thumbnailsDisposable = MetaDisposable()
-
-    private static let recordingCentreDiameter: CGFloat = 60
-    private static let controlSize = NSMakeSize(40, 40)
 
     private var parent: Window? { chatInteraction.context.window }
     private var isRecordingAlive: Bool { !isDismissing && !recorder.isCancelled }
@@ -123,10 +106,6 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         self.recorder = recorder
         self.isVideoRecorder = recorder.isRoundVideo
         self.state = recorder.isRoundVideo ? .video : .voice
-        let side = ChatRecordingBlobAppearance.side(centreDiameter: Self.recordingCentreDiameter)
-        let blob = ChatRecordingBlobView(frame: NSMakeRect(0, 0, side, side))
-        blob.layer?.zPosition = -1
-        self.blob = blob
         let images = ChatInputLoomImageMap(prefix: "chatRecPanel")
         self.images = images
         guard let screen = ChatInputPartScreen(.bundled(id: ChatInputDocumentKinds.recordingPanelID, bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero, state: [:], images: images), screen.canAttach else { return nil }
@@ -134,15 +113,6 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         super.init()
         screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
         screen.role = "recording"
-        [lockIdle, lockLocking].forEach { $0.isEventLess = true }
-        blobFlat = context.isLite(.blur)
-        blob.isFlat = blobFlat
-        blob.isDarkAppearance = theme.colors.isDark
-        blob.setColor(theme.colors.accent, animated: false)
-        blob.startAnimating()
-        clock.onValue = { [weak self] in _ = self?.screen.handle("timer", [.int($0)]) }
-        clock.update(duration: 0, running: false)
-        startIdleLock()
 
         disposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] status, hold in
             guard let self, self.isRecordingAlive else { return }
@@ -157,13 +127,13 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
                     self.recorder.analyticsRecordingJourney?.resumed()
                 }
                 self.updateDescription(hold)
-                self.clock.update(duration: duration, running: true)
+                self.updateClock(duration, running: true)
                 self.updatePaused(false)
             case let .paused(duration):
                 if duration > 0 {
                     self.recorder.analyticsRecordingJourney?.paused()
                     self.updateDescription(hold)
-                    self.clock.update(duration: duration, running: false)
+                    self.updateClock(duration, running: false)
                     self.updatePaused(true)
                 }
             }
@@ -174,8 +144,14 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
 
     deinit {
         overlayWindow?.detach()
-        clock.stop()
         [disposable, micLevelDisposable, previewDisposable, resumeDisposable, submissionDisposable, thumbnailsDisposable].forEach { $0.dispose() }
+    }
+
+    private func updateClock(_ duration: Double?, running: Bool) {
+        clock = ChatInputRootPlanner.shared.resolve("recordingClock", [
+            .record(clock), duration.map { .double($0) } ?? .null, .bool(running), composerNow
+        ], document: screen.documentHost, cache: false)
+        _ = screen.handle("clock", [.record(clock)])
     }
 
     private func pushBoth(transition: ContainedViewLayoutTransition = .immediate) {
@@ -185,11 +161,6 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
 
     func updateLocalizationAndTheme(theme: PresentationTheme) {
         chatTheme = theme as? TelegramPresentationTheme
-        lockFrame = 0
-        blob.isDarkAppearance = self.theme.colors.isDark
-        let colors = ChatRecorderLockAnimations.colors(self.theme)
-        [lockIdle, lockLocking].forEach { $0.setColors(colors) }
-        updateInside()
         pushBoth()
     }
 
@@ -243,8 +214,8 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         pushPanel(transition: transition)
     }
 
-    func glass(at origin: NSPoint) -> Value {
-        ["x": loomD(origin.x), "y": loomD(origin.y), "geometry": .record(layout), "motion": glassMotion.record,
+    var glass: Value {
+        ["geometry": .record(layout), "motion": glassMotion.record,
          "transcribing": .bool(isTranscribing), "hidden": .bool(morphGlassHidden)]
     }
 
@@ -270,17 +241,16 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         let geometry = layout
         let icon = theme.icons[.chatDeleteMessagesActive]
         let status = chatInteraction.recordingMode == .voice ? theme.icons[.chatVoiceRecording] : theme.icons[.chatVideoRecording]
-        let facts: Value = [
-            "w": loomD(size.width), "h": loomD(size.height), "m": ChatInputButtonsLoomMotion.value(transition),
-            "width": loomD(size.width - glassInset.left - glassInset.right), "scale": loomD(System.backingScale),
-            "hold": .bool(descHold), "transcribing": .bool(isTranscribing), "canTranscribe": .bool(canTranscribe),
-            "attached": .bool(attachedWindow != nil), "statusWidth": loomD(status.backingSize.width),
-            "icon": images.replaceSlot("delete", icon), "iw": loomD(icon.backingSize.width), "ih": loomD(icon.backingSize.height),
-            "tm": ChatInputDocumentMotion(ChatVoiceTranscription.composerTransition).record
-        ]
+        let facts = PanelFacts(
+            w: size.width, h: size.height, width: size.width - glassInset.left - glassInset.right, scale: System.backingScale,
+            statusWidth: status.backingSize.width, iw: icon.backingSize.width, ih: icon.backingSize.height,
+            m: ChatInputButtonsLoomMotion.value(transition), tm: ChatInputDocumentMotion(ChatVoiceTranscription.composerTransition).record,
+            icon: images.replaceSlot("delete", icon),
+            hold: descHold, transcribing: isTranscribing, canTranscribe: canTranscribe, attached: attachedWindow != nil)
         let trim = trimRecord(samples: geometry["samples"]?.asInt ?? 0)
+        inCATransaction(animated: false) { _ = screen.handle("position", [timeline["position"] ?? .int(0)]) }
         let value = Value.record(ChatInputRootPlanner.shared.resolve("recordingPanel", [
-            .record(geometry), facts, trim, lastPanel
+            .record(geometry), facts.loomValue, trim, lastPanel
         ], document: screen.documentHost, theme: screen.theme, cache: false))
         guard value != lastPanel else { return }
         lastPanel = value
@@ -302,27 +272,9 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
             peaks = .list([])
         }
         let thumbs = isVideoRecorder ? thumbnails.enumerated().map { images.replaceSlot("thumb\($0.offset)", $0.element) } : []
-        let base = trimDrag?.range ?? trimRange
-        return [
-            "resuming": .bool(isResuming), "submitting": .bool(recorder.isPreparingSubmission),
-            "duration": .double(trimDuration), "position": .double(trimPosition), "playing": .bool(trimPlaying),
-            "start": .double(trimRange.lowerBound), "end": .double(trimRange.upperBound),
-            "baseStart": .double(base.lowerBound), "baseEnd": .double(base.upperBound), "separator": loomD(.borderSize),
-            "thumbs": .list(thumbs), "t": ["video": .bool(isVideoRecorder), "wave": .bool(wave != nil), "peaks": peaks]
-        ]
-    }
-
-    private var scrubber: Value? {
-        guard isPaused, case let .record(panel) = lastPanel else { return nil }
-        return panel["trim"]
-    }
-
-    private func pushProgress() {
-        guard let scrubber, let progress = ChatInputRootPlanner.shared.resolve("recordingProgress", [
-            scrubber, .double(trimPosition)
-        ], document: screen.documentHost)["x"]?.asDouble, progress != lastProgress else { return }
-        lastProgress = progress
-        inCATransaction(animated: false) { _ = screen.handle("progress", [.double(progress)]) }
+        return TrimFacts(
+            resuming: isResuming, submitting: recorder.isPreparingSubmission, timeline: .record(timeline), separator: .borderSize,
+            thumbs: thumbs, t: .init(video: isVideoRecorder, wave: wave != nil, peaks: peaks)).loomValue
     }
 
     private func blink(_ on: Bool) {
@@ -332,23 +284,16 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         _ = screen.handle("blink", [.int(value)])
     }
 
-    func moveTrim(isEnd: Bool, from: Double, to: Double, ended: Bool) {
-        guard let trimFrame, canInteract else { trimDrag = nil; return }
-        let width = trimFrame.width
-        if trimDrag == nil { trimDrag = TrimDrag(range: trimRange, isEnd: isEnd, width: width) }
-        guard let drag = trimDrag, drag.isEnd == isEnd, drag.width == width else { trimDrag = nil; pushPanel(transition: .immediate); return }
-        if from.isFinite, to.isFinite, from >= 0, from < to, to <= trimDuration, from ..< to != trimRange {
-            let range = from ..< to
-            trimRange = range
-            pushPanel(transition: .immediate)
-            pushProgress()
-            if !ended { updateTrim(range, updatedEnd: isEnd, applied: false) }
+    func updateTimeline(_ name: String, _ event: Value = .null) {
+        timeline = ChatInputRootPlanner.shared.resolve("recordingTimeline", [.record(timeline), .string(name), event], document: screen.documentHost, cache: false)
+        let range = trimRange, updatedEnd = timeline["isEnd"]?.isTruthy == true
+        if let effect = timeline["effect"]?.asString, preview != nil {
+            recorder.analyticsRecordingJourney?.trimChanged(changed: timeline["moved"]?.isTruthy == true, committed: effect == "commit")
+            recorder.updateTrimRange(range)
+            recorder.updatePreviewTrim(range, updatedEnd: updatedEnd, applied: effect == "commit")
+            previewPlayer?.updateTrim(range, updatedEnd: updatedEnd, applied: effect == "commit")
         }
-        if ended {
-            trimDrag = nil
-            pushPanel(transition: .immediate)
-            updateTrim(trimRange, updatedEnd: isEnd, applied: true)
-        }
+        pushPanel(transition: .immediate)
     }
 
     private func elementWindowRect(_ id: String, in screen: ChatInputPartScreen?) -> NSRect? {
@@ -358,26 +303,7 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
 
     private func mouseInside(_ id: String) -> Bool {
         guard let parent, let rect = elementWindowRect(id, in: screen) else { return false }
-        return rect.contains(parent.mouseLocationOutsideOfEventStream)
-    }
-
-    func performSeek() {
-        guard let scrubber, let parent, let rect = elementWindowRect("rec.trim", in: screen) else { return }
-        let x = parent.mouseLocationOutsideOfEventStream.x - rect.minX
-        guard x.isFinite, let time = ChatInputRootPlanner.shared.resolve("recordingSeek", [scrubber, loomD(x)], document: screen.documentHost)["time"]?.asDouble else { return }
-        previewPlayer?.seek(to: time)
-    }
-
-    private func refreshScrubber() {
-        guard let preview else { return }
-        let state = RecordingTrimState(duration: preview.duration, range: trimRange)
-        if trimDuration != state.duration || trimRange != state.range { trimDrag = nil }
-        trimDuration = state.duration
-        trimRange = state.range
-        trimPosition = state.position(previewPlayer?.position ?? trimRange.lowerBound)
-        trimPlaying = previewPlayer?.isPlaying ?? false
-        pushPanel(transition: .immediate)
-        pushProgress()
+        return rect.contains(parent.pointerLocation)
     }
 
     private func updateThumbnails(size: NSSize) {
@@ -393,8 +319,7 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
             thumbnails = Array(repeating: RecordingTrimGeometry.croppedThumbnail(placeholder.blurred, cell: cell), count: request.count)
             pushPanel(transition: .immediate)
         }
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        disposable.set((generateVideoScrubberThumbs(for: asset, composition: nil, size: request.size, count: request.count, gradually: true, blur: true) |> deliverOnMainQueue).start(next: { [weak self] value in
+        disposable.set((videoFileScrubberThumbs(path: path, size: request.size, count: request.count) |> deliverOnMainQueue).start(next: { [weak self] value in
             guard let self, self.attachedWindow != nil, self.isVideoRecorder, self.thumbnailsGeneration == generation, !value.0.isEmpty else { return }
             let cell = NSMakeSize(size.width / CGFloat(value.0.count), size.height)
             self.thumbnails = value.0.map { RecordingTrimGeometry.croppedThumbnail($0, cell: cell) }
@@ -403,7 +328,6 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
     }
 
     private func setVideo(path: String?, placeholder: CGImage?) {
-        trimDrag = nil
         thumbnailsGeneration = UUID()
         thumbnailsDisposable.set(nil)
         thumbnailsRequest = nil
@@ -419,15 +343,13 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         if let presenter = screen.presenter, let window = presenter.view.window, let element = presenter.view.element(id: presenter.prefix + "rec.root") {
             let rect = presenter.view.rect(of: element)
             let point = presenter.view.convert(NSPoint(x: rect.minX + sendButtonCenter.x, y: rect.minY + sendButtonCenter.y), to: nil)
-            return overlayWindow.convertPoint(fromScreen: window.convertPoint(toScreen: point))
+            return overlayWindow.point(point, from: window)
         }
         if let point = sendCenterInWindow?(), let window = attachedWindow {
-            return overlayWindow.convertPoint(fromScreen: window.convertPoint(toScreen: point))
+            return overlayWindow.point(point, from: window)
         }
         return sendButtonCenter
     }
-
-    private var overlayBlobFrame: NSRect? { elementWindowRect("overlay.box", in: overlayScreen) }
 
     private func overlayControlVisible(_ name: String) -> Bool {
         guard let presenter = overlayScreen?.presenter, presenter.view.element(id: presenter.prefix + name) != nil,
@@ -436,23 +358,25 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
     }
 
     private func overlayMouseInside(_ name: String) -> Bool {
-        guard let point = overlayWindow?.mouseLocationOutsideOfEventStream, overlayWindow?.parent != nil, overlayControlVisible(name), let rect = elementWindowRect(name, in: overlayScreen) else { return false }
+        guard let point = overlayWindow?.pointerLocation, overlayWindow?.isAttached == true, overlayControlVisible(name), let rect = elementWindowRect(name, in: overlayScreen) else { return false }
         return rect.contains(point)
     }
 
-    private var overlayMouseInsideBlob: Bool {
-        guard !isTranscribing, !overlayHandedOff, let point = overlayWindow?.mouseLocationOutsideOfEventStream, overlayWindow?.parent != nil, let frame = overlayBlobFrame else { return false }
-        return isPaused ? hypot(point.x - frame.midX, point.y - frame.midY) <= blob.centreDiameter / 2 : frame.contains(point)
+    private var overlayPointer: [Value] {
+        guard let overlayWindow, overlayWindow.isAttached, let height = overlayWindow.contentView?.bounds.height else { return [.null, .null] }
+        return [loomD(overlayWindow.pointerLocation.x), loomD(height - overlayWindow.pointerLocation.y)]
     }
 
-    private var isMouseOverButton: Bool {
-        guard let point = overlayWindow?.mouseLocationOutsideOfEventStream, let frame = overlayBlobFrame else { return false }
-        return hypot(point.x - frame.midX, point.y - frame.midY) <= blob.centreDiameter / 2 + 4
+    @discardableResult
+    private func pointerHits(_ part: String) -> Bool {
+        _ = overlayScreen?.handle("pointer", overlayPointer)
+        guard case let .record(drag)? = overlayScreen?.value(of: "d") else { return false }
+        return drag[part]?.isTruthy == true
     }
 
     private func layoutFloatingControls(transition: ContainedViewLayoutTransition) {
         if didUpdateSendButtonCenter {
-            overlayWindow?.updateFrame()
+            overlayWindow?.followHost()
             if overlayScreen != nil { didLayoutOverlay = true }
         }
         pushOverlay(transition: didUpdateSendButtonCenter ? transition : .immediate)
@@ -470,28 +394,21 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         guard let overlayScreen, let content = overlayWindow?.contentView else { return }
         let height = content.bounds.height
         let center = sendButtonCenterInOverlaySpace
-        var anchor: Value = .null
+        var anchor: CGFloat?
         if let columnAnchor, let overlayWindow, let window = attachedWindow {
-            anchor = loomD(height - overlayWindow.convertPoint(fromScreen: window.convertPoint(toScreen: columnAnchor)).y)
+            anchor = height - overlayWindow.point(columnAnchor, from: window).y
         }
-        let value: Value = .record(LoomRecord([
-            "w": loomD(content.bounds.width), "h": loomD(height), "m": ChatInputButtonsLoomMotion.value(transition),
-            "tm": ChatInputButtonsLoomMotion.value(ChatVoiceTranscription.composerTransition), "scale": loomD(System.backingScale),
-            "ready": .bool(didUpdateSendButtonCenter), "cx": loomD(center.x), "cy": loomD(height - center.y), "anchor": anchor,
-            "state": .string(state.rawValue), "paused": .bool(isPaused), "transcribing": .bool(isTranscribing),
-            "handedOff": .bool(overlayHandedOff), "dismiss": .bool(isDismissing), "fade": .double(controlsFade),
-            "videoShape": (recorder as? ChatRecordingVideoState).map { .int(Int($0.shape.rawValue)) } ?? .null, "premium": .bool(chatInteraction.context.isPremium),
-            "canPause": .bool(recorder.canPause), "canTranscribe": .bool(canTranscribe),
-            "once": .bool(onceSelected), "resuming": .bool(isResuming), "submitting": .bool(recorder.isPreparingSubmission),
-            "more": .string(FastSettings.recordingState == .voice ? "voice" : "video"),
-        ]))
+        let pointer = overlayPointer
+        let value = OverlayFacts(
+            w: content.bounds.width, h: height, scale: System.backingScale, cx: center.x, cy: height - center.y, anchor: anchor, fade: controlsFade,
+            mx: pointer[0], my: pointer[1], m: ChatInputButtonsLoomMotion.value(transition), tm: ChatInputButtonsLoomMotion.value(ChatVoiceTranscription.composerTransition),
+            state: state.rawValue, more: FastSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
+            flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
+            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: onceSelected,
+            resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue
         guard value != lastOverlay else { return }
         lastOverlay = value
         inCATransaction(animated: transition.isAnimated) { _ = overlayScreen.handle("update", [value]) }
-    }
-
-    private func startIdleLock() {
-        if let animation = ChatRecorderLockAnimations.idle(size: Self.controlSize, colors: ChatRecorderLockAnimations.colors(theme)) { lockIdle.set(animation) }
     }
 
     private func perform(_ name: String, _ args: [Value]) {
@@ -499,13 +416,12 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         case "partDelete":
             if isTranscribing { chatInteraction.voiceTranscription?.perform(.cancel) } else { discardRecording() }
         case "partPlay": previewPlayer?.toggle()
-        case "partSeek": performSeek()
-        case "partTrimCommit":
-            guard trimDuration >= RecordingTrimGeometry.trimmableDuration, canInteract else { return }
-            updateTrim(trimRange, updatedEnd: args.first == .bool(true), applied: true)
+        case "partSeek":
+            if let time = args.first?.asDouble { previewPlayer?.seek(to: time) }
+        case "partTrimCommit": updateTimeline("commit", ["isEnd": args.first ?? .null, "enabled": .bool(canInteract)])
         case "partTrimDrag":
-            guard args.count > 3, let from = args[1].asDouble, let to = args[2].asDouble else { return }
-            moveTrim(isEnd: args[0] == .bool(true), from: from, to: to, ended: args[3] == .bool(true))
+            guard args.count > 4 else { return }
+            updateTimeline("drag", ["isEnd": args[0], "from": args[1], "to": args[2], "ended": args[3], "w": args[4], "enabled": .bool(canInteract)])
         case "partRound":
             switch args.first?.asString {
             case "shape":
@@ -517,17 +433,8 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
                 if isPaused { transcribeToComposer() } else { startTranscribing() }
             default: break
             }
-        case "partDragged":
-            guard state != .fixed, !isDismissing, args.count >= 3 else { return }
-            transcribeProgress = CGFloat(args[1].asDouble ?? 0)
-            updateInside(blobHovered: args[2] == .bool(true))
-            guard let index = args[0].asInt, (1...29).contains(index), lockFrame != Int32(index) else { return }
-            lockFrame = Int32(index)
-            if let animation = ChatRecorderLockAnimations.locking(lockFrame, size: Self.controlSize, colors: ChatRecorderLockAnimations.colors(theme)) { lockLocking.set(animation) }
         case "partLock":
             guard state != .fixed, !isDismissing else { return }
-            if let progress = args.first?.asDouble { transcribeProgress = CGFloat(progress) }
-            updateInside()
             hold()
         case "partTranscribe":
             guard state != .fixed, !isDismissing else { return }
@@ -535,24 +442,21 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         case "partMenu":
             let id = args.first?.asString ?? ""
             guard id == "transcribe" || (id == "blob" && canTranscribe), let anchor = overlayScreen?.menuView,
-                  let event = overlayScreen?.menuEvent ?? Platform.current.input.nativeEvent else { return }
+                  let event = overlayScreen?.menuEvent ?? Platform.current.input.currentEvent else { return }
             ChatInputSendModel.showSendMenu(chatInteraction, dictating: true, recordedAudio: isPaused, event: event, anchor: anchor)
         default: break
         }
     }
 
     private func showOverlay(window: Window) {
-        startMouseLocation = window.mouseLocationOutsideOfEventStream
+        startMouseLocation = window.pointerLocation
         overlayWindow?.detach()
         didLayoutOverlay = false
         showControls()
-        let overlayWindow = ChatRecorderOverlayWindow(parent: window)
+        let overlayWindow = CompanionWindow(over: window, margin: 120)
         self.overlayWindow = overlayWindow
         if let content = overlayWindow.contentView, let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI {
-            let views: [String: NSView] = ["recording:blob": blob, "recording:lock:idle": lockIdle, "recording:lock:locking": lockLocking]
-            if let screen = ChatInputPartScreen(.bundled(id: "chat.input.recording.overlay", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: content.bounds, state: [:], media: { element, _ in
-                views[element.style.image].map { ChatInputHostedView($0, followsAncestors: true) }
-            }) {
+            if let screen = ChatInputPartScreen(.bundled(id: "chat.input.recording.overlay", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: content.bounds, state: [:]) {
                 screen.view.layer?.masksToBounds = false
                 screen.presenter?.view.tracksPointerInActiveApp = self.isVideoRecorder
                 overlayWindow.contentView = screen.view
@@ -564,52 +468,50 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         overlayWindow.attach()
         layoutFloatingControls(transition: .immediate)
         updateLayout(size: size, transition: .immediate)
-        updateInside()
 
         let isVideoRecorder = self.isVideoRecorder
         micLevelDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
-            guard let self, !self.isTranscribing else { return }
-            self.blob.updateLevel(isVideoRecorder ? CGFloat(value) * ChatRecordingBlobAppearance.maxLevel : CGFloat(value))
+            guard let self else { return }
+            _ = self.overlayScreen?.handle("level", [.double(Double(value))])
         }))
 
-        let processMouseUp: (NSEvent) -> KeyHandlerResult = { [weak self] event in self?.processMouseUp(event) ?? .rejected }
+        let processMouseUp: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in self?.processMouseUp(event) ?? .rejected }
         for source in [window, overlayWindow] {
-            source.set(mouseHandler: { [weak self, weak source] event in
+            source.set(.mouseMoved, with: self, priority: .modal) { [weak self, weak source] event in
                 guard let self, let source else { return .rejected }
-                let convertPresenter = self.overlayControlVisible("transcribe") ? self.overlayScreen?.presenter?.view : nil
-                self.overlayWindow?.updateConvertTooltip(at: event.locationInWindow, from: source, presenter: convertPresenter)
+                self.convertTooltip.update(at: event.locationInWindow, in: source, presenter: self.overlayControlVisible("transcribe") ? self.overlayScreen?.presenter?.view : nil)
                 if self.isPaused { return .rejected }
-                self.updateInside()
+                self.pointerHits("inside")
                 return isVideoRecorder && source === self.overlayWindow ? .invokeNext : .invoked
-            }, with: self, for: .mouseMoved, priority: .modal)
-            source.set(mouseHandler: { _ in .invoked }, with: self, for: .leftMouseDown, priority: .modal)
-            source.set(mouseHandler: processMouseUp, with: self, for: .leftMouseUp, priority: .modal)
+            }
+            source.set(.mouseDown, with: self, priority: .modal) { _ in .invoked }
+            source.set(.mouseUp, with: self, priority: .modal, processMouseUp)
         }
-        window.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
+        window.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
             guard let self else { return .rejected }
             if self.draggingPreview { return .rejected }
             if self.shouldPassMouseEvent(includeNavigation: false) { return .invokeNext }
             if self.state != .fixed { self.handleDrag() }
             return .invoked
-        }, with: self, for: .leftMouseDragged, priority: .modal)
-        let windowRightMouse: (NSEvent) -> KeyHandlerResult = { [weak self] _ in self?.shouldPassMouseEvent(includeNavigation: false) == true ? .invokeNext : .invoked }
-        let overlayRightMouse: (NSEvent) -> KeyHandlerResult = { [weak self] _ in
-            guard let self, self.canTranscribe else { return .invoked }
-            return self.isMouseOverButton || self.overlayMouseInside("transcribe") ? .invokeNext : .invoked
         }
-        for event: NSEvent.EventType in [.rightMouseDown, .rightMouseUp] {
-            window.set(mouseHandler: windowRightMouse, with: self, for: event, priority: .modal)
-            overlayWindow.set(mouseHandler: overlayRightMouse, with: self, for: event, priority: .modal)
+        let windowRightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in self?.shouldPassMouseEvent(includeNavigation: false) == true ? .invokeNext : .invoked }
+        let overlayRightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
+            guard let self, self.canTranscribe else { return .invoked }
+            return self.pointerHits("over") || self.overlayMouseInside("transcribe") ? .invokeNext : .invoked
+        }
+        for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] {
+            window.set(event, with: self, priority: .modal, windowRightMouse)
+            overlayWindow.set(event, with: self, priority: .modal, overlayRightMouse)
         }
         if recorder.autohold { hold() }
     }
 
     private func hideOverlay() {
-        clock.stop()
+        updateClock(nil, running: false)
         micLevelDisposable.set(nil)
         overlayWindow?.removeAllHandlers(for: self)
         overlayWindow?.detach()
-        if blob.superview != nil, !overlayHandedOff { blob.removeFromSuperview() }
+        convertTooltip = ChatRecordingConvertTooltip()
         overlayScreen = nil
         overlayWindow = nil
         lastOverlay = .null
@@ -617,12 +519,9 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         didUpdateSendButtonCenter = false
     }
 
-    private func updateInside(blobHovered: Bool? = nil) {
-        guard overlayWindow != nil else { return }
-        let color = (isPaused || isTranscribing || transcribeProgress > 0.25 || (blobHovered ?? overlayMouseInsideBlob)) ? theme.colors.accent : theme.colors.redUI
-        guard color != blobColor else { return }
-        blobColor = color
-        blob.setColor(color, animated: true)
+    private func isOverPreview(_ event: PlatformInputEvent) -> Bool {
+        guard let view = VideoRecorderPresentationHooks.shared.currentModal()?.screen.loomView, let point = (view.window as? Window)?.point(of: event) else { return false }
+        return view.bounds.contains(view.convert(point, from: nil))
     }
 
     func animateOut(completion: @escaping () -> Void) {
@@ -631,30 +530,14 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         if isTranscribing { chatInteraction.voiceTranscription?.recordingStopped() }
         parent?.removeAllHandlers(for: self)
         overlayWindow?.removeAllHandlers(for: self)
-        clock.stop()
+        updateClock(nil, running: false)
         micLevelDisposable.set(nil)
         resetPreviewState()
         blink(false)
 
         let duration: Double = 0.3
-        if !isVideoRecorder, !recorder.isCancelled, !isTranscribing, chatInteraction.voiceSendFlightStorage != nil, let blobFrame = overlayBlobFrame, let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI,
-           let parentContent = parent?.contentView, let overlayWindow, let window = parentContent.window {
-            let frame = parentContent.convert(window.convertFromScreen(overlayWindow.convertToScreen(blobFrame)), from: nil)
-            let flightState: Value = .record(LoomRecord([
-                "side": loomD(blob.frame.width), "tp": loomD(transcribeProgress), "state": .string(state.rawValue), "scale": loomD(System.backingScale),
-            ]))
-            let home = blob.superview
-            let homeFrame = blob.frame
-            if let flyer = ChatInputRecordingFlightOverlay(frame: frame, blob: blob, environment: environment, state: flightState) {
-                parentContent.addSubview(flyer.view, positioned: .above, relativeTo: nil)
-                if ChatInputPanelHooks.shared.launchVoiceSendFlight(chatInteraction, flyer) {
-                    overlayHandedOff = true
-                } else {
-                    flyer.view.removeFromSuperview()
-                    home?.addSubview(blob)
-                    blob.frame = homeFrame
-                }
-            }
+        if !isVideoRecorder, !recorder.isCancelled, !isTranscribing, let overlay = overlayScreen?.presenter?.view {
+            overlayHandedOff = ChatInputPanelHooks.shared.launchVoiceSendFlight(chatInteraction, overlay)
         }
 
         let hasBlob = overlayScreen != nil && !overlayHandedOff && !isTranscribing
@@ -666,17 +549,13 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
 
     private func handleDrag() {
         guard let parent else { return }
-        let location = parent.mouseLocationOutsideOfEventStream
+        let location = parent.pointerLocation
         dragged(dx: startMouseLocation.x - location.x, dy: location.y - startMouseLocation.y)
     }
 
     func dragged(dx: CGFloat, dy: CGFloat) {
         guard state != .fixed, !isDismissing, let overlayScreen else { return }
-        var mouse: [Value] = [.null, .null]
-        if let point = overlayWindow?.mouseLocationOutsideOfEventStream, let height = overlayWindow?.contentView?.bounds.height {
-            mouse = [loomD(point.x), loomD(height - point.y)]
-        }
-        inRunLoopTransaction { _ = overlayScreen.handle("drag", [loomD(dx), loomD(dy)] + mouse) }
+        inRunLoopTransaction { _ = overlayScreen.handle("drag", [loomD(dx), loomD(dy)] + overlayPointer) }
     }
 
     private func hold(transition: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .spring)) {
@@ -684,20 +563,18 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         recorder.holdpromise.set(true)
         recorder.analyticsRecordingJourney?.lock()
         state = .fixed
-        updateInside()
 
         let targets: [Window] = [parent] + (overlayWindow.map { [$0] } ?? [])
         var pickingShape = false
-        let pickerPosition: (NSEvent) -> Value? = { [weak self] event in
-            guard let self, self.isVideoRecorder, let source = event.window, let window = self.overlayWindow, let rect = self.elementWindowRect("shapePicker", in: self.overlayScreen), rect.width > 0 else { return nil }
-            let point = window.convertPoint(fromScreen: source.convertPoint(toScreen: event.locationInWindow))
+        let pickerPosition: (PlatformInputEvent) -> Value? = { [weak self] event in
+            guard let self, self.isVideoRecorder, let point = self.overlayWindow?.point(of: event), let rect = self.elementWindowRect("shapePicker", in: self.overlayScreen), rect.width > 0 else { return nil }
             return rect.contains(point) ? loomD((point.x - rect.minX) / rect.width) : nil
         }
-        let processMouseDown: (NSEvent) -> KeyHandlerResult = { [weak self] event in
+        let processMouseDown: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self else { return .rejected }
             pickingShape = pickerPosition(event) != nil
             if pickingShape { return .invoked }
-            if self.isVideoRecorder, ChatRecorderOverlayWindow.preview(at: event) != nil { return .invokeNext }
+            if self.isVideoRecorder, self.isOverPreview(event) { return .invokeNext }
             if LoomModals.find(LoomScreenModal.self) != nil { return .rejected }
             if self.shouldPassMouseEvent(includeNavigation: true) { return .invokeNext }
             if !self.isTranscribing, self.overlayMouseInside("once") || self.overlayMouseInside("pause") || self.overlayMouseInside("transcribe") { return .invokeNext }
@@ -708,7 +585,7 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
             }
             return self.processMouseUp(event)
         }
-        let endPreviewDrag: (NSEvent) -> KeyHandlerResult = { [weak self] event in
+        let endPreviewDrag: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             self?.draggingPreview = false
             guard pickingShape else { return .rejected }
             pickingShape = false
@@ -716,25 +593,17 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
             return .invoked
         }
         for target in targets {
-            target.remove(object: self, for: .leftMouseDown)
-            target.remove(object: self, for: .leftMouseUp)
-            target.set(mouseHandler: processMouseDown, with: self, for: .leftMouseDown, priority: .modal)
-            target.set(mouseHandler: endPreviewDrag, with: self, for: .leftMouseUp, priority: .modal)
+            for (kind, handler) in [(PlatformEventKind.mouseDown, processMouseDown), (.mouseUp, endPreviewDrag)] {
+                target.remove(kind, of: self)
+                target.set(kind, with: self, priority: .modal, handler)
+            }
         }
         layoutFloatingControls(transition: transition)
         if recorder.canPause, !isTranscribing { showPauseTooltip() }
     }
 
-    private func setGlyphTranscribing(_ transcribing: Bool) {
-        blob.isFlat = transcribing || blobFlat
-        blob.updateLevel(0)
-        if transcribing { blob.stopAnimating() } else if !isPaused { blob.startAnimating() }
-        updateInside()
-    }
-
     private func beginTranscription() {
         guard !isTranscribing else { return }
-        transcribeProgress = 0
         startTranscribing()
     }
 
@@ -754,7 +623,6 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         isTranscribing = true
         let transition = ChatVoiceTranscription.composerTransition
         inCATransaction(animated: false) {
-            setGlyphTranscribing(true)
             if state != .fixed { hold(transition: transition) } else { layoutFloatingControls(transition: transition) }
             updateDescription(true)
             updateLayout(size: size, transition: .immediate)
@@ -768,10 +636,8 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
     }
 
     private func dictationButtonOrigin() -> ChatDictationButtonOrigin? {
-        guard let overlayWindow, overlayWindow.parent != nil else { return nil }
-        let diameter = blob.centreDiameter
-        guard diameter > 0, let frame = overlayBlobFrame else { return nil }
-        let circle = NSRect(x: frame.midX - diameter / 2, y: frame.midY - diameter / 2, width: diameter, height: diameter)
+        guard let overlayWindow, overlayWindow.isAttached else { return nil }
+        guard let circle = elementWindowRect("overlay.disc", in: overlayScreen) else { return nil }
         return ChatDictationButtonOrigin(screenFrame: overlayWindow.convertToScreen(circle), icon: stateGlyph)
     }
 
@@ -798,10 +664,8 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         guard isTranscribing, isRecordingAlive else { return }
         isTranscribing = false
         if (recorder as? ChatRecordingAudioState)?.startsDictation == true { return recorder.discard(from: chatInteraction) }
-        setGlyphTranscribing(false)
         showControls()
         overlayWindow?.attach()
-        transcribeProgress = 0
         let spring: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .spring)
         layoutFloatingControls(transition: spring)
         updateLayout(size: size, transition: spring)
@@ -809,7 +673,7 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
 
     private func shouldPassMouseEvent(includeNavigation: Bool) -> Bool {
         guard includeNavigation || isTranscribing, let parent, let contentView = parent.contentView else { return false }
-        let point = parent.mouseLocationOutsideOfEventStream
+        let point = parent.pointerLocation
         if includeNavigation, ChatInputPanelHooks.shared.isRecordingNavigationHit(parent, point) { return true }
         guard isTranscribing else { return false }
         var view = contentView.hitTest(point)
@@ -829,9 +693,9 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         })
     }
 
-    private func processMouseUp(_ event: NSEvent) -> KeyHandlerResult {
-        let insideSend = !isTranscribing && overlayMouseInsideBlob
-        let insidePreview = isVideoRecorder && ChatRecorderOverlayWindow.preview(at: event) != nil
+    private func processMouseUp(_ event: PlatformInputEvent) -> KeyHandlerResult {
+        let insideSend = !isTranscribing && pointerHits("inside")
+        let insidePreview = isVideoRecorder && isOverPreview(event)
         let plan = ChatInputRootPlanner.shared.resolve("recordingRelease", [
             .bool(isTranscribing), .bool(insideSend), .bool(isPaused), .bool(insidePreview),
         ], document: screen.documentHost)
@@ -865,15 +729,11 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         isPaused = paused
         if paused {
             blink(false)
-            blob.updateLevel(0)
-            blob.stopAnimating()
             loadPreview()
         } else {
             resetPreviewState()
             blink(true)
-            if !isTranscribing { blob.startAnimating() }
         }
-        updateInside()
         layoutFloatingControls(transition: .animated(duration: 0.3, curve: .spring))
         updateLayout(size: size, transition: .immediate)
     }
@@ -894,26 +754,18 @@ final class ChatInputRecordingPanel: NSObject, ChatInputMorphPanel {
         guard canEditPreview, let preview, preview.duration.isFinite, preview.duration > 0 else { return }
         self.preview = preview
         recorder.analyticsRecordingJourney?.previewReady()
-        trimRange = RecordingTrimState(duration: preview.duration, range: recorder.trimRange).range
+        updateTimeline("load", ["duration": .double(preview.duration), "start": recorder.trimRange.map { .double($0.lowerBound) } ?? .null, "end": recorder.trimRange.map { .double($0.upperBound) } ?? .null])
         recorder.updateTrimRange(trimRange, duration: preview.duration)
         if isVideoRecorder {
             setVideo(path: preview.path, placeholder: preview.thumb)
         } else {
             let player = RecordingPreviewPlayer(postbox: chatInteraction.context.account.postbox, preview: preview, trimRange: trimRange)
-            player.onUpdate = { [weak self] in self?.refreshScrubber() }
+            player.onUpdate = { [weak self, weak player] in
+                guard let self, let player else { return }
+                self.updateTimeline("play", ["position": .double(player.position), "playing": .bool(player.isPlaying)])
+            }
             previewPlayer = player
         }
-        refreshScrubber()
-    }
-
-    func updateTrim(_ range: Range<Double>, updatedEnd: Bool, applied: Bool) {
-        guard canInteract, let preview, preview.duration.isFinite, preview.duration > 0 else { return }
-        let range = RecordingTrimState(duration: preview.duration, range: range).range
-        recorder.analyticsRecordingJourney?.trimChanged(changed: trimRange != range, committed: applied)
-        trimRange = range
-        recorder.updateTrimRange(range)
-        recorder.updatePreviewTrim(range, updatedEnd: updatedEnd, applied: applied)
-        if let previewPlayer { previewPlayer.updateTrim(range, updatedEnd: updatedEnd, applied: applied) } else { refreshScrubber() }
     }
 
     private func tearDownPlayback() {

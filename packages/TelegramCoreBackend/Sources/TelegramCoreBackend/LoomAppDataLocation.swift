@@ -1,35 +1,31 @@
-import CoreLocation
 import Foundation
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 
-private struct GeocodedPlace: Equatable { let street, city, country, countryCode, state: String? }
-
-private func geocodeSignal<T>(_ run: @escaping (CLGeocoder, @escaping ([CLPlacemark]?, Error?) -> Void) -> Void, transform: @escaping (CLPlacemark) -> T?) -> Signal<T?, NoError> {
-    Signal { subscriber in
-        let geocoder = CLGeocoder()
-        run(geocoder) { placemarks, _ in subscriber.putNext(placemarks?.first.flatMap(transform)); subscriber.putCompletion() }
-        return ActionDisposable { geocoder.cancelGeocode() }
-    }
-}
+private typealias GeocodedPlace = PlatformPlace
 
 private func reverseGeocode(latitude: Double, longitude: Double) -> Signal<GeocodedPlace?, NoError> {
-    geocodeSignal({ $0.reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude), completionHandler: $1) }) {
-        GeocodedPlace(street: $0.thoroughfare, city: $0.locality, country: $0.country, countryCode: $0.isoCountryCode, state: $0.administrativeArea)
+    Signal { subscriber in
+        guard let coordinate = PlatformCoordinate(latitude: latitude, longitude: longitude) else { subscriber.putNext(nil); subscriber.putCompletion(); return EmptyDisposable }
+        let request = Platform.current.geocoder.place(at: coordinate) { subscriber.putNext($0); subscriber.putCompletion() }
+        return ActionDisposable { request.cancel() }
     }
 }
 
-private func geocodeAddress(_ address: String) -> Signal<(Double, Double)?, NoError> {
-    geocodeSignal({ $0.geocodeAddressString(address, completionHandler: $1) }) { $0.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) } }
+private func geocodeAddress(_ address: String) -> Signal<PlatformCoordinate?, NoError> {
+    Signal { subscriber in
+        let request = Platform.current.geocoder.coordinate(of: address) { subscriber.putNext($0); subscriber.putCompletion() }
+        return ActionDisposable { request.cancel() }
+    }
 }
 
-private func coordinate(from value: Value) -> CLLocationCoordinate2D? {
+private func coordinate(from value: Value) -> PlatformCoordinate? {
     guard case let .record(r) = value, let lat = r["latitude"]?.asDouble, let lon = r["longitude"]?.asDouble else { return nil }
-    let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-    return CLLocationCoordinate2DIsValid(coord) ? coord : nil
+    return PlatformCoordinate(latitude: lat, longitude: lon)
 }
 
 private func addressRecord(_ p: GeocodedPlace) -> Value {
@@ -101,8 +97,8 @@ final class LoomLocationSession {
             }
             return signal.start(next: emit).dispose
         case .locationStoryChoices(let inputLocation):
-            let location = coordinate(from: (inputLocation.map(Value.record) ?? .null)).map { CLLocation(latitude: $0.latitude, longitude: $0.longitude) }
-            let key = location.map { "\($0.coordinate.latitude),\($0.coordinate.longitude)" }
+            let location = coordinate(from: (inputLocation.map(Value.record) ?? .null))
+            let key = location.map { "\($0.latitude),\($0.longitude)" }
             func record(_ c: StoryChoice?, id: String) -> Value {
                 guard let c else { return .null }
                 return .record(["id": .string(id), "placemark": c.place.map(addressRecord) ?? .null, "latitude": .double(c.venue.latitude), "longitude": .double(c.venue.longitude)])
@@ -112,21 +108,20 @@ final class LoomLocationSession {
                 emit(.record(["exact": record(exact, id: "exact"), "city": record(city, id: "city")]))
             }
             if let key, let cached = resolvedChoices[key] { deliver(cached.exact, cached.city); return {} }
-            guard let location, CLLocationCoordinate2DIsValid(location.coordinate) else { deliver(nil, nil); return {} }
+            guard let location else { deliver(nil, nil); return {} }
             func exactChoice(_ p: GeocodedPlace?) -> StoryChoice {
-                StoryChoice(venue: LoomLocationVenue(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude, country: p?.countryCode, state: p?.state, city: p?.city, street: p?.street), place: p)
+                StoryChoice(venue: LoomLocationVenue(latitude: location.latitude, longitude: location.longitude, country: p?.countryCode, state: p?.state, city: p?.city, street: p?.street), place: p)
             }
             let initial = (exactChoice(nil), StoryChoice?.none)
-            let lookup = reverseGeocode(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) |> mapToSignal { p -> Signal<(StoryChoice?, StoryChoice?), NoError> in
+            let lookup = reverseGeocode(latitude: location.latitude, longitude: location.longitude) |> mapToSignal { p -> Signal<(StoryChoice?, StoryChoice?), NoError> in
                 guard let p else { return .complete() }
                 let exact = exactChoice(p)
                 guard let city = p.city, !city.isEmpty else { return .single((exact, nil)) }
                 let query = [city, p.state, p.country].compactMap { $0 }.joined(separator: ", ")
                 return .single((exact, nil)) |> then(geocodeAddress(query) |> map { center in
                     let cityChoice = center.flatMap { c -> StoryChoice? in
-                        let loc = CLLocation(latitude: c.0, longitude: c.1)
-                        guard CLLocationCoordinate2DIsValid(loc.coordinate), loc.distance(from: location) < 1_000_000 else { return nil }
-                        return StoryChoice(venue: LoomLocationVenue(latitude: c.0, longitude: c.1, country: p.countryCode, state: p.state, city: city), place: p)
+                        guard c.distance(to: location) < 1_000_000 else { return nil }
+                        return StoryChoice(venue: LoomLocationVenue(latitude: c.latitude, longitude: c.longitude, country: p.countryCode, state: p.state, city: city), place: p)
                     }
                     return (exact, cityChoice)
                 })

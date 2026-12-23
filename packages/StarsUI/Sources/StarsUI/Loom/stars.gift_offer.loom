@@ -6,6 +6,7 @@ meta buttonState = "button"
 meta returnKey = "primary"
 meta closable = "canClose"
 meta analytics = "gifts.offer"
+requires account
 
 import account
 import format
@@ -85,13 +86,15 @@ on input(id, raw) {
 
 on currencyPicked(code) {
     if code != currency && (code == "XTR" || (code == "TON" && !restrictsTrading)) {
-        let value = amount(amountText, currency) ?? 0
-        let converted = units(value, currency) * conversionRate(currency) / conversionRate(code)
-        if code == "TON" {
-            let decimal = fixed(round(converted * 100) / 100, 2)
-            acceptedText = substring(decimal, utf16(decimal) - 1) == "0" ? substring(decimal, 0, utf16(decimal) - 1) : decimal
-        } else {
-            acceptedText = str(floor(min(converted, 999999999999999999)))
+        if amountText != "" {
+            let value = amount(amountText, currency) ?? 0
+            let converted = units(value, currency) * conversionRate(currency) / conversionRate(code)
+            if code == "TON" {
+                let decimal = fixed(round(converted * 100) / 100, 2)
+                acceptedText = substring(decimal, utf16(decimal) - 1) == "0" ? substring(decimal, 0, utf16(decimal) - 1) : decimal
+            } else {
+                acceptedText = str(floor(min(converted, 999999999999999999)))
+            }
         }
         currency = code
         amountText = acceptedText

@@ -8,7 +8,7 @@ Task recipes for coding agents. Each one lists the steps, the files to touch, th
 2. From the root run `export PATH="$PWD/tools/loom:$PATH"`. Then run `loom new screen demo.send` in `packages/<Pkg>/Sources/<Pkg>/Loom/` with an unused ID. Replace the sample body, `.mock.json` data and `.test.loom` assertion. Return to the root.
 3. Compose skin contracts and prelude components. Keep state, formatting, bindings and actions in Loom. Use `meta presentation = "modal"` for a modal. Follow [Add or change a string](#add-or-change-a-string) for visible text.
 4. Reuse `app.*` and [shared data](loom/screens/app-data.md). For missing reads or effects use [generated bindings](#add-a-loom-library-function) from `packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json`. Existing screen libraries may only shrink.
-5. Register the ID with `LoomScreenRegistry` and open it with `LoomScreens.open`, `ui.open` or an existing `navigate.*` action. See the [frozen account example](START_HERE.md#worked-example-the-frozen-account-notice-settingsui).
+5. Declare what the screen needs in its header (`requires account, peerId`) and open it with `LoomScreens.open`, `ui.open` or an existing `navigate.*` action. See the [frozen account example](START_HERE.md#worked-example-the-frozen-account-notice-settingsui).
 6. [Review live](#fix-a-ui-bug-in-a-loom-screen) with `tools/tgdev/tgdev shot --window <id> -o <file>.png` in day and night. For skin edits keep `python3 -B skins/pack.py skins/<skin> --watch` running. Test changed Swift bindings per [§7](START_HERE.md#7-testing) and run the [pre-commit checks](#check-a-change-before-committing).
 
 ## Add a setting or a toggle to a Settings page
@@ -68,11 +68,9 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 
 ## Fix a crash from a crash report
 
-1. Use an anonymized local report and [matching symbols](CRASH_REPORTS.md).
-2. Read the crashed thread top down to the first frame in Telegram code. `tgdocs where <TypeOrFunction>` finds its file; `tgdocs where <path>:<line>` prints the lines around it and the owning module.
-3. Confirm the report and code come from the same build.
-4. Typical causes: a background queue releasing UI objects, `inout` exclusivity traps after a move into a package, force unwraps of optional data, an API newer than macOS 10.13 without `#available`. See [START_HERE §9](START_HERE.md#9-common-bugs-and-how-to-avoid-them).
-5. Write a test that crashes before the fix (`tgdocs module <Name>` shows the test target and the command to run one class).
+1. For a raw `.ips` match the build, architecture and binary UUID to the correct dSYM ([symbolication](CRASH_REPORTS.md#symbolicate-a-raw-report-yourself)). Build numbers alone do not identify Git tags.
+2. Trace the crashed thread to a relevant frame. Use `tools/tgdocs/tgdocs where LoomScreenRegistry` or `tools/tgdocs/tgdocs where packages/InputDataUI/Sources/InputDataUI/LoomScreenRegistry.swift:86` with your symbol or location. Compare the source at the reported revision.
+3. Reproduce the crash, add a regression test and verify the fix. Check [common bugs](START_HERE.md#9-common-bugs-and-how-to-avoid-them) and [run the relevant checks](#check-a-change-before-committing).
 
 ## Fix a crash or bug in Swift code
 
@@ -81,8 +79,8 @@ Find the symbol with `tools/tgdocs/tgdocs where LoomScreenRegistry`, substitutin
 ## Parse untrusted bytes or add an XPC service
 
 1. Bytes from the network, chats, files, widgets or plugins are parsed only in a sandboxed XPC helper. Extend the matching service first: `tgdocs modules xpc` and `tgdocs module ImageDecodeService` list them with their client packages.
-2. A new service copies a small one (`CodeHighlightService`): `Telegram-Mac/<Name>Service/` with `main.swift`, `Info.plist` and `<Name>Service.entitlements`, a server module, a `packages/<Name>XPC` client, an XPC target in `Telegram.xcodeproj` embedded in "Embed XPC Services".
-3. Cap input and output sizes, add a watchdog, validate every result in the app, and show a placeholder when the helper fails. Never fall back to parsing in-process.
+2. A new service copies a small one (`AudioDecodeService`): `Telegram-Mac/<Name>Service/` with `main.swift`, `Info.plist` and `<Name>Service.entitlements`, an `IsolatedHelper`, a server module that calls `XPCIsolatedHelper.run`, a client on `Platform.current.isolatedService`, an XPC target in `Telegram.xcodeproj` embedded in "Embed XPC Services".
+3. Give each `IsolatedOperation` input and output caps, a time limit and validators, validate every result in the app, and show a placeholder when the helper fails. Never fall back to parsing in-process.
 
 Read: [START_HERE §10](START_HERE.md#10-untrusted-data-and-xpc-services), [engine/security.md](loom/engine/security.md). Prove: fuzz or malformed-input tests in the client package and a Release smoke run in the real app before shipping.
 
@@ -128,189 +126,72 @@ Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test class
 
 - Use `tools/tgtest FrozenAccountFlowTests` with the relevant Swift package test class. To run the whole package use `tools/tgtest --package packages/<Name>`.
 - For Xcode suites prepare the [native build inputs](../INSTALL.md) at the current pins. Run one suite at a time using the package test script, as in [ChatUI](START_HERE.md#proving-a-history-fix).
-- For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits. A suite that is slow to build and has no time limits can set `"optimized": False`.
+- For the portable parser suites on Linux run `tools/test-linux-parsers`. On Windows run `python tools/test-linux-parsers`. To cover another suite add one entry to its `SUITES` list. Suites run optimized and one test at a time, because the parsers have time limits. A suite that is slow to build and has no time limits can set `"optimized": False`. `IsolatedProcessTests` starts real sandboxed helpers; on Windows run it from the logged-on desktop, because over SSH there is none and it skips.
 - For markup alone check live day and night shots and skip test runs.
+
+## Check ChatHistoryPosition and Loom on Linux
+
+For [#729](https://github.com/TelegramMessenger/telegram-macos/issues/729), start at the root of a fresh `loom` checkout with Git and a Linux Swift toolchain. Skip the app quickstart, signing and framework setup. Initialize only the Loom revision pinned by the checkout.
+
+```bash
+(
+    set -e
+    git submodule update --init --depth 1 -- packages/Loom
+    logs=$(mktemp -d)
+    echo "Logs in $logs"
+    git rev-parse HEAD
+    git submodule status packages/Loom
+    swift --version
+    status=0
+    for package in ChatHistoryPosition Loom; do
+        for step in build test; do
+            log="$logs/$package-$step.log"
+            if swift "$step" --package-path "packages/$package" >"$log" 2>&1; then
+                echo "PASS $package $step"
+            else
+                echo "FAIL $package $step ($log)"
+                status=1
+                break
+            fi
+        done
+    done
+    exit "$status"
+)
+```
+
+Four passes mean both packages built and passed their tests. If the first build fails, the loop skips its tests and still checks Loom. The logs stay in the printed directory. The subshell returns a nonzero status if any step failed. Report both revisions, the Swift version and target, and the first error from each failed log. Check logs for private paths before sharing.
 
 ## Check a change before committing
 
-1. Review [AGENTS.md](../AGENTS.md) and [START_HERE §7](START_HERE.md#7-testing). For Swift run `tools/tgcheck --changed` against an existing Debug build. Add `--base origin/loom` to include committed changes or `--flavour release` for beta, stable and App Store conditions. Check new API uses with `tools/tgcheck --1013 <package>`.
+1. Review [AGENTS.md](../AGENTS.md) and [START_HERE §7](START_HERE.md#7-testing). For Swift run `tools/tgcheck --changed` against an existing Debug build. Add `--base origin/beta` to include committed changes or `--flavour release` for beta, stable and App Store conditions. Check new API uses with `tools/tgcheck --1013 <package>`.
 2. For UI run `python3 -B tools/lint-skin-coverage --ci` and `python3 -B tools/lint-skin-branches --ci`. Fix new raw uses even on warnings. Run `python3 -B skins/pack.py skins/<skin> --check` for each changed skin and `tools/skins/verify` for shared contract or skin changes. Check both themes before updating references.
-3. For Swift run `python3 -B tools/lint-swift-size --ci`, `python3 -B tools/lint-platform --ci` and `tools/lint-native-ui --ci --base origin/loom`. Check [screen libraries](#shrink-a-screen-library) with `python3 -B tools/lint-libraries --ci`.
-4. Run `tools/tgprecommit` for staged files or, with nothing staged, uncommitted changes. Use `tools/tgprecommit --base origin/loom` for the branch. Review failures and skips. Add `--run-tests` to run supported tests. Run listed Xcode suites separately.
+3. For Swift run `python3 -B tools/lint-swift-size --ci`, `python3 -B tools/lint-platform --ci`, `python3 -B tools/lint-portable --ci` and `tools/lint-native-ui --ci --base origin/beta`. Check [screen libraries](#shrink-a-screen-library) with `python3 -B tools/lint-libraries --ci`.
+4. Run `tools/tgprecommit` for staged files or, with nothing staged, uncommitted changes. Use `tools/tgprecommit --base origin/beta` for the branch. Review failures and skips. Add `--run-tests` to run supported tests. Run listed Xcode suites separately.
+
+The [agent commands](../.claude/commands/) include `/check`, `/land`, `/port-from-ios`, `/fix-crash`, `/add-setting`, `/create-controller`, `/loom-ui` and `/localization`.
 
 ## Migrate a platform service call
+The input monitor is the worked example: a feature keeps a `PlatformObservation` and cancels it when tracking ends. Layer rules: [platform services](ARCHITECTURE.md#platform-services).
 
-Use the existing input monitor as the worked example. A feature keeps the `PlatformObservation` from `Platform.current.input.monitorLocal` and cancels it when tracking ends. The protocol lives in PlatformServices; PlatformMac owns the native token. Read [platform services](ARCHITECTURE.md#platform-services) for the layer rules.
+1. Locate the protocol with `tools/tgdocs/tgdocs where PlatformInput`. It is declared in [PlatformApplication.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift); `monitorLocal` returns `PlatformObservation?`, and [HeadlessPlatform.swift](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift) returns `nil`.
+2. Follow a call. [AltTabSwitcherController.swift](../packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift) starts `Platform.current.input.monitorLocal` and cancels the observation in `stopInput()`. [MacInput.swift](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift) wraps the native token in `EventMonitor`, whose `cancel()` removes the monitor once.
+3. Test cancellation without a window: `swift test --package-path packages/PlatformServices --filter testObservationCancelsOnce` runs the case in [PlatformRegistryTests.swift](../packages/PlatformServices/Tests/PlatformServicesTests/PlatformRegistryTests.swift).
+4. Compare the scoped counts before and after with `python3 -B tools/lint-platform --all --service input`, then run the full scan with `python3 -B tools/lint-platform --ci`. Feature code calls `Platform.current.input`; only PlatformMac touches the native API.
 
-1. Locate the protocol. From the root run `python3 -B tools/tgdocs/tgdocs where PlatformInput`. The declaration is `PlatformInput` in [PlatformApplication.swift](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift). `monitorLocal` returns `PlatformObservation?`. `Platform.current` and `PlatformObservation.cancel()` are in [Platform.swift](../packages/PlatformServices/Sources/PlatformServices/Platform.swift). The headless stand-in in [HeadlessPlatform.swift](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift) returns `nil` from `monitorLocal`.
-2. Follow a feature call, then the Mac implementation. [AltTabSwitcherController.swift](../packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift) stores the observation, starts the local flags monitor and cancels it in `stopInput()`. `python3 -B tools/tgdocs/tgdocs where monitorLocal` lists the protocol method, the headless stub and both Mac overloads. Open [MacInput.swift](../packages/PlatformMac/Sources/PlatformMac/MacInput.swift): `MacApplication` installs `NSEvent.addLocalMonitorForEvents`, wraps the token in `EventMonitor`, and `EventMonitor.cancel()` calls `NSEvent.removeMonitor` once. `MacApplication` itself is declared in [MacApplication.swift](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift) and installed as `input` from [MacPlatform.swift](../packages/PlatformMac/Sources/PlatformMac/MacPlatform.swift).
-3. Test token cancellation. `python3 -B tools/tgdocs/tgdocs where testObservationCancelsOnce` finds the headless case in [PlatformRegistryTests.swift](../packages/PlatformServices/Tests/PlatformServicesTests/PlatformRegistryTests.swift): two `cancel()` calls run the handler once. `python3 -B tools/tgdocs/tgdocs module PlatformServices` prints `swift test --package-path packages/PlatformServices --filter PlatformRegistryTests`. On a Mac, run that command and confirm `EventMonitor` uses the same once-only cancel path.
-4. Compare scoped counts. Run `python3 -B tools/lint-platform --json` and read `services.input` (`uses` against `ceiling`). `python3 -B tools/lint-platform --all --service input` lists remaining input sites. Then run the full scan `python3 -B tools/lint-platform --ci`. A finished migration keeps feature sources on `Platform.current.input` and leaves native monitor APIs in PlatformMac, so the scoped input count stays at the ceiling and the full scan stays clean.
-5. Check the guides with `python3 -B tools/check-markdown-links.py docs/ARCHITECTURE.md docs/HOW_TO.md`.
-
-**Worked example.** These commands were run from the repository root. The input monitor path is already on `Platform.current`, so the scans are clean.
-
-Locate the protocol:
-
-```sh
-python3 -B tools/tgdocs/tgdocs where PlatformInput
-```
+A finished migration prints:
 
 ```
-## Declarations of PlatformInput
-packages/PlatformMac/Sources/PlatformMac/MacInput.swift:10:public extension PlatformInput {
-packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift:62:public protocol PlatformInput: AnyObject {
-
-## Owner
-module PlatformMac (tgdocs module PlatformMac)
-```
-
-List every `monitorLocal` declaration:
-
-```sh
-python3 -B tools/tgdocs/tgdocs where monitorLocal
-```
-
-```
-## Declarations of monitorLocal
-packages/PlatformMac/Sources/PlatformMac/MacInput.swift:13:    func monitorLocal(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> NSEvent?) -> PlatformObservation? {
-packages/PlatformMac/Sources/PlatformMac/MacInput.swift:34:    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
-packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift:218:    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservatio…
-packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift:65:    func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservat…
-
-## Owner
-module PlatformMac (tgdocs module PlatformMac)
-```
-
-Follow the feature call and the cancel site:
-
-```sh
-git grep -n "monitorLocal\|flagsMonitor" -- packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift
-```
-
-```
-packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:12:    private var flagsMonitor: PlatformObservation?
-packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:31:        flagsMonitor = Platform.current.input.monitorLocal(matching: .flagsChanged) { [weak self] event in
-packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:40:        flagsMonitor?.cancel()
-packages/ChatListUI/Sources/ChatListUI/QuickSwitcher/AltTabSwitcherController.swift:41:        flagsMonitor = nil
-```
-
-Follow the Mac token:
-
-```sh
-python3 -B tools/tgdocs/tgdocs where EventMonitor
-```
-
-```
-## Declarations of EventMonitor
-packages/PlatformMac/Sources/PlatformMac/MacInput.swift:45:private final class EventMonitor: PlatformObservation {
-
-## Owner
-module PlatformMac (tgdocs module PlatformMac)
-```
-
-Find the headless cancellation test:
-
-```sh
-python3 -B tools/tgdocs/tgdocs where testObservationCancelsOnce
-```
-
-```
-## Declarations of testObservationCancelsOnce
-packages/PlatformServices/Tests/PlatformServicesTests/PlatformRegistryTests.swift:47:    func testObservationCancelsOnce() {
-
-## Owner
-module PlatformServices (tgdocs module PlatformServices)
-tests mentioning it: PlatformRegistryTests.swift
-```
-
-Compare the scoped input counts, then the clean full scan:
-
-```sh
-python3 -B tools/lint-platform --json
-```
-
-```
-{
-  "total": 0,
-  "ceiling": 0,
-  "files": 0,
-  "services": {
-    "workspace": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "pasteboard": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "screens": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "cursor": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "haptics": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "sounds": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "notifications": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "file-panels": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "sharing": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "application": {
-      "uses": 0,
-      "ceiling": 0
-    },
-    "input": {
-      "uses": 0,
-      "ceiling": 0
-    }
-  },
-  "packages": {},
-  "new": [],
-  "fixed": 0,
-  "policy": "Owner rule (2026-12-18): platform services (NSWorkspace, NSPasteboard, NSScreen, NSCursor, NSHapticFeedbackManager, NSSound, user notifications, open and save panels, sharing, application state, input and event monitors) go through the PlatformServices protocols (Platform.current) so the app can be ported; only PlatformMac calls them. --update-baseline only lowers ceilings; --accept-new records moved uses without letting a service's total grow.",
-  "hint": "Call the protocol instead: Platform.current.workspace, .accessibility, .pasteboard, .screens, .cursor, .haptics, .sounds, .notifications, .filePanels, .sharing, .application, .input (packages/PlatformServices). A service the protocols lack goes into PlatformServices with its AppKit implementation in PlatformMac.",
-  "seconds": 1.27
-}
-```
-
-`python3 -B tools/lint-platform --all --service input` currently lists no remaining input sites. The full scan is:
-
-```sh
-python3 -B tools/lint-platform --ci
-```
-
-```
+    input (input state, event posting and monitors)                     0        0
 platform api: 0 uses outside PlatformMac (ceiling 0)
 platform ok
 ```
-
-The `input` counts match their ceiling of 0, and the full scan prints `platform ok`.
-
-Read: [ARCHITECTURE.md](ARCHITECTURE.md#platform-services), [CONTRIBUTING.md](../CONTRIBUTING.md). Prove: the scoped `input` counts, `python3 -B tools/lint-platform --ci`, and `python3 -B tools/check-markdown-links.py docs/ARCHITECTURE.md docs/HOW_TO.md`.
 
 ## Use tgdocs as tools (MCP)
 
 `tools/tgdocs/tgdocs_mcp.py` is a stdio MCP server with the tools `search`, `show`, `how`, `module`, `modules`, `where` and `ios`. It keeps the index loaded between calls and reloads it when the docs or packages change.
 
 - **Claude Code:** `.mcp.json` at the repository root registers it; approve the `tgdocs` server once when Claude Code asks (or in `/mcp`). The tools appear as `mcp__tgdocs__search` and so on.
-- **Codex CLI:** add to `~/.codex/config.toml`: `[mcp_servers.tgdocs]` with `command = "python3"` and `args = ["-B", "<checkout>/tools/tgdocs/tgdocs_mcp.py"]`.
+- **Codex CLI:** add to `~/.codex/config.toml`: `[mcp_servers.tgdocs]` with `command = "python3"` and `args = ["-B", "<checkout>/tools/tgdocs/tgdocs_mcp.py"]`. On Windows use `command = "python"`: `python3` there is usually a link to the Microsoft Store.
 - **Dictator or any MCP client:** launch `python3 -B tools/tgdocs/tgdocs_mcp.py` from the checkout and speak newline-delimited JSON-RPC on stdio.
 
 The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the server saves the process start and index load per call.
@@ -325,6 +206,8 @@ The command line (`tools/tgdocs/tgdocs <command>`) gives the same answers; the s
 
 1. Measure in Release builds, never Debug, on an isolated run (`TG_ISOLATED_PROFILE=<name>`).
 2. Record a Time Profiler trace (`xcrun xctrace record --template 'Time Profiler' --output <scratchpad>/x.trace --attach <pid>`) and inspect what runs under `CA::Transaction::commit()`.
+3. Read [engine/optimization-backlog.md](loom/engine/optimization-backlog.md) before trying an idea: rejected ones (Metal rendering, flattened rows) are listed with numbers.
+4. Prove the gain with `tools/arena/arena duel --base <other checkout> <bench>`: it builds both in Release and compares time, energy, instructions, memory and day and night pictures. `tools/arena/arena list` names the benches, for example `every-screen` and `chat-open-history`. Records and rounds: `packages/Loom/tools/arena/README.md`.
 
 Read: [START_HERE §8](START_HERE.md#8-performance-rules), [engine/performance.md](loom/engine/performance.md).
 
@@ -377,7 +260,13 @@ Read: [START_HERE §7](START_HERE.md#7-testing) "App builds", [XCODE27.md](../XC
 
 ## Land a change
 
-Review the [contributor checklist](../CONTRIBUTING.md) and open a focused pull request against `loom`.
+1. Inspect the branch and diff. Run `tools/tgprecommit --base origin/beta` with the intended base and complete the [relevant checks](#check-a-change-before-committing).
+2. Stage and commit only your paths. Follow [START_HERE §11](START_HERE.md#11-landing) for author, time zone, message and gitlink checks. Exclude compiled screens and skin archives.
+3. Report the commit and verification. Push only when explicitly requested. Never force-push. Follow [Shipping a beta](SHIPPING_BETA.md) for releases.
+
+## Ship a beta
+
+Follow [SHIPPING_BETA.md](SHIPPING_BETA.md): bump the build number with a `Changelog:`, show the notes from `python3 -I buildbox/beta-notes.py .` to the owner and push `beta` only after they confirm. A push that only edits `.loom` screens ships as a Loom update without an app build.
 
 ## Show a design mockup in the Debug app
 

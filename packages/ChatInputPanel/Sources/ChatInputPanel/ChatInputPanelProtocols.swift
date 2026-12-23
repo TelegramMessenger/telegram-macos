@@ -1,7 +1,6 @@
 import ChatCore
 import LoomUI
-import Cocoa
-import enum LoomCore.Value
+import LoomCore
 import InputView
 import InputTextView
 import Postbox
@@ -17,11 +16,10 @@ import InputDataUI
 public protocol ChatVoiceTranscriptionInteraction: ChatInteraction {
     func dictationChatLanguageSignal() -> Signal<String?, NoError>
     func prepareAudioFileTranscriptionClip(_ clip: Data, trimRange: Range<Double>?) -> Signal<(Data, Double), AudioFileTranscriptionError>
-    func audioFileTranscriptionErrorDescription(_ error: AudioFileTranscriptionError) -> String
 }
 
 public protocol InputContextInteraction: ChatInteraction {
-    func launchMediaSendFlight(_ view: LoomView, _ rect: CGRect, _ layer: CALayer, _ mediaId: MediaId)
+    func launchMediaSendFlight(_ view: LoomView, _ element: Element, _ mediaId: MediaId)
 }
 
 public struct ChatInputSendAnchor {
@@ -39,7 +37,7 @@ public protocol ChatInputActionChipsHost: AnyObject {
     var actionChipsOverhangHeight: CGFloat { get }
     var actionChipsFadeDuration: Double { get }
     func actionChipsFrame(field: NSRect) -> NSRect
-    func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: NSColor?)]
+    func glassSlots() -> [(id: String, frame: NSRect, radius: CGFloat, tint: PlatformColor?)]
 }
 
 public protocol ChatInputRichDraftPreview: AnyObject {
@@ -48,7 +46,7 @@ public protocol ChatInputRichDraftPreview: AnyObject {
     var onSend: (() -> Void)? { get set }
     var onEditorHeightChange: (() -> Void)? { get set }
     var onEditorContentChange: (() -> Void)? { get set }
-    var editorResponder: NSResponder? { get }
+    var editorResponder: AnyObject? { get }
     var isInlineEditing: Bool { get }
     var richDraftVInset: CGFloat { get }
     func currentOutgoing() -> [RichTextOutgoingBlock]?
@@ -97,14 +95,13 @@ public enum ChatInputRichTextEditorLink {
 
 public struct ChatInputPanelHooks {
     public var contextQueryRange: (ChatTextInputState, Bool) -> Range<String.Index>? = { _, _ in nil }
-    public var isSilentSendShortcut: (NSEvent) -> Bool = { _ in false }
     public var showWalletSendMoney: (ChatInteraction, TelegramUser, Bool, (() -> ModalMorphRegion?)?) -> Void = { _, _, _, _ in }
     public var showRichTextEditor: (ChatInteraction, ChatInputRichTextEditorSeed, (() -> ModalMorphRegion?)?) -> Void = { _, _, _ in }
     public var makeRichDraftPreview: () -> (any ChatInputRichDraftPreview)? = { nil }
     public var makeDocumentPasteCoordinator: () -> (any ChatInputDocumentPasteCoordinator)? = { nil }
     public var processPasteboard: (PlatformPasteboard, ChatInteraction, Window) -> Bool = { _, _, _ in false }
     public var pasteboardRichText: (PlatformPasteboard) -> Signal<RichTextPaste, NoError>? = { _ in nil }
-    public var launchVoiceSendFlight: (ChatInteraction, any ChatVoiceFlightOverlay) -> Bool = { _, _ in false }
+    public var launchVoiceSendFlight: (ChatInteraction, LoomView) -> Bool = { _, _ in false }
     public var isRecordingNavigationHit: (Window, NSPoint) -> Bool = { _, _ in false }
 
     public init() {}

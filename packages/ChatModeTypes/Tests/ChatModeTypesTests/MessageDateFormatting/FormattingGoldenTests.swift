@@ -51,7 +51,7 @@ final class FormattingGoldenTests: XCTestCase {
     override class func setUp() {
         super.setUp()
         let pixel: CGImage = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in NSImage(cgImage: pixel, size: NSMakeSize(1, 1)) }, icons: { palette, bubbled in
+        TelegramThemeHooks.install(TelegramThemeHooks(image: { _ in LoomImage(NSImage(cgImage: pixel, size: NSMakeSize(1, 1))) }, icons: { palette, bubbled in
             return generateIcons(from: palette, bubbled: bubbled)
         }, setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))
         updateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: false, fontSize: 13, wallpaper: ThemeWallpaper()))

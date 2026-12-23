@@ -1,4 +1,5 @@
-import Cocoa
+import Colors; import LoomAppKit; import LoomUI; import TelegramTheme
+import Foundation
 
 public struct EditorLineTextRect: Equatable {
     public let characterRange: NSRange
@@ -17,19 +18,19 @@ public final class EditorHiddenCaretIndicators {
 }
 
 extension InputEditingSession {
-    public var effectHostLayer: CALayer? { view.editorMount.view.layer }
+    public func attach(_ ghost: LoomTextGhost, below other: LoomTextGhost? = nil) { ghost.attach(to: view.editorMount.view, below: other) }
 
-    public var isEditorFlipped: Bool { inputView.isFlipped }
+    public func motion(_ carrier: String, of ghost: LoomTextGhost) -> LoomKeyframePlayer.Target { ghost.motion(carrier, in: view.editorMount.view) }
 
-    public var editorEffectiveAppearance: NSAppearance { inputView.effectiveAppearance }
+    public var isEditorDark: Bool {
+        PlatformTextEffects.isDark(inputView.effectiveAppearance)
+    }
 
-    public var editorTextColor: NSColor? { inputView.textColor }
+    public var editorTextColor: PlatformColor? { inputView.textColor.map { PlatformColor($0) } }
 
-    public var editorFont: NSFont? { inputView.font }
-
-    public var caretColor: NSColor {
-        get { inputView.caretColor }
-        set { inputView.caretColor = newValue }
+    public var caretColor: PlatformColor {
+        get { PlatformColor(inputView.caretColor) }
+        set { inputView.caretColor = newValue.nsColor }
     }
 
     public func hideCaretIndicators(into hidden: EditorHiddenCaretIndicators) {
@@ -74,44 +75,46 @@ extension InputEditingSession {
         return lines
     }
 
-    public func characterIndex(at point: NSPoint) -> Int? {
+    public func characterIndex(at point: CGPoint) -> Int? {
         guard let layout = inputView.layoutManager, let container = inputView.textContainer else { return nil }
         let origin = inputView.textContainerOrigin
         var fraction: CGFloat = 0
-        return layout.characterIndex(for: NSMakePoint(point.x - origin.x, point.y - origin.y), in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
+        return layout.characterIndex(for: CGPoint(x: point.x - origin.x, y: point.y - origin.y), in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
     }
 
-    public func drawText(characterRange range: NSRange, relativeTo rect: NSRect) {
-        guard let layout = inputView.layoutManager else { return }
-        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        drawGlyphs(glyphs, layout: layout, relativeTo: rect)
+    public func ghost(of range: NSRange? = nil, in rect: NSRect, tint: PlatformColor? = nil, blurs: Bool = false, name: String? = nil) -> LoomTextGhost? {
+        guard let layout = inputView.layoutManager, let container = inputView.textContainer else { return nil }
+        let origin = inputView.textContainerOrigin, scale = editorWindow?.backingScaleFactor ?? 2
+        let glyphs = range.map { layout.glyphRange(forCharacterRange: $0, actualCharacterRange: nil) }
+            ?? layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
+        return LoomRaster.text(size: rect.size, scale: scale, space: editorWindow?.colorSpace?.cgColorSpace) {
+            layout.drawGlyphs(forGlyphRange: glyphs, at: CGPoint(x: origin.x - rect.minX, y: origin.y - rect.minY))
+        }.map { LoomTextGhost($0, frame: rect, scale: scale, tint: tint?.cgColor, blurs: blurs, name: name) }
     }
 
-    public func drawText(visibleIn rect: NSRect) {
-        guard let layout = inputView.layoutManager, let container = inputView.textContainer else { return }
-        let origin = inputView.textContainerOrigin
-        let glyphs = layout.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
-        drawGlyphs(glyphs, layout: layout, relativeTo: rect)
+    public func textColor(at index: Int) -> PlatformColor {
+        textStorage.flatMap { PlatformTextAttributes.foreground(in: $0, at: index) } ?? editorTextColor ?? .text
     }
 
-    private func drawGlyphs(_ glyphs: NSRange, layout: NSLayoutManager, relativeTo rect: NSRect) {
-        let origin = inputView.textContainerOrigin
-        layout.drawGlyphs(forGlyphRange: glyphs, at: CGPoint(x: origin.x - rect.minX, y: origin.y - rect.minY))
+    public func textFont(at index: Int) -> PlatformFont {
+        textStorage.flatMap { PlatformTextEffects.font(in: $0, at: index) } ?? inputView.font ?? .normal(.text)
     }
 
-    public func setEffectColor(_ color: NSColor, forCharacterRange range: NSRange) {
-        inputView.layoutManager?.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: range)
+    public func setEffectColor(_ color: PlatformColor, forCharacterRange range: NSRange) {
+        guard let layoutManager = inputView.layoutManager else { return }
+        PlatformTextEffects.setTemporaryForegroundColor(color, on: layoutManager, for: range)
     }
 
     public func clearEffectColor(forCharacterRange range: NSRange) {
-        inputView.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+        guard let layoutManager = inputView.layoutManager else { return }
+        PlatformTextEffects.clearTemporaryForegroundColor(on: layoutManager, for: range)
     }
 
-    public func editorPoint(fromWindow point: NSPoint) -> NSPoint {
+    public func editorPoint(fromWindow point: CGPoint) -> CGPoint {
         view.editorMount.view.convert(point, from: nil)
     }
 
     public func observeTextChanges(_ block: @escaping () -> Void) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: inputView, queue: .main) { _ in block() }
+        NotificationCenter.default.addObserver(forName: PlatformTextEffects.textDidChangeNotification, object: inputView, queue: .main) { _ in block() }
     }
 }

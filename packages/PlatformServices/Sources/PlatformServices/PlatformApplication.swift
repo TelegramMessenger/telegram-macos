@@ -1,24 +1,91 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformAttentionRequest: Hashable { case informational, critical }
 public enum PlatformAppearance: Hashable { case light, dark }
+public enum PlatformSystemColor: CaseIterable { case red, orange, yellow, green, teal, blue }
 public enum PlatformActivationPolicy { case regular, accessory, prohibited }
 public typealias PlatformDeviceRGBA = (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)
 
 public protocol PlatformApplicationIcon: AnyObject {
     var size: CGSize { get }
-    func bitmap(pixelSize: CGSize) -> CGImage?
+    func bitmap(pixelSize: CGSize) -> PlatformImage?
 }
 
 public protocol PlatformStatusItem: AnyObject {
+    var onActivate: (() -> Void)? { get set }
+    var onMenuAction: ((String) -> Void)? { get set }
     func remove()
+    func setIcon(_ icon: PlatformStatusIcon?)
+    func setTooltip(_ tooltip: String?)
+    func setMenu(_ menu: [PlatformStatusMenuItem])
+}
+
+public extension PlatformStatusItem {
+    var onActivate: (() -> Void)? {
+        get { nil }
+        set {}
+    }
+    var onMenuAction: ((String) -> Void)? {
+        get { nil }
+        set {}
+    }
+    func setIcon(_ icon: PlatformStatusIcon?) {}
+    func setTooltip(_ tooltip: String?) {}
+    func setMenu(_ menu: [PlatformStatusMenuItem]) {}
+}
+
+public struct PlatformStatusIcon: Equatable {
+    public let name: String
+    public let isTemplate: Bool
+
+    public init(name: String, isTemplate: Bool = true) {
+        self.name = name
+        self.isTemplate = isTemplate
+    }
+}
+
+public struct PlatformStatusMenuItem: Equatable {
+    public let id: String
+    public let title: String
+    public let isEnabled: Bool
+    public let isChecked: Bool
+    public let isSeparator: Bool
+    public let children: [PlatformStatusMenuItem]
+
+    public init(id: String, title: String, isEnabled: Bool = true, isChecked: Bool = false, children: [PlatformStatusMenuItem] = []) {
+        self.id = id
+        self.title = title
+        self.isEnabled = isEnabled
+        self.isChecked = isChecked
+        self.isSeparator = false
+        self.children = children
+    }
+
+    public static let separator = PlatformStatusMenuItem(separatorWithID: "")
+
+    private init(separatorWithID id: String) {
+        self.id = id
+        self.title = ""
+        self.isEnabled = false
+        self.isChecked = false
+        self.isSeparator = true
+        self.children = []
+    }
+
+    public static func separator(id: String) -> PlatformStatusMenuItem {
+        PlatformStatusMenuItem(separatorWithID: id)
+    }
 }
 
 public protocol PlatformApplication: AnyObject {
+    func restrictImageFormats(to types: [String]) -> Bool
+    var readableImageTypes: [String] { get }
+    func typeIdentifier(forFileExtension fileExtension: String) -> String?
+    func typeIdentifier(_ type: String, conformsTo parent: String) -> Bool
     var isRunning: Bool { get }
     var isRightToLeft: Bool { get }
     var delegate: AnyObject? { get set }
+    func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
     @discardableResult func runModal(for window: AnyObject) -> Int
     func stopModal(code: Int?)
     func abortModal()
@@ -36,46 +103,140 @@ public protocol PlatformApplication: AnyObject {
     var isActive: Bool { get }
     var isHidden: Bool { get }
     var keyWindow: AnyObject? { get }
+    var activeWindowColorSpace: PlatformColorSpace? { get }
     func activate(ignoringOtherApps: Bool)
     func activateCooperatively()
     func hide()
     func terminate()
+    func relaunchAfterExit() throws
+    var deviceModelName: String { get }
     var dockBadgeLabel: String? { get set }
     @discardableResult func requestUserAttention(_ request: PlatformAttentionRequest) -> Int
     var effectiveAppearance: PlatformAppearance { get }
     var accentColor: PlatformDeviceRGBA? { get }
+    func keepDisplayAwake(reason: String) -> PlatformObservation?
+    func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
+    var signingCertificateDigest: String? { get }
+}
+
+public extension PlatformApplication {
+    var activeWindowColorSpace: PlatformColorSpace? { nil }
+    var signingCertificateDigest: String? { nil }
+    func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
+    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {
     case didBecomeActive, didResignActive, didHide, didUnhide
-    case willTerminate, willResignActive, didChangeScreenParameters, didChangeOcclusionState, didFinishLaunching
+    case willTerminate, willResignActive, didChangeScreenParameters, didChangeOcclusionState, didFinishLaunching, didChangeSystemColors
+    case windowDidBecomeKey, windowDidResignKey, windowDidBecomeMain, windowDidResize, windowDidMove, windowWillClose, windowDidMiniaturize
+    case windowDidDeminiaturize, windowDidChangeScreen, windowDidChangeBacking, windowDidChangeOcclusion, windowWillEnterFullScreen, windowDidExitFullScreen
 }
 
 public struct PlatformModifierFlags: OptionSet, Hashable {
     public let rawValue: UInt
 
-    public init(rawValue: UInt) {
-        self.rawValue = rawValue
-    }
+    public init(rawValue: UInt) { self.rawValue = rawValue }
 
     public static let shift = PlatformModifierFlags(rawValue: 1 << 17)
     public static let control = PlatformModifierFlags(rawValue: 1 << 18)
     public static let option = PlatformModifierFlags(rawValue: 1 << 19)
     public static let command = PlatformModifierFlags(rawValue: 1 << 20)
+    public static let numericPad = PlatformModifierFlags(rawValue: 1 << 21)
     public static let function = PlatformModifierFlags(rawValue: 1 << 23)
 }
 
+public enum PlatformScrollPhase: Equatable, Sendable {
+    case none, mayBegin, began, active, ended, cancelled
+}
+
+public enum PlatformEventKind: Hashable {
+    case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
+    case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
+}
+
+public protocol PlatformWidgetSurface: PlatformHost {
+    func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool
+    func resignWidgetFocus()
+    func onWidgetWindowChange(_ leave: (() -> Void)?)
+    func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool
+    func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool
+    func deliverWidgetGesture(_ event: PlatformInputEvent)
+    func routeWidgetKey(_ event: PlatformInputEvent, down: Bool)
+}
+
 public protocol PlatformInputEvent: AnyObject {
+    var kind: PlatformEventKind { get }
+    var timestamp: TimeInterval { get }
+    var hostWindow: PlatformWindow? { get }
+    var clickCount: Int { get }
+    var stage: Int { get }
+    var isARepeat: Bool { get }
+    var characters: String? { get }
+    var charactersIgnoringModifiers: String? { get }
+    var scrollingDeltaX: CGFloat { get }
+    var scrollingDeltaY: CGFloat { get }
+    var hasPreciseScrollingDeltas: Bool { get }
+    var keyPress: UInt16? { get }
     var modifiers: PlatformModifierFlags { get }
     var locationInWindow: CGPoint { get }
+    var scrollPhase: PlatformScrollPhase { get }
+    var momentumScrollPhase: PlatformScrollPhase { get }
+    var deltaX: CGFloat { get }
+    var deltaY: CGFloat { get }
+    func copy(removing modifiers: PlatformModifierFlags) -> PlatformInputEvent?
+}
+
+public extension PlatformInputEvent {
+    func isReturn(withCommand: Bool) -> Bool {
+        guard keyPress == 0x24 || keyPress == 0x4C else { return false }
+        return withCommand ? modifiers.contains(.command) : [0, 1 << 16, 1 << 21].contains(modifiers.rawValue)
+    }
 }
 
 public protocol PlatformInput: AnyObject {
+    var keyboardLanguages: [String] { get }
+    var keyboardLanguage: String? { get }
+    var keyboardSelectionDidChange: Notification.Name { get }
+    var idleTime: TimeInterval { get }
+    var interactionIdleTime: TimeInterval { get }
+    var hardwareClickOrKeyIdleTime: TimeInterval { get }
     var currentEvent: PlatformInputEvent? { get }
+    func pointerEvent(_ kind: PlatformEventKind, at point: CGPoint, in window: PlatformWindow) -> PlatformInputEvent?
     func postEvent(_ event: PlatformInputEvent, atStart: Bool)
+    func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation?
+    func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation?
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation?
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation?
     var mouseLocation: CGPoint { get }
     var pressedMouseButtons: Int { get }
+    func latinCharacter(forKeyCode keyCode: UInt16) -> String?
+    var hasMonitoringPermission: Bool { get }
+    func requestMonitoringPermission()
+}
+
+public extension PlatformInput {
+    func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? { nil }
+    func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation? { nil }
+    func latinCharacter(forKeyCode keyCode: UInt16) -> String? { nil }
+    var hasMonitoringPermission: Bool { false }
+    func requestMonitoringPermission() {}
+}
+
+public extension PlatformInput {
+    var interactionIdleTime: TimeInterval { idleTime }
+    var hardwareClickOrKeyIdleTime: TimeInterval { .infinity }
+    var keyboardLocale: String {
+        keyboardLanguage.map { language in Locale.current.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
+    }
+}
+
+public extension PlatformInput {
+    func pressEvent(in window: PlatformWindow, at location: @autoclosure () -> CGPoint) -> PlatformInputEvent? {
+        if let current = currentEvent, current.hostWindow === window, [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains(current.kind) { return current }
+        return pointerEvent(.mouseDown, at: location(), in: window)
+    }
 }

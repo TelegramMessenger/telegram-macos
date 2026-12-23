@@ -1,3 +1,5 @@
+requires account
+meta host = "FeatureScreensUI.TranslateHost"
 title "Translate.Title"
 meta presentation = "modal"
 meta button = "Translate.Apply"
@@ -741,7 +743,7 @@ Screen {
         if hasTranslated() && data.hasTranslateEntireChat {
             SectionGap()
             Card {
-                if data.canCopy {
+                if showCopy {
                     ActionRow(title: l10n("Translate.CopyToClipboard"), id: "copy_translation", color: "accent").onTap {
                         translate.copyTranslation()
                         ui.toast(l10n("Share.Link.Copied"))

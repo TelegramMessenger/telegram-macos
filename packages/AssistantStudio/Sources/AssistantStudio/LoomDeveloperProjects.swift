@@ -340,12 +340,12 @@ public final class LoomDeveloperProjects {
     public func duplicateFile(_ key: String, path: String) throws -> String {
         guard path != "plugin.json", DraftStore.allowedPath(path), project(key) != nil else { throw StudioError.denied("\(path) can't be duplicated") }
         let folder = URL(fileURLWithPath: key, isDirectory: true)
-        let ext = (path as NSString).pathExtension
-        let base = (path as NSString).deletingPathExtension
+        let suffix = [".test.loom", ".mock.json"].first { path.hasSuffix($0) } ?? "." + (path as NSString).pathExtension
+        let base = String(path.dropLast(suffix.count))
         var counter = 2
-        var copy = "\(base)_copy.\(ext)"
+        var copy = "\(base)_copy\(suffix)"
         while FileManager.default.fileExists(atPath: folder.appendingPathComponent(copy).path) {
-            copy = "\(base)_copy\(counter).\(ext)"
+            copy = "\(base)_copy\(counter)\(suffix)"
             counter += 1
         }
         guard DraftStore.allowedPath(copy) else { throw StudioError.denied("\(copy) is not allowed") }

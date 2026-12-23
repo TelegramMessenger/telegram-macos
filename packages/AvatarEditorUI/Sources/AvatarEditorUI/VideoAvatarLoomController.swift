@@ -7,48 +7,26 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
 
-func presentVideoAvatar(context: any AccountContextProtocol, path: String, caption: String, quality: String, signal: (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) {
+public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, quality: String = AVAssetExportPresetMediumQuality, signal: @escaping (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
     let asset = AVURLAsset(url: URL(fileURLWithPath: path))
     guard let prepared = prepareEditedAvatarVideo(asset),
           canStartAvatarVideo(duration: prepared.composition.duration.seconds),
           let composition = editedAvatarVideoComposition(track: prepared.track, duration: prepared.composition.duration),
-          let contentSize = context.window.contentView?.bounds.size,
-          let environment = (context as? LoomUIContextProviding)?.loomUI else {
+          let contentSize = context.window.contentView?.bounds.size else {
         signal(.single(.error))
         return
     }
     let size = CGSize(width: max(1, contentSize.width - 20), height: max(1, contentSize.height - 20))
     let session = VideoAvatarSession(asset: prepared.composition, track: prepared.track, holder: asset, composition: composition, quality: quality, confirm: confirm)
-    let state: [String: Value] = [
-        "viewport": .record(["width": .double(size.width), "height": .double(size.height), "scale": .double(context.window.backingScaleFactor)]),
-        "video": .record(["width": .double(composition.renderSize.width), "height": .double(composition.renderSize.height), "duration": .double(prepared.composition.duration.seconds)]),
-        "caption": .string(caption),
-    ]
-    let libraries = LoomTelegramLibraries.requests { command, args, call in
-        session.handle(command, args: args, call: call)
-        call.reply(.null)
-    }
-    guard let screen = LoomScreens.make(
-        .bundled(id: "avatar.video", bundle: .module),
-        environment: environment,
-        account: context,
-        state: state,
-        libraries: libraries,
-        layers: { element in
-            guard element.style.image == "videoAvatar:player" else { return nil }
-            let layer = AVPlayerLayer(player: session.player)
-            layer.videoGravity = .resizeAspectFill
-            return VideoAvatarMediaLayer(layer)
-        },
-        images: session.images,
-        meta: ["width": .double(size.width), "height": .double(size.height)],
-        onResult: session.complete
-    ) as? LoomScreenController else {
+    guard let modal = LoomScreens.modal("avatar.video", context: context, state: [
+        "windowWidth": .double(size.width), "windowHeight": .double(size.height), "backingScale": .double(context.window.backingScaleFactor),
+        "renderWidth": .double(composition.renderSize.width), "renderHeight": .double(composition.renderSize.height),
+        "videoDuration": .double(prepared.composition.duration.seconds), "caption": .string(caption)
+    ], native: ["session": session], onResult: session.complete) else {
         signal(.single(.error))
         return
     }
-    session.screen = screen
-    LoomScreens.present(screen, for: context.window)
+    LoomScreens.present(modal, for: context.window)
     signal(session.result.get())
 }
 
@@ -66,7 +44,7 @@ private struct VideoAvatarCrop: Equatable {
     }
 }
 
-private final class VideoAvatarSession {
+private final class VideoAvatarSession: LoomScreenLibrary {
     let player: AVPlayer
     let result = Promise<VideoAvatarGeneratorState>()
     let images = VideoAvatarLoomImages()
@@ -104,6 +82,22 @@ private final class VideoAvatarSession {
         thumbnailDisposable.dispose()
         previewDisposable.dispose()
     }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.libraries = LoomTelegramLibraries.requests { command, args, call in
+            self.handle(command, args: args, call: call)
+            call.reply(.null)
+        }
+        screen.layers = { [player] element in
+            guard element.style.image == "videoAvatar:player" else { return nil }
+            let layer = AVPlayerLayer(player: player)
+            layer.videoGravity = .resizeAspectFill
+            return VideoAvatarMediaLayer(layer)
+        }
+        screen.images = images
+    }
+
+    func attach(_ screen: LoomScreenController) { self.screen = screen }
 
     func handle(_ command: String, args: [Value], call: LoomCall) {
         switch command {
@@ -230,17 +224,15 @@ private final class VideoAvatarSession {
         export.set(generateEditedAvatarVideo(asset, composition: composition, quality: quality, leftTrim: start, rightTrim: end, keyFrame: frame))
         pendingExport = (request, export)
         let approve = { reply("exportApproved", [.int(request)]) }
-        if let confirm {
-            let thumbnail = export.get() |> mapToSignal { value -> Signal<URL, NoError> in
-                switch value {
-                case let .start(thumb), let .complete(thumb, _, _): return .single(URL(fileURLWithPath: thumb))
-                case .progress, .error: return .never()
-                }
-            }
-            confirm(thumbnail, approve)
-        } else {
+        guard let confirm else {
             approve()
+            return
         }
+        let thumbnail = export.get() |> mapToSignal { value -> Signal<URL, NoError> in
+            guard let path = value.thumbnailPath(includeCompleted: true) else { return .never() }
+            return .single(URL(fileURLWithPath: path))
+        }
+        confirm(thumbnail, approve)
     }
 
     func complete(_ value: Value) {

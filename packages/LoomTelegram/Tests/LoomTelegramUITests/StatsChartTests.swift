@@ -1,19 +1,10 @@
-import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
 import LoomTelegram
 
-final class StatsChartTests: XCTestCase {
-    private var windows: [NSWindow] = []
-
-    override func tearDown() {
-        windows.forEach { $0.close() }
-        windows = []
-        super.tearDown()
-    }
-
+final class StatsChartTests: WindowTestCase {
     private func makeView(_ charts: [Value]) throws -> LoomView {
         let source = """
         state charts = []
@@ -27,18 +18,13 @@ final class StatsChartTests: XCTestCase {
         }
         """
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        let frame = NSRect(x: 0, y: 0, width: 600, height: 1200)
+        let frame = CGRect(x: 0, y: 0, width: 600, height: 1200)
         let view = LoomView(document: doc, initialState: ["charts": .list(charts)], frame: frame)
         view.media = { _, _ in
             XCTFail("A statistics chart requested a native control")
             return nil
         }
-        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        windows.append(window)
-        view.updateNow()
-        return view
+        return mountTestView(view, windows: &windows)
     }
 
     private func chart(_ id: String, state: String = "chart", revision: Int = 1) -> Value {

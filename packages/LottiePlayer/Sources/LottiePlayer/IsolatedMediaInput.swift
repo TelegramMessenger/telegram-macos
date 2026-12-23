@@ -1,13 +1,34 @@
+import ContentDigest
 import Foundation
-import Darwin
-import CommonCrypto
-import CoreMedia
-import CoreVideo
-import CoreImage
+import LoomCore
 import Postbox
 import SwiftSignalKit
 import TelegramCore
 import MediaDecodeXPC
+
+private func isolatedMediaSignature(_ info: stat) -> [Int64] {
+    #if os(macOS)
+    return [Int64(info.st_dev), Int64(info.st_ino), Int64(info.st_size), Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec), Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec)]
+    #elseif os(Linux)
+    return [Int64(info.st_dev), Int64(info.st_ino), Int64(info.st_size), Int64(info.st_mtim.tv_sec), Int64(info.st_mtim.tv_nsec), Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec)]
+    #endif
+}
+
+private func cloneMediaFileSnapshot(_ descriptor: Int32, _ path: String) -> Bool {
+    #if os(macOS)
+    return path.withCString { fclonefileat(descriptor, AT_FDCWD, $0, 0) } == 0
+    #elseif os(Linux)
+    let destination = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+    guard destination >= 0 else { return false }
+    let request = UInt(UInt32(0x4000_0000) | (UInt32(MemoryLayout<Int32>.size) << 16) | (UInt32(0x94) << 8) | 9)
+    let cloned = ioctl(destination, request, descriptor) == 0
+    close(destination)
+    if !cloned { unlink(path) }
+    return cloned
+    #else
+    return false
+    #endif
+}
 
 public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
     public static let maximumRead = 512 * 1024
@@ -20,16 +41,15 @@ public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
         var info = stat()
         guard cancellation?.isCancelled != true, lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               let reader = MediaBoxContent.reader(path: path), reader.contentSize > 0 else { return nil }
-        let key = IsolatedMediaIdentityCache.Key(info)
+        let key = isolatedMediaSignature(info)
         guard let identity = IsolatedMediaIdentityCache.shared.identity(key, size: reader.contentSize) ?? Self.contentIdentity(reader: reader, path: path, key: key, cancellation: cancellation) else { return nil }
         self.reader = reader
         self.size = reader.contentSize
         self.identity = identity
     }
 
-    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: IsolatedMediaIdentityCache.Key, cancellation: MediaDecodeOpenCancellation?) -> String? {
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
+    private static func contentIdentity(reader: MediaBoxFileReader, path: String, key: [Int64], cancellation: MediaDecodeOpenCancellation?) -> String? {
+        var hash = SHA256Digest()
         var bytes = [UInt8](repeating: 0, count: Int(min(reader.contentSize, Int64(maximumRead))))
         var offset: Int64 = 0
         while offset < reader.contentSize {
@@ -37,15 +57,12 @@ public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
             let count = Int(min(Int64(bytes.count), reader.contentSize - offset))
             let read = reader.read(&bytes, count: count, at: offset)
             guard read > 0, read <= count else { return nil }
-            _ = CC_SHA256_Update(&context, bytes, CC_LONG(read))
+            hash.update(Array(bytes[..<read]))
             offset += Int64(read)
         }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        let alphabet = Array("0123456789abcdef".utf8)
-        let identity = "content:" + String(decoding: digest.flatMap { [alphabet[Int($0 >> 4)], alphabet[Int($0 & 15)]] }, as: UTF8.self)
+        let identity = "content:" + SHA256Digest.hexadecimal(hash.finalize())
         var current = stat()
-        if lstat(path, &current) == 0, IsolatedMediaIdentityCache.Key(current) == key {
+        if lstat(path, &current) == 0, isolatedMediaSignature(current) == key {
             IsolatedMediaIdentityCache.shared.store(key, size: reader.contentSize, identity: identity)
         }
         return identity
@@ -65,34 +82,18 @@ public final class IsolatedMediaFileInput: NSObject, MediaDecodeInputXPC {
 }
 
 final class IsolatedMediaIdentityCache {
-    struct Key: Hashable {
-        let device: Int64
-        let inode: UInt64
-        let size: Int64
-        let modified: [Int64]
-        let changed: [Int64]
-
-        init(_ info: stat) {
-            device = Int64(info.st_dev)
-            inode = UInt64(info.st_ino)
-            size = Int64(info.st_size)
-            modified = [Int64(info.st_mtimespec.tv_sec), Int64(info.st_mtimespec.tv_nsec)]
-            changed = [Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec)]
-        }
-    }
-
     static let shared = IsolatedMediaIdentityCache(capacity: 64)
 
     private let lock = NSLock()
     private let capacity: Int
-    private var values: [Key: (size: Int64, identity: String)] = [:]
-    private var order: [Key] = []
+    private var values: [[Int64]: (size: Int64, identity: String)] = [:]
+    private var order: [[Int64]] = []
 
     init(capacity: Int) {
         self.capacity = max(1, capacity)
     }
 
-    func identity(_ key: Key, size: Int64) -> String? {
+    func identity(_ key: [Int64], size: Int64) -> String? {
         lock.lock(); defer { lock.unlock() }
         guard let value = values[key], value.size == size else { return nil }
         if let index = order.firstIndex(of: key) { order.remove(at: index) }
@@ -100,7 +101,7 @@ final class IsolatedMediaIdentityCache {
         return value.identity
     }
 
-    func store(_ key: Key, size: Int64, identity: String) {
+    func store(_ key: [Int64], size: Int64, identity: String) {
         lock.lock(); defer { lock.unlock() }
         if let index = order.firstIndex(of: key) { order.remove(at: index) }
         values[key] = (size, identity)
@@ -119,24 +120,21 @@ final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
     let identity: String
     let resourceIdentity: String?
 
-    init?(path: String, identity: String?, cancelled: @escaping () -> Bool, cloneFile: (Int32, String) -> Bool = { descriptor, path in path.withCString { fclonefileat(descriptor, AT_FDCWD, $0, 0) } == 0 }) {
+    init?(path: String, identity: String?, cancelled: @escaping () -> Bool, cloneFile: (Int32, String) -> Bool = cloneMediaFileSnapshot) {
         guard !cancelled() else { return nil }
-        let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { return nil }
-        defer { Darwin.close(descriptor) }
+        defer { close(descriptor) }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else { return nil }
         let snapshot = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent(".thumbnail-" + UUID().uuidString).path
         let cloned = cloneFile(descriptor, snapshot)
         defer { if cloned { unlink(snapshot) } }
-        func signature(_ value: stat) -> [Int64] {
-            [Int64(value.st_dev), Int64(value.st_ino), value.st_size, Int64(value.st_mtimespec.tv_sec), Int64(value.st_mtimespec.tv_nsec), Int64(value.st_ctimespec.tv_sec), Int64(value.st_ctimespec.tv_nsec)]
-        }
-        let expected = signature(info)
+        let expected = isolatedMediaSignature(info)
         let isCurrent: () -> Bool = {
             if cloned { return true }
             var current = stat()
-            return lstat(path, &current) == 0 && signature(current) == expected
+            return lstat(path, &current) == 0 && isolatedMediaSignature(current) == expected
         }
         guard !cancelled(), let reader = MediaBoxContent.reader(path: cloned ? snapshot : path), reader.contentSize > 0, isCurrent() else { return nil }
         self.isCurrent = isCurrent
@@ -153,10 +151,7 @@ final class IsolatedMediaThumbnailInput: NSObject, MediaDecodeInputXPC {
             let tailRead = size <= 65536 ? tail.count : reader.read(&tail, count: tail.count, at: reader.contentSize - Int64(tail.count))
             guard tailRead == tail.count, !cancelled(), isCurrent() else { return nil }
             let hashed = head + tail
-            var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-            _ = CC_SHA256(hashed, CC_LONG(hashed.count), &digest)
-            let alphabet = Array("0123456789abcdef".utf8)
-            self.identity = "thumbnail-content:" + String(decoding: digest.flatMap { [alphabet[Int($0 >> 4)], alphabet[Int($0 & 15)]] }, as: UTF8.self)
+            self.identity = "thumbnail-content:" + SHA256Digest.hexadecimal(SHA256Digest.hash(hashed))
         }
     }
 
@@ -356,11 +351,11 @@ func openIsolatedMedia(input: IsolatedMediaFileInput, audio: Bool, hardware: Boo
     MediaDecodeClient.shared.open(input: input, size: input.size, identity: input.identity, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList, prefetchVideo: prefetchVideo, completion: completion)
 }
 
-public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> CGImage? {
+public func isolatedMediaImage(_ frame: MediaDecodeVideoFrame, info: MediaDecodeInfo, maximumSize: CGSize, allowUpscaling: Bool = false) -> LoomPixelImage? {
     MediaDecodeImages.image(frame, info: info, maximumSize: maximumSize, allowUpscaling: allowUpscaling)
 }
 
-private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<CGImage?, NoError> {
+private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<LoomPixelImage?, NoError> {
     guard maximumSize.width.isFinite, maximumSize.height.isFinite,
           maximumSize.width > 0, maximumSize.height > 0,
           maximumSize.width <= 2048, maximumSize.height <= 2048 else { return .single(nil) }
@@ -375,7 +370,7 @@ private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<
                 return
             }
             var busy = MediaDecodeBackoff(initial: 0.01, maximum: 0.16)
-            func deliver(_ image: CGImage?) {
+            func deliver(_ image: LoomPixelImage?) {
                 subscriber.putNext(image)
                 subscriber.putCompletion()
             }
@@ -421,7 +416,7 @@ private func isolatedWebmThumbnail(path: String, maximumSize: CGSize) -> Signal<
     }
 }
 
-public func isolatedMediaThumbnail(path: String, maximumSize: CGSize, webm: Bool = false, identity: String? = nil, sourceSize: ((CGSize) -> Void)? = nil) -> Signal<CGImage?, NoError> {
+public func isolatedMediaThumbnail(path: String, maximumSize: CGSize, webm: Bool = false, identity: String? = nil, sourceSize: ((CGSize) -> Void)? = nil) -> Signal<LoomPixelImage?, NoError> {
     guard maximumSize.width.isFinite, maximumSize.height.isFinite,
           maximumSize.width > 0, maximumSize.height > 0,
           maximumSize.width <= 2048, maximumSize.height <= 2048 else { return .single(nil) }

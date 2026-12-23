@@ -1,7 +1,4 @@
 import Foundation
-import CoreGraphics
-import CoreVideo
-import IOSurface
 import DocumentXPC
 import BoundedMemory
 

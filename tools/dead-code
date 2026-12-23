@@ -4,6 +4,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -190,6 +191,22 @@ def build_reexport_map():
     return closure
 
 
+def require_rg():
+    if shutil.which("rg") is None:
+        print("tools/dead-code needs ripgrep (rg) to find external references; install it, for example with: brew install ripgrep", file=sys.stderr)
+        raise SystemExit(2)
+
+
+def run_rg(args):
+    # An ignored failure would report referenced code as dead. Exit code 1 only means no matches.
+    require_rg()
+    result = subprocess.run(["rg", *args], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode not in (0, 1):
+        print(f"rg failed with exit code {result.returncode}: {result.stderr.strip()}", file=sys.stderr)
+        raise SystemExit(2)
+    return result.stdout.splitlines()
+
+
 def run_rg_word_matches(names, globs):
     if not names:
         return set()
@@ -201,7 +218,7 @@ def run_rg_word_matches(names, globs):
             handle.write(name + "\n")
         pattern_path = handle.name
     cmd = [
-        "rg", "-w", "-F", "-f", pattern_path, "-o", "--no-filename",
+        "-w", "-F", "-f", pattern_path, "-o", "--no-filename",
         "--glob", "!**/.build/**",
         "--glob", "!**/DerivedData/**",
         "--glob", "!**/node_modules/**",
@@ -210,17 +227,12 @@ def run_rg_word_matches(names, globs):
         cmd.extend(["--glob", pattern])
     cmd.extend(existing)
     try:
-        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        if result.returncode in (0, 1):
-            return set(result.stdout.splitlines())
-    except OSError:
-        pass
+        return set(run_rg(cmd))
     finally:
         try:
             os.unlink(pattern_path)
         except OSError:
             pass
-    return set()
 
 
 def find_external_swift_importers(target_modules):
@@ -234,24 +246,19 @@ def find_external_swift_importers(target_modules):
             handle.write(f"import {mod}\n")
         pattern_path = handle.name
     cmd = [
-        "rg", "-l", "-F", "-f", pattern_path,
+        "-l", "-F", "-f", pattern_path,
         "--glob", "*.swift",
         "--glob", "!**/.build/**",
         "--glob", "!**/DerivedData/**",
         "--glob", "!**/node_modules/**",
     ] + existing
     try:
-        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        if result.returncode in (0, 1):
-            return [line for line in result.stdout.splitlines() if line]
-    except OSError:
-        pass
+        return [line for line in run_rg(cmd) if line]
     finally:
         try:
             os.unlink(pattern_path)
         except OSError:
             pass
-    return []
 
 
 class ExternalRefIndex:
@@ -428,16 +435,12 @@ def collect_inactive_conditional_idents():
     if not existing:
         return idents
     cmd = [
-        "rg", "-l", r"^\s*#\s*(?:if|elseif)\b.*(?:DEBUG|APP_STORE|BETA|STABLE|ALPHA|PRODUCTION|HARNESS|RELEASE)",
+        "-l", r"^\s*#\s*(?:if|elseif)\b.*(?:DEBUG|APP_STORE|BETA|STABLE|ALPHA|PRODUCTION|HARNESS|RELEASE)",
         "--glob", "*.swift",
         "--glob", "!**/Tests/**",
         "--glob", "!packages/Loom/**",
     ] + existing
-    try:
-        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-        files = [line for line in result.stdout.splitlines() if line] if result.returncode in (0, 1) else []
-    except OSError:
-        files = []
+    files = [line for line in run_rg(cmd) if line]
     for rel in files:
         full = os.path.join(ROOT, rel)
         try:
@@ -642,6 +645,7 @@ def main(argv):
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
 
+    require_rg()
     if not args.skip_build:
         build_indexes(args.cache_dir, args.verbose)
 

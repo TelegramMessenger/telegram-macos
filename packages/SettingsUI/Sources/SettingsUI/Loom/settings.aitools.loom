@@ -15,8 +15,8 @@ state bridge = ["available": false, "enabled": false, "startFailed": false, "too
 
 on pick(client) {
     if client == "claude" {
-        withAnimation(0.25) { claudeAdded = true }
         let result = await aiTools.addToClaude()
+        if result == "added" || result == "already" { withAnimation(0.25) { claudeAdded = true } }
         ui.toast(result == "added" ? l10n("LoomDeveloper.ToolSetupClaudeAdded") : result == "already" ? l10n("LoomDeveloper.ToolSetupClaudeAlready") : result == "missing" ? l10n("LoomDeveloper.ToolSetupClaudeMissing") : l10n("LoomDeveloper.ToolSetupClaudeFailed"))
     } else {
         aiTools.copySetup(client)

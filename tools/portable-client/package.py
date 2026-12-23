@@ -1,0 +1,272 @@
+import argparse
+import json
+import os
+import platform
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+from collections import Counter
+from pathlib import Path
+
+TREE = Path(__file__).resolve().parent
+SYSTEM = platform.system()
+LIBRARY = {"Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}.get(SYSTEM, "libloom_gpui.so")
+LINK = {"Darwin": ["--", "-C", f"link-arg=-Wl,-install_name,@rpath/{LIBRARY}"], "Linux": ["--", "-C", f"link-arg=-Wl,-soname,{LIBRARY}"]}.get(SYSTEM, [])
+STRIP = {"Windows": ["llvm-strip", "--strip-debug"], "Darwin": ["strip", "-x"]}.get(SYSTEM, ["strip"])
+PROGRAMS = [name + (".exe" if SYSTEM == "Windows" else "") for name in ("ClientApp", "ImageDecodeHelper", "MediaPlaybackHelper")]
+TOOLS = {
+    "swift": "install Swift 6.2 or newer from swift.org and open a new terminal",
+    "cargo": "install Rust from rustup.rs and open a new terminal",
+    STRIP[0]: "it comes with Swift: add the toolchain's usr/bin folder to PATH" if SYSTEM == "Windows" else "install the C toolchain",
+}
+MACHINES = {0x8664: "x64", 0xAA64: "arm64", 0x14C: "x86"}
+ARCHITECTURES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
+VISUAL_CPP = re.compile(r"(?:vcruntime|msvcp|concrt|vccorlib)\d+\w*\.dll")
+WINDOWS_SET = re.compile(r"(?:api|ext)-ms-.*\.dll")
+SYSTEM_LIBRARIES = ("ld-linux", "libc.", "libm.", "libdl.", "libpthread.", "librt.", "libresolv.", "libgcc_s.", "libstdc++.", "libasound.")
+LAUNCHER = """#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+for folder in /lib /usr/lib /lib64 /usr/lib64 /lib/*-linux-gnu /usr/lib/*-linux-gnu; do
+    [ -e "$folder/libasound.so.2" ] && exec "$here/ClientApp" "$@"
+done
+LD_LIBRARY_PATH="$here/lib/sound" exec "$here/ClientApp" "$@"
+"""
+
+
+def run(*command, cwd=TREE, **options):
+    return subprocess.run([str(part) for part in command], cwd=cwd, check=True, **options)
+
+
+def collect_libraries(output):
+    libraries = output / "lib"
+    (libraries / "sound").mkdir(parents=True)
+    found = {}
+    for program in (*PROGRAMS, LIBRARY):
+        for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
+            name, _, path = line.strip().partition(" => ")
+            if path == "not found":
+                sys.exit(f"{program} needs {name}")
+            if path.startswith("/"):
+                found[name] = path.split(" ")[0]
+    for name, path in found.items():
+        if name.startswith("libasound."):
+            shutil.copy2(path, libraries / "sound" / name)
+        elif name != LIBRARY and not name.startswith(SYSTEM_LIBRARIES):
+            shutil.copy2(path, libraries / name)
+    launcher = output / "Telegram"
+    launcher.write_text(LAUNCHER)
+    launcher.chmod(0o755)
+
+
+def executable(path):
+    data = path.read_bytes()
+    header = struct.unpack_from("<I", data, 0x3C)[0] if data[:2] == b"MZ" and len(data) > 0x40 else len(data)
+    if data[header:header + 4] != b"PE\0\0":
+        raise ValueError(f"{path} is not a Windows program or library")
+    machine, count, _, _, _, size = struct.unpack_from("<HHIIIH", data, header + 4)
+    optional = header + 24
+    directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
+    entries = struct.unpack_from("<I", data, directories - 4)[0]
+    sections = [struct.unpack_from("<IIII", data, optional + size + 40 * index + 8) for index in range(count)]
+
+    def offset(address):
+        return next(raw + address - start for length, start, stored, raw in sections if start <= address < start + max(length, stored))
+
+    imports = set()
+    for index, stride, field in ((1, 20, 12), (13, 32, 4)):
+        table = struct.unpack_from("<I", data, directories + 8 * index)[0] if index < entries else 0
+        while table and (name := struct.unpack_from("<I", data, offset(table) + field)[0]):
+            start = offset(name)
+            imports.add(data[start:data.index(b"\0", start)].decode("ascii").lower())
+            table += stride
+    return MACHINES.get(machine, hex(machine)), imports
+
+
+def matching(folders, name, architecture):
+    for folder in folders:
+        path = Path(folder, name)
+        if path.is_file() and executable(path)[0] == architecture:
+            return path
+    return None
+
+
+def swift_target():
+    information = json.loads(run("swiftc", "-print-target-info", capture_output=True, encoding="utf-8").stdout)
+    name = information["target"]["triple"].split("-")[0]
+    return ARCHITECTURES.get(name, name), information["paths"]["runtimeLibraryPaths"]
+
+
+def check_paths(*paths):
+    for path in paths:
+        if SYSTEM == "Windows" and not str(path).isascii():
+            sys.exit(f"Swift for Windows can't use {path}: choose a path without accents and non-Latin letters")
+
+
+def numbers(version):
+    return [int(part) for part in re.findall(r"\d+", version)[:3]]
+
+
+def check_rust(architecture, folder):
+    information = run("rustc", "-vV", cwd=TREE / folder, capture_output=True, encoding="utf-8").stdout
+    host, release = (re.search(rf"^{name}: (.*)$", information, re.M).group(1) for name in ("host", "release"))
+    wanted = f"{'aarch64' if architecture == 'arm64' else 'x86_64'}-pc-windows-msvc"
+    if host != wanted:
+        sys.exit(f"Swift builds for {architecture} and Rust in {folder} for {host}: run rustup set default-host {wanted} and rustup default stable")
+    needed = re.search(r'^rust-version = "(.+)"', (TREE / "engine/Cargo.toml").read_text("utf-8"), re.M).group(1)
+    if numbers(release) < numbers(needed):
+        sys.exit(f"Rust in {folder} is {release} and the engine needs {needed}: run rustup update stable and rustup default stable")
+
+
+def visual_cpp_folders(architecture):
+    roots = [Path(os.environ["VCToolsRedistDir"])] if os.environ.get("VCToolsRedistDir") else []
+    finder = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio/Installer/vswhere.exe")
+    if finder.exists():
+        found = run(finder, "-products", "*", "-prerelease", "-sort", "-utf8", "-property", "installationPath", capture_output=True, encoding="utf-8").stdout
+        for installation in found.splitlines():
+            versions = Path(installation, "VC/Redist/MSVC").glob("[0-9]*.*")
+            roots += sorted(versions, key=lambda path: numbers(path.name), reverse=True)
+    return [folder for root in roots for folder in sorted((root / architecture).glob("Microsoft.VC*.CRT"))] + [system_folder()]
+
+
+def system_folder():
+    return Path(os.environ["SYSTEMROOT"], "System32")
+
+
+def collect_runtime(output, architecture, swift_folders, visual_folders, system):
+    core = matching(swift_folders, "swiftCore.dll", architecture)
+    if core is None:
+        sys.exit(f"swiftCore.dll for {architecture} is in none of these folders: {', '.join(map(str, swift_folders)) or 'PATH is empty'}. Install the {architecture} Swift toolchain with its runtime and open a new terminal")
+    for library in core.parent.glob("*.dll"):
+        if executable(library)[0] == architecture:
+            shutil.copy2(library, output)
+    waiting = [path for path in sorted(output.iterdir()) if path.suffix.lower() in (".exe", ".dll")]
+    present = {path.name.lower() for path in waiting}
+    while waiting:
+        program = waiting.pop()
+        built, imports = executable(program)
+        if built != architecture:
+            sys.exit(f"{program.name} is built for {built}, but this package is for {architecture}")
+        for name in sorted(imports - present):
+            if VISUAL_CPP.fullmatch(name):
+                source = matching(visual_folders, name, architecture)
+                if source is None:
+                    sys.exit(f"{program.name} needs {name} for {architecture}. Install the C++ {architecture} build tools in the Visual Studio Installer, or the {architecture} Visual C++ Redistributable")
+                shutil.copy2(source, output / name)
+                waiting.append(output / name)
+                present.add(name)
+            elif not WINDOWS_SET.fullmatch(name) and not (system / name).exists():
+                sys.exit(f"{program.name} needs {name}, which is neither part of Windows nor in {core.parent} for {architecture}")
+
+
+def picture(data):
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("the screenshot is not a PNG file")
+    chunks, place = {}, 8
+    while place < len(data):
+        length, kind = struct.unpack_from(">I4s", data, place)
+        chunks[kind] = chunks.get(kind, b"") + data[place + 8:place + 8 + length]
+        place += length + 12
+    width, height, depth, colour, _, _, interlaced = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
+    size = {2: 3, 6: 4}.get(colour)
+    if depth != 8 or size is None or interlaced:
+        raise ValueError("the screenshot is not a plain RGB or RGBA picture")
+    packed, stride, above = zlib.decompress(chunks[b"IDAT"]), width * size, bytes(width * size)
+    pixels = Counter()
+    for row in range(height):
+        start = row * (stride + 1)
+        method, line = packed[start], bytearray(packed[start + 1:start + 1 + stride])
+        for index in range(stride) if method else ():
+            left, up, corner = line[index - size] if index >= size else 0, above[index], above[index - size] if index >= size else 0
+            if method == 4:
+                guess = left + up - corner
+                near = min((left, up, corner), key=lambda value: abs(guess - value))
+            else:
+                near = {1: left, 2: up, 3: (left + up) // 2}[method]
+            line[index] = (line[index] + near) & 255
+        above = bytes(line)
+        pixels.update(above[index:index + size] if size == 3 or above[index + 3] else b"\0\0\0\0"
+                      for index in range(0, stride, size))
+    return width, height, pixels
+
+
+def smoke(package):
+    with tempfile.TemporaryDirectory(prefix="Portable client ", ignore_cleanup_errors=True) as scratch:
+        folder = Path(scratch)
+        if package.is_dir():
+            shutil.copytree(package, folder / package.name)
+        else:
+            shutil.unpack_archive(package, folder)
+        program = next(folder.iterdir()) / ("Telegram" if SYSTEM == "Linux" else PROGRAMS[0])
+        environment = dict(os.environ)
+        if SYSTEM == "Windows":
+            environment["PATH"] = os.pathsep.join(map(str, (system_folder(), system_folder().parent)))
+        shot = folder / "shot.png"
+        try:
+            result = subprocess.run([str(program), "--root", str(folder / "data"), "--sample", "--wait", "10", "--shot", str(shot)], cwd=folder, env=environment, capture_output=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            sys.exit(f"{program.name} from {package.name} did not finish its screenshot in five minutes")
+        if result.returncode or not shot.exists():
+            sys.exit(f"{program.name} from {package.name} ended with code {result.returncode} and {'a' if shot.exists() else 'no'} screenshot\n{(result.stdout + result.stderr).decode(errors='replace')}")
+        width, height, pixels = picture(shot.read_bytes())
+        if len(pixels) < 16 or pixels.most_common(1)[0][1] > 0.99 * width * height:
+            sys.exit(f"the {width}x{height} screenshot of {package.name} is blank")
+        print(f"{package.name} starts and draws {len(pixels)} colours in {width}x{height}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build the portable client in release mode and pack it")
+    parser.add_argument("output", type=Path, metavar="new folder")
+    parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with a made-up database and check its screenshot")
+    options = parser.parse_args()
+    for tool, hint in TOOLS.items():
+        if shutil.which(tool) is None:
+            sys.exit(f"{tool} is not on PATH: {hint}")
+    check_paths(TREE, tempfile.gettempdir())
+    if SYSTEM == "Windows":
+        architecture, swift_folders = swift_target()
+        for folder in ("native", "host/gpui"):
+            check_rust(architecture, folder)
+    os.environ.pop("CARGO_BUILD_TARGET", None)
+    output = options.output.resolve()
+    output.mkdir(parents=True)
+    targets = {name: Path(os.environ.get(name, TREE / folder / "target/release")).resolve() for name, folder in (("CLIENT_NATIVE_LIBRARY", "native"), ("LOOM_HOST_LIBRARY", "host/gpui"), ("CLIENT_MEDIA_LIBRARY", "host/media"), ("CLIENT_PLAYBACK_LIBRARY", "playback"))}
+    native, host, media, playback = targets.values()
+    run("cargo", "build", "--release", "--locked", "--target-dir", native.parent, cwd=TREE / "native")
+    run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", media.parent, cwd=TREE / "host/media")
+    run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", playback.parent, cwd=TREE / "playback")
+    run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", host.parent, *LINK, cwd=TREE / "host/gpui")
+    if SYSTEM == "Windows":
+        shutil.copy2(host / "loom_gpui.dll.lib", host / "loom_gpui.lib")
+    build = ["swift", "build", "-c", "release", *(["--static-swift-stdlib"] if SYSTEM == "Linux" else [])]
+    environment = os.environ | {name: path.as_posix() for name, path in targets.items()} | {"CLIENT_PACKAGE": "1"}
+    for program in PROGRAMS:
+        run(*build, "--product", program.removesuffix(".exe"), env=environment)
+    products = Path(run(*build, "--show-bin-path", env=environment, capture_output=True, encoding="utf-8").stdout.strip())
+    shutil.copy2(host / LIBRARY, output)
+    for program in PROGRAMS:
+        shutil.copy2(products / program, output)
+        run(*STRIP, output / program)
+    shutil.copytree(TREE / "app", output / "app")
+    shutil.copy2(TREE / "host/gpui/fonts/license.txt", output / "IBM-Plex-license.txt")
+    shutil.copy2(TREE / "libvpx/LICENSE", output / "libvpx-license.txt")
+    for pattern in ("*.bundle", "*.resources"):
+        for bundle in products.glob(pattern):
+            shutil.copytree(bundle, output / bundle.name)
+    if SYSTEM == "Windows":
+        paths = [folder for folder in os.environ["PATH"].split(os.pathsep) if folder]
+        collect_runtime(output, architecture, [*swift_folders, *paths], visual_cpp_folders(architecture), system_folder())
+    if SYSTEM == "Linux":
+        collect_libraries(output)
+    kind = {"Windows": "zip", "Linux": "gztar"}.get(SYSTEM)
+    package = Path(shutil.make_archive(str(output), kind, output.parent, output.name)) if kind else output
+    print(package)
+    if options.smoke:
+        smoke(package)
+
+
+if __name__ == "__main__":
+    main()

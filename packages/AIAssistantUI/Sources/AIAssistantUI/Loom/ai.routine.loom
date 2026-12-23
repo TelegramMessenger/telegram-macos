@@ -1,4 +1,8 @@
 title "AIRoutine.EditorController.Routine"
+meta presentation = modal ? "modal" : nil
+meta width = modal ? 400 : nil
+meta closeButton = modal ? true : nil
+requires account, routine
 
 import ui
 import ai
@@ -9,6 +13,7 @@ meta priority = "medium"
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 
+state modal = false
 state routine = ["kind": "schedule", "id": 0, "title": ""]
 state heading = ""
 state name = ""
@@ -19,21 +24,10 @@ state allChats = nil
 state chats = []
 state saving = false
 
-func routineIntervalLabel(minutes) =
-    minutes <= 0 ? l10n("AIRoutine.EditorController.Once") :
-    minutes == 10080 ? l10n("AIRoutine.EditorController.EveryWeek") :
-    minutes % 10080 == 0 ? l10nPlural("AIRoutine.EditorController.EveryWeeks", minutes / 10080) :
-    minutes == 1440 ? l10n("AIRoutine.EditorController.EveryDay") :
-    minutes % 1440 == 0 ? l10nPlural("AIRoutine.EditorController.EveryDays", minutes / 1440) :
-    minutes == 60 ? l10n("AIRoutine.EditorController.EveryHour") :
-    minutes % 60 == 0 ? l10nPlural("AIRoutine.EditorController.EveryHours", minutes / 60) :
-    minutes == 1 ? l10n("AIRoutine.EditorController.EveryMinute") :
-    l10nPlural("AIRoutine.EditorController.EveryMinutes", minutes)
-
 func intervalMenu(kind, current) {
     let choices = kind == "watch" ? [1, 5, 15, 30, 60, 180, 1440] : [0, 60, 120, 360, 720, 1440, 10080]
     let intervals = current == nil || any(choices, minutes => minutes == current) ? choices : sortBy(choices + [current], minutes => minutes)
-    return map(intervals, minutes => ["title": routineIntervalLabel(minutes), "id": minutes])
+    return map(intervals, minutes => ["title": routineInterval(minutes), "id": minutes])
 }
 
 func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])
@@ -78,7 +72,7 @@ SettingsPage(sections: [
         ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIRoutine.EditorController.InstructionsPlaceholder"), "limit": 8000, "counter": true]]],
     ["id": "chats", "hidden": routine.kind != "hook", "header": l10n("AIRoutine.EditorController.Chats"), "footer": l10n("AIRoutine.EditorController.RemoveChatHelp")],
     ["hidden": routine.kind == "hook", "header": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Checks") : l10n("AIRoutine.EditorController.Schedule"), "rows": [
-        ["kind": "selector", "id": "repeat", "title": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), "value": routineIntervalLabel(everyMinutes)],
+        ["kind": "selector", "id": "repeat", "title": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), "value": routineInterval(everyMinutes)],
         ["kind": "link", "id": "next_run", "title": everyMinutes > 0 ? l10n("AIRoutine.EditorController.NextRun") : l10n("AIRoutine.EditorController.RunsAt"), "value": nextRun > 0 ? format.dateTime(nextRun) : l10n("AIRoutine.EditorController.NotSet"), "hidden": routine.kind != "schedule"]]],
     ["id": "watch", "gap": 0, "hidden": routine.kind != "watch"],
     ["rows": [

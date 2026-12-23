@@ -59,7 +59,8 @@ extension DocumentCanvasSession {
             return
         }
 
-        let p = canvasPoint(fromWindow: event.locationInWindow)
+        let pointInWindow = event.locationInWindow
+        let p = canvasPoint(fromWindow: pointInWindow)
         placeCaretForContextClick(at: p)
 
         if let handler = contextMenuRequested {
@@ -72,14 +73,14 @@ extension DocumentCanvasSession {
             "canPaste": .bool(pasteboard.hasStrings),
             "hasText": .bool(documentSize > 0),
         ])
-        presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, event: event) }
+        presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, at: pointInWindow) }
     }
 
     func presentMenu(_ facts: Value, event: NSEvent, pick: @escaping (String) -> Void) {
         menuPresenter?(RichTextEditorMenuRequest(facts: facts, event: event, pick: pick))
     }
 
-    func performEditMenuAction(_ id: String, event: NSEvent) {
+    func performEditMenuAction(_ id: String, at pointInWindow: CGPoint) {
         switch id {
         case "cut": cut(nil)
         case "copy": copy(nil)
@@ -89,7 +90,7 @@ extension DocumentCanvasSession {
         case "italic": toggleItalic()
         case "underline": toggleUnderline()
         case "lookUp": lookUpSelection()
-        case "share": shareSelection(from: event)
+        case "share": shareSelection(at: pointInWindow)
         default: break
         }
     }

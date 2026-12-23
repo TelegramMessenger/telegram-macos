@@ -1,10 +1,8 @@
 import ObjcUtils
-import Cocoa
 import LocalizedDateFormatting
-import MapKit
 import Strings
 import TelegramCore
-import LoomAppKit
+import PlatformServices
 import TelegramTheme
 
 private func paddedPresenceField(_ value: Int) -> String {
@@ -35,7 +33,7 @@ func stringForUserPresence(day: UserPresenceDay, hours: Int32, minutes: Int32) -
     L.peer.statusLastSeenAt(day == .today ? L.peer.statusToday : L.peer.statusYesterday, stringForTime(hours: hours, minutes: minutes))
 }
 
-public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false, customTheme: UserPresenceColors? = nil) -> (String, Bool, NSColor) {
+public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false, customTheme: UserPresenceColors? = nil) -> (String, Bool, PlatformColor) {
     let gray = customTheme?.grayTextColor ?? theme.colors.grayText
     let accent = customTheme?.accentColor ?? theme.colors.accent
     switch presence.status {
@@ -96,7 +94,7 @@ public func stringForDate(timestamp: Int32) -> String {
 }
 
 public extension Date {
-    var isToday: Bool { CalendarUtils.isSameDate(self, date: Date(), checkDay: true) }
+    var isToday: Bool { Calendar(identifier: .gregorian).isDateInToday(self) }
     var isTomorrow: Bool { Calendar.current.isDateInTomorrow(self) }
 }
 
@@ -120,21 +118,15 @@ public func stringForMediumDate(timestamp: Int32) -> String {
     return mediumDateByMonth[monthIndex]("\(timeinfo.tm_mday)", time)
 }
 
-private let sharedDistanceFormatter: MKDistanceFormatter = {
-    let formatter = MKDistanceFormatter()
-    formatter.unitStyle = .full
-    return formatter
-}()
-
-public func stringForDistance(distance: CLLocationDistance) -> String {
-    sharedDistanceFormatter.string(fromDistance: distance)
+public func stringForDistance(distance: Double) -> String {
+    Platform.current.distanceString(meters: distance)
 }
 
 func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {
     guard let utc = TimeZone(secondsFromGMT: 0) else { return nil }
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = utc
-    let dateYear = year ?? CalendarUtils.yearForNoYear
+    let dateYear = year ?? TelegramBirthday.yearForNoYear
     guard let date = calendar.date(from: DateComponents(year: dateYear, month: month, day: day)) else { return nil }
     let components = calendar.dateComponents([.year, .month, .day], from: date)
     guard components.year == dateYear, components.month == month, components.day == day else { return nil }
@@ -153,9 +145,9 @@ func formatBirthdayToString(day: Int, month: Int, year: Int?) -> String? {
 }
 
 public struct UserPresenceColors {
-    public let grayTextColor: NSColor
-    public let accentColor: NSColor
-    public init(grayTextColor: NSColor, accentColor: NSColor) {
+    public let grayTextColor: PlatformColor
+    public let accentColor: PlatformColor
+    public init(grayTextColor: PlatformColor, accentColor: PlatformColor) {
         self.grayTextColor = grayTextColor
         self.accentColor = accentColor
     }

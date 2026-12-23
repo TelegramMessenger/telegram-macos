@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSignalKit
 import LoomCore
+import InputDataUI
 import LoomAppKit
 
 func peerInfoWork<T, E>(_ signal: Signal<T, E>, work: PeerInfoWork?, window: Window) -> Signal<T, E> {

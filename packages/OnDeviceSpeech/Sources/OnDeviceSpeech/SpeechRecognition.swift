@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import SpeechNative
 
@@ -103,20 +102,24 @@ public final class SpeechSession {
         tinyasr_session_free(handle)
     }
 
-    public func push(_ pcm: ArraySlice<Float>) -> [SpeechEvent] {
-        let samples = Array(pcm)
-        return decode(tinyasr_session_push(handle, samples, samples.count).map { Data(bytes: $0, count: strlen($0)) })
-    }
-
-    public func finish() -> [SpeechEvent] {
-        return decode(tinyasr_session_finish(handle).map { Data(bytes: $0, count: strlen($0)) })
-    }
-
-    private func decode(_ json: Data?) -> [SpeechEvent] {
+    static func decode(_ json: Data?, decoder: JSONDecoder = JSONDecoder()) -> [SpeechEvent] {
         guard let json = json, let events = try? decoder.decode([NativeSpeechEvent].self, from: json) else {
             return []
         }
         return events.compactMap(\.event)
+    }
+
+    public func push(_ pcm: ArraySlice<Float>) -> [SpeechEvent] {
+        let samples = Array(pcm)
+        return Self.decode(tinyasr_session_push(handle, samples, samples.count).flatMap { pointer in
+            String(validatingUTF8: pointer).map { Data($0.utf8) }
+        }, decoder: decoder)
+    }
+
+    public func finish() -> [SpeechEvent] {
+        return Self.decode(tinyasr_session_finish(handle).flatMap { pointer in
+            String(validatingUTF8: pointer).map { Data($0.utf8) }
+        }, decoder: decoder)
     }
 }
 
@@ -176,7 +179,9 @@ public final class SpeechRecognizer: @unchecked Sendable {
         guard let file = file else { return false }
         defer { tinyasr_file_free(file) }
         let decoder = JSONDecoder()
-        while let json = tinyasr_file_next(file).map({ Data(bytes: $0, count: strlen($0)) }) {
+        while let json = tinyasr_file_next(file).map({ pointer in
+            Data((String(validatingUTF8: pointer) ?? "").utf8)
+        }) {
             guard let words = try? decoder.decode([SpeechWord].self, from: json),
                   onWords(words, tinyasr_file_progress(file)) else {
                 return false

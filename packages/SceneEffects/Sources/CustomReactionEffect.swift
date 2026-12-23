@@ -1,6 +1,7 @@
 import Foundation
-import QuartzCore
-import LoomAppKit; import FoundationUtils
+import SceneSimulation
+import FoundationUtils
+import LoomAppKit
 import LoomCore
 import LoomUI
 import InputDataUI
@@ -18,16 +19,19 @@ public final class CustomReactionEffect {
 
     public var triggerOnFinish: () -> Void = {}
 
-    public var view: LoomView {
-        return screen.view
-    }
+    public var view: LoomView { screen.view }
 
     private var screen: LoomEmbeddedScreen!
     private let context: any AccountContextProtocol
     private let fileId: Int64
     private let disposable = MetaDisposable()
-    private let lottie = CustomReactionLottieLayer()
-    private let strike = CustomReactionStrikeLayer()
+    private let player = LottieLayerPlayer(frame: .zero)
+    private var playback = ScenePlayback<LottieAnimation>()
+    private lazy var lottie = LoomSizedLayer(layer: player.layer) { [weak self] size in
+        guard let self, self.playback.resize(size) else { return }
+        self.player.set(self.playback.content, reset: true)
+    }
+    private let strike = LoomParticleHost()
     private var file: TelegramMediaFile?
     private var finished = false
     private var zoomToken = 0
@@ -35,21 +39,19 @@ public final class CustomReactionEffect {
 
     public convenience init?(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile? = nil, style: Style = .particles) {
         self.init(frame: frame, context: context, fileId: fileId, file: file, reaction: CustomReactionEffect.reaction(style), box: nil)
-        load(size: NSMakeSize(floor(frame.width / 2), floor(frame.height / 2)), style: style)
+        load(size: CGSize(width: floor(frame.width / 2), height: floor(frame.height / 2)), style: style)
     }
 
     convenience init?(frame: CGRect, context: any AccountContextProtocol, animation: LottieAnimation, box: CGRect) {
         self.init(frame: frame, context: context, fileId: 0, file: nil, reaction: CustomReactionEffect.lottieReaction, box: box)
-        lottie.set(animation)
+        setAnimation(animation)
     }
 
     private init?(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?, reaction: Value, box: CGRect?) {
         self.context = context
         self.fileId = fileId
         self.file = file
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else {
-            return nil
-        }
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         var state: [String: Value] = ["reaction": reaction]
         if let box {
             state["box"] = CustomReactionEffect.box(box)
@@ -120,7 +122,7 @@ public final class CustomReactionEffect {
         zoomToken += 1
         zoomCompletion = completion
         previous?(false)
-        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(CACurrentMediaTime()), .int(zoomToken)])
+        screen.handle("zoom", [.double(Double(from)), .double(Double(to)), .double(duration), .bool(spring), .double(ProcessInfo.processInfo.systemUptime), .int(zoomToken)])
     }
 
     private func zoomed(_ token: Int?) {
@@ -132,11 +134,7 @@ public final class CustomReactionEffect {
     }
 
     private static func burstCopies() -> [Value] {
-        let count = Int(ceil(ReactionBurstPattern.duration * 120)) + 1
-        return (0 ..< ReactionBurstPattern.copyCount).map { copy in
-            let samples = (0 ..< count).map { index in
-                ReactionBurstPattern.sample(copy: copy, frame: ReactionBurstPattern.frameCount * CGFloat(index) / CGFloat(count - 1))
-            }
+        ReactionBurstPattern.tracks.enumerated().map { copy, samples in
             return .record([
                 "id": .string("copy-\(copy)"),
                 "x": .list(samples.map { .double(Double($0.position.x)) }),
@@ -148,7 +146,7 @@ public final class CustomReactionEffect {
         }
     }
 
-    private func load(size: NSSize, style: Style) {
+    private func load(size: CGSize, style: Style) {
         let context = self.context
         let signal: Signal<LottieAnimation?, NoError> = context.engine.stickers.loadedStickerPack(reference: .emojiGenericAnimations, forceActualized: false) |> map { pack -> StickerPackItem? in
             switch pack {
@@ -188,10 +186,14 @@ public final class CustomReactionEffect {
                 showsLottie = !SceneEffectsHooks.shared.isDefaultStatusesPack(statusFile)
             }
             if showsLottie {
-                self.lottie.set(animation)
+                self.setAnimation(animation)
             }
-            self.screen.handle("start", [.bool(showsLottie), .double(CACurrentMediaTime())])
+            self.screen.handle("start", [.bool(showsLottie), .double(ProcessInfo.processInfo.systemUptime)])
         }))
+    }
+
+    private func setAnimation(_ animation: LottieAnimation?) {
+        if playback.set(animation) { player.set(animation) }
     }
 
     private func hostedLayer(_ element: Element) -> LoomHostedLayer? {
@@ -202,74 +204,21 @@ public final class CustomReactionEffect {
             strike.prepare(context: context, fileId: fileId, file: file)
             return strike
         case "reaction.emoji":
-            let context = self.context, fileId = self.fileId, file = self.file
-            return CustomReactionEmojiLayer { size in
-                SceneEffectsHooks.shared.makeInlineStickerLayer(context, fileId, file, size)
-            }
+            return SceneEffectsHooks.shared.inlineStickerContent(context, fileId, file).hosted()
         default:
             return nil
         }
     }
 
     private func finish() {
-        guard !finished else {
-            return
-        }
+        guard !finished else { return }
         finished = true
-        if view.superview != nil {
-            triggerOnFinish()
-        }
+        if view.superview != nil { triggerOnFinish() }
         release()
     }
 
     private func release() {
         screen.view.onWindowWillChange = nil
         strike.stop()
-    }
-}
-
-private final class CustomReactionLottieLayer: LoomHostedLayer {
-    private let player = LottieLayerPlayer(frame: .zero)
-    private var animation: LottieAnimation?
-    private var size: CGSize = .zero
-
-    var layer: CALayer {
-        return player.layer
-    }
-
-    func set(_ animation: LottieAnimation?) {
-        self.animation = animation
-        if size != .zero {
-            player.set(animation)
-        }
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard self.size != size else {
-            return
-        }
-        self.size = size
-        player.layer.bounds = CGRect(origin: .zero, size: size)
-        player.set(animation, reset: true)
-    }
-}
-
-private final class CustomReactionEmojiLayer: LoomHostedLayer {
-    let layer: CALayer = SimpleLayer()
-    private let make: (CGSize) -> CALayer
-    private var sticker: CALayer?
-
-    init(_ make: @escaping (CGSize) -> CALayer) {
-        self.make = make
-    }
-
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
-        guard sticker == nil, size.width > 0 else {
-            return
-        }
-        let sticker = make(size)
-        sticker.frame = CGRect(origin: .zero, size: size)
-        layer.addSublayer(sticker)
-        self.sticker = sticker
     }
 }

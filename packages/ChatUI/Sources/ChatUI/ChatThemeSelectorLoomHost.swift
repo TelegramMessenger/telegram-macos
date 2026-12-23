@@ -1,4 +1,3 @@
-import CoreGraphics
 import FoundationUtils
 import InputDataUI
 import LoomCore
@@ -13,18 +12,7 @@ import TelegramTheme
 import TelegramUtils
 import ThemeSettings
 
-func ChatThemeSelectorLoomController(context: any AccountContextProtocol, peer: Peer, installed: ChatTheme?, chatTheme: Signal<ChatThemeAssets.Choice, NoError>, preview: @escaping (ChatThemeAssets.Choice?) -> Void, onResult: @escaping (Value) -> Void) -> LoomScreenController? {
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-    let assets = ChatThemeAssets(context, peer, installed, chatTheme, preview)
-    let screen = LoomScreens.make(.bundled(id: "chat.themeSelector", bundle: .module), environment: environment, account: context, images: assets.images, onResult: onResult) as? LoomScreenController
-    if let screen {
-        assets.files = screen.stickerFiles
-        _ = screen.hostObject("themes.chat") { assets }
-    }
-    return screen
-}
-
-public final class ChatThemeAssets {
+public final class ChatThemeAssets: LoomScreenLibrary {
     public typealias Choice = (ChatTheme?, TelegramPresentationTheme)
     public typealias Tile = (theme: ChatTheme, wallpaper: Int, image: String, palette: Value, emoji: String?, sticker: String)
     public typealias Catalog = (tiles: [Tile], wallpaper: Int, appearanceBubbled: Bool, kind: String, more: Bool)
@@ -43,8 +31,8 @@ public final class ChatThemeAssets {
     private var opening: Choice?
     private var selected: Choice?
     private var wallpaper: ThemeWallpaper?
-    let images: any LoomPeerAvatarSource
-    weak var files: LoomStickerFiles?
+    private let images: any LoomPeerAvatarSource
+    private weak var files: LoomStickerFiles?
 
     init(_ context: any AccountContextProtocol, _ peer: Peer, _ installed: ChatTheme?, _ current: Signal<Choice, NoError>, _ preview: @escaping (Choice?) -> Void) {
         self.context = context
@@ -55,6 +43,9 @@ public final class ChatThemeAssets {
         gifts = UniqueGiftChatThemesContext(account: context.account)
         images = LoomPeerAvatars.make(account: context.account, fallback: artwork, placeholderFont: { _ in .avatar(11) })
     }
+
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = images }
+    public func attach(_ screen: LoomScreenController) { files = screen.stickerFiles }
 
     private func token(_ wallpaper: ThemeWallpaper) -> Int {
         if let index = wallpapers.firstIndex(of: wallpaper) { return index }
@@ -82,12 +73,12 @@ public final class ChatThemeAssets {
                 selected = item
                 preview((item?.0, (item?.1 ?? theme).withUpdatedChatMode(bubbled)))
             }, { [preview] in preview(nil) }, { [self] done in
-                if let wallpaper { ChatNavigationHooks.shared.showChatWallpaperSelector(context, wallpaper.wallpaper, peer, done, context.window) }
+                if let wallpaper { ChatNavigationHooks.shared.showChatWallpaperSelector(context, wallpaper.wallpaper, peer, done) }
             })
     }
 
     private static func thumbnail(_ item: ChatTheme, presentation: TelegramPresentationTheme, bubbled: Bool) -> Signal<Thumbnail, NoError> {
-        let background = bubbled ? presentation.backgroundMode : .color(color: presentation.chatBackground)
+        let background = bubbled ? presentation.backgroundMode : .color(color: presentation.chatBackground.cgColor)
         return chatThemeThumbnailBackground(palette: presentation.colors, bubbled: bubbled, backgroundMode: background)
         |> map { (item, presentation, $0) }
     }

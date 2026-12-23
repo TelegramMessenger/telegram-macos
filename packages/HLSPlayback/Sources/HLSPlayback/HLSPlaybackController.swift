@@ -291,18 +291,8 @@ self.playlists = Array(repeating: nil, count: levels.count)
         if self.isStopped {
             return
         }
-        var manualLevel: Int?
-        if let level, level >= 0, level < self.levels.count {
-            manualLevel = level
-        }
-        // A rejected playlist never arrives: the nearest level with a playlist plays instead.
-        if let requested = manualLevel, self.rejectedPlaylists.contains(requested), let playable = self.levelWithPlaylist(near: requested) {
-            self.log("manual level=\(self.levelKey(requested)) plays level=\(self.levelKey(playable))")
-            manualLevel = playable
-        }
-        if manualLevel == self.manualLevel {
-            return
-        }
+        let manualLevel = level.flatMap { self.levels.indices.contains($0) ? self.resolvedManualLevel($0) : nil }
+        guard manualLevel != self.manualLevel else { return }
         self.manualLevel = manualLevel
         self.forcedLevel = nil
         if let manualLevel {
@@ -594,6 +584,14 @@ self.playlists = Array(repeating: nil, count: levels.count)
         return self.isOnDisk(request, level: level)
     }
     
+    private func resolvedManualLevel(_ requested: Int) -> Int {
+        guard self.rejectedPlaylists.contains(requested), let playable = self.levelWithPlaylist(near: requested) else {
+            return requested
+        }
+        self.log("manual level=\(self.levelKey(requested)) plays level=\(self.levelKey(playable))")
+        return playable
+    }
+
     // A level with a playlist: the target if it has one, else the nearest lower one, else the nearest higher one.
     private func levelWithPlaylist(near target: Int) -> Int? {
         if target >= 0 && target < self.levels.count && self.playlists[target] != nil {
@@ -805,7 +803,8 @@ self.playlists = Array(repeating: nil, count: levels.count)
         
         var level: Int
         if let manualLevel = self.manualLevel {
-            level = manualLevel
+            level = self.resolvedManualLevel(manualLevel)
+            self.manualLevel = level
         } else if self.lastLoadedLevel == nil {
             level = self.avoidingErroredLevel(self.updateStartLevel(at: bufferEnd), after: bufferEnd)
             // Started without the preload level's playlist: the nearest level with one, within the cap first.

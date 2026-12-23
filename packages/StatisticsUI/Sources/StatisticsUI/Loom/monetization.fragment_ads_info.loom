@@ -3,7 +3,9 @@ meta button = "Fragment.AdsInfo.OK"
 meta width = 370
 meta background = "card"
 meta modalBackground = "card"
-meta analytics = "chat.sponsored_info"
+meta analytics = searchAd ? "search.ad_info" : "chat.sponsored_info"
+meta chromeBackground = "card"
+requires account
 
 import navigate
 import ui

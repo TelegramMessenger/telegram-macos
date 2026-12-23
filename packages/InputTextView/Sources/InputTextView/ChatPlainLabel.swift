@@ -1,8 +1,8 @@
-import Cocoa
+import Foundation
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
-import LoomAppKit; import ColorEquality; import FoundationUtils; import TelegramTheme
+import PlatformServices; import FoundationUtils; import TelegramTheme
 import InputView
 import LoomUI
 
@@ -41,7 +41,7 @@ public final class ChatPlainLabel {
 
     private let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private let ink: LoomView
-    public var view: NSView { ink }
+    public var view: LoomView { ink }
     public private(set) var label: TelegramTextLayout?
 
     public init() {
@@ -92,7 +92,7 @@ public final class ChatPlainLabel {
     public static func hostLayout(_ label: TelegramTextLayout) -> LoomHostTextLayout? {
         guard label.lineCount > 0, !label.value.markKeys.contains(TextInputAttributes.quote.rawValue) else { return nil }
         let canvas = CGSize(width: label.layoutSize.width + inkInset.width * 2, height: label.layoutSize.height + inkInset.height * 2)
-        return LoomHostTextLayout(lines: label.drawnLines, origins: label.drawnOrigins, size: label.layoutSize, lineHeight: label.drawnLineHeight,
+        return LoomHostTextLayout(lines: label.lines.map(\.line), origins: label.drawnOrigins, size: label.layoutSize, lineHeight: label.drawnLineHeight,
                                   string: label.value.string, paletteIdentity: 0, supported: true, vouchedKeys: vouchedKeys,
                                   spoilers: hiddenSpoilers(label), spoilerColor: label.spoilerColor?.withAlphaComponent(1).cgColor,
                                   spoilerMaskBounds: CGRect(origin: .zero, size: canvas))

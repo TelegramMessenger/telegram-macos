@@ -45,7 +45,7 @@ final class NewsTelemetryTests: XCTestCase {
         var content: NewsNativePostContent?
         let crop = CGRect(x: -12, y: -4, width: 300, height: 220)
         let slot = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 245, height: 60), media: { _, _ in
-            content.map(NewsPostSlotControl.init)
+            content.flatMap { post in post.makeView.map { NewsPostSlotControl(post, makeView: $0) } }
         }, trust: .app)
         func update(response: Int64, recommendation: Int64, surface: EngineFeedSurface = .feed) {
             let post = NewsNativePostContent(key: "same rendered post", size: crop.size, textOrigin: .zero, collapsedHeight: nil, makeView: {

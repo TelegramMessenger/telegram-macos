@@ -1,0 +1,15 @@
+state result = nil
+
+func shortTitle(title) = count(title) > 32 ? trim(substring(title, 0, 31)) + "…" : title
+
+func placeholder(facts) {
+    let attached = trim(facts.attached ?? "")
+    let title = trim(facts.title ?? "")
+    if attached != "" { return l10n("AIAssistant.ChatContents.AskAbout", shortTitle(attached)) }
+    if facts.protected != nil { return facts.protected }
+    return title == "" || title == facts.untitled ? nil : l10n("AIAssistant.ChatContents.AskIn", shortTitle(title))
+}
+
+on placeholder(facts) { result = placeholder(facts) }
+
+VStack {}

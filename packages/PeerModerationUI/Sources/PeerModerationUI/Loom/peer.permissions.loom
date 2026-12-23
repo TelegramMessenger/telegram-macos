@@ -1,4 +1,5 @@
 title "Telegram.ChannelPermissionsController"
+requires account, peerId
 meta analytics = "peer_info.permissions"
 meta ready = "chat"
 meta measureOutsideScrollState = "deferChanges"
@@ -329,6 +330,7 @@ SettingsPage(ready: data.ready, sections: [
                         }
                     }
                 }.frame(height: count(data.exceptions ?? []) * 50)
+                    .loadMore(id: "exceptions", hasMore: restricted != nil && restricted.more, loading: restricted != nil && restricted.loading, token: count(data.exceptions ?? []))
             }
         }
     }

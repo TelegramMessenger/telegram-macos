@@ -1,5 +1,4 @@
 import Foundation
-import CoreGraphics
 
 public enum PlatformWorkspaceEvent: CaseIterable {
     case willSleep
@@ -8,6 +7,8 @@ public enum PlatformWorkspaceEvent: CaseIterable {
     case screensDidWake
     case sessionDidResignActive
     case sessionDidBecomeActive
+    case screenDidLock
+    case screenDidUnlock
 }
 
 public protocol PlatformRunningApplication: AnyObject {
@@ -20,25 +21,39 @@ public protocol PlatformRunningApplication: AnyObject {
 }
 
 public protocol PlatformWorkspace: AnyObject {
+    var defaultDownloadDirectory: String { get }
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication?
     var frontmostApplication: PlatformRunningApplication? { get }
     @discardableResult func open(_ url: URL) -> Bool
     func open(_ urls: [URL], withApplicationAt application: URL)
     @discardableResult func openFile(_ path: String) -> Bool
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
+    var revealsFiles: Bool { get }
     func activateFileViewerSelecting(_ urls: [URL])
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL?
     func urlForApplication(toOpen url: URL) -> URL?
-    func iconImage(forFile path: String, pixelSize: CGSize) -> CGImage?
-    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> CGImage?
+    func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage?
+    func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void)
     func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?)
     func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool)
     func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
 }
 
+public extension PlatformWorkspace {
+    func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { completion(nil) }
+}
+
 public protocol PlatformAccessibility: AnyObject {
     func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any]
     func audit(_ root: AnyObject) -> [String]
+    func element(for node: PlatformAccessibilityNode) -> AnyObject
+    func exposed(_ elements: [Any]) -> [Any]
+    func exposedAncestor(of element: Any) -> Any?
+    func role(of element: Any) -> PlatformAccessibilityRole?
+    func screenFrame(of element: Any) -> CGRect
+    func spokenText(of element: Any) -> String?
+    func children(of element: Any) -> [Any]
     var reduceMotion: Bool { get }
     var reduceTransparency: Bool { get }
     var voiceOverEnabled: Bool { get }

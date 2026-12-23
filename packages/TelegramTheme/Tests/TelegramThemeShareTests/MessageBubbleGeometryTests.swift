@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 @testable import TelegramThemeShare
 import XCTest
 

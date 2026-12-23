@@ -39,7 +39,7 @@ func tonAmount(nanotons) = formatUnits(nanotons, 9, 2, 0, ".", ",")
 func isTon() = currency == "TON"
 func dateLabel(seconds) {
     let parts = dateParts(seconds)
-    return l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), "", shortTime(parts.hour, parts.minute))
+    return l10n("Time.PreciseMediumDate_m\(parts.month)", str(parts.day), shortTime(parts.hour, parts.minute))
 }
 func amount() = isTon() ? nanotons : stars
 func nanos() = isTon() ? 0 : starsNanos

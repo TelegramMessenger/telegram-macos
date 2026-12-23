@@ -2,13 +2,33 @@ import TelegramCore
 import Postbox
 import SwiftSignalKit
 import ChatHistoryModel
+import ChatModeTypes
+import OnDeviceSpeech
 
 extension ChatController {
+    @available(macOS 10.15, *)
+    func followVoiceTranscription() {
+        let models = SpeechModels.shared, isForced = mode.customChatContents?.kind.isAIAssistant == true || chatLocation.peerId.namespace == Namespaces.Peer.SecretChat
+        let isPremium = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+            |> map { ($0?._asPeer() as? TelegramUser)?.isPremium ?? false } |> distinctUntilChanged
+        show(combineLatest(models.changes, isPremium)) { chat, update in
+            let preferred = isForced || models.localVoiceTranscription(isPremium: update.1), enabled = preferred && models.isAvailable
+            guard chat.uiState.prefersLocalVoiceTranscription != preferred || chat.uiState.useLocalVoiceTranscription != enabled else { return }
+            for (id, state) in chat.uiState.transribe where state == .loading { chat.cancel(.transcription(id)) }
+            if !enabled {
+                let requests = chat.localVoiceTranscriptionRequests
+                chat.localVoiceTranscriptionRequests = [:]
+                requests.values.forEach { $0.dispose() }
+            }
+            chat.mutateState { $0.setLocalVoiceTranscription(preferred: preferred, enabled: enabled) }
+        }
+    }
+
     @available(macOS 10.15, *)
     func transcribeVoiceMessageLocally(_ message: Message, file: TelegramMediaFile, expand: Bool) {
         let id = message.id
         let resourceId = file.resource.id.stringRepresentation
-        let current = uiState.with { $0.localVoiceTranscriptions[id] }
+        let current = uiState.localVoiceTranscriptions[id]
         func setState(_ transcription: LocalVoiceTranscriptionState) {
             mutateState { state in
                 state.localVoiceTranscriptions[id] = transcription

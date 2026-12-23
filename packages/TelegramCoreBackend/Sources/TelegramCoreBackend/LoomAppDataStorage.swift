@@ -62,6 +62,28 @@ final class LoomStorageUsageSession {
         var selectedPeers: Set<PeerId> = []
         var editing = false
 
+        mutating func clearPeer(_ id: PeerId) {
+            ignorePeerIds.insert(id)
+            selectedPeers.remove(id)
+            selectedMessages = selectedMessages.filter { $0.peerId != id }
+            if let stats = allStats?.peers[id]?.stats {
+                ignoreMsgIds.formUnion(Self.msgIds(stats))
+            }
+        }
+
+        mutating func clearMessage(_ id: MessageId) {
+            ignoreMsgIds.insert(id)
+            selectedMessages.remove(id)
+        }
+
+        mutating func clearSelection(removed: [EngineMessage.Id], kept: [EngineMessage.Id]) {
+            editing = false
+            ignoreMsgIds.formUnion(removed)
+            ignorePeerIds.formUnion(selectedPeers.subtracting(kept.map(\.peerId)))
+            selectedPeers = []
+            selectedMessages = []
+        }
+
         var messages: [EngineMessage.Id: EngineMessage] {
             rawMessages.filter { !ignoreMsgIds.contains($0.key) && visibility.isVisible($0.key.peerId) }
         }
@@ -150,6 +172,7 @@ final class LoomStorageUsageSession {
                 s.exceptions = ex.filter { visibility.isVisible($0.id) }
                 s.allStats = allStats; s.appearanceHash = appearanceHash; s.totalDeviceBytes = capacity
                 if let allStats {
+                    s.selectedPeers.formIntersection(allStats.peers.keys)
                     s.stats = s.peerId.map { s.peers[$0]?.stats } ?? allStats.totalStats
                     s.msgSizes = s.stats.map(Snapshot.msgSizes) ?? [:]
                 }
@@ -173,7 +196,7 @@ final class LoomStorageUsageSession {
             guard let self else { return }
             let (peerId, cleared) = self.stateValue.with { ($0.peerId, $0.cleared) }
             if let parent = self.parentSession, let peerId, cleared {
-                parent.update { $0.ignorePeerIds.insert(peerId) }
+                parent.update { $0.clearPeer(peerId) }
             }
             if let call = self.outerCall { self.host.refreshed(call, cleared) }
         }
@@ -301,12 +324,12 @@ final class LoomStorageUsageSession {
             let messages = current.selectedMessages.compactMap { current.messages[$0] }, peerIds = current.selectedPeers
             let excluded = peerIds.flatMap { id in (current.allStats?.peers[id].map { Snapshot.msgIds($0.stats).subtracting(current.selectedMessages) } ?? []).compactMap { current.messages[$0] } }
             _ = engine.resources.clearStorage(peerIds: peerIds, includeMessages: messages, excludeMessages: excluded).start(completed: refresh)
-            update { s in s.editing = false; s.ignoreMsgIds.formUnion(messages.map(\.id)); s.ignorePeerIds.formUnion(peerIds); s.selectedPeers = []; s.selectedMessages = [] }
+            update { $0.clearSelection(removed: messages.map(\.id), kept: excluded.map(\.id)) }
         case .storageUsageScrollTop: host.scrollTop(call)
         case .storageUsageChatToggle(let inputId):
             guard let id = LoomAppDataRecords.peerId(inputId) else { return }
             update { s in
-                guard let stats = s.allStats?.peers[id]?.stats else { return }
+                guard !s.ignorePeerIds.contains(id), let stats = s.allStats?.peers[id]?.stats else { return }
                 let ids = Snapshot.msgIds(stats)
                 if s.selectedPeers.contains(id) { s.selectedPeers.remove(id); s.selectedMessages.subtract(ids) }
                 else { s.selectedPeers.insert(id); s.selectedMessages.formUnion(ids) }
@@ -318,7 +341,7 @@ final class LoomStorageUsageSession {
         case .storageUsageChatClear(let inputId):
             guard let id = LoomAppDataRecords.peerId(inputId) else { return }
             _ = engine.resources.clearStorage(peerIds: [id], includeMessages: [], excludeMessages: []).start(completed: refresh)
-            update { $0.ignorePeerIds.insert(id) }
+            update { $0.clearPeer(id) }
         case .storageMediaSelect(let key, _, _), .storageMediaPreview(let key), .storageMediaStartAudio(let key), .storageMediaShowInChat(let key), .storageMediaClear(let key):
             guard let tag, let message = indexedMessages[tag]?[key] else { return }
             let eligible: (Snapshot) -> Bool = { s in
@@ -346,7 +369,7 @@ final class LoomStorageUsageSession {
             case .storageMediaShowInChat: host.showInChat(message)
             case .storageMediaClear:
                 let bytes = current.allStats?.peers[message.id.peerId].flatMap { Snapshot.msgSizes($0.stats)[message.id] } ?? 0
-                update { s in s.ignoreMsgIds.insert(message.id); s.selectedMessages.remove(message.id); s.selectedPeers = [] }
+                update { $0.clearMessage(message.id) }
                 _ = engine.resources.clearStorage(messages: [EngineMessage(message)]).start(completed: refresh)
                 call.send("cleared", [.int(Int(bytes))])
             default: break

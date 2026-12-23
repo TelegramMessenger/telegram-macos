@@ -1,0 +1,15 @@
+component CallMemberBadge(participants, title, size, avatarsWidth, width) {
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            for peer, index in participants key peer {
+                StackedAvatar(image: "peer:\(peer):letters:\(24 / 3 + 3)", size: 24, cut: 15, clipped: index > 0).margin(leading: index * 4)
+                    .zIndex(10 - index).id("participantAvatar_\(peer)")
+            }
+        }.frame(width: avatarsWidth, height: 24).margin(leading: 3, top: 3)
+        Label(text: title, role: .textMedium, tone: .onColor)
+            .frame(width: size.width, height: size.height)
+            .margin(leading: 3 + avatarsWidth + 5, top: round((30 - size.height) / 2))
+            .accessibility(role: "text").id("participantsText")
+    }
+    .frame(width: width, height: 30).background("white", opacity: 0.15).cornerRadius(15, curve: "continuous").clip()
+}

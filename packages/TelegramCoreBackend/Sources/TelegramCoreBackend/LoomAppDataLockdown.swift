@@ -4,12 +4,12 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 
-private struct LockdownPreviousPrivacy: Codable {
+struct LockdownPreviousPrivacy: Codable {
     var callsEveryone: Bool, invitesEveryone: Bool, nonContactChats: GlobalPrivacySettings.NonContactChatsPrivacy
-    static let key = "lockdown_previous_privacy"
-    static func load() -> Self? { UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
-    func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key) }
-    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+    private static func key(_ account: EnginePeer.Id) -> String { "lockdown_previous_privacy.\(account.toInt64())" }
+    static func load(account: EnginePeer.Id) -> Self? { UserDefaults.standard.data(forKey: key(account)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } }
+    func save(account: EnginePeer.Id) { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key(account)) }
+    static func clear(account: EnginePeer.Id) { UserDefaults.standard.removeObject(forKey: key(account)) }
 }
 
 final class LoomAppDataLockdownPrivacy {
@@ -57,7 +57,7 @@ final class LoomAppDataLockdownPrivacy {
         let everyone = LoomAppDataLockdownPrivacy.isEveryone
         let calls: SelectivePrivacySettings, invites: SelectivePrivacySettings, nonContact: GlobalPrivacySettings.NonContactChatsPrivacy
         if enable {
-            LockdownPreviousPrivacy(callsEveryone: everyone(privacy.voiceCalls), invitesEveryone: everyone(privacy.groupInvitations), nonContactChats: privacy.globalSettings.nonContactChatsPrivacy).save()
+            LockdownPreviousPrivacy(callsEveryone: everyone(privacy.voiceCalls), invitesEveryone: everyone(privacy.groupInvitations), nonContactChats: privacy.globalSettings.nonContactChatsPrivacy).save(account: engine.account.peerId)
             let restrict: (SelectivePrivacySettings) -> SelectivePrivacySettings = {
                 if case let .enableEveryone(disableFor) = $0 { return .enableContacts(enableFor: [:], disableFor: disableFor, enableForPremium: false, enableForBots: false) }
                 return $0
@@ -65,14 +65,14 @@ final class LoomAppDataLockdownPrivacy {
             (calls, invites) = (restrict(privacy.voiceCalls), restrict(privacy.groupInvitations))
             nonContact = privacy.globalSettings.nonContactChatsPrivacy == .everybody ? .requirePremium : privacy.globalSettings.nonContactChatsPrivacy
         } else {
-            guard let previous = LockdownPreviousPrivacy.load() else { return nil }
+            guard let previous = LockdownPreviousPrivacy.load(account: engine.account.peerId) else { return nil }
             let restore: (SelectivePrivacySettings, Bool) -> SelectivePrivacySettings = { settings, wasEveryone in
                 guard wasEveryone, case let .enableContacts(_, disableFor, _, _) = settings else { return settings }
                 return .enableEveryone(disableFor: disableFor)
             }
             (calls, invites) = (restore(privacy.voiceCalls, previous.callsEveryone), restore(privacy.groupInvitations, previous.invitesEveryone))
             nonContact = previous.nonContactChats
-            LockdownPreviousPrivacy.clear()
+            LockdownPreviousPrivacy.clear(account: engine.account.peerId)
         }
         let engine = self.engine
         return combineLatest(engine.privacy.updateSelectiveAccountPrivacySettings(type: .voiceCalls, settings: calls),

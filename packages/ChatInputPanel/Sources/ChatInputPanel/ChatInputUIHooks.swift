@@ -2,7 +2,7 @@ import Foundation
 import AppAnalytics
 import ChatCore
 import InputView
-import LoomAppKit
+import PlatformServices
 import Postbox
 import TelegramCore
 import TelegramContext
@@ -16,14 +16,6 @@ public extension AppAction where Input == Void, Output == (any ChatWalletContext
     static var chatInputWalletContext: Self { .init("chatInput.walletContext") }
 }
 
-
-public extension AppAction where Input == ((StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, (String, CGRect?) -> Void), Output == LoomScreenHost? {
-    static var chatInputMakeEmojiPicker: Self { .init("chatInput.makeEmojiPicker") }
-}
-
-public extension AppAction where Input == (AnalyticsContext, (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, (String, CGRect?) -> Void), Output == LoomScreenHost? {
-    static var chatInputMakeEmojiPickerWithContext: Self { .init("chatInput.makeEmojiPickerWithContext") }
-}
 
 public enum ChatInputAppActions {
     private static func withPresentation<T>(_ context: any AccountContextProtocol, _ inherited: AnalyticsContext, _ body: (AnalyticsContext) -> T) -> T {
@@ -55,26 +47,6 @@ public enum ChatInputAppActions {
         }
     }
 
-    public static func makeEmojiPickerObserved(_ context: any AccountContextProtocol, analyticsContext: AnalyticsContext, sendAnimatedEmoji: @escaping (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void, sendEmoji: @escaping (String, CGRect?) -> Void) -> LoomScreenHost? {
-        withPresentation(context, analyticsContext) { origin in
-            let animated: (StickerPackItem, StarGift.UniqueGift?, StickerPackCollectionInfo?, Int32?, NSRect?) -> Void = { sticker, gift, collection, index, rect in
-                withPresentation(context, origin) { _ in sendAnimatedEmoji(sticker, gift, collection, index, rect) }
-            }
-            let plain: (String, CGRect?) -> Void = { emoji, rect in
-                withPresentation(context, origin) { _ in sendEmoji(emoji, rect) }
-            }
-            if AppActions.isRegistered(.chatInputMakeEmojiPickerWithContext) {
-                return AppActions.perform(.chatInputMakeEmojiPickerWithContext, context, (origin, animated, plain)) ?? nil
-            }
-            origin.scope?.exclude()
-            let unresolved = Analytics.shared.unresolvedContext()
-            let presentation = unresolved.beginPresentation()
-            defer { presentation.end() }
-            let controller = AppActions.perform(.chatInputMakeEmojiPicker, context, (animated, plain)) ?? nil
-            controller?.analyticsContext = unresolved
-            return controller
-        }
-    }
 }
 
 @available(macOS 10.15, *)
@@ -88,25 +60,23 @@ public struct ChatInputWalletHooks {
 
 public struct ChatInputUIHooks {
     public static var bindAudio: (any AccountContextProtocol, @escaping (String) -> MediaResource?, @escaping (String) -> Void) -> (key: String, close: () -> Void) = { _, _, _ in ("", {}) }
-    public let makeEntertainmentsPopover: (ChatInteraction) -> LoomScreenHost
+    public let bindEntertainment: (ChatInteraction) -> Void
     public let wallet: Any?
     public let highlightRichTextSyntax: (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void
-    public let isEntertainmentSidebarAvailable: (AnyObject?) -> Bool
-    public let isEntertainmentSidebarVisible: (AnyObject?) -> Bool
+    public let isEntertainmentSidebarAvailable: (PlatformWindow?) -> Bool
+    public let isEntertainmentSidebarVisible: (PlatformWindow?) -> Bool
     public let updateEntertainmentSidebar: (Bool) -> Void
 
-    public init(makeEntertainmentsPopover: @escaping (ChatInteraction) -> LoomScreenHost,
+    public init(bindEntertainment: @escaping (ChatInteraction) -> Void,
                 wallet: Any?,
                 highlightRichTextSyntax: @escaping (String, String, @escaping () -> TelegramPresentationTheme, @escaping ([RichTextSyntaxToken]?) -> Void) -> Void,
-                isEntertainmentSidebarAvailable: @escaping (AnyObject?) -> Bool,
+                isEntertainmentSidebarAvailable: @escaping (PlatformWindow?) -> Bool,
                 updateEntertainmentSidebar: @escaping (Bool) -> Void,
-                isEntertainmentSidebarVisible: @escaping (AnyObject?) -> Bool = { _ in false }) {
-        self.makeEntertainmentsPopover = makeEntertainmentsPopover
-        self.wallet = wallet
+                isEntertainmentSidebarVisible: @escaping (PlatformWindow?) -> Bool = { _ in false }) {
+        (self.bindEntertainment, self.wallet) = (bindEntertainment, wallet)
         self.highlightRichTextSyntax = highlightRichTextSyntax
-        self.isEntertainmentSidebarAvailable = isEntertainmentSidebarAvailable
+        (self.isEntertainmentSidebarAvailable, self.isEntertainmentSidebarVisible) = (isEntertainmentSidebarAvailable, isEntertainmentSidebarVisible)
         self.updateEntertainmentSidebar = updateEntertainmentSidebar
-        self.isEntertainmentSidebarVisible = isEntertainmentSidebarVisible
     }
 
     @available(macOS 10.15, *)
@@ -128,7 +98,7 @@ public struct ChatInputUIHooks {
     }
 
     public static let placeholder = ChatInputUIHooks(
-        makeEntertainmentsPopover: { _ in LoomScreenHost() }, wallet: nil,
+        bindEntertainment: { _ in }, wallet: nil,
         highlightRichTextSyntax: { _, _, _, completion in completion(nil) },
         isEntertainmentSidebarAvailable: { _ in false }, updateEntertainmentSidebar: { _ in }
     )

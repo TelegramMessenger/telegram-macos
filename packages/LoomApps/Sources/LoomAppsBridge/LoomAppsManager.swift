@@ -34,8 +34,16 @@ public final class LoomAppsManager {
 
     public func run(_ id: String, completion: @escaping (Result<LoomAppSession, LoomAppStoreError>) -> Void) {
         if let session = sessions[id] {
-            session.reload()
-            return completion(.success(session))
+            if (try? store.manifest(id)) == session.manifest {
+                session.reload()
+                return completion(.success(session))
+            }
+            let remove = session.onEnd
+            session.onEnd = { [weak self] ended in
+                remove?(ended)
+                self?.run(id, completion: completion)
+            }
+            return session.stop()
         }
         guard LoomPlatform.supportsUntrustedContent else {
             return completion(.failure(LoomAppStoreError("unavailable", "Loom apps need macOS 10.15 or later.")))

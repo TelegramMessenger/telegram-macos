@@ -1,6 +1,7 @@
-import Cocoa
+import Colors
+import Foundation
 import ChatDrawnRows
-import CoreText
+import LoomUI; import PlatformServices
 import InputDataUI
 import LoomCore
 import SwiftSignalKit
@@ -35,14 +36,14 @@ public enum ChatCompactThinkingLine {
     }
 
     public static func tick(_ key: AnyHashable, status: String) -> String {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let track = tracks[key]
         track?.lastSeen = now
         guard let planner, planner.handle("tick", [track?.plan ?? .null, .string(status), .double(now)]) else { return status }
         return planner.value(of: "tickValue")?.asString ?? status
     }
 
-    private static func layout(_ string: String, font: NSFont, color: NSColor) -> ChatHostSelectableText? {
+    private static func layout(_ string: String, font: LoomFont, color: PlatformColor) -> ChatHostSelectableText? {
         ChatHostSelectableText(ChatTextSpans(string, color: color, font: font), width: .greatestFiniteMagnitude, lines: 1,
                                alignment: .leading, mode: .textView)
     }
@@ -60,9 +61,9 @@ public enum ChatCompactThinkingLine {
         ])
     }
 
-    public static func add(_ key: AnyHashable, status: String, font: NSFont, color: NSColor, origin: CGPoint,
+    public static func add(_ key: AnyHashable, status: String, font: LoomFont, color: PlatformColor, origin: CGPoint,
                     families: inout ChatLoomBubbleFamilies, extras: inout ChatLoomTextBubble.Extras) -> Bool {
-        let now = CACurrentMediaTime()
+        let now = ProcessInfo.processInfo.systemUptime
         let track = makeTrack(key, now: now)
         guard let planner, planner.handle("update", [track.plan, .string(status), .double(now),
                                                         .double(ChatCompactRowsHooks.shared.scrambleDuration),
@@ -83,7 +84,7 @@ public enum ChatCompactThinkingLine {
         return true
     }
 
-    private static func glyphElements(_ display: String, full: ChatHostSelectableText, font: NSFont, color: NSColor, visibleGlyphs: [Value]?, dots: [Value], origin: CGPoint,
+    private static func glyphElements(_ display: String, full: ChatHostSelectableText, font: LoomFont, color: PlatformColor, visibleGlyphs: [Value]?, dots: [Value], origin: CGPoint,
                                       families: inout ChatLoomBubbleFamilies, extras: inout ChatLoomTextBubble.Extras) -> [Value]? {
         var children: [Value] = []
         func part(_ id: String, _ layout: ChatHostSelectableText, at point: CGPoint, keys: Value = .null) -> Bool {
@@ -103,8 +104,8 @@ public enum ChatCompactThinkingLine {
                 let upper = lower + string.utf16.count
                 defer { lower = upper }
                 guard !character.isWhitespace, case let .record(glyph) = value, let id = glyph["id"]?.asString else { continue }
-                let x = CTLineGetOffsetForStringIndex(measured, lower, nil)
-                let advance = max(0, CTLineGetOffsetForStringIndex(measured, upper, nil) - x)
+                let x = measured.offset(at: lower)
+                let advance = max(0, measured.offset(at: upper) - x)
                 guard let real = layout(string, font: font, color: color) else { continue }
                 guard part(id, real, at: align(real, to: full, x: x), keys: glyph["keys"] ?? .null) else { return nil }
                 for value in glyph["symbols"]?.asList ?? [] {
@@ -122,7 +123,7 @@ public enum ChatCompactThinkingLine {
         let length = display.utf16.count
         for (index, value) in dots.enumerated() {
             guard case let .record(style) = value, let id = style["id"]?.asString else { continue }
-            let x = CTLineGetOffsetForStringIndex(measured, length + index, nil)
+            let x = measured.offset(at: length + index)
             guard part(id, dot, at: align(dot, to: full, x: x), keys: style["keys"] ?? .null) else { return nil }
         }
         return children

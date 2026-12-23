@@ -39,11 +39,11 @@ final class SkinWindowTitlebar {
         window.showsFilledTitlebar = LoomSkinHost.titlebar != nil
         if let bar = LoomSkinHost.titlebar {
             usesSkinBackground = true
-            window.backgroundColor = (theme.colors.isDark ? bar.night : bar.day).flatMap(NSColor.init(cgColor:)) ?? theme.colors.background
+            window.backgroundColor = (theme.colors.isDark ? bar.night : bar.day).flatMap(NSColor.init(cgColor:)) ?? theme.colors.background.nsColor
             window.title = bar.unread && unread > 0 ? "\(bar.text) (\(unread))" : bar.text
         } else if usesSkinBackground {
             usesSkinBackground = false
-            window.backgroundColor = theme.colors.grayBackground
+            window.backgroundColor = theme.colors.grayBackground.nsColor
             window.title = ""
         }
     }

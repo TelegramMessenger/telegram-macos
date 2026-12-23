@@ -1,5 +1,5 @@
-import Cocoa
-import LoomAppKit; import FoundationUtils
+import PlatformServices; import FoundationUtils
+import Foundation; import LoomCore
 import LoomUI
 import TelegramUtils
 import InputTextView
@@ -26,21 +26,20 @@ final class ChatTextSendFlight {
         LoomFlights.cancel(ChatSendFlightIds.text, in: view?.window, animated: false)
     }
 
-    private func window(of view: ChatControllerView) -> NSWindow? {
-        guard !Platform.current.accessibility.reduceMotion, !TelegramUtilsHooks.shared.isLite(.animations),
-              view.history.documentOffset.y < 20 else { return nil }
-        return view.window
+    private func allowsLaunch(from view: ChatControllerView) -> Bool {
+        !Platform.current.accessibility.reduceMotion && !TelegramUtilsHooks.shared.isLite(.animations)
+            && view.history.documentOffset.y < 20
     }
 
     func launchChip(_ source: ChatTextSendFlightSource) {
         finishAll()
-        guard let view, let window = window(of: view) else { return }
-        launch(in: window, view: view, snapshot: source.contents, field: source.fieldRect, text: source.textRect, baseline: source.baseline)
+        guard let view, view.window != nil, allowsLaunch(from: view) else { return }
+        launch(from: view, snapshot: source.contents, field: source.fieldRect, text: source.textRect, baseline: source.baseline)
     }
 
     func launch(compactSource: Bool = false) {
         finishAll()
-        guard let view, let window = window(of: view) else { return }
+        guard let view, view.window != nil, allowsLaunch(from: view) else { return }
         let textView = view.inputView.textView
         let scrollView = textView.scrollView
         let fieldView = view.inputView.textFieldContainer
@@ -59,10 +58,11 @@ final class ChatTextSendFlight {
                 fieldBounds.size.width = min(fieldBounds.width, sourceWidth)
             }
         }
-        launch(in: window, view: view, snapshot: snapshot, field: fieldView.convert(fieldBounds, to: nil), text: scrollView.convert(scrollView.bounds, to: nil), baseline: baseline)
+        launch(from: view, snapshot: snapshot, field: fieldView.convert(fieldBounds, to: nil), text: scrollView.convert(scrollView.bounds, to: nil), baseline: baseline)
     }
 
-    private func launch(in window: NSWindow, view: ChatControllerView, snapshot: CGImage, field: NSRect, text: NSRect, baseline: NSPoint) {
+    private func launch(from view: ChatControllerView, snapshot: CGImage, field: NSRect, text: NSRect, baseline: NSPoint) {
+        guard let window = view.window else { return }
         view.loomHistoryList.list.flightWillLaunch(ChatSendFlightIds.text)
         LoomFlights.launch(LoomFlightLaunch(id: ChatSendFlightIds.text, frame: field, snapshot: snapshot, snapshotFrame: text,
                                             anchors: ["baseline": baseline], timeout: ChatSendFlightIds.handOverTimeout), in: window)

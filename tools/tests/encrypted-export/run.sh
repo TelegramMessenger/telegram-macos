@@ -5,6 +5,7 @@ PACKAGE="$ROOT/packages/ChatExportUI"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/encrypted-export.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/Sources" "$WORK/Tests"
+ln -s "$ROOT/packages/BoundedInflate" "$WORK/BoundedInflate"
 ln -s "$PACKAGE/Sources/ExportArchive" "$WORK/Sources/ExportArchive"
 ln -s "$PACKAGE/Tests/ExportArchiveTests" "$WORK/Tests/ExportArchiveTests"
 cat > "$WORK/Package.swift" <<'MANIFEST'
@@ -13,9 +14,10 @@ import PackageDescription
 let package = Package(
     name: "EncryptedExportTests",
     platforms: [.macOS(.v10_13)],
+    dependencies: [.package(name: "BoundedInflate", path: "BoundedInflate")],
     targets: [
-        .target(name: "ExportArchive", path: "Sources/ExportArchive"),
-        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive"], path: "Tests/ExportArchiveTests"),
+        .target(name: "ExportArchive", dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")], path: "Sources/ExportArchive"),
+        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/ExportArchiveTests"),
     ]
 )
 MANIFEST

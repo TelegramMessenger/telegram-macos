@@ -1,0 +1,25 @@
+component ThemeChatPreview(wallpaper, outgoing, radius, tail, icons, line) {
+    let r = min(radius, 15)
+    let o = tail == "tdesktop" ? 0 : r
+    let end = 144 - o
+    let silhouette = "M" + r + " 0H" + (144 - r) + "A" + r + " " + r + " 0 0 1 144 " + r + "V" + (30 - o)
+        + (o == 0 ? "" : "A" + o + " " + o + " 0 0 1 " + end + " 30") + "H" + r + "A" + r + " " + r + " 0 0 1 0 " + (30 - r) + "V" + r + "A" + r + " " + r + " 0 0 1 " + r + " 0Z"
+        + (tail == "tdesktop" ? "M144 20C144.75 20 144.5 26.25 150 29.2V30H144Z" : tail == "none" ? "" : "M128 15H144V22H128ZM144 21.5A11.5 10.5 0 0 0 148.6 30Q135 30 135 21.5Z")
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 320, height: 320).background("preview_canvas")
+        if wallpaper { Image("wallpaper").contentMode("stretch").frame(width: 320, height: 320) }
+        for y in [0, 270] key y { Rect().frame(width: 320, height: 50).offset(x: 0, y: y).background("preview_bar") }
+        for y in [50, 270] key y { Rect().frame(width: 320, height: line).offset(x: 0, y: y).background("preview_line") }
+        Circle().fill("preview_avatar").frame(width: 36, height: 36).offset(x: 20, y: 7)
+        Image("actions").tint("preview_accent").contentMode("stretch").frame(width: icons.actions.width, height: icons.actions.height)
+            .offset(x: 300 - icons.actions.width, y: (50 - icons.actions.height) / 2)
+        Image("attach").tint("preview_icon").contentMode("stretch").frame(width: icons.attach.width, height: icons.attach.height)
+            .offset(x: 20, y: 270 + (50 - icons.attach.height) / 2)
+        Image("voice").tint("preview_icon").contentMode("stretch").frame(width: icons.voice.width, height: icons.voice.height)
+            .offset(x: 300 - icons.attach.width, y: 270 + (50 - icons.voice.height) / 2)
+        Rect().frame(width: 60, height: 20).offset(x: 130, y: 170).background("preview_service").cornerRadius(10)
+        Rect().frame(width: 150, height: 30).gradient(colors: count(outgoing) == 1 ? [outgoing[0], outgoing[0]] : outgoing, start: [0, 0], end: [0, 1])
+            .mask(path: silhouette).offset(x: 160, y: 230)
+        Path(silhouette).contentMode("original").fill("preview_incoming").frame(width: 150, height: 30).scale(x: -1, y: 1).offset(x: 10, y: 200)
+    }.frame(width: 320, height: 320).accessibility(role: "none")
+}

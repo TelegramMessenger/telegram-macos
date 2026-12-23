@@ -1,5 +1,5 @@
-import ImageDecodeXPC
-import Cocoa
+import ImageDecodeXPC; import PlatformServices
+import Foundation
 import LockdownDialogs
 import SwiftSignalKit
 import LoomAppKit; import Colors
@@ -25,14 +25,14 @@ import LoomTelegram
 import LoomCore
 
 public final class GalleryInteractions {
-    public var dismiss: (NSEvent) -> KeyHandlerResult = { _ in .rejected }
+    public var dismiss: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var close: () -> Void = {}
-    public var next: (NSEvent) -> KeyHandlerResult = { _ in .rejected }
+    public var next: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var select: (MGalleryItem) -> Void = { _ in }
-    public var previous: (NSEvent) -> KeyHandlerResult = { _ in .rejected }
+    public var previous: (PlatformInputEvent) -> KeyHandlerResult = { _ in .rejected }
     public var showActions: (LoomPresentationHost) -> KeyHandlerResult = { _ in .rejected }
     public var share: (LoomPresentationHost) -> Void = { _ in }
-    public var showContextMenu: (NSEvent, NSView) -> Void = { _, _ in }
+    public var showContextMenu: (PlatformInputEvent, PlatformHost) -> Void = { _, _ in }
     public var openInfo: (PeerId) -> Void = { _ in }
     public var openMessage: () -> Void = {}
     public var zoomIn: () -> Void = {}
@@ -209,7 +209,7 @@ fileprivate func galleryTransition(to: [ChatHistoryEntry], context: any AccountC
     }
 }
 
-public class GalleryViewer: NSResponder {
+public class GalleryViewer {
     public let window: Window
     private var controls: GalleryControls!
     private var controlsController: LoomScreenHost?
@@ -234,7 +234,6 @@ public class GalleryViewer: NSResponder {
     public var cachedPeerData: CachedPeerData?
     private var captureExclusionRemover: (() -> Void)?
     fileprivate var firstStableId: AnyHashable? = nil
-    public required convenience init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     public let type: GalleryAppearType
     public let chatMode: ChatMode?
     public let chatLocation: ChatLocation?
@@ -268,13 +267,12 @@ public class GalleryViewer: NSResponder {
         self.window.title = L.voiceOver.galleryTitle
         self.window.isOpaque = false
         self.window.backgroundColor = .clear
-        backdrop.backgroundColor = NSColor(white: chrome.white, alpha: chrome.alpha).cgColor
+        backdrop.backgroundColor = PlatformColor(white: chrome.white, alpha: chrome.alpha).cgColor
         backdrop.frame = bounds
         var topInset: CGFloat = 0
         if #available(macOS 12.0, *) { topInset = screen?.safeAreaInsets.top ?? 0 }
-        self.pager = GalleryPageController(frame: bounds, contentInset: NSEdgeInsets(left: 0, right: 0, top: topInset, bottom: chrome.bottom), interactions: interactions, window: window, reversed: reversed)
+        self.pager = GalleryPageController(frame: bounds, contentInset: PlatformEdgeInsets(top: topInset, left: 0, bottom: chrome.bottom, right: 0), interactions: interactions, window: window, reversed: reversed)
 
-        super.init()
 
         interactions.close = { [weak self] in
             guard let pager = self?.pager else { return }
@@ -332,7 +330,7 @@ public class GalleryViewer: NSResponder {
             if let event = Platform.current.input.nativeEvent { _ = self?.interactions.dismiss(event) }
             return true
         }
-        let pagerKeys: [(KeyboardKey, NSEvent.ModifierFlags?, (GalleryPageController) -> () -> Void)] = [
+        let pagerKeys: [(KeyboardKey, PlatformModifierFlags?, (GalleryPageController) -> () -> Void)] = [
             (.F, nil, GalleryPageController.toggleFullScreen),
             (.Minus, nil, GalleryPageController.zoomOut),
             (.Equal, nil, GalleryPageController.zoomIn),
@@ -357,9 +355,9 @@ public class GalleryViewer: NSResponder {
         let controller = (context as? LoomUIContextProviding).flatMap {
             LoomScreens.make(.bundled(id: "gallery.controls", bundle: .module), environment: $0.loomUI, account: context, images: controls.avatars) as? LoomScreenController
         }
-        if let controller { controls.attach(controller) }
         self.controlsController = controller
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
+        if let controller { controls.attach(controller) }
         pager.controlsDocument = controller?.loomView
 
         pager.view.layer?.insertSublayer(backdrop, at: 0)
@@ -370,18 +368,22 @@ public class GalleryViewer: NSResponder {
         }
     }
 
-    @objc open func windowDidResignKey() {
-        if fullScreenVideoWindow != nil { return }
-        window.makeKeyAndOrderFront(self)
+    private var keyObservers: [NSObjectProtocol] = []
+
+    public func windowDidResignKey() {
+        if Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
-    @objc open func applicationDidBecomeActive() {
-        (fullScreenVideoWindow ?? window).makeKeyAndOrderFront(self)
+    private func observeKeyWindow() {
+        keyObservers = [
+            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: nil) { [weak self] _ in self?.windowDidResignKey() },
+            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
+                if let self { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
+            }]
     }
 
-    private var fullScreenVideoWindow: NSWindow? {
-        let window = self.window
-        return NSApp.windows.first(where: { $0 !== window && $0.isVisible && $0.level == .screenSaver && $0.canBecomeKey })
+    static func keyOwner(for window: LoomHostWindow) -> LoomHostWindow {
+        Platform.current.application.competingWindow(excluding: window) as? LoomHostWindow ?? window
     }
 
     public var pagerSize: NSSize {
@@ -706,7 +708,7 @@ public class GalleryViewer: NSResponder {
         var setMain = false
     }
 
-    private func showControlsPopoverReady(_ control: LoomPresentationHost, event: NSEvent, savedGifs: [RecentMediaItem]) {
+    private func showControlsPopoverReady(_ control: LoomPresentationHost, event: PlatformInputEvent, savedGifs: [RecentMediaItem]) {
         let context = self.context
         let selected = pager.selectedItem
         let message = selected?.entry.message
@@ -830,7 +832,7 @@ public class GalleryViewer: NSResponder {
     public func showControlsPopover(_ control: LoomPresentationHost) {
         guard let window = control.window else { return }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: nil)
-        guard let event = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) else { return }
+        guard let event = Platform.current.input.pointerEvent(.mouseUp, at: point, in: window) else { return }
         let _savedGifsCount: Signal<[RecentMediaItem], NoError> = context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [Namespaces.OrderedItemList.CloudRecentGifs], namespaces: [Namespaces.ItemCollection.CloudStickerPacks], aroundIndex: nil, count: 100) |> take(1) |> map {
             $0.orderedItemListsViews[0].items.compactMap {
                 $0.contents.get(RecentMediaItem.self)
@@ -925,7 +927,7 @@ public class GalleryViewer: NSResponder {
         }
     }
 
-    public func showContextMenu(event: NSEvent, for view: NSView) {
+    public func showContextMenu(event: PlatformInputEvent, for view: PlatformHost) {
         var actions: [String: () -> Void] = [:]
         if let item = pager.selectedItem, item.entry.message?.adAttribute == nil {
             let context = self.context
@@ -1022,7 +1024,10 @@ public class GalleryViewer: NSResponder {
                         showInFinder(file, account: context.account)
                         self?.close(false)
                     }
-                    _ = (copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true) |> map { _ in } |> deliverOnMainQueue |> take(1) |> then(showSaveModal(for: self.window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0))).start()
+                    let window = self.window
+                    _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, shouldBlur: false, kind: kind, onReveal: reveal, delay: 3.0), failure: {
+                        LoomAppUI.toast(L.unscoped.unknownError, for: window)
+                    }).start()
                     return
                 }
             }
@@ -1081,7 +1086,7 @@ public class GalleryViewer: NSResponder {
         }
     }
 
-    @objc public func copy(_: Any? = nil) {
+    public func copy(_: Any? = nil) {
         if pager.selectedItem.map(isItemProtected) != true, pager.copySelectedText() { return }
         authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.copyAuthorizedMedia() }
     }
@@ -1099,12 +1104,12 @@ public class GalleryViewer: NSResponder {
                 if name.nsstring.pathExtension.isEmpty, !path.nsstring.pathExtension.isEmpty { name += "." + path.nsstring.pathExtension }
                 let copy = item.entry.file.map { lockdownFileTemporaryCopy($0, path: path, fileName: name) }
                     ?? MediaBoxContent.temporaryCopy(path: path, fileName: name)
-                let image = isPhoto ? copy.flatMap { NSImage(isolatedContentsOfFile: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) } : nil
+                let image = isPhoto ? copy.flatMap { isolatedCGImage(contentsOf: URL(fileURLWithPath: $0)) } : nil
                 return (copy.map { URL(fileURLWithPath: $0) }, image)
             } |> deliverOnMainQueue
             operationDisposable.set(prepared.start(next: { url, image in
                 if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-                Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [$0] } ?? [])
+                Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [PlatformImage($0)] } ?? [])
             }))
         } else if let item = item as? MGalleryExternalVideoItem {
             let pb = Platform.current.pasteboard
@@ -1116,8 +1121,7 @@ public class GalleryViewer: NSResponder {
     private func interactionSourceAnchor(for stableId: AnyHashable, ignore ignoreStableId: AnyHashable? = nil, animateIn: Bool) -> InteractionContentAnchor? {
         if let firstStableId, let innerIndex = stableId.base as? Int {
             if let ignore = ignoreStableId?.base as? Int, ignore == innerIndex { return nil }
-            guard let view = delegate?.contentInteractionView(for: firstStableId, animateIn: false), view.subviews.indices.contains(innerIndex) else { return nil }
-            return InteractionContentAnchor(view: view.subviews[innerIndex])
+            return delegate?.contentInteractionAnchor(for: firstStableId, animateIn: false)?.child(innerIndex)
         }
         return ignoreStableId != stableId ? delegate?.contentInteractionAnchor(for: stableId, animateIn: animateIn) : nil
     }
@@ -1135,8 +1139,7 @@ public class GalleryViewer: NSResponder {
                   self.chrome.height > 0, self.chrome.alpha > 0, self.backdrop.superlayer != nil else { return self.close() }
             if let startTime = self.contentInteractions?.timeCodeInitializer { (self.pager.selectedItem as? MGalleryVideoItem)?.startTime = startTime }
             self.updateCaptureExclusion()
-            NotificationCenter.default.addObserver(self, selector: #selector(windowDidResignKey), name: NSWindow.didResignKeyNotification, object: self.window)
-            NotificationCenter.default.addObserver(self, selector: #selector(applicationDidBecomeActive), name: Platform.current.application.notification(.didBecomeActive), object: nil)
+            self.observeKeyWindow()
             self.context.window.resignFirstResponder()
             self.backdrop.removeAnimation(forKey: "opacity")
             self.backdrop.opacity = 0
@@ -1160,10 +1163,13 @@ public class GalleryViewer: NSResponder {
         Analytics.shared.screens.hideStandalone(owner: self)
         disposable.dispose()
         readyDispose.set(nil)
-        NotificationCenter.default.removeObserver(self)
+        keyObservers.forEach(NotificationCenter.default.removeObserver)
         window.ignoresMouseEvents = true
         pager.prepareForClose()
-        (pager.selectedItem as? MGalleryVideoItem)?.deactivateMediaControls()
+        if let item = pager.selectedItem as? MGalleryVideoItem {
+            endFullScreenPlayback(isFullscreen: item.isFullscreen, exit: item.toggleFullScreen, pause: item.pause)
+            item.deactivateMediaControls()
+        }
         if animated && !direct && window.isVisible && !pager.lockedTransition {
             let presentationGeneration = self.presentationGeneration
             ContainedViewLayoutTransition.animated(duration: chrome.fade, curve: .easeOut).updateAlpha(layer: backdrop, alpha: 0)
@@ -1179,7 +1185,7 @@ public class GalleryViewer: NSResponder {
                 viewer = nil
                 playPipIfNeeded()
             }, addAccesoryOnCopiedView: { [weak self] stableId, view in
-                if let stableId { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: view) }
+                if let stableId, let native = view.appKitView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
             })
         } else {
             window.orderOut(nil)
@@ -1223,6 +1229,12 @@ public class GalleryViewer: NSResponder {
         captureExclusionRemover?()
         captureExclusionRemover = nil
     }
+}
+
+func endFullScreenPlayback(isFullscreen: Bool, exit: () -> Void, pause: () -> Void) {
+    guard isFullscreen else { return }
+    exit()
+    pause()
 }
 
 public func closeGalleryViewer(_ animated: Bool) {

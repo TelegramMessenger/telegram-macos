@@ -200,6 +200,7 @@ func personalChannelBackground(r, data) = r.background ?? (data.icon == "" ? dat
 func personalChannelPressColor(r, data) = r.pressColor ?? (data.icon == "" ? "highlight" : "#ffffff1a")
 func personalChannelPreview(p) = p.plain ? previews.plain(p.model) : previews.spans(p.model, false)
 func personalChannelLoading(r) = r.loading != nil ? r.loading != false : (r.isLoading == true && r.date == nil)
+func personalChannelStatus(status) = status.peerId != nil && status.peerId != "" ? "peerStatus:" + status.peerId + ":big:tint=accent" : status.image
 func rowCornerRadius(explicit, rounded) = explicit ?? (rounded == true ? 26 : 0)
 func actionPressColor(r, data) = r.pressColor ?? (r.enabled == false ? "" : data.icon != "" && r.isActionRow == true ? "#ffffff1a" : "highlight")
 
@@ -261,7 +262,7 @@ component PersonalChannel(r, data) {
             RichLabel(spans: r.title.spans).lineLimit(1).frame(width: r.title.width, height: r.title.height)
                 .margin(leading: titleX, top: titleY).accessibility(role: "none").id("title:" + r.id)
             if r.status != null {
-                Media(r.status.image).frame(width: r.status.width, height: r.status.height)
+                Media(personalChannelStatus(r.status)).frame(width: r.status.width, height: r.status.height)
                     .margin(leading: r.status.x ?? (titleX + r.title.width + 2), top: r.status.y ?? (titleY - 1)).id("status:" + r.id).accessibility(role: "none")
             }
             if r.preview != null {
@@ -515,10 +516,7 @@ component InfoRowButton(image, width, height, scale) {
 }
 
 component InfoTextRow(r, data) {
-    let right = data.width - (stackedField(r) ? 19 : 14)
     let button = rowButton(r)
-    let buttonX = r.buttonX ?? (right - button.w)
-    let qrX = r.qrX ?? ((button.kind == "" ? right : buttonX) - r.qrW - 4)
     ZStack(alignment: .topLeading) {
         if !r.launchOnly {
             if r.kind == "birthday" {
@@ -527,62 +525,70 @@ component InfoTextRow(r, data) {
                 InfoTextValue(r: r, data: data)
             }
         }
-        CaptionCodeHeaders(r: r, x: infoLeading(data), data: data)
-        if r.more {
-            ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: 0) {
-                let moreWidth = r.moreW ?? (r.moreCaptionWidth + 10)
-                let moreX = r.moreX ?? (data.width - moreWidth - 14)
-                let bottom = r.hasLaunch ? (r.textY + r.textHeight + 1) : (r.height - 9)
-                let moreY = (r.moreY ?? (bottom - r.moreH)) - r.textY
-                let shadowX = r.shadowX ?? (data.width - 114)
-                let shadowY = (r.shadowY ?? (bottom - 20)) - r.textY
-                if data.icon == "" {
-                    ProfileFade(width: 120, height: 20, fill: data.fill).margin(leading: shadowX, top: shadowY)
-                        .accessibility(role: "none").id("more:shadow:" + r.id)
-                    ColorFill(color: data.fill) {}.frame(width: moreWidth, height: r.moreH)
-                        .margin(leading: moreX, top: moreY).accessibility(role: "none").id("more:background:" + r.id)
-                } else {
-                    ProfileFade(width: 120, height: 20, space: "profileCard")
-                        .margin(leading: shadowX, top: shadowY).accessibility(role: "none").id("more:shadow:" + r.id)
-                    ProfileGradient(space: "profileCard", samples: 2, sampleAt: r.moreH / 2).frame(width: moreWidth, height: r.moreH)
-                        .margin(leading: moreX, top: moreY).accessibility(role: "none").id("more:background:" + r.id)
+        if r.codeHeaders != nil || r.more || r.desc != "" || r.qr || button.kind != "" {
+            let right = data.width - (stackedField(r) ? 19 : 14)
+            let buttonX = r.buttonX ?? (right - button.w)
+            let qrX = r.qrX ?? ((button.kind == "" ? right : buttonX) - r.qrW - 4)
+            CaptionCodeHeaders(r: r, x: infoLeading(data), data: data)
+            if r.more {
+                ProfileLabeledValue(part: "value", labelY: r.labelY, textY: r.textY, textHeight: r.textHeight, leading: 0) {
+                    let moreWidth = r.moreW ?? (r.moreCaptionWidth + 10)
+                    let moreX = r.moreX ?? (data.width - moreWidth - 14)
+                    let bottom = r.hasLaunch ? (r.textY + r.textHeight + 1) : (r.height - 9)
+                    let moreY = (r.moreY ?? (bottom - r.moreH)) - r.textY
+                    let shadowX = r.shadowX ?? (data.width - 114)
+                    let shadowY = (r.shadowY ?? (bottom - 20)) - r.textY
+                    if data.icon == "" {
+                        ProfileFade(width: 120, height: 20, fill: data.fill).margin(leading: shadowX, top: shadowY)
+                            .accessibility(role: "none").id("more:shadow:" + r.id)
+                        ColorFill(color: data.fill) {}.frame(width: moreWidth, height: r.moreH)
+                            .margin(leading: moreX, top: moreY).accessibility(role: "none").id("more:background:" + r.id)
+                    } else {
+                        ProfileFade(width: 120, height: 20, space: "profileCard")
+                            .margin(leading: shadowX, top: shadowY).accessibility(role: "none").id("more:shadow:" + r.id)
+                        ProfileGradient(space: "profileCard", samples: 2, sampleAt: r.moreH / 2).frame(width: moreWidth, height: r.moreH)
+                            .margin(leading: moreX, top: moreY).accessibility(role: "none").id("more:background:" + r.id)
+                    }
+                    TintedLabel(text: infoMoreText(), font: "row", ink: data.icon == "" ? "link" : "white")
+                        .markdown(["links": true, "linkColor": data.icon == "" ? "link" : "white"]).accessibility(role: "")
+                        .onLink { ui.publish(["openLink", infoMoreLink(r, data)]) }
+                        .frame(width: moreWidth - 10, height: r.moreH).margin(leading: moreX + (r.moreLeadingInset ?? (text.rightToLeft(infoMoreText()) ? 0 : 10)), top: moreY).id("more:" + r.id)
                 }
-                TintedLabel(text: infoMoreText(), font: "row", ink: data.icon == "" ? "link" : "white")
-                    .markdown(["links": true, "linkColor": data.icon == "" ? "link" : "white"]).accessibility(role: "")
-                    .onLink { ui.publish(["openLink", infoMoreLink(r, data)]) }
-                    .frame(width: moreWidth - 10, height: r.moreH).margin(leading: moreX + (r.moreLeadingInset ?? (text.rightToLeft(infoMoreText()) ? 0 : 10)), top: moreY).id("more:" + r.id)
             }
-        }
-        if r.desc != "" {
-            if r.descSpans != nil {
-                RichLabel(spans: r.descSpans).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
-            } else {
-                TintedLabel(text: r.desc, font: r.descSize, ink: r.descColor).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
+            if r.desc != "" {
+                if r.descSpans != nil {
+                    RichLabel(spans: r.descSpans).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
+                } else {
+                    TintedLabel(text: r.desc, font: r.descSize, ink: r.descColor).lineLimit(1).frame(width: r.descW, height: r.descH).margin(leading: r.descX ?? (right - r.descW), top: r.descY ?? 12)
+                }
             }
-        }
-        if r.qr {
-            InfoRowButton(image: icon(data, "qr"), width: r.qrW, height: r.qrH, scale: 0.95)
-                .margin(leading: qrX, top: r.qrY ?? round((r.height - r.qrH) / 2)).id("qr:" + r.id)
-                .accessibility(l10n("VoiceOver.Common.QRCode"))
-                .onTap { emit("rowPress", r.index, "qr", profileRowCardKey(r, data)) }
-        }
-        if r.kind == "ownPhone" {
-            let tint = data.icon == "" ? "grayIcon" : "white"
-            ImageButton(image: (data.phoneVisible ? "theme:Icon_Eye_On:" : "theme:Icon_Eye_Off:") + tint, width: 28, height: 28, scale: 1.03, animated: false)
-                .margin(leading: buttonX, top: round((r.height - 28) / 2)).id("togglePhone:" + r.id)
-                .accessibility(l10n(data.phoneVisible ? "Profile.HidePhoneNumber" : "Profile.ShowPhoneNumber"))
-                .onTap { emit("togglePhone") }
-        } else if r.kind == "birthday" && button.kind == "gift" {
-            InfoRowButton(image: icon(data, "gift"), width: button.w, height: button.h, scale: 1.03)
-                .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id("birthday:gift")
-                .accessibility(rowButtonLabel(r))
-                .onLongPress {}
-                .onTap { emit("rowPress", r.index, "gift", profileRowCardKey(r, data)) }
-        } else if button.kind != "" {
-            InfoRowButton(image: icon(data, button.kind), width: button.w, height: button.h, scale: r.kind == "topicAddress" ? 1.03 : (r.kind == "peerId" ? 1 : 0.95))
-                .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id(button.kind + ":" + r.id)
-                .accessibility(rowButtonLabel(r))
-                .onTap { emit("rowPress", r.index, button.kind, profileRowCardKey(r, data)) }
+            if r.qr {
+                InfoRowButton(image: icon(data, "qr"), width: r.qrW, height: r.qrH, scale: 0.95)
+                    .margin(leading: qrX, top: r.qrY ?? round((r.height - r.qrH) / 2)).id("qr:" + r.id)
+                    .accessibility(l10n("VoiceOver.Common.QRCode"))
+                    .onTap { emit("rowPress", r.index, "qr", profileRowCardKey(r, data)) }
+            }
+            if r.kind == "ownPhone" {
+                let tint = data.icon == "" ? "grayIcon" : "white"
+                let eye = (data.phoneVisible ? "theme:Icon_Eye_On:" : "theme:Icon_Eye_Off:") + tint
+                IconButtonFrame(image: eye) {
+                    Icon(name: eye, size: 21)
+                }.spacing(0).justify(.center).pixelCenter().frame(width: button.w, height: button.h).pressScale(0.95).pressOpacity(1)
+                    .margin(leading: buttonX - 2, top: round((r.height - button.h) / 2)).id("togglePhone:" + r.id)
+                    .accessibility(l10n(data.phoneVisible ? "Profile.HidePhoneNumber" : "Profile.ShowPhoneNumber"))
+                    .onTap { emit("togglePhone") }
+            } else if r.kind == "birthday" && button.kind == "gift" {
+                InfoRowButton(image: icon(data, "gift"), width: button.w, height: button.h, scale: 1.03)
+                    .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id("birthday:gift")
+                    .accessibility(rowButtonLabel(r))
+                    .onLongPress {}
+                    .onTap { emit("rowPress", r.index, "gift", profileRowCardKey(r, data)) }
+            } else if button.kind != "" {
+                InfoRowButton(image: icon(data, button.kind), width: button.w, height: button.h, scale: r.kind == "topicAddress" ? 1.03 : (r.kind == "peerId" ? 1 : 0.95))
+                    .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id(button.kind + ":" + r.id)
+                    .accessibility(rowButtonLabel(r))
+                    .onTap { emit("rowPress", r.index, button.kind, profileRowCardKey(r, data)) }
+            }
         }
         if r.kind == "about" {
             let launchTitle = rowLaunchTitle(r)
@@ -623,34 +629,7 @@ let pendingDelay = 0.25
 func rowWaiting(r, data, pending) = pending == nil ? false : pending.index == r.index && pending.card == profileRowCardKey(r, data)
 
 component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
-    if r.kind == "footer" || r.kind == "header" {
-        ZStack(alignment: .topLeading) {
-            if r.kind == "footer" { ProfileSectionSurface(part: "footer", height: r.height, colored: data.icon != "") }
-            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.tint ?? "text").onLink { ui.publish(["openLink", url]) }
-                .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
-                .accessibility(r.spoken ?? "", role: r.hosted && r.spoken == "" ? "none" : "")
-                .id(r.hosted ? "section-text:" + (profileRowCardKey(r, data) ?? "") + r.index : "")
-            CaptionCodeHeaders(r: r, x: r.textX, data: data)
-        }.frame(height: r.height).fillWidth().anchor(.topLeading)
-            .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
-    } else if r.kind == "unofficialWarning" {
-        UnofficialWarning(r: r)
-    } else if r.kind == "personalChannel" {
-        PersonalChannel(r: r, data: data)
-    } else if r.kind == "community" {
-        Community(r: r, data: data)
-    } else if r.contactMode != nil {
-        HStack(spacing: 0) {
-            ProfileMediaListRow(label: r.name, mode: r.contactMode, height: r.height)
-                .accessibility(r.name, role: "button")
-                .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }.id(r.id).grow()
-            if r.contactMode == 31 {
-                HeaderGlyph(icon: "icon.profile_add_member", width: 24, height: 24, id: "addSubscriber")
-                    .accessibility(l10n("PeerInfo.AddMember"), role: "button")
-                    .onTap { emit("rowPress", r.index, "inviteMember", profileRowCardKey(r, data)) }.id("invite:" + r.id).margin(trailing: 12)
-            }
-        }.fillWidth()
-    } else if r.kind == "action" {
+    if r.kind == "action" && r.contactMode == nil {
         let waiting = rowWaiting(r, data, pending)
         let titleX = actionTitleX(r)
         let titleY = r.titleY ?? (r.hasAgentSubtitle ? 5 : r.titleTopInset == nil ? 11 : r.titleTopInset - 1)
@@ -662,69 +641,73 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
         let bottomRadius = rowCornerRadius(r.bottomRadius, r.roundBottom)
         ProfileActionRowFrame(height: r.height, topRadius: topRadius, bottomRadius: bottomRadius,
                               clipped: r.topRadius != null || r.roundTop != null, press: actionPressColor(r, data)) {
-            if r.agentName != nil && r.leadingIcon != nil {
-                ProfileAgentThumbnail(side: r.leadingIcon.width) {
-                    AgentIcon(image: r.leadingIcon.image, name: r.agentName, side: r.leadingIcon.width, ready: agentIcons[r.leadingIcon.image])
-                }.margin(leading: r.leadingIcon.x ?? r.leadingInset, top: r.leadingIcon.y ?? round((r.height - r.leadingIcon.height) / 2)).id("icon:" + r.id)
-            } else if r.leadingIcon != null {
-                ListIcon(name: r.leadingIcon.image).frame(width: r.leadingIcon.width, height: r.leadingIcon.height)
-                    .margin(leading: r.leadingIcon.x ?? r.leadingInset, top: r.leadingIcon.y ?? round((r.height - r.leadingIcon.height) / 2)).id("icon:" + r.id)
+            if r.leadingIcon != nil {
+                if r.agentName != nil {
+                    ProfileAgentThumbnail(side: r.leadingIcon.width) {
+                        AgentIcon(image: r.leadingIcon.image, name: r.agentName, side: r.leadingIcon.width, ready: agentIcons[r.leadingIcon.image])
+                    }.margin(leading: r.leadingIcon.x ?? r.leadingInset, top: r.leadingIcon.y ?? round((r.height - r.leadingIcon.height) / 2)).id("icon:" + r.id)
+                } else {
+                    ListIcon(name: r.leadingIcon.image).frame(width: r.leadingIcon.width, height: r.leadingIcon.height)
+                        .margin(leading: r.leadingIcon.x ?? r.leadingInset, top: r.leadingIcon.y ?? round((r.height - r.leadingIcon.height) / 2)).id("icon:" + r.id)
+                }
             }
             RichLabel(spans: r.title, role: "row").lineLimit(1).frame(width: r.titleW, height: r.titleH)
                 .margin(leading: titleX, top: titleY)
                 .selectable(false).accessibility(role: "none")
-            if r.subtitle != null {
-                if r.subtitle.spans != null {
-                    RichLabel(spans: r.subtitle.spans).frame(width: r.subtitle.width, height: r.subtitle.height)
-                        .margin(leading: r.subtitle.x ?? titleX, top: r.subtitle.y ?? (r.height - r.subtitle.height - 5)).selectable(false)
-                        .accessibility(role: "none").id("subtitle:" + r.id)
-                } else {
-                    BusinessText(field: r.subtitle, lines: 1, alignment: .leading).id("subtitle:" + r.id)
-                }
-            }
-            if value != null {
-                if value.background != null {
-                    ColorFill(color: valuePressed && !pressedValue.outside ? "#00000000" : value.background) {}
-                        .frame(width: value.width, height: value.height)
-                        .margin(leading: floor(value.x), top: value.y)
-                        .offset(x: value.x - floor(value.x), y: 0).accessibility(role: "none").opacity(waiting ? 0 : 1)
-                }
-                if value.spans != null {
-                    RichLabel(spans: value.spans).frame(width: value.width, height: value.height)
-                        .margin(leading: floor(value.x), top: value.y).offset(x: value.x - floor(value.x), y: 0)
-                        .selectable(false).accessibility(role: "none").opacity(waiting ? 0 : 1).id("value:" + r.id)
-                } else {
-                    BusinessText(field: value, lines: 1, alignment: .leading).opacity(waiting ? 0 : 1).id("value:" + r.id)
-                }
-            }
-            if r.check != null {
-                Picture(name: "check").frame(width: r.check.width, height: r.check.height).hidden(!r.check.on || waiting)
-                    .margin(leading: r.check.x ?? (r.rightEdge - r.check.width), top: r.check.y ?? (round((r.height - r.check.height) / 2) - 1)).id("check:" + r.id)
-            }
-            if r.loading != null {
-                BusyIndicator(variant: .tinted, ink: r.loading.color).frame(width: 20, height: 20)
-                    .margin(leading: r.loading.x ?? (r.rightEdge - 20), top: r.loading.y ?? (round((r.height - 20) / 2) - 1)).id("loading:" + r.id)
-            }
-            if r.balance != nil {
-                HStack(spacing: 2, alignment: .center) {
-                    for part in r.balance key part.image {
-                        HStack(spacing: part.spacing, alignment: .center) {
-                            Picture(name: part.image).frame(width: part.width, height: part.height)
-                            TintedLabel(text: part.text, font: 13, ink: r.balanceColor).lineLimit(1)
-                        }.id("balance:" + r.id + ":" + part.image)
+            if r.subtitle != nil || value != nil || r.check != nil || r.loading != nil || r.balance != nil || r.valueImage != nil || r.identicon != nil {
+                if r.subtitle != null {
+                    if r.subtitle.spans != null {
+                        RichLabel(spans: r.subtitle.spans).frame(width: r.subtitle.width, height: r.subtitle.height)
+                            .margin(leading: r.subtitle.x ?? titleX, top: r.subtitle.y ?? (r.height - r.subtitle.height - 5)).selectable(false)
+                            .accessibility(role: "none").id("subtitle:" + r.id)
+                    } else {
+                        BusinessText(field: r.subtitle, lines: 1, alignment: .leading).id("subtitle:" + r.id)
                     }
-                }.justify(.end).pixelCenter("round").frame(width: max(0, r.rightEdge - r.next.width - 6), height: r.height)
-                    .offset(y: -2).opacity(waiting ? 0 : 1).accessibility(role: "none").id("value:" + r.id)
-            }
-            if r.valueImage != null {
-                Picture(name: r.valueImage.image).frame(width: r.valueImage.width, height: r.valueImage.height)
-                    .margin(leading: r.valueImage.x ?? (r.rightEdge - r.next.width - 6 - r.valueImage.width),
-                            top: r.valueImage.y ?? (round((r.height - r.valueImage.height) / 2) - r.valueImage.lift)).opacity(waiting ? 0 : 1).id("value:" + r.id)
-            }
-            if r.identicon != null {
-                KeyIdenticon(key: r.identicon, side: r.identicon.side)
-                    .margin(leading: r.rightEdge - r.next.width - 6 - r.identicon.side, top: round((r.height - r.identicon.side) / 2) - 1)
-                    .opacity(waiting ? 0 : 1).id("value:" + r.id)
+                }
+                if value != null {
+                    if value.background != null {
+                        ColorFill(color: valuePressed && !pressedValue.outside ? "#00000000" : value.background) {}
+                            .frame(width: value.width, height: value.height)
+                            .margin(leading: floor(value.x), top: value.y)
+                            .offset(x: value.x - floor(value.x), y: 0).accessibility(role: "none").opacity(waiting ? 0 : 1)
+                    }
+                    if value.spans != null {
+                        RichLabel(spans: value.spans).frame(width: value.width, height: value.height)
+                            .margin(leading: floor(value.x), top: value.y).offset(x: value.x - floor(value.x), y: 0)
+                            .selectable(false).accessibility(role: "none").opacity(waiting ? 0 : 1).id("value:" + r.id)
+                    } else {
+                        BusinessText(field: value, lines: 1, alignment: .leading).opacity(waiting ? 0 : 1).id("value:" + r.id)
+                    }
+                }
+                if r.check != null {
+                    Picture(name: "check").frame(width: r.check.width, height: r.check.height).hidden(!r.check.on || waiting)
+                        .margin(leading: r.check.x ?? (r.rightEdge - r.check.width), top: r.check.y ?? (round((r.height - r.check.height) / 2) - 1)).id("check:" + r.id)
+                }
+                if r.loading != null {
+                    BusyIndicator(variant: .tinted, ink: r.loading.color).frame(width: 20, height: 20)
+                        .margin(leading: r.loading.x ?? (r.rightEdge - 20), top: r.loading.y ?? (round((r.height - 20) / 2) - 1)).id("loading:" + r.id)
+                }
+                if r.balance != nil {
+                    HStack(spacing: 2, alignment: .center) {
+                        for part in r.balance key part.image {
+                            HStack(spacing: part.spacing, alignment: .center) {
+                                Picture(name: part.image).frame(width: part.width, height: part.height)
+                                TintedLabel(text: part.text, font: 13, ink: r.balanceColor).lineLimit(1)
+                            }.id("balance:" + r.id + ":" + part.image)
+                        }
+                    }.justify(.end).pixelCenter("round").frame(width: max(0, r.rightEdge - r.next.width - 6), height: r.height)
+                        .offset(y: -2).opacity(waiting ? 0 : 1).accessibility(role: "none").id("value:" + r.id)
+                }
+                if r.valueImage != null {
+                    Picture(name: r.valueImage.image).frame(width: r.valueImage.width, height: r.valueImage.height)
+                        .margin(leading: r.valueImage.x ?? (r.rightEdge - r.next.width - 6 - r.valueImage.width),
+                                top: r.valueImage.y ?? (round((r.height - r.valueImage.height) / 2) - r.valueImage.lift)).opacity(waiting ? 0 : 1).id("value:" + r.id)
+                }
+                if r.identicon != null {
+                    KeyIdenticon(key: r.identicon, side: r.identicon.side)
+                        .margin(leading: r.rightEdge - r.next.width - 6 - r.identicon.side, top: round((r.height - r.identicon.side) / 2) - 1)
+                        .opacity(waiting ? 0 : 1).id("value:" + r.id)
+                }
             }
             if r.next != null {
                 Picture(name: r.next.image).frame(width: r.next.width, height: r.next.height).margin(leading: r.next.x ?? (r.rightEdge - r.next.width), top: r.next.y ?? (round((r.height - r.next.height) / 2) - 1)).flipsForRightToLeft()
@@ -751,6 +734,33 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
             .animation(duration: data.resizeDuration, curve: "easeOut")
             .accessibility(plainTitle(r), role: actionAccessibilityRole(r), value: actionAccessibilityValue(r), help: r.accessibilityHelp ?? "")
             .onTap { emit("rowPress", r.index, "row", cardKey) }.id(r.id)
+    } else if r.kind == "footer" || r.kind == "header" {
+        ZStack(alignment: .topLeading) {
+            if r.kind == "footer" { ProfileSectionSurface(part: "footer", height: r.height, colored: data.icon != "") }
+            TintedRichLabel(spans: r.spans, font: r.fontSize, ink: r.tint ?? "text").onLink { ui.publish(["openLink", url]) }
+                .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
+                .accessibility(r.spoken ?? "", role: r.hosted && r.spoken == "" ? "none" : "")
+                .id(r.hosted ? "section-text:" + (profileRowCardKey(r, data) ?? "") + r.index : "")
+            CaptionCodeHeaders(r: r, x: r.textX, data: data)
+        }.frame(height: r.height).fillWidth().anchor(.topLeading)
+            .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
+    } else if r.kind == "unofficialWarning" {
+        UnofficialWarning(r: r)
+    } else if r.kind == "personalChannel" {
+        PersonalChannel(r: r, data: data)
+    } else if r.kind == "community" {
+        Community(r: r, data: data)
+    } else if r.contactMode != nil {
+        HStack(spacing: 0) {
+            ProfileMediaListRow(label: r.name, mode: r.contactMode, height: r.height)
+                .accessibility(r.name, role: "button")
+                .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }.id(r.id).grow()
+            if r.contactMode == 31 {
+                HeaderGlyph(icon: "icon.profile_add_member", width: 24, height: 24, id: "addSubscriber")
+                    .accessibility(l10n("PeerInfo.AddMember"), role: "button")
+                    .onTap { emit("rowPress", r.index, "inviteMember", profileRowCardKey(r, data)) }.id("invite:" + r.id).margin(trailing: 12)
+            }
+        }.fillWidth()
     } else if r.kind == "hours" {
         HoursRow(r: r, data: data)
     } else if r.kind == "location" {
@@ -800,8 +810,7 @@ component RowGroup(pressedValue, rows, card, data, agentIcons, pending = nil) {
         .animation(duration: data.resizeDuration, curve: "easeOut")
 }
 
-component InfoCardRows(pressedValue, data, agentIcons, pending = nil) {
-    let rows = infoRows(data)
+component InfoCardRows(pressedValue, data, rows, agentIcons, pending = nil) {
     let starts = filter(range(count(rows)), i => i == 0 || !cardRow(rows[i]) || !cardRow(rows[i - 1]))
     for i, index in starts key rows[i].id {
         let end = starts[index + 1] ?? count(rows)

@@ -1,7 +1,7 @@
 import LoomCore
 import InputDataUI
 import TelegramContext
-import LoomAppKit; import TelegramTheme
+import LoomUI; import TelegramTheme
 
 func settingsTwoStepPresenter(
     resetRoot: @escaping (LoomNavigationHost) -> Void = removeUntilPrivacyAndSecurity,
@@ -31,33 +31,32 @@ func openSettingsTwoStep(_ configuration: TwoStepVeriticationAccessConfiguration
     LoomScreens.open("settings.twostep", context: context, state: state, native: native, presentation: .push, navigation: navigation)
 }
 
-func registerTwoStepScreens() {
-    let screens = ["settings.twostep", "settings.twostep.entry", "settings.twostep.reset"]
-    for id in screens {
-        LoomScreenRegistry.registerScreen(id, bundle: .module, requiresAccount: true) { _, args in
-            guard let context = args.context else { return nil }
-            let reset = args.native("resetRoot", as: (() -> Void).self)
-            let present = args.native("presentController", as: ((LoomScreenHost, Bool, Bool) -> Void).self)
-                ?? settingsTwoStepPresenter(resetRoot: { _ in reset?() }) { context.bindings.rootNavigation() }
-            let libraries = settingsConfirmations(context.window)
-            let meta: [String: Value] = args.native("analytics", as: String.self).map { ["analytics": .string($0)] } ?? [:]
-            return LoomScreenConfiguration(title: args.native("title"), libraries: libraries, meta: meta, configure: { controller in
-                guard let screen = controller as? LoomScreenController else { return }
-                if let credentials = args.native("credentials", as: AnyObject.self) {
-                    _ = screen.hostObject("twoStep.credentials") { credentials }
-                }
-                screen.onPublish = { [weak screen] request in
-                    guard let screen, case let .list(values) = request, (4...6).contains(values.count),
-                          let target = values[0].asString, screens.contains(target), case let .record(state) = values[1] else { return }
-                    var native: [String: Any] = ["presentController": present]
-                    native["credentials"] = screen.hostObject("twoStep.credentials") as AnyObject?
-                    if values.count > 4 { native["title"] = values[4].asString }
-                    if values.count > 5 { native["analytics"] = values[5].asString }
-                    if let next = LoomScreens.controller(target, context: context, state: state.dictionary, native: native) as? LoomScreenHost {
-                        present(next, values[2].isTruthy, values[3].isTruthy)
-                    }
-                }
-            })
+final class TwoStepScreens: LoomBoundLibrary {
+    private let context: any AccountContextProtocol, present: (LoomScreenHost, Bool, Bool) -> Void, credentials: AnyObject?, analytics: String?
+
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        let reset: (() -> Void)? = arguments.native("resetRoot")
+        (self.context, credentials, analytics) = (context, arguments.native("credentials"), arguments.native("analytics"))
+        present = arguments.native("presentController") ?? settingsTwoStepPresenter(resetRoot: { _ in reset?() }) { context.bindings.rootNavigation() }
+    }
+
+    func bind(_ screen: inout LoomScreenConfiguration) {
+        if let analytics { screen.meta["analytics"] = .string(analytics) }
+    }
+
+    func attach(_ screen: LoomScreenController) {
+        if let credentials { _ = screen.hostObject("twoStep.credentials") { credentials } }
+        screen.onPublish = { [weak screen, context, present] request in
+            guard let screen, case let .list(values) = request, (4...6).contains(values.count),
+                  let target = values[0].asString, target.hasPrefix("settings.twostep"), case let .record(state) = values[1] else { return }
+            var native: [String: Any] = ["presentController": present]
+            native["credentials"] = screen.hostObject("twoStep.credentials") as AnyObject?
+            if values.count > 4 { native["title"] = values[4].asString }
+            if values.count > 5 { native["analytics"] = values[5].asString }
+            if let next = LoomScreens.controller(target, context: context, state: state.dictionary, native: native) as? LoomScreenHost {
+                present(next, values[2].isTruthy, values[3].isTruthy)
+            }
         }
     }
 }

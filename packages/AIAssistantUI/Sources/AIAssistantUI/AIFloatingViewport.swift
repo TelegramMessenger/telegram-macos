@@ -1,11 +1,10 @@
 import Foundation
-import CoreGraphics
 
 enum AIFloatingViewport {
     static let duckReach: CGFloat = 78
     static let soapReach: CGFloat = 116
     static let panelMargin: CGFloat = 40
-    static let settle: CFTimeInterval = 0.4
+    static let settle: TimeInterval = 0.4
 
     struct State: Equatable {
         var space: CGRect

@@ -11,6 +11,7 @@ public final class ImageDecodeWorkingSet {
     private let budget: ImageDecodeOutputBudget
     private let maximumBytes: Int
     public private(set) var bytes = 0
+    public var remainingBytes: Int { maximumBytes - bytes }
 
     public init(budget: ImageDecodeOutputBudget? = nil, maximumBytes: Int = ImageDecodeWorkingSet.maximumBytes) {
         self.budget = budget ?? Self.sharedBudget

@@ -1,7 +1,7 @@
 import InstantPageRendering
 import Postbox
 import TelegramCore
-import LoomAppKit
+import Foundation; import LoomUI; import PlatformServices
 import SwiftSignalKit
 import MapKit
 import InputView
@@ -1276,7 +1276,7 @@ public final class ChatInteraction: NSObject {
             clearInitialAction(animated: animated)
         case let .joinVoiceChat(joinHash):
             update(animated: animated, {
-                $0.updatedGroupCall { $0?.withUpdatedJoinHash(joinHash) }.withoutInitialAction()
+                $0.updatingHeader { $0.groupCall?.joinHash = joinHash }.withoutInitialAction()
             })
 
             let peerId = self.peerId
@@ -1293,7 +1293,7 @@ public final class ChatInteraction: NSObject {
                 if data.groupCall?.call.peerId != peerId, let peer = self?.peer {
                     ChatNavigationHooks.shared.showJoinVoiceChatAlert(context, data, peer, { [weak self] in
                         join(self, data)
-                    }, context.window)
+                    })
                 } else {
                     join(self, data)
                 }
@@ -1393,7 +1393,7 @@ public final class ChatInteraction: NSObject {
                         })
                     })
                 case .requestPhone:
-                    FastSettings.requstPermission(with: .contact, success: { [weak strongSelf] in
+                    FastSettings.requstPermission(with: .contact, in: strongSelf.context, success: { [weak strongSelf] in
                         strongSelf?.shareSelfContact(nil)
                         if flags.contains(.once) {
                             strongSelf?.update({$0.updatedInterfaceState({$0.withUpdatedMessageActionsState({$0.withUpdatedClosedButtonKeyboardMessageId(keyboardMessage.id)})})})
@@ -1442,7 +1442,7 @@ public final class ChatInteraction: NSObject {
                         }
                     })
                 case let .setupPoll(isQuiz):
-                    ChatNavigationHooks.shared.showNewPoll(strongSelf, .setup(isQuiz: isQuiz), strongSelf.context.window, nil)
+                    ChatNavigationHooks.shared.showNewPoll(strongSelf, .setup(isQuiz: isQuiz), nil)
                 case let .openUserProfile(peerId: peerId):
                     strongSelf.openInfo(peerId, false, nil, nil)
                 case let .openWebView(hashUrl, simple):
@@ -1659,9 +1659,9 @@ extension TelegramEngine {
 public struct ChatSendMenuFacts {
     public let facts: [String: Value]
     public let actions: [String: () -> Void]
-    public let topWindow: Window?
+    public let topWindow: PlatformWindow?
 
-    public init(facts: [String: Value], actions: [String: () -> Void], topWindow: Window? = nil) {
+    public init(facts: [String: Value], actions: [String: () -> Void], topWindow: PlatformWindow? = nil) {
         self.facts = facts
         self.actions = actions
         self.topWindow = topWindow

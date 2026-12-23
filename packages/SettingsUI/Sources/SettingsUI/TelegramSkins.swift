@@ -1,5 +1,4 @@
 import Foundation
-import QuartzCore
 import ColorPalette
 import InputDataUI
 import LoomCompiler
@@ -165,7 +164,7 @@ public final class TelegramSkins {
     private func beginLaunchCompile(_ id: String) {
         guard launchCompile == nil, let folder else { return }
         let done = DispatchSemaphore(value: 0)
-        launchCompile = (id, CACurrentMediaTime(), done)
+        launchCompile = (id, ProcessInfo.processInfo.systemUptime, done)
         queue.async { [self] in
             let compiled = try? readLayers(id, folder: folder, remembering: true)
             lock.lock()
@@ -182,7 +181,7 @@ public final class TelegramSkins {
     private func awaitLaunchCompile(_ id: String) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
         if launchCompile == nil { beginLaunchCompile(id) }
         guard let pending = launchCompile, pending.id == id else { return nil }
-        let left = max(0, Self.launchCompileBudget - (CACurrentMediaTime() - pending.started))
+        let left = max(0, Self.launchCompileBudget - (ProcessInfo.processInfo.systemUptime - pending.started))
         guard pending.done.wait(timeout: .now() + left) == .success else { return nil }
         pending.done.signal()
         lock.lock()
@@ -434,8 +433,7 @@ public final class TelegramSkins {
         }
         LoomSkinHost.slots = Set(package?.slots.compactMap { package?.screens[$0.value] == nil ? nil : $0.key } ?? [])
         applyStyle()
-        show?()
-        LoomSkinHost.refresh(resolver)
+        LoomSkinHost.refresh(resolver, show: show)
         if preview == nil { syncTheme() }
     }
 
@@ -1098,8 +1096,9 @@ extension TelegramSkins {
         if method == .skin_import {
             data = try client.editSkin(Data((params["files"] ?? params["source"] ?? "").utf8), fields: params["files"] == nil ? [:] : ["layout": "folder"])
         } else if method == .skin_create {
-            if let template = params["template"], template != "empty", !installed.contains(template) {
-                throw LoomOverrideError("Use empty or an installed skin from loom_skin_list as the template.")
+            if let template = params["template"], template != "empty" {
+                guard installed.contains(template) else { throw LoomOverrideError("Use empty or an installed skin from loom_skin_list as the template.") }
+                previous = try compileLayers(packageBytes(template, folder: folder), official: Self.isOfficial(template), folder: folder).package
             }
             data = try client.editSkin(Data(), fields: fields)
         } else {

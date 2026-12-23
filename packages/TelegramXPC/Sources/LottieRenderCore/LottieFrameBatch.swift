@@ -1,31 +1,41 @@
-public struct LottieFrameBatch {
-    private let frame: Int32
-    private let count: Int32
-    private let step: Int32
-    private let frameBytes: Int
+public struct LottieFrameBatch: Equatable {
+    package let frame: Int32
+    package let count: Int32
+    package let step: Int32
+    package let width: Int32
+    package let height: Int32
+    package let bytesPerRow: Int32
 
-    public var byteCount: Int { frameBytes * Int(count) }
+    package var frameByteCount: Int { LottieRenderLimits.byteCount(height: height, bytesPerRow: bytesPerRow) }
+    public var byteCount: Int { frameByteCount * Int(count) }
+    package var lastFrame: Int32 { frame + (count - 1) * step }
 
     public init?(frame: Int32, count: Int32, step: Int32, width: Int32, height: Int32, bytesPerRow: Int32) {
         typealias Limits = LottieRenderLimits
         guard (0 ... Limits.maximumFrameIndex).contains(frame),
               (1 ... Limits.maximumBatchStep).contains(step),
-              Limits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow) else { return nil }
-        let bytes = Limits.byteCount(height: height, bytesPerRow: bytesPerRow)
-        guard count > 0, Int(count) <= Limits.batchCapacity(frameBytes: bytes),
+              Limits.isValidFrame(width: width, height: height, bytesPerRow: bytesPerRow),
+              count > 0, Int(count) <= Limits.batchCapacity(frameBytes: Limits.byteCount(height: height, bytesPerRow: bytesPerRow)),
               (count - 1) * step <= Limits.maximumFrameIndex - frame else { return nil }
         self.frame = frame
         self.count = count
         self.step = step
-        self.frameBytes = bytes
+        self.width = width
+        self.height = height
+        self.bytesPerRow = bytesPerRow
     }
 
-    public func render(start: Int32, end: Int32, draw: (Int32, Int) -> Bool) -> Int32 {
-        guard start >= 0, frame >= start, end <= LottieRenderLimits.maximumFrameIndex,
-              frame + (count - 1) * step <= end else { return 0 }
-        for index in 0 ..< count {
-            guard draw(frame + index * step, Int(index) * frameBytes) else { return 0 }
-        }
-        return count
+    package func fits(start: Int32, end: Int32) -> Bool {
+        start >= 0 && frame >= start && end <= LottieRenderLimits.maximumFrameIndex && lastFrame <= end
+    }
+
+    package func offset(of index: Int32, width: Int32, height: Int32, bytesPerRow: Int32) -> Int? {
+        guard self.width == width, self.height == height, self.bytesPerRow == bytesPerRow, (frame ... lastFrame).contains(index),
+              (index - frame) % step == 0 else { return nil }
+        return Int((index - frame) / step) * frameByteCount
+    }
+
+    public func render(start: Int32, end: Int32, draw: (Int32, Int) -> Bool) -> Bool {
+        fits(start: start, end: end) && (0 ..< count).allSatisfy { draw(frame + $0 * step, Int($0) * frameByteCount) }
     }
 }

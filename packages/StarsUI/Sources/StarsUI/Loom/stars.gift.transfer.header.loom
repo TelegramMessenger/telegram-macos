@@ -1,5 +1,6 @@
 import giftcard from "telegram:giftcard"
 import text
+import ui
 
 state header = ["kind": "transfer", "gift": ["name": "", "number": 0], "close": false, "isSelf": false]
 
@@ -17,4 +18,6 @@ func headerPresentation(h) {
     ]
 }
 
-GiftTransferHeader(h: headerPresentation(header))
+GiftTransferHeader(h: headerPresentation(header)).onChange(of: header.currency) {
+    if newValue == "stars" { ui.tooltip("buy.ton", l10n("Star.Sell.Ton.Tooltip")) }
+}

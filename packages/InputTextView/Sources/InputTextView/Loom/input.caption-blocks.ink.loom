@@ -7,7 +7,7 @@ state blocks = []
 state icons = ["quote": ["w": 0, "h": 0], "copy": ["w": 0, "h": 0]]
 state size = [0, 0]
 
-func blockFill(block) = color(block.code ? (block.tertiary ?? block.main) : block.main, opacity: block.code ? 0.25 : 0.1)
+func blockFill(block) = block.fill ?? color(block.code ? (block.tertiary ?? block.main) : block.main, opacity: block.code ? 0.25 : 0.1)
 
 func blockStripe(block) {
     let secondary = block.secondary != nil

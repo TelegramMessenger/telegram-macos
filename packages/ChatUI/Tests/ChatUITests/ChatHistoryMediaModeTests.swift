@@ -14,16 +14,10 @@ import InAppSettings
 import InputDataUI
 import InstantPageRendering
 import Localization
-import LoomCore
-import LoomUI
-import MtProtoKit
+import LoomCore; import LoomUI
 import OpenSSLEncryption
-import Postbox
-import SwiftSignalKit
-import TelegramContext
-import TelegramCore
-import TelegramTheme
-import TelegramUtils
+import Postbox; import SwiftSignalKit
+import TelegramContext; import TelegramCore; import TelegramTheme; import TelegramUtils
 import LoomAppKit; import FoundationUtils; import Colors
 import InputView
 import XCTest
@@ -48,6 +42,18 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         if !ChatInputUIHooks.isInstalled { ChatInputUIHooks.install(.placeholder) }
         LinkHooks.install(.init(callbackLink: { text, _ in text }, globalLinkExecutor: { TextViewInteractions() }, openExternalLink: { _, _ in }, markdownLink: { $0 }, externalLink: { _, text in text }))
         installChatHistoryTestHooks(mentionLink: { MentionLink(username: $0) }, inAppLink: { PreviewInAppLink() })
+    }
+
+    func testVideoTimecodeKeepsOneSpoilerAndLinksToThePrivateChannel() throws {
+        let context = try sharedCardAccount()
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(123))
+        let channel = makeChatTestChannel(id: peerId, title: "News", info: .broadcast(.init(flags: [])))
+        let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 42), timestamp: 0, author: channel, text: "intro 1:30")
+        let spans = try XCTUnwrap(ChatMessageEntities.bodySpans(message.text, entities: [.init(range: 0 ..< 5, type: .Spoiler)], message: message, context: context, fontSize: 13,
+            openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, textColor: .black, linkColor: .black, monospacedCode: .black,
+            openPhoneNumber: nil, openTonAddress: nil, ignoreLinks: false, spoilers: true, mediaDuration: 120))
+        XCTAssertEqual(spans.spoilerRanges, [NSRange(location: 0, length: 5)])
+        XCTAssertEqual(spans.links.map { $0.value as? String }, ["t.me/c/123/42?t=90"])
     }
 
     func testArticleSlideshowMountsAndReusesTheMediaViewDirectly() throws {
@@ -149,6 +155,10 @@ final class ChatHistoryMediaModeTests: XCTestCase {
                 XCTAssertEqual(header.badge != nil, visible); XCTAssertEqual(header.badgeBox != nil, visible)
                 XCTAssertEqual(try XCTUnwrap(row.textRowLayout(width: 460, textOffset: 0)).body.layout.attributedString.string, baseMsg.text)
             }
+            let unnamed = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "\u{3164}")
+            let unnamedMsg = makeChatTestMessage(stableId: 2, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 2), timestamp: 1_800_000_000, flags: [.Incoming], author: unnamed, text: "From a blank name", peers: SimpleDictionary([peerId: groupPeer, unnamed.id: unnamed]))
+            let unnamedRow = try XCTUnwrap(prepareRows([.MessageEntry(unnamedMsg, unnamedMsg.index, false, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: history, width: 460).first as? ChatCompactTextItem)
+            XCTAssertEqual(try XCTUnwrap(unnamedRow.textRowLayout(width: 460, textOffset: 0)).body.layout.attributedString.string, unnamedMsg.text)
         }
 
         let pinnedPeerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
@@ -169,7 +179,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             let entries = messageEntries([MessageHistoryEntry(message: msg, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))], location: .peer(peer.id), renderType: .bubble, timeDifference: 2, chatTheme: theme, accountPeerId: context.peerId)
             XCTAssertEqual(entries.map(\.isFakeMessage), notice == nil ? [false] : [true, false])
             let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: context, mode: .history)
-            for rows in [prepareRows(entries, interaction: interaction), prepareRows(entries, interaction: interaction, visibleRows: { NSRange(location: 0, length: entries.count) })] {
+            for rows in [prepareRows(entries, interaction: interaction), prepareRows(entries, interaction: interaction, visibleRows: NSRange(location: 0, length: entries.count))] {
                 let messages = rows.compactMap { $0 as? ChatCompactTextItem }, services = rows.compactMap { $0 as? ChatLoomHistoryServiceItem }
                 XCTAssertEqual(services.map { $0.serviceText.attributedString.string }, notice.map { [$0] } ?? [])
                 if let service = services.first { XCTAssertEqual(ChatLoomDrawnService.make(service, width: service.width)?.kind, .service) }
@@ -265,7 +275,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         content.addSubview(list.view)
         list.set(newestFirst: [quoteItem], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
         let view = try XCTUnwrap(list.loomView), qKey = list.key(for: quoteItem), qRect = try XCTUnwrap(list.drawnRowRect(key: qKey))
-        let target = try XCTUnwrap(list.floatingMessageTarget(atWindowPoint: view.convert(CGPoint(x: qRect.midX, y: qRect.midY), to: nil), overlay: content))
+        let target = try XCTUnwrap(list.floatingMessageTarget(atWindowPoint: view.convert(CGPoint(x: qRect.midX, y: qRect.midY), to: nil)))
         XCTAssertTrue(target.message.id == quoteMsg.id && target.bubble != nil)
         let bubble = quoteItem.drawnBubbleFrame(rowWidth: qRect.width).offsetBy(dx: qRect.minX + list.drawnOffset(qKey), dy: qRect.minY)
         let outline = view.convert(target.rect, from: nil)
@@ -364,12 +374,11 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         }
     }
 
-    func prepareRows(_ entries: [ChatHistoryEntry], interaction: ChatInteraction, visibleRows: (() -> NSRange?)? = nil, width: CGFloat = 460) -> [HostedRowItem] {
+    func prepareRows(_ entries: [ChatHistoryEntry], interaction: ChatInteraction, visibleRows: NSRange? = nil, width: CGFloat = 460) -> [HostedRowItem] {
         let history = ChatHistoryView(originalView: nil, filteredEntries: entries.map { ChatWrappedEntry(appearance: .init(entry: $0, appearance: appAppearance), tag: nil, commentDiscussionGroupId: nil) }, theme: theme, locationInput: .init(content: .Initial(count: entries.count, scrollPosition: nil), chatLocation: interaction.chatLocation, tag: nil, id: 0))
-        let completed = expectation(description: "Prepare \(interaction.mode) rows")
         var rows: [HostedRowItem] = []
-        let disposable = prepareEntries(from: nil, to: history, timeDifference: 0, initialSize: CGSize(width: width, height: 500), interaction: interaction, scrollPosition: nil, reason: .Initial(fadeIn: false), liveUpdate: false, side: nil, messagesViewQueue: .mainQueue(), visibleRows: visibleRows).start(next: { rows += $0.0.inserted.map(\.1) }, completed: { completed.fulfill() })
-        wait(for: [completed], timeout: 5); disposable.dispose()
+        ChatHistoryRowBuilder(from: nil, to: history, change: .init(type: .Initial(fadeIn: false)), opens: true, visible: visibleRows, size: CGSize(width: width, height: 500), interaction: interaction)
+            .build { transition, _, _ in rows += transition.inserted.map(\.1) }
         return rows
     }
 
@@ -392,7 +401,6 @@ final class ChatHistoryMediaModeTests: XCTestCase {
         let ready = expectation(description: "Open offline account")
         var context: MediaModeTestContext?
         let disposable = (manager.transaction { transaction -> AccountRecordId in
-            transaction.updateSharedData(SharedDataKeys.networkEngineSettings, { _ in PreferencesEntry(NetworkEngineSettings(engine: .rust)) })
             let proxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
             transaction.updateSharedData(SharedDataKeys.proxySettings, { _ in PreferencesEntry(ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false)) })
             let attributes: [TelegramAccountManagerTypes.Attribute] = [.environment(AccountEnvironmentAttribute(environment: .test))]
@@ -423,7 +431,7 @@ final class ChatHistoryMediaModeTests: XCTestCase {
 private final class MediaModeOfflineEngine: NetworkEngineFactory, NetworkEngine {
     let kind: NetworkEngineKind = .rust
     var supportsWebProxy: Bool { true }
-    func makeEngine(context: MTContext, isAppExtension: Bool) -> NetworkEngine? { self }
+    func makeEngine(context: MTContext) -> NetworkEngine { self }
     func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { MediaModeOfflineSession(datacenterId: datacenterId) }
 }
 
@@ -437,18 +445,26 @@ private final class MediaModeOfflineSession: NetworkEngineSession, NetworkEngine
     func awaitLaunchLead() {}
     func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
     func stop() {}
-    func movePendingRequests(to service: NetworkEngineRequestService, deadline: Double, completion: @escaping () -> Void) { completion() }
+}
+
+private final class ReadTopic: ChatLocationContextHolder {
+    let location: ChatLocation
+    init(_ location: ChatLocation) { self.location = location }
 }
 
 class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
     let account: Account
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     lazy var engine = TelegramEngine(account: account)
+    var chatEnvironment: LoomUIEnvironment {
+        ChatLoomScreens.register()
+        return LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    }
     var sharedContext: MediaModeTestContext { self }
     var peerId: PeerId { account.peerId }
     var myPeer: Peer? { nil }
     var playbackWindow: Window?
-    var window: Window { if let playbackWindow { return playbackWindow }; fatalError() }
+    var hostWindow: PlatformWindow { if let playbackWindow { return playbackWindow }; fatalError() }
     var isPremium: Bool { false }
     var isSupport: Bool { false }
     var isExternal: Bool { true }
@@ -459,25 +475,27 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var meUrlPrefix: String { "https://t.me/" }
     var meUrlDisplayPrefix: String { "t.me/" }
     var meUrlHost: String { "t.me" }
-    var layout: SplitViewState { .dual }
+    var layout = SplitViewState.dual { didSet { layoutHandler.set(layout) } }
+    private let layoutHandler = ValuePromise<SplitViewState>(ignoreRepeated: true)
     var timestamp: Int32 { Int32(Date().timeIntervalSince1970) }
     var contentSettings: ContentSettings { .default }
     var isCurrent: Bool { true }
     var recentlyUserPeerIds: Signal<[PeerId], NoError> { .single([]) }
     let cancelGlobalSearch = ValuePromise<Bool>(false)
-    var bindings: AccountContextBindings { fatalError() }
+    weak var navigation: LoomNavigationHost?
+    lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
     var isFrozen: Bool { false }
-    var peerChannelMemberCategoriesContextsManager: PeerChannelMemberCategoriesContextsManager { fatalError() }
+    lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
     let globalPeerHandler = Promise<ChatLocation?>(nil)
     let globalForumId = ValuePromise<PeerId?>(nil)
     var globalLocationId: ChatLocation? { nil }
-    var diceCache: DiceCache { fatalError() }
-    var captureExclusionManager: CaptureExclusionManager { fatalError() }
+    lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
+    let captureExclusionManager = CaptureExclusionManager()
     var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }
-    var layoutValue: Signal<SplitViewState, NoError> { .single(layout) }
+    var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
     var isInGlobalSearch = false
     var stickerSettings: StickerSettings { .defaultSettings }
     var emojiGameInfo: EmojiGameInfo { fatalError() }
@@ -492,16 +510,17 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var temporaryPassword: String? { nil }
     var premiumIsBlocked: Bool { false }
     var contentConfig = ContentSettingsConfiguration.default
-    var fetchManager: FetchManager { fatalError() }
+    lazy var fetchManager: FetchManager = FetchManagerImpl(postbox: account.postbox, storeManager: nil)
     var inAppPurchaseManager: any InAppPurchaseManagerProtocol { fatalError() }
-    var starsContext: StarsContext { fatalError() }
-    var tonContext: StarsContext { fatalError() }
+    lazy var starsContext = engine.payments.peerStarsContext()
+    lazy var tonContext = engine.payments.peerTonContext()
     var starsSubscriptionsContext: StarsSubscriptionsContext { fatalError() }
     lazy var reactions = Reactions(engine)
     var activeSessionsContext: ActiveSessionsContext { fatalError() }
     var blockedPeersContext: BlockedPeersContext { fatalError() }
     var webSessions: WebSessionsContext { fatalError() }
-    var isKeyWindow: Signal<Bool, NoError> { .single(false) }
+    var isKeyWindow: Signal<Bool, NoError> { .single(playbackWindow?.isKeyWindow == true) }
+    private(set) var reads: [(location: ChatLocation, index: MessageIndex)] = []
     var appEncryptionValue: AppEncryptionParameters { fatalError() }
     var activeAccounts: Signal<(primary: Account?, accounts: [(AccountRecordId, Account, Int32)], currentAuth: UnauthorizedAccount?), NoError> { .never() }
     var activeAccountsWithInfo: Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo]), NoError> { .never() }
@@ -515,7 +534,10 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     func chatLocationInput(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> ChatLocationInput { .peer(peerId: location.peerId, threadId: location.threadId) }
     func chatLocationOutgoingReadState(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<MessageId?, NoError> { .single(nil) }
     func chatLocationUnreadCount(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>) -> Signal<Int, NoError> { .single(0) }
-    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {}
+    func applyMaxReadIndex(for location: ChatLocation, contextHolder: Atomic<ChatLocationContextHolder?>, messageIndex: MessageIndex) {
+        let holder = location.threadId == nil ? nil : contextHolder.modify { $0 ?? ReadTopic(location) } as? ReadTopic
+        reads.append((holder?.location ?? location, messageIndex))
+    }
     func addRecentlyUsedPeer(peerId: PeerId) {}
     func updateMessagesPrivacy(noPaidMessages: SelectivePrivacySettings, globalSettings: GlobalPrivacySettings) {}
     func currencyContext(_ currency: CurrencyAmount.Currency) -> StarsContext { fatalError() }
@@ -527,5 +549,5 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     func dropCrossCall() {}
     func endCurrentCall() -> Signal<Bool, NoError> { .single(false) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(false) }
-    func updateStatusBarImage(_ image: NSImage?) {}
+    func updateStatusBarImage(_ image: CGImage?, isTemplate: Bool) {}
 }

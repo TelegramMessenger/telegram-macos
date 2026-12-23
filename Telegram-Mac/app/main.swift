@@ -2,6 +2,7 @@ import LoomAppKit
 import InputDataUI
 import ImageDecodeXPC
 import Cocoa
+import LoomAssetHelper
 import LoomCompilerXPC
 import LoomUI
 import DocumentXPC
@@ -18,12 +19,24 @@ import SettingsUI
 import AccountResetSupport
 #endif
 import PlatformMac
+import Mozjpeg
 
 MacPlatform.install()
+MacPlatform.compressJPEG = compressJPEGData
 
 #if !APP_STORE
 LoomDeveloperMCPLaunch.runIfRequested()
 #endif
+
+if CGSessionCopyCurrentDictionary() == nil {
+    fputs("Telegram can't open its windows here: this process has no access to the Mac's window session, for example inside an agent's sandbox. Open the app with `open -a Telegram`.\n", stderr)
+    exit(1)
+}
+
+if Bundle.main.bundlePath.isEmpty {
+    fputs("Telegram can't start: its app bundle was moved or replaced while it was opening. Open Telegram again.\n", stderr)
+    exit(1)
+}
 
 #if DEBUG
 LaunchTimeline.start()
@@ -64,6 +77,7 @@ if let groupURL = ApiEnvironment.legacyContainerURL {
 LoomView.scrollInverted = { System.isScrollInverted }
 LoomAgentDocs.install()
 LoomCompilerClient.install()
+IsolatedLoomAssets.install()
 #if DEBUG
 LoomDebugEditor.installLiveReload()
 #endif

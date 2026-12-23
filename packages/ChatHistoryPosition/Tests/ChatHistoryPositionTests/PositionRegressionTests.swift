@@ -58,6 +58,22 @@ final class PositionRegressionTests: XCTestCase {
         run.assertStill([key(11), key(12)], frames: 57...79)
     }
 
+    func testDeletingARowThatAShorterViewportPushedOutMovesNothing() {
+        let run = EngineHarness.runChecked(Scenario(name: "shorter viewport", start: .reading(row: 100, offsetPt: 35), frames: 50)
+            .at(20, .viewport(heightPt: 500)).at(30, .delete([.r(100)])), evaluates: rest)
+        let seen = (101 ... 120).map(key).filter { run.result.row($0, at: 29) != nil && run.result.row($0, at: 49) != nil }
+        XCTAssertGreaterThan(seen.count, 1)
+        run.assertStill(seen, frames: 29...49)
+    }
+
+    func testTheRowAfterADeletedGroupStartTakesItsPlaceWithTheHeader() {
+        let tops = [0.0, 20].map { header in
+            EngineHarness.runChecked(Scenario(name: "group start", start: .reading(row: 100, offsetPt: 10), frames: 90)
+                .at(20, .delete([.r(100)]), .grow(.r(101), byPt: header, at: .start, byUser: false)), evaluates: rest).result.row(key(101), at: 89)!.presentedTopPt
+        }
+        XCTAssertEqual(tops[1], tops[0], accuracy: 0.5)
+    }
+
     func testHeldPointInsideARemovedSpanIsNotJudgedAgainstAPointThatNoLongerExists() {
         EngineHarness.runChecked(Scenario(name: "linesAndLayout 116", world: .w300(top: 218), start: .pinned, frames: 50)
             .at(22, .jump(.r(51), JumpSpec(placement: .top(gapPx: 0), animated: false, highlight: nil)))

@@ -20,7 +20,7 @@ enum UITestBootstrap {
             retained.append(image)
         }
         TelegramThemeHooks.install(TelegramThemeHooks(
-            image: { TestImages.theme($0) },
+            image: { LoomImage(TestImages.theme($0)) },
             icons: { generateIcons(from: $0, bubbled: $1) },
             setDefaultTheme: { _ in },
             liteMode: { .standart },
@@ -64,7 +64,7 @@ enum TestImages {
     static func stub(_ name: String) -> NSImage {
         let hash = name.unicodeScalars.reduce(5381) { ($0 &* 33) &+ Int($1.value) }, offset = CGFloat((hash & 0x7fffffff) % 12)
         return NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            NSColor.black.setFill(); NSRect(x: offset, y: 0, width: 4, height: rect.height).fill(); return true
+            PlatformColor.black.nsColor.setFill(); NSRect(x: offset, y: 0, width: 4, height: rect.height).fill(); return true
         }
     }
 }
