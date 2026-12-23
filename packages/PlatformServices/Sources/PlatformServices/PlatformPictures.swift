@@ -54,38 +54,3 @@ public protocol PlatformPictures: AnyObject {
     func renderer(managesColor: Bool) -> PlatformPictureRenderer
     func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer
 }
-
-final class HeadlessPictures: PlatformPictures {
-    private final class Picture: PlatformPicture {
-        let extent: CGRect
-
-        init(_ extent: CGRect) { self.extent = extent }
-
-        func transformed(by transform: AffineTransform) -> PlatformPicture {
-            guard extent != .infinite else { return self }
-            let corners = [(extent.minX, extent.minY), (extent.maxX, extent.minY), (extent.minX, extent.maxY), (extent.maxX, extent.maxY)].map { transform.transform(CGPoint(x: $0, y: $1)) }
-            let (x, y) = (corners.map(\.x).sorted(), corners.map(\.y).sorted())
-            return Picture(CGRect(x: x[0], y: y[0], width: x[3] - x[0], height: y[3] - y[0]))
-        }
-
-        func resized(to size: CGSize) -> PlatformPicture { Picture(CGRect(origin: .zero, size: size)) }
-        func cropped(to rect: CGRect) -> PlatformPicture { Picture(extent.intersection(rect)) }
-        func composited(over base: PlatformPicture) -> PlatformPicture { Picture(extent.union(base.extent)) }
-        func applying(_ effect: PlatformPictureEffect) -> PlatformPicture { self }
-        func enhancer() -> PlatformPictureEnhancer? { nil }
-    }
-
-    private final class Renderer: PlatformPictureRenderer {
-        func image(_ picture: PlatformPicture, in rect: CGRect) -> PlatformImage? { nil }
-        func draw(_ picture: PlatformPicture, into nativeBuffer: AnyObject) -> Bool { false }
-    }
-
-    func picture(_ image: PlatformImage) -> PlatformPicture { Picture(CGRect(x: 0, y: 0, width: image.width, height: image.height)) }
-    func color(_ color: PlatformColor) -> PlatformPicture { Picture(.infinite) }
-    func linearGradient(_ colors: (PlatformColor, PlatformColor), from start: CGPoint, to end: CGPoint) -> PlatformPicture { Picture(.infinite) }
-    func radialGradient(_ colors: (PlatformColor, PlatformColor), center: CGPoint, radii: (CGFloat, CGFloat)) -> PlatformPicture { Picture(.infinite) }
-    func roundedRect(_ rect: CGRect, radius: CGFloat, color: PlatformColor) -> PlatformPicture { Picture(rect) }
-    func program(_ source: String) -> PlatformPictureProgram? { nil }
-    func renderer(managesColor: Bool) -> PlatformPictureRenderer { Renderer() }
-    func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer { Renderer() }
-}
