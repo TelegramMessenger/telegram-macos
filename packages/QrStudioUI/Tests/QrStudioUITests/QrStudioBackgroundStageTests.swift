@@ -68,7 +68,7 @@ final class QrStudioBackgroundStageTests: XCTestCase {
 
     private let size = CGSize(width: 100, height: 100)
     private func update(_ stage: QrStudioBackgroundStage, _ id: Int32, size: CGSize? = nil, animated: Bool = true) {
-        stage.update(backdrop: .color(.profile(id: id, center: 0x112233, edge: 0x445566)), size: size ?? self.size, revealCenter: .zero, animated: animated)
+        stage.update(backdrop: .color(.profile(id: id, center: 0x112233, edge: 0x445566)), size: size ?? self.size, revealCenter: CGPoint(x: 0, y: 0), animated: animated)
     }
 
     private func assertSettled(_ stage: QrStudioBackgroundStage, on content: Content, file: StaticString = #filePath, line: UInt = #line) {
@@ -283,7 +283,8 @@ final class QrStudioBackgroundStageTests: XCTestCase {
     func testCachedRevealDiscKeepsTheOriginalAlphaProfile() throws {
         let image = try XCTUnwrap(qrStudioRevealDiscImage)
         XCTAssertTrue(qrStudioRevealDiscImage === image)
-        guard image.width == 128, image.height == 128, image.bitsPerPixel == 32, image.bitsPerComponent == 8 else {
+        guard image.width == 128, image.height == 128, image.bitsPerPixel == 32, image.bitsPerComponent == 8,
+              image.alphaInfo == .premultipliedFirst, image.bitmapInfo.intersection(.byteOrderMask) == .byteOrder32Little else {
             XCTFail("Unexpected reveal disc bitmap format")
             return
         }

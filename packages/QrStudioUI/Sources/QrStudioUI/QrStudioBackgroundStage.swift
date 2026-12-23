@@ -25,7 +25,7 @@ final class QrStudioBackgroundStage {
 
     func update(backdrop: QrStudioBackdrop, size: CGSize, revealCenter: CGPoint, animated: Bool) {
         let compositor = self.compositor()
-        let frame = CGRect(origin: .zero, size: size)
+        let frame = CGRect(origin: CGPoint(x: 0, y: 0), size: size)
         compositor.batch(animated: false) {
             for entry in self.stack.layers { entry.item.layer.frame = frame }
         }
