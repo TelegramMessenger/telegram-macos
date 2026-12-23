@@ -236,11 +236,42 @@ impl Gif {
 }
 
 fn scale_and_premultiply(source: &[u8], src_width: usize, x_indices: &[usize], y_rows: &[usize]) -> Vec<u8> {
+    let dst_width = x_indices.len();
+    if dst_width == 0 || y_rows.is_empty() {
+        return Vec::new();
+    }
     let src_pixels = source.as_chunks::<4>().0;
-    let mut out = Vec::with_capacity(x_indices.len() * y_rows.len() * 4);
-    for &src_y in y_rows {
+    let mut out = vec![0u8; dst_width * y_rows.len() * 4];
+    let dst_pixels = out.as_chunks_mut::<4>().0;
+    let (x_blocks, x_tail) = x_indices.as_chunks::<16>();
+    for (&src_y, dst_row) in y_rows.iter().zip(dst_pixels.chunks_exact_mut(dst_width)) {
         let src_row = &src_pixels[src_y * src_width..src_y * src_width + src_width];
-        out.extend(x_indices.iter().flat_map(|&src_x| premultiply_word(u32::from_le_bytes(src_row[src_x])).to_le_bytes()));
+        let (dst_blocks, dst_tail) = dst_row.as_chunks_mut::<16>();
+        for (dst_block, x_block) in dst_blocks.iter_mut().zip(x_blocks) {
+            let mut words = [0u32; 16];
+            let mut all_opaque = 0xff00_0000u32;
+            let mut any_alpha = 0u32;
+            for (word, &src_x) in words.iter_mut().zip(x_block) {
+                let value = u32::from_le_bytes(src_row[src_x]);
+                *word = value;
+                all_opaque &= value;
+                any_alpha |= value;
+            }
+            if all_opaque == 0xff00_0000 {
+                for (dst, word) in dst_block.iter_mut().zip(words) {
+                    *dst = word.to_le_bytes();
+                }
+            } else if (any_alpha & 0xff00_0000) == 0 {
+                continue;
+            } else {
+                for (dst, word) in dst_block.iter_mut().zip(words) {
+                    *dst = premultiply_word(word).to_le_bytes();
+                }
+            }
+        }
+        for (dst, &src_x) in dst_tail.iter_mut().zip(x_tail) {
+            *dst = premultiply_word(u32::from_le_bytes(src_row[src_x])).to_le_bytes();
+        }
     }
     out
 }
@@ -339,6 +370,47 @@ mod tests {
                 let alpha = u16::from(pixel[3]);
                 for channel in &mut pixel[..3] {
                     *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+                }
+            }
+            assert_eq!(got, expected);
+        }
+    }
+
+    #[test]
+    fn scale_and_premultiply_fast_paths_match_reference() {
+        assert!(scale_and_premultiply(&[], 0, &[], &[0]).is_empty());
+        assert!(scale_and_premultiply(&[1, 2, 3, 255], 1, &[0], &[]).is_empty());
+        let width = 70u32;
+        let height = 24u32;
+        let mut src = Vec::with_capacity((width * height * 4) as usize);
+        let mut state = 0x1357_9bdfu32;
+        for y in 0..height {
+            for x in 0..width {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                let alpha = match y % 4 {
+                    0 => 255,
+                    1 => 0,
+                    2 => if x < 36 { 255 } else { 0 },
+                    _ => ((state >> 24) as u8).clamp(1, 254),
+                };
+                src.extend_from_slice(&[(state >> 16) as u8, (state >> 8) as u8, state as u8, alpha]);
+            }
+        }
+        for to in [(48u32, 16u32), (35, 19), (16, 8), (15, 7)] {
+            let x_indices: Vec<usize> = (0..to.0).map(|x| (u64::from(x) * u64::from(width) / u64::from(to.0)) as usize).collect();
+            let y_rows: Vec<usize> = (0..to.1).map(|y| (u64::from(y) * u64::from(height) / u64::from(to.1)) as usize).collect();
+            let got = scale_and_premultiply(&src, width as usize, &x_indices, &y_rows);
+            let mut expected = Vec::with_capacity((to.0 * to.1 * 4) as usize);
+            for &sy in &y_rows {
+                for &sx in &x_indices {
+                    let at = (sy * width as usize + sx) * 4;
+                    let a = u16::from(src[at + 3]);
+                    expected.extend_from_slice(&[
+                        ((u16::from(src[at]) * a + 127) / 255) as u8,
+                        ((u16::from(src[at + 1]) * a + 127) / 255) as u8,
+                        ((u16::from(src[at + 2]) * a + 127) / 255) as u8,
+                        a as u8,
+                    ]);
                 }
             }
             assert_eq!(got, expected);

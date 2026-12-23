@@ -284,16 +284,66 @@ impl<'a> Plane<'a> {
             }
         } else {
             let (top, bottom) = span(at, self.height, self.rows);
-            self.sums.fill(0);
-            for y in top..bottom {
-                let start = y * self.stride;
-                for (sum, byte) in self.sums.iter_mut().zip(&self.data[start..start + self.width]) {
-                    *sum += u32::from(*byte);
+            let h = bottom - top;
+            let min_w = (self.width / self.cols).max(1);
+            let d0 = (min_w * h) as u32;
+            let d1 = ((min_w + 1) * h) as u32;
+            if h == 1 && d1 <= 4096 {
+                let row = &self.data[top * self.stride..top * self.stride + self.width];
+                let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
+                let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
+                for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
+                    let w = right - left;
+                    let sum = match w {
+                        1 => u32::from(row[left]),
+                        2 => u32::from(row[left]) + u32::from(row[left + 1]),
+                        _ => row[left..right].iter().map(|&b| u32::from(b)).sum::<u32>(),
+                    };
+                    *dst = if w == 1 {
+                        sum as u8
+                    } else if w == min_w {
+                        ((u64::from(sum) * r0) >> 32) as u8
+                    } else if w == min_w + 1 {
+                        ((u64::from(sum) * r1) >> 32) as u8
+                    } else {
+                        (sum / w as u32) as u8
+                    };
                 }
-            }
-            for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
-                let sum = self.sums[left..right].iter().sum::<u32>();
-                *dst = (sum / ((right - left) * (bottom - top)) as u32) as u8;
+            } else {
+                let first = top * self.stride;
+                for (sum, &byte) in self.sums.iter_mut().zip(&self.data[first..first + self.width]) {
+                    *sum = u32::from(byte);
+                }
+                for y in top + 1..bottom {
+                    let start = y * self.stride;
+                    for (sum, &byte) in self.sums.iter_mut().zip(&self.data[start..start + self.width]) {
+                        *sum += u32::from(byte);
+                    }
+                }
+                if d1 <= 4096 {
+                    let r0 = ((1u64 << 32) + u64::from(d0) - 1) / u64::from(d0);
+                    let r1 = ((1u64 << 32) + u64::from(d1) - 1) / u64::from(d1);
+                    for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
+                        let w = right - left;
+                        let sum = match w {
+                            1 => self.sums[left],
+                            2 => self.sums[left] + self.sums[left + 1],
+                            _ => self.sums[left..right].iter().sum::<u32>(),
+                        };
+                        *dst = if w == min_w {
+                            ((u64::from(sum) * r0) >> 32) as u8
+                        } else if w == min_w + 1 {
+                            ((u64::from(sum) * r1) >> 32) as u8
+                        } else {
+                            (sum / (w * h) as u32) as u8
+                        };
+                    }
+                } else {
+                    for (dst, &(left, right)) in self.line.iter_mut().zip(&self.columns) {
+                        let sum = self.sums[left..right].iter().sum::<u32>();
+                        *dst = (sum / ((right - left) * h) as u32) as u8;
+                    }
+                }
             }
         }
         &self.line
@@ -308,6 +358,21 @@ impl<'a> Plane<'a> {
             }
         }
     }
+}
+
+#[inline(always)]
+fn yuv_rgba(y: u8, r: i32, g: i32, b: i32, floor: i32, scale: i32, a: u8) -> [u8; 4] {
+    let base = scale * (i32::from(y) - floor) + 128;
+    [((r + base) >> 8).clamp(0, 255) as u8, ((g + base) >> 8).clamp(0, 255) as u8, ((b + base) >> 8).clamp(0, 255) as u8, a]
+}
+
+#[inline(always)]
+fn yuv_premultiplied(y: u8, r: i32, g: i32, b: i32, floor: i32, scale: i32, a: u8) -> [u8; 4] {
+    if a == 0 {
+        return [0; 4];
+    }
+    let rgba = yuv_rgba(y, r, g, b, floor, scale, a);
+    if a == 255 { rgba } else { crate::pictures::premultiply_word(u32::from_le_bytes(rgba)).to_le_bytes() }
 }
 
 pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>, size: (u32, u32), out: &mut Vec<u8>) -> Option<()> {
@@ -325,7 +390,6 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
         let (first, end) = span(at, from, to);
         (first + end) / 4
     };
-    let columns: Vec<_> = (0..if direct { 0 } else { cols }).map(|x| middle(x, width, cols)).collect();
     let (floor, scale, red, green_u, green_v, blue) = match (colour.is_bt709, colour.is_full_range) {
         (false, false) => (16, 298, 409, 100, 208, 516),
         (true, false) => (16, 298, 459, 55, 136, 541),
@@ -334,40 +398,114 @@ pub fn convert(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>
     };
     let last = middle(rows - 1, height, rows);
     let end = middle(cols - 1, width, cols);
-    u.get(last * su + end.min(su - 1))?;
-    v.get(last * sv + end.min(sv - 1))?;
+    let u_max = end.min(su - 1);
+    let v_max = end.min(sv - 1);
+    u.get(last * su + u_max)?;
+    v.get(last * sv + v_max)?;
+    let columns: Vec<(usize, usize)> = if direct {
+        Vec::new()
+    } else {
+        (0..cols)
+            .map(|x| {
+                let at = middle(x, width, cols);
+                (at.min(u_max), at.min(v_max))
+            })
+            .collect()
+    };
     let offset = out.len();
     out.resize(offset + rows * cols * 4, 0);
     for (row, line) in out[offset..].as_chunks_mut::<4>().0.chunks_exact_mut(cols).enumerate() {
-        let y = luma.row(row);
-        let alpha = mask.as_mut().map(|a| a.row(row));
+        let y_row = luma.row(row);
+        let alpha_row = mask.as_mut().map(|a| a.row(row));
         let mid = if direct { row / 2 } else { middle(row, height, rows) };
-        let chroma = |x: usize| {
-            let cb = i32::from(u[mid * su + x.min(su - 1)]) - 128;
-            let cr = i32::from(v[mid * sv + x.min(sv - 1)]) - 128;
-            [red * cr, -green_u * cb - green_v * cr, blue * cb]
-        };
-        let pixel = |x: usize, [r, g, b]: [i32; 3]| {
-            let a = alpha.map_or(255, |line| line[x]);
-            if a == 0 {
-                return [0; 4];
-            }
-            let base = scale * (i32::from(y[x]) - floor) + 128;
-            let shade = |value: i32| ((value + base) >> 8).clamp(0, 255) as u8;
-            let rgba = [shade(r), shade(g), shade(b), a];
-            if a == 255 { rgba } else { crate::pictures::premultiply_word(u32::from_le_bytes(rgba)).to_le_bytes() }
-        };
+        let u_row = &u[mid * su..=mid * su + u_max];
+        let v_row = &v[mid * sv..=mid * sv + v_max];
         if direct {
-            for (i, pair) in line.chunks_mut(2).enumerate() {
-                let rgb = chroma(i);
-                pair[0] = pixel(i * 2, rgb);
-                if pair.len() == 2 {
-                    pair[1] = pixel(i * 2 + 1, rgb);
+            let (pairs, rem) = line.as_chunks_mut::<2>();
+            let (y_pairs, y_rem) = y_row.as_chunks::<2>();
+            if let Some(alpha_row) = alpha_row {
+                let (a_pairs, a_rem) = alpha_row.as_chunks::<2>();
+                if u_row.len() >= pairs.len() && v_row.len() >= pairs.len() {
+                    for ((((pair, &[y0, y1]), &[a0, a1]), &ub), &vb) in
+                        pairs.iter_mut().zip(y_pairs).zip(a_pairs).zip(u_row).zip(v_row)
+                    {
+                        if (a0 | a1) == 0 {
+                            continue;
+                        }
+                        let cb = i32::from(ub) - 128;
+                        let cr = i32::from(vb) - 128;
+                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                        if (a0 & a1) == 255 {
+                            pair[0] = yuv_rgba(y0, r, g, b, floor, scale, 255);
+                            pair[1] = yuv_rgba(y1, r, g, b, floor, scale, 255);
+                        } else {
+                            pair[0] = yuv_premultiplied(y0, r, g, b, floor, scale, a0);
+                            pair[1] = yuv_premultiplied(y1, r, g, b, floor, scale, a1);
+                        }
+                    }
+                } else {
+                    for (i, ((pair, &[y0, y1]), &[a0, a1])) in pairs.iter_mut().zip(y_pairs).zip(a_pairs).enumerate() {
+                        if (a0 | a1) == 0 {
+                            continue;
+                        }
+                        let cb = i32::from(u_row[i.min(u_max)]) - 128;
+                        let cr = i32::from(v_row[i.min(v_max)]) - 128;
+                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                        pair[0] = yuv_premultiplied(y0, r, g, b, floor, scale, a0);
+                        pair[1] = yuv_premultiplied(y1, r, g, b, floor, scale, a1);
+                    }
+                }
+                if let (Some(dst), Some(&y0), Some(&a0)) = (rem.first_mut(), y_rem.first(), a_rem.first())
+                    && a0 != 0
+                {
+                    let i = pairs.len();
+                    let cb = i32::from(u_row[i.min(u_max)]) - 128;
+                    let cr = i32::from(v_row[i.min(v_max)]) - 128;
+                    let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                    *dst = yuv_premultiplied(y0, r, g, b, floor, scale, a0);
+                }
+            } else {
+                if u_row.len() >= pairs.len() && v_row.len() >= pairs.len() {
+                    for (((pair, &[y0, y1]), &ub), &vb) in pairs.iter_mut().zip(y_pairs).zip(u_row).zip(v_row) {
+                        let cb = i32::from(ub) - 128;
+                        let cr = i32::from(vb) - 128;
+                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                        pair[0] = yuv_rgba(y0, r, g, b, floor, scale, 255);
+                        pair[1] = yuv_rgba(y1, r, g, b, floor, scale, 255);
+                    }
+                } else {
+                    for (i, (pair, &[y0, y1])) in pairs.iter_mut().zip(y_pairs).enumerate() {
+                        let cb = i32::from(u_row[i.min(u_max)]) - 128;
+                        let cr = i32::from(v_row[i.min(v_max)]) - 128;
+                        let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                        pair[0] = yuv_rgba(y0, r, g, b, floor, scale, 255);
+                        pair[1] = yuv_rgba(y1, r, g, b, floor, scale, 255);
+                    }
+                }
+                if let (Some(dst), Some(&y0)) = (rem.first_mut(), y_rem.first()) {
+                    let i = pairs.len();
+                    let cb = i32::from(u_row[i.min(u_max)]) - 128;
+                    let cr = i32::from(v_row[i.min(v_max)]) - 128;
+                    let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                    *dst = yuv_rgba(y0, r, g, b, floor, scale, 255);
                 }
             }
+        } else if let Some(alpha_row) = alpha_row {
+            for (((dst, &(ux, vx)), &yv), &a) in line.iter_mut().zip(&columns).zip(y_row).zip(alpha_row) {
+                if a == 0 {
+                    continue;
+                }
+                let cb = i32::from(u_row[ux]) - 128;
+                let cr = i32::from(v_row[vx]) - 128;
+                let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                *dst = yuv_premultiplied(yv, r, g, b, floor, scale, a);
+            }
         } else {
-            for (x, (dst, &at)) in line.iter_mut().zip(&columns).enumerate() {
-                *dst = pixel(x, chroma(at));
+            for ((dst, &(ux, vx)), &yv) in line.iter_mut().zip(&columns).zip(y_row) {
+                let cb = i32::from(u_row[ux]) - 128;
+                let cr = i32::from(v_row[vx]) - 128;
+                let (r, g, b) = (red * cr, -green_u * cb - green_v * cr, blue * cb);
+                *dst = yuv_rgba(yv, r, g, b, floor, scale, 255);
             }
         }
     }
@@ -403,5 +541,105 @@ mod tests {
         convert(&colour, Some(&alpha), (2, 2), &mut out).unwrap();
         convert(&colour, Some(&alpha), (1, 1), &mut out).unwrap();
         assert_eq!(out, [0, 0, 0, 255, 38, 38, 38, 128, 0, 0, 0, 0, 255, 255, 255, 255, 75, 75, 75, 159]);
+    }
+
+    #[test]
+    fn plane_reciprocal_division_matches_exact_quotient_for_all_divisors() {
+        for d in 1u32..=4096 {
+            let r = ((1u64 << 32) + u64::from(d) - 1) / u64::from(d);
+            for q in 0u32..=255 {
+                let lo = q * d;
+                assert_eq!(((u64::from(lo) * r) >> 32) as u8, (lo / d) as u8);
+                if q < 255 {
+                    let hi = lo + d - 1;
+                    assert_eq!(((u64::from(hi) * r) >> 32) as u8, (hi / d) as u8);
+                }
+            }
+        }
+    }
+
+    fn convert_reference(colour: &client_vp9::Picture, alpha: Option<&client_vp9::Picture>, size: (u32, u32)) -> Vec<u8> {
+        let (width, height) = (colour.width, colour.height);
+        let [sy, su, sv] = colour.strides;
+        let [y, u, v] = &colour.planes;
+        let mut luma = Plane::new(y, sy, (width, height), size).unwrap();
+        let mut mask = alpha.map(|a| Plane::new(&a.planes[0], a.strides[0], (a.width, a.height), size).unwrap());
+        let (cols, rows) = (luma.cols, luma.rows);
+        let direct = (width, height) == (cols, rows);
+        let middle = |at, from, to| {
+            let (first, end) = span(at, from, to);
+            (first + end) / 4
+        };
+        let (floor, scale, red, green_u, green_v, blue) = match (colour.is_bt709, colour.is_full_range) {
+            (false, false) => (16, 298, 409, 100, 208, 516),
+            (true, false) => (16, 298, 459, 55, 136, 541),
+            (false, true) => (0, 256, 359, 88, 183, 454),
+            (true, true) => (0, 256, 403, 48, 120, 475),
+        };
+        let mut out = Vec::with_capacity(rows * cols * 4);
+        for row in 0..rows {
+            let y_row = luma.row(row);
+            let a_row = mask.as_mut().map(|m| m.row(row));
+            let mid = if direct { row / 2 } else { middle(row, height, rows) };
+            for x in 0..cols {
+                let cx = if direct { x / 2 } else { middle(x, width, cols) };
+                let cb = i32::from(u[mid * su + cx.min(su - 1)]) - 128;
+                let cr = i32::from(v[mid * sv + cx.min(sv - 1)]) - 128;
+                let a = a_row.map_or(255, |line| line[x]);
+                if a == 0 {
+                    out.extend_from_slice(&[0; 4]);
+                    continue;
+                }
+                let base = scale * (i32::from(y_row[x]) - floor) + 128;
+                let r = ((red * cr + base) >> 8).clamp(0, 255) as u8;
+                let g = ((-green_u * cb - green_v * cr + base) >> 8).clamp(0, 255) as u8;
+                let b = ((blue * cb + base) >> 8).clamp(0, 255) as u8;
+                let rgba = [r, g, b, a];
+                let pixel = if a == 255 { rgba } else { crate::pictures::premultiply_word(u32::from_le_bytes(rgba)).to_le_bytes() };
+                out.extend_from_slice(&pixel);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn convert_matches_reference_across_matrices_modes_and_strides() {
+        let mut state = 0x2468_ace1u32;
+        let mut next = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 24) as u8
+        };
+        for &(w, h, sy, su, sv, dst) in &[
+            (19usize, 13usize, 24usize, 12usize, 12usize, (19u32, 13u32)),
+            (16, 12, 16, 8, 8, (16, 12)),
+            (17, 11, 17, 7, 9, (17, 11)),
+            (37, 29, 40, 20, 20, (19, 15)),
+            (32, 24, 32, 16, 16, (16, 12)),
+        ] {
+            let y: Vec<u8> = (0..h * sy).map(|_| next()).collect();
+            let ch = h.div_ceil(2);
+            let u: Vec<u8> = (0..ch * su).map(|_| next()).collect();
+            let v: Vec<u8> = (0..ch * sv).map(|_| next()).collect();
+            let a_plane: Vec<u8> = (0..h * sy)
+                .map(|i| match i % 5 {
+                    0 => 0,
+                    1 => 255,
+                    _ => next(),
+                })
+                .collect();
+            for &(is_bt709, is_full_range) in &[(false, false), (true, false), (false, true), (true, true)] {
+                let colour = client_vp9::Picture {
+                    width: w, height: h, strides: [sy, su, sv], planes: [y.clone(), u.clone(), v.clone()], is_bt709, is_full_range,
+                };
+                let alpha = client_vp9::Picture {
+                    width: w, height: h, strides: [sy, su, sv], planes: [a_plane.clone(), vec![128], vec![128]], is_bt709, is_full_range,
+                };
+                for mask in [None, Some(&alpha)] {
+                    let mut got = Vec::new();
+                    convert(&colour, mask, dst, &mut got).unwrap();
+                    assert_eq!(got, convert_reference(&colour, mask, dst));
+                }
+            }
+        }
     }
 }
