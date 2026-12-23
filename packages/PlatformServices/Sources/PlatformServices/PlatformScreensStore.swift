@@ -5,6 +5,7 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens {
     private let readScreens: (Layout) -> [PlatformScreen]
     private let lock = NSLock()
     private var layout: Layout
+    private var refreshGeneration: UInt64 = 0
     private var observers: [UInt64: () -> Void] = [:]
     private var nextObserverID: UInt64 = 1
     private var sourceObservation: PlatformObservation?
@@ -56,16 +57,16 @@ public final class PlatformScreensStore<Layout: Equatable>: PlatformScreens {
     }
 
     public func refresh() {
-        let updated = readLayout()
-        let handlers: [() -> Void]
-        lock.lock()
-        guard updated != layout else {
-            lock.unlock()
-            return
+        let generation = lock.withLock {
+            refreshGeneration &+= 1
+            return refreshGeneration
         }
-        layout = updated
-        handlers = Array(observers.values)
-        lock.unlock()
+        let updated = readLayout()
+        let handlers: [() -> Void] = lock.withLock {
+            guard generation == refreshGeneration, updated != layout else { return [] }
+            layout = updated
+            return Array(observers.values)
+        }
         for handler in handlers {
             handler()
         }
