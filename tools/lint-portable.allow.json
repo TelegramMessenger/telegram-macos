@@ -2,8 +2,7 @@
   "allow": [
     {"path": "packages/CallVideoLayer/Sources/MetalVideoRenderView.swift", "frameworks": ["Metal"], "reason": "call video surface: uploads decoded I420 camera frames into Metal textures and draws them; the renderer has no portable counterpart"},
     {"path": "packages/CallVideoLayer/Sources/PrivateCallVideoLayer.swift", "frameworks": ["Metal"], "reason": "private call video layer: compiles the Metal library and drives the render pipeline for the call's video frames"},
-    {"path": "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift", "frameworks": ["Vision"], "reason": "DocumentXPC service: Vision reads QR codes and text from untrusted documents inside the isolated helper; the app gets bounded results"},
-    {"path": "packages/DocumentXPC/Sources/DocumentServer/DocumentSubjectLifting.swift", "frameworks": ["Vision"], "reason": "DocumentXPC service: Vision lifts the photo's subject inside the isolated helper; the app receives only the bounded mask surface"},
+    {"path": "packages/DocumentXPC/Sources/DocumentServer/DocumentParser.swift", "frameworks": ["Vision"], "reason": "DocumentXPC service: Vision reads QR codes and text and lifts photo subjects inside the isolated helper; the app gets bounded results"},
     {"path": "packages/SceneEffects/Sources/InteractiveDiamond/DiamondRenderer.swift", "frameworks": ["Metal"], "reason": "diamond scene effect: compiles the Metal library that refracts the gift diamond texture behind the Loom document"},
     {"path": "packages/SceneEffects/Sources/InteractiveDiamond/InteractiveDiamondLayer.swift", "frameworks": ["Metal"], "reason": "interactive diamond scene effect: Metal textures and the render pass that fill the gift diamond's refraction regions"}
   ]

@@ -253,6 +253,28 @@ enum DocumentParser {
         { requests in register?(requests.map { request in { request.cancel() } }) }
     }
 
+    @available(macOS 14.0, *)
+    static func liftSubject(_ input: DocumentSubjectLifting, register: (([() -> Void]) -> Void)?) -> DocumentSubjectLifting.Output?? {
+        let handler = VNImageRequestHandler(cgImage: input.image, options: [:])
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let registerRequests = cancellationHandler(register)
+        registerRequests([request])
+        defer { registerRequests([]) }
+        do {
+            try handler.perform([request])
+            guard let observation = request.results?.first else { return .some(nil) }
+            let mask = observation.instanceMask
+            let instances = DocumentSubject.instances(observation.allInstances, at: input.point, width: CVPixelBufferGetWidth(mask), height: CVPixelBufferGetHeight(mask)) { x, y in
+                Int(document_pixel_buffer_byte(mask, y, x))
+            }
+            guard !instances.isEmpty else { return .some(nil) }
+            let buffer = try observation.generateMaskedImage(ofInstances: instances, from: handler, croppedToInstancesExtent: false)
+            return DocumentSubjectLifting.subject(buffer)
+        } catch {
+            return .some(nil)
+        }
+    }
+
     @available(macOS 10.15, *)
     static func recognitionReply(surface: IOSurface, mode: DocumentRecognitionMode, progress: ((Double) -> Void)?, register: (([() -> Void]) -> Void)?, runtime: DocumentRecognitionRuntime? = nil) -> Data? {
         recognitionReply(preferred: {
