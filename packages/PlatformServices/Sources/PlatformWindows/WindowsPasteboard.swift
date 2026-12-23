@@ -374,7 +374,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
                 ?? image.pixels(width: image.width, height: image.height)
                 ?? image.pixels else { return [] }
         var entries: [WindowsClipboardEntry] = []
-        if let png = PlatformPNG.encode(width: image.width, height: image.height, premultipliedRGBA: [UInt8](pixels.premultipliedRGBA)) {
+        if let png = PlatformPNG.encode(width: image.width, height: image.height, pixels: pixels) {
             entries.append(WindowsClipboardEntry(format: .png, data: png))
         }
         if let dib = WindowsClipboardCodec.encodeDIB(width: image.width, height: image.height, premultipliedRGBA: pixels.premultipliedRGBA) {
