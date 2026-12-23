@@ -198,6 +198,11 @@ final class MediaPlayerSurfaceTests: XCTestCase {
         XCTAssertEqual(CMTimebaseGetTime(control.timebase), target)
         XCTAssertTrue(try sentFrame(at: start, duration: duration, timebase: control.timebase))
         XCTAssertEqual(CMTimebaseGetTime(clock), target)
+        XCTAssertEqual(control.seconds, 7.032, accuracy: 0.0001)
+        control.rate = 1.5
+        XCTAssertEqual(CMTimebaseGetRate(clock), 1.5)
+        XCTAssertEqual(control.rate, 1.5)
+        XCTAssertGreaterThanOrEqual(control.seconds, 7.032)
     }
 
     func testOpeningFrameRemainsCurrentUntilAudioStarts() throws {

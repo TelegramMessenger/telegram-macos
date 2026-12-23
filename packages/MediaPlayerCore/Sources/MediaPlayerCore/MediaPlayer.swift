@@ -1,29 +1,9 @@
 import Foundation
 import SwiftSignalKit
 import Postbox
-import CoreMedia
 import TelegramCore
 import TelegramMediaPlayer
 import ObjcUtils
-
-private let traceEvents = false
-
-struct MediaPlayerControlTimebase {
-    let timebase: CMTimebase
-    let isAudio: Bool
-
-    init(audioTimebase: CMTimebase) {
-        self.timebase = audioTimebase
-        self.isAudio = true
-    }
-
-    init(videoTimebase: CMTimebase, at timestamp: CMTime) {
-        CMTimebaseSetRate(videoTimebase, rate: 0)
-        CMTimebaseSetTime(videoTimebase, time: timestamp)
-        self.timebase = videoTimebase
-        self.isAudio = false
-    }
-}
 
 private enum MediaPlayerPlaybackAction {
     case play
@@ -38,7 +18,7 @@ private final class MediaPlayerLoadedState {
     let controlTimebase: MediaPlayerControlTimebase
     var lostAudioSession: Bool = false
     var requestedAudioEnd = false
-    var extraVideoFrames: ([MediaTrackFrame], CMTime)?
+    var videoPreroll: MediaTrackFrameResult?
     init(frameSource: DecodedMediaFrameSource, mediaBuffers: DecodedMediaPlaybackBuffers, controlTimebase: MediaPlayerControlTimebase) {
         self.frameSource = frameSource
         self.mediaBuffers = mediaBuffers
@@ -167,7 +147,7 @@ final class MediaPlayerContext {
     
     fileprivate var actionAtEnd: MediaPlayerActionAtEnd = .stop
     
-    fileprivate var timebasePromise: Promise<CMTimebase?> = Promise()
+    fileprivate let controlTimebase = Promise<MediaPlayerControlTimebase?>()
     
     private var stoppedAtEnd = false
     private var pausedForVisibility = false
@@ -225,9 +205,9 @@ final class MediaPlayerContext {
                 return .noFrames
             case let .paused(state), let .playing(state):
                 guard let buffer = state.mediaBuffers.videoBuffer else { return .noFrames }
-                if let (frames, timestamp) = state.extraVideoFrames {
-                    state.extraVideoFrames = nil
-                    return .restoreState(frames: frames, atTimestamp: timestamp, soft: false)
+                if let preroll = state.videoPreroll {
+                    state.videoPreroll = nil
+                    return preroll
                 }
                 return buffer.takeFrame()
             }
@@ -305,19 +285,9 @@ final class MediaPlayerContext {
             if loadedState.controlTimebase.isAudio {
                 self.audioRenderer?.setRate(0.0)
             } else {
-                if !CMTimebaseGetRate(loadedState.controlTimebase.timebase).isEqual(to: 0.0) {
-                    CMTimebaseSetRate(loadedState.controlTimebase.timebase, rate: 0.0)
-                }
+                loadedState.controlTimebase.rate = 0
             }
-            var duration: Double = 0.0
-            if let videoTrackFrameBuffer = loadedState.mediaBuffers.videoBuffer {
-                duration = max(duration, CMTimeGetSeconds(videoTrackFrameBuffer.duration))
-            }
-
-            if let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer {
-                duration = max(duration, CMTimeGetSeconds(audioTrackFrameBuffer.duration))
-            }
-            seekState = MediaPlayerSeekState(duration: duration)
+            seekState = MediaPlayerSeekState(duration: loadedState.mediaBuffers.duration)
         }
         self.publishSeekingStatus(timestamp: timestamp, seekState: seekState, action: action)
 
@@ -383,10 +353,6 @@ final class MediaPlayerContext {
     }
 
     func seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult) {
-        if traceEvents {
-            print("seekingCompleted at \(CMTimeGetSeconds(seekResult.timestamp))")
-        }
-        
         assert(self.queue.isCurrent())
         
         guard case let .seeking(frameSource, _, _, _, action, _) = self.state else {
@@ -427,8 +393,8 @@ final class MediaPlayerContext {
         }
         
         let loadedState = MediaPlayerLoadedState(frameSource: frameSource, mediaBuffers: buffers, controlTimebase: controlTimebase)
-        loadedState.extraVideoFrames = seekResult.videoPreroll(isInitial: self.seekId == 0)
-        self.timebasePromise.set(.single(loadedState.controlTimebase.timebase))
+        loadedState.videoPreroll = seekResult.videoPreroll(isInitial: self.seekId == 0).map { .restoreState(frames: $0, atTimestamp: $1, soft: false) }
+        self.controlTimebase.set(.single(controlTimebase))
 
         if let audioRenderer = self.audioRenderer?.renderer {
             let queue = self.queue
@@ -474,7 +440,7 @@ final class MediaPlayerContext {
         case let .seeking(_, pending, _, _, _, _):
             self.seek(timestamp: timestamp ?? pending, action: .play)
         case let .paused(loaded), let .playing(loaded):
-            self.seek(timestamp: timestamp ?? CMTimebaseGetTime(loaded.controlTimebase.timebase).seconds, action: .play)
+            self.seek(timestamp: timestamp ?? loaded.controlTimebase.seconds, action: .play)
         }
     }
 
@@ -497,7 +463,7 @@ final class MediaPlayerContext {
         case let .paused(loadedState):
             if loadedState.lostAudioSession && !self.stoppedAtEnd {
                 self.stoppedAtEnd = false
-                let timestamp = CMTimeGetSeconds(CMTimebaseGetTime(loadedState.controlTimebase.timebase))
+                let timestamp = loadedState.controlTimebase.seconds
                 self.seek(timestamp: timestamp, action: .play)
             } else {
                 self.lastStatusUpdateTimestamp = nil
@@ -545,7 +511,7 @@ final class MediaPlayerContext {
         
         if let loadedState = loadedState {
             self.enableSound = !self.enableSound
-            let timestamp = CMTimeGetSeconds(CMTimebaseGetTime(loadedState.controlTimebase.timebase))
+            let timestamp = loadedState.controlTimebase.seconds
             self.lastStatusUpdateTimestamp = timestamp
             self.seek(timestamp: timestamp)
         }
@@ -633,17 +599,16 @@ final class MediaPlayerContext {
     private func failPlayback(_ loadedState: MediaPlayerLoadedState, timestamp: Double) {
         self.tickTimer = nil
         self.state = .empty
-        loadedState.extraVideoFrames = nil
-        CMTimebaseSetRate(loadedState.controlTimebase.timebase, rate: 0)
+        loadedState.videoPreroll = nil
+        loadedState.controlTimebase.rate = 0
         self.audioRenderer?.renderer.endRequestingFrames()
         self.audioRenderer?.setRate(0)
         self.audioRenderer?.stop()
         self.audioRenderer = nil
         self.videoRenderer.state = nil
         self.videoRenderer.flush(removeImage: true)
-        self.timebasePromise.set(.single(nil))
-        let duration = max(loadedState.mediaBuffers.audioBuffer?.duration.seconds ?? 0, loadedState.mediaBuffers.videoBuffer?.duration.seconds ?? 0)
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
+        self.controlTimebase.set(.single(nil))
+        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: CACurrentMediaTime(), duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused))
     }
 
     private func scheduleTick(after delay: Double) {
@@ -680,26 +645,20 @@ final class MediaPlayerContext {
             return
         }
         
-        let timestamp = CMTimeGetSeconds(CMTimebaseGetTime(loadedState.controlTimebase.timebase))
+        let timestamp = loadedState.controlTimebase.seconds
         if loadedState.mediaBuffers.audioBuffer?.hasFailed == true || loadedState.mediaBuffers.videoBuffer?.hasFailed == true {
             self.failPlayback(loadedState, timestamp: timestamp)
             return
         }
-        if traceEvents {
-            print("tick at \(timestamp)")
-        }
-        
-        var duration: Double = 0.0
+        let duration = loadedState.mediaBuffers.duration
         var videoStatus: MediaTrackFrameBufferStatus?
         if let videoTrackFrameBuffer = loadedState.mediaBuffers.videoBuffer {
             videoStatus = videoTrackFrameBuffer.status(at: timestamp)
-            duration = max(duration, CMTimeGetSeconds(videoTrackFrameBuffer.duration))
         }
         
         var audioStatus: MediaTrackFrameBufferStatus?
         if let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer {
             audioStatus = audioTrackFrameBuffer.status(at: timestamp)
-            duration = max(duration, CMTimeGetSeconds(audioTrackFrameBuffer.duration))
         }
         
         var performActionAtEndNow = false
@@ -739,16 +698,9 @@ final class MediaPlayerContext {
 
         if loadedState.controlTimebase.isAudio {
             self.audioRenderer?.setRate(rate)
-            if !rate.isZero, let audioRenderer = self.audioRenderer {
-                let timebaseRate = CMTimebaseGetRate(audioRenderer.renderer.audioTimebase)
-                if !timebaseRate.isEqual(to: rate) {
-                    reportRate = timebaseRate
-                }
-            }
+            if !rate.isZero { reportRate = loadedState.controlTimebase.rate }
         } else {
-            if !CMTimebaseGetRate(loadedState.controlTimebase.timebase).isEqual(to: rate) {
-                CMTimebaseSetRate(loadedState.controlTimebase.timebase, rate: rate)
-            }
+            loadedState.controlTimebase.rate = rate
         }
         
         if let videoTrackFrameBuffer = loadedState.mediaBuffers.videoBuffer, videoTrackFrameBuffer.hasFrames {
@@ -832,11 +784,7 @@ public final class MediaPlayer {
     private let queue = Queue()
     private var contextRef: QueueLocalObject<MediaPlayerContext>
     
-    private let timebasePromise:Promise<CMTimebase?> = Promise()
-    
-    public var timebase: Signal<CMTimebase?, NoError> {
-        return timebasePromise.get()
-    }
+    let controlTimebase = Promise<MediaPlayerControlTimebase?>()
     
     private let statusValue = ValuePromise<MediaPlayerStatus>(ignoreRepeated: true)
     
@@ -859,7 +807,7 @@ public final class MediaPlayer {
         }
     }
     
-    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, isSeekable: Bool = true, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = cbrt(0.8), fetchAutomatically: Bool, playAndRecord: Bool = false, keepAudioSessionWhilePaused _: Bool = true, initialTimebase _: CMTimebase? = nil, extractsAudioFeatures: Bool = false, isolateDecoder _: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
+    public init(postbox: Postbox, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, reference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, isSeekable: Bool = true, playAutomatically: Bool = false, enableSound: Bool, baseRate: Double = 1.0, volume: Float = cbrt(0.8), fetchAutomatically: Bool, playAndRecord: Bool = false, keepAudioSessionWhilePaused _: Bool = true, extractsAudioFeatures: Bool = false, isolateDecoder _: Bool = false, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
         
         self.statusValue.set(MediaPlayerStatus(generationTimestamp: 0.0, duration: 0.0, dimensions: CGSize(), timestamp: 0.0, baseRate: baseRate, volume: volume, seekId: 0, status: .paused))
         
@@ -873,9 +821,9 @@ public final class MediaPlayer {
 
         })
         
-        let timebasePromise = self.timebasePromise
+        let controlTimebase = self.controlTimebase
         self.contextRef.with({ context in
-            timebasePromise.set(context.timebasePromise.get())
+            controlTimebase.set(context.controlTimebase.get())
         })
 
     }

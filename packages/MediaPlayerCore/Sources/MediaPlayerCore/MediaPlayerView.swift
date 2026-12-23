@@ -4,6 +4,38 @@ import SwiftSignalKit
 import AVFoundation
 import TelegramMediaPlayer
 
+struct MediaPlayerControlTimebase {
+    let timebase: CMTimebase
+    let isAudio: Bool
+
+    init(audioTimebase: CMTimebase) {
+        self.timebase = audioTimebase
+        self.isAudio = true
+    }
+
+    init(videoTimebase: CMTimebase, at timestamp: CMTime) {
+        CMTimebaseSetRate(videoTimebase, rate: 0)
+        CMTimebaseSetTime(videoTimebase, time: timestamp)
+        self.timebase = videoTimebase
+        self.isAudio = false
+    }
+
+    var seconds: Double { CMTimebaseGetTime(timebase).seconds }
+
+    var rate: Double {
+        get { CMTimebaseGetRate(timebase) }
+        nonmutating set { if rate != newValue { CMTimebaseSetRate(timebase, rate: newValue) } }
+    }
+}
+
+extension DecodedMediaPlaybackBuffers {
+    var duration: Double { [videoBuffer, audioBuffer].reduce(0) { max($0, $1?.duration.seconds ?? 0) } }
+}
+
+public extension MediaPlayer {
+    var timebase: Signal<CMTimebase?, NoError> { controlTimebase.get() |> map { $0?.timebase } }
+}
+
 public final class MediaPlayerSurface: VideoPlayerSurface {
     private enum PollStatus {
         case waitingForLayer
