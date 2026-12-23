@@ -28,7 +28,9 @@ public protocol PlatformServicing: AnyObject {
     var formulaFonts: PlatformFormulaFonts { get }
     var compositor: PlatformCompositor { get }
     func tiffData(_ nativeImage: AnyObject) -> Data?
+    func image(_ nativeImage: AnyObject) -> PlatformImage?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
+    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
@@ -50,7 +52,11 @@ public protocol PlatformServicing: AnyObject {
 public extension PlatformServicing {
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? { nil }
     func tiffData(_ nativeImage: AnyObject) -> Data? { nil }
+    func image(_ nativeImage: AnyObject) -> PlatformImage? { nil }
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? { nil }
+    func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
+        preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
+    }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }

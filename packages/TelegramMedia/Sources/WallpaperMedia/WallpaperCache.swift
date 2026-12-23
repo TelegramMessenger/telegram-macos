@@ -1,4 +1,3 @@
-import Colors
 import ImageDecodeXPC
 import TelegramMediaImages
 import Postbox
@@ -6,7 +5,8 @@ import TelegramCore
 import SwiftSignalKit
 import ThemeSettings
 import TelegramUtils
-import ImageIO
+import PlatformServices
+import WallpaperCacheCore
 import Foundation
 import ApiCredentials
 
@@ -75,54 +75,11 @@ public func moveWallpaperToCache(postbox: Postbox, wallpaper: Wallpaper) -> Sign
     }
 }
 
-func imageWithEightBitChannels(_ image: CGImage) -> CGImage? {
-    guard image.bitsPerComponent > 8, !image.bitmapInfo.contains(.floatComponents) else {
-        return nil
-    }
-    let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB)!
-    guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-        return nil
-    }
-    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    return context.makeImage()
-}
-
-private func darkWallpaperImage(_ image: CGImage, intensity: CGFloat, isPattern: Bool) -> CGImage? {
-    guard isPattern || intensity > 0 else { return image }
-    let space = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-    guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bytesPerRow: 0, space: space, bitmapInfo: image.bitmapInfo.rawValue) else { return nil }
-    let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-    context.clear(bounds)
-    if isPattern {
-        context.setFillColor(PlatformColor.black.cgColor)
-        context.fill(bounds)
-        context.clip(to: bounds, mask: image)
-        context.clear(bounds)
-    } else {
-        context.draw(image, in: bounds)
-    }
-    context.setFillColor(PlatformColor.black.withAlphaComponent(1 - intensity).cgColor)
-    context.fill(bounds)
-    return context.makeImage()
-}
-
 func imageChannelDepth(atPath path: String) -> Int? {
     if let header = MediaBoxContent.read(path: path, offset: 0, count: 33), let depth = pngHeaderChannelDepth(header) {
         return depth
     }
-    guard let data = MediaBoxContent.read(path: path), let source = remoteImageSourceCreateWithData(data as CFData, nil), let properties = remoteImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else {
-        return nil
-    }
-    return properties[kCGImagePropertyDepth] as? Int
-}
-
-func pngHeaderChannelDepth(_ header: Data) -> Int? {
-    let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52]
-    guard header.count >= 25, header.prefix(signature.count).elementsEqual(signature) else {
-        return nil
-    }
-    let depth = Int(header[header.startIndex + 24])
-    return [1, 2, 4, 8, 16].contains(depth) ? depth : nil
+    return MediaBoxContent.read(path: path).flatMap { isolatedImageChannelDepth(data: $0) }
 }
 
 @discardableResult
@@ -130,18 +87,10 @@ func rewritePNGWithEightBitChannels(atPath path: String) -> Bool {
     guard let depth = imageChannelDepth(atPath: path), depth > 8 else {
         return false
     }
-    guard let data = MediaBoxContent.read(path: path), let image = isolatedCGImage(data: data, preservingSourceColorSpace: true), !image.bitmapInfo.contains(.floatComponents) else {
-        return false
-    }
-    let encoded = NSMutableData()
-    guard let destination = CGImageDestinationCreateWithData(encoded as CFMutableData, kUTTypePNG, 1, nil) else {
-        return false
-    }
-    CGImageDestinationAddImage(destination, imageWithEightBitChannels(image) ?? image, nil)
-    guard CGImageDestinationFinalize(destination) else {
-        return false
-    }
-    return MediaBoxContent.write(encoded as Data, to: path)
+    guard let data = MediaBoxContent.read(path: path),
+          let image = isolatedPlatformImage(data: data, preservingSourceColorSpace: true), !image.storage.hasFloatingPointComponents,
+          let encoded = Platform.current.pngData((image.storage.eightBitChannels() ?? image).storage.identity) else { return false }
+    return MediaBoxContent.write(encoded, to: path)
 }
 
 @discardableResult
@@ -165,51 +114,26 @@ func moveWallpaperToCache(path: String, resource: TelegramMediaResource, setting
         let wallpapers = ApiEnvironment.containerURL!.appendingPathComponent("Wallpapers").path
         try? FileManager.default.createDirectory(at: URL(fileURLWithPath: wallpapers), withIntermediateDirectories: true, attributes: nil)
         
-        var out = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)" + "_isDark__0"
-        if let gift {
-            out += "-\(gift.slug)"
-        }
-        out += ".png"
-        
-
-        if !FileManager.default.fileExists(atPath: out), let data = MediaBoxContent.read(path: path) {
-            MediaBoxContent.write(data, to: out)
-        }
-        rewritePNGWithEightBitChannels(atPath: out)
-        
-        let image = MediaBoxContent.read(path: out).flatMap { isolatedCGImage(data: $0, preservingSourceColorSpace: true) }
-        
-        var outDark = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)" + "_isDark__1"
-        if let gift {
-            outDark += "-\(gift.slug)"
-        }
-        outDark += ".png"
-        
-        let darkUrl = URL(fileURLWithPath: outDark)
-        
-        if !FileManager.default.fileExists(atPath: outDark), let image {
-            
-            let intense = CGFloat(abs(settings.intensity ?? 0)) / 100
+        let base = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)_isDark__"
+        let suffix = (gift.map { "-" + $0.slug } ?? "") + ".png"
+        let out = base + "0" + suffix
+        WallpaperCacheFiles.prepare(light: out, dark: base + "1" + suffix,
+            exists: { FileManager.default.fileExists(atPath: $0) }, source: { MediaBoxContent.read(path: path) },
+            read: { MediaBoxContent.read(path: $0) }, write: { _ = MediaBoxContent.write($0, to: $1) },
+            normalize: { _ = rewritePNGWithEightBitChannels(atPath: $0) }) { data in
+            guard var image = isolatedPlatformImage(data: data, preservingSourceColorSpace: true) else { return nil }
+            let intensity = CGFloat((settings.intensity ?? 0).magnitude) / 100
             let isPattern = settings.colors.count > 1
-            let cgImage = darkWallpaperImage(image, intensity: intense, isPattern: isPattern)
-            var type: CFString = isPattern ? kUTTypePNG : kUTTypeJPEG
-            if cgImage?.bitmapInfo.contains(.floatComponents) == true { type = kUTTypeTIFF }
-            let darkData = NSMutableData()
-            if let image = cgImage, let colorDestination = CGImageDestinationCreateWithData(darkData as CFMutableData, type, 1, nil) {
-                CGImageDestinationSetProperties(colorDestination, [:] as CFDictionary)
-                
-                let colorQuality: Float = 0.7
-                
-                let options = NSMutableDictionary()
-                options.setObject(colorQuality as NSNumber, forKey: kCGImageDestinationLossyCompressionQuality as NSString)
-                
-                CGImageDestinationAddImage(colorDestination, image, options as CFDictionary)
-                if CGImageDestinationFinalize(colorDestination) {
-                    MediaBoxContent.write(darkData as Data, to: darkUrl.path)
-                }
+            if isPattern || intensity > 0 {
+                guard let shaded = image.storage.blackOverlay(opacity: 1 - intensity, asMask: isPattern) else { return nil }
+                image = shaded
+            }
+            switch WallpaperCacheEncoding(isPattern: isPattern, floatingPoint: image.storage.hasFloatingPointComponents) {
+            case .png: return Platform.current.pngData(image.storage.identity)
+            case .tiff: return Platform.current.tiffData(image.storage.identity)
+            case .jpeg: return Platform.current.jpegData(image.storage.identity, quality: 0.7, preservingColorProfile: true)
             }
         }
-        
         subscriber.putNext(out)
         
         subscriber.putCompletion()
