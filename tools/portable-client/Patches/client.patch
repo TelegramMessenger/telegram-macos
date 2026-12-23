@@ -3678,16 +3678,406 @@
  #[ffi_export]
  pub fn loom_host_wake(seconds: f64) {
      if seconds.is_finite() {
+--- a/host/media/Cargo.lock
++++ b/host/media/Cargo.lock
+@@ -14,6 +14,12 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
++[[package]]
++name = "arrayvec"
++version = "0.7.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
++
+ [[package]]
+ name = "autocfg"
+ version = "1.5.2"
+@@ -38,6 +44,18 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+
++[[package]]
++name = "cc"
++version = "1.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
++dependencies = [
++ "find-msvc-tools",
++ "jobserver",
++ "libc",
++ "shlex",
++]
++
+ [[package]]
+ name = "cfg-if"
+ version = "1.0.5"
+@@ -59,6 +77,12 @@
+  "cfg-if",
+ ]
+
++[[package]]
++name = "dunce"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
++
+ [[package]]
+ name = "equivalent"
+ version = "1.0.3"
+@@ -134,6 +158,12 @@
+  "anyhow",
+ ]
+
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
++
+ [[package]]
+ name = "flate2"
+ version = "1.1.11"
+@@ -177,6 +207,12 @@
+  "weezl",
+ ]
+
++[[package]]
++name = "glob"
++version = "0.3.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
++
+ [[package]]
+ name = "hashbrown"
+ version = "0.17.2"
+@@ -221,12 +257,32 @@
+  "hashbrown",
+ ]
+
++[[package]]
++name = "jobserver"
++version = "0.1.36"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
++dependencies = [
++ "getrandom 0.4.4",
++ "libc",
++]
++
+ [[package]]
+ name = "libc"
+ version = "0.2.192"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+
++[[package]]
++name = "libwebp-sys"
++version = "0.9.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "54cd30df7c7165ce74a456e4ca9732c603e8dc5e60784558c1c6dc047f876733"
++dependencies = [
++ "cc",
++ "glob",
++]
++
+ [[package]]
+ name = "linux-raw-sys"
+ version = "0.12.1"
+@@ -240,9 +296,12 @@
+  "ffmpeg-sidecar",
+  "flate2",
+  "image",
++ "mozjpeg",
+  "safer-ffi",
+  "tempfile",
+  "tlottie",
++ "webp",
++ "zune-jpeg",
+ ]
+
+ [[package]]
+@@ -297,6 +356,30 @@
+  "pxfm",
+ ]
+
++[[package]]
++name = "mozjpeg"
++version = "0.10.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b7891b80aaa86097d38d276eb98b3805d6280708c4e0a1e6f6aed9380c51fec9"
++dependencies = [
++ "arrayvec",
++ "bytemuck",
++ "libc",
++ "mozjpeg-sys",
++ "rgb",
++]
++
++[[package]]
++name = "mozjpeg-sys"
++version = "2.2.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7f0dc668bf9bf888c88e2fb1ab16a406d2c380f1d082b20d51dd540ab2aa70c1"
++dependencies = [
++ "cc",
++ "dunce",
++ "libc",
++]
++
+ [[package]]
+ name = "num-traits"
+ version = "0.2.19"
+@@ -425,6 +508,15 @@
+  "getrandom 0.2.17",
+ ]
+
++[[package]]
++name = "rgb"
++version = "0.8.53"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
++dependencies = [
++ "bytemuck",
++]
++
+ [[package]]
+ name = "rustc_version"
+ version = "0.4.1"
+@@ -522,6 +614,12 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5f179d4e11094a893b82fff208f74d448a7512f99f5a0acbd5c679b705f83ed9"
+
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
+ [[package]]
+ name = "simd-adler32"
+ version = "0.3.10"
+@@ -671,6 +769,15 @@
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
+
++[[package]]
++name = "webp"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
++dependencies = [
++ "libwebp-sys",
++]
++
+ [[package]]
+ name = "weezl"
+ version = "0.1.12"
+--- a/host/media/Cargo.toml
++++ b/host/media/Cargo.toml
+@@ -11,6 +11,9 @@
+ ffmpeg-sidecar = { version = "2.7.1", default-features = false }
+ flate2 = "1"
+ image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
++mozjpeg = { version = "0.10.13", default-features = false }
+ safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
+ tempfile = "3"
+ tlottie = { git = "https://github.com/dkaraush/tlottie", rev = "92df98dc209bc39b1e567ec74a8c86a0af5239de" }
++webp = { version = "0.3.1", default-features = false }
++zune-jpeg = "0.5.17"
 --- a/host/media/src/lib.rs
 +++ b/host/media/src/lib.rs
 @@ -1,5 +1,6 @@
  #![forbid(unsafe_code)]
- 
+
 +mod photo;
  mod video;
- 
+
  use flate2::read::GzDecoder;
-@@ -293,6 +294,13 @@
+@@ -91,49 +92,158 @@
+         limits.max_alloc = Some(128 << 20);
+         let format = image::guess_format(data).ok()?;
+         match format {
+-            ImageFormat::Gif => Self::gif(data, limits),
+-            ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP => {
+-                let mut reader = ImageReader::with_format(Cursor::new(data), format);
+-                reader.limits(limits);
+-                let mut decoder = reader.into_decoder().ok()?;
+-                let (width, height) = decoder.dimensions();
+-                let mut size = Size::new(width, height)?;
+-                let orientation = decoder
+-                    .orientation()
+-                    .unwrap_or(image::metadata::Orientation::NoTransforms);
+-                let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
+-                image.apply_orientation(orientation);
+-                let pixels = image.into_rgba8();
+-                (size.width, size.height) = pixels.dimensions();
+-                Self::raster(size, vec![0], 0, pixels.into_raw())
+-            }
++            ImageFormat::Gif => Self::animation(GifDecoder::new(Cursor::new(data)).ok()?, limits),
++            ImageFormat::WebP => Self::webp(data, limits),
++            ImageFormat::Jpeg => catch_unwind(|| Self::jpeg(data, limits)).ok()?,
++            ImageFormat::Png => Self::read_still(data, format, limits),
+             _ => None,
+         }
+     }
+
+-    fn gif(data: &[u8], limits: Limits) -> Option<Self> {
+-        let mut gif = GifDecoder::new(Cursor::new(data)).ok()?;
+-        gif.set_limits(limits).ok()?;
+-        let (width, height) = gif.dimensions();
+-        let size = Size::new(width, height)?;
++    fn read_still(data: &[u8], format: ImageFormat, limits: Limits) -> Option<Self> {
++        let mut reader = ImageReader::with_format(Cursor::new(data), format);
++        reader.limits(limits);
++        let mut decoder = reader.into_decoder().ok()?;
++        let (width, height) = decoder.dimensions();
++        Size::new(width, height)?;
++        let orientation = decoder
++            .orientation()
++            .unwrap_or(image::metadata::Orientation::NoTransforms);
++        Self::still(
++            image::DynamicImage::from_decoder(decoder).ok()?,
++            orientation,
++        )
++    }
++
++    fn still(
++        mut image: image::DynamicImage,
++        orientation: image::metadata::Orientation,
++    ) -> Option<Self> {
++        image.apply_orientation(orientation);
++        let pixels = image.into_rgba8();
++        let size = Size::new(pixels.width(), pixels.height())?;
++        Self::raster(size, vec![0], 0, pixels.into_raw())
++    }
++
++    fn jpeg(data: &[u8], limits: Limits) -> Option<Self> {
++        use zune_jpeg::zune_core::{bytestream::ZCursor, options::DecoderOptions};
++        let options = DecoderOptions::default()
++            .set_max_width(MAX_EDGE as usize)
++            .set_max_height(MAX_EDGE as usize);
++        let mut header = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
++        header.decode_headers().ok()?;
++        let info = header.info()?;
++        let size = Size::new(info.width.into(), info.height.into())?;
++        if info.sof.is_lossless() {
++            if !data.ends_with(&[0xff, 0xd9]) {
++                return None;
++            }
++            return Self::read_still(data, ImageFormat::Jpeg, limits);
++        }
++        let orientation = header
++            .exif()
++            .and_then(|exif| image::metadata::Orientation::from_exif_chunk(exif))
++            .unwrap_or(image::metadata::Orientation::NoTransforms);
++        let decoder = mozjpeg::Decompress::new_mem(data).ok()?;
++        if decoder.size() != (size.width as usize, size.height as usize) {
++            return None;
++        }
++        let cmyk = decoder.components().len() == 4;
++        let mut output = if cmyk {
++            decoder.to_colorspace(mozjpeg::ColorSpace::JCS_CMYK)
++        } else {
++            decoder.rgba()
++        }
++        .ok()?;
++        let mut pixels = output.read_scanlines::<u8>().ok()?;
++        let trailing = output.finish_into_inner().ok()?;
++        let consumed = data.len().checked_sub(trailing.len())?;
++        if !data.get(..consumed)?.ends_with(&[0xff, 0xd9]) {
++            return None;
++        }
++        if cmyk {
++            for pixel in pixels.chunks_exact_mut(4) {
++                let black = u16::from(pixel[3]);
++                for value in &mut pixel[..3] {
++                    *value = ((u16::from(*value) * black + 127) / 255) as u8;
++                }
++                pixel[3] = 255;
++            }
++        }
++        Self::still(
++            image::RgbaImage::from_raw(size.width, size.height, pixels)?.into(),
++            orientation,
++        )
++    }
++
++    fn webp(data: &[u8], limits: Limits) -> Option<Self> {
++        let bytes = u32::from_le_bytes(data.get(4..8)?.try_into().ok()?) as usize;
++        if bytes > data.len().checked_sub(8)? {
++            return None;
++        }
++        let info = webp::BitstreamFeatures::new(data)?;
++        let size = Size::new(info.width(), info.height())?;
++        let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(data)).ok()?;
++        if decoder.dimensions() != (size.width, size.height)
++            || info.has_animation() != decoder.has_animation()
++        {
++            return None;
++        }
++        if info.has_animation() {
++            return Self::animation(decoder, limits);
++        }
++        let pixels = webp::Decoder::new(data).decode()?;
++        let picture = if pixels.is_alpha() {
++            image::RgbaImage::from_raw(size.width, size.height, pixels.to_vec())?.into()
++        } else {
++            image::RgbImage::from_raw(size.width, size.height, pixels.to_vec())?.into()
++        };
++        Self::still(
++            picture,
++            decoder
++                .orientation()
++                .unwrap_or(image::metadata::Orientation::NoTransforms),
++        )
++    }
++
++    fn animation<'a>(
++        mut decoder: impl ImageDecoder + AnimationDecoder<'a>,
++        limits: Limits,
++    ) -> Option<Self> {
++        decoder.set_limits(limits).ok()?;
++        let (width, height) = decoder.dimensions();
++        let mut size = Size::new(width, height)?;
++        let orientation = decoder
++            .orientation()
++            .unwrap_or(image::metadata::Orientation::NoTransforms);
+         let mut starts = Vec::new();
+         let mut pixels = Vec::new();
+         let mut duration = 0;
+-        for frame in gif.into_frames() {
++        for frame in decoder.into_frames() {
+             if starts.len() >= MAX_FRAMES || pixels.len() + size.bytes > MAX_OUTPUT {
+                 return None;
+             }
+             let frame = frame.ok()?;
+             let (num, den) = frame.delay().numer_denom_ms();
+             starts.push(duration);
+-            duration += (u64::from(num) * 1000 / u64::from(den)).max(10_000);
++            duration += if num == 0 {
++                10_000
++            } else {
++                u64::from(num) * 1000 / u64::from(den)
++            };
+             if duration > MAX_DURATION {
+                 return None;
+             }
+             if pixels.capacity() > MAX_OUTPUT / 2 && pixels.capacity() - pixels.len() < size.bytes {
+                 pixels.try_reserve_exact(MAX_OUTPUT - pixels.len()).ok()?;
+             }
+-            pixels.extend_from_slice(frame.buffer());
++            let mut picture = image::DynamicImage::ImageRgba8(frame.into_buffer());
++            picture.apply_orientation(orientation);
++            if picture.as_bytes().len() != size.bytes {
++                return None;
++            }
++            (size.width, size.height) = (picture.width(), picture.height());
++            pixels.extend_from_slice(picture.as_bytes());
+         }
+         Self::raster(size, starts, duration, pixels)
+     }
+@@ -293,6 +403,13 @@
      get(id).map_or(0, |m| m.starts.len() as u32)
  }
 
@@ -3701,6 +4091,48 @@
  #[ffi_export]
  pub fn loom_media_duration(id: u64) -> f64 {
      get(id).map_or(0.0, |m| m.duration as f64 / SECOND as f64)
+--- a/host/media/src/malformed.rs
++++ b/host/media/src/malformed.rs
+@@ -2,6 +2,39 @@
+ use flate2::{Compression, write::GzEncoder};
+ use std::io::Write;
+
++#[test]
++fn jpeg_and_webp_require_complete_frames() {
++    for data in [
++        include_bytes!("../fixtures/sample.jpg").as_slice(),
++        include_bytes!("../fixtures/sample.webp").as_slice(),
++    ] {
++        let image = Media::open(data).unwrap();
++        assert_eq!((image.size.width, image.size.height), (64, 48));
++        assert!(Media::open(&data[..data.len() - 1]).is_none());
++        assert!(Media::open(&[data, b"extra"].concat()).is_some());
++    }
++}
++
++#[test]
++fn cmyk_jpeg_requires_a_real_end_marker() {
++    let mut encoder = mozjpeg::Compress::new(mozjpeg::ColorSpace::JCS_CMYK);
++    encoder.set_size(8, 8);
++    let mut writer = encoder.start_compress(Vec::new()).unwrap();
++    writer
++        .write_scanlines(&[255, 0, 0, 128].repeat(64))
++        .unwrap();
++    let data = writer.finish().unwrap();
++    let picture = Media::open(&data).unwrap();
++    let mut pixels = vec![0; picture.size.bytes];
++    picture.render(0.0, &mut pixels).unwrap();
++    assert!(
++        pixels
++            .chunks_exact(4)
++            .all(|p| (125..=131).contains(&p[0]) && p[1] < 4 && p[2] < 4 && p[3] == 255)
++    );
++    assert!(Media::open(&data[..data.len() - 1]).is_none());
++}
++
+ fn check(data: &[u8]) {
+     if let Some(media) = Media::open(data) {
+         assert!(media.starts.len() <= MAX_FRAMES);
 --- a/host/media/src/photo.rs
 +++ b/host/media/src/photo.rs
 @@ -0,0 +1,212 @@

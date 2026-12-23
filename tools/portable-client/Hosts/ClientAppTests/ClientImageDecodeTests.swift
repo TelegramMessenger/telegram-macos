@@ -22,6 +22,15 @@ final class ClientImageDecodeTests: XCTestCase {
             wait(for: [done], timeout: 12)
             return try XCTUnwrap(result).get()
         }
+        let lossless = try XCTUnwrap(Data(base64Encoded: "/9j/7gAOQWRvYmUAZAAAAAAA/8MAEQgAAQACA1IRAEcRAEIRAP/EABgAAAIDAAAAAAAAAAAAAAAAAAQHBQYI/9oADANSAEcAQgABAABJwbIKoeaf/9k="))
+        XCTAssertEqual(try decode(lossless, .jpeg, .index(0)).pixels, [20, 100, 200, 255, 30, 40, 50, 255])
+        var animation = try XCTUnwrap(Data(base64Encoded: "UklGRrYAAABXRUJQVlA4WAoAAAASAAAAAwAAAQAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAMAAAEAACgAAAJWUDhMDwAAAC8DQAAABxD9j/4HIqL/AQBBTk1GKgAAAAEAAAAAAAEAAAEAAHgAAABWUDhMEQAAAC8BQAAQDxAx//MfjBGI6H8IAEFOTUYoAAAAAAAAAAAAAwAAAQAAUAAAAFZQOEwPAAAALwNAAAAH0P+I/gciov8BAA=="))
+        animation[64] = 8
+        let second = try decode(animation, .webP, .index(1))
+        XCTAssertEqual(second.frameCount, 3)
+        XCTAssertEqual(second.pixels, Array(repeating: [UInt8(255), 0, 0, 255], count: 7).flatMap { $0 } + [0, 0, 255, 255])
+        XCTAssertEqual(second, try decode(animation, .webP, .milliseconds(8)))
+        XCTAssertEqual(try decode(animation, .webP, .index(2)).pixels, Array(repeating: [UInt8(0), 255, 0, 255], count: 8).flatMap { $0 })
         for (file, format) in [("sample.jpg", ImageDecodeRequest.Format.jpeg), ("sample.webp", .webP), ("sample.png", .png), ("sample.gif", .gif)] {
             let data = try Data(contentsOf: fixtures.appendingPathComponent(file))
             let first = try decode(data, format, .index(0))
@@ -31,6 +40,11 @@ final class ClientImageDecodeTests: XCTestCase {
                 let last = try decode(data, format, .index(3))
                 XCTAssertNotEqual(first.pixels, last.pixels)
                 XCTAssertEqual(last, try decode(data, format, .milliseconds(999)))
+            }
+            if format == .jpeg || format == .webP {
+                XCTAssertThrowsError(try decode(data.dropLast(), format, .index(0))) { error in
+                    XCTAssertEqual(error as? IsolatedServiceError, .rejected(.unsupportedInput))
+                }
             }
             XCTAssertThrowsError(try decode(data, format, .index(first.frameCount))) { error in
                 XCTAssertEqual(error as? IsolatedServiceError, .rejected(.unsupportedInput))
