@@ -33,6 +33,56 @@ extension WKWebViewConfiguration: PlatformWebViewConfiguration {
     }
 }
 
+private final class PaymentWebMessages: NSObject, WKScriptMessageHandler {
+    private let received: (Any, Bool) -> Void
+
+    init(_ received: @escaping (Any, Bool) -> Void) {
+        self.received = received
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        received(message.body, message.frameInfo.isMainFrame)
+    }
+}
+
+final class PaymentWebControl: NSObject, PlatformPaymentPage, WKNavigationDelegate {
+    private let webView: WKWebView
+    private let decide: (PlatformPaymentNavigation, @escaping (Bool) -> Void) -> Void
+    var host: PlatformHost { webView }
+
+    init(_ setup: PlatformPaymentPageSetup) {
+        let configuration = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
+        setup.configure(configuration)
+        if setup.isInspectable {
+            configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        }
+        if let script = setup.script {
+            configuration.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        if let name = setup.messageName {
+            configuration.userContentController.add(PaymentWebMessages(setup.received), name: name)
+        }
+        decide = setup.decide
+        webView = WKWebView(frame: .zero, configuration: configuration)
+        super.init()
+        webView.allowsLinkPreview = false
+        webView.navigationDelegate = self
+    }
+
+    func load(_ url: URL) {
+        webView.load(URLRequest(url: url))
+    }
+
+    func close() {
+        webView.navigationDelegate = nil
+        webView.stopLoading()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decide(PlatformPaymentNavigation(url: action.request.url, isLinkActivation: action.navigationType == .linkActivated)) { decisionHandler($0 ? .allow : .cancel) }
+    }
+}
+
 extension NSImage: PlatformApplicationIcon {
     public func bitmap(pixelSize: CGSize) -> PlatformImage? {
         var rect = CGRect(origin: .zero, size: pixelSize)
