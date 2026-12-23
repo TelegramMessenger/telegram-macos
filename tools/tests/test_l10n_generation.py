@@ -130,6 +130,29 @@ class LocalizationGeneratorTests(unittest.TestCase):
             with self.subTest(length=length):
                 self.assertEqual(localization_hash(key), reference(key))
 
+    def test_comments_between_catalog_entry_tokens(self):
+        self.catalog(
+            '// l10n-params: sender\n'
+            '"Chat.Title" /* explains the key */ = // ignored "other";\n'
+            '  "From %@ // chat /* literal */" /* after value\n'
+            '  l10n-params: wrong */;\n'
+            '"Chat.Next" = "Next";\n'
+        )
+        self.run_tool("gen", "--check")
+        entries = Catalog.load(self.catalog_path).entries
+        self.assertEqual(entries["Chat.Title"].raw.value, "From %@ // chat /* literal */")
+        self.assertEqual(entries["Chat.Title"].params[0].label, "sender")
+        self.assertEqual(entries["Chat.Next"].raw.line, 5)
+        for malformed in (
+            '"Chat.Title" // = "Not an entry";',
+            '"Chat.Title" = "Title" /* missing semicolon */',
+            '"Chat.Title" /* closed */ bad /* not part of comment */ = "Title";',
+        ):
+            with self.subTest(malformed=malformed):
+                self.catalog(malformed)
+                self.assertIn("expected a quoted localization key and value",
+                              self.run_tool("gen", "--check", expected=1).stderr)
+
     def test_surrogate_escapes_in_catalog_entries(self):
         self.catalog(r'"Chat.Title" = "\UD83D\UDE00";')
         self.assertEqual(Catalog.load(self.catalog_path).entries["Chat.Title"].raw.value, "\U0001f600")
