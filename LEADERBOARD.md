@@ -55,8 +55,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@oviron](https://github.com/oviron) | 315 | Core | 21 | 3 | – |
 | 19 | [@Alkury](https://github.com/Alkury) | 277 | Regular | 17 | 2 | 3 |
 | 20 | [@atvrd](https://github.com/atvrd) | 266 | Regular | 22 | 0 | 6 |
-| 21 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
-| 22 | [@Asofwar](https://github.com/Asofwar) | 237 | Regular | 7 | 0 | 84 |
+| 21 | [@Asofwar](https://github.com/Asofwar) | 262 | Regular | 8 | 0 | 84 |
+| 22 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 23 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
 | 24 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 25 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
@@ -97,7 +97,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 60 | [@citr00n](https://github.com/citr00n) | 65 | Contributor | 8 | 0 | 13 |
 | 61 | [@Zeosp](https://github.com/Zeosp) | 62 | Contributor | 5 | 1 | – |
 | 62 | [@Hqzdev](https://github.com/Hqzdev) | 59 | Contributor | 4 | 1 | – |
-| 63 | [@markovvii](https://github.com/markovvii) | 56 | Contributor | 3 | 0 | 25 |
+| 63 | [@markovvii](https://github.com/markovvii) | 59 | Contributor | 3 | 0 | 28 |
 | 64 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 53 | Contributor | 2 | 0 | 3 |
 | 65 | [@savvax](https://github.com/savvax) | 52 | Contributor | 2 | 0 | 39 |
 | 66 | [@lickovan2](https://github.com/lickovan2) | 50 | Contributor | 1 | 1 | – |
