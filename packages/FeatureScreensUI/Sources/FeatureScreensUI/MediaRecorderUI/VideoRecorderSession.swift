@@ -1,6 +1,7 @@
 import AppAnalytics; import AVFoundation; import ChatModeTypes; import Foundation
 import InputDataUI; import LoomCore; import FoundationUtils
 import LoomTelegramAPI; import LoomUI; import MediaRecorder; import SwiftSignalKit; import TelegramMedia
+import TelegramMediaImages
 
 final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
     let preview = VideoRecorderLoomPreview()
@@ -77,7 +78,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
             preview.showFinished(path, thumbnail: thumb)
         case .videoRecorderSaveThumbnail:
             guard case let .madeThumbnail(thumbnail) = status else { return }
-            _ = MediaRecorderHooks.shared.saveBlurredThumbnail?(thumbnail, NSTemporaryDirectory() + "video_last_thumbnail.jpg")
+            _ = thumbnail.blurred.saveToFile(NSTemporaryDirectory() + "video_last_thumbnail.jpg")
         case .videoRecorderStopCapture: stopCapture()
         case .videoRecorderFail: if !state.claimedDurationLimitData { state.analyticsRecordingJourney?.fail(.preparation) }
         case .videoRecorderCancel: state.cancel()
