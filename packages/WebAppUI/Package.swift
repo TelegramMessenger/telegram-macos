@@ -2,8 +2,15 @@
 
 import PackageDescription
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "WebAppUI",
     products: [
         .library(name: "BrowserFind", targets: ["BrowserFind"]),
@@ -16,10 +23,10 @@ let package = Package(
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )
-#else
+} else {
 let deps: [String: String] = [:]
 
-let package = Package(
+package = Package(
     name: "WebAppUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -77,4 +84,4 @@ let package = Package(
         .testTarget(name: "BrowserFindTests", dependencies: ["BrowserFind"], path: "Tests/BrowserFindTests"),
     ]
 )
-#endif
+}

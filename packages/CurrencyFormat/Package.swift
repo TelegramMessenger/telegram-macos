@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 let package = Package(
@@ -23,9 +24,15 @@ let package = Package(
             dependencies: ["CurrencyFormat"]),
     ]
 )
-#if !os(macOS)
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
 package.platforms = nil
 package.dependencies = []
 package.targets[0].dependencies = []
 package.targets[0].exclude += ["GramsText.swift", "Strings+CurrencyFormat.swift"]
-#endif
+}

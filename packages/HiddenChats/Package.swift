@@ -1,5 +1,6 @@
 // swift-tools-version:5.5
 
+import Foundation
 import PackageDescription
 
 let contentDigest = Package.Dependency.package(name: "BoundedInflate", path: "../BoundedInflate")
@@ -23,7 +24,14 @@ let hiddenSpace: [Target] = [
 ]
 
 #if os(macOS)
-let package = Package(
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "HiddenChats",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -46,11 +54,11 @@ let package = Package(
             path: "Tests/HiddenChatsTests"),
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "HiddenChats",
     products: [.library(name: "HiddenSpace", targets: ["HiddenSpace"])],
     dependencies: [contentDigest],
     targets: hiddenSpace
 )
-#endif
+}

@@ -3,8 +3,15 @@
 import PackageDescription
 import Foundation
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "AIAssistantUI",
     dependencies: [.package(path: "../Loom")],
     targets: [
@@ -13,7 +20,7 @@ let package = Package(
         .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI"], path: "Tests/AIAssistantUITests/DuckWire"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("DocumentXPC", "../DocumentXPC"),
     ("MediaDecodeXPC", "../MediaDecodeXPC"),
@@ -30,7 +37,7 @@ let deps: [(String, String)] = [
     ("NeuralActivityViews", "../NeuralActivityViews"),
 ]
 
-let package = Package(
+package = Package(
     name: "AIAssistantUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -75,4 +82,4 @@ let package = Package(
             path: "Tests/AIAssistantUITests")
     ]
 )
-#endif
+}

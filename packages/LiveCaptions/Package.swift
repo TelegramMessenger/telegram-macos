@@ -71,7 +71,13 @@ let package = Package(
     ]
 )
 
-#if !os(macOS)
+#if os(macOS)
+let portableOnly = ProcessInfo.processInfo.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+if portableOnly {
 package.dependencies.removeAll { ["BoundedInflate", "PlatformMac"].contains($0.name) }
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsCoreTests"].contains($0.name) }
@@ -80,4 +86,4 @@ package.targets.append(.testTarget(
     dependencies: ["LiveCaptions"],
     path: "Tests/LiveCaptionsCoreTests",
     exclude: ["CaptionRecognizerTests.swift", "LiveCaptionsKnownAnswerTests.swift", "LiveCaptionsCorpusTests.swift"]))
-#endif
+}

@@ -3,7 +3,14 @@
 import PackageDescription
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "ImageCanvasUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -42,9 +49,9 @@ let package = Package(
             ]),
     ]
 )
-#else
-let package = Package(name: "ImageCanvasUI", targets: [
+} else {
+package = Package(name: "ImageCanvasUI", targets: [
     .target(name: "CanvasMetrics"),
     .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
 ])
-#endif
+}

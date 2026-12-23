@@ -31,9 +31,13 @@ final class DocumentSubjectLiftingTests: XCTestCase {
         awaitCallback("lifted", timeout: 60) { done in _ = client.liftSubject(image: image, point: point, completion: done) }
     }
 
+    private func lifted(_ metadata: Data, _ surface: IOSurface) -> DocumentLiftedSubject? {
+        DocumentSubjectWire.lifted(metadata, layout: DocumentLimits.surfaceLayout(surface)) { DocumentLimits.image(surface, colorSpace: $0) }
+    }
+
     private func direct(_ image: CGImage, at point: CGPoint?) -> DocumentLiftedSubject? {
         guard case let .some(.some(value)) = DocumentSubjectLifting.lift(image: image, point: point), let metadata = DocumentWire.encode(value.subject) else { return nil }
-        return DocumentSubjectWire.lifted(metadata, surface: value.surface)
+        return lifted(metadata, value.surface)
     }
 
     func testColorSpacesMetadataAndSurfaceRowBounds() throws {
@@ -51,11 +55,11 @@ final class DocumentSubjectLiftingTests: XCTestCase {
             XCTAssertNil(DocumentSubjectWire.decode(Data([1]) + Data((name as String).utf8)))
         }
         let surface = try XCTUnwrap(DocumentLimits.makeSurface(width: 10, height: 20))
-        XCTAssertNil(DocumentSubjectWire.lifted(DocumentWire.encode(DocumentSubject(width: 11, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)))!, surface: surface))
-        XCTAssertNotNil(DocumentSubjectWire.lifted(DocumentWire.encode(DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)))!, surface: surface))
+        XCTAssertNil(lifted(DocumentWire.encode(DocumentSubject(width: 11, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)))!, surface))
+        XCTAssertNotNil(lifted(DocumentWire.encode(DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)))!, surface))
         let padded = try XCTUnwrap(IOSurface(properties: [.width: 10, .height: 20, .bytesPerElement: 4, .bytesPerRow: 4096, .pixelFormat: 0x52474241]))
         XCTAssertTrue(DocumentLimits.validSurface(padded))
-        XCTAssertNil(DocumentSubjectWire.lifted(DocumentWire.encode(DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)))!, surface: padded))
+        XCTAssertNil(lifted(DocumentWire.encode(DocumentSubject(width: 10, height: 20, rect: CGRect(x: 0, y: 0, width: 1, height: 1)))!, padded))
     }
 
     func testServiceLiftMatchesDirectVisionAndHandlesExtendedEmptyAndMalformedInputs() throws {

@@ -2,14 +2,21 @@
 
 import PackageDescription
 
-#if !os(macOS)
-let package = Package(name: "InstantPageRendering", targets: [
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(name: "InstantPageRendering", targets: [
     .target(name: "InstantPageRendering", path: "Sources/InstantPageRendering/TextStyle"),
     .testTarget(name: "InstantPageRenderingTests", dependencies: ["InstantPageRendering"],
                 path: "Tests/InstantPageRenderingTests/TextStyle"),
 ])
-#else
-let package = Package(
+} else {
+package = Package(
     name: "InstantPageRendering",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -49,4 +56,4 @@ let package = Package(
             ]),
     ]
 )
-#endif
+}

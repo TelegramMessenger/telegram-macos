@@ -2,8 +2,15 @@
 
 import PackageDescription
 
-#if !os(macOS)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "StatisticsUI",
     dependencies: [.package(path: "../Loom")],
     targets: [
@@ -13,7 +20,7 @@ let package = Package(
                     path: "Tests/StatisticsUITests/Charts"),
     ]
 )
-#else
+} else {
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
@@ -23,7 +30,7 @@ let deps: [(String, String)] = [
     ("ChatModeTypes", "../ChatModeTypes"),
 ]
 
-let package = Package(
+package = Package(
     name: "StatisticsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -55,4 +62,4 @@ let package = Package(
             ]),
     ]
 )
-#endif
+}

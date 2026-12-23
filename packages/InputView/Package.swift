@@ -2,13 +2,20 @@
 
 import PackageDescription
 
-#if !os(macOS)
-let package = Package(name: "InputView", targets: [
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(name: "InputView", targets: [
     .target(name: "InputView", path: "Sources/InputView/Portable"),
     .testTarget(name: "InputViewTests", dependencies: ["InputView"], path: "Tests/InputViewTests/Portable"),
 ])
-#else
-let package = Package(
+} else {
+package = Package(
     name: "InputView",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "InputView", targets: ["InputView"])],
@@ -32,4 +39,4 @@ let package = Package(
             dependencies: ["InputView", .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "LoomUI", package: "Loom"), .product(name: "SharedCore", package: "SharedCore")]),
     ]
 )
-#endif
+}

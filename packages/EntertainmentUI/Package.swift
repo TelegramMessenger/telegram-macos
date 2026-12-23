@@ -3,7 +3,14 @@
 import PackageDescription
 
 #if os(macOS)
-let package = Package(
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
+package = Package(
     name: "EntertainmentUI",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "EntertainmentUI", targets: ["EntertainmentUI"])],
@@ -29,9 +36,9 @@ let package = Package(
         ]),
     ]
 )
-#else
-let package = Package(name: "EntertainmentUI", targets: [
+} else {
+package = Package(name: "EntertainmentUI", targets: [
     .target(name: "PickerHitTest"),
     .testTarget(name: "PickerHitTestTests", dependencies: ["PickerHitTest"]),
 ])
-#endif
+}

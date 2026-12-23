@@ -4,6 +4,13 @@ import Foundation
 import PackageDescription
 
 #if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if !portableOnly {
 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -23,7 +30,7 @@ let deps: [(String, String)] = [
     ("AppAnalytics", "../AppAnalytics"),
 ]
 
-let package = Package(
+package = Package(
     name: "ChatListUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -74,9 +81,9 @@ let package = Package(
             path: "Tests/ChatListUITests"),
     ]
 )
-#else
-let package = Package(name: "ChatListUI", targets: [
+} else {
+package = Package(name: "ChatListUI", targets: [
     .target(name: "StoryStripInput"),
     .testTarget(name: "StoryStripInputTests", dependencies: ["StoryStripInput"]),
 ])
-#endif
+}

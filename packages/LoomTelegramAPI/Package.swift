@@ -32,6 +32,12 @@ let package = Package(
     ]
 )
 
-#if !os(macOS)
-package.platforms = nil
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
 #endif
+
+if portableOnly {
+package.platforms = nil
+}

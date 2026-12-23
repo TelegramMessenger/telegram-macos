@@ -147,11 +147,11 @@ def target_chunks(text):
 
 def targets_of(package_dir):
     import tgdocs_modules as tm
-    from lint_deps_manifest import ManifestError, macos_branches
+    from lint_deps_manifest import ManifestError, mac_graph
     manifest = os.path.join(package_dir, "Package.swift")
     text = read(manifest)
     try:
-        text = macos_branches(text)
+        text = mac_graph(text)
     except ManifestError:
         pass
     info = tm.parse_manifest(ROOT, manifest, text)

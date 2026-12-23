@@ -1,6 +1,6 @@
 import BoundedMemory
 import PlatformRasterMac; import Foundation
-import IOSurface
+import DocumentMessages
 import DocumentRecords
 
 public struct DocumentLiftedSubject {
@@ -65,13 +65,13 @@ public enum DocumentSubjectWire {
 
     static func validPoint(_ point: CGPoint) -> CGPoint? { (0 ... 1).contains(point.x) && (0 ... 1).contains(point.y) ? point : nil }
 
-    static func accepts(_ data: Data, surface: IOSurface) -> DocumentSubject? {
-        guard let metadata = DocumentWire.decode(DocumentSubject.self, data: data), metadata.isValid, DocumentLimits.validSurface(surface), surface.pixelFormat == 0x52474241, surface.width == metadata.width, surface.height == metadata.height, surface.bytesPerRow <= IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, surface.width * 4) else { return nil }
+    static func accepts(_ data: Data, layout: DocumentSurfaceLayout) -> DocumentSubject? {
+        guard let metadata = DocumentWire.decode(DocumentSubject.self, data: data), layout.holds(metadata, alignedRow: DocumentLimits.alignedRow(width: layout.width)) else { return nil }
         return metadata
     }
 
-    static func lifted(_ data: Data, surface: IOSurface) -> DocumentLiftedSubject? {
-        guard let metadata = accepts(data, surface: surface), let image = CGColorSpace(name: CGColorSpace.sRGB).flatMap({ DocumentLimits.image(surface, colorSpace: $0) }) else { return nil }
+    static func lifted(_ data: Data, layout: DocumentSurfaceLayout, image: (CGColorSpace) -> CGImage?) -> DocumentLiftedSubject? {
+        guard let metadata = accepts(data, layout: layout), let image = CGColorSpace(name: CGColorSpace.sRGB).flatMap(image) else { return nil }
         return DocumentLiftedSubject(image: image, rect: metadata.rect)
     }
 }

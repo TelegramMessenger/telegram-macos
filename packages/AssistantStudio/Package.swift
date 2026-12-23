@@ -1,8 +1,15 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-#if os(Linux)
-let package = Package(
+#if os(macOS)
+let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
+#else
+let portableOnly = true
+#endif
+
+let package: Package
+if portableOnly {
+package = Package(
     name: "AssistantStudio",
     targets: [
         .target(
@@ -14,8 +21,8 @@ let package = Package(
             path: "Tests/AssistantStudioTests/Portable"),
     ]
 )
-#else
-let package = Package(
+} else {
+package = Package(
     name: "AssistantStudio",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -69,4 +76,4 @@ let package = Package(
         ])
     ]
 )
-#endif
+}
