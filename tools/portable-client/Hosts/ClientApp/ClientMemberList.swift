@@ -38,6 +38,7 @@ struct ClientMemberList {
         guard !update(member) else { return }
         members.insert(member, at: 0)
         taken += 1
+        isLoading = false
     }
 
     @discardableResult
