@@ -27,7 +27,9 @@ final class PlatformPathExtensionTests: XCTestCase {
             ("///é", ""),
             ("a\u{0301}//é", ""),
             ("a.b//é", ""),
-            ("a/b/c//", "")
+            ("a/b/c//", ""),
+            ("..a", "a"),
+            ("a.txt ", "txt ")
         ]
         for (input, expected) in cases {
             XCTAssertEqual(input.portablePathExtension, expected, input)
@@ -44,7 +46,6 @@ final class PlatformPathExtensionTests: XCTestCase {
             (".gitignore", ""),
             ("/.hidden", ""),
             (".a.b", "b"),
-            ("..a", "a"),
             ("..a.txt", "txt"),
             ("foo", ""),
             ("foo.", ""),
@@ -60,8 +61,7 @@ final class PlatformPathExtensionTests: XCTestCase {
             ("a/.", ""),
             ("a/..", ""),
             ("a/", ""),
-            ("a.é", "é"),
-            ("a.txt ", "txt ")
+            ("a.é", "é")
         ]
         for (input, expected) in cases {
             XCTAssertEqual(input.portablePathExtension, expected, input)
