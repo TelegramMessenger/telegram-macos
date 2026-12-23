@@ -126,10 +126,80 @@ final class DateWithTimeTests: XCTestCase {
         XCTAssertEqual(found("Wir sehen uns am Freitag um 18:30, nicht nächsten Freitag um 18:30.", words: words), ["Freitag um 18:30 = 2026-12-25 18:30"])
     }
 
+    private static let de = try! DateWords.common("de")
+    private static let fr = try! DateWords.common("fr")
+    private static let es = try! DateWords.common("es")
+    private static let uk = try! DateWords.common("uk")
+
+    func testGerman() {
+        check([
+            ("25. Dezember um 18:30", "2026-12-25 18:30"), ("Freitag, den 25. Dezember 2026, um 18:30 Uhr", "2026-12-25 18:30"), ("3. März 2027 um 9 Uhr", "2027-03-03 09:00"),
+            ("heute um 18 Uhr", "2026-12-23 18:00"), ("Morgen um 18 Uhr 30", "2026-12-24 18:30"), ("übermorgen um 9:00", "2026-12-25 09:00"), ("gestern um 9:00", "2026-12-22 09:00"),
+            ("vorgestern um 9:00", "2026-12-21 09:00"), ("Sonnabend um 10 Uhr", "2026-12-26 10:00"), ("heute Abend um 8", "2026-12-23 20:00"), ("morgen früh um 9", "2026-12-24 09:00"),
+            ("Freitag Morgen um 9:30", "2026-12-25 09:30"), ("morgen um 9 Uhr abends", "2026-12-24 21:00"), ("morgen um 3 Uhr nachts", "2026-12-24 03:00"), ("morgen Nachmittag um 3", "2026-12-24 15:00"),
+            ("9:30 am Freitag", "2026-12-25 09:30"), ("18:30 am Freitag", "2026-12-25 18:30"), ("18:30 am 25. Dezember", "2026-12-25 18:30"), ("18 Uhr am 25. Dezember", "2026-12-25 18:00"), ("5. Okt. 2027 um 9:05", "2027-10-05 09:05"),
+        ], words: Self.de)
+        XCTAssertEqual(found("Morgen um 18:30 ist Treffen", words: Self.de), ["Morgen um 18:30 = 2026-12-24 18:30"])
+        XCTAssertEqual(found("Morgen um 18 Uhr 30 Leute", words: Self.de), ["Morgen um 18 Uhr = 2026-12-24 18:00"])
+    }
+
+    func testFrench() {
+        check([
+            ("25 décembre à 18h30", "2026-12-25 18:30"), ("vendredi 25 décembre 2026 à 18 h 30", "2026-12-25 18:30"), ("1er janvier à 9h", "2027-01-01 09:00"), ("5 août 2027 à 9:05", "2027-08-05 09:05"),
+            ("aujourd'hui à 18h", "2026-12-23 18:00"), ("Aujourd’hui à 18:30", "2026-12-23 18:30"), ("demain 18h30", "2026-12-24 18:30"), ("après-demain à 9h", "2026-12-25 09:00"),
+            ("hier à 9h", "2026-12-22 09:00"), ("avant-hier à 9h15", "2026-12-21 09:15"), ("ce soir à 8h", "2026-12-23 20:00"), ("demain matin à 9h", "2026-12-24 09:00"), ("demain après-midi à 3h", "2026-12-24 15:00"),
+            ("demain à 8h du soir", "2026-12-24 20:00"), ("demain à 9h30 du matin", "2026-12-24 09:30"), ("demain à 3h de l’après-midi", "2026-12-24 15:00"), ("dimanche à 10h", "2026-12-27 10:00"), ("18h30 le 25 décembre", "2026-12-25 18:30"),
+        ], words: Self.fr)
+        XCTAssertEqual(found("Demain à 18h30 et après", words: Self.fr), ["Demain à 18h30 = 2026-12-24 18:30"])
+        XCTAssertEqual(found("demain à 18h est parfait", words: Self.fr), ["demain à 18h = 2026-12-24 18:00"])
+        XCTAssertEqual(found("le vendredi 25 décembre à 18h30", words: Self.fr), ["vendredi 25 décembre à 18h30 = 2026-12-25 18:30"])
+    }
+
+    func testSpanish() {
+        check([
+            ("25 de diciembre a las 18:30", "2026-12-25 18:30"), ("viernes, 25 de diciembre de 2026, a las 18:30 horas", "2026-12-25 18:30"), ("5 de mayo del 2027 a las 9:05", "2027-05-05 09:05"),
+            ("hoy a las 18:30", "2026-12-23 18:30"), ("mañana a las 9:00", "2026-12-24 09:00"), ("pasado mañana a las 9:00", "2026-12-25 09:00"), ("ayer a las 9:00", "2026-12-22 09:00"), ("anteayer a las 9:00", "2026-12-21 09:00"),
+            ("esta noche a las 9", "2026-12-23 21:00"), ("mañana por la mañana a las 9", "2026-12-24 09:00"), ("mañana por la tarde a las 7", "2026-12-24 19:00"), ("mañana por la noche a las 10", "2026-12-24 22:00"),
+            ("mañana a las 8:30 de la tarde", "2026-12-24 20:30"), ("mañana a la 1 de la tarde", "2026-12-24 13:00"), ("mañana a las 9 de la noche", "2026-12-24 21:00"), ("mañana a las 3 de la madrugada", "2026-12-24 03:00"),
+            ("mañana a las 12 de la tarde", "2026-12-24 12:00"), ("Miércoles a las 11:00", "2026-12-30 11:00"), ("sabado a las 18:30", "2026-12-26 18:30"), ("18:30 el viernes", "2026-12-25 18:30"),
+        ], words: Self.es)
+    }
+
+    func testUkrainian() {
+        check([
+            ("25 грудня о 18:30", "2026-12-25 18:30"), ("п'ятницю, 25 грудня 2026 року, о 18:30", "2026-12-25 18:30"), ("П’ятницю об 11:00", "2026-12-25 11:00"), ("5 травня 2027 р. о 9:05", "2027-05-05 09:05"),
+            ("сьогодні о 18:30", "2026-12-23 18:30"), ("завтра о 18 годині", "2026-12-24 18:00"), ("післязавтра о 9:00", "2026-12-25 09:00"), ("вчора о 9:00", "2026-12-22 09:00"), ("позавчора о 9:00", "2026-12-21 09:00"),
+            ("завтра о 7 вечора", "2026-12-24 19:00"), ("завтра о 9 ранку", "2026-12-24 09:00"), ("завтра ввечері о 7", "2026-12-24 19:00"), ("завтра вранці о 9", "2026-12-24 09:00"), ("завтра вдень о 2", "2026-12-24 14:00"),
+            ("завтра о 3 ночі", "2026-12-24 03:00"), ("середу о 11:00", "2026-12-30 11:00"), ("18:30 у суботу", "2026-12-26 18:30"),
+        ], words: Self.uk)
+    }
+
+    func testWordsWithAnotherMeaningAreLeftAlone() {
+        let texts = [
+            (Self.de, ["Guten Morgen, 9:30 passt", "am Morgen um 9:30", "heute Morgen um 9 abends", "nächsten Freitag um 18:30", "jeden Freitag um 18 Uhr", "hier um 18:30", "hier 18 Uhr", "morgen um 9", "heute 3h Sport", "morgen um 24 Uhr", "31. April um 10:00", "morgen um 18:30 MEZ", "morgen um 18:30 Wiener Zeit"]),
+            (Self.fr, ["le vendredi à 18h", "chaque vendredi à 18h", "vendredi prochain à 18h", "aujourd'hui 3h de sport", "aujourd’hui 3h de sport", "de 9h à 18h demain", "demain 18h-20h", "demain à 9", "demain à 18h30 heure de Paris"]),
+            (Self.es, ["por la mañana a las 9:30", "esta mañana a las 9:30", "los viernes a las 18:30", "cada viernes a las 18:30", "de 9:00 a 18:30 mañana", "de 9:00 a las 18:30 mañana", "mañana a las 9", "mañana a las 18:30 hora de Madrid"]),
+            (Self.uk, ["наступну п'ятницю о 18:30", "кожну суботу о 18:30", "завтра о 9", "завтра о 18 книгах", "завтра о 18:30 за Києвом", "завтра о 18:30 за київським часом"]),
+        ]
+        for (words, texts) in texts {
+            for text in texts { XCTAssertEqual(extractDatesWithTime(from: text, referenceDate: reference, words: words).map(\.range), [], text) }
+        }
+    }
+
+    func testEnglishAndRussianWorkInTheCommonWords() throws {
+        for (language, text) in [("ru", "завтра в 18:30"), ("de", "tomorrow at 18:30"), ("fr", "tomorrow at 6:30 pm"), ("es", "24 December at 18:30"), ("uk", "Thursday at 6:30 pm"), ("it", "tomorrow at 18:30")] {
+            XCTAssertEqual(found(text, words: try .common(language)), ["\(text) = 2026-12-24 18:30"], language)
+        }
+        XCTAssertEqual(found("tomorrow at 9 am 25 people", words: Self.fr), ["tomorrow at 9 am = 2026-12-24 09:00"])
+    }
+
     func testLongTextsAreFast() {
         let start = Date()
         for piece in ["tomorrow at ", "25 December ", "1.1.1.", "Friday, ", "18:30 ", "9        "] {
             _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: Self.words)
+        }
+        for (words, piece) in [(Self.de, "morgen um "), (Self.de, "18 Uhr "), (Self.fr, "le vendredi "), (Self.fr, "18h "), (Self.es, "mañana por la "), (Self.uk, "завтра о ")] {
+            _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: words)
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
     }
