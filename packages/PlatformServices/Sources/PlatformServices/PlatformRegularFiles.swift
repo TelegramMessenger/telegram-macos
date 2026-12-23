@@ -199,6 +199,22 @@ public struct PlatformRegularFiles {
         return regularSize(info, maximumBytes: maximumBytes)
     }
 
+    public func isSharedMemory(_ descriptor: Int32, size: ClosedRange<Int>) -> Bool {
+        #if os(macOS)
+        var info = pshm_fdinfo()
+        let expected = Int32(MemoryLayout<pshm_fdinfo>.size)
+        guard proc_pidfdinfo(getpid(), descriptor, PROC_PIDFDPSHMINFO, &info, expected) == expected else { return false }
+        return size.contains(Int(info.pshminfo.pshm_stat.vst_size))
+        #elseif os(Linux)
+        let getSeals: Int32 = 1034, shrinkSeal: Int32 = 0x0002
+        let seals = fcntl(descriptor, getSeals)
+        var info = stat()
+        return seals >= 0 && seals & shrinkSeal != 0 && fstat(descriptor, &info) == 0 && size.contains(Int(info.st_size))
+        #else
+        return false
+        #endif
+    }
+
     public func readChunks(_ descriptor: Int32, size: Int64, consume: ([UInt8]) -> Void) -> Bool {
         guard readOnlySize(descriptor, maximumBytes: size) == size else { return false }
         var buffer = [UInt8](repeating: 0, count: Int(min(size, 65_536)))

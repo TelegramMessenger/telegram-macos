@@ -1,11 +1,5 @@
 import Foundation
 
-enum AIDuckStyle: String {
-    case blue
-    case clear
-    case yellow
-}
-
 enum AIDuckSkin: String, CaseIterable {
     case classic
     case ghost

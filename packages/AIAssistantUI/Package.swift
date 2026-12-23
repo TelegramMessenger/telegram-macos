@@ -6,11 +6,12 @@ import Foundation
 #if os(Linux)
 let package = Package(
     name: "AIAssistantUI",
-    dependencies: [.package(path: "../Loom")],
+    dependencies: [.package(path: "../Loom"), .package(path: "../PlatformServices")],
     targets: [
-        .target(name: "AIAssistantUI", dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+        .target(name: "AIAssistantUI", dependencies: [.product(name: "LoomCore", package: "Loom"), .product(name: "LoomWireBytes", package: "Loom"), "PlatformServices"],
                 path: "Sources/AIAssistantUI/DuckWire"),
-        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI"], path: "Tests/AIAssistantUITests/DuckWire"),
+        .target(name: "DuckMemory", path: "Tests/DuckMemory"),
+        .testTarget(name: "AIAssistantUITests", dependencies: ["AIAssistantUI", "DuckMemory", "PlatformServices"], path: "Tests/AIAssistantUITests/DuckWire"),
     ]
 )
 #else
