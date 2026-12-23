@@ -38,7 +38,8 @@ private func fileContentKind(at path: String) -> FileContentKind {
 }
 
 private let archiveFormats: Set<String> = ["docx", "dotx", "xlsx", "xltx", "pptx", "potx", "ppsx", "vsdx", "odt", "ott", "ods", "ots", "odp", "otp", "odg", "odf",
-                                           "pages", "numbers", "key", "epub", "cbz", "cbr", "sketch", "kmz", "aar", "nupkg", "tgs", "usdz", "pkpass", "pkpasses"]
+                                           "pages", "numbers", "key", "epub", "cbz", "cbr", "sketch", "kmz", "aar", "nupkg", "tgs", "usdz", "pkpass", "pkpasses",
+                                           "xmind", "fig", "xd", "idml", "3mf", "xps", "oxps", "procreate", "kra", "ora"]
 
 private func fileExtension(_ name: String) -> String {
     let component = name.split(separator: "/").last.map(String.init) ?? ""
