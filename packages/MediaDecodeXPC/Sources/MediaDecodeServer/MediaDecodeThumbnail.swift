@@ -1,3 +1,4 @@
+import AssetBytes
 import Foundation
 import AVFoundation
 import Darwin
@@ -43,8 +44,7 @@ enum MediaDecodeThumbnail {
     }
 }
 
-final class MediaDecodeThumbnailInput: NSObject, AVAssetResourceLoaderDelegate {
-    let queue = DispatchQueue(label: "org.telegram.media.thumbnail-input", qos: .userInitiated)
+final class MediaDecodeThumbnailInput {
     private let file: FileHandle
     private let size: Int64
     private var snapshot: URL?
@@ -65,7 +65,7 @@ final class MediaDecodeThumbnailInput: NSObject, AVAssetResourceLoaderDelegate {
         if let snapshot { try? FileManager.default.removeItem(at: snapshot) }
     }
 
-    private var contentType: String?
+    private var loader: AssetByteLoader?
 
     func asset(fileExtension: String) -> AVURLAsset {
         let ext = fileExtension.utf8.allSatisfy({ (48 ... 57).contains($0) || (97 ... 122).contains($0) }) ? fileExtension : ""
@@ -74,40 +74,16 @@ final class MediaDecodeThumbnailInput: NSObject, AVAssetResourceLoaderDelegate {
             if snapshot.pathExtension != ext, rename(snapshot.path, url.path) == 0 { self.snapshot = url }
             return AVURLAsset(url: self.snapshot ?? snapshot)
         }
-        contentType = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue() as String?
+        let contentType = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, ext as CFString, nil)?.takeRetainedValue() as String?
         let asset = AVURLAsset(url: URL(string: "tgmedia://local/media." + ext)!)
-        asset.resourceLoader.setDelegate(self, queue: queue)
+        let loader = AssetByteLoader(label: "org.telegram.media.thumbnail-input", contentType: contentType, isWholeAvailable: true) { [file, size] in
+            AssetByteLoader.Source(size: size) { offset, count in
+                var bytes = [UInt8](repeating: 0, count: count)
+                return pread(file.fileDescriptor, &bytes, count, offset) == count ? Data(bytes) : nil
+            }
+        }
+        loader.attach(to: asset)
+        self.loader = loader
         return asset
-    }
-
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
-        if let info = request.contentInformationRequest {
-            info.contentType = contentType
-            info.contentLength = size
-            info.isByteRangeAccessSupported = true
-            if #available(macOS 13.0, *) { info.isEntireLengthAvailableOnDemand = true }
-        }
-        serve(request)
-        return true
-    }
-
-    private func serve(_ request: AVAssetResourceLoadingRequest) {
-        guard !request.isCancelled, !request.isFinished else { return }
-        guard let data = request.dataRequest else { request.finishLoading(); return }
-        guard data.requestedOffset >= 0, data.requestedOffset <= size, data.requestedLength >= 0 else {
-            request.finishLoading(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotDecodeContentData)); return
-        }
-        let end = data.requestsAllDataToEndOfResource ? size : data.requestedOffset + min(size - data.requestedOffset, Int64(data.requestedLength))
-        var offset = max(data.requestedOffset, data.currentOffset)
-        for _ in 0 ..< 8 where offset < end {
-            let count = Int(min(512 * 1024, end - offset))
-            var bytes = [UInt8](repeating: 0, count: count)
-            let read = pread(file.fileDescriptor, &bytes, count, offset)
-            guard read == count else { request.finishLoading(with: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotDecodeContentData)); return }
-            data.respond(with: Data(bytes))
-            offset += Int64(count)
-        }
-        if offset >= end { request.finishLoading() }
-        else { queue.async { [weak self] in self?.serve(request) } }
     }
 }

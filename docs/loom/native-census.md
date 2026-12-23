@@ -157,7 +157,7 @@ Batches go in this order: the screens people see every session first, then by ho
 | 19 | `EntertainmentUI`, `PreviewSenderUI` | 34 | 18 views, 13 animations |
 | 20 | `InputDataUI` (legacy views next to the hosts) | 29 | 14 views, 14 animations |
 | 21 | `Telegram-Mac`, `TelegramShare` | 38 | app-shell and plugin-host controllers (`MainViewController`, the `TelegramLoomPlugin*` controllers), share extension screens |
-| 22 | `SceneEffects` (Metal stays) | 37 | SceneKit premium scenes and particle views become Loom3D or Loom2D documents |
+| 22 | `SceneEffects` (Metal stays) | 37 | done for the Premium scenes: `scene.premium.star` and `scene.premium.particles` are Loom3D documents; the remaining effects draw with Metal |
 | 23 | Editors: `ImageCanvasUI`, `AvatarEditorUI`, `RichTextEditorViews`, `QrStudioUI` | 80 | 98 CG drawing, 27 views; the editor canvases are the largest native surfaces left |
 | 24 | `OnDeviceSpeech`, `TelegramMedia`, `WebAppUI` | 51 | waveform and recording views, media cells, web hosts (WebKit stays) |
 | 25 | The rest | 77 | `ChatCore`, `LockdownMode`, `NewsUI`, `AuthUI`, `InstantPageRendering`, `TelegramUtils` (the `TelegramGenericViewController` bases go with their last subclass), … |

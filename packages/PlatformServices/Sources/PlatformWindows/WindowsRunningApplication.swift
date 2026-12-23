@@ -83,20 +83,25 @@ final class WindowsRunningApplication: PlatformRunningApplication {
         self.foreground = foreground
     }
 
+    private var liveProcess: WindowsProcessRecord? {
+        guard let process = shell.process(processIdentifier), process.startTime == startTime else { return nil }
+        return process
+    }
+
     var localizedName: String? {
         if let name = foreground?.displayName, !name.isEmpty { return name }
-        return shell.process(processIdentifier)?.displayName
+        return liveProcess?.displayName
     }
 
     var bundleIdentifier: String? {
         if let identifier = foreground?.appUserModelID, !identifier.isEmpty { return identifier }
-        return shell.process(processIdentifier)?.appUserModelID
+        return liveProcess?.appUserModelID
     }
 
     var isCurrent: Bool { processIdentifier == shell.currentProcessIdentifier }
 
     var isTerminated: Bool {
-        shell.process(processIdentifier)?.startTime != startTime
+        liveProcess == nil
     }
 
     var canActivate: Bool { !isTerminated && activationWindow() != nil }

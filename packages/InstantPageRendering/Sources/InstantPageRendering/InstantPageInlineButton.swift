@@ -127,8 +127,9 @@ func instantPageButtonLabelWithFittedEmoji(_ labelString: InstantPageText, prese
     result.update { span in
         guard span.emoji != nil else { return }
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
-        span.reserve(.emoji(ascender: font.ascender, descender: font.descender, pointSize: font.pointSize,
-                            context: preserveBodyEmojiSize ? .buttonWithBodySize : .button))
+        var side = font.ascender - font.descender
+        if preserveBodyEmojiSize { side += 4.0 * font.pointSize / 17.0 }
+        span.face.spacer = .init(width: side, ascent: font.ascender, descent: -font.descender)
     }
     return result
 }

@@ -26,8 +26,6 @@ private func fetchManagerCategory(_ category: MediaFetchCategory) -> FetchManage
 func installMediaRenderHooks() {
     MediaRenderHooks.install(MediaRenderHooks(themePreview: { palette, wallpaper, backgroundMode in
         return generateThemePreview(for: palette, wallpaper: wallpaper, backgroundMode: backgroundMode)
-    }, drawBackground: { backgroundMode, palette, bubbled, rect, ctx in
-        drawBg(backgroundMode, isDark: palette.isDark, bubbled: bubbled, rect: rect, in: ctx)
     }, interactiveSymbolData: { baseSymbol, synchronous in
         appDelegate?.currentApplicationContext?.context.diceCache.interactiveSymbolData(baseSymbol: baseSymbol, synchronous: synchronous) ?? .complete()
     }, savePanel: { path, ext, window, defaultName in

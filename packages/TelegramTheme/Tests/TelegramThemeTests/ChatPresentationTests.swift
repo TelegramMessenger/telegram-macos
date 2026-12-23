@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ColorPalette
 import TelegramTheme
 import ThemeSettings
@@ -9,14 +9,14 @@ final class ChatPresentationTests: XCTestCase {
     func testServiceGlyphsKeepSeparateLazyCacheEntries() {
         let shape = LoomRaster.image(in: CGSize(width: 9, height: 9).bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [size = CGSize(width: 9, height: 9)] context in
             context.clear(size.bounds)
-            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.setFillColor(gray: 1, alpha: 1)
             context.fill(CGRect(x: 2, y: 3, width: 3, height: 4))
         })!
-        let asset = NSImage(cgImage: shape, size: shape.backingSize)
+        let asset = LoomImage(shape, size: shape.backingSize)
         var requests: [TelegramThemeImage] = []
         TelegramThemeHooks.install(TelegramThemeHooks(image: {
             requests.append($0)
-            return LoomImage(asset)
+            return asset
         },
             icons: generateIcons(from:bubbled:),
             setDefaultTheme: { _ in }, liteMode: { .standart }, darkAppearance: { theme }))

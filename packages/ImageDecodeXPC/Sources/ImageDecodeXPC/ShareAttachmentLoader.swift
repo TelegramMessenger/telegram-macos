@@ -1,5 +1,4 @@
 import Foundation
-import ImageIO
 import PlatformServices
 
 public enum ShareLoadedAttachment: Equatable {
@@ -58,15 +57,6 @@ public enum ShareAttachmentLoader {
 
 public enum ShareImagePreparation {
     public static func photoJPEG(from data: Data, client: ImageDecodeClient = .shared) -> Data? {
-        let options = NSMutableDictionary()
-        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailWithTransform as String)
-        options.setValue(1280 as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
-        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
-        guard let source = remoteImageSourceCreateWithData(data as CFData, nil, client: client),
-              let image = remoteImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, "public.jpeg" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.83] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? output as Data : nil
+        isolatedCGImage(data: data, maxPixelSize: 1280, client: client).flatMap { Platform.current.jpegData($0, quality: 0.83) }
     }
 }

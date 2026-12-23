@@ -97,12 +97,13 @@ public struct PlatformDownloadName {
             cleaned.removeLast()
         }
         guard !cleaned.isEmpty else { return nil }
-        var stem = cleaned.unicodeScalars.prefix { $0 != "." }
+        return isWindowsDeviceName(cleaned) ? "_" + cleaned : cleaned
+    }
+
+    public static func isWindowsDeviceName(_ name: String) -> Bool {
+        var stem = name.unicodeScalars.prefix { $0 != "." }
         while stem.last == " " { stem.removeLast() }
-        if Self.reservedDeviceNames.contains(String(stem).uppercased()) {
-            cleaned = "_" + cleaned
-        }
-        return cleaned
+        return reservedDeviceNames.contains(String(stem).uppercased())
     }
 
     private static let illegalFileNameScalars = Set("<>:\"/\\|?*".unicodeScalars)

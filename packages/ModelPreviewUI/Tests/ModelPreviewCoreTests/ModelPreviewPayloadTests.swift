@@ -1,5 +1,4 @@
 import XCTest
-import simd
 import SceneKit
 @testable import ModelPreviewCore
 @testable import ModelPreviewImport
@@ -194,12 +193,12 @@ final class ModelPreviewPayloadTests: XCTestCase {
             root.addChildNode(node)
             let payload = try ModelPreviewExtractor.extract(root, limits: .standard)
             let mesh = payload.meshes[0]
-            let point = { (i: Int) -> SIMD3<Float> in
-                let index = Int(mesh.indices[i])
-                return SIMD3(mesh.positions[index * 3], mesh.positions[index * 3 + 1], mesh.positions[index * 3 + 2])
+            let point = { (i: Int) -> SIMD2<Float> in
+                let index = Int(mesh.indices[i]) * 3
+                return SIMD2(mesh.positions[index], mesh.positions[index + 1])
             }
-            let normal = simd_cross(point(1) - point(0), point(2) - point(0))
-            XCTAssertGreaterThan(normal.z, 0, "scale \(scale)")
+            let a = point(1) - point(0), b = point(2) - point(0)
+            XCTAssertGreaterThan(a.x * b.y - a.y * b.x, 0, "scale \(scale)")
         }
     }
 

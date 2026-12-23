@@ -43,31 +43,31 @@ public struct PlatformPasskeyAssertion: Equatable {
     }
 }
 
-public enum PlatformPasskeyRegistration: Equatable {
-    case authorized(id: String, clientData: String, attestation: Data)
-    case cancelled, failed
-
-    public init(credentialID: Data, clientDataJSON: Data, attestation: Data?) {
-        guard let clientData = String(data: clientDataJSON, encoding: .utf8), let attestation else {
-            self = .failed
-            return
-        }
-        let id = credentialID.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-        self = .authorized(id: id, clientData: clientData, attestation: attestation)
+public struct PlatformPasskeyRegistrationRequest: Equatable {
+    public let relyingParty, userName: String
+    public let challenge, userID: Data
+    public init(relyingParty: String, challenge: Data, userName: String, userID: Data) {
+        (self.relyingParty, self.challenge, self.userName, self.userID) = (relyingParty, challenge, userName, userID)
     }
 }
 
+public struct PlatformPasskeyRegistration: Equatable {
+    public let credentialID, clientDataJSON, attestation: Data
+    public init(credentialID: Data, clientDataJSON: Data, attestation: Data) {
+        (self.credentialID, self.clientDataJSON, self.attestation) = (credentialID, clientDataJSON, attestation)
+    }
+}
+
+public enum PlatformPasskeyError: Error { case cancelled, failed }
+
 public protocol PlatformPasskeys: AnyObject {
     func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void)
-    func register(relyingParty: String, challenge: Data, name: String, userID: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyRegistration) -> Void) -> PlatformObservation
+    func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation
 }
 
 public extension PlatformPasskeys {
-    func register(relyingParty: String, challenge: Data, name: String, userID: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyRegistration) -> Void) -> PlatformObservation {
-        completion(.failed)
+    func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation {
+        completion(.failure(.failed))
         return PlatformBlockObservation {}
     }
 }

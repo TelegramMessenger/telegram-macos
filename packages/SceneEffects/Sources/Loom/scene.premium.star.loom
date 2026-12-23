@@ -1,0 +1,203 @@
+meta background = "clear"
+meta acceptsFocus = false
+meta structuralAnimation = 0
+meta widthState = "width"
+meta heightState = "height"
+
+let pi = 3.141592653589793
+let fullTurn = 6.283185307179586
+let euler = 2.718281828459045
+let still = ["mode": "still", "from": [0, 1, 0], "to": 0, "speed": 0, "span": 0]
+let spinSpan = 1.940977
+let settleSpan = 2.070375
+let tapSpan = 0.25
+let tapAngle = 0.6
+let tapReach = 60
+let gravity = [0, 1.75, 0]
+let purple = "#ba84ee"
+let gold = "#f9b004"
+
+let spreadLeft = [[3.409, -0.9945, 0], [0, -3.266, 4.562]]
+let spreadRight = [[3.409, 0.9945, 0], [0, -3.266, 4.562]]
+let growLeft = [[0, 0], [0.294, 0.8113], [0.5487, 0.9741], [1, 1]]
+let growRight = [[0, 0], [0.2749, 0.7343], [0.5079, 0.9345], [1, 1]]
+let growCenter = [[0, 0], [0.0877, 0.7185], [0.2873, 0.9076], [1, 1]]
+let blinkLeft = [[0, 0], [0.1641, 1], [0.2005, 1], [0.2255, 0], [0.2514, 0], [0.3066, 1], [0.4153, 1], [0.4941, 0], [0.6234, 0], [0.6985, 1], [0.787, 1], [1, 0]]
+let blinkRight = [[0, 0], [0.25, 1], [0.3792, 1], [0.4115, 0.6634], [0.6286, 0], [0.6828, 1], [0.815, 1], [1, 0]]
+let blinkCenter = [[0, 0], [0.25, 1], [0.3613, 1], [0.3768, 0], [0.6739, 1], [0.75, 1], [1, 0]]
+let blinkFarLeft = [[0, 0], [0.25, 1], [0.4055, 1], [0.4275, 0], [0.644, 0], [0.6635, 1], [0.75, 1], [1, 0]]
+let blinkFarRight = [[0, 0], [0.25, 1], [0.3563, 1], [0.3981, 0], [0.6065, 0], [0.6312, 1], [0.7127, 1], [1, 0]]
+let pulseOne = [[0, 0], [0.5, 1], [1, 0]]
+let pulseTwo = [[0, 0], [0.25, 1], [0.5, 0], [0.75, 1], [1, 0]]
+let pulseThree = [[0, 0], [0.1667, 1], [0.3333, 0], [0.5, 1], [0.6667, 0], [0.8333, 1], [1, 0]]
+let blinkCoins = [[0, 0], [0.25, 1], [0.75, 1], [1, 0]]
+let blinkCoinsRight = [[0, 0], [0.25, 1], [0.815, 1], [1, 0]]
+
+state width = 0
+state height = 0
+state look = "premiumStar"
+state shown = false
+state backdrop = "#00000000"
+state replay = 0
+state canvas = 1
+state opened = 1.0
+state since = 0.0
+state idle = 0.0
+state motion = ["mode": "spin", "from": [0, 1, 0], "to": 6.283185307179586, "speed": 1.7, "span": 1.940977]
+
+on show(visible, color, effect) {
+    shown = visible
+    backdrop = color
+}
+
+on tick(dt) {
+    if motion.span > 0 {
+        since += dt
+        if since >= motion.span {
+            motion = motion.mode == "tap" ? ["mode": "settle", "from": [0, 1, motion.to], "to": 0, "speed": 0, "span": settleSpan] : still
+            since = 0
+        }
+    }
+    if replay > 0 {
+        idle += dt
+        if idle >= replay { play() }
+    }
+}
+
+on tapAt(offset) { poke(offset) }
+
+func play() {
+    motion = spin(turnAt(motion, since), 1.7, false, false)
+    since = 0
+    idle = 0
+}
+
+func poke(offset) {
+    if !env.reduceMotion && abs(offset) <= tapReach {
+        let angle = offset > 0 ? tapAngle : -tapAngle
+        motion = motion.mode == "tap" || motion.mode == "settle"
+            ? spin(turnAt(motion, since), 1.7, false, angle < 0)
+            : ["mode": "tap", "from": [0, 1, 0], "to": angle, "speed": 0, "span": tapSpan]
+        since = 0
+    }
+}
+
+func drag(dx, dy, vx, ended) {
+    if !env.reduceMotion {
+        if ended {
+            let turn = dragged(dx, dy)
+            motion = spin(turn, releaseSpeed(turn[2], vx), turn[2] < pi / 2 && abs(vx) < 200, vx < -200)
+            since = 0
+        } else {
+            motion = ["mode": "drag", "from": dragged(dx, dy), "to": 0, "speed": 0, "span": 0]
+        }
+    }
+}
+
+func releaseTarget(angle, vx) = angle < pi / 2 && abs(vx) < 200 ? 0 : vx < -200 ? -fullTurn : fullTurn
+func releaseSpeed(angle, vx) = min(100, abs(vx) / max(0.001, abs(releaseTarget(angle, vx) - angle) * 180 / pi))
+func spin(from, speed, reset, reverse) = ["mode": "spin", "from": from, "to": reset ? 0 : reverse ? -fullTurn : fullTurn, "speed": speed, "span": spinSpan]
+
+func dragged(dx, dy) {
+    let length = sqrt(dx * dx + dy * dy)
+    return length == 0 ? [0, 1, 0] : [dy / length, dx / length, length * pi / 180]
+}
+
+func swing(t, half, rate, speed) = 1 - pow(euler, -half * t) * (cos(rate * t) + (half - speed) / rate * sin(rate * t))
+
+func turnAt(m, t) = m.mode == "still" ? [0, 1, 0] : m.mode == "drag" ? m.from
+    : blend(m, m.mode == "tap" ? swing(t, 5, 8.660254, 0) : swing(t, 2.9, 3.548239, m.speed))
+func blend(m, p) = [m.from[0] * (1 - p), m.from[1] + (1 - m.from[1]) * p, m.from[2] + (m.to - m.from[2]) * p]
+
+func leanOf(turn) = atan2(turn[1], turn[0]) * 180 / pi
+
+func glow(wait, every, opened) = ["asset": "resource:diagonal_shine.png", "scale": 0.5, "offset": [1, 0.15],
+    "slide": ["by": [-1.6, 0], "wait": wait, "span": 0.9, "every": every, "power": 1.7, "from": opened - 1]]
+func skin(name) = ["asset": name, "wrap": "mirror", "filter": "linear", "offset": [0.24, -0.24]]
+func swaying(name) = ["asset": name, "wrap": "mirror", "filter": "linear", "offset": [0.24, -0.24], "slide": ["by": [-0.35, 0.35], "span": 4.5, "back": true]]
+
+component Star(golden, opened) {
+    Model("premium_star.glb").material(.gloss("#ffffff", texture: swaying(golden ? "resource:premium_gold.png" : "resource:texture.jpg"), emissive: glow(0.6, 3, opened), emission: 0.15,
+        metalness: 0.09, roughness: 0.45, clearcoat: 0.7, coatRoughness: 0, fill: 0.75))
+}
+
+component Coin(logo, opened) {
+    Model("premium_coin.glb").meshes(hide: ["*"], show: ["Plane", logo]).material(.gloss("#ffffff", texture: skin("resource:lighterTexture.jpg"), emissive: glow(1.1, 4, opened),
+        emission: 0.15, metalness: 0.1, roughness: 0.2, clearcoat: 0.169, coatRoughness: 0, fill: 1))
+    Model("premium_coin.glb").meshes(hide: ["*"], show: ["Inner"]).material(.gloss("#ffffff", texture: skin("resource:darkerTexture.jpg"), emissive: glow(1.1, 4, opened),
+        emission: 0.3, metalness: 0.27, roughness: 0.9, clearcoat: 0.11, coatRoughness: 0, fill: 0.583))
+    Model("premium_coin.glb").meshes(hide: ["*"], show: ["Outer"]).material(.gloss("#ffffff", texture: skin("resource:texture.jpg"), emissive: glow(1.1, 4, opened),
+        emission: 0.15, metalness: 0.3, roughness: 0.2, clearcoat: 0.169, coatRoughness: 0, fill: 1))
+}
+
+func tone(golden, level, change) = golden ? [min(1, level * 2) - 0.025, min(1, level * 2) + 0.025] : [level - change / 2, level + change / 2]
+func edges(blink) = [[0, "#000000"], [blink[1][0], "#ffffff"], [blink[count(blink) - 2][0], "#ffffff"], [1, "#000000"]]
+func shades(golden) = golden ? [0.1, 0, 0.12, 0] : [0.15, 0, 0, 0]
+
+component Side(golden, x, direction, across, blink, pulse, grow, seed) {
+    Emitter3D(image: "resource:particles.png", rate: 15, life: [2.75, 3.25], velocity: 1.2, direction: [direction * 4.5, -0.75, 0], across: across, spread: 20, area: [0.1, 9, 0],
+        gravity: gravity, size: [0.275, 0.625], sizeCurve: grow, color: golden ? gold : purple, variation: shades(golden),
+        opacityCurve: golden ? pulse : blink, colorCurve: golden ? nil : edges(blink),
+        intensity: tone(golden, 0.7, 0.1), warmUp: 10, speed: 0.85, seed: seed).position([x, 0.874, -4.77])
+}
+
+component Far(golden, direction, level, across, blink, grow, seed) {
+    Emitter3D(image: "resource:particles.png", rate: 10, life: [4.75, 5.25], velocity: 1.2, direction: [direction * 4.5, -0.75, 0], across: across, spread: 20, area: [0.1, 9, 0],
+        size: [0.175, 0.525], sizeCurve: grow, color: golden ? gold : purple, variation: shades(golden),
+        opacityCurve: golden ? pulseTwo : blink, colorCurve: golden ? nil : edges(blink),
+        intensity: tone(golden, level, 0.1), warmUp: 10, speed: 0.85, seed: seed).position([0, 0, -10.3466])
+}
+
+component Coins(golden, x, z, direction, across, blink, grow, seed) {
+    Emitter3D(image: golden ? "resource:badgestar.png" : "resource:coin_anim.png", frames: golden ? [1, 1] : [32, 1], fps: 18, rate: 4, life: [2.75, 3.25], velocity: 1,
+        direction: [direction * 4.5, -0.75, 0], across: across, spread: 20, area: [10, 10, 0], gravity: gravity, size: [0.275, 0.625], sizeCurve: grow,
+        color: golden ? gold : "#ffffff", variation: golden ? [0.07, 0, 0.1, 0] : [0.15, 0, 0, 0],
+        opacityCurve: golden ? pulseOne : blink, colorCurve: golden ? nil : edges(blink),
+        intensity: golden ? [0.975, 1.025] : [0.65, 0.75], warmUp: 10, speed: 0.85, seed: seed).position([x, 0.874, z])
+}
+
+component Sparkles(golden, coin) {
+    Far(golden: golden, direction: -1, level: coin ? 0.3 : 0.45, across: spreadLeft, blink: blinkFarLeft, grow: growLeft, seed: 1)
+    Far(golden: golden, direction: 1, level: coin ? 0.3 : 0.45, across: spreadRight, blink: blinkFarRight, grow: growRight, seed: 2)
+    Side(golden: golden, x: 0, direction: -1, across: spreadLeft, blink: blinkLeft, pulse: pulseThree, grow: growLeft, seed: 3)
+    Side(golden: golden, x: -0.036, direction: 1, across: spreadRight, blink: blinkRight, pulse: pulseTwo, grow: growRight, seed: 4)
+    Emitter3D(image: "resource:particles.png", rate: 10, life: [1.5, 2.5], velocity: 3, direction: [0, 0, -1], spread: 45, area: [10, 5, 0],
+        size: [0.3, 0.5], sizeCurve: growCenter, color: golden ? gold : purple, variation: shades(golden),
+        opacityCurve: golden ? pulseTwo : blinkCenter, colorCurve: golden ? nil : edges(blinkCenter),
+        intensity: tone(golden, 0.6, 0.2), warmUp: 10, speed: 0.85, seed: 5).position([0, 1.1469, -4.77]).rotation([90, 0, 0])
+    if golden || coin {
+        Coins(golden: golden, x: 0, z: -2.513, direction: -1, across: spreadLeft, blink: blinkCoins, grow: growLeft, seed: 6)
+        Coins(golden: golden, x: -0.036, z: -2.555, direction: 1, across: spreadRight, blink: blinkCoinsRight, grow: growRight, seed: 7)
+    }
+}
+
+func isCoin(look) = look == "businessCoin" || look == "affiliateCoin"
+
+ZStack {
+    Scene3D(camera: .perspective(fov: 60, position: [0, 0, 11.5], target: [0, 0, 0]), background: backdrop, paused: env.reduceMotion, linear: true, ticks: motion.span > 0 || replay > 0) {
+        Light(.ambient, color: "#ffffff", intensity: 0.610261)
+        Light(.directional, color: "#ffffff", intensity: 0.75, direction: [0.8652, 0.5005, -0.0288])
+        Light(.point, color: "#ffffff", intensity: 238.73, range: 20).position([5.6315, 12.4045, 0.7879])
+        Light(.point, color: "#ffffff", intensity: 2.546, range: 1000).position([0.0017, -0.6917, 17.4126])
+        if shown {
+            Group {
+                Group {
+                    Group {
+                        if isCoin(look) {
+                            Coin(logo: look == "businessCoin" ? "Business" : "Affiliate", opened: opened)
+                        } else {
+                            Star(golden: look == "goldenStar", opened: opened)
+                        }
+                    }.rotation([0, 0, -leanOf(turnAt(motion, since))])
+                }.rotation([turnAt(motion, since)[2] * 180 / pi, 0, 0])
+            }.rotation([0, 0, leanOf(turnAt(motion, since))])
+        }
+        Sparkles(golden: look == "goldenStar", coin: isCoin(look))
+    }
+    .frame(width: width * canvas, height: height * canvas)
+    .scale(1 / canvas)
+}
+.frame(width: width, height: height)
+.alignsOverflow()
+.onTap { poke(x - width / 2) }
+.onDrag { drag(dx, dy, vx, ended) }

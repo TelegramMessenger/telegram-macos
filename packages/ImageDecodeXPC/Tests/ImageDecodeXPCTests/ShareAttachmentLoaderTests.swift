@@ -58,6 +58,19 @@ final class ShareAttachmentLoaderTests: ImageDecodeLiveTestCase {
         XCTAssertNil(preparedJPEG(Data("not an image".utf8)))
     }
 
+    func testAPreparedPhotoFitsTheUploadSizeAndStandsUpright() throws {
+        func size(_ data: Data) throws -> NSSize {
+            let jpeg = try XCTUnwrap(preparedJPEG(data))
+            XCTAssertTrue(jpeg.starts(with: [0xFF, 0xD8, 0xFF]))
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: jpeg))
+            return NSSize(width: bitmap.pixelsWide, height: bitmap.pixelsHigh)
+        }
+        XCTAssertEqual(try size(makeEncodedImage(width: 2560, height: 1440)), NSSize(width: 1280, height: 720))
+        XCTAssertEqual(try size(makeEncodedImage(width: 90, height: 60)), NSSize(width: 90, height: 60))
+        XCTAssertEqual(try size(makeEncodedImage("public.jpeg", width: 90, height: 60, frameProperties: ["Orientation": 6] as CFDictionary)), NSSize(width: 60, height: 90))
+        XCTAssertEqual(try size(makeEncodedImage(width: 90, height: 60, alpha: 0.5)), NSSize(width: 90, height: 60))
+    }
+
     func testFileURLWebLinkAndUnsupportedProviders() throws {
         let png = try pngData(screenshotImage())
         try withTempFile(extension: "png", data: png) { url in

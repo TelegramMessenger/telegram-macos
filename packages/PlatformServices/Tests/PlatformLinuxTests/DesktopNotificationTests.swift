@@ -115,6 +115,33 @@ final class DesktopNotificationTests: XCTestCase {
         XCTAssertEqual(log.delivered + log.pending, [])
     }
 
+    func testReplacementWithNewIDClosesOnlyRemovedAlerts() {
+        var original = Log(capabilities: full)
+        original.post("m1")
+        original.acknowledge(1, id: 30)
+        original.post("m1")
+        let calls = original.commands
+        var normal = original
+        normal.acknowledge(2, id: 31)
+        XCTAssertEqual(normal.commands, calls)
+        XCTAssertEqual(normal.delivered, ["m1/1"])
+
+        original.removeDelivered("m1")
+        for cancelled in [false, true] {
+            var log = original
+            if cancelled { log.store.removePending(identifiers: ["m1"]) }
+            var closed = log
+            closed.store.closed(id: 30)
+            closed.acknowledge(2, id: 31)
+            XCTAssertEqual(closed.commands, cancelled ? calls + ["close 31"] : calls)
+
+            log.acknowledge(2, id: 31)
+            XCTAssertEqual(log.commands, calls + (cancelled ? ["close 30", "close 31"] : ["close 30"]))
+            XCTAssertEqual(log.delivered, cancelled ? [] : ["m1/1"])
+            XCTAssertEqual(log.pending, [])
+        }
+    }
+
     func testClosedAlertIsNotClosedAgainWhenCancelledReplacementFails() {
         var log = Log(capabilities: full)
         log.post("m1")

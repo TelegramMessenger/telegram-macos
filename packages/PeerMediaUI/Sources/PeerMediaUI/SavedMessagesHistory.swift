@@ -126,18 +126,7 @@ final class SavedMessagesHistory {
         let background = driver.appearance.presentation.backgroundMode
         guard appliedWallpaper != background || view.theme.wallpaperProvider != nil else { return }
         var theme = view.theme
-        switch background {
-        case let .color(color):
-            theme.wallpaper = .color(color)
-        case let .gradient(colors, rotation):
-            theme.wallpaper = .gradient(colors, rotation: CGFloat(rotation ?? 0))
-        case let .background(image, intensity, colors, rotation):
-            theme.wallpaper = image.cgImage.map {
-                .pattern($0, size: image.size, colors: colors ?? [], intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
-            }
-        case .plain, .tiled:
-            theme.wallpaper = nil
-        }
+        theme.wallpaper = LoomWallpaperMode(background)
         theme.wallpaperPhase = LoomScreenController.owner(of: view)?.environment.context.theme.wallpaperProvider?().phase ?? theme.wallpaperPhase
         theme.wallpaperProvider = nil
         appliedWallpaper = background

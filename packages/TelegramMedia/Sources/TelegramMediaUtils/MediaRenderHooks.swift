@@ -22,7 +22,6 @@ import TelegramMediaImages
 
 public struct MediaRenderHooks {
     public let themePreview: (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage
-    public let drawBackground: (TableBackgroundMode, ColorPalette, Bool, NSRect, CGContext) -> Void
     public let interactiveSymbolData: (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError>
     public let savePanel: (String, String, PlatformWindow, String?) -> Void
     public let showSavedPathSuccess: (String) -> Void
@@ -41,7 +40,6 @@ public struct MediaRenderHooks {
     public let makeLottieRendererFromData: (Data, Int32?, Int) -> MediaLottieRenderer?
 
     public init(themePreview: @escaping (ColorPalette, Wallpaper, TableBackgroundMode) -> CGImage,
-                drawBackground: @escaping (TableBackgroundMode, ColorPalette, Bool, NSRect, CGContext) -> Void,
                 interactiveSymbolData: @escaping (String, Bool) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .complete() },
                 savePanel: @escaping (String, String, PlatformWindow, String?) -> Void = { _, _, _, _ in },
                 showSavedPathSuccess: @escaping (String) -> Void = { _ in },
@@ -59,7 +57,6 @@ public struct MediaRenderHooks {
                 renderReceivedPDFPreview: @escaping (Data, @escaping (LoomImage?) -> Void) -> Disposable = { _, completion in completion(nil); return EmptyDisposable },
                 makeLottieRendererFromData: @escaping (Data, Int32?, Int) -> MediaLottieRenderer? = { _, _, _ in nil }) {
         self.themePreview = themePreview
-        self.drawBackground = drawBackground
         self.interactiveSymbolData = interactiveSymbolData
         self.savePanel = savePanel
         self.showSavedPathSuccess = showSavedPathSuccess

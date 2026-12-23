@@ -6,6 +6,7 @@ import XCTest
 import PlatformLinux
 #elseif os(Windows)
 import PlatformWindows
+import WinSDK
 #endif
 
 final class ClientServicesTests: XCTestCase {
@@ -49,6 +50,27 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertEqual(daemon.shown, ["Mira"])
     }
 
+    func testTheSystemOpensTelegramLinksWithTheLauncherOfThePackage() throws {
+        let files = FileManager.default, folder = files.temporaryDirectory.appendingPathComponent("client-links-" + UUID().uuidString)
+        let program = folder.appendingPathComponent("ClientApp"), launcher = folder.appendingPathComponent("Telegram").path
+        let variables = ["XDG_DATA_HOME", "XDG_CONFIG_HOME"].map { ($0, ProcessInfo.processInfo.environment[$0]) }
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        variables.forEach { setenv($0.0, folder.path, 1) }
+        defer {
+            for (name, value) in variables { if let value { setenv(name, value, 1) } else { unsetenv(name) } }
+            try? files.removeItem(at: folder)
+        }
+        XCTAssertEqual(ClientServices.program(program), program.path)
+        XCTAssertTrue(files.createFile(atPath: launcher, contents: nil, attributes: [.posixPermissions: 0o755]))
+        XCTAssertEqual(ClientServices.program(program), launcher)
+        Platform.install(ClientServices.linux(portal: Portal(), notifications: nil, links: DesktopLinkHandler(executable: launcher)))
+        Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
+        let entry = try String(contentsOf: folder.appendingPathComponent("applications/org.telegram.LinkHandler.tg.desktop"), encoding: .utf8)
+        XCTAssertTrue(entry.contains("\nExec=\(launcher) %u\n"), entry)
+        let list = try String(contentsOf: folder.appendingPathComponent("mimeapps.list"), encoding: .utf8)
+        XCTAssertTrue(list.hasPrefix("[Default Applications]\nx-scheme-handler/tg=org.telegram.LinkHandler.tg.desktop;\n"), list)
+    }
+
     func testTheStartDoesNotWaitForASilentBus() throws {
         setenv("DBUS_SESSION_BUS_ADDRESS", "unixexec:path=sleep,argv1=10", 1)
         defer { unsetenv("DBUS_SESSION_BUS_ADDRESS") }
@@ -67,6 +89,26 @@ final class ClientServicesTests: XCTestCase {
         XCTAssertFalse(Platform.current.workspace.open(try url("ms-settings:about")))
         Platform.current.workspace.activateFileViewerSelecting([URL(fileURLWithPath: "C:\\Folder\\a.txt")])
         XCTAssertEqual(shell.opened, ["https://telegram.org/faq", "mailto:a@example.org", "C:\\Folder"])
+    }
+
+    func testTheSystemOpensTelegramLinksWithTheClient() {
+        let registry = Registry()
+        Platform.install(ClientServices.windows(shell: Shell(), displays: Displays(), links: WindowsLinkHandler(executable: "C:/Client folder/ClientApp.exe", registry: registry)))
+        Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
+        XCTAssertEqual(registry.values[#"Software\Classes\tg\shell\open\command"#], #""C:\Client folder\ClientApp.exe" -- "%1""#)
+        XCTAssertEqual(registry.changes, 1)
+    }
+
+    func testTheRegistryKeepsWhatIsWritten() {
+        let registry = HostRegistry(), key = "Software\\TelegramPortable-" + UUID().uuidString, shell = key + "\\shell"
+        let command = #""C:\Телеграм 1\ClientApp.exe" -- "%1""#, variable = Array(#"%TEMP%\a.exe"#.utf16) + [0]
+        defer { XCTAssertEqual(RegDeleteTreeW(HKEY_CURRENT_USER, Array(key.utf16) + [0]), ERROR_SUCCESS) }
+        XCTAssertNil(registry.string("", inUserKey: shell))
+        for (name, value) in ["": command, "URL Protocol": "", "long": String(repeating: "a", count: 5000)] { XCTAssertTrue(registry.setString(value, for: name, inUserKey: shell), name) }
+        XCTAssertEqual(["", "URL Protocol", "long", "other"].map { registry.string($0, inUserKey: shell) }, [command, "", "", nil])
+        XCTAssertEqual(RegSetKeyValueW(HKEY_CURRENT_USER, Array(key.utf16) + [0], nil, DWORD(REG_EXPAND_SZ), variable, DWORD(variable.count * 2)), ERROR_SUCCESS)
+        XCTAssertEqual(registry.string("", inUserKey: key), #"%TEMP%\a.exe"#)
+        XCTAssertFalse(registry.hasPackageIdentity)
     }
 
     func testDisplayChangesReachObservers() {
@@ -142,6 +184,21 @@ final class Shell: WindowsShellBus {
     func openFolder(_ folder: String) { _ = open(folder) }
     func revealItems(_ paths: [String], inFolder folder: String) -> Bool { false }
     func recycle(_ paths: [String], completion: @escaping (Result<[String: String], Error>) -> Void) { completion(.success([:])) }
+}
+
+private final class Registry: WindowsRegistryDriver {
+    let hasPackageIdentity = false
+    private(set) var values: [String: String] = [:]
+    private(set) var changes = 0
+
+    func string(_ name: String, inUserKey key: String) -> String? { name.isEmpty ? values[key] : nil }
+
+    func setString(_ value: String, for name: String, inUserKey key: String) -> Bool {
+        if name.isEmpty { values[key] = value }
+        return true
+    }
+
+    func associationsDidChange() { changes += 1 }
 }
 
 final class Displays: WindowsDisplaySource {

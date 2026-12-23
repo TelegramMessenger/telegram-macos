@@ -180,7 +180,9 @@ extension ClientRun {
         case .Mention: link = ClientLink.name + whole.dropFirst()
         case let .TextMention(peerId): link = ClientLink.peer + String(peerId.toInt64())
         case .Hashtag: link = ClientLink.search + whole
-        case let .CustomEmoji(_, id): image = ClientMedia.emoji + String(id)
+        case let .CustomEmoji(_, id):
+            image = ClientMedia.emoji + String(id)
+            if whole.utf16.count <= 16, whole.count == 1, whole.unicodeScalars.first?.properties.isEmoji == true { image += ":" + whole }
         case .BotCommand: link = ClientLink.command + whole
         default: break
         }

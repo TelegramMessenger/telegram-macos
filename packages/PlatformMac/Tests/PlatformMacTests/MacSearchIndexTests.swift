@@ -33,6 +33,16 @@ final class MacSearchIndexTests: XCTestCase {
         XCTAssertEqual(deleted, [])
     }
 
+    func testThumbnailsKeepTheirDimensionsWhenTheyShareTheSamePixels() throws {
+        let horizontal = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 0, 255, 255]))))
+        let vertical = PlatformImage(width: 1, height: 2, storage: horizontal.storage)
+        index.update([entry("1", thumbnail: horizontal), entry("2", thumbnail: vertical)])
+        let items = try XCTUnwrap(added.first)
+        let images = try items.map { item in try XCTUnwrap(item.attributeSet.thumbnailData.flatMap { NSBitmapImageRep(data: $0) }) }
+        XCTAssertEqual(images.map(\.pixelsWide), [2, 1])
+        XCTAssertEqual(images.map(\.pixelsHigh), [1, 2])
+    }
+
     func testRemovalPassesTheIdentifiers() {
         index.remove(ids: ["1", "2"])
         XCTAssertEqual(deleted, [["1", "2"]])

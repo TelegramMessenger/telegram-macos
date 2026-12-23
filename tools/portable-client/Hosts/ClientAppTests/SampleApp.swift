@@ -3,17 +3,18 @@ import ClientTestSupport
 import ClientSession
 import Foundation
 import LoomCore
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 import XCTest
 
 final class SampleApp {
-    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("search", "found"), ("history", "history")]
+    private static let parts = [("modal", "modal-page"), ("page", "page"), ("settings", "settings"), ("folders", "folders"), ("search", "found"), ("chats", "chats"), ("history", "history")]
 
     let app: ClientApp
     let account: Account
     private let root: URL
-    private let size = CGSize(width: 1100, height: 1600)
+    var size = CGSize(width: 1100, height: 1600)
     private var time = 0.0
 
     init(_ test: XCTestCase, _ options: [String] = [], opensSettings: Bool = true) throws {
@@ -35,6 +36,16 @@ final class SampleApp {
     var title: String { shown("page", "title") }
     var sheet: String { shown("modal", "title") }
     var dialog: String { shown("dialog", "text") }
+    var place: String { shown("place", "title") }
+    var history: ClientHistory? { app.main?.history }
+    var selected: String { app.screens["chats"]?.value("selected").asString ?? "" }
+
+    var rows: [PeerAndThreadId] {
+        let rows = app.screens["chats"]?.value("rows").fields
+        return ["pinned", "rest"].flatMap { rows?[$0]?.asList ?? [] }.compactMap { $0.fields?["id"]?.asString.flatMap(PeerAndThreadId.init(row:)) }
+    }
+
+    var chats: [PeerId] { rows.filter { $0.threadId == nil }.map(\.peerId) }
 
     private func shown(_ part: String, _ name: String) -> String { app.window?.value(part).fields?[name]?.asString ?? "" }
 
@@ -98,6 +109,12 @@ final class SampleApp {
     func pick(_ item: String) throws {
         try settle(item) { Self.find(item, app.window) != nil }
         if let center = Self.find(item, app.window)?.center { press(center) }
+    }
+
+    func chat(_ title: String) throws {
+        try settle(title) { Self.find(title, app.screens["chats"]) != nil }
+        guard let area = Self.find("chats", app.window), let row = Self.find(title, app.screens["chats"]) else { return }
+        press(CGPoint(x: area.center.x - area.element.frame.width / 2 + row.center.x, y: area.center.y - area.element.frame.height / 2 + row.center.y))
     }
 
     private func press(_ point: CGPoint, _ button: UInt32 = 0) {

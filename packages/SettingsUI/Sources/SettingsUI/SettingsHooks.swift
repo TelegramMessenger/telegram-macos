@@ -41,7 +41,7 @@ public protocol SettingsSearchInAppLinkValue: AboutInAppLink {
 }
 
 func settingsProfile(_ controller: LoomScreenHost) -> SettingsPeerInfoController? {
-    let binding: NSObject? = (controller as? LoomScreenController)?.hostObject("peerinfo.root")
+    let binding: AnyObject? = (controller as? LoomScreenController)?.hostObject("peerinfo.root")
     return binding as? SettingsPeerInfoController
 }
 

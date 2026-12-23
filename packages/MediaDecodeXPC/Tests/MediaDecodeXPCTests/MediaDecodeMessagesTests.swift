@@ -41,9 +41,29 @@ final class MediaDecodeMessagesTests: XCTestCase {
         XCTAssertNil(MediaDecodeReply(Data([200]) + reply.data.dropFirst()))
         for hostile in [MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: -1, count: 1)), MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: 0)),
                         MediaDecodeReply(.waiting, need: MediaDecodeNeed(offset: 0, count: MediaDecodeNeed.maximumBytes + 1)), MediaDecodeReply(.facts, values: Array(repeating: 0, count: 17)),
-                        MediaDecodeReply(.audio, values: [1, 0], bytes: Data(count: MediaDecodeLimits.audioCapacity + 1))] {
+                        MediaDecodeReply(.audio, values: [1, 0], bytes: Data(count: MediaDecodeLimits.audioCapacity + 1)),
+                        MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: String(repeating: "a", count: MediaDecodeLimits.maximumMetadataStringBytes + 1)),
+                        MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), performer: String(repeating: "b", count: MediaDecodeLimits.maximumMetadataStringBytes + 1))] {
             XCTAssertNil(MediaDecodeReply(hostile.data))
         }
+        let tagged = MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: "\u{feff}Track Title", performer: "Artist Name")
+        let decodedTagged = MediaDecodeReply(tagged.data)
+        XCTAssertEqual(decodedTagged?.status, .facts)
+        XCTAssertEqual(decodedTagged?.values, tagged.values)
+        XCTAssertEqual(decodedTagged?.title, tagged.title)
+        XCTAssertEqual(decodedTagged?.performer, tagged.performer)
+        for length in 0 ..< tagged.data.count { XCTAssertNil(MediaDecodeReply(tagged.data.prefix(length))) }
+        XCTAssertNil(MediaDecodeReply(tagged.data + Data([0])))
+        var invalidTitle = IsolatedWriter()
+        invalidTitle.put(MediaDecodeReply.Status.facts.rawValue)
+        invalidTitle.put(false)
+        invalidTitle.put([Int64]()) { $0.put($1) }
+        invalidTitle.put(Array(repeating: Int64(0), count: 9)) { $0.put($1) }
+        invalidTitle.put(Data())
+        invalidTitle.put(true)
+        invalidTitle.put(Data([0xff, 0xfe]))
+        invalidTitle.put(false)
+        XCTAssertNil(MediaDecodeReply(invalidTitle.data))
     }
 
     func testEachOperationAcceptsOnlyItsOwnAnswers() {
@@ -53,16 +73,25 @@ final class MediaDecodeMessagesTests: XCTestCase {
             (.open, MediaDecodeReply(.opened, info: info, values: [1, 0], bytes: Data([1])), 0), (.read, MediaDecodeReply(.frame, values: frame), 1), (.supply, MediaDecodeReply(.waiting, need: need), 0),
             (.read, MediaDecodeReply(.audio, need: need, values: [1, 0], bytes: Data([1])), 0), (.seek, MediaDecodeReply(.sought), 0), (.firstFrame, MediaDecodeReply(.picture, values: [0, 0, 0]), 1),
             (.timing, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 7)), 0), (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9)), 0),
+            (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: "Title", performer: "Artist"), 0),
         ]
         for (kind, reply, surfaces) in accepted {
             XCTAssertTrue(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)")
             XCTAssertFalse(reply.answers(kind, surfaces: 1 - surfaces), "\(kind) \(reply)")
         }
+        let oversized = String(repeating: "x", count: MediaDecodeLimits.maximumMetadataStringBytes + 1)
         let refused: [(MediaDecodeCommand.Kind, MediaDecodeReply, Int)] = [
             (.warmUp, MediaDecodeReply(.rejected), 0), (.open, MediaDecodeReply(.frame, values: frame), 1), (.open, MediaDecodeReply(.opened, info: [1]), 0), (.open, MediaDecodeReply(.unknownStream), 0),
             (.open, MediaDecodeReply(.opened, info: info, values: [1]), 0), (.read, MediaDecodeReply(.opened, info: info), 0), (.read, MediaDecodeReply(.waiting), 0), (.read, MediaDecodeReply(.ended, need: need), 0),
             (.read, MediaDecodeReply(.audio, values: [1, 0]), 0), (.read, MediaDecodeReply(.frame, values: frame, bytes: Data([1])), 1), (.supply, MediaDecodeReply(.done), 0),
             (.seek, MediaDecodeReply(.ended), 0), (.firstFrame, MediaDecodeReply(.frame, values: frame), 1), (.timing, MediaDecodeReply(.facts, values: frame), 0), (.close, MediaDecodeReply(.busy), 0),
+            (.timing, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 7), title: "Title"), 0),
+            (.timing, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 7), performer: "Artist"), 0),
+            (.metadata, MediaDecodeReply(.rejected, title: "Title"), 0),
+            (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), title: oversized), 0),
+            (.metadata, MediaDecodeReply(.facts, values: Array(repeating: 0, count: 9), performer: oversized), 0),
+            (.warmUp, MediaDecodeReply(.done, title: "Title"), 0),
+            (.read, MediaDecodeReply(.frame, values: frame, performer: "Artist"), 1),
         ]
         for (kind, reply, surfaces) in refused { XCTAssertFalse(reply.answers(kind, surfaces: surfaces), "\(kind) \(reply)") }
     }

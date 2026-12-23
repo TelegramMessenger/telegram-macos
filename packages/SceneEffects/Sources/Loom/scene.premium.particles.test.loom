@@ -1,0 +1,23 @@
+test "faster stars speed up and slow down" {
+    set(width: 380, height: 356, look: "fasterStars")
+    expect(speedAt(false, -1) == 1 && abs(stretchAt(false, -1) - 0.05) < 0.002)
+    handle("show", args: [false, "", "start"])
+    expect(running && rush == 0)
+    expect(abs(speedAt(true, 0.4) - 1.4) < 0.002 && abs(stretchAt(true, 0.4) - 0.175) < 0.002)
+    expect(speedAt(true, 0.8) == 3 && abs(stretchAt(true, 0.8) - 0.3) < 0.002)
+    handle("tick", args: [0.5])
+    handle("show", args: [false, "", "start"])
+    expect(abs(rush - 0.5) < 0.002)
+    handle("show", args: [false, "", nil])
+    expect(running)
+    handle("show", args: [false, "", "reset"])
+    expect(!running && rush == 0)
+    expect(abs(speedAt(false, 0) - 3) < 0.002 && abs(stretchAt(false, 0) - 0.3) < 0.002)
+    expect(abs(speedAt(false, 0.35) - 1) < 0.002 && abs(stretchAt(false, 0.35) - 0.05) < 0.002)
+}
+
+test "the scene fades in when it appears" {
+    set(width: 380, height: 356, look: "badgeStars", shown: false)
+    handle("appear")
+    expect(shown)
+}

@@ -174,32 +174,13 @@ final class AuthorizedApplicationContext: NSObject, LoomSplitDelegate {
     private func applyWallpaper() {
         split.wallpaperInverted = theme.colors.isDark
         split.wallpaperPhase = wallpaperPhase
-        split.wallpaper = wallpaperMode(theme.controllerBackgroundMode)
+        split.wallpaper = LoomWallpaperMode(theme.controllerBackgroundMode, color: Self.opaque)
     }
 
-    private func wallpaperMode(_ mode: TableBackgroundMode) -> LoomWallpaperMode? {
-        func opaque(_ color: CGColor) -> CGColor {
-            let rgb = PlatformColor(color).withAlphaComponent(1).sRGB
-            func byte(_ channel: CGFloat) -> UInt32 {
-                UInt32((max(0, min(1, channel)) * 255).rounded())
-            }
-            return LoomTheme.rgb(byte(rgb.redComponent) << 16 | byte(rgb.greenComponent) << 8 | byte(rgb.blueComponent))
-        }
-        switch mode {
-        case .plain, .tiled:
-            return nil
-        case let .color(color):
-            return .color(opaque(color))
-        case let .gradient(colors, rotation):
-            return colors.isEmpty ? nil : .gradient(colors.map(opaque), rotation: CGFloat(rotation ?? 0))
-        case let .background(image, intensity, colors, rotation):
-            let palette = (colors ?? []).map(opaque)
-            let angle = CGFloat(rotation ?? 0)
-            guard let pattern = image.cgImage else {
-                return palette.isEmpty ? nil : .gradient(palette, rotation: angle)
-            }
-            return .pattern(pattern, size: image.size, colors: palette, intensity: CGFloat(intensity ?? 50), rotation: angle)
-        }
+    private static func opaque(_ color: CGColor) -> CGColor {
+        let rgb = PlatformColor(color).withAlphaComponent(1).sRGB
+        func byte(_ channel: CGFloat) -> UInt32 { UInt32((max(0, min(1, channel)) * 255).rounded()) }
+        return LoomTheme.rgb(byte(rgb.redComponent) << 16 | byte(rgb.greenComponent) << 8 | byte(rgb.blueComponent))
     }
 
     private var launchAction: ApplicationContextLaunchAction?

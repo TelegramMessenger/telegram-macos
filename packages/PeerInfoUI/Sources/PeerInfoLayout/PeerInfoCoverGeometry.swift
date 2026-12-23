@@ -17,6 +17,18 @@ public enum ProfileGiftOrbitGeometry {
         return CGSize(width: pull.width * factor, height: pull.height * factor)
     }
 
+    public static func lensAmount(radius: CGFloat, current: CGFloat) -> CGFloat {
+        let needed = radius * 1.49 * 1.1
+        return current < needed || current > needed * 1.3 ? (needed * 1.15 / 2).rounded(.up) * 2 : current
+    }
+
+    public static func lensFrame(center: CGPoint, radius: CGFloat, amount: CGFloat) -> CGRect {
+        let steps: CGFloat = ((radius + amount + 2) / 16).rounded(.up)
+        let side: CGFloat = max(32, steps * 32)
+        let origin = CGPoint(x: (center.x - side / 2).rounded(), y: (center.y - side / 2).rounded())
+        return CGRect(origin: origin, size: CGSize(width: side, height: side))
+    }
+
     public static func snapped(_ point: CGPoint, scale: CGFloat) -> CGPoint {
         CGPoint(x: (point.x * scale).rounded() / scale, y: (point.y * scale).rounded() / scale)
     }

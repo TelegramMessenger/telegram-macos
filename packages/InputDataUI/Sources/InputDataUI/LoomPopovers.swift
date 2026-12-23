@@ -60,7 +60,7 @@ public enum LoomPopovers {
     }
 }
 
-public final class LoomPopoverHandle: NSObject {
+public final class LoomPopoverHandle {
     fileprivate weak var window: Window?
     fileprivate weak var control: LoomPresentationHost?
     public private(set) var controller: LoomScreenHost?
@@ -69,7 +69,7 @@ public final class LoomPopoverHandle: NSObject {
     private var maximumHeight: CGFloat = 0, exitDelay: Double = 0.2
     fileprivate let ready = MetaDisposable()
     private let anchor: () -> InteractionContentAnchor.Region?
-    private var observation: NSKeyValueObservation?
+    private var observations: [PlatformObservation] = []
     private var exitCheck: DispatchWorkItem?, hoverOptions: LoomRecord?
     private var themeBinding: LoomChromeTheme?
     public private(set) var isShown = false
@@ -77,16 +77,11 @@ public final class LoomPopoverHandle: NSObject {
 
     fileprivate init(_ controller: LoomScreenHost, _ window: Window, _ control: LoomPresentationHost?, _ anchor: @escaping () -> InteractionContentAnchor.Region?, _ region: InteractionContentAnchor.Region) {
         (self.controller, self.window, self.control, self.anchor) = (controller, window, control, anchor)
-        super.init()
-        observation = region.view.observe(\.window, options: .new) { [weak self] view, _ in
-            if view.window !== self?.window { self?.close(animated: false) }
-        }
-        for name in [PlatformApplicationEvent.windowDidResize, .windowWillClose].map(Platform.current.application.notification) {
-            NotificationCenter.default.addObserver(self, selector: #selector(windowChanged), name: name, object: window)
-        }
+        let events = [PlatformApplicationEvent.windowDidResize, .windowWillClose].map(Platform.current.application.notification)
+        observations = [region.view.observeHostWindow { [weak self] current in
+            if current !== self?.window { self?.close(animated: false) }
+        }, NotificationCenter.default.observe(events, object: window) { [weak self] in self?.close(animated: false) }]
     }
-
-    @objc private func windowChanged() { close(animated: false) }
 
     private var overAnchor: Bool {
         guard let region = anchor(), let window else { return false }
@@ -184,8 +179,7 @@ public final class LoomPopoverHandle: NSObject {
         ready.dispose()
         themeBinding = nil
         exitCheck?.cancel()
-        observation = nil
-        NotificationCenter.default.removeObserver(self)
+        observations = []
         window?.removeAllHandlers(for: self)
         window?.remove(object: self, for: .All)
         closing = controller

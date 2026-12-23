@@ -126,16 +126,8 @@ private struct CaptionSegments {
         var values: [Kind: AnyObject] = [:]
 
         func matches(_ other: Segment) -> Bool {
-            guard Self.same(font, other.font), color == other.color, values.count == other.values.count else { return false }
+            guard font == other.font, color == other.color, values.count == other.values.count else { return false }
             return values.allSatisfy { key, value in other.values[key].map { value.isEqual($0) } ?? false }
-        }
-
-        private static func same(_ a: NSObject?, _ b: NSObject?) -> Bool {
-            switch (a, b) {
-            case (nil, nil): return true
-            case let (a?, b?): return a.isEqual(b)
-            default: return false
-            }
         }
     }
 
@@ -210,7 +202,7 @@ private struct CaptionSegments {
         case .underline: return [(.underlineStyle, flag), (.underline, flag)]
         case .linkUnderline: return [(.underlineStyle, flag)]
         case .spoiler: return [(.spoiler, flag)]
-        case let .textUrl(url): return [(.textUrl, TextInputTextUrlAttribute(url: url))]
+        case let .textUrl(url): return [(.textUrl, TextInputTextUrlAttribute(url: url) as AnyObject)]
         case let .textMention(mention): return [(.textMention, mention)]
         case let .quote(data): return [(.quote, data)]
         case let .customEmoji(emoji): return [(.customEmoji, emoji)]

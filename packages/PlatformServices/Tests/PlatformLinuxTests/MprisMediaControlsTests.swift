@@ -88,6 +88,18 @@ final class MprisMediaControlsTests: XCTestCase {
         XCTAssertEqual(controls.position, 3_000_000)
     }
 
+    func testNonPlayingItemsHoldPositionWithPositiveRate() {
+        for state in [PlatformNowPlaying.State.paused, .stopped] {
+            publish(state: state, elapsed: 8, rate: 2)
+            clock += 5
+            XCTAssertEqual(controls.position, 8_000_000)
+            controls.setAvailable(.seek)
+            XCTAssertEqual(send(.seek(offset: 2_000_000)), [.seek(10)])
+            controls.setAvailable([])
+            XCTAssertFalse(bus.takeCalls().contains { $0.hasPrefix("seeked") })
+        }
+    }
+
     func testOnlyJumpsAreReportedAsSeeked() {
         publish()
         clock += 5

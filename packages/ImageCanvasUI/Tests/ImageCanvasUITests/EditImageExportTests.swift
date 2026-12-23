@@ -4,10 +4,12 @@ import XCTest
 
 final class EditImageExportTests: XCTestCase {
     private func image(space: CFString) throws -> CGImage {
-        try XCTUnwrap(editImageCanvasGenerateImage(CGSize(width: 24, height: 12), colorSpace: CGColorSpace(name: space)) { size, context in
-            context.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.1, alpha: 1))
-            context.fill(CGRect(origin: .zero, size: size))
-        })
+        let space = try XCTUnwrap(CGColorSpace(name: space)), isFloat = CGColorSpaceUsesExtendedRange(space)
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue | (isFloat ? CGBitmapInfo.byteOrder16Little.rawValue | CGBitmapInfo.floatComponents.rawValue : 0)
+        let context = try XCTUnwrap(CGContext(data: nil, width: 24, height: 12, bitsPerComponent: isFloat ? 16 : 8, bytesPerRow: 0, space: space, bitmapInfo: info))
+        context.setFillColor(CGColor(red: 0.8, green: 0.2, blue: 0.1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 24, height: 12))
+        return try XCTUnwrap(context.makeImage())
     }
 
     func testExportKeepsJPEGForStandardImagesAndTIFFForFloatImages() throws {

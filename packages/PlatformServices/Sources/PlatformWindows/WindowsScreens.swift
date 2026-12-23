@@ -9,11 +9,12 @@ public protocol WindowsDisplaySource: AnyObject {
 public typealias WindowsScreens = PlatformScreensStore<WindowsDisplayLayout>
 
 public extension PlatformScreensStore where Layout == WindowsDisplayLayout {
-    convenience init(source: WindowsDisplaySource) {
+    convenience init(source: WindowsDisplaySource, windows: WindowsWindowSource? = nil) {
         self.init(
             initial: WindowsDisplayLayout([]),
             readLayout: { WindowsDisplayLayout(source.currentMonitors()) },
             readScreens: { $0.screens },
+            readWindow: { number, layout in windows?.info(number: number, in: layout) },
             observeChanges: source.observeDisplayChanges
         )
     }

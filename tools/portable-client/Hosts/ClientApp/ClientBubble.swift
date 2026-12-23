@@ -88,10 +88,16 @@ struct ClientBubble {
 
     private func size(_ run: ClientRun, _ limit: CGFloat = .infinity) -> CGSize { screen.text([run.span(screen)], width: Double(limit)).size }
 
-    func service(_ text: String, key: Int, kind: String) -> ClientRow {
-        let paragraph = ClientParagraph(runs: [ClientRun(text: text, size: 12, weight: "medium", color: "#ffffff")]), block = paragraph.measure(screen, max(80, width - 60))
+    func service(_ event: ClientEvent, key: Int, kind: String) -> ClientRow {
+        let plain = ClientRun(text: event.text, size: 12, weight: "medium", color: "#ffffff")
+        var paragraph = ClientParagraph(runs: [plain])
+        if let icon = event.icon {
+            let runs = event.text.components(separatedBy: ClientRun.object).flatMap { part in [(part, ""), (ClientRun.object, ClientMedia.emoji + String(icon))] }.dropLast()
+            paragraph.runs = runs.filter { !$0.0.isEmpty }.map { ClientRun(text: $0, size: plain.size, weight: plain.weight, image: $1, color: plain.color) }
+        }
+        let block = paragraph.measure(screen, max(80, width - 60))
         let plate = CGRect(x: ((width - block.size.width - 18) / 2).rounded(), y: 4, width: ceil(block.size.width) + 18, height: ceil(block.size.height) + 7)
-        return ClientRow(key: key, data: ["svc": true, "kind": .string(kind), "label": .string(text), "layers": [
+        return ClientRow(key: key, data: ["svc": true, "kind": .string(kind), "label": .string(event.line), "layers": [
             placed(plate, ["k": "fill.0", "t": "fill", "c": "#00000033", "r": number(min(11, plate.height / 2))]),
             ["k": "text.0", "t": "text", "x": number(plate.minX + 9), "y": number(plate.minY + 3), "s": paragraph.spans(block)],
         ]], height: plate.maxY + 4)
@@ -440,7 +446,7 @@ struct ClientBubble {
     private func replied(_ message: Message, incoming: Bool) -> Reply? {
         guard let reply = message.attributes.lazy.compactMap({ $0 as? ReplyMessageAttribute }).first, reply.messageId != reply.threadMessageId || message.associatedMessages[reply.messageId]?.author != nil else { return nil }
         let source = message.associatedMessages[reply.messageId], ink = incoming ? Self.color(source?.author) : "palette.linkBubble_outgoing"
-        let text = reply.quote.flatMap { $0.text.isEmpty ? nil : $0.text } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
+        let text = reply.quote.flatMap { $0.text.isEmpty ? nil : labels.veiled($0.text, $0.entities) } ?? source.map(labels.preview) ?? labels.text("Messages.DeletedMessage")
         return Reply(id: reply.messageId, title: ClientRun(text: labels.person(source?.author), weight: "medium", color: ink),
                      excerpt: ClientRun(text: text.replacingOccurrences(of: "\n", with: " "), color: incoming ? "palette.textBubble_incoming" : "palette.textBubble_outgoing"), ink: ink)
     }

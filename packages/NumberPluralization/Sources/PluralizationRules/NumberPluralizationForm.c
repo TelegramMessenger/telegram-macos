@@ -161,8 +161,9 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
             break;
             
             // set15
+        case 0x6973: // is
         case 0x6d6b: // mk
-            if (((n % 10) == 1) && (n != 11)) // n mod 10 is 1 and n is not 11
+            if (((n % 10) == 1) && ((n % 100) != 11)) // n mod 10 is 1 and n mod 100 is not 11
                 return NumberPluralizationFormOne;
             break;
             
@@ -236,6 +237,20 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x66696c: // fil
         case 0x677577: // guw
         case 0x6e736f: // nso
+        case 0x6173:
+        case 0x626e: // bn
+        case 0x6661:
+        case 0x6775: // gu
+        case 0x6879:
+        case 0x6b6e:
+        case 0x7061: // pa
+        case 0x7369:
+        case 0x7a75: // zu
+        case 0x62686f:
+        case 0x637377:
+        case 0x646f69:
+        case 0x6b6f6b:
+        case 0x70636d:
             if ((n >= 0 && n <= 1)) // n in 0..1
                 return NumberPluralizationFormOne;
             break;
@@ -249,7 +264,6 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
             // set23
         case 0x6166: // af
         case 0x6267: // bg
-        case 0x626e: // bn
         case 0x6361: // ca
         case 0x6461: // da
         case 0x6465: // de
@@ -265,9 +279,7 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x666f: // fo
         case 0x6679: // fy
         case 0x676c: // gl
-        case 0x6775: // gu
         case 0x6861: // ha
-        case 0x6973: // is
         case 0x6974: // it
         case 0x6b6b: // kk
         case 0x6b6c: // kl
@@ -290,7 +302,6 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x6f6d: // om
         case 0x6f72: // or
         case 0x6f73: // os
-        case 0x7061: // pa
         case 0x7073: // ps
         case 0x726d: // rm
         case 0x736e: // sn
@@ -309,7 +320,6 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x7665: // ve
         case 0x766f: // vo
         case 0x7868: // xh
-        case 0x7a75: // zu
         case 0x617361: // asa
         case 0x617374: // ast
         case 0x62656d: // bem
@@ -344,6 +354,23 @@ NumberPluralizationForm numberPluralizationForm(unsigned int lc, int n) {
         case 0x76756e: // vun
         case 0x776165: // wae
         case 0x786f67: // xog
+        case 0x616e:
+        case 0x617a:
+        case 0x6365:
+        case 0x6875:
+        case 0x6961:
+        case 0x6965:
+        case 0x696f:
+        case 0x6b61:
+        case 0x7363:
+        case 0x7364:
+        case 0x7472:
+        case 0x7567:
+        case 0x757a:
+        case 0x7969:
+        case 0x62616c:
+        case 0x6c696a:
+        case 0x736468:
             if (n == 1) // n is 1
                 return NumberPluralizationFormOne;
             break;

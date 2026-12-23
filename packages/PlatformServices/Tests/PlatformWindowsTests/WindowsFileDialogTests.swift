@@ -36,6 +36,7 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(suggestion(stem + "😀b", ["png"]), stem + ".png")
         XCTAssertEqual(suggestion(stem + "a    long"), stem + "a")
         XCTAssertEqual(suggestion(stem + "ab👨‍👩‍👧‍👦.zip"), stem + "a.zip")
+        XCTAssertEqual(suggestion(stem + "long.\u{301}txt"), stem + ".\u{301}txt")
         let suffix = String(repeating: "x", count: 251)
         XCTAssertNil(suggestion("CONtent." + suffix))
         XCTAssertNil(suggestion("a." + suffix + "xxx"))
@@ -129,6 +130,30 @@ final class WindowsFileDialogTests: XCTestCase {
 
         let unknown = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(allowedContentTypeIdentifiers: ["public.image", "org.example.unknown"]), host: .modal)
         XCTAssertEqual(unknown.filters, [])
+    }
+
+    func testExtensionStartingWithCombiningMarkKeepsOneSeparator() {
+        let extensions = [".\u{301}txt", "\u{301}txt"]
+        let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(
+            nameFieldStringValue: "note", allowedFileExtensions: extensions
+        ), host: .modal)
+        XCTAssertEqual(save.defaultExtension, "\u{301}txt")
+        XCTAssertEqual(save.fileName, "note.\u{301}txt")
+        XCTAssertEqual(save.filters.map(\.pattern), ["*.\u{301}txt"])
+    }
+
+    func testTrailingDotsInExtensionsCannotReappearInSaveNames() {
+        let extensions = [".zip.", "tar.gz", "txt.."]
+        let save = WindowsFileDialogRequest(save: PlatformSavePanelRequest(
+            nameFieldStringValue: "archive.", allowedFileExtensions: extensions
+        ), host: .modal)
+        XCTAssertEqual(save.defaultExtension, "tar.gz")
+        XCTAssertEqual(save.fileName, "archive.tar.gz")
+        XCTAssertEqual(save.filters.map(\.pattern), ["*.tar.gz"])
+        let open = WindowsFileDialogRequest(open: PlatformOpenPanelRequest(
+            allowedFileExtensions: extensions
+        ), host: .modal)
+        XCTAssertEqual(open.filters, save.filters)
     }
 
     func testSaveFileNameSanitizesWindowsRestrictions() {

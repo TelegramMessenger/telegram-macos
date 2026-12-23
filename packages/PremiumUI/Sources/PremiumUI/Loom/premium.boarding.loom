@@ -310,8 +310,8 @@ on link(url) {
 }
 
 func headerMedia(h, isBusiness) = h.giftId != nil ? "sticker:" + h.giftId + ":inline"
-    : isBusiness ? "premiumBoarding:scene:coin"
-    : h.emojiId != nil ? "emoji:" + h.emojiId : "premiumBoarding:scene:star"
+    : isBusiness ? "scene:businessCoin"
+    : h.emojiId != nil ? "emoji:" + h.emojiId : "scene:premiumStar"
 
 component SceneHeader() {
     let h = data.header
@@ -329,7 +329,7 @@ component SceneHeader() {
                 Media(media).frame(width: 100, height: 100).accessibility(role: "none")
             }.padding(top: 35).fillWidth()
         } else {
-            Media(media).frame(height: 150).fillWidth().margin(top: 5).accessibility(role: "none").id("header-scene")
+            Media(media).value(1).playback(["interactive": true, "replay": 5, "canvasScale": 2]).frame(height: 150).fillWidth().margin(top: 5).accessibility(role: "none").id("header-scene")
         }
         VStack(spacing: 10, alignment: .center) {
             RichLabel(spans: linked ?? singleSpan(title, 15, "medium"), role: .leadMedium).accessibility(role: "").textAlign(.center).fillWidth()

@@ -1,5 +1,6 @@
 #import "PlatformMacSystem.h"
 #import <Carbon/Carbon.h>
+#import <QuartzCore/QuartzCore.h>
 #import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
 #import <sys/sysctl.h>
@@ -8,6 +9,10 @@ typedef int (*MainConnection)(void);
 typedef CGError (*NewRegion)(const CGRect *, void **);
 typedef CGError (*SetCaptureExcludeShape)(int, int, void *);
 typedef void (*ReleaseRegion)(void *);
+
+@protocol MacLayerFilter
++ (nullable NSObject *)filterWithType:(NSString *)type;
+@end
 
 static NSString *systemString(const char *name) {
     size_t length = 0;
@@ -59,6 +64,16 @@ static NSString *sourceLanguage(TISInputSourceRef source) {
 + (NSString *)keyboardLanguage {
     id source = CFBridgingRelease(TISCopyCurrentKeyboardInputSource());
     return sourceLanguage((__bridge TISInputSourceRef)source);
+}
+
++ (NSObject *)layerFilter:(NSString *)type {
+    Class filter = NSClassFromString(@"CAFilter");
+    return [filter respondsToSelector:@selector(filterWithType:)] ? [(Class<MacLayerFilter>)filter filterWithType:type] : nil;
+}
+
++ (CALayer *)backdropLayer {
+    Class backdrop = NSClassFromString(@"CABackdropLayer");
+    return [backdrop isSubclassOfClass:CALayer.class] ? [[backdrop alloc] init] : nil;
 }
 
 + (NSTimeInterval)idleTime {

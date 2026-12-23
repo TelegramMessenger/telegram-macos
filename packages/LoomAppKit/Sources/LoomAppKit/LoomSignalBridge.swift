@@ -81,7 +81,7 @@ public extension LoomView {
     @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { (event as? LoomInputEvent).map { pagerWheel($0) } == true }
 }
 public extension LoomSections {
-    func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? NSEvent).map { handleScrollEvent($0) } == true }
+    @_disfavoredOverload func handleScrollEvent(_ event: PlatformInputEvent) -> Bool { (event as? LoomInputEvent).map { handleScrollEvent($0) } == true }
 }
 public protocol HostedPage: AnyObject {
     var pageHost: LoomHost { get }
@@ -249,16 +249,16 @@ public extension Window {
         bridge.abortSwiping = { ($0 as? Window)?.abortSwiping() }
         bridge.acceptsFirstMouse = { ($0 as? Window)?.acceptFirstMouse ?? true }
         bridge.ensureSwipeBlocker = { w, f in if let w = w as? Window, w.blocksNavigationSwipe == nil { w.blocksNavigationSwipe = f } }
-        bridge.setScrollWheelHandler = { w, o, f in if let w = w as? Window, let o = o as? NSObject { w.set(mouseHandler: { ($0 as? NSEvent).map(f) == true ? .invoked : .rejected }, with: o, for: .scroll, priority: .gesture) } }
+        bridge.setScrollWheelHandler = { w, o, f in if let w = w as? Window { w.set(mouseHandler: { ($0 as? NSEvent).map(f) == true ? .invoked : .rejected }, with: o, for: .scroll, priority: .gesture) } }
         bridge.trackSwipe = { w, v, f in (w as? Window)?.trackSwipe(for: v, f) }
-        bridge.removeAllHandlers = { w, o in if let w = w as? Window, let o = o as? NSObject { w.removeAllHandlers(for: o) } }
-        bridge.removeObserver = { w, o in if let w = w as? Window, let o = o as? NSObject { w.removeObserver(for: o) } }
-        bridge.removeKeyHandler = { w, o, code in if let w = w as? Window, let o = o as? NSObject, let key = KeyboardKey(rawValue: code) { w.remove(object: o, for: key) } }
+        bridge.removeAllHandlers = { w, o in if let w = w as? Window { w.removeAllHandlers(for: o) } }
+        bridge.removeObserver = { w, o in if let w = w as? Window { w.removeObserver(for: o) } }
+        bridge.removeKeyHandler = { w, o, code in if let w = w as? Window, let key = KeyboardKey(rawValue: code) { w.remove(object: o, for: key) } }
         bridge.setKeyHandler = { w, o, code, priority, flags, f in
-            guard let window = w as? Window, let o = o as? NSObject, let key = KeyboardKey(rawValue: code) else { return }
+            guard let window = w as? Window, let key = KeyboardKey(rawValue: code) else { return }
             window.set(handler: { ($0 as? NSEvent).map(f) ?? .rejected }, with: o, for: key, priority: priority, modifierFlags: flags.map { PlatformModifierFlags(rawValue: $0.rawValue) })
         }
-        bridge.setResponder = { w, o, priority, f in if let w = w as? Window, let o = o as? NSObject { w.set(responder: f, with: o, priority: priority) } }
+        bridge.setResponder = { w, o, priority, f in if let w = w as? Window { w.set(responder: f, with: o, priority: priority) } }
         bridge.applyResponderIfNeeded = { ($0 as? Window)?.applyResponderIfNeeded() }
         LoomView.windowBridge = bridge; CGContext.applyContentFilter = { ContentFilter.current.apply(toNative: $0) }
         ContainerLayout.onInstallTokens = { Window.applyLayoutTokens($0) }

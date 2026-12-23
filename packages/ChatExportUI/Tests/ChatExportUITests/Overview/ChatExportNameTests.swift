@@ -98,7 +98,6 @@ final class ChatExportNameTests: XCTestCase {
 
     func testSuffixGrowthRefitsWholeCharactersAndKeepsOriginalBytes() throws {
         let root = try makeDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
         let cases: [(ChatExportName.LengthUnit, String, String, Int)] = [(.utf8, "export_", "👩‍💻", 11), (.decomposedUTF16, "x_", "é", 2)]
         for (unit, prefix, glyph, width) in cases {
             let name = ChatExportName(String(repeating: glyph, count: 150) + ".pdf", prefix: prefix)

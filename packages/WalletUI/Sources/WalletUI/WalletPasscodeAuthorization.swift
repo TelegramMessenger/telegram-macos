@@ -1,11 +1,18 @@
-import LocalAuthentication
 import PasscodeCore
 import SwiftSignalKit
 import TelegramContext
 import WalletContext
 
 @available(macOS 10.15, *)
-private func makeWalletPasscodePrompt(rootPath: String, namespace: String, lifetime: PasscodeSession.Lifetime, biometrics: Bool, session: Atomic<PasscodeSession?>, syncPasscodeCredential: @escaping (String, String) -> Void) -> WalletUIAuthorizationPrompt {
+private func makeWalletPasscodePrompt(
+    rootPath: String,
+    namespace: String,
+    lifetime: PasscodeSession.Lifetime,
+    biometrics: Bool,
+    session: Atomic<PasscodeSession?>,
+    syncPasscodeCredential: @escaping (String, String) -> Void,
+    authenticateBiometricsPrompt: @escaping (String, PasscodeSession.Lifetime, String, @escaping (PasscodeSession?) -> Void) -> Void
+) -> WalletUIAuthorizationPrompt {
     let verify: (String, @escaping (WalletUIPasscodeVerification) -> Void) -> Void = { code, completion in
         Queue.concurrentDefaultQueue().async {
             let result: WalletUIPasscodeVerification
@@ -29,28 +36,16 @@ private func makeWalletPasscodePrompt(rootPath: String, namespace: String, lifet
     let authenticateBiometrics: ((@escaping (WalletUIPasscodeVerification) -> Void) -> Void)?
     if biometrics {
         authenticateBiometrics = { completion in
-            let laContext = LAContext()
-            laContext.localizedReason = L.wallet.biometricsConfirmAccess
-            laContext.localizedFallbackTitle = ""
-            laContext.touchIDAuthenticationAllowableReuseDuration = 0
-            laContext.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: L.wallet.biometricsConfirmAccess) { success, _ in
-                Queue.concurrentDefaultQueue().async {
-                    let result: WalletUIPasscodeVerification
-                    if success {
-                        do {
-                            let value = try authenticateWalletBiometrics(namespace: namespace, lifetime: lifetime, context: laContext)
-                            session.swap(value)?.invalidate()
-                            result = .authorized
-                        } catch {
-                            result = .cancelled
-                        }
-                    } else {
-                        result = .cancelled
-                    }
-                    laContext.invalidate()
-                    Queue.mainQueue().async {
-                        completion(result)
-                    }
+            authenticateBiometricsPrompt(namespace, lifetime, L.wallet.biometricsConfirmAccess) { value in
+                let result: WalletUIPasscodeVerification
+                if let value {
+                    session.swap(value)?.invalidate()
+                    result = .authorized
+                } else {
+                    result = .cancelled
+                }
+                Queue.mainQueue().async {
+                    completion(result)
                 }
             }
         }
@@ -75,7 +70,15 @@ public func requestWalletPasscodeAuthorization(context: (any AccountContextProto
     let rootPath = context.sharedContext.accountManager.basePath.nsstring.deletingLastPathComponent
     let window = context.window
     let session = Atomic<PasscodeSession?>(value: nil)
-    let prompt = makeWalletPasscodePrompt(rootPath: rootPath, namespace: request.namespace, lifetime: request.lifetime, biometrics: settings.enabled && settings.biometricsEnabled, session: session, syncPasscodeCredential: hooks.syncPasscodeCredential)
+    let prompt = makeWalletPasscodePrompt(
+        rootPath: rootPath,
+        namespace: request.namespace,
+        lifetime: request.lifetime,
+        biometrics: settings.enabled && settings.biometricsEnabled,
+        session: session,
+        syncPasscodeCredential: hooks.syncPasscodeCredential,
+        authenticateBiometricsPrompt: hooks.authenticateBiometrics
+    )
     let presentation = Atomic<(cancelled: Bool, dismiss: (() -> Void)?)>(value: (false, nil))
     return try await withTaskCancellationHandler(operation: {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PasscodeSession, Error>) in

@@ -52,5 +52,9 @@ final class GalleryNativePlayerTests: XCTestCase {
             player.layout()
             XCTAssertEqual(player.subviews.first?.frame, player.bounds)
         }
+        let settled = expectation(description: "Finished writing the temporary storage")
+        let writes = postbox.transaction { _ in }.start(completed: { settled.fulfill() })
+        wait(for: [settled], timeout: 15)
+        writes.dispose()
     }
 }

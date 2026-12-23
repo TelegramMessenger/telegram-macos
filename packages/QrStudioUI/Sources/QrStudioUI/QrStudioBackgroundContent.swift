@@ -3,12 +3,11 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import TelegramTheme
-import QuartzCore
 import TelegramCore
 import PlatformServices; import FoundationUtils
 
 protocol QrStudioBackgroundContent: AnyObject {
-    var layer: CALayer { get }
+    var layer: SimpleLayer { get }
     var wantsFullFrameRate: Bool { get }
 
     func update(size: CGSize, revealCenter: CGPoint)
@@ -55,25 +54,18 @@ func qrStudioInstallTransition(using compositor: PlatformCompositor, install: ()
     }
 }
 
-func qrStudioMakeRootLayer(masksToBounds: Bool) -> CALayer {
-    let root = CALayer()
+func qrStudioMakeRootLayer(masksToBounds: Bool) -> SimpleLayer {
+    let root = SimpleLayer()
     root.masksToBounds = masksToBounds
-    root.actions = ["bounds": NSNull(), "position": NSNull(), "sublayers": NSNull()]
     return root
 }
 
-func qrStudioEnsureTopDown(_ layer: CALayer) {
+func qrStudioEnsureTopDown(_ layer: SimpleLayer) {
     if !layer.contentsAreFlipped() { layer.isGeometryFlipped = !layer.isGeometryFlipped }
 }
 
-func qrStudioBitmapImage(width: Int, height: Int, opaque: Bool = false, _ draw: (CGContext) -> Void) -> CGImage? {
-    guard width > 0, height > 0 else { return nil }
-    let alpha: CGImageAlphaInfo = opaque ? .noneSkipFirst : .premultipliedFirst
-    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: qrStudioSRGB, bitmapInfo: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else {
-        return nil
-    }
-    draw(context)
-    return context.makeImage()
+func qrStudioDrawing(width: Int, height: Int, isOpaque: Bool = false) -> LoomPictureDrawing {
+    LoomPictureDrawing(size: CGSize(width: width, height: height), space: qrStudioSRGB, isOpaque: isOpaque)
 }
 
 func qrStudioInkImage(_ id: String, state: [String: Value], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), images: [String: CGImage] = [:], scale: CGFloat = 1.0) -> CGImage? {
@@ -104,7 +96,7 @@ func qrStudioStickerPlaceholder(file: TelegramMediaFile, size: CGSize, scale: CG
 
 let qrStudioMotion = LoomMotionPlan("qr.motion", bundle: .module, tokens: ["qrFade", "qrReveal"])
 
-func qrStudioFade(_ layer: CALayer, key: String = "contents", label: Bool = false) {
+func qrStudioFade(_ layer: SimpleLayer, key: String = "contents", label: Bool = false) {
     LoomHostedKeyframes.transition(qrStudioMotion("fade", .bool(label)), on: layer, key: key)
 }
 

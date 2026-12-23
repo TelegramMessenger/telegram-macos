@@ -6,8 +6,10 @@ public struct PlaybackInfo: Equatable {
     public let height: Int
     public let duration: Int64
     public let hasAudio: Bool
+    public let look: PlatformVideoFrame.Look?
 
     public var hasPicture: Bool { width > 0 }
+    public var frameBytes: Int { look == nil ? width * height * 4 : PlatformVideoFrame.bytes(width: width, height: height) }
 }
 
 public struct PlaybackFrame {
@@ -99,14 +101,16 @@ enum PlaybackReply {
 extension PlaybackInfo {
     init?(_ reader: PlaybackReader, edge: Int) {
         var reader = reader
-        guard let words = reader.words(4), reader.rest.isEmpty, (0 ... Int64(edge)).contains(words[0]), (0 ... Int64(edge)).contains(words[1]), (words[0] == 0) == (words[1] == 0),
-              (0 ... 1).contains(words[3]), words[0] > 0 || words[3] == 1, words[2] <= 7 * 86_400_000_000 else { return nil }
-        self.init(width: Int(words[0]), height: Int(words[1]), duration: words[2], hasAudio: words[3] == 1)
+        guard let words = reader.words(5), reader.rest.isEmpty, (0 ... Int64(edge)).contains(words[0]), (0 ... Int64(edge)).contains(words[1]), (words[0] == 0) == (words[1] == 0),
+              (0 ... 1).contains(words[3]), words[0] > 0 || words[3] == 1, words[2] <= 7 * 86_400_000_000,
+              words[4] == 0 || (0 ..< 32).contains(words[4]) && words[4] & 1 == 1 && words[0] > 0 else { return nil }
+        let look = PlatformVideoFrame.Look(matrix: words[4] & 2 == 0 ? .bt601 : .bt709, isFullRange: words[4] & 4 != 0, turn: PlatformVideoFrame.Turn(rawValue: UInt32(words[4] >> 3)) ?? .none)
+        self.init(width: Int(words[0]), height: Int(words[1]), duration: words[2], hasAudio: words[3] == 1, look: words[4] == 0 ? nil : look)
     }
 
     func frames(_ reader: PlaybackReader) -> (frames: [PlaybackFrame], ended: Bool)? {
         var reader = reader
-        let size = width * height * 4
+        let size = frameBytes
         guard let head = reader.words(2), (0 ... 1).contains(head[0]), (0 ... 32).contains(head[1]), let starts = reader.words(Int(head[1])), reader.rest.count == starts.count * size,
               zip(starts, starts.dropFirst()).allSatisfy({ $0 < $1 }) else { return nil }
         let pixels = reader.rest

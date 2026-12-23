@@ -98,7 +98,7 @@ final class ClientRightsTests: XCTestCase {
 
     func testEveryFailureHasAText() throws {
         let table = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized
-        let strings = try Environment(table), labels = ClientLabels(strings, account: own)
+        let strings = try Environment(table), labels = try SamplePeers.labels()
         let adding: [AddChannelMemberError] = [.generic, .restricted(nil), .notMutualContact, .limitExceeded, .tooMuchJoined, .bot(person), .botDoesntSupportGroups, .tooMuchBots, .kicked], grouped: [AddGroupMemberError] = [.generic, .groupFull, .privacy(nil), .notMutualContact, .tooManyChannels]
         var failures = [false, true].flatMap { group in adding.map { ClientFailure($0, person, group: group) } + adding.map { ClientFailure(.addMemberError($0), group: group) } + [.generic, .userBlocked, .adminsTooMuch, .notMemberCannotInvite].map { ClientFailure($0, group: group) } }
         failures += grouped.map { ClientFailure($0, person) } + grouped.map { ClientFailure(.addMemberError($0)) } + [ClientFailure(AddGroupAdminError.generic), ClientFailure(AddGroupAdminError.adminsTooMuch)]

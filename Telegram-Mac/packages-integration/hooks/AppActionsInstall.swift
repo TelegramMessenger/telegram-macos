@@ -62,7 +62,6 @@ import InputView
 import LocalAnimations
 import TelegramLinks
 import UniqueGiftBackground
-import SceneEffects
 
 extension StickerPremiumPreview: @retroactive AvatarEditorStickerPremiumPreview {}
 extension AIAssistantMediaResource: @retroactive LocalMediaBoxResource {}
@@ -280,12 +279,6 @@ func installAppActions() {
     }
     AppActions.register(.qrStudioMoveWallpaperToCache) { moveWallpaperToCache(postbox: $0.account.postbox, wallpaper: $1) }
     AppActions.register(.chatExportFileStatus) { chatMessageFileStatus(context: $0, message: $1.0, file: $1.1) }
-    AffiliateUIHooks.makeCoinScene = { size in
-        let scene = PremiumCoinSceneView(frame: CGRect(origin: .zero, size: size))
-        scene.mode = .affiliate
-        scene.updateLayout(size: size, transition: .immediate)
-        return AffiliateCoinSceneHost(view: scene.sceneView, playAgain: scene.playAgain)
-    }
     registerForAccount(.groupsInCommonOpenChat, AppActionHandlers.openRelatedChat)
     AppActions.register(.peerModerationPushPeerInfo, AppActionHandlers.pushPeerInfo)
     registerForAccount(.widgetShowStickerPackPreview) { context, input in
@@ -1182,7 +1175,8 @@ private func installWalletAppActions() {
         WalletUIHooks.install(.init(submit: LoomAppDataAccountBackend.submitTransfer,
             walletContext: { ($0 as? AccountContext)?.walletContext },
             makeEnvironment: { makeAppWalletUIEnvironment($0 as! AccountContext) },
-            syncPasscodeCredential: syncPasscodeCredential(code:rootPath:)
+            syncPasscodeCredential: syncPasscodeCredential(code:rootPath:),
+            authenticateBiometrics: authenticateWalletBiometricsPrompt(namespace:lifetime:reason:completion:)
         ))
     }
     AppActions.register(.walletAppPasslock) { _, _ in (Platform.current.application.delegate as? AppDelegate)?.passlock ?? .single(false) }

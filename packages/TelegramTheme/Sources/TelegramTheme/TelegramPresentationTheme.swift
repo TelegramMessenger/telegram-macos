@@ -106,6 +106,24 @@ public func backgroundExists(_ wallpaper: Wallpaper, palette: ColorPalette) -> B
     #endif
 }
 
+public extension LoomWallpaperMode {
+    init?(_ mode: TableBackgroundMode, plain: LoomColor? = nil, color: (LoomColor) -> LoomColor = { $0 }) {
+        switch mode {
+        case let .color(value): self = .color(color(value))
+        case let .gradient(colors, rotation):
+            guard !colors.isEmpty else { return nil }
+            self = .gradient(colors.map(color), rotation: CGFloat(rotation ?? 0))
+        case let .background(image, intensity, colors, rotation):
+            guard let picture = image.cgImage else { return nil }
+            self = .pattern(picture, size: image.size, colors: (colors ?? []).map(color), intensity: CGFloat(intensity ?? 50), rotation: CGFloat(rotation ?? 0))
+        case .plain:
+            guard let plain else { return nil }
+            self = .color(plain)
+        case .tiled: return nil
+        }
+    }
+}
+
 public func generateBackgroundMode(_ wallpaper: Wallpaper, palette: ColorPalette, maxSize: NSSize = NSMakeSize(1040, 1580), emoticonThemes: [(ChatTheme, TelegramPresentationTheme)], scaleFactor: CGFloat = System.backingScale) -> TableBackgroundMode {
     return decodedBackgroundMode(wallpaper, palette: palette, maxSize: maxSize, emoticonThemes: emoticonThemes, scaleFactor: scaleFactor) ?? fallbackBackgroundMode(palette)
 }

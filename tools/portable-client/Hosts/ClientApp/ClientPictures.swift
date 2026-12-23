@@ -17,6 +17,11 @@ final class ClientImage {
         if loom_image_show(id, UInt32(width), UInt32(height), pixels, pixels.count) { (bytes, size) = (pixels.count, CGSize(width: width, height: height)) }
     }
 
+    func show(_ frame: PlatformVideoFrame) {
+        let look = frame.look, shape = LoomVideoFrame(width: UInt32(frame.width), height: UInt32(frame.height), turn: look.turn.rawValue, hd: look.matrix == .bt709, full: look.isFullRange)
+        if loom_image_show_video(id, shape, frame.planes, frame.planes.count) { (bytes, size) = (frame.width * frame.height * 4, frame.displaySize) }
+    }
+
     func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii = Radii(), picture: CGRect? = nil) { _ = canvas.image(id, rect, picture: picture ?? rect, radii, time: 0, tint: nil) }
 }
 

@@ -39,8 +39,8 @@ final class GalleryThumbnails {
     }
 
     private func updateItems(_ visibleItems: [MGalleryItem]) {
-        let changes = LoomListMerge.mergeSorted(left: items, right: visibleItems, id: \.stableId, isEqual: (==) as (MGalleryItem, MGalleryItem) -> Bool, comesBefore: (<) as (MGalleryItem, MGalleryItem) -> Bool)
-            ?? LoomListMerge.mergeKeyed(left: items, right: visibleItems, id: \.stableId, isEqual: (==) as (MGalleryItem, MGalleryItem) -> Bool)
+        let changes = LoomListMerge.mergeSorted(left: items, right: visibleItems, id: \.stableId, isEqual: { $0 === $1 }, comesBefore: { $0.entry < $1.entry })
+            ?? LoomListMerge.mergeKeyed(left: items, right: visibleItems, id: \.stableId, isEqual: { $0 === $1 })
         for (_, item, _) in changes.inserted {
             if item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem {
                 item.fetch()

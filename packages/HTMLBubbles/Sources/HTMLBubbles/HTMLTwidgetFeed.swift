@@ -161,7 +161,7 @@ extension HTMLTwidgetSnapshot {
     }
 }
 
-final class TwidgetUnavailableRenderer: NSObject, Renderer, ParsedMessageRenderer, TwidgetRendering {
+final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, TwidgetRendering {
     static let height = HTMLBubbleView.placeholderHeight
 
     var onMessage: ((String) -> Void)?
@@ -185,7 +185,6 @@ final class TwidgetUnavailableRenderer: NSObject, Renderer, ParsedMessageRendere
         let screen = HTMLBubbleView.makeScreen(frame: frame, placeholder: true)
         self.screen = screen
         self.view = screen?.view ?? NSView(frame: frame)
-        super.init()
     }
 
     func load() {

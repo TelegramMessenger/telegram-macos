@@ -21,6 +21,11 @@ public struct PlatformAudioOutput: Equatable {
     }
 }
 
+public protocol PlatformCameraPreview: AnyObject {
+    var layer: AnyObject { get }
+    func setRunning(_ running: Bool)
+}
+
 public protocol PlatformCaptureDevices: AnyObject {
     func cameras(includingMuxed: Bool) -> [PlatformCaptureInput]
     var microphones: [PlatformCaptureInput] { get }
@@ -30,6 +35,8 @@ public protocol PlatformCaptureDevices: AnyObject {
     var defaultAudioOutputID: String { get }
     func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation
     func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation
+    func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview?
+    func afterCameraPreviewChanges(_ action: @escaping () -> Void)
 }
 
 final class UnavailableCaptureDevices: PlatformCaptureDevices {
@@ -41,4 +48,6 @@ final class UnavailableCaptureDevices: PlatformCaptureDevices {
     var defaultAudioOutputID: String { "" }
     func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
     func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
+    func afterCameraPreviewChanges(_ action: @escaping () -> Void) { DispatchQueue.main.async(execute: action) }
 }

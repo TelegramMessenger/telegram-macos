@@ -451,7 +451,7 @@ public final class GalleryPageController: PageStripSource {
             }
         }
         items = reversed ? items.reversed() : items
-        if self.items != items, !items.isEmpty {
+        if !items.isEmpty, !self.items.elementsEqual(items, by: ===) {
             let previousSelected = selectedItem
             controller.arrangedObjects = items
             controller.completeTransition()
@@ -460,7 +460,7 @@ public final class GalleryPageController: PageStripSource {
             }
             if wasInited {
                 items[controller.selectedIndex].request(immediately: false)
-                if previousSelected != selectedItem {
+                if previousSelected !== selectedItem {
                     appearSelectedItem(for: selectedMagnifyView?.view)
                 }
             }
@@ -486,7 +486,7 @@ public final class GalleryPageController: PageStripSource {
         let target = backward ? max(controller.selectedIndex - 1, 0) : min(controller.selectedIndex + 1, controller.arrangedObjects.count - 1)
         let item = item(at: target)
         item.request()
-        if let index = items.firstIndex(of: item) { set(index: index, animated: false) }
+        if let index = items.firstIndex(where: { $0 === item }) { set(index: index, animated: false) }
     }
 
     public var currentIndex: Int { controller.selectedIndex }
@@ -497,7 +497,7 @@ public final class GalleryPageController: PageStripSource {
         guard !lockedTransition, (selectedItem as? MGalleryVideoItem)?.isFullscreen != true else { return }
         let item = item(at: controller.arrangedObjects.count - 1)
         item.request()
-        if let index = items.firstIndex(of: item) { set(index: index, animated: true) }
+        if let index = items.firstIndex(where: { $0 === item }) { set(index: index, animated: true) }
     }
 
     public func decreaseSpeed() {}

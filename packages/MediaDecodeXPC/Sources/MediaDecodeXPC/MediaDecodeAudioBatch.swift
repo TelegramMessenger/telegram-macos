@@ -5,14 +5,20 @@ public enum MediaDecodeAudioBatch {
     public static let maximumCount = 64
     public static let headerSize = 32
 
-    struct Packet: Equatable {
-        let data: Data
+    public struct Packet: Equatable {
+        public let data: Data
         let sampleCount: Int
         let ptsValue: Int64
         let ptsTimescale: Int32
+
+        public init(data: Data, sampleCount: Int, ptsValue: Int64, ptsTimescale: Int32) {
+            self.data = data; self.sampleCount = sampleCount
+            self.ptsValue = ptsValue; self.ptsTimescale = ptsTimescale
+        }
     }
 
-    static func encodePackets<Packets: Collection>(_ records: Packets, channels: Int) -> Data? where Packets.Element == Packet {
+    @_specialize(exported: true, where Packets == [Packet])
+    public static func encodePackets<Packets: Collection>(_ records: Packets, channels: Int) -> Data? where Packets.Element == Packet {
         guard (1 ... maximumCount).contains(records.count), (1 ... 2).contains(channels) else { return nil }
         let maxSamples = MediaDecodeLimits.audioCapacity / (channels * 2)
         var totalBytes = 0

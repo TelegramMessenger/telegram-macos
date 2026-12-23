@@ -16,7 +16,7 @@ final class SampleProfile {
 
     init(_ test: XCTestCase) throws {
         sample = try SampleApp(test)
-        labels = ClientLabels(sample.app.strings, account: sample.account.peerId)
+        labels = ClientLabels(sample.app.strings, events: sample.app.events, account: sample.account.peerId)
         avatars = ClientAvatars(labels, pictures: ClientPictures(sample.account))
         window = try XCTUnwrap(sample.app.window)
         let handled = window.emitted

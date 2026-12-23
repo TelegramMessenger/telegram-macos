@@ -1,0 +1,332 @@
+import Foundation
+
+private typealias Ink = SIMD4<Float>
+private typealias Sample = (CGFloat, CGFloat) -> Ink
+
+private func mix(_ a: Ink, _ b: Ink, _ amount: Float) -> Ink {
+    a + (b - a) * amount
+}
+
+private final class PictureSpace {
+    enum Conversion {
+        case unchanged, toSRGB, toP3
+
+        func apply(_ r: Float, _ g: Float, _ b: Float) -> Ink {
+            switch self {
+            case .unchanged: return Ink(r, g, b, 1)
+            case .toSRGB:
+                return Ink(1.22494018 * r - 0.22494018 * g, -0.04205695 * r + 1.04205695 * g,
+                           -0.01963755 * r - 0.07863605 * g + 1.09827360 * b, 1)
+            case .toP3:
+                return Ink(0.82246197 * r + 0.17753803 * g, 0.03319420 * r + 0.96680580 * g,
+                           0.01708263 * r + 0.07239744 * g + 0.91051993 * b, 1)
+            }
+        }
+    }
+
+    typealias Buffer = (bytes: [UInt8], conversion: Conversion)
+    let output: PlatformColorSpace
+    let linear: Bool
+    private var inputBytesLeft = 64 * 1024 * 1024
+    private var buffers: [ObjectIdentifier: Buffer] = [:]
+
+    init(output: PlatformColorSpace, linear: Bool) {
+        self.output = output
+        self.linear = linear
+    }
+
+    func buffer(_ image: PlatformImage) -> Buffer? {
+        let id = ObjectIdentifier(image.storage)
+        if let buffer = buffers[id] { return buffer }
+        guard let pixels = image.pixels, let conversion = conversion(from: pixels.colorSpace),
+              pixels.premultipliedRGBA.count <= inputBytesLeft else { return nil }
+        let buffer: Buffer = (Array(pixels.premultipliedRGBA), conversion)
+        inputBytesLeft -= buffer.bytes.count
+        buffers[id] = buffer
+        return buffer
+    }
+
+    private func conversion(from source: PlatformColorSpace) -> Conversion? {
+        if source == output, !linear || source == .sRGB || source == .displayP3 { return .unchanged }
+        if source == .sRGB, output == .displayP3 { return .toP3 }
+        if source == .displayP3, output == .sRGB { return .toSRGB }
+        return nil
+    }
+
+    private static func decode(_ c: Float) -> Float {
+        c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    private static func encode(_ c: Float) -> Float {
+        if c <= 0 { return 0 }
+        if c >= 1 { return 1 }
+        return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
+    }
+
+    static let decoded = (0...255).map { decode(Float($0) / 255) }
+
+    func color(_ color: PlatformColor) -> Ink? {
+        let c = color.components
+        guard let conversion = conversion(from: color.space), c.count == 4, c.allSatisfy({ (0...1).contains($0) }) else { return nil }
+        return input(Ink(Float(c[0]), Float(c[1]), Float(c[2]), 1) * Float(c[3]), conversion)
+    }
+
+    func input(_ pixel: Ink, _ conversion: Conversion) -> Ink {
+        guard linear || conversion != .unchanged, pixel.w > 0 else { return pixel }
+        let c = pixel / pixel.w
+        let result = conversion.apply(Self.decode(c.x), Self.decode(c.y), Self.decode(c.z))
+        if linear { return result * pixel.w }
+        return Ink(Self.encode(result.x), Self.encode(result.y), Self.encode(result.z), 1) * pixel.w
+    }
+
+    func bytes(_ pixel: Ink) -> Ink {
+        guard linear, pixel.w > 0 else { return pixel * 255 }
+        let c = pixel / pixel.w
+        return Ink(Self.encode(c.x), Self.encode(c.y), Self.encode(c.z), 1) * (pixel.w * 255)
+    }
+}
+
+private struct PictureBitmap {
+    let width: Int
+    let height: Int
+    let data: [UInt8]
+    let space: PictureSpace
+    let conversion: PictureSpace.Conversion
+
+    init?(_ image: PlatformImage, space: PictureSpace) {
+        width = image.width
+        height = image.height
+        guard width > 0, height > 0, let buffer = space.buffer(image) else { return nil }
+        (data, conversion) = buffer
+        guard width <= data.count / 4 / height, width * height * 4 == data.count else { return nil }
+        self.space = space
+    }
+
+    private func pixel(_ x: Int, _ y: Int) -> Ink {
+        let i = ((height - 1 - y) * width + x) * 4
+        let alpha = data[i + 3]
+        if alpha == 0 { return .zero }
+        if alpha == 255, space.linear {
+            let table = PictureSpace.decoded
+            return conversion.apply(table[Int(data[i])], table[Int(data[i + 1])], table[Int(data[i + 2])])
+        }
+        let r = min(data[i], alpha), g = min(data[i + 1], alpha), b = min(data[i + 2], alpha)
+        return space.input(Ink(Float(r), Float(g), Float(b), Float(alpha)) / 255, conversion)
+    }
+
+    func sample(_ x: CGFloat, _ y: CGFloat) -> Ink {
+        guard x >= 0, x < CGFloat(width), y >= 0, y < CGFloat(height) else { return .zero }
+        let u = max(0, x - 0.5), v = max(0, y - 0.5)
+        let left = Int(u), bottom = Int(v)
+        let right = min(left + 1, width - 1), top = min(bottom + 1, height - 1)
+        let dx = Float(u - CGFloat(left)), dy = Float(v - CGFloat(bottom))
+        let a = pixel(left, bottom)
+        if dx == 0, dy == 0 { return a }
+        return mix(mix(a, pixel(right, bottom), dx), mix(pixel(left, top), pixel(right, top), dx), dy)
+    }
+}
+
+private final class Picture: PlatformPicture {
+    let extent: CGRect
+    private static let maximumNodes = 128
+    private static let maximumSide = 16_384
+    private static let maximumPixels = 16 * 1024 * 1024
+    private static let maximumSamples = 256 * 1024 * 1024
+    private let cost: Int
+    private let prepare: (PictureSpace) -> Sample?
+
+    init(_ extent: CGRect, cost: Int = 1, prepare: @escaping (PictureSpace) -> Sample?) {
+        self.extent = extent
+        self.cost = min(cost, Self.maximumNodes + 1)
+        self.prepare = cost <= Self.maximumNodes ? prepare : { _ in nil }
+    }
+
+    static func unavailable(_ extent: CGRect) -> Picture { Picture(extent) { _ in nil } }
+
+    func transformed(by transform: AffineTransform) -> PlatformPicture {
+        guard let inverse = transform.inverted(),
+              [inverse.m11, inverse.m12, inverse.m21, inverse.m22, inverse.tX, inverse.tY].allSatisfy(\.isFinite) else {
+            return Self.unavailable(.null)
+        }
+        let bounds: CGRect
+        if extent.isInfinite || extent.isNull {
+            bounds = extent
+        } else {
+            let corners = [(extent.minX, extent.minY), (extent.maxX, extent.minY), (extent.minX, extent.maxY), (extent.maxX, extent.maxY)]
+                .map { transform.transform(CGPoint(x: $0, y: $1)) }
+            let x = corners.map(\.x).sorted(), y = corners.map(\.y).sorted()
+            bounds = CGRect(x: x[0], y: y[0], width: x[3] - x[0], height: y[3] - y[0])
+        }
+        return Picture(bounds, cost: cost + 1) { [prepare] space in
+            guard let source = prepare(space) else { return nil }
+            return { x, y in
+                let p = inverse.transform(CGPoint(x: x, y: y))
+                return source(p.x, p.y)
+            }
+        }
+    }
+
+    func resized(to size: CGSize) -> PlatformPicture {
+        guard size != extent.size else { return self }
+        let bounds = CGRect(origin: .zero, size: size)
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+              !extent.isEmpty, !extent.isInfinite else { return Self.unavailable(bounds) }
+        let sx = extent.width / size.width, sy = extent.height / size.height
+        return Picture(bounds, cost: cost + 1) { [prepare, extent] space in
+            guard let source = prepare(space) else { return nil }
+            return { x, y in
+                guard x >= 0, y >= 0, x < size.width, y < size.height else { return .zero }
+                return source(extent.minX + x * sx, extent.minY + y * sy)
+            }
+        }
+    }
+
+    func cropped(to rect: CGRect) -> PlatformPicture {
+        let bounds = extent.intersection(rect)
+        return Picture(bounds, cost: cost + 1) { [prepare] space in
+            guard let source = prepare(space) else { return nil }
+            return { x, y in bounds.contains(CGPoint(x: x, y: y)) ? source(x, y) : .zero }
+        }
+    }
+
+    private func combine(_ other: PlatformPicture, _ blend: @escaping (Ink, Ink) -> Ink) -> Picture {
+        let bounds = extent.union(other.extent)
+        guard let base = other as? Picture else { return Self.unavailable(bounds) }
+        return Picture(bounds, cost: cost + base.cost + 1) { [prepare] space in
+            guard let a = prepare(space), let b = base.prepare(space) else { return nil }
+            return { x, y in blend(a(x, y), b(x, y)) }
+        }
+    }
+
+    func composited(over base: PlatformPicture) -> PlatformPicture {
+        combine(base) { a, b in a + b * (1 - a.w) }
+    }
+
+    func applying(_ effect: PlatformPictureEffect) -> PlatformPicture {
+        switch effect {
+        case let .dissolve(target, amount) where amount.isFinite:
+            let t = Float(min(1, max(0, amount)))
+            return combine(target) { mix($0, $1, t) }
+        case let .maximum(other):
+            return combine(other) { a, b in Ink(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z), max(a.w, b.w)) }
+        case let .masked(mask, background, byAlpha):
+            let bounds = extent.union(background.extent)
+            guard let mask = mask as? Picture, let base = background as? Picture else { return Self.unavailable(bounds) }
+            return Picture(bounds, cost: cost + base.cost + mask.cost + 1) { [prepare] space in
+                guard let front = prepare(space), let back = base.prepare(space), let coverage = mask.prepare(space) else { return nil }
+                return { x, y in
+                    let m = coverage(x, y)
+                    let t = byAlpha ? m.w : 0.2126 * m.x + 0.7152 * m.y + 0.0722 * m.z
+                    if t <= 0 { return back(x, y) }
+                    if t >= 1 { return front(x, y) }
+                    return mix(back(x, y), front(x, y), t)
+                }
+            }
+        default: return Self.unavailable(extent)
+        }
+    }
+
+    func enhancer() -> PlatformPictureEnhancer? { nil }
+
+    func render(in rect: CGRect, space: PictureSpace) -> PlatformImage? {
+        guard rect.size.width > 0, rect.size.height > 0, !rect.isInfinite,
+              rect.minX.isFinite, rect.minY.isFinite, rect.maxX.isFinite, rect.maxY.isFinite else { return nil }
+        let bounds = rect.integral
+        guard let width = Int(exactly: bounds.width), let height = Int(exactly: bounds.height),
+              (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
+              width * height <= Self.maximumPixels, width * height <= Self.maximumSamples / cost,
+              let source = prepare(space) else { return nil }
+        var data = Data(capacity: width * height * 4)
+        var scanline = [UInt8](repeating: 0, count: width * 4)
+        for row in 0..<height {
+            let y = bounds.maxY - CGFloat(row) - 0.5
+            for column in 0..<width {
+                let c = space.bytes(source(bounds.minX + CGFloat(column) + 0.5, y))
+                for i in 0..<4 { scanline[column * 4 + i] = UInt8(clamping: Int(c[i].rounded())) }
+            }
+            data.append(contentsOf: scanline)
+        }
+        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: data, colorSpace: space.output))
+    }
+}
+
+private final class PictureRenderer: PlatformPictureRenderer {
+    let output: PlatformColorSpace
+    let linear: Bool
+
+    init(output: PlatformColorSpace, linear: Bool) {
+        self.output = output
+        self.linear = linear
+    }
+
+    func image(_ picture: PlatformPicture, in rect: CGRect) -> PlatformImage? {
+        (picture as? Picture)?.render(in: rect, space: PictureSpace(output: output, linear: linear))
+    }
+
+    func draw(_ picture: PlatformPicture, into nativeBuffer: AnyObject) -> Bool { false }
+}
+
+final class HeadlessPictures: PlatformPictures {
+    func picture(_ image: PlatformImage) -> PlatformPicture {
+        Picture(CGRect(x: 0, y: 0, width: image.width, height: image.height)) { space in
+            guard let bitmap = PictureBitmap(image, space: space) else { return nil }
+            return bitmap.sample
+        }
+    }
+
+    func picture(ofNative source: AnyObject) -> PlatformPicture? { nil }
+
+    func color(_ color: PlatformColor) -> PlatformPicture {
+        Picture(.infinite) { space in
+            guard let ink = space.color(color) else { return nil }
+            return { _, _ in ink }
+        }
+    }
+
+    private func gradient(_ colors: (PlatformColor, PlatformColor), fraction: @escaping (CGFloat, CGFloat) -> CGFloat) -> Picture {
+        Picture(.infinite) { space in
+            guard let a = space.color(colors.0), let b = space.color(colors.1) else { return nil }
+            return { x, y in mix(a, b, Float(min(1, max(0, fraction(x, y))))) }
+        }
+    }
+
+    func linearGradient(_ colors: (PlatformColor, PlatformColor), from start: CGPoint, to end: CGPoint) -> PlatformPicture {
+        let dx = end.x - start.x, dy = end.y - start.y
+        let length = hypot(dx, dy)
+        guard length.isFinite, length > 0 else { return Picture.unavailable(.infinite) }
+        let nx = dx / length, ny = dy / length
+        return gradient(colors) { x, y in ((x - start.x) * nx + (y - start.y) * ny) / length }
+    }
+
+    func radialGradient(_ colors: (PlatformColor, PlatformColor), center: CGPoint, radii: (CGFloat, CGFloat)) -> PlatformPicture {
+        guard center.x.isFinite, center.y.isFinite, radii.0 >= 0, radii.1.isFinite, radii.1 > radii.0 else {
+            return Picture.unavailable(.infinite)
+        }
+        return gradient(colors) { x, y in (hypot(x - center.x, y - center.y) - radii.0) / (radii.1 - radii.0) }
+    }
+
+    func roundedRect(_ rect: CGRect, radius: CGFloat, color: PlatformColor) -> PlatformPicture {
+        Picture(rect) { space in
+            guard let ink = space.color(color), !rect.isEmpty, !rect.isInfinite, radius.isFinite, radius >= 0 else { return nil }
+            let r = min(radius, min(rect.width, rect.height) / 2)
+            let w = rect.width / 2 - r, h = rect.height / 2 - r
+            return { x, y in
+                guard rect.contains(CGPoint(x: x, y: y)) else { return .zero }
+                let dx = abs(x - rect.midX) - w, dy = abs(y - rect.midY) - h
+                if (dx <= 0 || dy <= 0) && max(dx, dy) <= r - 0.5 { return ink }
+                let distance = hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - r
+                return ink * Float(min(1, max(0, 0.5 - distance)))
+            }
+        }
+    }
+
+    func program(_ source: String) -> PlatformPictureProgram? { nil }
+
+    func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer {
+        PictureRenderer(output: .sRGB, linear: managesColor)
+    }
+
+    func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer {
+        PictureRenderer(output: image.pixels?.colorSpace ?? .sRGB, linear: blendsInLinearLight)
+    }
+}

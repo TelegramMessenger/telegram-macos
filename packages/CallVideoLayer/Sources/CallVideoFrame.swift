@@ -47,6 +47,21 @@ public struct CallVideoFrame: Equatable {
         self.sourceId = sourceId
     }
 
+    init?(pixelLayout: PixelLayout, turns: Int, deviceTurns: Int?, horizontal: Bool, vertical: Bool) {
+        let shown = deviceTurns ?? turns
+        guard (0...3).contains(shown), (0...3).contains(turns) else { return nil }
+        var mirror: MirrorDirection = []
+        if horizontal { mirror.insert(.horizontal) }
+        if vertical { mirror.insert(.vertical) }
+        if !mirror.isEmpty && shown != turns { mirror = shown.isMultiple(of: 2) ? .horizontal : .vertical }
+        self.init(pixelLayout: pixelLayout, rotationAngle: Float.pi * Float(shown) / 2,
+                  followsDeviceOrientation: deviceTurns != nil, mirrorDirection: mirror, sourceId: mirror.isEmpty ? 0 : 1)
+    }
+
+    var mirrorAxes: SIMD2<UInt32> {
+        SIMD2(mirrorDirection.contains(.horizontal) ? 1 : 0, mirrorDirection.contains(.vertical) ? 1 : 0)
+    }
+
     public var resolution: CGSize {
         switch pixelLayout {
         case let .bgra(plane), let .biPlanar(plane, _):
@@ -64,6 +79,10 @@ extension CallVideoFrame {
             guard width > 0, height > 0, width < Int32.max, height <= Int32.max else { return nil }
             luma = Plane(width: width, height: height)
             chroma = Plane(width: width - width / 2, height: height - height / 2)
+        }
+
+        func acceptsI420(y: (Int, Int), u: (Int, Int), v: (Int, Int)) -> Bool {
+            luma.covers(count: y.0, stride: y.1) && chroma.covers(count: u.0, stride: u.1) && chroma.covers(count: v.0, stride: v.1)
         }
 
         func acceptsNV12(strideY: Int, strideUV: Int) -> Bool {

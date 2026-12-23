@@ -48,11 +48,13 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let power: PlatformPower = MacPower()
     public let memoryPressure: PlatformMemoryPressure = MacMemoryPressure()
     public let searchIndex: PlatformSearchIndex = MacSearchIndex()
+    public let webViews: PlatformWebViews? = MacWebViews()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
     public let pictures: PlatformPictures = MacPictures()
 
     public func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { MacExternalVideoPlayer() }
+    public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
@@ -88,13 +90,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     }
 }
 
-extension NotificationCenter {
-    func observe(_ names: [Notification.Name], _ handler: @escaping () -> Void) -> PlatformObservation {
-        let tokens = names.map { addObserver(forName: $0, object: nil, queue: nil) { _ in handler() } }
-        return PlatformBlockObservation { tokens.forEach(self.removeObserver) }
-    }
-}
-
 func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
 public protocol MacSnapshotWindow: PlatformWindow {
@@ -110,7 +105,21 @@ extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     }
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
     public func host(at point: CGPoint) -> PlatformHost? { contentView?.hitTest(point) }
+    public func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation {
+        let observation = observe(\.firstResponder, options: [.new]) { _, _ in changed() }
+        return PlatformBlockObservation(observation.invalidate)
+    }
     @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { MacSystem.setCaptureExclusion(rect ?? .null, windowNumber: windowNumber) }
+    public func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {
+        guard let event = event as? NSEvent else { return }
+        if let copy = event.cgEvent?.copy() {
+            copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowNumber))
+            copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(windowNumber))
+            if let forwarded = NSEvent(cgEvent: copy), forwarded.window === self { return sendEvent(forwarded) }
+        }
+        let point = convertPoint(fromScreen: screenPoint)
+        (contentView?.superview?.hitTest(point) ?? contentView?.hitTest(point))?.scrollWheel(with: event)
+    }
 }
 
 public protocol MacSnapshotHost: PlatformHost {
@@ -119,7 +128,7 @@ public protocol MacSnapshotHost: PlatformHost {
     var snapshotScale: CGFloat { get }
     func attachSnapshotLayer(_ layer: CALayer)
     func hideSnapshotChildren()
-    func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+    func transitionImage<Host>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
                                             prepareFallback: (() -> Void)?) -> CGImage?
 }
 
@@ -132,7 +141,7 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
         layer?.addSublayer(overlay)
     }
     public func hideSnapshotChildren() { subviews.forEach { $0.isHidden = true } }
-    public func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+    public func transitionImage<Host>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
                                             prepareFallback: (() -> Void)?) -> CGImage? {
         guard let host = self as? Host, !self.bounds.isEmpty else { return nil }
         layoutSubtreeIfNeeded()
@@ -176,6 +185,7 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
     public var isConcealed: Bool { isHiddenOrHasHiddenAncestor }
     public func isWithin(_ ancestor: PlatformHost) -> Bool { nativeHost(ancestor).map(isDescendant(of:)) ?? false }
     public var parentHost: PlatformHost? { superview }
+    public var subhosts: [PlatformHost] { subviews }
     public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: nativeHost(target)) }
     public func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { convert(point, from: nativeHost(source)) }
     public func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { convert(rect, to: nativeHost(target)) }
@@ -189,6 +199,10 @@ extension NSView: @retroactive PlatformHost, @retroactive PlatformBoundsSource, 
         let center = NotificationCenter.default
         let token = center.addObserver(forName: Self.boundsDidChangeNotification, object: self, queue: nil) { _ in changed() }
         return PlatformBlockObservation { center.removeObserver(token) }
+    }
+    public func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation {
+        let observation = observe(\.window, options: [.new]) { host, _ in changed(host.hostWindow) }
+        return PlatformBlockObservation(observation.invalidate)
     }
     public func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation {
         let center = NotificationCenter.default, clip = enclosingScrollView?.contentView

@@ -8,34 +8,34 @@ final class ClientDraftTests: XCTestCase {
 
     func testCancelEditRestoresDraftAndReply() {
         var draft = ClientMain.Draft()
-        draft.text = "  Tomorrow 👋\n"
+        draft.input = Updated_ChatTextInputState(string: "  Tomorrow 👋\n")
         draft.reply = (first, "Mira", "When?")
-        draft.edit = (second, "Old", "Old")
-        draft.text = "Updated"
-        XCTAssertEqual(draft.text, "Updated")
+        draft.edit = (second, "Old", Updated_ChatTextInputState(string: "Old"))
+        draft.input = Updated_ChatTextInputState(string: "Updated")
+        XCTAssertEqual(draft.input.string, "Updated")
         XCTAssertEqual(draft.edit?.preview, "Old")
 
         draft.closeQuote()
-        XCTAssertEqual(draft.text, "  Tomorrow 👋\n")
+        XCTAssertEqual(draft.input.string, "  Tomorrow 👋\n")
         XCTAssertEqual(draft.reply?.id, first)
         XCTAssertNil(draft.edit)
 
         draft.closeQuote()
         XCTAssertNil(draft.reply)
-        XCTAssertEqual(draft.text, "  Tomorrow 👋\n")
+        XCTAssertEqual(draft.input.string, "  Tomorrow 👋\n")
     }
 
     func testPendingForwardIsSuspendedWhileEditing() {
         var draft = ClientMain.Draft()
         draft.forward = [first]
-        draft.edit = (second, "Old", "Old")
-        draft.text = ""
+        draft.edit = (second, "Old", Updated_ChatTextInputState(string: "Old"))
+        draft.input = Updated_ChatTextInputState(string: "")
         XCTAssertFalse(draft.forwarding)
 
         draft.closeQuote()
         XCTAssertTrue(draft.forwarding)
         XCTAssertEqual(draft.forward, [first])
-        XCTAssertEqual(draft.text, "")
+        XCTAssertEqual(draft.input.string, "")
 
         draft.closeQuote()
         XCTAssertFalse(draft.forwarding)
@@ -44,12 +44,12 @@ final class ClientDraftTests: XCTestCase {
 
     func testReplacingEditKeepsOriginalDraft() {
         var draft = ClientMain.Draft()
-        draft.text = "Unsent"
-        draft.edit = (first, "First", "First")
-        draft.text = "Changed"
-        draft.edit = (second, "Second", "Second")
-        XCTAssertEqual(draft.text, "Second")
+        draft.input = Updated_ChatTextInputState(string: "Unsent")
+        draft.edit = (first, "First", Updated_ChatTextInputState(string: "First"))
+        draft.input = Updated_ChatTextInputState(string: "Changed")
+        draft.edit = (second, "Second", Updated_ChatTextInputState(string: "Second"))
+        XCTAssertEqual(draft.input.string, "Second")
         draft.closeQuote()
-        XCTAssertEqual(draft.text, "Unsent")
+        XCTAssertEqual(draft.input.string, "Unsent")
     }
 }

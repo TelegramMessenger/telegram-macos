@@ -1,7 +1,4 @@
 import Foundation
-import IOSurface
-import OCR
-import TGPassportMRZ
 import libphonenumber
 import DocumentXPC
 import DocumentNative
@@ -9,14 +6,10 @@ import DocumentNative
 enum DocumentNativeParser {
     private static let phoneNumberUtility = NBPhoneNumberUtil()
     private static let contactPhoneFormatter = DocumentContactPhoneFormatter { formatPhone($0)?.formatted }
-    static func parse(data: Data, kind: DocumentNativeKind, surface: IOSurface? = nil) -> Data? {
+    static func parse(data: Data, kind: DocumentNativeKind) -> Data? {
         switch kind {
         case .contact:
             return parseContact(data).flatMap { DocumentWire.encode($0) }
-        case .passport:
-            guard data.count <= DocumentLimits.maximumInputBytes, let surface, let image = DocumentSurfaceImage.make(surface) else { return nil }
-            let passport = recognizeMRZ(image, nil, data).flatMap { parsePassportText($0) }
-            return DocumentWire.encode(DocumentPassportResult(passport: passport))
         case .phone:
             guard data.count <= 16384, let source = String(data: data, encoding: .utf8) else { return nil }
             return formatPhone(source).flatMap { DocumentWire.encode($0) }
@@ -40,12 +33,6 @@ enum DocumentNativeParser {
 
     static func parseContact(_ data: Data) -> DocumentContact? {
         DocumentContactParser.parse(data, formatPhone: contactPhoneFormatter.format)
-    }
-
-    static func parsePassportText(_ text: String) -> DocumentPassport? {
-        guard text.utf16.count <= 1024, let mrz = TGPassportMRZ.parseLines(text.components(separatedBy: "\n")), let birthDate = mrz.birthDate, let expiryDate = mrz.expiryDate else { return nil }
-        let result = DocumentPassport(documentType: mrz.documentType ?? "", issuingCountry: mrz.issuingCountry ?? "", firstName: mrz.firstName ?? "", lastName: mrz.lastName ?? "", documentNumber: mrz.documentNumber ?? "", nationality: mrz.nationality ?? "", birthDate: birthDate, gender: mrz.gender ?? "", expiryDate: expiryDate)
-        return result.isValid ? result : nil
     }
 
     static func formatPhone(_ source: String) -> DocumentPhone? {

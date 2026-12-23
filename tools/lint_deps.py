@@ -7,6 +7,7 @@ import sys
 import time
 from collections import deque
 
+from checkout_links import checkout_links
 from lint_deps_manifest import Call, ManifestError, SList, evaluate
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
@@ -205,6 +206,11 @@ class Graph:
                 self._defines(target)
                 self.flags |= target.defines
         self.packages_root = os.path.realpath(packages_dir)
+        try:
+            self.checkout_links = checkout_links(self.root)
+        except ValueError as error:
+            self.errors.append(str(error))
+            self.checkout_links = {}
         core = self.packages.get("SharedCore")
         self.core_external_paths = {ref["path"] for ref in core.ref_elems if ref["path"]} if core else set()
         for package in self.packages.values():
@@ -264,16 +270,17 @@ class Graph:
         swift_files = []
         for top in roots:
             for path in _walk(top, excluded):
-                if os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep):
+                source = self.checkout_links.get(path, path)
+                if source is None or (os.path.islink(path) and not os.path.realpath(path).startswith(self.packages_root + os.sep)):
                     target.partial = True
                 elif path.endswith(".swift") and not MANIFEST.match(os.path.basename(path)):
-                    swift_files.append(path)
+                    swift_files.append((path, source))
                 elif path.endswith("module.modulemap"):
-                    target.extra_modules |= self._modulemap_names(path)
+                    target.extra_modules |= self._modulemap_names(source)
         target.swift = bool(swift_files)
         flags = self.flags - target.maybe_defines
-        for path in swift_files:
-            text = _read(path)
+        for path, source in swift_files:
+            text = _read(source)
             if text is not None and "import" in text:
                 self._scan_swift(target, path, text, flags)
 
@@ -835,7 +842,7 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
     for package in graph.packages.values():
         if not graph.linted(package) or not package.rel.startswith("packages/"):
             continue
-        size = package_lines(package)
+        size = package_lines(package, graph.checkout_links)
         if 0 < size < SMALL_PACKAGE_LINES:
             add("small_package", package.dir_name, SMALL_PACKAGE, {"package": package.rel, "lines": size})
     for cycle in package_cycles(graph):
@@ -856,7 +863,7 @@ def analyze(root, fanout_limit=FANOUT_LIMIT):
             "details": details, "hub_dependents": hub_dependents, "seconds": time.time() - started}
 
 
-def package_lines(package):
+def package_lines(package, checkout_links):
     total = 0
     for target in package.targets.values():
         if target.is_test or not target.directory or not os.path.isdir(target.directory):
@@ -864,9 +871,12 @@ def package_lines(package):
         for directory, dirs, files in os.walk(target.directory):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in files:
+                if not (name.endswith(".swift") and not name.startswith("Strings+") or name.endswith(".loom")):
+                    continue
                 path = os.path.join(directory, name)
-                if ((name.endswith(".swift") and not name.startswith("Strings+")) or name.endswith(".loom")) and os.path.isfile(path):
-                    with open(path, encoding="utf-8", errors="replace") as fh:
+                source = checkout_links.get(path, path)
+                if source and os.path.isfile(source):
+                    with open(source, encoding="utf-8", errors="replace") as fh:
                         total += sum(1 for _ in fh)
     return total
 

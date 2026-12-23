@@ -287,7 +287,7 @@ component Duration(product, separator) {
 
 Screen {
     if setup.ready {
-        ZStack { Media("giveaway:scene").frame(width: 340, height: 180) }
+        ZStack { Media("scene:premiumStar").value(1).playback(["depth": -1, "canvasScale": 2]).frame(width: 340, height: 180) }
             .frame(height: 100).fillWidth().accessibility(role: "none")
         TintedLabel(text: l10n("Giveaway.Header.Title"), font: 18, ink: "text").markdown().textAlign(.center).padding(h: pageInset, v: 3).fillWidth()
         Label(text: l10n(setup.group ? "Giveaway.Header.Text.Group" : "Giveaway.Header.Text"), role: .text, tone: .muted)

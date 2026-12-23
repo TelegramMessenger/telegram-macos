@@ -71,7 +71,7 @@ class MGalleryVideoItem: MGalleryItem {
 
     private func releasePlayerIfDistant() {
         let playback = self.playback
-        playbackRetention.requestRelease(isLoaded: playback.isLoaded, isPictureInPicture: playback.isPictureInPicture || playback.style == .pictureInPicture, isFullscreen: playback.isFullscreen, position: {
+        playbackRetention.requestRelease(isLoaded: playback.isLoaded, isPictureInPicture: playback.isPictureInPicture, isFullscreen: playback.isFullscreen, position: {
             playback.playbackPosition ?? (0, 0)
         }, release: {
             playback.releasePlayer(resumeAt: playbackRetention.resumeTimestamp ?? 0)
@@ -106,7 +106,7 @@ class MGalleryVideoItem: MGalleryItem {
         deactivateMediaControls()
         if isPausedGlobalPlayer { GalleryHooks.shared.resumeGlobalAudio(context) }
         if playback.isLoaded {
-            if playback.style != .pictureInPicture { playback.pause() }
+            playback.pause()
             playback.deactivate()
         }
         updateMagnifyDisposable.set(nil)
@@ -134,7 +134,6 @@ class MGalleryVideoItem: MGalleryItem {
 
     override func releaseResources() {
         releasePlayerIfDistant()
-        guard playback.style != .pictureInPicture else { return }
         dimensionsDisposable.set(nil)
         releaseRequestedImage()
     }

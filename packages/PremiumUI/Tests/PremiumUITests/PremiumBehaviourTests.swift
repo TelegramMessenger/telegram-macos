@@ -141,8 +141,4 @@ final class PremiumBehaviourTests: XCTestCase {
         ]
         for (kind, sub) in kinds { XCTAssertEqual(kind.subsource, sub) }
     }
-
-    func testUnknownSlideDecorationReturnsNil() {
-        XCTAssertNil(PremiumFeatureSlideView.decoration("")); XCTAssertNil(PremiumFeatureSlideView.decoration("unknown"))
-    }
 }

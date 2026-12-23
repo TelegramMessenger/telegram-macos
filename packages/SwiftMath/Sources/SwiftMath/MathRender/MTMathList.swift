@@ -157,7 +157,7 @@ public enum MTFontStyle:Int {
  
  Certain types of atoms inherit from `MTMathAtom` and may have additional fields.
  */
-public class MTMathAtom: NSObject {
+public class MTMathAtom: CustomStringConvertible {
     /** The type of the atom. */
     public var type = MTMathAtomType.ordinary
     /** An optional subscript. */
@@ -198,7 +198,7 @@ public class MTMathAtom: NSObject {
         self.fusedAtoms = atom.fusedAtoms
     }
     
-    override init() { }
+    init() { }
     
     /// Factory function to create an atom with a given type and value.
     /// - parameter type: The type of the atom to instantiate.
@@ -242,7 +242,7 @@ public class MTMathAtom: NSObject {
         }
     }
     
-    public override var description: String {
+    public var description: String {
         var string = ""
         string += self.nucleus
         if self.superScript != nil {
@@ -836,9 +836,9 @@ class MTMathTable: MTMathAtom {
  
     Note: This class is for **advanced** usage only.
  */
-public class MTMathList : NSObject {
+public class MTMathList: CustomStringConvertible {
 
-    public override var description: String { self.atoms.description }
+    public var description: String { self.atoms.description }
     
     init?(_ list:MTMathList?) {
         guard let list = list else { return nil }
@@ -915,7 +915,7 @@ public class MTMathList : NSObject {
         self.atoms.append(atom)
     }
     
-    public override init() { super.init() }
+    public init() { }
     
     /// Add an atom to the end of the list.
     /// - parameter atom: The atom to be inserted. This cannot be `nil` and cannot have the type `kMTMathAtomBoundary`.

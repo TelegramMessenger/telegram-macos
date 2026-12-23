@@ -1,0 +1,275 @@
+import Foundation
+import PlatformLinux
+import PlatformServices
+import XCTest
+
+final class DesktopPasteboardTests: XCTestCase {
+    private let clipboard = FakeClipboard()
+    private var scheduled: [() -> Void] = []
+    private var png: Data? = Data("png".utf8)
+    private lazy var pasteboard: PlatformPasteboard = DesktopPasteboard(bus: clipboard, encodePNG: { [unowned self] _ in self.png },
+                                                                        schedule: { [unowned self] in self.scheduled.append($0) })
+
+    func testCopiedTextIsOfferedOnceInEveryTextFormat() {
+        XCTAssertTrue(pasteboard.copy("Привет 👋"))
+        XCTAssertEqual(pasteboard.string(forType: .string), "Привет 👋")
+        XCTAssertEqual(clipboard.offers.count, 0)
+        settle()
+        XCTAssertEqual(clipboard.offers.count, 1)
+        for format in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
+            XCTAssertEqual(clipboard.text(format), "Привет 👋", format)
+        }
+        XCTAssertEqual(clipboard.releases, 0)
+    }
+
+    func testTextIsReadInTheBestFormatAnotherAppOffers() {
+        let cases: [([String: Data], String?)] = [
+            (["STRING": Data([0x63, 0x61, 0x66, 0xE9]), "UTF8_STRING": Data("café".utf8)], "café"),
+            (["STRING": Data([0x63, 0x61, 0x66, 0xE9])], "café"),
+            (["text/plain; charset=\"UTF-8\"": Data("да".utf8)], "да"),
+            (["text/plain": Data([0xFF, 0xFE, 0x41, 0x00])], "A"),
+            (["UTF8_STRING": Data("end\0".utf8)], "end"),
+            (["text/plain;charset=utf-8": Data([0xC3]), "text/plain": Data("next".utf8)], "next"),
+            (["text/plain": Data()], ""),
+            (["image/png": Data("png".utf8)], nil),
+            ([:], nil),
+        ]
+        for (contents, expected) in cases {
+            clipboard.copyElsewhere(contents)
+            XCTAssertEqual(pasteboard.string(forType: .string), expected, "\(contents.keys.sorted())")
+            XCTAssertEqual(pasteboard.hasString, expected != nil, "\(contents.keys.sorted())")
+        }
+    }
+
+    func testFilesFromAFileManager() {
+        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\n".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф"])
+        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф"])
+        XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///home/u/a%20b.txt")
+        XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
+        XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
+        XCTAssertEqual(clipboard.reads, ["text/uri-list"])
+    }
+
+    func testGnomeFilesAreReadWithoutAURIList() {
+        clipboard.copyElsewhere(["x-special/gnome-copied-files": Data("cut\nfile:///tmp/one\nfile:///tmp/two\0".utf8)])
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/one", "/tmp/two"])
+    }
+
+    func testUnsafeFileAddressesAreIgnored() {
+        let list = ["file://server/share", "file:///a?b", "file:///a#b", "file:///a%00b", "file:relative", "javascript:alert(1)", "/etc/passwd", "http://"]
+        clipboard.copyElsewhere(["text/uri-list": Data(list.joined(separator: "\r\n").utf8)])
+        XCTAssertNil(pasteboard.filePaths)
+        XCTAssertNil(pasteboard.string(forType: .fileURL))
+        XCTAssertNil(pasteboard.string(forType: .url))
+        XCTAssertEqual(pasteboard.types, [])
+    }
+
+    func testAWebAddressIsNotAFile() {
+        clipboard.copyElsewhere(["text/uri-list": Data("https://telegram.org/?a=1\r\n".utf8)])
+        XCTAssertNil(pasteboard.filePaths)
+        XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/?a=1")
+        XCTAssertEqual(pasteboard.types, [.url])
+    }
+
+    func testCopiedFilesReachBothFileManagerFormats() {
+        let urls = ["/tmp/a b", "/tmp/c"].map { URL(fileURLWithPath: $0, isDirectory: false) }
+        XCTAssertTrue(pasteboard.writeFileURLs(urls))
+        settle()
+        XCTAssertEqual(clipboard.text("text/uri-list"), "file:///tmp/a%20b\r\nfile:///tmp/c\r\n")
+        XCTAssertEqual(clipboard.text("x-special/gnome-copied-files"), "copy\nfile:///tmp/a%20b\nfile:///tmp/c")
+        XCTAssertEqual(pasteboard.filePaths, ["/tmp/a b", "/tmp/c"])
+        XCTAssertFalse(pasteboard.writeFileURLs([]))
+    }
+
+    func testAnImageIsOfferedWithItsFile() throws {
+        let file = URL(fileURLWithPath: "/tmp/photo.jpg", isDirectory: false)
+        XCTAssertTrue(pasteboard.write(fileURLs: [file], images: [try image()]))
+        settle()
+        XCTAssertEqual(clipboard.formats, ["text/uri-list", "x-special/gnome-copied-files", "image/png"])
+        XCTAssertEqual(clipboard.text("image/png"), "png")
+        XCTAssertTrue(pasteboard.canReadImage)
+        XCTAssertTrue(pasteboard.copyImage(try image()))
+        settle()
+        XCTAssertEqual(clipboard.formats, ["image/png"])
+        XCTAssertNil(pasteboard.filePaths)
+        png = nil
+        XCTAssertFalse(pasteboard.write(fileURLs: [], images: [try image()]))
+    }
+
+    func testACopyThatFailsKeepsThePreviousContents() throws {
+        pasteboard.copy("text")
+        settle()
+        let before = pasteboard.changeCount
+        png = nil
+        XCTAssertFalse(pasteboard.copyImage(try image()))
+        XCTAssertFalse(pasteboard.write(fileURLs: [], images: [try image()]))
+        XCTAssertFalse(pasteboard.writeFileURLs([]))
+        settle()
+        XCTAssertEqual(pasteboard.changeCount, before)
+        XCTAssertEqual(pasteboard.string(forType: .string), "text")
+        XCTAssertEqual(clipboard.text("text/plain"), "text")
+        XCTAssertEqual([clipboard.offers.count, clipboard.releases], [1, 0])
+    }
+
+    func testImageFormatsFromOtherApps() {
+        for (format, type) in [("image/png", "public.png"), ("image/jpeg", "public.jpeg"), ("image/webp", "org.webmproject.webp"), ("image/gif", "com.compuserve.gif")] {
+            clipboard.copyElsewhere([format: Data(format.utf8)])
+            XCTAssertTrue(pasteboard.canReadImage, format)
+            XCTAssertEqual(pasteboard.types, [PlatformPasteboardType(type)])
+            XCTAssertEqual(pasteboard.data(forType: PlatformPasteboardType(type)), Data(format.utf8))
+        }
+        clipboard.copyElsewhere(["text/plain": Data("text".utf8)])
+        XCTAssertFalse(pasteboard.canReadImage)
+    }
+
+    func testAPasswordIsMarkedWithoutBeingRepeatedInTheMark() {
+        pasteboard.declareTypes([.string, .concealed])
+        pasteboard.setString("hunter2", forType: .string)
+        pasteboard.setString("hunter2", forType: .concealed)
+        settle()
+        XCTAssertEqual(clipboard.offers.count, 1)
+        XCTAssertEqual(clipboard.text("x-kde-passwordManagerHint"), "secret")
+        XCTAssertEqual(clipboard.text("text/plain"), "hunter2")
+    }
+
+    func testPrivateTypesSurviveATripThroughTheClipboard() {
+        let type = PlatformPasteboardType("Telegram Rich/Text;1")
+        pasteboard.clearContents()
+        pasteboard.setData(Data([0, 1, 2]), forType: type)
+        settle()
+        clipboard.copyElsewhere(clipboard.contents)
+        XCTAssertEqual(pasteboard.types, [type])
+        XCTAssertEqual(pasteboard.data(forType: type), Data([0, 1, 2]))
+    }
+
+    func testClearingReleasesTheClipboard() {
+        pasteboard.copy("text")
+        settle()
+        pasteboard.clearContents()
+        settle()
+        XCTAssertEqual(clipboard.releases, 1)
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertEqual(pasteboard.types, [])
+    }
+
+    func testChangesAfterAnotherAppCopiesAreRefused() {
+        pasteboard.copy("ours")
+        settle()
+        let before = pasteboard.changeCount
+        clipboard.copyElsewhere(["text/plain": Data("theirs".utf8)])
+        XCTAssertGreaterThan(pasteboard.changeCount, before)
+        XCTAssertFalse(pasteboard.setString("late", forType: .string))
+        XCTAssertEqual(pasteboard.addTypes([.html]), 0)
+        XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+        settle()
+        XCTAssertEqual(clipboard.offers.count, 1)
+    }
+
+    func testAClearThatHasNotRunDoesNotEraseWhatAnotherAppCopied() {
+        pasteboard.copy("ours")
+        settle()
+        pasteboard.clearContents()
+        clipboard.copyElsewhere(["text/plain": Data("theirs".utf8)])
+        settle()
+        XCTAssertEqual(clipboard.releases, 0)
+        XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+    }
+
+    func testANewCopyWinsOverAnEarlierOneElsewhere() {
+        pasteboard.copy("ours")
+        clipboard.copyElsewhere(["text/plain": Data("theirs".utf8)])
+        settle()
+        XCTAssertEqual(pasteboard.string(forType: .string), "ours")
+        XCTAssertEqual(clipboard.text("text/plain"), "ours")
+    }
+
+    func testARefusedOfferShowsWhatTheClipboardStillHolds() {
+        clipboard.copyElsewhere(["text/plain": Data("theirs".utf8)])
+        clipboard.refuses = true
+        pasteboard.copy("ours")
+        let before = pasteboard.changeCount
+        settle()
+        XCTAssertEqual(pasteboard.string(forType: .string), "theirs")
+        XCTAssertGreaterThan(pasteboard.changeCount, before)
+    }
+
+    func testDataIsDroppedWhenTheClipboardChangesDuringTheRead() {
+        clipboard.copyElsewhere(["text/plain": Data("old".utf8), "text/uri-list": Data("file:///old\r\n".utf8)])
+        _ = pasteboard.changeCount
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere(["text/plain": Data("new".utf8)]) }
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertEqual(pasteboard.string(forType: .string), "new")
+        clipboard.copyElsewhere(["text/uri-list": Data("file:///old\r\n".utf8)])
+        clipboard.duringRead = { [clipboard] in clipboard.copyElsewhere(["text/plain": Data("new".utf8)]) }
+        XCTAssertNil(pasteboard.filePaths)
+    }
+
+    func testTheObserverIsRemovedWithThePasteboard() {
+        var pasteboard: DesktopPasteboard? = DesktopPasteboard(bus: clipboard, encodePNG: { _ in nil })
+        XCTAssertEqual(clipboard.observers, 1)
+        XCTAssertNotNil(pasteboard)
+        pasteboard = nil
+        XCTAssertEqual(clipboard.observers, 0)
+    }
+
+    private func settle() {
+        let work = scheduled
+        scheduled = []
+        work.forEach { $0() }
+    }
+
+    private func image() throws -> PlatformImage {
+        try XCTUnwrap(PlatformImage(width: 1, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([0, 0, 0, 255]))))
+    }
+}
+
+private final class FakeClipboard: DesktopClipboardBus {
+    private(set) var contents: [String: Data] = [:]
+    private(set) var formats: [String] = []
+    private(set) var offers: [[DesktopClipboardContent]] = []
+    private(set) var releases = 0
+    private(set) var reads: [String] = []
+    var refuses = false
+    var duringRead: (() -> Void)?
+    private var handlers: [UUID: ([String]) -> Void] = [:]
+
+    var observers: Int { handlers.count }
+
+    func observeOtherOwners(_ handler: @escaping ([String]) -> Void) -> PlatformObservation {
+        let id = UUID()
+        handlers[id] = handler
+        return PlatformBlockObservation { [weak self] in self?.handlers[id] = nil }
+    }
+
+    func read(_ format: String, limit: Int) -> Data? {
+        reads.append(format)
+        let data = contents[format].flatMap { $0.count <= limit ? $0 : nil }
+        let hook = duringRead
+        duringRead = nil
+        hook?()
+        return data
+    }
+
+    func offer(_ contents: [DesktopClipboardContent]) -> Bool {
+        guard !refuses else { return false }
+        offers.append(contents)
+        formats = contents.map(\.format)
+        self.contents = Dictionary(uniqueKeysWithValues: contents.map { ($0.format, $0.data) })
+        return true
+    }
+
+    func release() {
+        releases += 1
+        contents = [:]
+        formats = []
+    }
+
+    func copyElsewhere(_ contents: [String: Data]) {
+        self.contents = contents
+        formats = contents.keys.sorted()
+        Array(handlers.values).forEach { $0(formats) }
+    }
+
+    func text(_ format: String) -> String? { contents[format].map { String(decoding: $0, as: UTF8.self) } }
+}

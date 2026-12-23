@@ -49,7 +49,7 @@ private func incrementSampleIndex() {
     sampleUpdater.set(index)
 }
 
-public final class DevicesContext : NSObject {
+public final class DevicesContext {
     private var _signal: Promise<IODevices> = Promise()
     public var signal: Signal<IODevices, NoError> {
         return _signal.get()
@@ -74,6 +74,7 @@ public final class DevicesContext : NSObject {
     private let updateSampler = MetaDisposable()
     private let devicesQueue = Queue(name: "devicesQueue")
     private var deviceChanges: PlatformObservation?
+    private var outputChanges: PlatformObservation?
     
     private let _currentCameraId: Atomic<String?> = Atomic(value: nil)
     private let _currentMicroId: Atomic<String?> = Atomic(value: nil)
@@ -90,16 +91,6 @@ public final class DevicesContext : NSObject {
     }
     
     public init(_ accountManager: AccountManager<TelegramAccountManagerTypes> ) {
-        super.init()
-        
-        
-
-    
-        func observe(_ notification: Notification.Name) {
-            _ = NotificationCenter.default.addObserver(forName: notification, object: nil, queue: nil, using: { [weak self] _ in
-                self?.update()
-            })
-        }
         devicesQueue.async {
             AudioListener.retainOutputListener()
         }
@@ -107,8 +98,9 @@ public final class DevicesContext : NSObject {
             self?.update()
         }
         
-        observe(AudioNotification.audioOutputDeviceDidChange.notificationName)
-        observe(AudioNotification.mixStereo.notificationName)
+        outputChanges = NotificationCenter.default.observe([AudioNotification.audioOutputDeviceDidChange, .mixStereo].map(\.notificationName)) { [weak self] in
+            self?.update()
+        }
 
         let currentCameraId = self._currentCameraId
         let currentMicroId = self._currentMicroId
@@ -178,7 +170,7 @@ public final class DevicesContext : NSObject {
     }
     
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        outputChanges?.cancel()
         AudioListener.releaseOutputListener()
         deviceChanges?.cancel()
         disposable.dispose()

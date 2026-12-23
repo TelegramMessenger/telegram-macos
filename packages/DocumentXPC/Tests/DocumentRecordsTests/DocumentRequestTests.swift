@@ -14,12 +14,13 @@ final class DocumentRequestTests: XCTestCase {
     }
 
     func testImageAndPayloadAreCheckedTogether() {
-        let passport = DocumentRequestKind.native(.passport), contact = DocumentRequestKind.native(.contact)
-        XCTAssertTrue(passport.accepts(bytes: 1, image: (8192, 1)))
-        XCTAssertFalse(passport.accepts(bytes: 1))
-        XCTAssertFalse(passport.accepts(bytes: 0, image: (4, 4)))
-        XCTAssertFalse(passport.accepts(bytes: DocumentLimits.maximumInputBytes + 1, image: (4, 4)))
-        XCTAssertFalse(passport.accepts(bytes: 1, image: (.max, 4)))
+        let phone = DocumentRequestKind.native(.phone), contact = DocumentRequestKind.native(.contact)
+        XCTAssertNil(DocumentNativeKind(rawValue: 2))
+        XCTAssertEqual(DocumentNativeKind.phone.rawValue, 3)
+        XCTAssertTrue(phone.accepts(bytes: 1))
+        XCTAssertFalse(phone.accepts(bytes: 1, image: (4, 4)))
+        XCTAssertFalse(phone.accepts(bytes: 0))
+        XCTAssertFalse(phone.accepts(bytes: DocumentLimits.maximumInputBytes + 1))
         XCTAssertTrue(contact.accepts(bytes: DocumentLimits.maximumContactBytes))
         XCTAssertFalse(contact.accepts(bytes: DocumentLimits.maximumContactBytes + 1))
         XCTAssertFalse(contact.accepts(bytes: 1, image: (4, 4)))

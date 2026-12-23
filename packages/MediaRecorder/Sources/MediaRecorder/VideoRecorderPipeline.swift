@@ -5,6 +5,7 @@ import TelegramUtils
 import OnDeviceSpeech
 import FeatureNavigation
 import ObjcUtils
+import PlatformServices
 import AVFoundation
 
 public typealias VideoCameraRecordingStatus = VideoRecordingStatus<CGImage>
@@ -200,8 +201,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
             session.sessionPreset = .medium
         }
         
-
-        let defAudioDevice = defaultAudioCaptureDevice()
+        let defAudioDevice = Platform.current.captureDevices.defaultMicrophone as? AVCaptureDevice
         let defVideoDevice = AVCaptureDevice.default(for: .video)
         
         

@@ -11,8 +11,12 @@ final class BrowserAnalyticsOrigin {
     private(set) var context: AnalyticsContext
     private var presentation: AnalyticsPresentation?
 
-    init(account: any AccountContextProtocol, data: BrowserTabData.Data, inherited: AnalyticsContext?) {
-        var context = Analytics.shared.captureContext(engine: account.engine, peerId: account.peerId, inherited: inherited ?? Analytics.shared.unresolvedContext())
+    convenience init(account: any AccountContextProtocol, data: BrowserTabData.Data, inherited: AnalyticsContext?) {
+        self.init(Analytics.shared.captureContext(engine: account.engine, peerId: account.peerId, inherited: inherited ?? Analytics.shared.unresolvedContext()), data: data)
+    }
+
+    init(_ context: AnalyticsContext, data: BrowserTabData.Data) {
+        var context = context
         if let peer = data.peer { context = context.restricting(peerId: peer.id) }
         switch data {
         case let .webapp(_, peerId, _, _, _, _, replyTo, _):

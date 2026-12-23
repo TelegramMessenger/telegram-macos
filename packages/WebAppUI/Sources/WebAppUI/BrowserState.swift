@@ -89,7 +89,7 @@ public final class BrowserStateContext {
         return ModalAlertData.Header(id: "header", loom: region)
     }
 
-    private init(context: any AccountContextProtocol) {
+    init(context: any AccountContextProtocol) {
         self.context = context
     }
 
@@ -320,7 +320,7 @@ public final class BrowserStateContext {
                     browser.addConfirmed(tab, uniqueId: uniqueId, analyticsContext: origin.context)
                     browser.makeKeyAndOrderFront()
                 } else {
-                    guard let controller = WebappBrowserController(context: context, initialTab: tab, initialUniqueId: uniqueId, analyticsContext: origin.context) else {
+                    guard let controller = WebappBrowserController(context: context, account: WebappBrowserAccount(context), initialTab: tab, initialUniqueId: uniqueId, analyticsContext: origin.context) else {
                         complete(false)
                         return
                     }

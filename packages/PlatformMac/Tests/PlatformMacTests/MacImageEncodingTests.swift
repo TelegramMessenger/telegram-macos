@@ -42,11 +42,6 @@ final class MacImageEncodingTests: XCTestCase {
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: encoded))
         XCTAssertEqual([decoded.pixelsWide, decoded.pixelsHigh], [8, 4])
         XCTAssertNil(services.jpegData(NSObject(), quality: 1))
-        let preview = try XCTUnwrap(services.jpegThumbnail(image, maximumPixelSize: 4, quality: 0.75))
-        let small = try XCTUnwrap(NSBitmapImageRep(data: preview))
-        XCTAssertEqual([small.pixelsWide, small.pixelsHigh], [4, 2])
-        XCTAssertNil(services.jpegThumbnail(image, maximumPixelSize: 0, quality: 0.1))
-        XCTAssertNil(services.jpegThumbnail(NSObject(), maximumPixelSize: 4, quality: 0.1))
         XCTAssertEqual(asked, [75, 20])
     }
 
@@ -106,10 +101,10 @@ final class MacImageEncodingTests: XCTestCase {
     }
     func testWallpaperJPEGKeepsItsDisplayP3ProfileWithoutUsingTheFastCompressor() throws {
         let p3 = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
-        let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+        let context = try XCTUnwrap(CGContext(data: nil, width: 180, height: 90, bitsPerComponent: 8, bytesPerRow: 0,
                                                space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(red: 1, green: 0.1, blue: 0, alpha: 1)
-        context.fill(CGRect(x: 0, y: 0, width: 8, height: 4))
+        context.fill(CGRect(x: 0, y: 0, width: 180, height: 90))
         let image = try XCTUnwrap(context.makeImage()), services = MacPlatform.makePlatformServices()
         let oldCompressor = MacPlatform.compressJPEG
         defer { MacPlatform.compressJPEG = oldCompressor }
@@ -117,9 +112,23 @@ final class MacImageEncodingTests: XCTestCase {
         let bitmap = try XCTUnwrap(services.image(image))
         let data = try XCTUnwrap(services.jpegData(bitmap.storage.identity, quality: 0.7, preservingColorProfile: true))
         let decoded = try XCTUnwrap(NSBitmapImageRep(data: data)?.cgImage)
-        XCTAssertEqual([decoded.width, decoded.height], [8, 4])
+        XCTAssertEqual([decoded.width, decoded.height], [180, 90])
         XCTAssertNotNil(data.range(of: Data("ICC_PROFILE\0".utf8)))
         XCTAssertEqual(decoded.colorSpace?.name, p3.name)
+
+        let preview = try XCTUnwrap(services.jpegData(image, quality: 0.1, maximumPixelSize: 90))
+        XCTAssertEqual(Array(preview.prefix(2)), [0xFF, 0xD8])
+        let thumbnail = try XCTUnwrap(NSBitmapImageRep(data: preview)?.cgImage)
+        XCTAssertEqual([thumbnail.width, thumbnail.height], [90, 45])
+        XCTAssertNotNil(preview.range(of: Data("ICC_PROFILE\0".utf8)))
+        XCTAssertEqual(thumbnail.colorSpace?.name, p3.name)
+        for quality in [-0.1, 1.1, .nan, .infinity, -.infinity] as [Double] {
+            XCTAssertNil(services.jpegData(image, quality: quality, maximumPixelSize: 90))
+        }
+        for size in [0, -1] {
+            XCTAssertNil(services.jpegData(image, quality: 0.1, maximumPixelSize: size))
+        }
+        XCTAssertNil(services.jpegData(NSObject(), quality: 0.1, maximumPixelSize: 90))
     }
 
 }

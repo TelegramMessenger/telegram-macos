@@ -42,19 +42,13 @@ private func encodeVideoGeometry(encoder: MTLRenderCommandEncoder, placement: Re
     var rect = SIMD4<Float>(Float(effectiveRect.minX), Float(effectiveRect.minY), Float(effectiveRect.width), Float(effectiveRect.height))
     encoder.setVertexBytes(&rect, length: 4 * 4, index: 0)
     
-    var mirror = SIMD2<UInt32>(
-        video.frame.mirrorDirection.contains(.horizontal) ? 1 : 0,
-        video.frame.mirrorDirection.contains(.vertical) ? 1 : 0
-    )
+    var mirror = video.frame.mirrorAxes
     encoder.setVertexBytes(&mirror, length: 2 * 4, index: 1)
     
     var angle: Float = -video.frame.rotationAngle
     encoder.setVertexBytes(&angle, length: 4, index: 2)
     
-    var edge = SIMD2<Float>(
-        Float(spec.edgeInset) / Float(max(1, spec.size.width + spec.edgeInset * 2)),
-        Float(spec.edgeInset) / Float(max(1, spec.size.height + spec.edgeInset * 2))
-    )
+    var edge = CallVideoRenderLayout.textureInset(width: Int(spec.size.width), height: Int(spec.size.height), inset: Int(spec.edgeInset))
     encoder.setVertexBytes(&edge, length: 2 * 4, index: 3)
 }
 
@@ -119,11 +113,7 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         }
     }
     
-    var video: VideoSource.Output? {
-        didSet {
-            self.setNeedsUpdate()
-        }
-    }
+    var video: VideoSource.Output?
     
     var renderSpec: RenderLayerSpec?
     var blurredRenderSpec: RenderLayerSpec?
@@ -149,21 +139,14 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
     }
     
     func update(context: MetalEngineSubjectContext) {
-        if self.isHidden {
-            return
-        }
-        guard let renderSpec = self.renderSpec else {
-            return
-        }
-        guard let videoTextures = self.video else {
-            return
-        }
-        
+        guard !isHidden, let renderSpec, let videoTextures = video else { return }
         if !self.blurredLayer.isHidden, let blurredRenderSpec = self.blurredRenderSpec {
             self.updateBlur(context: context, spec: blurredRenderSpec, video: videoTextures)
         }
         
         switch videoTextures.textureLayout {
+        case .software:
+            return
         case let .biPlanar(biPlanar):
             context.renderToLayer(spec: renderSpec, state: BiPlanarRenderState.self, layer: self, commands: { encoder, placement in
                 encodeVideoGeometry(encoder: encoder, placement: placement, spec: renderSpec, video: videoTextures)
@@ -210,6 +193,9 @@ final class PrivateCallVideoLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             let threadgroupCount = MTLSize(width: (downscaledTexture.width + threadgroupSize.width - 1) / threadgroupSize.width, height: (downscaledTexture.height + threadgroupSize.height - 1) / threadgroupSize.height, depth: 1)
             
             switch videoTextures.textureLayout {
+            case .software:
+                computeEncoder.endEncoding()
+                return nil
             case let .bgra(texture):
                 computeEncoder.setComputePipelineState(blurState.computePipelineStateBGRADownscale)
                 computeEncoder.setTexture(texture.bgra, index: 0)

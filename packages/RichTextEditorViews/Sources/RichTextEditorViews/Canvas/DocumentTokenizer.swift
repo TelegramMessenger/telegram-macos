@@ -1,9 +1,9 @@
 import Foundation
 
 @available(macOS 12, *)
-final class DocumentTokenizer: NSObject {
+final class DocumentTokenizer {
     private unowned let canvas: DocumentCanvasSession
-    init(canvas: DocumentCanvasSession) { self.canvas = canvas; super.init() }
+    init(canvas: DocumentCanvasSession) { self.canvas = canvas }
 
     func wordBoundary(fromGlobal pos0: Int, forward fwd: Bool) -> Int {
         wordBoundary(from: canvas.clampGlobal(pos0), forward: fwd)

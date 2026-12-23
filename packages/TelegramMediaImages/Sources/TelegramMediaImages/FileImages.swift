@@ -131,7 +131,7 @@ public func chatMessageImageFile(account: Account, fileReference: FileMediaRefer
     }
 }
 
-func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     func decode(_ bytes: Data?, identity: String?, transform: Bool) -> CGImage? {
         guard let bytes, let source = remoteImageSourceCreateWithData(bytes as CFData, nil, sourceIdentity: identity) else { return nil }
         return remoteImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailWithTransform: transform] as CFDictionary)
@@ -140,11 +140,9 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
     let image = decode(data.fullSizeData, identity: data.fullSizeIdentity, transform: false)
     let blurred = image == nil ? decode(data.thumbnailData, identity: data.thumbnailIdentity, transform: true).flatMap { blurredMediaThumbnail($0, strong: false) } : nil
     let rect = arguments.centered(arguments.mediaSize, scale: scale)
-    return arguments.layered(scale: scale, rect: rect, blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil, quality: arguments.emptyColor == nil ? .medium : .default) { context in
-        context.setBlendMode(.normal)
-        context.setFillColor(theme.colors.transparentBackground)
-        if arguments.underfills { context.fill(arguments.drawingRect) }
-        if image != nil, arguments.emptyColor == nil { context.fill(rect) }
+    return arguments.layered(scale: scale, rect: rect, blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil, quality: arguments.emptyColor == nil ? .medium : .automatic, blend: .normal) { drawing in
+        if arguments.underfills { drawing.fill(arguments.drawingRect, theme.colors.transparentBackground) }
+        if image != nil, arguments.emptyColor == nil { drawing.fill(rect, theme.colors.transparentBackground) }
     }
 }
 
@@ -157,25 +155,22 @@ public func instantPageImageFile(account: Account, fileReference: FileMediaRefer
     }
 }
 
-func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     assert(!Thread.isMainThread)
     let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
     let limit = Int(exactly: (max(size.width, size.height) * scale).rounded(.up)).flatMap { $0 > 0 ? $0 : nil }
     let image = data.fullSizeData.flatMap { bytes in limit.flatMap { isolatedCGImage(data: bytes, maxPixelSize: $0, sourceIdentity: data.fullSizeIdentity) } }
     let rect = arguments.centered(size, scale: scale)
-    return arguments.bitmap(scale: scale) { context in
+    return arguments.picture(scale: scale) { drawing in
         guard let image else { return }
-        context.interpolationQuality = .medium
         if case let .color(color)? = arguments.emptyColor, isDarkTemplate(image) {
-            context.saveGState()
-            context.translateBy(x: 0, y: rect.midY * 2)
-            context.scaleBy(x: 1, y: -1)
-            context.clip(to: rect, mask: image)
-            context.setFillColor(color)
-            context.fill(rect)
-            context.restoreGState()
+            drawing.isolated {
+                $0.mirror(vertically: true, about: CGPoint(x: rect.midX, y: rect.midY))
+                $0.clip(to: rect, mask: image, quality: .medium)
+                $0.fill(rect, color)
+            }
         } else {
-            context.draw(image, in: rect)
+            drawing.draw(image, in: rect, quality: .medium)
         }
     }
 }

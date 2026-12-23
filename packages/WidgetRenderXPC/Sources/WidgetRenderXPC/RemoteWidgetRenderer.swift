@@ -232,10 +232,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
         surfaces.removeAll()
         clientFrames.resetSlots()
         shownAllocation = nil
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        remoteView.content.contents = nil
-        CATransaction.commit()
+        Platform.current.compositor.batch(animated: false) { remoteView.content.contents = nil }
         receiver.stop()
         contentTimer?.cancel()
         contentTimer = nil
@@ -576,8 +573,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
     private func place(_ surfaces: [WidgetRemoteSurface]) {
         let scale = remoteView.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2
         let wanted = Set(surfaces.map { $0.token })
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        Platform.current.compositor.begin(animated: false)
         for (token, layer) in placedSurfaces where !wanted.contains(token) {
             layer.removeFromSuperlayer()
             placedSurfaces[token] = nil
@@ -602,7 +598,7 @@ public final class RemoteWidgetRenderer: NSObject, Renderer, TaskRenderer, Surfa
             surfaceLayout?(surface.token, surface.rect.size, scale, surface.active && hostVisible && remoteView.windowVisible)
             shown.append(surface)
         }
-        CATransaction.commit()
+        Platform.current.compositor.commit()
         hostedSurfaces = shown
     }
 
@@ -728,17 +724,6 @@ struct RendererInbound {
         object["trusted"] = false
         return RendererInbound(json: nil, object: object, encoded: encoded)
     }
-}
-
-public protocol WidgetRenderClientXPC: AnyObject {
-    func preparedMessage(_ payload: Data, sourceBytes: Int)
-    func diag(_ kind: String, detail: String)
-    func reset()
-    func surface(_ slot: Int, surface: IOSurface)
-    func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int)
-    func state(_ data: Data)
-    func surfaces(_ data: Data)
-    func menu(_ data: Data, reply: @escaping (Int) -> Void)
 }
 
 final class Receiver: WidgetRenderClientXPC {

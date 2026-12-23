@@ -1,4 +1,5 @@
 import AppKit
+import PlatformServices
 import WidgetRenderCore
 import WidgetRenderXPC
 
@@ -97,16 +98,15 @@ final class WidgetRenderStage {
         let placed = NSRect(x: 0, y: currentCanvas.height + top - currentSize.height, width: currentSize.width, height: currentSize.height)
         if regrow || content.frame != placed {
             content.frame = placed
-            CATransaction.flush()
+            Platform.current.compositor.flush()
         }
         return regrow
     }
 
     private func applyTransform() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        container.layer?.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(scale, -scale, 1), CATransform3DMakeTranslation(0, canvas.height * scale, 0))
-        CATransaction.commit()
+        Platform.current.compositor.batch(animated: false) {
+            container.layer?.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(scale, -scale, 1), CATransform3DMakeTranslation(0, canvas.height * scale, 0))
+        }
     }
 
     func windowPoint(_ point: CGPoint) -> NSPoint {

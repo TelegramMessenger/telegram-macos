@@ -7,7 +7,8 @@ final class LinuxFilePreviewsTests: XCTestCase {
     private let bus = PreviewerBus()
     private var files: [URL] = []
     private var closed: [String] = []
-    private lazy var previews = LinuxFilePreviews(bus: bus, workspace: PortalWorkspace(bus: bus, base: Platform.current.workspace), deliver: { $0() })
+    private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
+    private lazy var previews = LinuxFilePreviews(bus: bus, workspace: workspace, deliver: { $0() })
 
     override func setUpWithError() throws {
         files = ["a #1.pdf", "b.txt"].map { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + $0) }
@@ -49,6 +50,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
         show(files[1], "b")
         bus.replies[0](false)
         bus.replies[0](false)
+        workspace.fileViewer.sync {}
         XCTAssertEqual(bus.revealed, [[files[1].absoluteString]])
         XCTAssertEqual(closed, [])
     }

@@ -1,6 +1,7 @@
 import CLoomHost
 import Foundation
 import MediaPlayback
+import PlatformServices
 
 final class ClientFilm {
     private static let loopBytes = 12 << 20
@@ -8,7 +9,7 @@ final class ClientFilm {
 
     let session: PlaybackSession
     private let loops: Bool
-    private let image = ClientImage()
+    private let surface = ClientVideoSurface()
     private var frames: [PlaybackFrame] = []
     private var kept: [PlaybackFrame]? = []
     private var isWhole = false
@@ -52,19 +53,17 @@ final class ClientFilm {
         fill(info)
         if let index = frames.lastIndex(where: { $0.start <= time }) ?? (shown == nil ? frames.indices.first : nil) {
             if shown != frames[index].start {
-                image.show(info.width, info.height, frames[index].pixels)
+                surface.show(info, frames[index].pixels)
                 shown = frames[index].start
             }
             let later = index + 1 < frames.count ? frames[index + 1].start : isWhole ? length : nil
             if let later { loom_host_wake(Double(max(1000, later - time)) / 1_000_000) }
         }
-        guard shown != nil else { return false }
-        image.draw(canvas, rect, radii)
-        return true
+        return shown != nil && surface.draw(canvas, rect, radii)
     }
 
     private func fill(_ info: PlaybackInfo) {
-        let ahead = min(24, max(3, Self.aheadBytes / (info.width * info.height * 4)))
+        let ahead = min(24, max(3, Self.aheadBytes / info.frameBytes))
         guard !isAsking, !isWhole, !isEnded, frames.count <= ahead / 2 else { return }
         isAsking = true
         let generation = generation
@@ -94,7 +93,7 @@ final class ClientFilm {
         }
         if let collected = kept {
             let all = collected + batch
-            kept = all.count * info.width * info.height * 4 > Self.loopBytes ? nil : all
+            kept = all.count * info.frameBytes > Self.loopBytes ? nil : all
         }
         guard ended else { return }
         length = max(info.duration, next)
@@ -105,6 +104,49 @@ final class ClientFilm {
         kept = nil
         next = 0
         loop += 1
+    }
+}
+
+final class ClientVideoSurface: PlatformVideoSurface {
+    private let image = ClientImage()
+    private let lock = NSLock()
+    private var waiting: PlatformVideoFrame?
+    private var isCleared = true
+
+    func show(_ frame: PlatformVideoFrame) {
+        let isFirst = lock.withLock {
+            defer { (waiting, isCleared) = (frame, false) }
+            return waiting == nil
+        }
+        if isFirst { redraw() }
+    }
+
+    func clear() {
+        lock.withLock { (waiting, isCleared) = (nil, true) }
+        redraw()
+    }
+
+    private func redraw() {
+        if Thread.isMainThread { loom_host_redraw() } else { DispatchQueue.main.async { loom_host_redraw() } }
+    }
+
+    fileprivate func show(_ info: PlaybackInfo, _ pixels: [UInt8]) {
+        guard let look = info.look else {
+            lock.withLock { (waiting, isCleared) = (nil, false) }
+            return image.show(info.width, info.height, pixels)
+        }
+        if let frame = PlatformVideoFrame(width: info.width, height: info.height, look: look, planes: pixels) { show(frame) }
+    }
+
+    func draw(_ canvas: Canvas, _ rect: CGRect, _ radii: Radii) -> Bool {
+        let (frame, isCleared) = lock.withLock {
+            defer { waiting = nil }
+            return (waiting, self.isCleared)
+        }
+        if let frame { image.show(frame) }
+        guard !isCleared, image.bytes > 0 else { return false }
+        image.draw(canvas, rect, radii)
+        return true
     }
 }
 

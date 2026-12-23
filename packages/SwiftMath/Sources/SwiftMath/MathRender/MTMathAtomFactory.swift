@@ -21,7 +21,7 @@ class MTMathAtomFactory {
         "lbrace" : "{",
         "rbrace" : "}",
         "Vert" : "|",
-        "gets" : "leftarrow",
+        "gets" : "leftarrow", ":" : ">",
         "to" : "rightarrow",
         "iff" : "Longleftrightarrow",
         "AA" : "angstrom",
@@ -145,7 +145,7 @@ class MTMathAtomFactory {
             ("subset", "\u{2282}"), ("supset", "\u{2283}"), ("subseteq", "\u{2286}"), ("supseteq", "\u{2287}"),
             ("sqsubset", "\u{228F}"), ("sqsupset", "\u{2290}"), ("sqsubseteq", "\u{2291}"), ("sqsupseteq", "\u{2292}"),
             ("models", "\u{22A7}"), ("vdash", "\u{22A2}"), ("dashv", "\u{22A3}"), ("bowtie", "\u{22C8}"),
-            ("perp", "\u{27C2}"), ("implies", "\u{27F9}"),
+            ("perp", "\u{27C2}"), ("implies", "\u{27F9}"), ("therefore", "\u{2234}"), ("because", "\u{2235}"),
         ])
         add(.relation, [
             ("nless", "\u{226E}"), ("ngtr", "\u{226F}"), ("nleq", "\u{2270}"), ("ngeq", "\u{2271}"),

@@ -1,24 +1,16 @@
 import Foundation
-import PlatformLinux
 import PlatformServices
 import XCTest
+@testable import PlatformLinux
 
 final class PortalWorkspaceTests: XCTestCase {
     private let bus = WorkspaceBus()
     private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
     private let file = FileManager.default.temporaryDirectory.appendingPathComponent("Отчёт #1% \(UUID()).txt")
 
-    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
-        let page = file.appendingPathExtension("html")
-        try Data().write(to: page)
-        defer { try? FileManager.default.removeItem(at: page) }
-        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
-        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
-        workspace.open([page, probe], withApplicationAt: browser)
-        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
-        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
-        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
-        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
+    private func reveal(_ urls: [URL]) {
+        workspace.activateFileViewerSelecting(urls)
+        workspace.fileViewer.sync {}
     }
 
     func testChangedDefaultAndForgedBrowserNeverLaunch() throws {
@@ -52,6 +44,19 @@ final class PortalWorkspaceTests: XCTestCase {
     }
 
     #if !os(Windows)
+    func testExportUsesHTTPSHandlerInsteadOfFileAssociation() throws {
+        let page = file.appendingPathExtension("html")
+        try Data().write(to: page)
+        defer { try? FileManager.default.removeItem(at: page) }
+        let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
+        let browser = try XCTUnwrap(workspace.urlForApplication(toOpen: probe))
+        workspace.open([page, probe], withApplicationAt: browser)
+        XCTAssertEqual(bus.types, Array(repeating: "x-scheme-handler/https", count: 2))
+        XCTAssertEqual(bus.browsers, ["org.example.Browser.desktop"])
+        XCTAssertEqual(bus.batches, [[page.absoluteString, probe.absoluteString]])
+        XCTAssertTrue(bus.links.isEmpty && bus.files.isEmpty)
+    }
+
     func testOpenRoutesLinksAndFilesAndReportsFailure() throws {
         let link = try XCTUnwrap(URL(string: "https://example.org/a%20b?q=1#c"))
         try Data().write(to: file)
@@ -72,9 +77,55 @@ final class PortalWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.openFile(file.path))
         let invalid = try ["relative", "javascript:alert(1)", "https:/missing", "file://remote/etc", "file:///etc%00x"].map { try XCTUnwrap(URL(string: $0)) }
         for url in invalid { XCTAssertFalse(workspace.open(url)) }
-        workspace.activateFileViewerSelecting(invalid + [file])
+        reveal(invalid + [file])
         XCTAssertEqual(bus.links + bus.files + bus.selection + bus.fallback, [])
     }
+
+    #if os(Linux)
+    func testRecycleCompletesAnEmptyBatchOnMain() {
+        let workspace: PlatformWorkspace = PortalWorkspace(bus: bus, base: Platform.headless().workspace)
+        let finished = expectation(description: "recycle completed")
+        var returned = false
+        workspace.recycle([]) { moved, error in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertTrue(returned)
+            XCTAssertNil(error)
+            XCTAssertTrue(moved.isEmpty)
+            finished.fulfill()
+        }
+        returned = true
+        wait(for: [finished], timeout: 5)
+    }
+
+    func testRecycleQueuesMovesWithoutCompletionAndReportsPartialFailure() throws {
+        let root = file.resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = root.appendingPathComponent("first")
+        let second = root.appendingPathComponent("second")
+        try Data("one".utf8).write(to: first)
+        try Data("two".utf8).write(to: second)
+        let queue = DispatchQueue(label: "test.trash")
+        let workspace: PlatformWorkspace = PortalWorkspace(bus: bus, base: Platform.headless().workspace, thumbnails: nil,
+                                                         dataDirectory: root.path, trashQueue: queue)
+        let finished = expectation(description: "second batch completed")
+        queue.suspend()
+        workspace.recycle([first], completion: nil)
+        workspace.recycle([root.appendingPathComponent("missing"), second]) { moved, error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile)
+            XCTAssertEqual(moved, [second: root.appendingPathComponent("Trash/files/second")])
+            finished.fulfill()
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+        queue.resume()
+        wait(for: [finished], timeout: 5)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: second.path))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Trash/files/first")), Data("one".utf8))
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent("Trash/files/second")), Data("two".utf8))
+    }
+    #endif
 
     func testSupportedSchemesPreserveTheirPayload() throws {
         let links = ["http://example.org", "mailto:me@example.org?subject=A%20B", "tel:+123"]
@@ -89,12 +140,27 @@ final class PortalWorkspaceTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         try Data().write(to: other)
         defer { try? FileManager.default.removeItem(at: other) }
-        workspace.activateFileViewerSelecting([file, other])
+        reveal([file, other])
         XCTAssertEqual(bus.selection, [file.absoluteString, other.absoluteString])
         XCTAssertEqual(bus.fallback, [])
         bus.accept = false
-        workspace.activateFileViewerSelecting([file, other])
+        reveal([file, other])
         XCTAssertEqual(bus.fallback, [file.path])
+    }
+
+    func testRevealReturnsBeforeTheFileManagerAnswers() throws {
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let answer = DispatchSemaphore(value: 0), asked = expectation(description: "asked")
+        var returnedFirst = false
+        bus.onShow = {
+            returnedFirst = answer.wait(timeout: .now() + 1) == .success
+            asked.fulfill()
+        }
+        workspace.activateFileViewerSelecting([file])
+        answer.signal()
+        wait(for: [asked], timeout: 3)
+        XCTAssertTrue(returnedFirst)
     }
     #endif
 }
@@ -123,6 +189,11 @@ private final class WorkspaceBus: LinuxBrowserBus {
 
     func openURI(_ uri: String) -> Bool { links.append(uri); return accept }
     func openFile(_ path: String) -> Bool { files.append(path); return accept }
-    func showItems(_ uris: [String]) -> Bool { selection = uris; return accept }
+    var onShow: () -> Void = {}
+    func showItems(_ uris: [String]) -> Bool {
+        selection = uris
+        onShow()
+        return accept
+    }
     func openDirectory(containing path: String) { fallback.append(path) }
 }

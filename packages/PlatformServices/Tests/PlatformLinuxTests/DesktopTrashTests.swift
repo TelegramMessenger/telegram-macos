@@ -135,16 +135,19 @@ final class DesktopTrashTests: XCTestCase {
         try write(first, "first")
         try write(second, "second")
         try write(data + "/Trash/files/report.2.txt", "orphan")
+        let reserved = data + "/Trash/info/report.3.txt.trashinfo"
+        try write(reserved, "reserved")
         let result = recycle([first, second])
         XCTAssertNil(result.error)
         let names = try files.contentsOfDirectory(atPath: data + "/Trash/files").sorted()
-        XCTAssertEqual(names, ["report.2.txt", "report.3.txt", "report.txt"])
+        XCTAssertEqual(names, ["report.2.txt", "report.4.txt", "report.txt"])
+        XCTAssertEqual(try String(contentsOfFile: reserved, encoding: .utf8), "reserved")
         XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.2.txt", encoding: .utf8), "orphan")
         XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.txt", encoding: .utf8), "first")
-        XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.3.txt", encoding: .utf8), "second")
+        XCTAssertEqual(try String(contentsOfFile: data + "/Trash/files/report.4.txt", encoding: .utf8), "second")
         XCTAssertEqual(try info(data + "/Trash", "report.txt")["Path"]?.removingPercentEncoding, first)
-        XCTAssertEqual(try info(data + "/Trash", "report.3.txt")["Path"]?.removingPercentEncoding, second)
-        XCTAssertEqual(Set(result.moved.values.map(\.lastPathComponent)), ["report.txt", "report.3.txt"])
+        XCTAssertEqual(try info(data + "/Trash", "report.4.txt")["Path"]?.removingPercentEncoding, second)
+        XCTAssertEqual(Set(result.moved.values.map(\.lastPathComponent)), ["report.txt", "report.4.txt"])
     }
 
     func testDirectoriesAndSymbolicLinksMoveWithTheirContents() throws {
@@ -162,7 +165,7 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertEqual(try info(data + "/Trash", "link")["Path"]?.removingPercentEncoding, link)
     }
 
-    func testAFailedMoveLeavesTheFileInPlace() throws {
+    func testUnusableTrashDirectoriesLeaveTheFileInPlace() throws {
         let path = root + "/home/keep.txt"
         let missing = root + "/home/missing.txt"
         try write(path, "keep")
@@ -174,11 +177,38 @@ final class DesktopTrashTests: XCTestCase {
         XCTAssertFalse(exists(data + "/Trash/info/keep.txt.trashinfo"))
 
         try files.removeItem(atPath: data + "/Trash/files")
-        try files.createDirectory(atPath: data + "/Trash/info", withIntermediateDirectories: true)
-        try files.removeItem(atPath: data + "/Trash/info")
         try write(data + "/Trash/info", "not a directory")
         XCTAssertNotNil(recycle([path]).error)
         XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "keep")
+    }
+
+    func testFullDiskRollsBackTheInfoFile() throws {
+        let size = try files.attributesOfFileSystem(forPath: root)[.systemSize] as? NSNumber
+        guard size == 4096 else { throw XCTSkip("Set TMPDIR to a private 4096-byte tmpfs") }
+        let path = root + "/home/keep.txt"
+        try write(path, "keep")
+        let result = recycle([path])
+        XCTAssertEqual((result.error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        XCTAssertTrue(result.moved.isEmpty)
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "keep")
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: data + "/Trash/info"), [])
+    }
+
+    func testFailedMoveRollsBackOnlyItsOwnInfoFile() throws {
+        guard geteuid() != 0 else { throw XCTSkip("Root can move files from a read-only directory") }
+        let home = root + "/home"
+        let path = home + "/keep.txt"
+        let directory = data + "/Trash/info"
+        try write(path, "keep")
+        try write(directory + "/keep.txt.trashinfo", "reserved")
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: home)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home) }
+        let result = recycle([path])
+        XCTAssertNotNil(result.error)
+        XCTAssertTrue(result.moved.isEmpty)
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), "keep")
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: directory), ["keep.txt.trashinfo"])
+        XCTAssertEqual(try String(contentsOfFile: directory + "/keep.txt.trashinfo", encoding: .utf8), "reserved")
     }
 
     func testPartialFailureKeepsSuccessfulMovesAndRejectsOtherInputs() throws {
@@ -197,6 +227,26 @@ final class DesktopTrashTests: XCTestCase {
             XCTAssertNil(error)
         }
         XCTAssertEqual(calls, 1)
+    }
+
+    func testAmbiguousFileURLsNeverMoveALocalFile() throws {
+        let path = root + "/home/keep"
+        let encodedSlash = root + "/home%2fkeep"
+        try write(path)
+        try write(encodedSlash)
+        let file = URL(fileURLWithPath: path).absoluteString
+        let invalid = [file + "?q", file + "#fragment", file + "%00.txt",
+                       file.replacingOccurrences(of: "/home/keep", with: "/home%2fkeep"),
+                       file.replacingOccurrences(of: "file://", with: "file://user@localhost"),
+                       file.replacingOccurrences(of: "file://", with: "file://localhost:1234"), "file://localhost"]
+        for raw in invalid {
+            let result = recycle(urls: [try XCTUnwrap(URL(string: raw))])
+            XCTAssertEqual((result.error as? CocoaError)?.code, .fileReadUnsupportedScheme, raw)
+            XCTAssertTrue(result.moved.isEmpty, raw)
+        }
+        XCTAssertTrue(exists(path))
+        XCTAssertTrue(exists(encodedSlash))
+        XCTAssertFalse(exists(data))
     }
 
     func testFilesOnAnotherVolumeUseItsOwnTrashWithRelativePaths() throws {

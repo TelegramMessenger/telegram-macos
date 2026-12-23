@@ -287,31 +287,6 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
 
     func media(_ element: Element) -> LoomNativeControl? {
         guard element.kind == .media, !element.frame.isEmpty else { return nil }
-        let sceneFrame = CGRect(origin: .zero, size: element.frame.size)
-        switch element.style.image {
-        case "premiumBoarding:page": return page(element)
-        case "premiumBoarding:scene:star": return makeSceneSlot(PremiumStarSceneView(frame: sceneFrame))
-        case "premiumBoarding:scene:coin": return makeSceneSlot(PremiumCoinSceneView(frame: sceneFrame))
-        default: return nil
-        }
+        return element.style.image == "premiumBoarding:page" ? page(element) : nil
     }
-
-    private func makeSceneSlot(_ scene: PremiumRotatingSceneView) -> LoomViewSlot {
-        LoomViewSlot(scene.sceneView, owner: PremiumSceneTimerHolder(scene: scene))
-    }
-}
-
-private final class PremiumSceneTimerHolder {
-    private let scene: PremiumRotatingSceneView
-    private var timer: SwiftSignalKit.Timer?
-
-    init(scene: PremiumRotatingSceneView) {
-        self.scene = scene
-        scene.updateLayout(size: scene.sceneView.frame.size, transition: .immediate)
-        let timer = SwiftSignalKit.Timer(timeout: 5.0, repeat: true, completion: { [weak self] in self?.scene.playAgain() }, queue: .mainQueue())
-        timer.start()
-        self.timer = timer
-    }
-
-    deinit { timer?.invalidate() }
 }

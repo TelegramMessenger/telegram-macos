@@ -41,12 +41,13 @@ public final class DesktopInputEvent: PlatformInputEvent {
     public let keyModifiers: DesktopKeyModifiers
     public let location: CGPoint
     public let buttonCount: Int
+    public let buttonNumber: Int
     public let scrollPhase: PlatformScrollPhase
     public let momentumScrollPhase: PlatformScrollPhase
     public let deltaX: CGFloat
     public let deltaY: CGFloat
 
-    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
+    public init(typeMask: UInt64, kind: PlatformEventKind = .other, timestamp: TimeInterval = PlatformClock.now, hostWindow: PlatformWindow? = nil, clickCount: Int = 0, stage: Int = 0, isARepeat: Bool = false, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat = 0, scrollingDeltaY: CGFloat = 0, hasPreciseScrollingDeltas: Bool = false, keyCode: UInt32 = 0, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers = [], location: CGPoint, buttonCount: Int = 0, buttonNumber: Int = 0, scrollPhase: PlatformScrollPhase = .none, momentumScrollPhase: PlatformScrollPhase = .none, deltaX: CGFloat = 0, deltaY: CGFloat = 0) {
         self.typeMask = typeMask
         self.kind = kind
         self.timestamp = timestamp.isFinite ? timestamp : 0
@@ -64,6 +65,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
         self.keyModifiers = modifiers
         self.location = CGPoint(x: location.x.isFinite ? location.x : 0, y: location.y.isFinite ? location.y : 0)
         self.buttonCount = max(0, buttonCount)
+        self.buttonNumber = max(0, buttonNumber)
         self.scrollPhase = scrollPhase
         self.momentumScrollPhase = momentumScrollPhase
         self.deltaX = deltaX.isFinite ? deltaX : 0
@@ -83,35 +85,9 @@ public final class DesktopInputEvent: PlatformInputEvent {
         return copy(modifiers: keyModifiers.subtracting(DesktopKeyModifiers(keys)))
     }
 
-    public static func mask(for kind: PlatformEventKind) -> UInt64 {
-        let type: UInt64
-        switch kind {
-        case .mouseDown: type = 1
-        case .mouseUp: type = 2
-        case .rightMouseDown: type = 3
-        case .rightMouseUp: type = 4
-        case .mouseMoved: type = 5
-        case .mouseDragged: type = 6
-        case .rightMouseDragged: type = 7
-        case .mouseEntered: type = 8
-        case .mouseExited: type = 9
-        case .keyDown: type = 10
-        case .keyUp: type = 11
-        case .modifiersChanged: type = 12
-        case .rotate: type = 18
-        case .scroll: type = 22
-        case .otherMouseDown: type = 25
-        case .otherMouseUp: type = 26
-        case .otherMouseDragged: type = 27
-        case .magnify: type = 30
-        case .swipe: type = 31
-        case .pressure: type = 34
-        case .other: return 0
-        }
-        return 1 << type
-    }
+    public static func mask(for kind: PlatformEventKind) -> UInt64 { kind.mask }
 
-    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> DesktopInputEvent {
+    public func copy(typeMask: UInt64? = nil, kind: PlatformEventKind? = nil, timestamp: TimeInterval? = nil, hostWindow: PlatformWindow? = nil, clickCount: Int? = nil, stage: Int? = nil, isARepeat: Bool? = nil, characters: String? = nil, charactersIgnoringModifiers: String? = nil, scrollingDeltaX: CGFloat? = nil, scrollingDeltaY: CGFloat? = nil, hasPreciseScrollingDeltas: Bool? = nil, keyCode: UInt32? = nil, keyPress: UInt16? = nil, modifiers: DesktopKeyModifiers? = nil, location: CGPoint? = nil, buttonCount: Int? = nil, buttonNumber: Int? = nil, scrollPhase: PlatformScrollPhase? = nil, momentumScrollPhase: PlatformScrollPhase? = nil, deltaX: CGFloat? = nil, deltaY: CGFloat? = nil) -> DesktopInputEvent {
         DesktopInputEvent(
             typeMask: typeMask ?? self.typeMask,
             kind: kind ?? self.kind,
@@ -130,6 +106,7 @@ public final class DesktopInputEvent: PlatformInputEvent {
             modifiers: modifiers ?? keyModifiers,
             location: location ?? self.location,
             buttonCount: buttonCount ?? self.buttonCount,
+            buttonNumber: buttonNumber ?? self.buttonNumber,
             scrollPhase: scrollPhase ?? self.scrollPhase,
             momentumScrollPhase: momentumScrollPhase ?? self.momentumScrollPhase,
             deltaX: deltaX ?? self.deltaX,
@@ -149,20 +126,33 @@ public protocol DesktopInputHost: AnyObject {
     func postEvent(_ event: DesktopInputEvent, atStart: Bool)
 }
 
+public protocol DesktopShortcutMonitor: AnyObject {
+    func monitorShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation?
+}
+
 public final class DesktopInput: PlatformInput {
     private typealias LocalHandler = (PlatformInputEvent) -> PlatformInputEvent?
     private typealias GlobalHandler = (PlatformInputEvent) -> Void
 
     private let host: DesktopInputHost
+    private let shortcuts: DesktopShortcutMonitor?
     private let lock = NSLock()
     private var localMonitors: [UInt64: (mask: UInt64, handler: LocalHandler)] = [:]
     private var localOrder: [UInt64] = []
     private var globalMonitors: [UInt64: (mask: UInt64, handler: GlobalHandler)] = [:]
     private var globalOrder: [UInt64] = []
+    private var lastHardwareClickOrKey: TimeInterval?
     private var nextMonitorID: UInt64 = 1
 
-    public init(host: DesktopInputHost) {
+    public init(host: DesktopInputHost, shortcuts: DesktopShortcutMonitor? = nil) {
         self.host = host
+        self.shortcuts = shortcuts
+    }
+
+    public var hasMonitoringPermission: Bool { shortcuts != nil }
+
+    public func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? {
+        shortcuts?.monitorShortcuts(handler)
     }
 
     public var keyboardLanguages: [String] {
@@ -197,6 +187,10 @@ public final class DesktopInput: PlatformInput {
 
     public var pressedMouseButtons: Int {
         max(0, host.pressedMouseButtons)
+    }
+
+    public func latinCharacter(forKeyCode keyCode: UInt16) -> String? {
+        DesktopKeyCharacters.latin(keyCode, layouts: (host as? DesktopKeyLayoutHost)?.keyLayouts ?? [])
     }
 
     public func postEvent(_ event: PlatformInputEvent, atStart: Bool) {
@@ -242,8 +236,17 @@ public final class DesktopInput: PlatformInput {
         }
     }
 
-    public func dispatchLocal(_ event: DesktopInputEvent) -> DesktopInputEvent? {
+    public var hardwareClickOrKeyIdleTime: TimeInterval {
         lock.lock()
+        defer { lock.unlock() }
+        return lastHardwareClickOrKey.map { max(0, PlatformClock.now - $0) } ?? .infinity
+    }
+
+    public func dispatchLocal(_ event: DesktopInputEvent, isHardware: Bool = false) -> DesktopInputEvent? {
+        lock.lock()
+        if isHardware, [.mouseUp, .rightMouseUp, .otherMouseUp, .keyDown].contains(event.kind) {
+            lastHardwareClickOrKey = max(lastHardwareClickOrKey ?? 0, min(event.timestamp, PlatformClock.now))
+        }
         let monitors = localOrder.compactMap { localMonitors[$0] }
         lock.unlock()
         var current: DesktopInputEvent? = event

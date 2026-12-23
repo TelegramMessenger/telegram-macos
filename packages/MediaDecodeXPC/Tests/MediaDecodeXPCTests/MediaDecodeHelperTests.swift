@@ -101,6 +101,28 @@ final class MediaDecodeHelperTests: XCTestCase {
         }
     }
 
+    func testRealAudioMetadataTagsThroughTheTransport() throws {
+        let client = client()
+        for name in ["artist-only", "artist-and-album-artist"] {
+            let url = fixtureURL("packages/FoundationUtils/Tests/ObjcUtilsTests/Fixtures/\(name).m4a")
+            let reference = AVURLAsset(url: url)
+            let metadata: MediaDecodeMetadata = try awaitValue { client.metadata(path: url.path, completion: $0) }.get()
+            XCTAssertFalse(metadata.hasVideo)
+            XCTAssertEqual(metadata.duration, reference.duration.seconds, accuracy: 0.001)
+            XCTAssertEqual(metadata.title, "Metadata Test")
+            XCTAssertEqual(metadata.performer, "Test Artist")
+            for snapshot in [true, false] {
+                let file = try FileHandle(forReadingFrom: url)
+                defer { file.closeFile() }
+                let probed = try XCTUnwrap(MediaDecodeMetadataProbe.read(file: file, fileExtension: "m4a", snapshot: snapshot))
+                let parsed = try XCTUnwrap(MediaDecodeMetadata(values: probed.values, title: probed.title, performer: probed.performer))
+                XCTAssertEqual(parsed.title, "Metadata Test")
+                XCTAssertEqual(parsed.performer, "Test Artist")
+                XCTAssertEqual(parsed.duration, reference.duration.seconds, accuracy: 0.001)
+            }
+        }
+    }
+
     func testDamagedMediaIsRejectedAndLeavesTheHelperUsable() throws {
         let core = MediaDecodeHelperCore(), client = client(core), data = try fixture("h264")
         for hostile in [Data(repeating: 0xff, count: 4096), data.prefix(100), Data(count: 1)] {

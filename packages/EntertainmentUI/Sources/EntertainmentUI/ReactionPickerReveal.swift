@@ -47,7 +47,7 @@ struct ReactionPickerReveal {
 }
 
 struct ReactionCarry {
-    let layer: CALayer
+    let layer: SimpleLayer
     let start: CGRect
     let end: CGRect
 }

@@ -122,7 +122,7 @@ public func chatSecretMessageVideo(account: Account, fileReference: FileMediaRef
     }
 }
 
-func drawChatSecretMessageVideo(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+func drawChatSecretMessageVideo(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     drawConcealedMedia(concealedMediaImage(data.thumbnailData), size: arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize), arguments: arguments, scale: scale)
 }
 
@@ -139,7 +139,7 @@ public func chatMessageVideoThumbnail(account: Account, fileReference: FileMedia
     }
 }
 
-func drawChatMessageVideoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+func drawChatMessageVideoThumbnail(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     let image = decodeDisplayImage(data, fitting: snappedToBoundingSize(arguments.imageSize, arguments), scale: scale)
     let covered = data.fullSizeComplete && image.map(isOpaque) == true
     return drawMediaThumbnail(covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity), image: image,
@@ -180,13 +180,13 @@ func mediaGridVideoSize(_ arguments: TransformImageArguments) -> CGSize {
     return size
 }
 
-func drawMediaGridMessageVideo(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
+func drawMediaGridMessageVideo(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
     let size = mediaGridVideoSize(arguments)
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
     let thumbnail = image == nil ? decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity) : nil
     return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }, image: image,
-                             isHighQuality: data.fullSizeComplete && image != nil) { context in
-        if arguments.drawBackdrop(thumbnail ?? image, in: context) { context.setBlendMode(.normal) }
+                             isHighQuality: data.fullSizeComplete && image != nil, blend: arguments.fillsBackdrop ? .normal : .copy) { drawing in
+        arguments.drawBackdrop(thumbnail ?? image, in: &drawing)
     }
 }
 

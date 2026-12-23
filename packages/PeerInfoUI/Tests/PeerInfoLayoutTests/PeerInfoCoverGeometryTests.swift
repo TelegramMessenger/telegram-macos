@@ -31,4 +31,18 @@ final class PeerInfoCoverGeometryTests: XCTestCase {
         XCTAssertEqual(ProfileGiftOrbitGeometry.snapped(CGPoint(x: 10.3, y: 4.8), scale: 2), CGPoint(x: 10.5, y: 5))
         XCTAssertEqual(ProfileGiftOrbitGeometry.snapped(CGPoint(x: 10.3, y: 4.8), scale: 1), CGPoint(x: 10, y: 5))
     }
+
+    func testTheLensAmountOnlyChangesOutsideItsMargin() {
+        let amount = ProfileGiftOrbitGeometry.lensAmount(radius: 20, current: 0)
+        XCTAssertEqual(amount, 38)
+        XCTAssertEqual(ProfileGiftOrbitGeometry.lensAmount(radius: 20, current: amount), amount)
+        XCTAssertEqual(ProfileGiftOrbitGeometry.lensAmount(radius: 22, current: amount), amount)
+        XCTAssertEqual(ProfileGiftOrbitGeometry.lensAmount(radius: 24, current: amount), 46)
+        XCTAssertEqual(ProfileGiftOrbitGeometry.lensAmount(radius: 10, current: amount), 20)
+    }
+
+    func testTheLensFrameGrowsInStepsAroundTheGift() {
+        XCTAssertEqual(ProfileGiftOrbitGeometry.lensFrame(center: CGPoint(x: 20, y: 20), radius: 20, amount: 38), CGRect(x: -44, y: -44, width: 128, height: 128))
+        XCTAssertEqual(ProfileGiftOrbitGeometry.lensFrame(center: CGPoint(x: 1.4, y: 1.6), radius: 0, amount: 0), CGRect(x: -15, y: -14, width: 32, height: 32))
+    }
 }

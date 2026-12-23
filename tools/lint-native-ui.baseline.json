@@ -1,5 +1,5 @@
 {
-  "total": 30,
+  "total": 13,
   "patterns": {
     "view-subclass": 0,
     "legacy-controller": 0,
@@ -8,20 +8,15 @@
     "ca-animation": 0,
     "layer-animation": 0,
     "menu-alert-popover": 0,
-    "appkit-import": 13,
+    "appkit-import": 8,
     "appkit-value": 0,
-    "cg-drawing": 17
+    "cg-drawing": 5
   },
   "files": {
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingAssistant.swift": {"appkit-import": 1},
-    "packages/AIAssistantUI/Sources/AIAssistantUI/AIFloatingOverlayWindow.swift": {"appkit-import": 1},
     "packages/BoundedInflate/Sources/BoundedMemory/BoundedMemory.swift": {"cg-drawing": 2},
-    "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasRenderer.swift": {"appkit-import": 1},
     "packages/ImageCanvasUI/Sources/ImageCanvasUI/EditImageCanvasView.swift": {"appkit-import": 1},
-    "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageTextItem.swift": {"appkit-import": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginComposer.swift": {"appkit-import": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginConfirmationField.swift": {"appkit-import": 1},
-    "packages/LoomPlugins/Sources/LoomPlugins/PluginGallery.swift": {"cg-drawing": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginImages.swift": {"cg-drawing": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginInterface.swift": {"appkit-import": 1},
     "packages/LoomPlugins/Sources/LoomPlugins/PluginOverlays.swift": {"appkit-import": 1},
@@ -29,11 +24,6 @@
     "packages/LoomPlugins/Sources/LoomPlugins/PluginSurfaces.swift": {"appkit-import": 1},
     "packages/MediaRecorder/Sources/MediaRecorder/VideoRecorderPipeline.swift": {"cg-drawing": 1},
     "packages/ModelPreviewUI/Sources/ModelPreviewImport/ModelPreviewExtractor.swift": {"cg-drawing": 1},
-    "packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift": {"cg-drawing": 2},
-    "packages/RichTextEditorViews/Sources/RichTextEditorViews/Canvas/DocumentCanvasView.swift": {"appkit-import": 1},
-    "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": {"appkit-import": 1},
-    "packages/TelegramMedia/Sources/TelegramMediaUtils/MediaRenderHooks.swift": {"cg-drawing": 2},
-    "packages/TelegramMedia/Sources/WallpaperMedia/WallpaperCache.swift": {"cg-drawing": 2},
-    "packages/UniqueGiftRenderer/Sources/UniqueGiftRenderer/UniqueGiftBackgroundRenderer.swift": {"cg-drawing": 5}
+    "packages/StoriesUI/Sources/StoriesUI/StoryMorphTransition.swift": {"appkit-import": 1}
   }
 }

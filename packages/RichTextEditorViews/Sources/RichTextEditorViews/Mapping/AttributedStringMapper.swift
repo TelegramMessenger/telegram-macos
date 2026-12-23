@@ -159,7 +159,7 @@ public struct AttributedStringMapper {
                 if let emoji = attributes.emoji {
                     let base = runFont.ascender - runFont.descender
                     let side = isPlainLink ? base + emojiRenderBoost(forFont: runFont) : base
-                    span.metrics = native(Platform.current.textStyles.spacer(width: side, ascent: runFont.ascender, descent: -runFont.descender))
+                    span.spacer = .init(width: side, ascent: runFont.ascender, descent: -runFont.descender)
                     span.attachment = native(EmojiTextAttachment(ref: emoji, scale: base > 0 ? side / base : emojiScale).attribute)
                 } else if let latex = attributes.formula {
                     let sourceFont = styleSheet.font(for: .body, attributes: attributes)

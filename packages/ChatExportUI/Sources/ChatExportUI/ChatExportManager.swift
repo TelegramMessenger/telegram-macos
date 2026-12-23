@@ -635,7 +635,7 @@ final class ChatExportRun {
                 let title = map.venue?.title ?? "Location"
                 result.append(.location(latitude: map.latitude, longitude: map.longitude, title: title, address: map.venue?.address))
             } else if let poll = media as? TelegramMediaPoll {
-                result.append(.poll(question: poll.text, options: poll.options.map { $0.text }, total: "", closed: poll.isClosed, anonymous: false))
+                result.append(.poll(poll))
             } else if let todo = media as? TelegramMediaTodo {
                 result.append(.checklist(todo))
             } else if let webpage = media as? TelegramMediaWebpage {

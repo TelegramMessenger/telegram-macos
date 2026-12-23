@@ -21,13 +21,13 @@ public final class Attachments {
         public fileprivate(set) var ready: Attachment?
     }
 
-    public var changed: ((PeerId) -> Void)?
-    public var refused: ((Refusal, PeerId) -> Void)?
+    public var changed: ((PeerAndThreadId) -> Void)?
+    public var refused: ((Refusal, PeerAndThreadId) -> Void)?
     public var maximumBytes: Int64 = 4000 << 19
     private let maker: AttachmentMaker
     private let panels: () -> PlatformFilePanels
     private let queue = DispatchQueue(label: "org.telegram.client.uploads")
-    private var items: [PeerId: [Item]] = [:]
+    private var items: [PeerAndThreadId: [Item]] = [:]
     private var panel: PlatformPanel?
     private var isChoosing = false
 
@@ -38,9 +38,9 @@ public final class Attachments {
         queue.async { try? FileManager.default.removeItem(at: folder) }
     }
 
-    public func items(_ peer: PeerId) -> [Item] { items[peer] ?? [] }
+    public func items(_ place: PeerAndThreadId) -> [Item] { items[place] ?? [] }
 
-    public func choose(for peer: PeerId, asPhotos: Bool) {
+    public func choose(for place: PeerAndThreadId, asPhotos: Bool) {
         guard !isChoosing else { return }
         isChoosing = true
         let request = PlatformOpenPanelRequest(allowsMultipleSelection: true, allowedContentTypeIdentifiers: asPhotos ? ["public.image"] : nil)
@@ -49,50 +49,52 @@ public final class Attachments {
                 guard let self else { return }
                 (self.panel, self.isChoosing) = (nil, false)
                 switch result {
-                case let .chosen(files): self.add(files, to: peer, asPhotos: asPhotos)
+                case let .chosen(files): self.add(files, to: place, asPhotos: asPhotos)
                 case .cancelled: break
-                case .failed: self.refused?(.noPicker, peer)
+                case .failed: self.refused?(.noPicker, place)
                 }
             }
         }
     }
 
-    public func add(_ files: [URL], to peer: PeerId, asPhotos: Bool) {
+    public func add(_ files: [URL], to place: PeerAndThreadId, asPhotos: Bool) {
         for file in files {
             let id = Int64.random(in: 1 ... .max)
-            items[peer, default: []].append(Item(id: id, name: file.lastPathComponent, ready: nil))
+            items[place, default: []].append(Item(id: id, name: file.lastPathComponent, ready: nil))
             queue.async { [weak self, maker, maximumBytes] in
                 let result = maker.make(file, id: id, asPhoto: asPhotos, limit: maximumBytes)
-                DispatchQueue.main.async { self?.finish(id, peer, result) }
+                DispatchQueue.main.async { self?.finish(id, place, result) }
             }
         }
-        changed?(peer)
+        changed?(place)
     }
 
-    private func finish(_ id: Int64, _ peer: PeerId, _ result: Result<Attachment, Refusal>) {
-        guard let index = items[peer]?.firstIndex(where: { $0.id == id }) else {
+    private func finish(_ id: Int64, _ place: PeerAndThreadId, _ result: Result<Attachment, Refusal>) {
+        guard let index = items[place]?.firstIndex(where: { $0.id == id }) else {
             if case let .success(made) = result { discard(made) }
             return
         }
         switch result {
-        case let .success(made): items[peer]?[index].ready = made
+        case let .success(made): items[place]?[index].ready = made
         case let .failure(reason):
-            items[peer]?.remove(at: index)
-            refused?(reason, peer)
+            items[place]?.remove(at: index)
+            refused?(reason, place)
         }
-        changed?(peer)
+        changed?(place)
     }
 
-    public func remove(_ id: Int64, from peer: PeerId) {
-        guard let index = items[peer]?.firstIndex(where: { $0.id == id }), let item = items[peer]?.remove(at: index) else { return }
+    public func remove(_ id: Int64, from place: PeerAndThreadId) {
+        guard let index = items[place]?.firstIndex(where: { $0.id == id }), let item = items[place]?.remove(at: index) else { return }
         item.ready.map(discard)
-        changed?(peer)
+        changed?(place)
     }
 
-    public func clear(_ peer: PeerId) {
-        guard let dropped = items.removeValue(forKey: peer) else { return }
+    public func clear(_ peer: PeerId) { items.keys.filter { $0.peerId == peer }.forEach(clear) }
+
+    public func clear(_ place: PeerAndThreadId) {
+        guard let dropped = items.removeValue(forKey: place) else { return }
         dropped.compactMap(\.ready).forEach(discard)
-        changed?(peer)
+        changed?(place)
     }
 
     public func file(_ made: Attachment) -> URL { maker.copy(made.id) }
@@ -106,12 +108,12 @@ public final class Attachments {
         queue.async { [maker] in try? FileManager.default.removeItem(at: maker.copy(made.id)) }
     }
 
-    public func take(_ peer: PeerId) -> [Attachment]? {
-        let held = items(peer), ready = held.compactMap(\.ready)
+    public func take(_ place: PeerAndThreadId) -> [Attachment]? {
+        let held = items(place), ready = held.compactMap(\.ready)
         guard ready.count == held.count else { return nil }
         for made in ready { maker.box.moveResourceData(made.resource.id, fromTempPath: maker.copy(made.id).path) }
-        items[peer] = nil
-        changed?(peer)
+        items[place] = nil
+        changed?(place)
         return ready
     }
 
@@ -121,7 +123,7 @@ public final class Attachments {
 
     public static func exceedsSlowMode(_ attachments: [Attachment], forwards: Int) -> Bool { batches(attachments).count + forwards > 1 }
 
-    public static func messages(_ attachments: [Attachment], caption: String, entities: [MessageTextEntity] = [], reply: MessageId?) -> [EnqueueMessage] {
+    public static func messages(_ attachments: [Attachment], caption: String, entities: [MessageTextEntity] = [], threadId: Int64?, reply: MessageId?) -> [EnqueueMessage] {
         let subject = reply.map { EngineMessageReplySubject(messageId: $0, quote: nil, innerSubject: nil) }
         var messages: [EnqueueMessage] = []
         messages.reserveCapacity(attachments.count)
@@ -129,7 +131,7 @@ public final class Attachments {
             let group = batch.count > 1 ? Int64.random(in: 1 ... .max) : nil
             for index in batch {
                 let attributes: [MessageAttribute] = index == 0 && !entities.isEmpty ? [TextEntitiesMessageAttribute(entities: entities)] : []
-                messages.append(.message(text: index == 0 ? caption : "", attributes: attributes, inlineStickers: [:], mediaReference: .standalone(media: attachments[index].media), threadId: nil,
+                messages.append(.message(text: index == 0 ? caption : "", attributes: attributes, inlineStickers: [:], mediaReference: .standalone(media: attachments[index].media), threadId: threadId,
                                          replyToMessageId: batch.lowerBound == 0 ? subject : nil, replyToStoryId: nil, localGroupingKey: group, correlationId: nil, bubbleUpEmojiOrStickersets: []))
             }
         }

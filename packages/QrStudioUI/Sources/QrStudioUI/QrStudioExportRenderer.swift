@@ -34,13 +34,10 @@ struct QrStudioExportScene {
 }
 
 func qrStudioTinted(_ image: CGImage, color: PlatformColor) -> CGImage? {
-    qrStudioBitmapImage(width: image.width, height: image.height) { context in
-        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.draw(image, in: rect)
-        context.setBlendMode(.sourceIn)
-        context.setFillColor(color.cgColor)
-        context.fill(rect)
-    }
+    var drawing = qrStudioDrawing(width: image.width, height: image.height)
+    drawing.draw(image, in: drawing.bounds)
+    drawing.fill(drawing.bounds, color.cgColor, blend: .sourceIn)
+    return drawing.image()
 }
 
 private struct QrStudioExportSprite: LoomEncodableRecord {
@@ -127,12 +124,5 @@ func qrStudioExportImage(_ scene: QrStudioExportScene, canvas: QrStudioExportCan
         "shadowRadius": .double(Double(11.0 * k)), "shadowOpacity": .double(scene.isLight ? 0.12 : 0.08),
     ], size: size, theme: .light, images: images)
 
-    var drawn = false
-    let result = qrStudioBitmapImage(width: Int(pixel.width), height: Int(pixel.height), opaque: true) { context in
-        context.translateBy(x: 0.0, y: pixel.height)
-        context.scaleBy(x: pixel.width / size.width, y: -pixel.height / size.height)
-        context.interpolationQuality = .high
-        drawn = ink.draw(in: context, dirtyRect: CGRect(origin: .zero, size: size), flipped: true)
-    }
-    return drawn ? result : nil
+    return ink.renderedImage(pixelWidth: Int(pixel.width), pixelHeight: Int(pixel.height), space: qrStudioSRGB, quality: .high, isOpaque: true)
 }

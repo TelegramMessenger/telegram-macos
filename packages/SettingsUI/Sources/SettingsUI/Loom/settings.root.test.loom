@@ -711,6 +711,37 @@ test "bot icons fall back to the cap and status images carry their key" {
     expect(statusImage(["statusKey": "12:3", "premium": true, "emojiStatusId": "501"], false) == "settingsRootStatus:12:3:0:3:1-0-0-0:501-")
 }
 
+test "gifts that share a model keep their full ids and backdrop colors in the status image" {
+    set(data: ["g": 3, "header": ["statusKey": "9:7", "premium": true, "emojiStatusId": "501", "emojiStatusExpiry": 1700000000]])
+    set(data: [...data, "gift": [...data.header, "emojiStatusGiftId": "9007199254740995", "emojiStatusGiftColor": 42]])
+    expect(statusImage(data.gift, true) != statusImage(data.header, true))
+    expect(statusImage(data.gift, true) == statusImage([...data.header, "emojiStatusGiftColor": 42, "emojiStatusGiftId": "9007199254740995"], true))
+    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusGiftId": "9007199254740996"], true))
+    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusGiftColor": 43], true))
+    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusId": "502"], true))
+    expect(statusImage(data.gift, true) != statusImage([...data.gift, "emojiStatusExpiry": nil], true))
+}
+
+test "only the account that switches gifts changes its status image" {
+    set(data: ["g": 3, "accounts": [
+        ["statusKey": "1:23", "premium": true, "emojiStatusId": "501", "emojiStatusGiftId": "9007199254740995", "emojiStatusGiftColor": 42],
+        ["statusKey": "12:3", "premium": true, "emojiStatusId": "501"]
+    ]])
+    set(data: [...data, "first": statusImage(data.accounts[0], false), "other": statusImage(data.accounts[1], false)])
+    set(data: [...data, "accounts": [[...data.accounts[0], "emojiStatusGiftId": "9007199254740996"], data.accounts[1]]])
+    expect(statusImage(data.accounts[0], false) != data.first)
+    expect(statusImage(data.accounts[1], false) == data.other)
+    set(data: [...data, "accounts": [[...data.accounts[0], "emojiStatusGiftId": nil, "emojiStatusGiftColor": nil], data.accounts[1]]])
+    expect(statusImage(data.accounts[0], false) == "settingsRootStatus:1:23:0:3:1-0-0-0:501-")
+    expect(statusImage(data.accounts[1], false) == data.other)
+}
+
+test "scam and fake warnings give the same account distinct status images" {
+    set(data: ["g": 3, "peer": ["statusKey": "1:23", "premium": true]])
+    expect(statusImage([...data.peer, "scam": true], false) == "settingsRootStatus:1:23:0:3:1-0-1-0:-")
+    expect(statusImage([...data.peer, "fake": true], false) == "settingsRootStatus:1:23:0:3:1-0-0-1:-")
+}
+
 test "interface scale is only available in Appearance" {
     expect(element("appearance").exists)
     expect(!element("default_scale").exists && !element("interface_scale").exists)

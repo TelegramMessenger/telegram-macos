@@ -91,6 +91,8 @@ final class RemoteWidgetOutboundTests: XCTestCase {
             host.destroy()
             XCTAssertEqual(RemoteCallbackBudget.usage.count, retained.count)
         }
+        let end = Date().addingTimeInterval(1)
+        while RemoteCallbackBudget.usage.count != 0, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         XCTAssertEqual(RemoteCallbackBudget.usage.count, 0)
         XCTAssertEqual(RemoteCallbackBudget.usage.bytes, 0)
     }

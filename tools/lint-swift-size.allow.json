@@ -182,5 +182,6 @@
  "packages/InlineStickerLayer:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/InlineStickerLayer:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/RingBuffer:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/NeuralActivityViews:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions"
+ "packages/NeuralActivityViews:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
+ "packages/ThemeSettings:sources": "Community PR #2615 (cross-platform #2613): gradient wallpapers from tg://bg links are kept when a theme is coded and decoded"
 }

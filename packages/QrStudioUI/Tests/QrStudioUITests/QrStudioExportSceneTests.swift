@@ -7,10 +7,9 @@ final class QrStudioExportSceneTests: XCTestCase {
     private let screenCard = CGRect(x: 150, y: 250, width: 100, height: 100)
 
     private func solid(_ color: CGColor) throws -> CGImage {
-        try XCTUnwrap(qrStudioBitmapImage(width: 100, height: 100) { context in
-            context.setFillColor(color)
-            context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
-        })
+        var drawing = qrStudioDrawing(width: 100, height: 100)
+        drawing.fill(drawing.bounds, color)
+        return try XCTUnwrap(drawing.image())
     }
 
     private func export(_ background: QrStudioExportScene.Background) throws -> NSBitmapImageRep {

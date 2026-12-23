@@ -16,14 +16,14 @@ final class DateWithTimeTests: XCTestCase {
 
     private static func date(_ text: String) -> Date { formatter.date(from: text)! }
 
-    private func found(_ text: String, at reference: Date? = nil) -> [String] {
-        extractDates(from: text, referenceDate: reference ?? self.reference).map {
-            (text as NSString).substring(with: NSRange($0.range)) + " = " + Self.formatter.string(from: $0.date)
-        }
+    private static let words = try! DateWords(language: "ru", days: ["today": 0, "tomorrow": 1, "day after tomorrow": 2, "yesterday": -1, "сегодня": 0, "завтра": 1, "послезавтра": 2, "вчера": -1, "позавчера": -2], evenings: ["tonight": 0], hours: ["часов", "часа", "час", "ч"])
+
+    private func found(_ text: String, at reference: Date? = nil, words: DateWords = DateWithTimeTests.words) -> [String] {
+        extractDates(from: text, referenceDate: reference ?? self.reference, words: words).map { (text as NSString).substring(with: NSRange($0.range)) + " = " + Self.formatter.string(from: $0.date) }
     }
 
-    private func check(_ cases: [(String, String)], line: UInt = #line) {
-        for (text, date) in cases { XCTAssertEqual(found(text), ["\(text) = \(date)"], text, line: line) }
+    private func check(_ cases: [(String, String)], words: DateWords = DateWithTimeTests.words, line: UInt = #line) {
+        for (text, date) in cases { XCTAssertEqual(found(text, words: words), ["\(text) = \(date)"], text, line: line) }
     }
 
     func testDaysAndMonthsInWords() {
@@ -120,10 +120,16 @@ final class DateWithTimeTests: XCTestCase {
         XCTAssertEqual(found("завтра в 18:30 по адресу Ленина 5").count, 1)
     }
 
+    func testAnotherLanguageNeedsOnlyItsRelativeDays() throws {
+        let words = try DateWords(language: "de", days: ["heute": 0, "morgen": 1, "übermorgen": 2], evenings: [:], hours: ["uhr"])
+        check([("25. Dezember um 18:30", "2026-12-25 18:30"), ("Freitag um 18:30", "2026-12-25 18:30"), ("3. März 2027, 9:15", "2027-03-03 09:15"), ("übermorgen um 9:00", "2026-12-25 09:00"), ("morgen um 7 Uhr abends", "2026-12-24 19:00"), ("18:30 Dienstag", "2026-12-29 18:30")], words: words)
+        XCTAssertEqual(found("Wir sehen uns am Freitag um 18:30, nicht nächsten Freitag um 18:30.", words: words), ["Freitag um 18:30 = 2026-12-25 18:30"])
+    }
+
     func testLongTextsAreFast() {
         let start = Date()
         for piece in ["tomorrow at ", "25 December ", "1.1.1.", "Friday, ", "18:30 ", "9        "] {
-            _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference)
+            _ = extractDatesWithTime(from: String(repeating: piece, count: 40_000 / piece.count), referenceDate: reference, words: Self.words)
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
     }

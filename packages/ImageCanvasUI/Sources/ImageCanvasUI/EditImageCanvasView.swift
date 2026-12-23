@@ -566,7 +566,7 @@ final class EditImageCanvasArea {
         editor.frame = hostRect(rect)
         caption?.layer.removeFromSuperlayer()
         if let container = editor.textContainer {
-            let lines = EditImageCanvasTextLayout.lineFragments(container)
+            let lines = EditImageCanvasTextLayout.lineFragments(container.lineFragments)
             caption = EditImageCanvasTextLayout.caption(text, fragments: lines, size: size, unit: unit * k, scale: System.backingScale)
             if let layer = caption?.layer {
                 let origin = editor.textContainerOrigin

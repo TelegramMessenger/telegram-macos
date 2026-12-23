@@ -29,7 +29,7 @@ final class ClientAlbumTests: XCTestCase {
                                  videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func openPairs(_ sample: SampleApp, _ items: [Media], caption: Int = 0, separate: Bool = false, groupSize: Int = 2, protected: Set<Int> = [], forwardingDisabled: Set<Int> = []) throws -> (Screen, Int, [Message]) {
+    private func openPairs(_ sample: SampleApp, _ items: [Media], caption: Int = 0, separate: Bool = false, groupSize: Int = 2, protected: Set<Int> = [], forwardingDisabled: Set<Int> = [], hidden: Range<Int>? = nil) throws -> (Screen, Int, [Message]) {
         let peer = ClientSample.user(42, "Robin Fisher").peer
         let ids = items.indices.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32($0 + 1)) }
         let messages = try XCTUnwrap(first(sample.account.postbox.transaction { transaction -> [Message] in
@@ -38,7 +38,7 @@ final class ClientAlbumTests: XCTestCase {
                 let media = [items[index]]
                 return StoreMessage(id: ids[index], customStableId: nil, globallyUniqueId: nil, groupingKey: Int64(123 + index / groupSize), threadId: nil, timestamp: 1_700_000_000, flags: protected.contains(index) ? [.Incoming, .CopyProtected] : [.Incoming],
                                     tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: index == caption ? "Lake" : "",
-                                    attributes: forwardingDisabled.contains(index) ? [EphemeralMessageAttribute(receiverId: 42, isForwardingDisabled: true)] : [], media: media)
+                                    attributes: forwardingDisabled.contains(index) ? [EphemeralMessageAttribute(receiverId: 42, isForwardingDisabled: true)] : hidden.map { [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: $0, type: .Spoiler)])] } ?? [], media: media)
             }
             ClientSample.keep(stored, in: peer.id, last: Int32(stored.count), transaction)
             return ids.compactMap { transaction.getMessage($0) }
@@ -59,6 +59,15 @@ final class ClientAlbumTests: XCTestCase {
     private func reply(_ sample: SampleApp, expecting text: String) throws {
         try sample.tap(sample.app.strings.localized("Message.Context.Reply1"))
         try sample.settle("reply to \(text)") { sample.app.window?.value("quote").fields?["text"]?.asString == text }
+    }
+
+    func testASpoilerInACaptionIsNotReadAloud() throws {
+        let sample = try SampleApp(self)
+        let (history, key, _) = try openPairs(sample, try ["photo.png", "photo.jpg"].map { try photo(sample, $0) }, hidden: 1 ..< 4)
+        let caption = try XCTUnwrap(history.value("ix").fields?[String(key)]?.fields?["av"]?.asString)
+        XCTAssertTrue(caption.hasPrefix("L"), caption)
+        XCTAssertEqual(caption.count, 4)
+        XCTAssertFalse(caption.contains("ake"), caption)
     }
 
     func testIncomingPhotosShareARowButReplyToTheChosenPhoto() throws {
@@ -186,7 +195,7 @@ final class ClientAlbumTests: XCTestCase {
         XCTAssertEqual(group["al"]?.asString, sample.app.strings.formatted("PeerInfo.MediaList.Videos", [2]))
         XCTAssertEqual(group["aa"]?.asList, [.string(label + " 1"), .string(label + " 2")])
 
-        let account = sample.account, pictures = ClientPictures(account), labels = ClientLabels(sample.app.strings, account: account.peerId)
+        let account = sample.account, pictures = ClientPictures(account), labels = ClientLabels(sample.app.strings, events: sample.app.events, account: account.peerId)
         let media = ClientMedia(account, engine: TelegramEngine(account: account), pictures: pictures)
         let entries = messages.map { MessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false)) }
         let album = try XCTUnwrap(ClientAlbum(entries[...], media: media))

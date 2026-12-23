@@ -15,26 +15,6 @@ enum WebAppColorHex {
     }
 }
 
-final class OneShot<T> {
-    private var completion: ((T) -> Void)?
-    private let fallback: (() -> T)?
-
-    init(_ completion: @escaping (T) -> Void, onDeinit: (() -> T)? = nil) {
-        self.completion = completion
-        self.fallback = onDeinit
-    }
-
-    func finish(_ value: T) {
-        guard let callback = completion else { return }
-        completion = nil
-        callback(value)
-    }
-
-    deinit {
-        if let fallback { finish(fallback()) }
-    }
-}
-
 public func generateWebAppThemeParams(_ presentationTheme: PresentationTheme) -> [String: Any] {
     let colors = presentationTheme.colors
     let rgb: (PlatformColor) -> Int32 = { Int32(bitPattern: $0.rgb) }

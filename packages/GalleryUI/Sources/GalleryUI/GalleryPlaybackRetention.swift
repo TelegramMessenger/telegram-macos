@@ -6,20 +6,13 @@ enum GalleryPlaybackReleaseDecision: Equatable {
 }
 
 func galleryPlaybackReleaseDecision(isLoaded: Bool, isReleased: Bool, isAppeared: Bool, isPictureInPicture: Bool, isFullscreen: Bool) -> GalleryPlaybackReleaseDecision {
-    guard isLoaded, !isReleased, !isPictureInPicture, !isFullscreen else {
-        return .keep
-    }
+    guard isLoaded, !isReleased, !isPictureInPicture, !isFullscreen else { return .keep }
     return isAppeared ? .releaseWhenHidden : .release
 }
 
 func galleryPlaybackResumeTimestamp(timestamp: Double, duration: Double) -> Double {
-    guard timestamp.isFinite, duration.isFinite, timestamp > 0 else {
-        return 0
-    }
-    if duration > 0, timestamp >= duration - galleryPlaybackEndTolerance {
-        return 0
-    }
-    return timestamp
+    guard timestamp.isFinite, duration.isFinite, timestamp > 0 else { return 0 }
+    return duration > 0 && timestamp >= duration - galleryPlaybackEndTolerance ? 0 : timestamp
 }
 
 let galleryPlaybackEndTolerance: Double = 0.5
@@ -31,12 +24,8 @@ enum GalleryPlaybackStoredPosition: Equatable {
 }
 
 func galleryPlaybackStoredPosition(timestamp: Double, duration: Double, isPlaying: Bool) -> GalleryPlaybackStoredPosition {
-    guard duration >= 10 else {
-        return .keep
-    }
-    if timestamp >= duration - 5 {
-        return .clear
-    }
+    guard duration >= 10 else { return .keep }
+    if timestamp >= duration - 5 { return .clear }
     return isPlaying ? .save(timestamp) : .keep
 }
 
@@ -45,9 +34,7 @@ final class GalleryPlaybackRetention {
     private(set) var isAppeared: Bool = false
     private var releaseWhenHidden: Bool = false
 
-    var isReleased: Bool {
-        return resumeTimestamp != nil
-    }
+    var isReleased: Bool { resumeTimestamp != nil }
 
     func requestRelease(isLoaded: Bool, isPictureInPicture: Bool, isFullscreen: Bool, position: () -> (timestamp: Double, duration: Double), release: () -> Void) {
         switch galleryPlaybackReleaseDecision(isLoaded: isLoaded, isReleased: isReleased, isAppeared: isAppeared, isPictureInPicture: isPictureInPicture, isFullscreen: isFullscreen) {
@@ -75,15 +62,10 @@ final class GalleryPlaybackRetention {
         return pending
     }
 
-    func cancelPendingRelease() {
-        releaseWhenHidden = false
-    }
+    func cancelPendingRelease() { releaseWhenHidden = false }
 
     func restore() -> Double? {
-        guard let resumeTimestamp else {
-            return nil
-        }
-        self.resumeTimestamp = nil
+        defer { resumeTimestamp = nil }
         return resumeTimestamp
     }
 }

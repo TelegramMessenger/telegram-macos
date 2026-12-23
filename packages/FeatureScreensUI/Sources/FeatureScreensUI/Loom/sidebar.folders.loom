@@ -19,6 +19,14 @@ state list = ["width": 0, "height": 0, "rootX": 0, "rootY": 0]
 
 state titleWidth = 0
 state preview = nil
+state selectedElementId = ""
+
+on appear() { selectedElementId = selectedFolderElementId() }
+
+on previewFolder(id) {
+    preview = first(m.rows, row => "folder." + row.id == id)
+    selectedElementId = selectedFolderElementId()
+}
 
 on hostResized() {
     if titleWidth != max(1, pw - 10) {
@@ -30,6 +38,7 @@ on hostResized() {
 on update(v) {
     titleWidth = max(1, pw - 10)
     m = [...v, "rows": map(v.rows, row => folderMetrics(row))]
+    selectedElementId = selectedFolderElementId()
     if paneTop() != pane {
         pane = paneTop()
         emit("pane", pane)
@@ -84,7 +93,7 @@ func folderDimensions(r) = ["iw": r.iw, "ih": r.ih, "tw": r.tw, "th": r.th, "bw"
 func folderSelected(id) = id == (m.selectedId ?? "")
 func selectedFolderRowId() = any(m.rows, row => folderSelected(row.id)) ? m.selectedId : ""
 func selectedFolderElementId() = selectedFolderRowId() == "" ? "" : "folder." + selectedFolderRowId()
-func dropFolderSelected(id) = id == selectedFolderElementId()
+func dropFolderSelected(id) = id == selectedElementId
 
 component Folder(r, selectedText) {
     SidebarFolderItem(id: r.id, icon: r.icon, spans: r.spans, selected: folderSelected(r.id),
@@ -110,7 +119,7 @@ if preview != nil {
                 badge: "", unmuted: false, width: pw, scale: m.scale,
                 metrics: [...folderDimensions(preview), "drop": mode], cutout: folderCutout(preview))
         }
-    }
+    }.id(dropFolderSelected("folder." + preview.id) ? "drop.selected" : "drop.idle")
 } else {
     SidebarFolderSurface {
         let fh = footer()

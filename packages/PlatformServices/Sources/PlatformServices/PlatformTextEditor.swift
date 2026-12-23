@@ -126,11 +126,17 @@ public struct PlatformTextMenu {
     public init(settings: PlatformTextMenuItem) { self.settings = settings }
 }
 
-public protocol PlatformTextEditorHost: PlatformTextLineRules {
-    var acceptsPastedImages: Bool { get }
-    var allowsInputContextChanges: Bool { get }
+public protocol PlatformTextEditingHost: AnyObject {
     func allowsEditorChange(in range: NSRange, replacement: String) -> Bool
     func filterEditorSelection(_ proposed: NSRange, from current: NSRange) -> NSRange
+    func editorTextChanged()
+    func editorSelectionChanged()
+    func editorHistoryApplied()
+}
+
+public protocol PlatformTextEditorHost: PlatformTextEditingHost, PlatformTextLineRules {
+    var acceptsPastedImages: Bool { get }
+    var allowsInputContextChanges: Bool { get }
     func insertFromInputContext(_ text: String, native: () -> Void)
     func editorAcceptsFirstMouse(_ event: PlatformInputEvent) -> Bool
     func handleEditorPress(_ event: PlatformInputEvent, native: () -> Void)
@@ -147,20 +153,12 @@ public protocol PlatformTextEditorHost: PlatformTextLineRules {
     func editorLayoutCompleted()
     func editorDidBeginEditing()
     func editorDidFinishEditing()
-    func editorTextChanged()
-    func editorSelectionChanged()
-    func editorHistoryApplied()
     func editorWillChangeResponder()
 }
 
-public protocol PlatformTextEditor: AnyObject {
-    var host: PlatformTextEditorHost? { get set }
-    var surface: PlatformHost { get }
-    var layout: PlatformTextLayout { get }
-    var isSettled: Bool { get }
+public protocol PlatformTextEditing: AnyObject {
     var string: String { get }
     var typingAttributes: [NSAttributedString.Key: Any] { get set }
-    var defaultAttributes: [NSAttributedString.Key: Any] { get set }
     func attributedString() -> NSAttributedString
     func selectedRange() -> NSRange
     func setSelectedRange(_ range: NSRange)
@@ -169,14 +167,22 @@ public protocol PlatformTextEditor: AnyObject {
     func unmarkText()
     func insertText(_ text: String, replacementRange: NSRange)
     func replaceText(in range: NSRange, with text: NSAttributedString)
-    func copySelection()
-    func deleteSelection()
-    func scrollRangeToVisible(_ range: NSRange)
 
     var isApplyingHistory: Bool { get }
     var allowsHistoryChanges: (() -> Bool)? { get set }
     func registerUndo(named name: String?, _ action: @escaping () -> Void)
     func clearHistory()
+}
+
+public protocol PlatformTextEditor: PlatformTextEditing {
+    var host: PlatformTextEditorHost? { get set }
+    var surface: PlatformHost { get }
+    var layout: PlatformTextLayout { get }
+    var isSettled: Bool { get }
+    var defaultAttributes: [NSAttributedString.Key: Any] { get set }
+    func copySelection()
+    func deleteSelection()
+    func scrollRangeToVisible(_ range: NSRange)
 
     var textInset: CGSize { get set }
     var alignment: PlatformTextAlignment { get set }
@@ -195,10 +201,13 @@ public protocol PlatformTextEditor: AnyObject {
     func setAccessibilityLabel(_ label: String?)
 }
 
+public extension PlatformTextEditing {
+    func hasMarkedText() -> Bool { markedRange().location != NSNotFound }
+}
+
 public extension PlatformTextEditor {
     var textStorage: NSMutableAttributedString { layout.text }
     var textContainerOrigin: CGPoint { CGPoint(x: textInset.width, y: textInset.height) }
-    func hasMarkedText() -> Bool { markedRange().location != NSNotFound }
 }
 
 public protocol PlatformTextEditors: AnyObject {

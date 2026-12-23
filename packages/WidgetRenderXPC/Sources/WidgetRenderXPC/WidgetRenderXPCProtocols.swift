@@ -2,22 +2,6 @@ import Foundation
 import LoomAssetWire
 @_exported import WidgetRenderContract
 
-public protocol WidgetRenderServiceXPC: AnyObject {
-    func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void)
-    func prewarm(width: Double, scale: Double)
-    func load()
-    func send(_ json: String)
-    func setTheme(_ theme: String)
-    func setVisible(_ visible: Bool)
-    func setSize(width: Double, height: Double, scale: Double)
-    func setViewport(top: Double, height: Double)
-    func update(settings: Data)
-    func input(_ event: Data)
-    func ask(_ request: Data, reply: @escaping (Data) -> Void)
-    func shown(frame: Int)
-    func destroy()
-}
-
 public enum WidgetRenderXPCInterface {
     public static let openTimeout: TimeInterval = 15
     public static let initialSlots = WidgetRenderLimits.initialSlots

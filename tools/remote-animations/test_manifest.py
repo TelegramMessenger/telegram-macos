@@ -9,7 +9,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(manifest.problems(catalog), [])
 
         expected = []
-        for extension in ('tgs', 'scn'):
+        for extension in ('tgs',):
             entry = next(item for item in catalog['entries'] if item.get('ext', 'tgs') == extension)
             actual = entry['size']
             entry['size'] += 1

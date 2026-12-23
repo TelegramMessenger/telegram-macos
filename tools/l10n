@@ -9,6 +9,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 
+from checkout_links import checkout_links, source_paths
 from l10n_catalog import Catalog, CatalogError, ENGLISH_CATALOG, LEGACY_POSITION_LAYOUTS, parameter_types, read_catalog
 from l10n_generate import PLURAL_FORMS, is_generated, render
 from l10n_source import find_targets, rewrite, scan_file
@@ -47,7 +48,7 @@ def _scan_files(paths):
         return dict(pool.imap(scan_file, paths, chunksize=32))
 
 
-def collect(targets, catalog, root):
+def collect(targets, catalog, root, links):
     accessors = defaultdict(dict)
     used_keys = set()
     references = {}
@@ -57,7 +58,7 @@ def collect(targets, catalog, root):
     unique_paths = set()
     for target in targets:
         paths = [
-            path for path in target.sources
+            path for path in source_paths(target.sources, links)
             if not (target.name == "Localization" and path.name == "Localizable.swift")
         ]
         target_paths[target] = paths
@@ -147,6 +148,8 @@ def source_changes(root, references, catalog):
         for reference in target_refs:
             if reference.kind == "legacy":
                 path = require_workspace_file(root, reference.file)
+                if path.is_relative_to(root / "submodules"):
+                    raise ValueError(f"cannot migrate a submodule source: {path}")
                 grouped[path][reference.begin] = reference
     changes = {}
     for path, refs in grouped.items():
@@ -225,8 +228,9 @@ def main(argv=None):
             for target in targets:
                 print(f"{target.package_dir.relative_to(root).as_posix()}:{target.name}\t{output_for(target).relative_to(root).as_posix()}")
             return 0
+        links = checkout_links(root, include_submodules=True, index_root=os.environ.get("TG_L10N_INDEX_ROOT"))
         catalog = Catalog.load(root / ENGLISH_CATALOG)
-        accessors, used_keys, references = collect(targets, catalog, root)
+        accessors, used_keys, references = collect(targets, catalog, root, links)
         if args.command == "lint":
             return int(lint(root, catalog, used_keys, args.all))
         issues = list(catalog.placeholder_issues)
@@ -239,10 +243,10 @@ def main(argv=None):
         if args.command == "migrate":
             migrated = source_changes(root, references, catalog)
             added_owners = [target for target in known_targets if target not in references and any(
-                path.resolve() in migrated for path in target.sources if path.suffix == ".swift"
+                path.resolve() in migrated for path in source_paths(target.sources, links) if path.suffix == ".swift"
             )]
             if added_owners:
-                owner_accessors, _, owner_references = collect(added_owners, catalog, root)
+                owner_accessors, _, owner_references = collect(added_owners, catalog, root, links)
                 accessors.update(owner_accessors)
                 references.update(owner_references)
                 targets.extend(added_owners)

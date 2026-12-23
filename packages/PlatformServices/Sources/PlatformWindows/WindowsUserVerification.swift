@@ -66,7 +66,7 @@ public final class WindowsUserVerification: PlatformUserVerification {
     }
 
     public func verify(_ method: PlatformUserVerificationMethod, reason: String, completion: @escaping (Result<Void, PlatformUserVerificationError>) -> Void) -> PlatformObservation {
-        let message = reason.replacingOccurrences(of: "\0", with: "")
+        let message = String(String.UnicodeScalarView(reason.unicodeScalars.filter { $0.value != 0 }))
         let request = WindowsHelloRequest(host: host, method: method, message: message, onMain: onMain, completion: completion)
         let previous: WindowsHelloRequest? = lock.withLock {
             defer { last = request }

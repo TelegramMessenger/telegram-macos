@@ -627,7 +627,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     public func transcribeGlyph(stableId: UInt32, state: String, color: PlatformColor) -> (image: String, animation: String) {
-        let family = ChatLoomDrawnLottie.family(state)
+        let family = Self.transcribeFamily(state)
         let resting: LocalAnimatedSticker
         switch family {
         case "locked": resting = .transcription_locked
@@ -653,12 +653,12 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
         tracked.values.first { $0.message.stableId == stableId && isCurrent($0) }
     }
 
-    public func control(source: String, size: NSSize) -> LoomNativeControl? {
-        guard source.hasPrefix(Self.prefix) else { return nil }
+    private func lottieLayer(_ source: String) -> LoomHostedLayer? {
         let parts = source.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
         guard parts.count >= 2, parts[0] == "lottie", let id = UInt32(parts[1]),
               let transition = transcribeTransitions[id], transition.source == source else { return nil }
-        return ChatLoomDrawnLottie(animation: transition.animation, color: transition.color, size: size) { [weak self] in
+        let animation = transition.animation
+        return ChatLoomDrawnLocalStickerLayer(sticker: animation, policy: .onceEnd, data: { animation.data }, colors: [.init(keyPath: "", color: transition.color)]) { [weak self] in
             guard let self, self.transcribeTransitions[id]?.source == source else { return }
             self.transcribeTransitions[id] = nil
             if let item = self.entry(stableId: id)?.item { ChatLoomDrawnRichTextRefresh.invalidate(item) }
@@ -667,7 +667,15 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
 
     private static let playerPrefix = prefix + "player:"
 
-    public static func hostsLayer(_ source: String) -> Bool { source.hasPrefix(playerPrefix) }
+    private static let lottiePrefix = prefix + "lottie:"
+
+    private static func transcribeFamily(_ state: String) -> String {
+        if state.hasPrefix("expanded") { return "expanded" }
+        if state == "collapsed" || state.hasPrefix("possible") { return "collapsed" }
+        return state
+    }
+
+    public static func hostsLayer(_ source: String) -> Bool { source.hasPrefix(playerPrefix) || source.hasPrefix(lottiePrefix) }
 
     public static func protectedVideo(context: any AccountContextProtocol, message: Message, file: TelegramMediaFile, size: CGSize, resources: Signal<URL?, NoError>) -> (layer: LoomHostedLayer, surface: LoomHostLayer, stop: () -> Void) {
         let video = ChatLoomRoundVideoLayer(source: nil, context: context, message: message, file: file, size: size, protected: true, resources: resources)
@@ -675,6 +683,7 @@ public final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     public func hostedLayer(source: String, size: CGSize) -> LoomHostedLayer? {
+        if source.hasPrefix(Self.lottiePrefix) { return lottieLayer(source) }
         let mirror = source.hasSuffix(":mirror")
         let key = mirror ? String(source.dropLast(7)) : source
         guard Self.hostsLayer(key), let id = UInt32(key.dropFirst(Self.playerPrefix.count)),
@@ -852,28 +861,6 @@ public final class ChatLoomDrawnAudioImages: LoomImageSource {
     }
 
     public func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
-}
-
-final class ChatLoomDrawnLottie: LoomHostedControl {
-    private let player: LottiePlayerView
-
-    init?(animation: LocalAnimatedSticker, color: PlatformColor, size: NSSize, finished: @escaping () -> Void) {
-        guard let data = animation.data else { return nil }
-        player = LottiePlayerView(frame: size.bounds)
-        super.init(player)
-        player.isEventLess = true
-        let colors: [LottieColor] = [.init(keyPath: "", color: color)]
-        let lottie = LottieAnimation(compressed: data, key: .init(key: .bundle(animation.rawValue), size: size),
-                                    playPolicy: .onceEnd, colors: colors, runOnQueue: .mainQueue())
-        lottie.onFinish = finished
-        player.set(lottie)
-    }
-
-    static func family(_ state: String) -> String {
-        if state.hasPrefix("expanded") { return "expanded" }
-        if state == "collapsed" || state.hasPrefix("possible") { return "collapsed" }
-        return state
-    }
 }
 
 final class ChatLoomModelPreview: LoomHostedControl {

@@ -6,7 +6,7 @@ import LoomUI
 import InputDataUI
 import LoomCore
 
-public final class ChatListSearchField: NSObject {
+public final class ChatListSearchField {
     private static let documentID = "chatlist.search-field"
     private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
 
@@ -27,7 +27,6 @@ public final class ChatListSearchField: NSObject {
         self.searchTheme = searchTheme
         self.searchImageScale = imageScale
         self.loom = LoomSearchField(frame: frameRect, style: Self.style(searchTheme ?? presentation.search, imageScale: imageScale), editorOnly: true)
-        super.init()
         loom.onWindowDeparture = { [weak self] in
             self?.removeHandlers()
         }

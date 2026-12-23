@@ -26,6 +26,8 @@ public struct WindowsMediaTimeline: Equatable, Sendable {
     public let end: Int64
     public let minimumSeek: Int64
     public let maximumSeek: Int64
+
+    fileprivate var atEnd: Bool { position >= end }
 }
 
 public struct WindowsMediaState: Equatable, Sendable {
@@ -186,7 +188,8 @@ public final class WindowsMediaControls: PlatformMediaControls {
         if next.state.isNextEnabled != last.state.isNextEnabled || next.state.isPreviousEnabled != last.state.isPreviousEnabled { changes.insert(.buttons) }
         let isSeekable = next.state.timeline.maximumSeek > next.state.timeline.minimumSeek
         let wasSeekable = last.state.timeline.maximumSeek > last.state.timeline.minimumSeek
-        if next.state.timeline.end != last.state.timeline.end || isSeekable != wasSeekable || next.advance != last.advance { changes.insert(.timeline) }
+        if next.state.timeline.end != last.state.timeline.end || next.state.timeline.atEnd != last.state.timeline.atEnd ||
+            isSeekable != wasSeekable || next.advance != last.advance { changes.insert(.timeline) }
         if abs(next.position - last.expected(at: time)) > (next.advance > 0 ? 0.5 : 0.01) { changes.insert(.timeline) }
         if next.advance > 0, next.position != last.position, time - last.at >= Self.timelineInterval { changes.insert(.timeline) }
         guard !changes.isEmpty else { return nil }
@@ -195,7 +198,7 @@ public final class WindowsMediaControls: PlatformMediaControls {
     }
 
     private func refreshDelay() -> TimeInterval? {
-        guard let shown = shown, shown.advance > 0, shown.state.timeline.position < shown.state.timeline.end else { return nil }
+        guard let shown = shown, shown.advance > 0, !shown.state.timeline.atEnd else { return nil }
         return max(0.1, shown.at + Self.timelineInterval - now())
     }
 
@@ -255,7 +258,9 @@ public final class WindowsMediaControls: PlatformMediaControls {
         return available.allows(command) ? command : nil
     }
 
-    private static func text(_ value: String) -> String { value.replacingOccurrences(of: "\0", with: "") }
+    private static func text(_ value: String) -> String {
+        String(String.UnicodeScalarView(value.unicodeScalars.filter { $0.value != 0 }))
+    }
 
     private static func ticks(_ seconds: Double) -> Int64 {
         Int64(exactly: (seconds * WindowsMediaTimeline.ticksPerSecond).rounded()) ?? .max

@@ -67,7 +67,9 @@ public struct PlatformImage: Equatable {
         self.init(width: width, height: height, scale: scale, storage: MemoryImage(pixels))
     }
 
-    public static func == (lhs: PlatformImage, rhs: PlatformImage) -> Bool { lhs.storage.identity === rhs.storage.identity && lhs.scale == rhs.scale }
+    public static func == (lhs: PlatformImage, rhs: PlatformImage) -> Bool {
+        lhs.storage.identity === rhs.storage.identity && lhs.width == rhs.width && lhs.height == rhs.height && lhs.scale == rhs.scale
+    }
     public var pixels: PlatformPixels? { storage.pixels() }
     public func pixels(width: Int, height: Int, colorSpace: PlatformColorSpace? = nil) -> PlatformPixels? {
         guard width > 0, height > 0 else { return nil }

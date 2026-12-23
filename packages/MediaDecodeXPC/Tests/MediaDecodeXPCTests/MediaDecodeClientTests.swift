@@ -495,13 +495,16 @@ final class MediaDecodeClientTests: XCTestCase {
                 }
                 return true
             }
-            let client = helper.client(), durations = Locked<[Double]>([])
-            for _ in 0 ..< 4 { client.metadata(path: url.path) { result in if case let .success(value) = result { durations.withLock { $0.append(value.duration) } } } }
+            let client = helper.client(), received = Locked<[MediaDecodeMetadata]>([])
+            for _ in 0 ..< 4 { client.metadata(path: url.path) { result in if case let .success(value) = result { received.withLock { $0.append(value) } } } }
             awaitTrue("asked") { held.current != nil }
-            held.current?(FakeMediaHelper.message(MediaDecodeReply(.facts, values: facts)))
-            awaitTrue("all answered") { durations.current == [2, 2, 2, 2] }
+            held.current?(FakeMediaHelper.message(MediaDecodeReply(.facts, values: facts, title: "Demo Track", performer: "Demo Artist")))
+            awaitTrue("all answered") { received.current.count == 4 }
+            XCTAssertEqual(received.current.map(\.duration), [2, 2, 2, 2])
+            XCTAssertEqual(received.current.map(\.title), ["Demo Track", "Demo Track", "Demo Track", "Demo Track"])
+            XCTAssertEqual(received.current.map(\.performer), ["Demo Artist", "Demo Artist", "Demo Artist", "Demo Artist"])
             let cached: Result<MediaDecodeMetadata, MediaDecodeError> = try awaitValue { client.metadata(path: url.path, completion: $0) }
-            XCTAssertTrue(try cached.get().hasVideo); XCTAssertEqual(helper.count(.metadata), 1)
+            XCTAssertTrue(try cached.get().hasVideo); XCTAssertEqual(try cached.get().title, "Demo Track"); XCTAssertEqual(try cached.get().performer, "Demo Artist"); XCTAssertEqual(helper.count(.metadata), 1)
             for _ in 0 ..< 2 {
                 let timing: Result<MediaDecodeTiming, MediaDecodeError> = try awaitValue { client.timing(path: url.path, completion: $0) }
                 guard case .failure(.poisoned) = timing else { return XCTFail("\(timing)") }

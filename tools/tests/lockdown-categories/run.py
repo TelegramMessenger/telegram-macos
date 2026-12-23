@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix="lockdown-categories-") as temporary:
 import PackageDescription
 let package = Package(name: "LockdownCategories", platforms: [.macOS(.v10_13)], dependencies: [.package(path: "{lockdown}")], targets: [.target(name: "LocalAgent", dependencies: [.product(name: "LockdownMode", package: "LockdownMode")], path: "Sources"), .testTarget(name: "LocalAgentTests", dependencies: ["LocalAgent", .product(name: "LockdownMode", package: "LockdownMode")], path: "Tests")])
 ''')
-    for name in ["LocalAgentPermissions.swift", "AIAgentAccess.swift"]:
+    for name in ["LocalAgentPermissions.swift", "AIAgentAccess.swift", "LocalAgentPasscodeGate.swift"]:
         shutil.copy(source / name, package / "Sources" / name)
     models = (source / "LocalAgentModels.swift").read_text()
     (package / "Sources/LocalAgentChat.swift").write_text(models[:models.index("public enum LocalAgentDayEdge")])
@@ -36,55 +36,17 @@ let package = Package(name: "LockdownCategories", platforms: [.macOS(.v10_13)], 
     miniapp = miniapp[:miniapp.index("extension TelegramAgentEnvironment")].replace("import SwiftSignalKit\n", "").replace("import Localization\n", "")
     (package / "Sources/MiniAppActions.swift").write_text(miniapp)
     shutil.copy(source / "Areas/MiniAppScript.swift", package / "Sources")
+    (package / "Sources/Strings.swift").write_text((source / "Strings+LocalAgent.swift").read_text().replace("import Localization\n", ""))
     params = (source / "LocalAgentActionDispatcher+Params.swift").read_text()
     actions = (source / "LocalAgentActions.swift").read_text()
     environment = (root / "tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests/FakeEnvironment.swift").read_text()
     adapter = r'''import Foundation
 import LockdownMode
-enum L10n {
-    static let miniAppActionsControlUnavailable = "unavailable"
-    static let miniAppActionsNoneOpen = "none"
-    static let miniAppActionsSeeWhichMiniAppsAreOpen = "list"
-    static let miniAppActionsClickInMiniAppQuestion = "click?"
-    static let miniAppActionsClick = "click"
-    static let miniAppActionsTypeInMiniAppQuestion = "type?"
-    static let miniAppActionsAndSubmitIt = " and submit"
-    static let miniAppActionsType = "type"
-    static let miniAppActionsPressMiniAppButtonQuestion = "press?"
-    static let miniAppActionsPress = "press"
-    static let miniAppActionsCloseMiniAppQuestion = "close?"
-    static let miniAppActionsClose = "close"
-    static let miniAppActionsRunCodeInMiniAppQuestion = "run?"
-    static let miniAppActionsRun = "run"
-    static let localAgentActionDispatcherParamsAgentRequest = "request"
-    static let localAgentActionDispatcherParamsAllow = "allow"
-    static func miniAppActionsInstantViewReadOnly(_ title: String) -> String { title }
-    static func miniAppActionsClosedOrLoading(_ title: String) -> String { title }
-    static func miniAppActionsReadTheMiniApp(_ title: String) -> String { title }
-    static func miniAppActionsClickConfirmation(_ what: String, _ title: String) -> String { "\(what) \(title)" }
-    static func miniAppActionsTypeConfirmation(_ preview: String, _ title: String, _ submit: String) -> String { "\(preview) \(title)\(submit)" }
-    static func miniAppActionsScrollTheMiniApp(_ title: String) -> String { title }
-    static func miniAppActionsNoMainButton(_ title: String) -> String { title }
-    static func miniAppActionsNoSecondaryButton(_ title: String) -> String { title }
-    static func miniAppActionsPressConfirmation(_ label: String, _ title: String) -> String { "\(label) \(title)" }
-    static func miniAppActionsNoControlButton(_ title: String, _ control: String) -> String { "\(title) \(control)" }
-    static func miniAppActionsCloseConfirmation(_ title: String) -> String { title }
-    static func miniAppActionsCloseUnavailable(_ title: String) -> String { title }
-    static func miniAppActionsRunCodeConfirmation(_ title: String, _ preview: String) -> String { "\(title) \(preview)" }
-    static func localAgentActionDispatcherParams(_ what: String) -> String { what }
+enum Localization {
+    struct PluralHashes { init(zeroHolder: UInt64, zero: UInt64, one: UInt64, two: UInt64, few: UInt64, many: UInt64, other: UInt64) {} }
+    static func translate(key: String, hash: UInt64, _ arguments: [Any] = []) -> String { ([key] + arguments.map { "\($0)" }).joined(separator: " ") }
+    static func translate(key: String, pluralHashes: PluralHashes, _ arguments: [Any] = []) -> String { ([key] + arguments.map { "\($0)" }).joined(separator: " ") }
 }
-struct LocalAgentStrings {
-    let localAgentActionsTheUserTurnedOffTelegramActionsForTheAgent = "disabled"
-    let localAgentActionsTelegramIsLockedUnlockTelegramAndMakeANew = "locked"
-    let localAgentActionsTheUserDeclinedThisRequest = "declined"
-    let localAgentActionsThisNeedsTheUserSConfirmationAndThisRequest = "would ask"
-    func localAgentActionsNotAllowedByTheUserSTelegramPermissions(_ action: String) -> String { action }
-    func localAgentActionsLockdownActionDisabled(_ action: String) -> String { action }
-    func localAgentActionsIsNeverAvailableToTheAgentSecretChatsAnd(_ title: String) -> String { title }
-    func localAgentActionsTheUserBlockedTheAgentFrom(_ title: String) -> String { title }
-    func localAgentActionsNoChatMatches(_ reference: String) -> String { reference }
-}
-func strings() -> LocalAgentStrings { LocalAgentStrings() }
 public enum AIAssistantRecord { public struct IncomingFile: Equatable {} }
 enum LocalAgentClient { static let isSandboxed = false; static let appGroup = ""; static let harnessHomeOverride: String? = nil }
 enum LocalAgentUIControl { static func beginWaiting() {}; static func endWaiting() {} }
@@ -93,11 +55,18 @@ final class FakeEnvironment: LocalAgentMiniAppsEnvironment {
     var approve = true
     var confirmations: [LocalAgentConfirmation] = []
 '''
-    fixture = environment[environment.index("    var miniAppPages:"):environment.index("    var passcodeGate")]
+    fixture = environment[environment.index("    var miniAppPages:"):environment.index("    var onRecentChats")] + "    var unanswered = false\n    var defers = false\n"
     adapter += fixture + block(environment, "    func confirm(") + "\n}\n"
     adapter += block(models, "public struct LocalAgentConfirmation") + "\n"
     adapter += block(actions, "public enum LocalAgentActionError") + "\n"
     adapter += block(params, "final class LocalAgentDraftApproval") + "\n"
+    always = (source / "LocalAgentAlwaysAllow.swift").read_text()
+    deferred = (source / "LocalAgentDeferredApproval.swift").read_text()
+    pending = (source / "LocalAgentPendingConfirmation.swift").read_text()
+    for text, marker in [(always, "public struct LocalAgentAlwaysRule"), (always, "public enum LocalAgentOneTime"), (always, "public final class LocalAgentAlwaysOffer"), (deferred, "public enum LocalAgentApprovalWindow"), (deferred, "public struct LocalAgentDeferredCall"), (deferred, "public struct LocalAgentApprovalFingerprint"), (deferred, "public struct LocalAgentAwaitingApproval")]:
+        adapter += block(text, marker) + "\n"
+    adapter += "public final class LocalAgentAlwaysAllow { public static let shared = LocalAgentAlwaysAllow(); public func grant(_ scope: LocalAgentAlwaysOffer.Scope, account: Int64? = nil) {} }\n"
+    adapter += "public final class LocalAgentPendingConfirmation {\n" + block(pending, "    public enum Outcome") + "\n}\n"
     adapter += r'''
 final class LocalAgentActionDispatcher {
     let environment: FakeEnvironment
@@ -105,6 +74,11 @@ final class LocalAgentActionDispatcher {
     var lockdownCategory: LockdownMode.Category?
     var isAuthorized = true
     var approval: LocalAgentDraftApproval?
+    var chatKey: String?
+    var currentCall: (action: String, params: [String: Any])?
+    var callerAgent: Int?
+    var fromHook = false
+    func preparedForAlways(_ confirmation: LocalAgentConfirmation) -> (skip: Bool, confirmation: LocalAgentConfirmation) { (false, confirmation) }
     init(environment: FakeEnvironment, permissions: @escaping () -> LocalAgentPermissions) { self.environment = environment; self.permissions = permissions }
     func perform(action: String, params: [String: Any]) -> Result<Any, LocalAgentActionError> {
         let permissions = permissions()
@@ -117,8 +91,11 @@ final class LocalAgentActionDispatcher {
     }
     static let pointLimit: Double = 100_000
 '''
+    for line in actions.splitlines():
+        if line.lstrip().startswith(("public static let foregroundActions", "static let approveAction")):
+            adapter += line + "\n"
     for marker in ["    func request(", "    func confirmIfNeeded(", "    static func optionalInt(", "    static func string(", "    static func int(", "    static func pointProblem("]:
-        adapter += block(params, marker) + "\n"
+        adapter += block(params, marker).replace(" ?? (environment as? TelegramAgentEnvironment).map { String($0.context.peerId.toInt64()) }", "") + "\n"
     adapter += "}\n"
     (package / "Sources/DispatcherAdapters.swift").write_text(adapter)
     catalog = json.loads((source / "Resources/telegram-tools.json").read_text())
@@ -127,6 +104,7 @@ final class LocalAgentActionDispatcher {
     (package / "Sources/Catalog.swift").write_text("enum LocalAgentCatalog { static let defaultRules: [String: LocalAgentRule] = [" + rules + "] }\n")
     for name in ["LockdownAssistantRuleTests.swift", "LockdownMiniAppDispatchTests.swift"]:
         shutil.copy(root / "tools/agent-harness/Packages/LocalAgent/Tests/LocalAgentTests" / name, package / "Tests")
+    (package / "Tests/LocalAgentTestCase.swift").write_text("import XCTest\nclass LocalAgentTestCase: XCTestCase {}\n")
     website = (root / "packages/WebAppUI/Sources/WebAppUI/WebsitePage.swift").read_text()
     navigation = r'''import Foundation
 import LockdownMode
@@ -139,6 +117,10 @@ struct Value {
     static func string(_ value: String) -> Value { Value(asInt: nil, asString: value) }
     static let null = Value(asInt: nil, asString: nil)
 }
+struct PlatformWebRequest {
+    let url: URL
+    init(_ url: URL) { self.url = url }
+}
 final class NavigationWebView {
     var actions: [String] = []
     func reload() { actions.append("reload") }
@@ -146,13 +128,13 @@ final class NavigationWebView {
     func goBack() { actions.append("back") }
     func goForward() { actions.append("forward") }
     func go(to item: String) { actions.append(item) }
-    func load(_ request: URLRequest) { actions.append(request.url!.absoluteString) }
+    func load(_ request: PlatformWebRequest) { actions.append(request.url.absoluteString) }
 }
 struct BrowserHooks {
     static let shared = BrowserHooks()
     func explicitUrl(_ value: String) -> String { value }
 }
-enum L {
+enum NavigationStrings {
     enum inApp {
         static let linksOpenLinkTitle = "Open Link"
         static let linksOpenLink = "Open"
@@ -175,7 +157,7 @@ final class BrowserNavigationHarness {
     var backList: [String] = []
     var forwardList: [String] = []
 '''
-    navigation += block(website, "    func navigate(_ command: String, target: Value)") + "\n"
+    navigation += block(website, "    func navigate(_ command: String, target: Value)").replace(" L.", " NavigationStrings.") + "\n"
     navigation += "}\n"
     (package / "Sources/BrowserNavigation.swift").write_text(navigation)
     shutil.copy(Path(__file__).with_name("BrowserNavigationTests.swift"), package / "Tests")

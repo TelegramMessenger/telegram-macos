@@ -10,6 +10,10 @@ final class PlatformCaptureDevicesTests: XCTestCase {
         XCTAssertNil(devices.defaultMicrophone)
         XCTAssertEqual(devices.audioOutputs, [])
         XCTAssertEqual(devices.defaultAudioOutputID, "")
+        XCTAssertNil(devices.cameraPreview(uniqueID: "camera", mirrored: true, fills: true))
+        let reported = expectation(description: "preview changes reported")
+        devices.afterCameraPreviewChanges { reported.fulfill() }
+        wait(for: [reported], timeout: 5)
         XCTAssertNil(platform.sounds.repeatingSound(contentsOf: URL(fileURLWithPath: "/ring.m4a"), repeats: -1))
     }
 

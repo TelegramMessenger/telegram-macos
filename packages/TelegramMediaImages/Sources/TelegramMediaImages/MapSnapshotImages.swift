@@ -2,7 +2,7 @@ import ImageDecodeXPC
 import Foundation
 import SwiftSignalKit
 import TelegramCore
-import LoomUI
+import LoomCore; import LoomUI
 import RangeSet
 import FoundationUtils
 import TelegramMediaResources
@@ -33,17 +33,16 @@ public func chatMapSnapshotImage(account: Account, resource: MapSnapshotMediaRes
     }
 }
 
-func drawChatMapSnapshotImage(arguments: TransformImageArguments, data: ImageRenderData) -> CGContext? {
-    arguments.bitmap(scale: arguments.scale) { context in
+func drawChatMapSnapshotImage(arguments: TransformImageArguments, data: ImageRenderData) -> LoomPicture? {
+    arguments.picture(scale: arguments.scale) { drawing in
         guard let bytes = data.fullSizeData else { return }
-        context.setBlendMode(.copy)
         if let image = decodeFullMediaImage(bytes) {
-            if arguments.underfills { context.fill(arguments.drawingRect) }
-            context.interpolationQuality = .medium
-            context.draw(image, in: arguments.centered(snappedToBoundingSize(image.size.aspectFilled(arguments.boundingSize), arguments), scale: System.backingScale))
+            if arguments.underfills { drawing.fill(arguments.drawingRect, blend: .copy) }
+            drawing.draw(image, in: arguments.centered(snappedToBoundingSize(image.size.aspectFilled(arguments.boundingSize), arguments), scale: System.backingScale), quality: .medium, blend: .copy)
         } else {
-            if case let .color(color)? = arguments.emptyColor { context.setFillColor(color) } else { context.setFillColor(.white) }
-            context.fill(arguments.drawingRect)
+            var fill = LoomColor.white
+            if case let .color(color)? = arguments.emptyColor { fill = color }
+            drawing.fill(arguments.drawingRect, fill, blend: .copy)
         }
     }
 }

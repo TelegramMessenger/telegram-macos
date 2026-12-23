@@ -34,6 +34,7 @@ let package = Package(
             dependencies: [
                 "IsolatedFixtureHelper",
                 "IsolatedProcess",
+                "IsolatedProcessNative",
                 "IsolatedServiceChecks",
                 "IsolatedServiceProbes",
                 .product(name: "PlatformServices", package: "PlatformServices"),

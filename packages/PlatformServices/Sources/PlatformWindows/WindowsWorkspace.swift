@@ -19,6 +19,7 @@ public final class WindowsWorkspace: PlatformWorkspace {
     public var linkHandler: WindowsLinkHandler?
     private let shell: WindowsShellBus
     private let icons: WindowsFileIcons?
+    private let thumbnails: WindowsFileThumbnails?
     private let events: WindowsSessionEvents?
     private let processShell: WindowsProcessShell?
     private let base: PlatformWorkspace
@@ -28,12 +29,14 @@ public final class WindowsWorkspace: PlatformWorkspace {
         shell: WindowsShellBus,
         events: WindowsSessionEvents? = nil,
         base: PlatformWorkspace,
-        fileIcons: WindowsFileIconShell? = nil,
+        fileIcons: WindowsFileIconShell? = WindowsWorkspace.systemFileIcons(),
         processShell: WindowsProcessShell? = nil,
+        thumbnails: WindowsFileThumbnails? = nil,
         deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
     ) {
         self.shell = shell
         icons = fileIcons.map(WindowsFileIcons.init)
+        self.thumbnails = thumbnails
         self.events = events
         self.processShell = processShell
         self.base = base
@@ -75,20 +78,21 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
 
     public func activateFileViewerSelecting(_ urls: [URL]) {
-        var folderOrder: [String] = []
-        var canonicalFolders: [String: String] = [:]
-        var grouped: [String: [String]] = [:]
-        var seenFiles: [String: Set<String>] = [:]
+        typealias PathKey = [UInt16]
+        var folderOrder: [PathKey] = []
+        var canonicalFolders: [PathKey: String] = [:]
+        var grouped: [PathKey: [String]] = [:]
+        var seenFiles: [PathKey: Set<PathKey>] = [:]
 
         for url in urls {
             guard let path = WindowsFilePath.windowsPath(from: url),
                   let folder = Self.parentFolder(of: path) else { continue }
-            let folderKey = folder.lowercased()
+            let folderKey = PathKey(folder.lowercased().utf16)
             if canonicalFolders[folderKey] == nil {
                 canonicalFolders[folderKey] = folder
                 folderOrder.append(folderKey)
             }
-            let fileKey = path.lowercased()
+            let fileKey = PathKey(path.lowercased().utf16)
             if seenFiles[folderKey, default: []].insert(fileKey).inserted {
                 grouped[folderKey, default: []].append(path)
             }
@@ -164,13 +168,20 @@ public final class WindowsWorkspace: PlatformWorkspace {
     }
     public func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {
         guard let icons else { return base.iconImage(forFile: path, pixelSize: pixelSize) }
-        guard let path = Self.normalizeWindowsPath(path), WindowsFilePath.isLocalItem(path) else { return nil }
+        let nativePath = path.replacingOccurrences(of: "/", with: "\\")
+        guard let path = Self.normalizeWindowsPath(nativePath), WindowsFilePath.isLocalItem(path) else { return nil }
         return icons.image(path: path, size: pixelSize)
     }
 
     public func iconImage(forFileExtension ext: String, pixelSize: CGSize) -> PlatformImage? {
         guard let icons else { return base.iconImage(forFileExtension: ext, pixelSize: pixelSize) }
         return icons.image(fileExtension: ext, size: pixelSize)
+    }
+
+    public func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
+        guard let thumbnails else { return base.thumbnail(for: url, size: size, scale: scale, completion: completion) }
+        let path = WindowsFilePath.windowsPath(from: url).flatMap { WindowsFilePath.isLocalItem($0) ? $0 : nil }
+        thumbnails.thumbnail(forPath: path, size: size, scale: scale) { [deliver] image in deliver { completion(image) } }
     }
 
     public func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {
@@ -219,9 +230,10 @@ public final class WindowsWorkspace: PlatformWorkspace {
 
     private static func isRecyclable(_ path: String) -> Bool {
         if path.hasPrefix("\\\\") {
-            return path.dropFirst(2).split(separator: "\\", omittingEmptySubsequences: false).count >= 3
+            let parts = path.unicodeScalars.dropFirst(2).split(separator: "\\", maxSplits: 2, omittingEmptySubsequences: false)
+            return parts.count == 3 && !parts[2].isEmpty
         }
-        return path.count > 3
+        return path.utf8.count > 3
     }
 
     private static func parentFolder(of path: String) -> String? {
@@ -238,18 +250,6 @@ public final class WindowsWorkspace: PlatformWorkspace {
 
     private static func fileURL(from rawPath: String) -> URL? {
         guard let path = normalizeWindowsPath(rawPath) else { return nil }
-        var parts = URLComponents()
-        parts.scheme = "file"
-        let normalized = path.replacingOccurrences(of: "\\", with: "/")
-        if normalized.hasPrefix("//") {
-            let unc = normalized.dropFirst(2).split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-            guard unc.count == 2, !unc[0].isEmpty, !unc[1].isEmpty else { return nil }
-            parts.host = String(unc[0])
-            parts.path = "/" + String(unc[1])
-        } else {
-            parts.host = ""
-            parts.path = "/" + normalized
-        }
-        return parts.url
+        return WindowsFilePath.fileURL(from: path, isDirectory: false)
     }
 }

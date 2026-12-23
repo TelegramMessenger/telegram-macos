@@ -119,8 +119,10 @@ final class MacPictureRenderer: PlatformPictureRenderer {
     let context: CIContext
     private var output: (format: CIFormat, space: CGColorSpace)?
 
-    init(managesColor: Bool) {
-        context = managesColor ? CIContext() : CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+    init(managesColor: Bool, keepsIntermediates: Bool = true) {
+        var options: [CIContextOption: Any] = managesColor ? [:] : [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()]
+        if !keepsIntermediates { options[.cacheIntermediates] = false }
+        context = CIContext(options: options)
     }
 
     init(matching image: CGImage, blendsInLinearLight: Bool) {
@@ -163,6 +165,14 @@ final class MacPictures: PlatformPictures {
     private var matched: (space: CGColorSpace?, deep: Bool, linear: Bool, renderer: MacPictureRenderer)?
 
     static func picture(of buffer: CVPixelBuffer) -> PlatformPicture { MacPicture(CIImage(cvPixelBuffer: buffer)) }
+    func picture(ofNative source: AnyObject) -> PlatformPicture? {
+        switch CFGetTypeID(source) {
+        case CVPixelBufferGetTypeID(): return Self.picture(of: source as! CVPixelBuffer)
+        case CGImage.typeID: return MacPicture(CIImage(cgImage: source as! CGImage))
+        default: return nil
+        }
+    }
+
     func picture(_ image: PlatformImage) -> PlatformPicture { MacPicture(image.cgImage.map { CIImage(cgImage: $0) } ?? CIImage.empty()) }
     func color(_ color: PlatformColor) -> PlatformPicture { MacPicture(CIImage(color: color.ciColor)) }
 
@@ -181,7 +191,7 @@ final class MacPictures: PlatformPictures {
     }
 
     func program(_ source: String) -> PlatformPictureProgram? { CIColorKernel(source: source).map(MacPictureProgram.init) }
-    func renderer(managesColor: Bool) -> PlatformPictureRenderer { MacPictureRenderer(managesColor: managesColor) }
+    func renderer(managesColor: Bool, keepsIntermediates: Bool) -> PlatformPictureRenderer { MacPictureRenderer(managesColor: managesColor, keepsIntermediates: keepsIntermediates) }
     func renderer(matching image: PlatformImage, blendsInLinearLight: Bool) -> PlatformPictureRenderer {
         guard let image = image.cgImage else { return MacPictureRenderer(managesColor: true) }
         lock.lock()

@@ -16,7 +16,8 @@ let package = Package(
     targets: [
         .target(
             name: "CurrencyFormat",
-            dependencies: [.product(name: "Localization", package: "Localization", condition: nil)]),
+            dependencies: [.product(name: "Localization", package: "Localization", condition: nil)],
+            resources: [.copy("Resources/currencies.json")]),
         .testTarget(
             name: "CurrencyFormatTests",
             dependencies: ["CurrencyFormat"]),

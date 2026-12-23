@@ -13,7 +13,6 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import LoomAppKit; import FoundationUtils
-import WebKit
 import BrowserFind
 
 final class WebappBrowser: Window {
@@ -38,15 +37,16 @@ final class WebappBrowser: Window {
         isReleasedWhenClosed = false
     }
 
-    func host(_ view: NSView, onLayoutSize: @escaping (NSSize) -> Void) {
-        self.onLayoutSize = onLayoutSize
+    func host(_ screen: LoomScreenController) {
+        onLayoutSize = { [weak screen] in screen?.viewDidResized($0) }
+        let view = screen.view
         if contentView !== view {
             view.wantsLayer = true
             view.allowedTouchTypes = [.direct]
             contentView = view
         }
         hostedSize = view.bounds.size
-        onLayoutSize(hostedSize)
+        onLayoutSize?(hostedSize)
     }
 
 
@@ -56,8 +56,8 @@ final class WebappBrowser: Window {
             hostedSize = size
             onLayoutSize(size)
         }
-        for button: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
-            standardWindowButton(button)?.isHidden = !isFullScreen
+        for button in [standardWindowButton(.closeButton), standardWindowButton(.miniaturizeButton), standardWindowButton(.zoomButton)] {
+            button?.isHidden = !isFullScreen
         }
     }
 }
@@ -68,7 +68,7 @@ public final class WebappBrowserController {
 
     private var _window: WebappBrowser?
     private let screen: LoomScreenController
-    private let session: WebappBrowserSession
+    let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
     private var isHidden = true
     private var pendingDismiss: (() -> Void)?
@@ -76,10 +76,10 @@ public final class WebappBrowserController {
     public var window: Window? { _window }
     public var publicState: Signal<[BrowserTabData], NoError> { session.publicState }
 
-    public init?(context: any AccountContextProtocol, initialTab: BrowserTabData.Data? = nil, initialUniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext? = nil) {
-        let initialOrigin = initialTab.map { BrowserAnalyticsOrigin(account: context, data: $0, inherited: analyticsContext) }
+    init?(context: any AccountContextProtocol, account: WebappBrowserAccount, initialTab: BrowserTabData.Data? = nil, initialUniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext? = nil) {
+        let initialOrigin = initialTab.map { account.origin($0, analyticsContext) }
         let browserWindow = WebappBrowser(parent: context.window)
-        let session = WebappBrowserSession(context: context, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
+        let session = WebappBrowserSession(context: context, account: account, window: browserWindow, initialTab: initialTab, initialUniqueId: initialUniqueId, initialAnalyticsOrigin: initialOrigin)
         guard let key = session.register(),
               let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(key)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
         screen.onPublish = { [weak session] in session?.perform($0) }
@@ -107,7 +107,7 @@ public final class WebappBrowserController {
         let wasHidden = isHidden
         isHidden = false
         screen.loadViewIfNeeded()
-        browser.host(screen.view) { [weak screen] in screen?.viewDidResized($0) }
+        browser.host(screen)
         if wasHidden { screen.viewWillAppear(true) }
         _ = screen.handle("present")
         browser.makeKeyAndOrderFront(nil)
@@ -213,13 +213,14 @@ final class WebappBrowserSession {
     }
 
     let context: any AccountContextProtocol
+    let account: WebappBrowserAccount
     private var siteImages: [String: CGImage] = [:]
     private(set) lazy var images: any LoomPeerAvatarSource = {
         let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, fallbackOptions: .always, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
             update(self?.siteImages[name], false)
             return nil
         }
-        return LoomPeerAvatars.make(account: context.account, fallback: sites, placeholderFont: { _ in .avatar(8) })
+        return account.avatars(sites)
     }()
     private let toolbarLottieHost: (any BrowserToolbarLottieHost)?
     private var menuApps: [String: EnginePeer] = [:]
@@ -239,7 +240,6 @@ final class WebappBrowserSession {
     private var pages: [BrowserTabData.Unique: WebappBrowserPageEntry] = [:]
     let pageFind = BrowserPageFind()
     private let findResult = ValuePromise<Value>(.record(["status": .string("idle")]), ignoreRepeated: true)
-    private let findKeys = NSObject()
     private var uniqueById: [String: BrowserTabData.Unique] = [:]
     private var idByUnique: [BrowserTabData.Unique: String] = [:]
     private var nextTabKey: Int = 1
@@ -252,8 +252,8 @@ final class WebappBrowserSession {
         }
     }
 
-    init(context: any AccountContextProtocol, window: WebappBrowser?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
-        self.context = context; self.window = window; self.initialTab = initialTab
+    init(context: any AccountContextProtocol, account: WebappBrowserAccount, window: WebappBrowser?, initialTab: BrowserTabData.Data?, initialUniqueId: BrowserTabData.Unique?, initialAnalyticsOrigin: BrowserAnalyticsOrigin?) {
+        self.context = context; self.account = account; self.window = window; self.initialTab = initialTab
         self.initialUniqueId = initialUniqueId; self.initialAnalyticsOrigin = initialAnalyticsOrigin
         self.toolbarLottieHost = BrowserHooks.shared.makeToolbarLottieHost()
         pageFind.onStatusChange = { [weak self] status in
@@ -278,7 +278,7 @@ final class WebappBrowserSession {
         case "back" where args.count == 1: backPressed(id: args[0].text)
         case "reload": reloadSelected()
         case "closeTab" where args.count == 1: performCloseTab(id: args[0].text)
-        case "closeAll": BrowserStateContext.get(context).closeAll()
+        case "closeAll": account.stateContext().closeAll()
         case "moreMenu" where args.count == 2: showMoreMenu(anchor: args[0].text, handler: args[1].text)
         case "tabMenu" where args.count == 2: showTabMenu(id: args[0].text, handler: args[1].text)
         case "pageMenuPick" where args.count == 2: pageMenuPick(id: args[0].text, item: args[1])
@@ -303,21 +303,21 @@ final class WebappBrowserSession {
 
     private func installFindKeys() {
         guard let window else { return }
-        window.removeAllHandlers(for: findKeys)
+        window.removeAllHandlers(for: self)
         let route: (String) -> KeyHandlerResult = { [weak self] name in
             self?.screen?.loomView?.handleTaking("key", [.string(name)]) == true ? .invoked : .rejected
         }
-        window.set(handler: { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }, with: findKeys, for: .G, priority: .medium, modifierFlags: [.command])
-        window.set(handler: { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: findKeys, for: .Return, priority: .modal)
+        window.set(handler: { route($0.modifiers.contains(.shift) ? "findPrevious" : "findNext") }, with: self, for: .G, priority: .medium, modifierFlags: [.command])
+        window.set(handler: { route($0.modifiers.contains(.shift) ? "findShiftReturn" : "findReturn") }, with: self, for: .Return, priority: .modal)
         window.set(escape: { [weak window] _ in
-            (window?.firstResponder as? NSTextView)?.hasMarkedText() == true ? .invokeNext : route("escape")
-        }, with: findKeys, priority: .modal)
+            window?.isComposingText == true ? .invokeNext : route("escape")
+        }, with: self, priority: .modal)
     }
 
     func start() {
         guard !started else { return }
         started = true
-        WKWebsiteDataStore.default().removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache], modifiedSince: Date(timeIntervalSince1970: 0), completionHandler: {})
+        Platform.current.webViews?.clearCache()
         actionsDisposable.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] appearance in
             guard let self else { return }
             self.pages.values.forEach { $0.updateLocalizationAndTheme(theme: appearance.presentation) }
@@ -330,7 +330,7 @@ final class WebappBrowserSession {
     }
 
     func teardown() {
-        window?.removeAllHandlers(for: findKeys)
+        window?.removeAllHandlers(for: self)
         pageFind.close()
         actionsDisposable.dispose()
         pages.values.forEach { $0.dispose() }
@@ -370,7 +370,7 @@ final class WebappBrowserSession {
 
     func addConfirmed(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique?, analyticsContext: AnalyticsContext?) {
         guard checkLockdownAllowed(tab) else { return }
-        let origin = BrowserAnalyticsOrigin(account: context, data: tab, inherited: analyticsContext)
+        let origin = account.origin(tab, analyticsContext)
         origin.perform {
             if let uniqueId, let webpage = pages[uniqueId] {
                 webpage.inheritAnalyticsOrigin(origin)
@@ -385,20 +385,20 @@ final class WebappBrowserSession {
     func insertTab(_ data: BrowserTabData.Data, inheritedOrigin: BrowserAnalyticsOrigin?, uniqueId: BrowserTabData.Unique?) {
         guard checkLockdownAllowed(data) else { return }
         let currentOrigin = stateValue.with { $0.selected }.flatMap { pages[$0.unique]?.analyticsOrigin }
-        let origin = BrowserAnalyticsOrigin(account: context, data: data, inherited: (inheritedOrigin ?? currentOrigin)?.context)
+        let origin = account.origin(data, (inheritedOrigin ?? currentOrigin)?.context)
         let unique = uniqueId ?? data.newUniqueId
 
         origin.perform {
             guard checkLockdownAllowed(data) else { return }
             let state = stateValue.with { $0 }
             let selectedId = state.selected?.unique
-            let (nextState, insertedData) = state.withNewTab(data, unique: unique, external: BrowserStateContext.get(context).getExternal(unique))
+            let (nextState, insertedData) = state.withNewTab(data, unique: unique, external: account.stateContext().getExternal(unique))
 
             if let insertedData {
                 let entry = WebappBrowserPageEntry(data: insertedData, id: tabId(for: unique), context: context, session: self, analyticsOrigin: origin)
                 pages[unique] = entry
                 updateState { $0 = nextState }
-                BrowserStateContext.get(context).add(.init(tabdata: insertedData))
+                account.stateContext().add(.init(tabdata: insertedData))
                 entry.startLoading()
             } else {
                 pages[unique]?.inheritAnalyticsOrigin(origin)
@@ -426,7 +426,7 @@ final class WebappBrowserSession {
 
     func setExternalState(_ unique: BrowserTabData.Unique, _ external: WebpageModalState) {
         updateState { $0.setExternal(unique, external) }
-        BrowserStateContext.get(context).setExternalState(unique, external: external)
+        account.stateContext().setExternalState(unique, external: external)
     }
 
     func markPageReady(id: String) { updateState { $0.pageReadyIds.insert(id) } }
@@ -449,22 +449,22 @@ final class WebappBrowserSession {
         let unique = id.isEmpty ? stateValue.with { $0.selected?.unique } : uniqueById[id]
         let data = stateValue.with { $0.tabs.first(where: { $0.unique == unique }) }
         guard owner?.markAsDeinit == false, let unique, let data, let entry = pages[unique] else { return }
-        let origin = BrowserAnalyticsOrigin(account: context, data: data.data, inherited: entry.analyticsOrigin.context)
+        let origin = account.origin(data.data, entry.analyticsOrigin.context)
         BrowserDecision(origin: origin).resolve { [weak self, weak entry] in
             guard let self, self.owner?.markAsDeinit == false, let entry, self.pages[unique] === entry,
                   self.stateValue.with({ $0.tabs.contains(where: { $0.unique == unique }) }) else { return }
             if self.stateValue.with({ $0.tabs.count }) == 1, let window = self.window, !LoomModals.has(in: window) {
                 if window.isFullScreen {
                     window.toggleFullScreen(nil)
-                } else if BrowserStateContext.get(self.context).browser === self.owner {
-                    BrowserStateContext.get(self.context).hide()
+                } else if self.account.stateContext().browser === self.owner {
+                    self.account.stateContext().hide()
                 }
             } else {
                 entry.cancelPendingPageActions()
                 let key = self.idByUnique[unique] ?? id
                 self.updateState { $0.close(unique, id: key) }
                 self.pages.removeValue(forKey: unique)
-                BrowserStateContext.get(self.context).cancelJoinChatOperation(uniqueId: unique)
+                self.account.stateContext().cancelJoinChatOperation(uniqueId: unique)
             }
         }
     }
@@ -475,8 +475,8 @@ final class WebappBrowserSession {
         let key = idByUnique[unique] ?? ""
         updateState { $0.close(unique, id: key) }
         pages.removeValue(forKey: unique)
-        if stateValue.with({ $0.tabs.isEmpty }), BrowserStateContext.get(context).browser === owner {
-            BrowserStateContext.get(context).hide(close: true, cancelJoinOperations: false)
+        if stateValue.with({ $0.tabs.isEmpty }), account.stateContext().browser === owner {
+            account.stateContext().hide(close: true, cancelJoinOperations: false)
         }
     }
 
@@ -506,18 +506,18 @@ final class WebappBrowserSession {
 
     func openApp(peerId: String) {
         guard let peer = menuApps[peerId] else { return }
-        BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic))
+        account.stateContext().open(tab: .mainapp(bot: peer, source: .generic))
     }
 
     func hideAll() {
-        BrowserStateContext.get(context).hide()
+        account.stateContext().hide()
     }
 
     func showMoreMenu(anchor: String, handler: String) {
         guard let view = screen?.loomView, let window = view.window,
               let event = moreMenuEvent(anchor: anchor, view: view, window: window) else { return }
         let anchorView = view.interactionView(id: anchor) ?? view
-        let signal = BrowserStateContext.get(context).fullState() |> take(1) |> deliverOnMainQueue
+        let signal = account.stateContext().fullState() |> take(1) |> deliverOnMainQueue
         actionsDisposable.add(signal.startStrict(next: { [weak self, weak view, weak anchorView] webapps in
             guard let self, let view, let anchorView else { return }
             var apps: [String: EnginePeer] = [:]
@@ -554,7 +554,7 @@ final class WebappBrowserSession {
         }))
     }
 
-    private func moreMenuEvent(anchor: String, view: LoomView, window: NSWindow) -> PlatformInputEvent? {
+    private func moreMenuEvent(anchor: String, view: LoomView, window: PlatformWindow) -> PlatformInputEvent? {
         view.menuEvent ?? Platform.current.input.pressEvent(in: window, at: view.convert(view.element(id: anchor).map { let r = view.rect(of: $0); return NSPoint(x: r.midX, y: r.midY) }
             ?? NSPoint(x: view.bounds.maxX - 25, y: 25), to: nil))
     }
@@ -697,9 +697,10 @@ final class WebappBrowserPageEntry {
             session.setLoadingState(data.unique, .loading)
         }
         let manager = session.makeLinkManager(for: data.unique)
+        let store = { [account = session.account, data = data.data] in account.store(data) }
         switch data.data {
         case let .tonsite(url):
-            finish(WebsitePage(context: context, url: url, browser: manager))
+            finish(WebsitePage(context: context, url: url, browser: manager, store: store))
         case let .instantView(url, webPage, anchor):
             finish(InstantViewPage(webPage: webPage, context: context, url: url, anchor: anchor, browser: manager).map { WebpageModalPage(controller: $0.screen, page: $0) })
         case let .game(url, _, messageId):
@@ -709,7 +710,7 @@ final class WebappBrowserPageEntry {
                 session.setLoadingState(data.unique, .error(.generic))
                 return
             }
-            let signal = makeWebViewController(context: context, result: pending.2, data: data.data, unique: data.unique, analyticsOrigin: analyticsOrigin, makeLinkManager: { [weak session] in
+            let signal = makeWebViewController(context: context, result: pending.2, data: data.data, unique: data.unique, store: store, analyticsOrigin: analyticsOrigin, makeLinkManager: { [weak session] in
                 session?.makeLinkManager(for: $0)
             }) |> deliverOnMainQueue
             disposable.set(analyticsOrigin.preserving(signal).startStrict(next: { [weak self] result in
@@ -741,7 +742,7 @@ final class WebappBrowserPageEntry {
     }
 }
 
-private func makeWebViewController(context: any AccountContextProtocol, result: Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>, data: BrowserTabData.Data, unique: BrowserTabData.Unique, analyticsOrigin: BrowserAnalyticsOrigin, makeLinkManager: @escaping (BrowserTabData.Unique) -> BrowserLinkManager?) -> Signal<WebpageModalPage, RequestWebViewError> {
+private func makeWebViewController(context: any AccountContextProtocol, result: Signal<(RequestWebViewResult, AttachMenuBot?, BotAppSettings?), RequestWebViewError>, data: BrowserTabData.Data, unique: BrowserTabData.Unique, store: @escaping () -> PlatformWebStore, analyticsOrigin: BrowserAnalyticsOrigin, makeLinkManager: @escaping (BrowserTabData.Unique) -> BrowserLinkManager?) -> Signal<WebpageModalPage, RequestWebViewError> {
     guard let bot = data.peer?._asPeer() else { return .fail(.generic) }
     let canBeAttach = bot.botInfo?.flags.contains(.canBeAddedToAttachMenu) ?? false
 
@@ -763,7 +764,7 @@ private func makeWebViewController(context: any AccountContextProtocol, result: 
             let thumbFile = (canBeAttach ? attach?.icons[.macOSAnimated] : nil) ?? BrowserHooks.shared.folderBotThumbFile()
             let hasSettings = attach?.flags.contains(.hasSettings) ?? false
             if let entry = analyticsMiniAppEntry(data) { Analytics.shared.send(AnalyticsEvents.botMiniAppOpen(entry: entry)) }
-            guard let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: makeLinkManager(unique), settings: settings) else {
+            guard let page = WebpageBrowserPage(context: context, url: url, title: bot.displayTitle, requestData: requestData, thumbFile: thumbFile, fromMenu: true, hasSettings: hasSettings, browser: makeLinkManager(unique), settings: settings, store: store) else {
                 subscriber.putError(.generic)
                 return
             }
@@ -784,11 +785,11 @@ private func analyticsMiniAppEntry(_ data: BrowserTabData.Data) -> AnalyticsEven
     }
 }
 
-private final class WebappBrowserPageControl: LoomNativeControl {
+private final class WebappBrowserPageControl: LoomHostProvider {
     private let controller: LoomScreenHost
     private let instantView: InstantViewPage?
     private var appeared = false
-    var view: NSView { controller.view }
+    var nativeHost: LoomHost { controller.view }
     var followsAncestorOpacity: Bool { true }
     var followsAncestorMotion: Bool { true }
 

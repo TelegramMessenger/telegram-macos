@@ -2,23 +2,6 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformRegistryTests: XCTestCase {
-    func testPasskeyRegistrationPreservesClientDataAndUsesUnpaddedURLIdentifiers() {
-        let clientData = "{ \"type\": \"webauthn.create\" }"
-        let attestation = Data([0, 255])
-        let result = PlatformPasskeyRegistration(credentialID: Data([251, 255]), clientDataJSON: Data(clientData.utf8), attestation: attestation)
-        XCTAssertEqual(result, .authorized(id: "-_8", clientData: clientData, attestation: attestation))
-        XCTAssertEqual(PlatformPasskeyRegistration(credentialID: Data([1]), clientDataJSON: Data([255]), attestation: attestation), .failed)
-        XCTAssertEqual(PlatformPasskeyRegistration(credentialID: Data([1]), clientDataJSON: Data(clientData.utf8), attestation: nil), .failed)
-    }
-
-    func testUnsupportedPasskeyRegistrationFailsOnce() {
-        var results: [PlatformPasskeyRegistration] = []
-        let registration = Platform.headless().passkeys.register(relyingParty: "example.org", challenge: Data([1]), name: "test", userID: Data([2]), anchor: nil) { results.append($0) }
-        registration.cancel()
-        registration.cancel()
-        XCTAssertEqual(results, [.failed])
-    }
-
     func testInstalledServicesReplaceTheDiscoveredOnes() {
         let previous = Platform.current
         let installed = HeadlessPlatform()
@@ -40,6 +23,7 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(recognition.sentences(in: "One. Two."), ["One. ", "Two."])
         XCTAssertEqual(recognition.hypotheses(for: "The weather is nice today.", maximum: 1).keys.map(\.rawValue), ["en"])
         XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 1))
+        XCTAssertNil(Platform.current.jpegData(NSObject(), quality: 0.1, maximumPixelSize: 90))
         XCTAssertNil(Platform.current.pngData(NSObject()))
         XCTAssertNil(Platform.current.imageData(NSObject(), typeIdentifier: "public.png"))
         XCTAssertNil(Platform.current.tiffData(NSObject()))
@@ -111,6 +95,13 @@ final class PlatformRegistryTests: XCTestCase {
         XCTAssertEqual(image.resized(width: 4, height: 2)?.pixels?.premultipliedRGBA.prefix(16), Data([0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100]))
         XCTAssertNil(image.pixels(width: 0, height: 1))
         XCTAssertNil(image.pixels(width: 1, height: 1, colorSpace: .displayP3))
+    }
+
+    func testHeadlessApplicationListsNoWindows() {
+        let application = HeadlessPlatform().application
+        XCTAssertNil(application.window(number: 1))
+        XCTAssertEqual(application.windowNumber(at: .zero, below: 0), 0)
+        XCTAssertTrue(application.openWindows.isEmpty && !application.hasModalWindow)
     }
 
     func testHeadlessInputKnowsNoLayoutAndMayNotMonitor() {

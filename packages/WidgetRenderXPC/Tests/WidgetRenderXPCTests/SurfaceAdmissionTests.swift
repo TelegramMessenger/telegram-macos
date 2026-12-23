@@ -2,7 +2,6 @@ import XCTest
 import AppKit
 import IOSurface
 import PlatformServices
-import CoreVideo
 @testable import WidgetRenderXPC
 
 final class SurfaceAdmissionTests: XCTestCase {
@@ -18,7 +17,7 @@ final class SurfaceAdmissionTests: XCTestCase {
         override var allocationSize: Int { allocationReads += 1; return length }
         override var bytesPerRow: Int { row }
         override var bytesPerElement: Int { 4 }
-        override var pixelFormat: OSType { kCVPixelFormatType_32BGRA }
+        override var pixelFormat: OSType { WidgetSurfaceLayout.bgraPixelFormat }
         override var planeCount: Int { 0 }
         override func removeAllAttachments() {}
         override func setAttachment(_ anObject: any Sendable, forKey key: String) {}
@@ -39,7 +38,7 @@ final class SurfaceAdmissionTests: XCTestCase {
         let rig = WidgetHelperRig { _ in IsolatedChannel.Handlers(onMessage: { _ in }, onEnd: {}) }
         let renderer = RemoteWidgetRenderer(channels: rig.channels, theme: "light", width: 32, selectsTextByDefault: false)
         defer { renderer.destroy() }
-        let surface = try XCTUnwrap(IOSurface(properties: [.width: 32, .height: 16, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA]))
+        let surface = try XCTUnwrap(IOSurface(properties: [.width: 32, .height: 16, .bytesPerElement: 4, .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat]))
         let hostile = Data(repeating: 0x41, count: 4096) as CFData
         IOSurfaceSetValue(surface, kIOSurfaceICCProfile, hostile)
         IOSurfaceSetValue(surface, kIOSurfaceColorSpace, hostile)
@@ -93,7 +92,7 @@ final class SurfaceAdmissionTests: XCTestCase {
             .width: 16,
             .height: 16,
             .bytesPerElement: 4,
-            .pixelFormat: kCVPixelFormatType_32BGRA,
+            .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat,
             .bytesPerRow: 65536,
             .allocSize: 1 << 20,
         ]) else { throw XCTSkip("IOSurface allocation is unavailable in this session") }
@@ -105,7 +104,7 @@ final class SurfaceAdmissionTests: XCTestCase {
             .width: 301,
             .height: 201,
             .bytesPerElement: 4,
-            .pixelFormat: kCVPixelFormatType_32BGRA,
+            .pixelFormat: WidgetSurfaceLayout.bgraPixelFormat,
         ]) else { throw XCTSkip("IOSurface allocation is unavailable in this session") }
         XCTAssertTrue(WidgetSurfaceAllocation.acceptable(surface))
     }

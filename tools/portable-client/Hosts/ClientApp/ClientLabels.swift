@@ -6,16 +6,19 @@ import TelegramCore
 
 final class ClientLabels {
     private let strings: Environment
-    private let account: PeerId
+    let account: PeerId
+    let events: ClientEvents
     private let time = DateFormatter()
     private let weekday = DateFormatter()
     private let short = DateFormatter()
     private let day = DateFormatter()
     private let year = DateFormatter()
     private let grouped = NumberFormatter()
+    private let cash = NumberFormatter()
 
-    init(_ strings: Environment, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
+    init(_ strings: Environment, events: ClientEvents, account: PeerId, locale: Locale = ClientLanguage.system.locale) {
         self.strings = strings
+        self.events = events
         self.account = account
         for (formatter, format) in [(time, "HH:mm"), (weekday, "EEE"), (short, "dd.MM.yy")] {
             formatter.locale = locale
@@ -27,6 +30,8 @@ final class ClientLabels {
         }
         grouped.locale = locale
         grouped.numberStyle = .decimal
+        cash.locale = grouped.locale
+        cash.numberStyle = .currency
     }
 
     static func useSystemTimeZone() {
@@ -85,7 +90,7 @@ final class ClientLabels {
 
     func sender(_ peer: Peer) -> String { peer.id == account ? text("ChatList.You") : person(peer) }
 
-    private func actor(_ peer: Peer?) -> String { peer?.id == account ? text("Chat.Service.You") : person(peer) }
+    func actor(_ peer: Peer?) -> String { peer?.id == account ? text("Chat.Service.You") : person(peer) }
 
     func span(_ seconds: Int32) -> String {
         if let name = [86_400: "Day1", 604_800: "Week1", 2_592_000: "Month1", 2_678_400: "Month1"][seconds] { return text("AutoremoveMessages." + name).lowercased() }
@@ -93,6 +98,21 @@ final class ClientLabels {
             return strings.formatted("Timer.\(name)", [.int(Int(seconds / size))]) ?? ""
         }
         return strings.formatted("Timer.Seconds", [.int(Int(seconds))]) ?? ""
+    }
+
+    func money(_ amount: Int64, _ currency: String) -> String {
+        if currency == "XTR" { return counted("Star.List.Item.Count", Int(amount)) }
+        if currency == "TON" { return formatTonAmountText(amount) + " TON" }
+        cash.currencyCode = currency
+        let digits = (cash.string(from: 1)?.filter(\.isNumber).count ?? 1) - 1
+        return cash.string(from: NSDecimalNumber(mantissa: amount.magnitude, exponent: Int16(-digits), isNegative: amount < 0)) ?? "\(amount) \(currency)"
+    }
+
+    func price(_ amount: CurrencyAmount) -> String { money(amount.amount.value, amount.currency == .ton ? "TON" : "XTR") }
+
+    func grams(_ amount: Int64) -> String {
+        let value = formatTonAmountText(amount, maxDecimalPositions: 3)
+        return text(value == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", value)
     }
 
     func bytes(_ size: Int64) -> String {
@@ -111,26 +131,23 @@ final class ClientLabels {
 
     func length(_ seconds: Double) -> String { length(Int32(min(max(0, seconds.rounded()), 359_999))) }
 
-    func service(_ message: Message) -> String? {
-        guard let action = message.media.lazy.compactMap({ $0 as? TelegramMediaAction }).first else { return nil }
+    func service(_ message: Message) -> String? { event(message)?.line }
+
+    func event(_ message: Message) -> ClientEvent? {
+        guard let action = message.media.lazy.compactMap({ $0 as? TelegramMediaAction }).first?.action else { return nil }
+        return worded(action, message).map { ClientEvent($0) } ?? composed(action, message) ?? ClientEvent(text("ChatList.UnsupportedMessage"))
+    }
+
+    private func worded(_ action: TelegramMediaActionType, _ message: Message) -> String? {
         let author = actor(message.author), own = message.author?.id == account
         let group = isGroup(message.peers[message.id.peerId]), channel = !group && message.peers[message.id.peerId] is TelegramChannel
         func names(_ ids: [PeerId]) -> String { ids.map { actor(message.peers[$0]) }.joined(separator: ", ") }
-        switch action.action {
-        case let .groupCreated(title): return channel ? text("ChatService.ChannelCreated") : text("Chat.Service.Group.Created1", author, title)
+        switch action {
         case let .addedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.AddedSelf", author) : text("Chat.Service.Group.AddedMembers1", author, names(ids))
         case let .removedMembers(ids): return ids == [message.author?.id] ? text("Chat.Service.Group.RemovedSelf", author) : text("Chat.Service.Group.RemovedMembers1", author, names(ids))
-        case let .photoUpdated(image):
-            let key = image == nil ? "RemovedPhoto" : "UpdatedPhoto"
-            return channel ? text("Chat.Service.Channel." + key) : text("Chat.Service.Group." + key, author)
-        case let .titleUpdated(title): return channel ? text("Chat.Service.Channel.UpdatedTitle", title) : text("Chat.Service.Group.UpdatedTitle1", author, title)
         case .pinnedMessageUpdated:
             let pinned = message.attributes.lazy.compactMap { $0 as? ReplyMessageAttribute }.first.flatMap { message.associatedMessages[$0.messageId] }
             return text("Chat.Service.Group.UpdatedPinnedMessage1", author, pinned.map { brief($0) } ?? text("Messages.DeletedMessage"))
-        case .joinedByLink: return text("Chat.Service.Group.JoinedByLink", author)
-        case .joinedByRequest: return text("Chat.Service.Group.AddedSelf", author)
-        case .channelMigratedFromGroup, .groupMigratedToChannel: return text("Chat.Service.Group.MigratedToSupergroup")
-        case .historyScreenshot: return text("Chat.Service.Group.TookScreenshot", author)
         case let .messageAutoremoveTimeoutUpdated(period, _):
             if group || channel {
                 let key = "Chat.Service." + (channel ? "Channel." : "Group.")
@@ -143,8 +160,6 @@ final class ClientLabels {
             if let duration, duration > 0 { return text(key + (own ? "outgoing" : "incoming"), length(duration)) }
             return text(key + (own || reason != .missed ? "Cancelled" : "Missed"))
         case let .customText(value, _, _): return value
-        case .peerJoined: return text("Chat.Service.PeerJoinedTelegram", author)
-        case let .botDomainAccessGranted(domain): return text("Chat.Service.BotPermissionAllowed", domain)
         case let .groupPhoneCall(_, _, scheduled, duration):
             if let duration {
                 if channel { return text("Chat.Service.VoiceChatFinished.Channel1", length(duration)) }
@@ -158,19 +173,8 @@ final class ClientLabels {
         case let .inviteToGroupPhoneCall(_, _, ids):
             if own { return text("ChatList.Service.VoiceChatInvitationByYou", names(ids)) }
             return ids == [account] ? text("ChatList.Service.VoiceChatInvitationForYou", author) : text("ChatList.Service.VoiceChatInvitation", author, names(ids))
-        case let .topicCreated(title, _, _): return text("Chat.Service.Group.TopicCreated", "", title)
-        case let .topicEdited(components):
-            let key = "Chat.Service.Group.TopicEdited." + (own ? "You." : "")
-            for component in components {
-                switch component {
-                case let .title(title): return own ? text(key + "Title", title) : text(key + "Title", author, title)
-                case let .isClosed(closed): return text(key + (closed ? "Paused" : "Resumed"), author)
-                case let .isHidden(hidden): return text(key + (hidden ? "Hided" : "Unhided"), author)
-                case .iconFileId: continue
-                }
-            }
-            return text("ChatList.UnsupportedMessage")
-        default: return text("ChatList.UnsupportedMessage")
+        case .historyCleared: return ""
+        default: return nil
         }
     }
 
@@ -253,16 +257,38 @@ final class ClientLabels {
     func media(_ message: Message) -> String? {
         for media in message.media {
             switch media {
-            case is TelegramMediaImage: return text("Chat.List.Photo")
+            case is TelegramMediaImage: return text(message.containsSecretMedia ? "ChatList.Service.DestructingPhoto" : "Chat.List.Photo")
             case let file as TelegramMediaFile:
                 if file.isSticker || file.isAnimatedSticker || file.isVideoSticker { return text("Chat.List.Sticker", "").trimmingCharacters(in: .whitespaces) }
                 if file.isVoice { return text("Chat.List.Voice") }
                 if file.isInstantVideo { return text("Chat.List.InstantVideo") }
+                if file.isVideo, message.containsSecretMedia { return text("ChatList.Service.DestructingVideo") }
                 if file.isAnimated { return text("Chat.List.GIF") }
                 if file.isVideo { return text("Chat.List.Video") }
+                for case let .Audio(false, _, title, performer, _) in file.attributes {
+                    let names = [title, performer].compactMap { $0 }.filter { !$0.allSatisfy(\.isWhitespace) }
+                    return "🎵 " + (names.isEmpty ? file.fileName ?? "" : names.joined(separator: " - "))
+                }
                 return file.fileName ?? text("ChatList.UnsupportedMessage")
+            case let expired as TelegramMediaExpiredContent:
+                switch expired.data {
+                case .image: return text("ServiceMessage.ExpiredPhoto")
+                case .file: return text("ServiceMessage.ExpiredVideo")
+                case .voiceMessage: return text("ServiceMessage.ExpiredVoiceMessage")
+                case .videoMessage: return text("ServiceMessage.ExpiredVideoMessage")
+                }
             case is TelegramMediaMap: return text("Chat.List.Map")
             case is TelegramMediaContact: return text("Chat.List.Contact")
+            case let poll as TelegramMediaPoll: return "📊 " + poll.text
+            case let todo as TelegramMediaTodo: return "☑️ " + todo.text
+            case let game as TelegramMediaGame: return "🎮 " + game.title
+            case let dice as TelegramMediaDice: return dice.emoji
+            case let invoice as TelegramMediaInvoice: return invoice.title
+            case is TelegramMediaGiveaway: return message.forwardInfo?.author.map { text("Message.GiveawayStartedOther", person($0)) } ?? text("Message.GiveawayStarted")
+            case is TelegramMediaGiveawayResults: return text("Message.GiveawayResult")
+            case let story as TelegramMediaStory:
+                guard story.isMention else { return text("ChatList.Story") }
+                return text("Chat.Service.StoryMentioned" + (message.flags.contains(.Incoming) ? "" : ".You"), person(message.peers[message.id.peerId]))
             case is TelegramMediaWebpage, is TelegramMediaAction: continue
             default: return text("ChatList.UnsupportedMessage")
             }
@@ -272,8 +298,19 @@ final class ClientLabels {
 
     func preview(_ message: Message) -> String {
         if let service = service(message) { return service }
-        guard let media = media(message) else { return message.text.isEmpty ? text("ChatList.UnsupportedMessage") : message.text }
-        return message.text.isEmpty ? media : media + ", " + message.text
+        let shown = message.containsSecretMedia ? "" : veiled(message)
+        guard let media = media(message) else { return shown.isEmpty ? text("ChatList.UnsupportedMessage") : shown }
+        return shown.isEmpty ? media : media + ", " + shown
+    }
+
+    func veiled(_ text: String, _ entities: [MessageTextEntity]) -> String {
+        entities.reduce(text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }
+    }
+
+    func veiled(_ message: Message) -> String {
+        let shown = veiled(message.text, message.textEntitiesAttribute?.entities ?? []), chat = message.id.peerId
+        guard message.id.namespace == Namespaces.Message.Cloud, chat.isTelegramNotifications || chat.isVerificationCodes else { return shown }
+        return loginCodeRanges(in: shown).reduce(shown) { $0.spoiler($1) }
     }
 }
 

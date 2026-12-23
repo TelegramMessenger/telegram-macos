@@ -66,12 +66,10 @@ final class MacPasteboard: PlatformPasteboard {
     }
 
     func copyImage(_ image: PlatformImage) -> Bool {
-        guard let native = image.cgImage else { return false }
-        let bitmap = NSBitmapImageRep(cgImage: native)
-        guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        guard let bitmap = MacBitmapRepresentation(image), let png = bitmap.png else { return false }
         _ = clearContents()
         guard setData(png, forType: .png) else { return false }
-        if let tiff = bitmap.tiffRepresentation {
+        if let tiff = bitmap.tiff {
             _ = setData(tiff, forType: .tiff)
         }
         return true
@@ -93,17 +91,6 @@ extension PlatformPasteboardItem {
     init(_ item: NSPasteboardItem) {
         self.init(types: item.types.map { PlatformPasteboardType($0.rawValue) },
                   fileURL: item.string(forType: .fileURL).flatMap(URL.init(string:)))
-    }
-}
-
-public extension PlatformPasteboard {
-    @discardableResult func write(fileURL: URL, image: NSImage) -> Bool {
-        if let board = (self as? MacPasteboard)?.pasteboard {
-            board.clearContents()
-            return board.writeObjects([fileURL as NSURL, image])
-        }
-        let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        return write(fileURLs: [fileURL], images: bitmap.map { [PlatformImage($0)] } ?? [])
     }
 }
 

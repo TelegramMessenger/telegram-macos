@@ -23,11 +23,7 @@ extension DocumentLimits {
         return result
     }
 
-    public static func context(_ surface: IOSurface) -> CGContext? {
-        context(surface, colorSpace: CGColorSpaceCreateDeviceRGB())
-    }
-
-    public static func context(_ surface: IOSurface, colorSpace: CGColorSpace) -> CGContext? {
+    public static func context(_ surface: IOSurface, colorSpace: CGColorSpace = CGColorSpaceCreateDeviceRGB()) -> CGContext? {
         guard validSurface(surface) else { return nil }
         let info = surface.pixelFormat == 0x42475241 ? CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         return SurfaceBytes.context(surface, width: surface.width, height: surface.height, bytesPerRow: surface.bytesPerRow, space: colorSpace, bitmapInfo: info)

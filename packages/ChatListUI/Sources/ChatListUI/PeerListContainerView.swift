@@ -26,7 +26,7 @@ struct PeerListActions {
     let setPeerAsTag:(Peer?)->Void
 }
 
-public final class PeerListPane: NSObject, LoomScreenLibrary {
+public final class PeerListPane: LoomScreenLibrary {
     private weak var page: LoomScreenController?
     private let initialFrame: NSRect
     public var frame: NSRect { page?.bounds ?? initialFrame }
@@ -36,6 +36,7 @@ public final class PeerListPane: NSObject, LoomScreenLibrary {
     private var revision = 0
     private var search: [String: LoomHostedControl] = [:]
     private var lastMetrics: [Value] = []
+    private var skinChanges: PlatformObservation?
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.media = { [weak self] element, _ in
@@ -161,11 +162,7 @@ public final class PeerListPane: NSObject, LoomScreenLibrary {
     init(frame frameRect: NSRect = .zero) {
         initialFrame = frameRect
         searchView = ChatListSearchField(frame: NSMakeRect(10, 0, 0, 0), searchTheme: Self.searchTheme(theme), imageScale: theme.scaleFactor)
-        super.init()
-        NotificationCenter.default.addObserver(self, selector: #selector(skinDidChange), name: LoomSkinHost.changed, object: nil)
-        #if DEBUG
-        NotificationCenter.default.addObserver(self, selector: #selector(skinDidChange), name: ChatListShell.documentChanged, object: nil)
-        #endif
+        skinChanges = NotificationCenter.default.observe(Self.skinNotifications) { [weak self] in self?.skinDidChange() }
         searchView.externalScroll = { [weak self] event in
             self?.forwardListScroll(event)
         }
@@ -185,7 +182,15 @@ public final class PeerListPane: NSObject, LoomScreenLibrary {
     public var openCurrentProfile:((PeerId)->Void)? = nil
     public var openStatus: ((LoomView, String) -> Void)?
 
-    @objc private func skinDidChange() {
+    private static var skinNotifications: [Notification.Name] {
+        #if DEBUG
+        return [LoomSkinHost.changed, ChatListShell.documentChanged]
+        #else
+        return [LoomSkinHost.changed]
+        #endif
+    }
+
+    private func skinDidChange() {
         page?.handle("skinChanged", [LoomSkinHost.chatTokens])
         if let environment { searchView.attach(environment) }
         guard let state, let arguments else { return }

@@ -1,5 +1,4 @@
 import XCTest
-import CoreGraphics
 import IOSurface
 import ImageDecodeCore
 import IsolatedBulk

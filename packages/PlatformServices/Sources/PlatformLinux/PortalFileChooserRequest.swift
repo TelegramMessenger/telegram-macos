@@ -134,8 +134,8 @@ public struct PortalFileChooserRequest: Equatable {
     }
 
     private static func fileName(_ name: String, extensions: [LiteralExtension]?) -> String? {
-        guard !name.isEmpty else { return nil }
-        let name = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\0", with: "_")
+        guard !name.isEmpty, name != ".", name != ".." else { return nil }
+        let name = name.replacingOccurrences(of: "/", with: "_", options: .literal).replacingOccurrences(of: "\0", with: "_")
         guard let extensions = extensions, let first = extensions.first?.suffix else { return name }
         let matches = extensions.contains { item in
             let ending = name.unicodeScalars.suffix(item.suffix.unicodeScalars.count + 1)

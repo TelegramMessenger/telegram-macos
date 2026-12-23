@@ -12,6 +12,7 @@ final class ClientApp {
     static let version = "12.0"
 
     let strings: Environment
+    let events: ClientEvents
     let session: ClientSession
     var sample: Bool { options.sample }
     var isWalking: Bool { options.walk > 0 }
@@ -21,7 +22,7 @@ final class ClientApp {
     private(set) var screens: [String: Screen] = [:]
     private var auth: ClientAuth?
     private var wanted: String?
-    private var main: ClientMain?
+    private(set) var main: ClientMain?
     private var walk: ClientWalk?
     private(set) var proxies: ClientProxies?
     var art: ((String, Canvas, CGRect) -> Bool)?
@@ -38,6 +39,7 @@ final class ClientApp {
         self.options = options
         folder = try options.documents ?? Self.find()
         strings = try Environment(folder.deletingLastPathComponent().appendingPathComponent("assets/Localizable.strings"))
+        events = try ClientEvents(strings, folder: folder)
         session = try ClientSession(root: options.root, testing: !options.production, version: Self.version, device: "Portable client", online: !options.sample)
         let theme = ClientTheme(explicit: options.rest.contains("--theme") ? try settings("client.window").resolvedTheme(mockTheme: nil) : nil, application: Platform.current.application) {
             Screen.theme = $0
@@ -145,7 +147,7 @@ final class ClientApp {
         picked = nil
         levels.removeAll()
         window?.show(["stage": "loading", "notice": "", "chat": .null, "draft": "", "quote": .null, "forwarding": "",
-                      "attached": [], "attachedLast": "", "activeTab": "chats", "tabPreview": "", "selfAvatar": "", "tabBadge": "",
+                      "attached": [], "attachedLast": "", "folders": false, "place": .null,
                       "settings": false, "page": .null, "modal": .null, "searching": false, "search": "", "dialog": .null, "menu": .null])
     }
 

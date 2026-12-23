@@ -17,6 +17,6 @@ public enum PasskeysLoomScreens {
     public static func authorize(_ call: LoomCall, options: String) -> Signal<LoomPasskeyAuthorization, NoError> {
         guard let screen = call.ownerScreen, let window = screen.window,
               call.host(PasskeyList.self) != nil else { return .single(.failed) }
-        return RegistrationAuthorization.authorize(options, in: window)
+        return PasskeyAuthorization.authorize(options, in: window)
     }
 }

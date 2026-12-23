@@ -1,0 +1,71 @@
+import AVFoundation
+import Foundation
+
+public final class AssetByteLoader: NSObject, AVAssetResourceLoaderDelegate {
+    public struct Source {
+        let size: Int64
+        let read: (_ offset: Int64, _ count: Int) -> Data?
+
+        public init(size: Int64, read: @escaping (_ offset: Int64, _ count: Int) -> Data?) {
+            (self.size, self.read) = (size, read)
+        }
+    }
+
+    private static let chunkSize: Int64 = 512 * 1024
+    private static let chunksPerStep = 8
+    private let queue: DispatchQueue
+    private let contentType: String?
+    private let isWholeAvailable: Bool
+    private let open: () -> Source?
+    private var opened: Source?
+
+    public init(label: String, contentType: String?, isWholeAvailable: Bool = false, open: @escaping () -> Source?) {
+        queue = DispatchQueue(label: label, qos: .userInitiated)
+        (self.contentType, self.isWholeAvailable, self.open) = (contentType, isWholeAvailable, open)
+    }
+
+    public func attach(to asset: AVURLAsset) {
+        asset.resourceLoader.setDelegate(self, queue: queue)
+    }
+
+    public func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
+        opened = opened ?? open()
+        guard let source = opened else {
+            fail(request, NSURLErrorFileDoesNotExist)
+            return true
+        }
+        if let information = request.contentInformationRequest {
+            information.contentType = contentType
+            information.contentLength = source.size
+            information.isByteRangeAccessSupported = true
+            if isWholeAvailable, #available(macOS 13.0, *) { information.isEntireLengthAvailableOnDemand = true }
+        }
+        serve(request, from: source)
+        return true
+    }
+
+    private func fail(_ request: AVAssetResourceLoadingRequest, _ code: Int) {
+        request.finishLoading(with: NSError(domain: NSURLErrorDomain, code: code))
+    }
+
+    private func serve(_ request: AVAssetResourceLoadingRequest, from source: Source) {
+        guard let data = request.dataRequest else {
+            if !request.isCancelled, !request.isFinished { request.finishLoading() }
+            return
+        }
+        guard (0 ... source.size).contains(data.requestedOffset), data.requestedLength >= 0 else { return fail(request, NSURLErrorCannotDecodeContentData) }
+        let available = source.size - data.requestedOffset
+        let end = data.requestsAllDataToEndOfResource ? source.size : data.requestedOffset + min(available, Int64(data.requestedLength))
+        var offset = max(data.requestedOffset, data.currentOffset)
+        for _ in 0 ..< Self.chunksPerStep where offset < end {
+            guard !request.isCancelled, !request.isFinished else { return }
+            let count = Int(min(Self.chunkSize, end - offset))
+            guard let chunk = source.read(offset, count), chunk.count == count else { return fail(request, NSURLErrorCannotDecodeContentData) }
+            data.respond(with: chunk)
+            offset += Int64(count)
+        }
+        guard !request.isCancelled, !request.isFinished else { return }
+        if offset >= end { request.finishLoading() }
+        else { queue.async { [weak self] in self?.serve(request, from: source) } }
+    }
+}

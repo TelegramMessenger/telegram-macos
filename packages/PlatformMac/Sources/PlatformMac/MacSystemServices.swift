@@ -26,20 +26,6 @@ final class MacGeocoder: PlatformGeocoder {
 final class MacPasskeys: NSObject, PlatformPasskeys, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private var pending: (controller: AnyObject, anchor: NSWindow, completion: (PlatformPasskeyAssertion?) -> Void)?
 
-    func register(relyingParty: String, challenge: Data, name: String, userID: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyRegistration) -> Void) -> PlatformObservation {
-        guard #available(macOS 12.0, *), let window = anchor as? NSWindow else {
-            completion(.failed)
-            return PlatformBlockObservation {}
-        }
-        let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: relyingParty)
-        let request = provider.createCredentialRegistrationRequest(challenge: challenge, name: name, userID: userID)
-        let registration = MacPasskeyRegistration(request: request, window: window, completion: completion)
-        return PlatformBlockObservation {
-            if Thread.isMainThread { registration.cancel() }
-            else { DispatchQueue.main.async { registration.cancel() } }
-        }
-    }
-
     func assert(relyingParty: String, challenge: Data, anchor: PlatformWindow?, completion: @escaping (PlatformPasskeyAssertion?) -> Void) {
         guard #available(macOS 12.0, *), let window = anchor as? NSWindow else { return completion(nil) }
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: relyingParty).createCredentialAssertionRequest(challenge: challenge)
@@ -48,6 +34,14 @@ final class MacPasskeys: NSObject, PlatformPasskeys, ASAuthorizationControllerDe
         controller.presentationContextProvider = self
         pending = (controller, window, completion)
         controller.performRequests()
+    }
+
+    func register(_ request: PlatformPasskeyRegistrationRequest, anchor: PlatformWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) -> PlatformObservation {
+        guard #available(macOS 12.0, *), let window = anchor as? NSWindow else {
+            completion(.failure(.failed))
+            return PlatformBlockObservation {}
+        }
+        return MacPasskeyRegistration(request, in: window, completion: completion)
     }
 
     private func finish(_ assertion: PlatformPasskeyAssertion?) {
@@ -74,16 +68,17 @@ final class MacPasskeys: NSObject, PlatformPasskeys, ASAuthorizationControllerDe
 }
 
 @available(macOS 12.0, *)
-private final class MacPasskeyRegistration: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+private final class MacPasskeyRegistration: NSObject, PlatformObservation, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private let window: NSWindow
-    private let controller: ASAuthorizationController
-    private var completion: ((PlatformPasskeyRegistration) -> Void)?
+    private var controller: ASAuthorizationController?
+    private var completion: ((Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void)?
 
-    init(request: ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest, window: NSWindow, completion: @escaping (PlatformPasskeyRegistration) -> Void) {
-        self.window = window
-        self.completion = completion
-        controller = ASAuthorizationController(authorizationRequests: [request])
+    init(_ request: PlatformPasskeyRegistrationRequest, in window: NSWindow, completion: @escaping (Result<PlatformPasskeyRegistration, PlatformPasskeyError>) -> Void) {
+        (self.window, self.completion) = (window, completion)
         super.init()
+        let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: request.relyingParty)
+        let controller = ASAuthorizationController(authorizationRequests: [provider.createCredentialRegistrationRequest(challenge: request.challenge, name: request.userName, userID: request.userID)])
+        self.controller = controller
         controller.delegate = self
         controller.presentationContextProvider = self
         controller.performRequests()
@@ -93,24 +88,24 @@ private final class MacPasskeyRegistration: NSObject, ASAuthorizationControllerD
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
         guard controller === self.controller else { return }
-        guard let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration else { return finish(.failed) }
-        finish(PlatformPasskeyRegistration(credentialID: credential.credentialID, clientDataJSON: credential.rawClientDataJSON, attestation: credential.rawAttestationObject))
+        guard let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration, let attestation = credential.rawAttestationObject else { return finish(.failure(.failed)) }
+        finish(.success(PlatformPasskeyRegistration(credentialID: credential.credentialID, clientDataJSON: credential.rawClientDataJSON, attestation: attestation)))
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         guard controller === self.controller else { return }
-        finish((error as? ASAuthorizationError)?.code == .canceled ? .cancelled : .failed)
+        finish(.failure((error as? ASAuthorizationError)?.code == .canceled ? .cancelled : .failed))
     }
 
-    private func finish(_ result: PlatformPasskeyRegistration) {
+    private func finish(_ result: Result<PlatformPasskeyRegistration, PlatformPasskeyError>) {
         let callback = completion
-        completion = nil
+        (controller, completion) = (nil, nil)
         callback?(result)
     }
 
     func cancel() {
-        guard completion != nil else { return }
-        completion = nil
-        if #available(macOS 13.0, *) { controller.cancel() }
+        let active = controller
+        (controller, completion) = (nil, nil)
+        if #available(macOS 13.0, *) { active?.cancel() }
     }
 }

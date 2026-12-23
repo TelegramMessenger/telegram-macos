@@ -25,7 +25,6 @@ public final class WalletApproval {
     private let closed: () -> Void
     private let completion = WalletTonConnectCompletion()
     private var gate = WalletTonConnectInputGate()
-    private let gateOwner = NSObject()
     private var processing = false
     private var attached = false
     private weak var modal: LoomScreenModal?
@@ -86,7 +85,7 @@ public final class WalletApproval {
     deinit {
         iconRequest.dispose()
         guard attached else { return }
-        context.window.removeAllHandlers(for: gateOwner)
+        context.window.removeAllHandlers(for: completion)
         closed()
     }
 
@@ -123,7 +122,7 @@ public final class WalletApproval {
         for type: PlatformEventKind in [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp] {
             context.window.set(mouseHandler: { [weak self] _ in
                 self?.inputOpen == false ? .invoked : .invokeNext
-            }, with: gateOwner, for: type, priority: .supreme)
+            }, with: completion, for: type, priority: .supreme)
         }
     }
 

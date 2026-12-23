@@ -11,6 +11,7 @@ public protocol PlatformServicing: AnyObject {
     var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
+    func makeMapView(accessibilityLabel: String) -> PlatformMapView?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
@@ -37,7 +38,7 @@ public protocol PlatformServicing: AnyObject {
     func image(_ nativeImage: AnyObject) -> PlatformImage?
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data?
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data?
-    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data?
+    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data?
     func pngData(_ nativeImage: AnyObject) -> Data?
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data?
     func pasteboard(named name: String) -> PlatformPasteboard
@@ -45,6 +46,7 @@ public protocol PlatformServicing: AnyObject {
     func webHost(_ embed: PlatformWebEmbed) -> PlatformHost?
     func distanceString(meters: Double) -> String
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
+    func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor?
     @discardableResult func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data?
@@ -56,6 +58,7 @@ public protocol PlatformServicing: AnyObject {
     var power: PlatformPower { get }
     var memoryPressure: PlatformMemoryPressure { get }
     var searchIndex: PlatformSearchIndex { get }
+    var webViews: PlatformWebViews? { get }
 
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage?
     var languageRecognition: PlatformLanguageRecognition { get }
@@ -73,12 +76,13 @@ public extension PlatformServicing {
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
         preservingColorProfile ? nil : jpegData(nativeImage, quality: quality)
     }
-    func jpegThumbnail(_ nativeImage: AnyObject, maximumPixelSize: Int, quality: Double) -> Data? { nil }
+    func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int) -> Data? { nil }
     func pngData(_ nativeImage: AnyObject) -> Data? { nil }
     func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { nil }
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService { UnavailableIsolatedService() }
     func webHost(_ embed: PlatformWebEmbed) -> PlatformHost? { nil }
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool { false }
+    func mapChroma8(from source: AnyObject, to target: AnyObject, table: [UInt8]) -> Bool { false }
     func averageColor(of nativeImage: AnyObject, in space: PlatformColorSpace) -> PlatformColor? { nil }
     func drawGradient(_ colors: [PlatformColor], from start: CGPoint, to end: CGPoint, in nativeContext: AnyObject) -> Bool { false }
     var geocoder: PlatformGeocoder { UnavailableGeocoder() }
@@ -86,6 +90,7 @@ public extension PlatformServicing {
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
+    func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
@@ -95,6 +100,7 @@ public extension PlatformServicing {
     var searchIndex: PlatformSearchIndex { UnavailableSearchIndex() }
     var processUsage: PlatformProcessUsage { UnknownProcessUsage() }
     var captureProtection: PlatformCaptureProtection { UnavailableCaptureProtection() }
+    var webViews: PlatformWebViews? { nil }
 
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
     var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
@@ -149,10 +155,11 @@ public enum Platform {
     public static func headless(windows: HeadlessWindows = HeadlessWindows(),
                                 isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(),
                                 speech: PlatformSpeech = HeadlessSpeech(),
+                                webViews: PlatformWebViews? = nil,
                                 workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
                                 notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
                                 appearance: PlatformAppearanceSource? = nil) -> PlatformServicing {
-        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, workspace: workspace, pasteboard: pasteboard, screens: screens,
+        HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, filePanels: filePanels, appearance: appearance)
     }
 
@@ -182,6 +189,13 @@ public final class PlatformBlockObservation: PlatformObservation {
     }
 }
 
+public extension NotificationCenter {
+    func observe(_ names: [Notification.Name], object: AnyObject? = nil, _ handler: @escaping () -> Void) -> PlatformObservation {
+        let tokens = names.map { addObserver(forName: $0, object: object, queue: nil) { _ in handler() } }
+        return PlatformBlockObservation { for token in tokens { self.removeObserver(token) } }
+    }
+}
+
 public protocol PlatformWindow: AnyObject {
     var frame: CGRect { get }
     var isKeyWindow: Bool { get }
@@ -198,6 +212,17 @@ public protocol PlatformWindow: AnyObject {
     var pointerLocation: CGPoint { get }
     var isExposed: Bool { get }
     func host(at point: CGPoint) -> PlatformHost?
+    func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint)
+    func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation
+}
+
+public extension PlatformWindow {
+    func deliverScroll(_ event: PlatformInputEvent, at screenPoint: CGPoint) {}
+    func observeFocus(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+}
+
+public extension PlatformHost {
+    func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
 }
 
 public protocol PlatformScrollBoundary: PlatformHost {}
@@ -215,7 +240,9 @@ public protocol PlatformHost: AnyObject {
     var hostWindow: PlatformWindow? { get }
     func isWithin(_ ancestor: PlatformHost) -> Bool
     var parentHost: PlatformHost? { get }
+    var subhosts: [PlatformHost] { get }
     var isHidden: Bool { get set }
+    var alphaValue: CGFloat { get set }
     func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint
     func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint
     func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect
@@ -224,4 +251,5 @@ public protocol PlatformHost: AnyObject {
     func removeFromSuperview()
     func deliver(_ event: PlatformInputEvent)
     func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation
+    func observeHostWindow(_ changed: @escaping (PlatformWindow?) -> Void) -> PlatformObservation
 }

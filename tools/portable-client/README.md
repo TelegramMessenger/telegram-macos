@@ -1,6 +1,6 @@
 # Portable client
 
-This folder builds the real Telegram client for Windows, Linux and macOS with SwiftPM: the engine (Postbox, TelegramCore and the Rust MTProto engine) and an app that shows the repository's own Loom documents for sign-in, the chat list, search, settings, profiles and a chat. It uses the sources in `submodules/telegram-ios` and never edits them. Tracking issue: [#1244](https://github.com/TelegramMessenger/telegram-macos/issues/1244).
+This folder builds the real Telegram client for Windows, Linux and macOS with SwiftPM: the engine (Postbox, TelegramCore and the Rust MTProto engine) and an app that shows the repository's own Loom documents for sign-in, the chat list with folders, the archive and forum topics, search, settings, profiles and a chat. It uses the sources in `submodules/telegram-ios` and never edits them. Tracking issue: [#1244](https://github.com/TelegramMessenger/telegram-macos/issues/1244).
 
 ## Build
 
@@ -59,7 +59,7 @@ Keep `<folder>` short: Swift and Cargo add long paths below it. Swift for Window
 
 `python3 package.py <new folder>` in the tree does all of this in release mode, collects a folder that runs on a machine without Swift and packs it beside that folder. A release build takes 5 to 25 minutes, most of it in the generated API module.
 
-- **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. Unpack it anywhere and start `ClientApp.exe`. There is no installer: nothing needs administrator rights or the registry.
+- **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. Unpack it anywhere and start `ClientApp.exe`. There is no installer and nothing needs administrator rights.
 - **Linux** makes `<new folder>.tar.gz`. Unpack it and start `Telegram`. The third-party libraries are in `lib`; the machine provides glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40) and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none.
 
 It also compiles the screens in `app/fixtures` to `.loomb` files beside their `.loom` sources, and the client loads those, so nothing is compiled when a screen opens. Delete the `.loomb` of a screen to run an edited source. A staged tree has none and always compiles the sources.
@@ -81,9 +81,23 @@ The window follows the light or dark theme of the system while it runs; `--theme
 
 Links can stand among the options, and every argument after `--` is one: `ClientApp --root <folder> "tg://resolve?domain=durov"`. Links that name a chat, a message, an invite or a proxy, with `tg://` or on t.me, telegram.me and telegram.dog, open in the window, and so do those clicked inside it. An invite and a proxy ask first. Other web, mail and phone addresses go to the system, anything else is refused. A second start with the same `--root` hands its links to the open window and ends. On Linux they go through a socket in `<root>/instance`. The client keeps that folder at mode 0700 and doesn't use one that belongs to somebody else, so only the same user can reach the socket.
 
+A client started without `--root`, `--sample`, `--walk` and `--shot` registers itself for `tg://`, so a click in the browser reaches the open window or starts the client: on Linux with a desktop entry and `mimeapps.list` in the user's folders, on Windows below `HKEY_CURRENT_USER\Software`. It takes the links from another program once. A program that takes them back later, or that the user chooses, keeps them.
+
 `--walk 20` opens the first 20 chats one after another in the real window, scrolls each back a few pages and quits. It marks nothing as read and logs only row counts, times and the longest stall of the main thread, so it is the way to check a build on a real account.
 
 Warnings go to `<root>/logs` and to the error output if there is one: a windowed program started from Explorer or a scheduled task has none.
+
+## Write a message
+
+The text field takes input methods, selection, undo and paste from the window host. `ClientComposer` keeps the formatting in a [DesktopTextEditor](../../packages/PlatformServices/Sources/PlatformServices/DesktopTextEditor.swift) and uses the rules of the Mac composer (`packages/InputView`). Markdown still works. A message that is edited keeps its formatting, and undo brings formatting back too.
+
+| Keys (Command instead of Ctrl on macOS) | Formatting |
+|---|---|
+| Ctrl+B, Ctrl+I, Ctrl+U | bold, italic, underline |
+| Ctrl+Shift+X, Ctrl+Shift+M, Ctrl+Shift+P | strikethrough, monospace, spoiler |
+| Ctrl+Shift+N | none |
+
+Every paragraph starts at the edge its language starts at, and the Left and Right keys follow the writing direction of the paragraph.
 
 ## Test
 
@@ -106,13 +120,16 @@ A real window drains only the main dispatch queue, not the run loop, so use `Cli
 | `Hosts/ClientApp` | The window: hosts the Loom documents, binds their library functions to the engine, runs search, settings and the message and chat menus from their own documents and draws nothing itself except the QR code and media |
 | `Hosts/ClientDownloads` | Received files: safe file names, download states over `MediaBox`, copies in the download folder, Save As and Show Folder through `Platform.current` |
 | `Hosts/ClientUploads` | Files to send: the picker through `Platform.current`, private copies, photos re-encoded in the image helper, messages and upload states |
-| `Loom/client.window.loom` | The window's own layout: chat list, chat, composer, pages, dialogs and menus |
+| `Loom/client.window.loom` | The window's own layout: chat list and its folder tabs, chat, composer, pages, dialogs and menus |
+| `Loom/client.general.loom` | The icon of a forum's General topic. The other topics use `theme.topic-icon.loom` or their custom emoji |
 | `Loom/families/window.loom` | Prelude components this client draws differently from the Mac app: check marks, the chips of a peer picker, and rows and buttons that highlight under the pointer. Families load by name and the last one wins, so this name must sort after the shared families |
 | `Loom/client.search.loom` | The search column: the tabs of `chatlist.search-tabs.loom`, the filters, and the results of `chatlist.search.loom` or the calendar below them |
+| `Loom/client.service.loom` | The service messages that `chat.service.presentation.loom` leaves to other views: gifts, offers, prizes and calls |
 | `Loom/client.profile.loom` | The profile of a person, group or channel, built from the info card of `peer.info.card.loom` |
 | `Hosts/ImageDecodeHelper`, `Hosts/CLoomMedia` | The sandboxed image decoder, which also makes the JPEG of a photo to send: [ImageDecodePortable](../../packages/ImageDecodePortable) over `loom_media` |
 | `playback/`, `Hosts/MediaPlaybackHelper`, `Hosts/CLoomPlayback` | The sandboxed player: a Rust crate that decodes TGS, GIF, WebM (VP9 with alpha), MP4 (H.264 and AAC), Ogg Opus and MP3, linked only into `MediaPlaybackHelper`. `playback/vp9` compiles the VP9 decoder of the libvpx that Telegram-iOS pins, without its assembly and threads |
-| `Hosts/MediaPlayback` | `PlaybackSession`: serves byte ranges of one file to the helper and receives frames and samples |
+| `Hosts/MediaPlayback` | `PlaybackSession`: serves byte ranges of one file to the helper and receives frames and samples. A video comes as I420 planes with its colour matrix and the way it was filmed, the rest as RGBA |
+| `Hosts/ClientApp/ClientFilm.swift` | Plays the frames. `ClientVideoSurface` is the client's `PlatformVideoSurface`: it takes planes from any thread, keeps only the newest frame and turns it into a Loom image when the window draws |
 | `Hosts/ClientProbe` | Command-line client that signs in on the test servers, prints the chat list and sends a message |
 
 ## Change a patched file
@@ -141,9 +158,10 @@ Tests of the scripts: `python3 -B -m unittest discover -s tools/portable-client 
 - Message rows are laid out in `ClientBubble.swift` for the shared row painter: text with entities, replies, forwards, quotes, code, service messages, photos, videos, stickers, voice, music and files. Other media shows as a label. This file goes away when `ChatDrawnRows` builds without AppKit.
 - A click on a received file downloads it, a second click stops it, and the finished file is copied to the download folder. Save As in the message menu works for every photo and file that isn't copy protected. Windows has no file panels yet, their native half came to Loom after `LOOM_COMMIT`, so Save As uses the download folder there. File rows have no thumbnails and files are never opened from the chat.
 - Photos and files are attached with the paper clip or by dropping them on the chat, wait above the text field and are sent in order, the first one with the text as its caption. The paper clip needs file panels too; without them it says to drop the files. JPEG, PNG and still WebP pictures go as photos of at most 1280 pixels per edge without their metadata, unless they are picked as files. When such a picture is too large or damaged for that, the client asks before it attaches the original as a file. Everything else, videos included, goes as a file. A click on the progress ring cancels the upload. Albums, pasting pictures, secret chats and replacing the media of a sent message are not connected.
+- Folder tabs count unread chats. Archived Chats and the topics of a forum open in place of the chat list, each list keeps its position, and every topic has its own messages, draft, attached files, read mark and typing. Topics can be pinned, muted, closed and deleted. Creating and editing folders and topics is missing, and a forum that shows its topics as tabs or as one chat opens as one chat.
 - Search finds chats, people and messages, and has tabs for photos, videos, links, music, voice messages, GIFs and files. The server can't look for a sender in all chats at once, so a sender is a member of a chosen group. The tabs for downloads, channels, apps, posts and hashtags are not connected.
 - Settings has Privacy and Security with its rules, their exceptions and two-step verification, Active Sessions, Blocked Users and Notifications with a page and a list of exceptions for every category. `ClientAccount.swift` answers their typed bindings from the engine and `ClientPages.swift` keeps the open pages. Passcode, hidden chats, lockdown mode, editing the profile and uploading a sound answer "Unavailable". The switches under "On this device" stay off, because the client shows no notifications yet. A chosen sound is saved but not played, and a chat can't be muted until a date.
 - A profile shows the facts, the main actions and up to 64 members. Shared media, gifts, stories, editing and administration are missing: `peer.info.page.loom` expects its header and media rows from the Mac host.
-- Sending text and files, read marks and typing use the engine but haven't been checked against the servers: a real account was only used to restore the session, load the chat list and open and scroll chats.
-- A link opens the chat and the message it names. The start parameter of a bot, a draft text, a mini app, a voice chat and the comment below a channel post are left out. Other pages of t.me, such as sticker sets and stories, open in the browser, and their `tg://` form is answered with "Unsupported". Nothing registers `tg://` with the system yet ([#2090](https://github.com/TelegramMessenger/telegram-macos/issues/2090)), and on macOS a second start doesn't find the first one.
+- Sending text and files, read marks, typing, folders, the archive and forum topics use the engine but haven't been checked against the servers: a real account was only used to restore the session, load the chat list and open and scroll chats.
+- A link opens the chat and the message it names. The start parameter of a bot, a draft text, a mini app, a voice chat and the comment below a channel post are left out. Other pages of t.me, such as sticker sets and stories, open in the browser, and their `tg://` form is answered with "Unsupported". On macOS the client isn't registered for `tg://`, and a second start doesn't find the first one.
 - Passkey sign-in is off.

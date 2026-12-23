@@ -72,8 +72,7 @@ final class ClientTodoTests: XCTestCase {
     }
 
     func testRowsAndAccessibilityShareOrderAndCompletionState() throws {
-        let strings = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../app/assets/Localizable.strings").standardized
-        let labels = ClientLabels(try Environment(strings), account: account)
+        let labels = try SamplePeers.labels()
         let hidden = TelegramMediaTodo.Item(text: "Secret", entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)], id: 9)
         let source = message([first, second, hidden], completed: [7, 99, 7], shared: true)
         let list = try XCTUnwrap(ClientTodo(source))

@@ -55,10 +55,6 @@ private final class ReleasedVideoContentView: View, UniversalVideoContentView {
     func setVideoLayerGravity(_ gravity: VideoGravity) {}
 }
 
-public enum SVideoStyle {
-    case regular, pictureInPicture
-}
-
 public final class SVideoController {
     private var loadedView: SVideoView?
     private var window: Window? { loadedView?.window as? Window }
@@ -78,7 +74,6 @@ public final class SVideoController {
         return SVideoView(frame: .zero, mediaPlayer: mediaPlayer, context: context)
     }
 
-    public var style: SVideoStyle = .regular
     private var fullScreenWindow: Window?
     private var fullScreenRestoreState: (rect: CGRect, restore: (SVideoView) -> Void)?
     public private(set) var mediaPlayer: (UniversalVideoContentView & View)!
@@ -582,6 +577,7 @@ public final class SVideoController {
             let layout = GalleryVideoLayout.restoring(video: LoomRect(state.rect), screen: LoomRect(screen.frame), topInset: screen.safeAreaInsets.top)
             window.setFrame(layout.frame.cgRect, display: true, animate: true)
             window.orderOut(nil)
+            view.autoresizingMask = []
             view.frame = state.rect
             state.restore(view)
             view.set(isInFullScreen: false)
@@ -614,6 +610,7 @@ public final class SVideoController {
             fsWindow.level = .screenSaver
             view.frame = view.bounds
             fsWindow.contentView?.addSubview(view)
+            view.autoresizingMask = [.width, .height]
             view.set(isInFullScreen: true)
             fsWindow.makeKeyAndOrderFront(nil)
             fsWindow.setFrame(screen.frame, display: true, animate: true)

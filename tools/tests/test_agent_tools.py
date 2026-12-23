@@ -170,6 +170,21 @@ class PrecommitTests(unittest.TestCase):
         change.entries[0]["status"] = "C"
         self.assertEqual(change.paths(include_deleted=True), [new])
 
+    def test_staged_strings_encoding_ignores_the_worktree_copy(self):
+        for staged, worktree, failed in (("utf-8", "utf-16", True), ("utf-16", "utf-8", False)):
+            with self.subTest(staged=staged), tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
+                subprocess.run(["git", "init", "-q", root], check=True)
+                strings = Path(root, tgprecommit.STRINGS_PATH)
+                strings.parent.mkdir(parents=True)
+                strings.write_bytes('"a" = "b";\n'.encode(staged))
+                subprocess.run(["git", "add", "--", tgprecommit.STRINGS_PATH], cwd=root, check=True)
+                strings.write_bytes('"a" = "b";\n'.encode(worktree))
+                change = mock.Mock(mode="staged")
+                change.paths.return_value = [tgprecommit.STRINGS_PATH]
+                report = SilentReport()
+                tgprecommit.check_strings_encoding(change, report)
+                self.assertEqual(report.failed, failed)
+
     def test_added_lines_preserve_leading_plus_signs(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(tgprecommit, "ROOT", str(Path(root).resolve())):
             subprocess.run(["git", "init", "-q", root], check=True)
@@ -262,6 +277,34 @@ class PrecommitTests(unittest.TestCase):
         self.assertTrue(report.failed)
         self.assertEqual(report.rows[0][2], ["packages/A/Sources/A/File.swift:4: comment: // explain"])
 
+    def test_skin_gates_skip_only_the_mac_cli_on_windows(self):
+        for path in ("skins/desktop/theme.json", "packages/ChatUI/Loom/chat.loom", "packages/ChatUI/Loom/chat.mock.json"):
+            with self.subTest(path=path), mock.patch.object(tgprecommit, "WINDOWS", True), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                change = FakeChange([{"path": path, "status": "M"}])
+                report = SilentReport()
+                tgprecommit.check_skins(change, report)
+                run.assert_not_called()
+                self.assertEqual(report.rows[0][:2], ("skin gates", "skip"))
+                self.assertIn("Windows", report.rows[0][2][0])
+                self.assertIn("LoomTelegramCLI", report.rows[0][2][0])
+                if path.endswith(".loom"):
+                    tgprecommit.check_skin_coverage(change, report)
+                    run.assert_called_once()
+
+    def test_skin_gates_preserve_full_and_changed_checks_outside_windows(self):
+        screen = "packages/ChatUI/Loom/chat.loom"
+        preview = "packages/ChatUI/Loom/chat.mock.json"
+        verify = [sys.executable, "-B", os.path.join(tgprecommit.ROOT, "tools", "skins", "verify"), "--base", "HEAD"]
+        cases = [(["skins/desktop/theme.json", screen], [], 1800), ([screen, preview], ["--changed", screen, preview], 900)]
+        for paths, args, timeout in cases:
+            with self.subTest(paths=paths), mock.patch.object(tgprecommit, "WINDOWS", False), \
+                    mock.patch.object(tgprecommit, "run_tool") as run:
+                tgprecommit.check_skins(FakeChange([{"path": path, "status": "M"} for path in paths]), SilentReport())
+                run.assert_called_once()
+                self.assertEqual(run.call_args.args[1], verify + args)
+                self.assertEqual(run.call_args.kwargs["timeout"], timeout)
+
     def test_deletions_trigger_the_relevant_generator_checks(self):
         l10n = [sys.executable, "-B", "tools/l10n", "gen", "--check", "--check-translations"]
         bindings = [sys.executable, "-B", "tools/loom-bindings", "--check"]
@@ -352,7 +395,7 @@ class PrecommitTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             tools = Path(root, "tools")
             tools.mkdir()
-            for name in ("tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "lint_deps_manifest.py"):
+            for name in ("tgprecommit", "check-markdown-links.py", "lint-deps", "lint_deps.py", "checkout_links.py", "lint_deps_manifest.py"):
                 shutil.copy(ROOT / "tools" / name, tools)
             shutil.copytree(ROOT / "tools/tgdocs", tools / "tgdocs")
             Path(root, "Guide.md").write_text("[Guide](Guide.md)\n")

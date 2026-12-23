@@ -197,8 +197,8 @@ test "status pack title links the pack and draws its emoji" {
 test "header uses shared sticker and emoji sources with exact file ids" {
     expect(headerMedia(["giftId": "9223372036854775806"], false) == "sticker:9223372036854775806:inline")
     expect(headerMedia(["emojiId": "42"], false) == "emoji:42")
-    expect(headerMedia(["emojiId": "42"], true) == "premiumBoarding:scene:coin")
-    expect(headerMedia([:], false) == "premiumBoarding:scene:star")
+    expect(headerMedia(["emojiId": "42"], true) == "scene:businessCoin")
+    expect(headerMedia([:], false) == "scene:premiumStar")
 }
 
 test "Prices use the selected currency and discard incomplete minor units" {

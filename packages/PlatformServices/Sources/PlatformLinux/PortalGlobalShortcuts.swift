@@ -7,7 +7,7 @@ public struct PortalShortcut: Equatable {
     public let preferredTrigger: String?
 
     public init?(id: String, description: String, preferredTrigger: String?) {
-        guard !id.isEmpty, ![id, description, preferredTrigger ?? ""].contains(where: { $0.contains("\0") }) else { return nil }
+        guard !id.isEmpty, ![id, description, preferredTrigger ?? ""].contains(where: { $0.utf8.contains(0) }) else { return nil }
         self.id = id
         self.description = description
         self.preferredTrigger = preferredTrigger

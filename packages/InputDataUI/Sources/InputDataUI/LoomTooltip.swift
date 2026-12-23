@@ -45,7 +45,7 @@ public enum LoomTooltip {
         (tooltip.button, tooltip.openLink, tooltip.pointsAtMouse, tooltip.offset) = (button?.1, openLink, pointsAtMouse, offset.y)
         tooltip.generation &+= 1
         let generation = tooltip.generation
-        tooltip.windowObservation = anchor.observe(\.window, options: .new) { [weak tooltip] anchor, _ in if anchor.window == nil { tooltip?.close(animated: true) } }
+        tooltip.windowObservation = anchor.observeHostWindow { [weak tooltip] window in if window == nil { tooltip?.close(animated: true) } }
         for (slot, value) in [
             ("reduced", Value.bool(Platform.current.accessibility.reduceMotion)), ("text", .string(text)), ("spans", .null),
             ("markdown", .bool(markdown)), ("button", .string(button?.0 ?? "")), ("maxWidth", .double(Double(maxWidth))),
@@ -82,7 +82,7 @@ public enum LoomTooltip {
     }
 }
 
-private final class TooltipSession: NSObject {
+private final class TooltipSession {
     weak var loom: LoomView?
     private let themeBinding: LoomChromeTheme
     let timeout = MetaDisposable()
@@ -95,7 +95,7 @@ private final class TooltipSession: NSObject {
     var isClosing: Bool { closing != nil }
     var isParked = false
     private var closing: DispatchWorkItem?
-    var windowObservation: NSKeyValueObservation?
+    var windowObservation: PlatformObservation?
     private var removesOnMouseUp = true
     private weak var handlersWindow: Window?
 
@@ -104,7 +104,6 @@ private final class TooltipSession: NSObject {
         themeBinding = LoomChromeTheme { [weak loom] theme in
             if let context = LoomTooltip.context(theme) { loom?.update(theme: context) }
         }
-        super.init()
         loom.onEmit = { [self] name, args in
             if name == "button" { button?() }
             if name == "link", let target = args.first?.asString, target.utf8.count <= 2048 { openLink?(target) }

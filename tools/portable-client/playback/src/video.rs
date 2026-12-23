@@ -25,6 +25,8 @@ pub enum Step {
 
 pub struct Video {
     pub size: (u32, u32),
+    pub turn: u32,
+    pub is_hd: bool,
     pub duration: u64,
     interval: u64,
     samples: Vec<Sample>,
@@ -41,6 +43,19 @@ pub struct Video {
 
 pub fn micros(units: i64, scale: u64) -> u64 {
     (i128::from(units.max(0)) * 1_000_000 / i128::from(scale.max(1))) as u64
+}
+
+fn turn(matrix: [i32; 4]) -> u32 {
+    match matrix.map(i32::signum) {
+        [0, 1, -1, 0] => 1,
+        [-1, 0, 0, -1] => 2,
+        [0, -1, 1, 0] => 3,
+        _ => 0,
+    }
+}
+
+pub fn halves(size: (u32, u32)) -> (u32, u32) {
+    (size.0.div_ceil(2), size.1.div_ceil(2))
 }
 
 fn decoder() -> Option<Decoder> {
@@ -64,6 +79,8 @@ impl Video {
             let duration = track.samples.iter().map(|sample| micros(sample.composition_timestamp.saturating_add_unsigned(sample.duration), sample.timescale)).max()?;
             return Some(Self {
                 size: fit(avc.width.into(), avc.height.into(), edge),
+                turn: turn([trak.tkhd.matrix.a, trak.tkhd.matrix.b, trak.tkhd.matrix.c, trak.tkhd.matrix.d]),
+                is_hd: avc.height >= 720 || avc.width >= 1280,
                 duration,
                 interval: 1_000_000 / u64::from(fps.max(1)),
                 samples: track.samples.clone(),
@@ -190,7 +207,12 @@ fn paint(picture: &DecodedYUV<'_>, size: (u32, u32)) -> Option<Vec<u8>> {
     if width == 0 || height == 0 || width > MAX_EDGE || height > MAX_EDGE {
         return None;
     }
-    convert(picture, size, height >= 720 || width >= 1280, false)
+    let (stride, stride_u, stride_v) = picture.strides();
+    let halved = (width.div_ceil(2), height.div_ceil(2));
+    let mut planes = average(picture.y(), stride, (width, height), size)?;
+    planes.extend(average(picture.u(), stride_u, halved, halves(size))?);
+    planes.extend(average(picture.v(), stride_v, halved, halves(size))?);
+    Some(planes)
 }
 
 fn spans(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
@@ -198,6 +220,13 @@ fn spans(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
 }
 
 pub fn average(plane: &[u8], stride: usize, (width, height): (usize, usize), size: (u32, u32)) -> Option<Vec<u8>> {
+    if (width, height) == (size.0 as usize, size.1 as usize) {
+        let mut out = Vec::with_capacity(width * height);
+        for line in 0..height {
+            out.extend_from_slice(plane.get(line * stride..line * stride + width)?);
+        }
+        return Some(out);
+    }
     let columns: Vec<_> = spans(width, size.0 as usize).collect();
     let mut out = Vec::with_capacity(size.0 as usize * size.1 as usize);
     for (top, bottom) in spans(height, size.1 as usize) {

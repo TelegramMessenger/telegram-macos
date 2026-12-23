@@ -112,7 +112,18 @@ public struct WindowsFileDialogRequest: Equatable {
             self.ownerWindowHandle = nil
         }
         self.title = Self.nonEmpty(title)
-        self.okButtonLabel = Self.nonEmpty(prompt)?.replacingOccurrences(of: "&", with: "&&")
+        self.okButtonLabel = Self.nonEmpty(prompt).map { value in
+            var escaped = ""
+            escaped.reserveCapacity(value.utf8.count)
+            for scalar in value.unicodeScalars {
+                if scalar == "&" {
+                    escaped.append("&&")
+                } else {
+                    escaped.unicodeScalars.append(scalar)
+                }
+            }
+            return escaped
+        }
         self.initialDirectory = directoryURL.flatMap(WindowsFilePath.windowsPath(from:))
         self.fileName = fileName
         self.defaultExtension = defaultExtension
@@ -121,7 +132,7 @@ public struct WindowsFileDialogRequest: Equatable {
     }
 
     private static func nonEmpty(_ text: String?) -> String? {
-        guard let text, !text.isEmpty, !text.contains("\0") else { return nil }
+        guard let text, !text.isEmpty, !text.utf8.contains(0) else { return nil }
         return text
     }
 
@@ -162,8 +173,8 @@ public struct WindowsFileDialogRequest: Equatable {
         var result: [String] = []
         var seen: Set<String> = []
         for item in raw {
-            let trimmed = String(item.drop(while: { $0 == "." }))
-            guard !trimmed.isEmpty,
+            let trimmed = String(item.unicodeScalars.drop(while: { $0 == "." }))
+            guard !trimmed.isEmpty, !trimmed.hasSuffix("."),
                   !trimmed.unicodeScalars.contains(where: PlatformDownloadName.isBidiControl),
                   trimmed.utf8.allSatisfy({ byte in
                       byte >= 33 && byte != 127 && !Self.illegalExtensionBytes.contains(byte)
@@ -265,15 +276,13 @@ enum WindowsFilePath {
 extension WindowsFilePath {
     static func isLocalItem(_ path: String) -> Bool {
         guard !path.hasPrefix("\\") else { return false }
-        if path.count == 3 { return true }
-        let components = path.dropFirst(3).split(separator: "\\", omittingEmptySubsequences: false)
+        let relative = path.unicodeScalars.dropFirst(3)
+        if relative.isEmpty { return true }
+        let components = relative.split(separator: "\\", omittingEmptySubsequences: false)
         for component in components {
             guard !component.isEmpty, component.last != ".", component.last != " ",
-                  !component.contains(where: { "<>:\"|?*".contains($0) }) else { return false }
-            let stem = component.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
-            if ["CON", "PRN", "AUX", "NUL"].contains(stem) { return false }
-            if stem.count == 4, stem.hasPrefix("COM") || stem.hasPrefix("LPT"),
-               stem.last?.isNumber == true { return false }
+                  !component.contains(where: { "<>:\"|?*".unicodeScalars.contains($0) }),
+                  !PlatformDownloadName.isWindowsDeviceName(String(component)) else { return false }
         }
         return true
     }

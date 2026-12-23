@@ -1,6 +1,7 @@
 import Foundation
 import VideoToolbox
-import Accelerate
+import LottieFrameStorage
+import PlatformServices
 import ColorPalette
 
 public final class ContentFilterVideoFrames {
@@ -15,6 +16,7 @@ public final class ContentFilterVideoFrames {
     private var order: [Key] = []
     private var transfer: VTPixelTransferSession?
     private var chromaTable: (saturation: Double, table: [UInt8])?
+    private var wideChroma: LottieChroma?
 
     public init() {}
 
@@ -74,6 +76,11 @@ public final class ContentFilterVideoFrames {
         guard let target = makeBuffer(width: CVPixelBufferGetWidth(source), height: CVPixelBufferGetHeight(source), format: format), copyPlanes(from: source, to: target, planes: 1) else {
             return nil
         }
+        if !wide && saturation > 0 {
+            guard Platform.current.mapChroma8(from: source, to: target, table: chromaLookup(saturation)) else { return nil }
+            CVBufferPropagateAttachments(source, target)
+            return target
+        }
         guard CVPixelBufferLockBaseAddress(source, .readOnly) == kCVReturnSuccess else {
             return nil
         }
@@ -91,26 +98,19 @@ public final class ContentFilterVideoFrames {
             var neutral: UInt32 = 0x80008000
             memset_pattern4(targetChroma, &neutral, targetStride * rows)
         } else if wide {
+            if wideChroma?.saturation != saturation { wideChroma = LottieChroma(saturation: saturation) }
+            guard let wideChroma else { return nil }
             let samples = CVPixelBufferGetWidthOfPlane(target, 1) * 2
             let sourceStride = CVPixelBufferGetBytesPerRowOfPlane(source, 1)
             for row in 0 ..< rows {
                 let input = (sourceChroma + row * sourceStride).assumingMemoryBound(to: UInt16.self)
                 let output = (targetChroma + row * targetStride).assumingMemoryBound(to: UInt16.self)
                 for index in 0 ..< samples {
-                    let centered = (Double(input[index]) - 32768) * max(0, saturation)
-                    output[index] = UInt16(max(0, min(65535, (32768 + centered).rounded()))) & 0xFFC0
+                    output[index] = wideChroma.wide(input[index])
                 }
             }
-        } else if saturation <= 0 {
-            memset(targetChroma, 0x80, targetStride * rows)
         } else {
-            let table = chromaLookup(saturation)
-            var input = vImage_Buffer(data: sourceChroma, height: vImagePixelCount(rows), width: vImagePixelCount(CVPixelBufferGetWidthOfPlane(source, 1) * 2), rowBytes: CVPixelBufferGetBytesPerRowOfPlane(source, 1))
-            var output = vImage_Buffer(data: targetChroma, height: vImagePixelCount(rows), width: vImagePixelCount(CVPixelBufferGetWidthOfPlane(target, 1) * 2), rowBytes: targetStride)
-            guard table.count == 256 else {
-                return nil
-            }
-            _ = vImageTableLookUp_Planar8(&input, &output, table, vImage_Flags(kvImageNoFlags))
+            memset(targetChroma, 0x80, targetStride * rows)
         }
         CVBufferPropagateAttachments(source, target)
         return target
@@ -120,7 +120,7 @@ public final class ContentFilterVideoFrames {
         if let chromaTable, chromaTable.saturation == saturation {
             return chromaTable.table
         }
-        let table = (0 ..< 256).map { value in UInt8(max(0, min(255, (128 + (Double(value) - 128) * saturation).rounded()))) }
+        let table = LottieChroma.byteTable(saturation: saturation)
         chromaTable = (saturation, table)
         return table
     }

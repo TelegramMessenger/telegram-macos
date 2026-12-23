@@ -95,11 +95,17 @@ final class GnomeSearchProviderTests: XCTestCase {
         XCTAssertEqual(count, GnomeSearchProvider.resultLimit)
     }
 
-    func testASubsearchStaysWithinThePreviousResults() {
-        add(["1": "Anna", "2": "Anton", "3": "Andrew"])
-        XCTAssertEqual(bus.search("ant", within: ["1", "2"]), ["2"])
-        XCTAssertEqual(bus.search("an", within: ["1", "2", "2", "unknown"]), ["1", "2"])
-        XCTAssertEqual(bus.search("an", within: []), [])
+    func testTypingOnFindsEntriesTheFirstSearchDidNotReturn() throws {
+        _ = provider
+        let early = try XCTUnwrap(bus.search("a"))
+        XCTAssertEqual(early, [])
+        add(["1": "Anna", "2": "Berta"])
+        XCTAssertEqual(bus.search("an", within: early), ["1"])
+        add(["3": "Anton"])
+        XCTAssertEqual(bus.search("an", within: ["1"]), ["1", "3"])
+        XCTAssertEqual(bus.search("ant", within: ["1", "3"]), ["3"])
+        let sign = try XCTUnwrap(bus.search("@"))
+        XCTAssertEqual(bus.search("@an", within: sign), ["1", "3"])
     }
 
     func testARemovedEntryIsGoneFromEveryAnswer() throws {
@@ -135,6 +141,19 @@ final class GnomeSearchProviderTests: XCTestCase {
         XCTAssertEqual([icon.width, icon.height, icon.rowStride, icon.bitsPerSample, icon.channels], [3, 1, 12, 8, 4])
         XCTAssertTrue(icon.hasAlpha)
         XCTAssertEqual(Array(icon.pixels), [255, 0, 0, 255, 128, 64, 0, 128, 0, 0, 0, 0])
+    }
+
+    func testThumbnailsSharingTheirBytesKeepTheirOwnDimensions() throws {
+        let horizontal = try XCTUnwrap(PlatformImage(width: 2, height: 1, pixels: PlatformPixels(premultipliedRGBA: Data([255, 0, 0, 255, 0, 0, 255, 255]))))
+        let vertical = PlatformImage(width: 1, height: 2, storage: horizontal.storage)
+        let entries = [horizontal, vertical].enumerated().map { index, thumbnail in
+            PlatformSearchEntry(id: String(index), title: "Contact", detail: "", thumbnail: thumbnail, kind: "Contact")
+        }
+        provider.update(entries)
+        let icons = try XCTUnwrap(bus.metas("0", "1")).compactMap(\.icon)
+        XCTAssertEqual(icons.map(\.width), [2, 1])
+        XCTAssertEqual(icons.map(\.height), [1, 2])
+        XCTAssertEqual(icons.map(\.rowStride), [8, 4])
     }
 
     func testLargeThumbnailsAreScaledDown() throws {

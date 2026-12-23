@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DocumentNativeKind: Int32 {
-    case contact = 1, passport, phone, favicon, wallpaper, sizedImage
+    case contact = 1, phone = 3, favicon, wallpaper, sizedImage
     case preparedSVG = 8, boundedImage
 }
 
@@ -31,6 +31,19 @@ public enum DocumentRequestKind: Equatable {
     case recognize(DocumentRecognitionMode, reportsProgress: Bool)
     case liftSubject(CGPoint?)
 
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        switch (lhs, rhs) {
+        case let (.warmUp(a), .warmUp(b)): return a == b
+        case (.receivedPDF, .receivedPDF): return true
+        case let (.naturalPDF(a, b), .naturalPDF(c, d)): return a == c && b == d
+        case let (.text(a, b), .text(c, d)): return a == c && b == d
+        case let (.native(a), .native(b)): return a == b
+        case let (.recognize(a, b), .recognize(c, d)): return a == c && b == d
+        case let (.liftSubject(a), .liftSubject(b)): return a?.x == b?.x && a?.y == b?.y
+        default: return false
+        }
+    }
+
     public var operation: DocumentOperation {
         switch self {
         case let .warmUp(parts): return parts == .subject ? .warmUpSubject : .warmUp
@@ -56,7 +69,7 @@ public enum DocumentRequestKind: Equatable {
         case let .text(format, lockdown):
             guard Self.accepts(format, lockdown) else { return false }
             (needsImage, bytes) = (false, 1 ... DocumentTextPolicy.maximumInputBytes)
-        case let .native(kind): (needsImage, bytes) = (kind == .passport, 1 ... (kind == .contact ? DocumentLimits.maximumContactBytes : DocumentLimits.maximumInputBytes))
+        case let .native(kind): (needsImage, bytes) = (false, 1 ... (kind == .contact ? DocumentLimits.maximumContactBytes : DocumentLimits.maximumInputBytes))
         case .recognize: (needsImage, bytes) = (true, 0 ... 0)
         case let .liftSubject(point):
             guard point.map({ (0 ... 1).contains($0.x) && (0 ... 1).contains($0.y) }) ?? true,

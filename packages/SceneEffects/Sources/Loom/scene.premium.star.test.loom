@@ -1,0 +1,44 @@
+test "a tap turns the star, a second tap spins it" {
+    set(width: 340, height: 180, shown: true, motion: still)
+    handle("tapAt", args: [70])
+    expect(motion.mode == "still")
+    handle("tapAt", args: [-30])
+    expect(motion.mode == "tap" && motion.to == -0.6)
+    handle("tick", args: [0.25])
+    expect(motion.mode == "settle" && abs(motion.from[2] - (-0.6)) < 0.002)
+    handle("tapAt", args: [-10])
+    expect(motion.mode == "spin" && motion.to == -fullTurn)
+    handle("tick", args: [2])
+    expect(motion.mode == "still")
+}
+
+test "a slow short drag returns, a fast one spins on" {
+    expect(abs(dragged(-54, 72)[2] - 90 * pi / 180) < 0.002)
+    expect(abs(dragged(-54, 72)[0] - 0.8) < 0.002 && abs(dragged(-54, 72)[1] - (-0.6)) < 0.002)
+    expect(releaseTarget(0.1, -199) == 0)
+    expect(releaseTarget(0.1, -200) == fullTurn)
+    expect(releaseTarget(0.1, -201) == -fullTurn)
+    expect(releaseTarget(pi / 2, 0) == fullTurn)
+    expect(abs(releaseSpeed(0, -720) - 2) < 0.002)
+    expect(releaseSpeed(0.000001, 100) == 100)
+}
+
+test "the spin starts at its angle and settles on the target" {
+    expect(abs(turnAt(spin([0, 1, 0.5], 1.7, false, false), 0)[2] - 0.5) < 0.002)
+    expect(abs(turnAt(spin([0, 1, 0.5], 1.7, false, false), spinSpan)[2] - fullTurn) < 0.05)
+    expect(abs(turnAt(spin([0, 1, 0.5], 0, true, false), spinSpan)[2]) < 0.01)
+}
+
+test "the scene replays while it is shown" {
+    set(width: 340, height: 180, shown: true, idle: 0, replay: 5, motion: still)
+    handle("tick", args: [4.9])
+    expect(motion.mode == "still")
+    handle("tick", args: [0.2])
+    expect(motion.mode == "spin" && idle == 0)
+}
+
+test "the host shows the star and sets its backdrop" {
+    set(width: 340, height: 180, shown: false)
+    handle("show", args: [true, "#ffffff", nil])
+    expect(shown && backdrop == "#ffffff")
+}

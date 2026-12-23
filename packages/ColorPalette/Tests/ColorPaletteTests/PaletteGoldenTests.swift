@@ -167,6 +167,16 @@ final class PaletteGoldenTests: XCTestCase {
         }
     }
 
+    func testBuiltInThemesLoadTheirPackagedResource() throws {
+        for theme in TelegramBuiltinTheme.allCasesForTests {
+            let palette = theme.palette
+            let url = try XCTUnwrap(Bundle.module.url(forResource: theme.rawValue, withExtension: "json", subdirectory: "Palettes"))
+            let file = try PaletteFile(json: Data(contentsOf: url))
+            XCTAssertEqual(palette.name, file.name, theme.rawValue)
+            XCTAssertEqual(palette.parent, file.parent, theme.rawValue)
+        }
+    }
+
     func testEveryPaletteMatchesTheGoldenRecords() throws {
         var texts: [String: String] = [:]
         for item in Self.records() {

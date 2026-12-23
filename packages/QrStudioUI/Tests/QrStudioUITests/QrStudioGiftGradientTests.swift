@@ -20,7 +20,7 @@ final class QrStudioGiftGradientTests: XCTestCase {
     func testExportKeepsTheRadialGradientAtPreviewAndExportScales() throws {
         for size in [CGSize(width: 600, height: 600), CGSize(width: 960, height: 540)] {
             for scale: CGFloat in [1, 2] {
-                let card = try XCTUnwrap(qrStudioBitmapImage(width: 2, height: 2) { _ in })
+                let card = try XCTUnwrap(qrStudioDrawing(width: 2, height: 2).image())
                 let scene = QrStudioExportScene(background: .gift(inner: inner, outer: outer, symbol: nil, model: nil, items: []), card: card,
                     screenSize: size, screenCard: CGRect(x: size.width / 2 - 1, y: size.height / 2 - 1, width: 2, height: 2), isLight: false)
                 let image = try XCTUnwrap(qrStudioExportImage(scene, canvas: .screen(size: size, scale: scale)))

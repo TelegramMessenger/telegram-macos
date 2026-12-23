@@ -7,6 +7,7 @@ let package = Package(
     platforms: [.macOS(.v10_13)],
     products: [
         .library(name: "PlatformMac", targets: ["PlatformMac", "PlatformLoom"]),
+        .library(name: "AssetBytes", targets: ["AssetBytes"]),
         .library(name: "IsolatedBulk", targets: ["IsolatedBulk"]),
         .library(name: "IsolatedXPC", targets: ["IsolatedXPC"]),
         .library(name: "ServiceSandbox", targets: ["ServiceSandbox"]),
@@ -21,6 +22,7 @@ let package = Package(
         .package(name: "UniqueGiftRenderer", path: "../UniqueGiftRenderer"),
     ],
     targets: [
+        .target(name: "AssetBytes", linkerSettings: [.linkedFramework("AVFoundation")]),
         .target(name: "MacKeyboardLayout"),
         .target(name: "PlatformMacSystem"),
         .target(

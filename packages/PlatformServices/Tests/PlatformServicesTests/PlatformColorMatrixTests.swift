@@ -11,5 +11,6 @@ final class PlatformColorMatrixTests: XCTestCase {
 
     func testAPlatformWithoutNativeBitmapsReportsThatNothingWasDrawn() {
         XCTAssertFalse(Platform.headless().multiplyColors(of: NSObject(), by: matrix))
+        XCTAssertFalse(Platform.headless().mapChroma8(from: NSObject(), to: NSObject(), table: Array(UInt8.min...UInt8.max)))
     }
 }

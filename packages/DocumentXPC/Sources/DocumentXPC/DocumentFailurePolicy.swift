@@ -1,5 +1,5 @@
 import Foundation
-import Darwin
+import PlatformServices
 @_implementationOnly import SQLite3
 import DocumentNative
 import DocumentRecords
@@ -68,12 +68,10 @@ private final class DocumentPoisonStore: DocumentFailurePolicy.Store {
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         } catch { return false }
-        var directory = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
-        guard realpath(file.deletingLastPathComponent().path, &directory) != nil else { return false }
-        let path = String(decoding: directory.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self) + "/" + file.lastPathComponent
+        guard let path = Platform.current.regularFiles.resolvingParent(of: file) else { return false }
         let entry = DocumentPoisonLedgerGeneration.entry(for: path)
         ledger = entry
-        if !recreated, Self.isSymbolicLink(path) {
+        if !recreated, Platform.current.regularFiles.isLink(path) {
             recreated = true
             removeStore()
         }
@@ -85,11 +83,6 @@ private final class DocumentPoisonStore: DocumentFailurePolicy.Store {
               sqlite3_prepare_v2(database, "SELECT 1 FROM poisoned LIMIT 1", -1, &any, nil) == SQLITE_OK,
               sqlite3_prepare_v2(database, "INSERT OR IGNORE INTO poisoned (digest) VALUES (?)", -1, &insert, nil) == SQLITE_OK else { fail(); return false }
         return true
-    }
-
-    private static func isSymbolicLink(_ path: String) -> Bool {
-        var info = stat()
-        return lstat(path, &info) == 0 && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK)
     }
 
     private static func isDamage(_ code: Int32) -> Bool {
@@ -118,7 +111,7 @@ private final class DocumentPoisonStore: DocumentFailurePolicy.Store {
         ledger?.bump()
         let path = file.path
         for suffix in ["", "-journal", "-wal", "-shm"] {
-            unlink(path + suffix)
+            Platform.current.regularFiles.removeFile(path + suffix)
         }
     }
 
@@ -271,13 +264,8 @@ extension DocumentFailurePolicy {
     init(file: URL? = nil, build: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "") {
         self.init(store: file.map { DocumentPoisonStore(file: $0.appendingPathExtension("sqlite3"), build: build) })
         guard let file else { return }
-        let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW)
-        guard descriptor >= 0 else { return }
-        defer { close(descriptor) }
-        var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), Self.acceptsLegacySize(Int64(info.st_size)) else { return }
-        var bytes = [UInt8](repeating: 0, count: Int(info.st_size))
-        let count = read(descriptor, &bytes, bytes.count)
-        if count == bytes.count, importLegacy(bytes) { unlink(file.path) }
+        let files = Platform.current.regularFiles
+        guard let legacy = files.readFile(file, maximumBytes: Self.maximumLegacyBytes) else { return }
+        if importLegacy(legacy.bytes) { files.removeFile(file.path) }
     }
 }

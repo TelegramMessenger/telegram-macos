@@ -1,0 +1,71 @@
+@testable import ClientApp
+import Foundation
+import MediaPlayback
+import PlatformServices
+import XCTest
+
+final class ClientVideoTests: XCTestCase {
+    private func open(_ info: [Int64], frame: [UInt8] = []) -> PlaybackSession {
+        func words(_ values: [Int64]) -> [UInt8] { values.flatMap { value in (0 ..< 8).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } } }
+        let service = HeadlessIsolatedHelpers.service(.mediaPlayback) { request, _ in
+            switch request.payload.first {
+            case 1: return .success(Data(words([0] + info)))
+            case 4: return .success(Data(words([0, 1, 2, 0, 40_000]) + frame + frame))
+            default: return .success(Data(words([0])))
+            }
+        }
+        let session = PlaybackSession(size: 1, edge: 16, rate: 30, service: service) { $1(nil) }
+        let opened = expectation(description: "opened")
+        session.open { _ in opened.fulfill() }
+        wait(for: [opened], timeout: 5)
+        return session
+    }
+
+    private func film(_ info: [Int64], frame: [UInt8]) -> ClientFilm {
+        let film = ClientFilm(open(info, frame: frame), loops: false)
+        let end = Date().addingTimeInterval(5)
+        while !film.draw(Canvas(), CGRect(x: 0, y: 0, width: 8, height: 8), Radii(), at: 0), !film.hasFailed, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        return film
+    }
+
+    func testAVideoTravelsAsPlanesAndAStickerAsPixels() {
+        let video = open([4, 2, 1_000_000, 0, 1 | 2 | 3 << 3]).info
+        XCTAssertEqual(video?.look, PlatformVideoFrame.Look(matrix: .bt709, isFullRange: false, turn: .threeQuarters))
+        XCTAssertEqual(video?.frameBytes, 12)
+        let sticker = open([4, 2, 1_000_000, 0, 0]).info
+        XCTAssertNil(sticker?.look)
+        XCTAssertEqual(sticker?.frameBytes, 32)
+    }
+
+    func testAnUnknownDescriptionIsRefused() {
+        for look in [2, 32, 33, -1] as [Int64] { XCTAssertNil(open([4, 2, 1_000_000, 0, look]).info, "\(look)") }
+        XCTAssertNil(open([0, 0, 1_000_000, 1, 1]).info)
+        XCTAssertNil(open([4, 2, 1_000_000, 0]).info)
+        XCTAssertNotNil(open([0, 0, 1_000_000, 1, 0]).info)
+    }
+
+    func testBothKindsOfFramesAreDrawn() {
+        XCTAssertFalse(film([4, 2, 1_000_000, 0, 1], frame: [UInt8](repeating: 128, count: 12)).hasFailed)
+        XCTAssertFalse(film([4, 2, 1_000_000, 0, 0], frame: [UInt8](repeating: 255, count: 32)).hasFailed)
+        XCTAssertTrue(film([4, 2, 1_000_000, 0, 1], frame: [UInt8](repeating: 128, count: 32)).hasFailed)
+    }
+
+    func testAFrameTurnsItsPicture() throws {
+        let image = ClientImage()
+        image.show(try XCTUnwrap(PlatformVideoFrame(width: 4, height: 2, look: .init(turn: .quarter), planes: [UInt8](repeating: 128, count: 12))))
+        XCTAssertEqual(image.size, CGSize(width: 2, height: 4))
+    }
+
+    func testFramesFromAnotherThreadAreShownUntilTheSurfaceIsCleared() throws {
+        let surface = ClientVideoSurface(), place = CGRect(x: 0, y: 0, width: 8, height: 8)
+        XCTAssertFalse(surface.draw(Canvas(), place, Radii()))
+        let frame = try XCTUnwrap(PlatformVideoFrame(width: 4, height: 2, planes: [UInt8](repeating: 128, count: 12)))
+        DispatchQueue.concurrentPerform(iterations: 200) { _ in surface.show(frame) }
+        XCTAssertTrue(surface.draw(Canvas(), place, Radii()))
+        XCTAssertTrue(surface.draw(Canvas(), place, Radii()))
+        surface.clear()
+        XCTAssertFalse(surface.draw(Canvas(), place, Radii()))
+        surface.show(frame)
+        XCTAssertTrue(surface.draw(Canvas(), place, Radii()))
+    }
+}

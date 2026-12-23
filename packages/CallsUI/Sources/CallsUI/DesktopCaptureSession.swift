@@ -14,7 +14,7 @@ enum DesktopCaptureSelection {
     func deliver(to select: @escaping (VideoSourceMac) -> Void) {
         switch self {
         case let .desktop(source, _): select(source)
-        case let .camera(source): DesktopCaptureCameraPreview.afterQueuedChanges { select(source) }
+        case let .camera(source): Platform.current.captureDevices.afterCameraPreviewChanges { select(source) }
         }
     }
 }
@@ -137,7 +137,7 @@ final class DesktopCaptureSession {
         guard name.hasPrefix(prefix) else { return nil }
         let id = String(name.dropFirst(prefix.count))
         guard let camera = cameras.first(where: { Self.id($0) == id }) else { return nil }
-        return DesktopCaptureCameraLayer(camera, gravity: fills ? .resizeAspectFill : .resizeAspect, visibility: windowVisibility, startDelay: startDelay)
+        return DesktopCaptureCameraLayer(cameraID: camera.device.uniqueID, fills: fills, visibility: windowVisibility, startDelay: startDelay)
     }
 
     func tileLayer(_ element: Element) -> LoomHostedLayer? {
@@ -239,15 +239,15 @@ final class DesktopCaptureGate {
     }
 }
 
-private final class DesktopCaptureTileControl: LoomNativePlaybackControl {
-    let view: NSView
+private final class DesktopCaptureTileControl: LoomHostProvider, LoomNativePlaybackControl {
+    let nativeHost: LoomHost
     private let gate: DesktopCaptureGate
     var hitPolicy: LoomNativeHitPolicy { .none }
     var playsInBackgroundWindow: Bool { true }
     var clipsToScrollViewport: Bool { true }
 
-    init(preview: NSView, visibility: Signal<Bool, NoError>, startDelay: Double, start: @escaping () -> Void, stop: @escaping () -> Void) {
-        view = preview
+    init(preview: LoomHost, visibility: Signal<Bool, NoError>, startDelay: Double, start: @escaping () -> Void, stop: @escaping () -> Void) {
+        nativeHost = preview
         gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: start, stop: stop)
     }
 

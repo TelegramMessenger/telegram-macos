@@ -1,0 +1,42 @@
+import XCTest
+@testable import CurrencyFormat
+
+final class CurrencyFormattingTests: XCTestCase {
+    func testPaymentCurrenciesUseBotAPIPrecision() {
+        let examples: [(String, Int64, String)] = [
+            ("BDT", 12161, "৳ 121.61"),
+            ("BND", 1316958, "$13.169,58"),
+            ("LKR", 29837, "₨ 298.37"),
+            ("MVR", 1541, "15.41 MVR"),
+            ("MZN", 6390, "MT63.90"),
+        ]
+        for (code, amount, text) in examples {
+            XCTAssertEqual(currencyDecimalDigits(code), 2, code)
+            XCTAssertEqual(formatCurrencyAmount(amount, currency: code), text, code)
+            XCTAssertEqual(fractionalToCurrencyAmount(value: Double(amount) / 100, currency: code), amount, code)
+        }
+    }
+
+    func testUnknownCurrencyKeepsItsCode() {
+        XCTAssertEqual(formatCurrencyAmount(-123456, currency: "ZzZ"), "-1,234.56 ZzZ")
+        XCTAssertEqual(currencyDecimalDigits("ZzZ"), 2)
+        XCTAssertEqual(fractionalToCurrencyAmount(value: 12.34, currency: "ZzZ"), 1234)
+    }
+
+    func testTonAndStarsUseTheirOwnUnits() {
+        XCTAssertEqual(currencyDecimalDigits("TON"), 9)
+        XCTAssertEqual(formatCurrencyAmount(1000000001, currency: "TON"), "1.000000001")
+        XCTAssertEqual(fractionalToCurrencyAmount(value: 0.000000001, currency: "TON"), 1)
+        XCTAssertEqual(currencyDecimalDigits("XTR"), 0)
+        XCTAssertEqual(formatCurrencyAmount(-12345, currency: "XTR"), "-12,345")
+        XCTAssertEqual(fractionalToCurrencyAmount(value: 15, currency: "XTR"), 15)
+    }
+
+    func testOtherCurrenciesKeepTheirFormatting() {
+        XCTAssertEqual(formatCurrencyAmount(123456, currency: "usd"), "$1,234.56")
+        XCTAssertEqual(formatCurrencyAmount(-123456, currency: "EUR"), "-1\u{A0}234,56 €")
+        XCTAssertEqual(formatCurrencyAmount(1234, currency: "JPY"), "¥1,234")
+        XCTAssertEqual(formatCurrencyAmount(1234, currency: "KWD"), "د.ك.‏ 1.234")
+        XCTAssertEqual(formatCurrencyAmount(.min, currency: "JPY"), "-¥9,223,372,036,854,775,808")
+    }
+}

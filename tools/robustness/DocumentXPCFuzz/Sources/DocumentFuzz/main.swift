@@ -91,12 +91,11 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             if input.isValid { _ = DocumentParser.wallpaperSVG(input) }
         case 19: _ = DocumentNativeParser.parseContact(payload)
         case 20:
-            _ = DocumentNativeParser.parsePassportText(String(decoding: payload, as: UTF8.self))
             _ = DocumentNativeParser.formatPhone(String(decoding: payload.prefix(256), as: UTF8.self))
         case 21:
             let kinds: [DocumentNativeKind] = [.contact, .phone, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage]
             let (head, body) = split(payload)
-            _ = DocumentNativeParser.parse(data: body, kind: kinds[Int(head.first ?? 0) % kinds.count], surface: nil)
+            _ = DocumentNativeParser.parse(data: body, kind: kinds[Int(head.first ?? 0) % kinds.count])
         default:
             let (head, body) = split(payload)
             _ = DocumentParser.renderPDFNaturalImage(data: body, page: Int(head.first ?? 0) % 3)

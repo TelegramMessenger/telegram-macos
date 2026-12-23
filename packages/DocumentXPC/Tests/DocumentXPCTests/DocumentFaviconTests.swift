@@ -25,7 +25,7 @@ final class DocumentFaviconTests: XCTestCase {
         XCTAssertEqual(preview.width, expected.width)
         XCTAssertEqual(preview.height, expected.height)
         XCTAssertNotNil(preview.makeImage())
-        let wire = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: .favicon, surface: nil))
+        let wire = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: .favicon))
         let decoded = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: wire))
         XCTAssertEqual(decoded.data, preview.data)
     }
@@ -55,7 +55,7 @@ final class DocumentFaviconTests: XCTestCase {
         preview.addRepresentation(try XCTUnwrap(native.bestRepresentation(for: CGRect(origin: .zero, size: size), context: nil, hints: nil)))
         let expected = try XCTUnwrap(preview.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let input = DocumentFaviconInput(data: bytes, size: size, scale: 1, allowSVG: false)
-        let reply = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: .sizedImage, surface: nil))
+        let reply = try XCTUnwrap(DocumentNativeParser.parse(data: XCTUnwrap(DocumentWire.encode(input)), kind: .sizedImage))
         let output = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
         XCTAssertEqual(output.size, size)
         XCTAssertEqual(output.width, expected.width)

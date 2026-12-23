@@ -38,14 +38,13 @@ public final class CallNavigationLoomContent: AppearanceViewProtocol {
     private var skinObserver: NSObjectProtocol?
 
     private init?(_ navigation: LoomNavigationHost, environment: LoomUIEnvironment) {
-        let embeddedScreen = CallNavigationWindowObserver.makeScreen {
-            LoomEmbeddedScreen(.bundled(id: "calls.navigationbar", bundle: .module), environment: environment, account: nil, frame: .zero, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false)
-        }
-        guard let screen = embeddedScreen else { return nil }
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "calls.navigationbar", bundle: .module), environment: environment, account: nil, frame: .zero, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
         self.screen = screen
         self.navigation = navigation
         screen.onEvent = { [weak self] event, _ in self?.perform(event) }
-        CallNavigationWindowObserver.contents.setObject(self, forKey: screen.view)
+        screen.view.onWindowChange = { [weak self] change in
+            if case let .attachment(window) = change { self?.windowChanged(attached: window != nil) }
+        }
         screen.view.autoresizingMask = [.width]
         screen.view.layer?.masksToBounds = false
         screen.view.postsFrameChangedNotifications = true
@@ -115,8 +114,8 @@ public final class CallNavigationLoomContent: AppearanceViewProtocol {
         return facts
     }
 
-    fileprivate func windowChanged(_ window: AnyObject?) {
-        guard window != nil, let binding else { stopObserving(); return }
+    private func windowChanged(attached: Bool) {
+        guard attached, let binding else { stopObserving(); return }
         if facts == nil { observeState(binding) } else { startEffects(binding) }
     }
 
@@ -200,25 +199,4 @@ public final class CallNavigationLoomContent: AppearanceViewProtocol {
     }
 
     public func updateLocalizationAndTheme(theme _: PresentationTheme) { skinChanged() }
-}
-
-private final class CallNavigationWindowObserver: PointerPlugin {
-    static let contents = NSMapTable<LoomView, CallNavigationLoomContent>.weakToWeakObjects()
-
-    private static var constructingContent = false
-
-    private static let register: Void = LoomPlugins.register { view, _ in
-        guard constructingContent || contents.object(forKey: view) != nil else { return nil }
-        constructingContent = false
-        return CallNavigationWindowObserver()
-    }
-
-    static func makeScreen(_ create: () -> LoomEmbeddedScreen?) -> LoomEmbeddedScreen? {
-        _ = register
-        constructingContent = true
-        defer { constructingContent = false }
-        return create()
-    }
-
-    override func windowChanged(_ view: LoomView) { Self.contents.object(forKey: view)?.windowChanged(view.window) }
 }

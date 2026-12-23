@@ -79,6 +79,23 @@ final class MediaDecodeValidationTests: XCTestCase {
             XCTAssertNil(MediaDecodeMetadata(values: values.map(MediaDecodeWire.word) + [1, 1]))
         }
         XCTAssertEqual(try sampleMetadata().duration, 2)
+        let tagged = try XCTUnwrap(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: "Song", performer: "Artist"))
+        XCTAssertEqual(tagged.title, "Song")
+        XCTAssertEqual(tagged.performer, "Artist")
+        let emptyTags = try XCTUnwrap(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: "", performer: ""))
+        XCTAssertNil(emptyTags.title)
+        XCTAssertNil(emptyTags.performer)
+        let tooLong = String(repeating: "a", count: MediaDecodeLimits.maximumMetadataStringBytes + 1)
+        XCTAssertNil(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: tooLong, performer: nil))
+        XCTAssertNil(MediaDecodeMetadata(values: valid.map(MediaDecodeWire.word) + [0, 1], title: nil, performer: tooLong))
+        XCTAssertNil(MediaDecodeMetadataProbe.boundedText(nil))
+        XCTAssertNil(MediaDecodeMetadataProbe.boundedText(""))
+        let exact = String(repeating: "a", count: MediaDecodeLimits.maximumMetadataStringBytes)
+        XCTAssertEqual(MediaDecodeMetadataProbe.boundedText(exact), exact)
+        let multibyte = String(repeating: "я", count: MediaDecodeLimits.maximumMetadataStringBytes)
+        let truncated = try XCTUnwrap(MediaDecodeMetadataProbe.boundedText(multibyte))
+        XCTAssertLessThanOrEqual(truncated.utf8.count, MediaDecodeLimits.maximumMetadataStringBytes)
+        XCTAssertEqual(truncated.utf8.count, MediaDecodeLimits.maximumMetadataStringBytes)
     }
 
     func testTimingProbeRejectsUnreadableDescriptor() {

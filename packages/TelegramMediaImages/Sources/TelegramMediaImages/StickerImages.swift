@@ -27,80 +27,19 @@ public func chatMessageSlotSticker(postbox: Postbox, value: SlotMachineValue, sc
     }
 }
 
-func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> CGContext? {
-    let context = CGContext.bitmap(size: arguments.drawingSize, scale: scale, clear: true)
-
-    let drawingRect = arguments.drawingRect
-    let fittedSize = arguments.imageSize
-    let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + floorToScreenPixels(scale, (drawingRect.size.width - fittedSize.width) / 2.0), y: drawingRect.origin.y + floorToScreenPixels(scale, (drawingRect.size.height - fittedSize.height) / 2.0)), size: fittedSize)
-    //let fittedRect = arguments.drawingRect
-
-    var fullSizeImage: CGImage?
-    if let fullSizeData = data.fullSizeData, data.fullSizeComplete {
-        if let image = isolatedCGImage(data: fullSizeData, sourceIdentity: data.fullSizeIdentity) {
-            fullSizeImage = image
-        }
+func drawPrerenderedSticker(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat) -> LoomPicture? {
+    let image = data.fullSizeComplete ? data.fullSizeData.flatMap { isolatedCGImage(data: $0, sourceIdentity: data.fullSizeIdentity) } : nil
+    let thumbnail = image == nil ? data.thumbnailData.flatMap { isolatedCGImage(data: $0, sourceIdentity: data.thumbnailIdentity) }.flatMap { blurredStickerThumbnail($0) } : nil
+    let rect = arguments.centered(arguments.imageSize, scale: scale)
+    var drawing = LoomPictureDrawing(size: arguments.drawingSize, scale: scale.isZero ? System.backingScale : scale)
+    drawing.isHighQuality = image != nil
+    if case let .color(color)? = arguments.emptyColor { drawing.fill(arguments.drawingRect, color) }
+    if let image {
+        drawing.draw(image, in: rect, quality: .medium)
+    } else if let thumbnail {
+        drawing.draw(thumbnail, in: stickerThumbnailRect(thumbnail, in: rect), quality: .low, blend: arguments.emptyColor == nil ? .copy : .normal)
     }
-
-    var thumbnailImage: CGImage?
-    if fullSizeImage == nil, let thumbnailData = data.thumbnailData {
-        if let image = isolatedCGImage(data: thumbnailData, sourceIdentity: data.thumbnailIdentity) {
-            thumbnailImage = image
-        }
-    }
-
-    var blurredThumbnailImage: CGImage?
-    let thumbnailInset: CGFloat = 10.0
-    if let thumbnailImage = thumbnailImage {
-        let thumbnailSize = thumbnailImage.size
-        var thumbnailContextSize = thumbnailSize.aspectFitted(CGSize(width: 150.0, height: 150.0))
-        let thumbnailDrawingSize = thumbnailContextSize
-        thumbnailContextSize.width += thumbnailInset * 2.0
-        thumbnailContextSize.height += thumbnailInset * 2.0
-        let thumbnailContext = CGContext.bitmap(size: thumbnailContextSize, scale: 1.0, clear: true)
-        thumbnailContext.withFlippedContext(isHighQuality: false, { c in
-            let cgImage = thumbnailImage
-            c.setBlendMode(.normal)
-            c.interpolationQuality = .medium
-
-            c.draw(cgImage, in: CGRect(origin: CGPoint(x: thumbnailInset, y: thumbnailInset), size: thumbnailDrawingSize))
-        })
-        stickerThumbnailAlphaBlur(Int32(thumbnailContextSize.width), Int32(thumbnailContextSize.height), Int32(thumbnailContext.bytesPerRow), thumbnailContext.data!)
-
-        blurredThumbnailImage = thumbnailContext.makeImage()
-    }
-
-    context.withFlippedContext(isHighQuality: fullSizeImage != nil, { c in
-        if let color = arguments.emptyColor {
-            c.setBlendMode(.normal)
-            switch color {
-            case let .color(color):
-                c.setFillColor(color)
-                c.fill(drawingRect)
-            default:
-                break
-            }
-        } else {
-            c.setBlendMode(.copy)
-        }
-
-        if let blurredThumbnailImage = blurredThumbnailImage, fullSizeImage == nil {
-            c.interpolationQuality = .low
-            let thumbnailScaledInset = thumbnailInset * (fittedRect.width / blurredThumbnailImage.size.width)
-            c.draw(blurredThumbnailImage, in: fittedRect.insetBy(dx: -thumbnailScaledInset, dy: -thumbnailScaledInset))
-        }
-
-        if let fullSizeImage = fullSizeImage {
-            let cgImage = fullSizeImage
-            c.setBlendMode(.normal)
-
-            c.interpolationQuality = .medium
-
-            c.draw(cgImage, in: fittedRect)
-        }
-    })
-
-    return context
+    return drawing.render()
 }
 
 public func chatMessageDiceSticker(postbox: Postbox, file: TelegramMediaFile, emoji: String, value: String, scale: CGFloat, size: NSSize, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
