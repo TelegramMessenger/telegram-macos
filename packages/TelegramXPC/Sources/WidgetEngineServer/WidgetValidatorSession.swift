@@ -39,7 +39,7 @@ public final class WidgetValidatorSession: NSObject, WidgetValidatorServiceXPC {
     public func validatorCall(_ request: Data, reply: @escaping (Data) -> Void) { reply(core.call(request)) }
 }
 
-private final class TrustedValidatorRunner: WidgetValidatorRunner {
+final class TrustedValidatorRunner: WidgetValidatorRunner {
     private let validator: TrustedValidator
     private let icons: Bool
     private let charge: (Double) -> Void

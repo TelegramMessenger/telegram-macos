@@ -209,15 +209,15 @@ let package = Package(
 
         .target(
             name: "WidgetEngineContract",
-            dependencies: [.product(name: "LoomWireBytes", package: "Loom")],
+            dependencies: [.product(name: "LoomWireBytes", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/WidgetEngineContract"),
         .target(
             name: "WidgetEngineCore",
-            dependencies: ["WidgetEngineContract"],
+            dependencies: ["WidgetEngineContract", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Sources/WidgetEngineCore"),
         .testTarget(
             name: "WidgetEngineCoreTests",
-            dependencies: ["WidgetEngineContract", "WidgetEngineCore"],
+            dependencies: ["WidgetEngineContract", "WidgetEngineCore", .product(name: "PlatformServices", package: "PlatformServices")],
             path: "Tests/WidgetEngineCoreTests"),
         .target(
             name: "WidgetEngineXPC",
@@ -248,8 +248,10 @@ let package = Package(
         .testTarget(
             name: "WidgetEngineXPCTests",
             dependencies: [
+                "WidgetEngineCore",
                 "WidgetEngineXPC",
                 "WidgetEngineServer",
+                .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxNova", package: "WidgetSandbox"),
             ],

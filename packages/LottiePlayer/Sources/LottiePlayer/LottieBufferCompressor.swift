@@ -1,6 +1,5 @@
 import Foundation
 import LottieFrameStorage
-import Accelerate
 import Postbox
 import SwiftSignalKit
 import FoundationUtils

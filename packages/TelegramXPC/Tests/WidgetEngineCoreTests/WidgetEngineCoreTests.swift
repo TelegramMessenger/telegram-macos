@@ -132,6 +132,9 @@ final class WidgetEngineCoreTests: XCTestCase {
             (.data(chat: nil, public: text(1 << 20)), .data(chat: nil, public: text((1 << 20) + 1))),
             (.stop(text(4096)), .stop(text(4097))),
             (.answer(request: 1, answered: false, result: nil, failure: text(64)), .answer(request: 1, answered: false, result: nil, failure: text(65))),
+            (.answer(request: 1, answered: true, result: text(1 << 20), failure: nil), .answer(request: 1, answered: true, result: text((1 << 20) + 1), failure: nil)),
+            (.answer(request: 1, answered: true, result: nil, failure: nil), .answer(request: 1, answered: true, result: nil, failure: "TIMEOUT")),
+            (.answer(request: 1, answered: false, result: nil, failure: nil), .answer(request: 1, answered: false, result: "late", failure: nil)),
         ]
         for (index, limit) in limits.enumerated() {
             XCTAssertTrue(limit.allowed.isAdmitted, "\(index)")

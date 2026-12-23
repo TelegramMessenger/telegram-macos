@@ -83,10 +83,12 @@ public final class WidgetEngineService: NSObject, NSXPCListenerDelegate {
 }
 
 extension SandboxRemoteServer: WidgetEngineRunner {
-    package func apply(_ message: WidgetEngineMessage<SandboxConfig>) {
+    package func apply(_ message: WidgetEngineMessage<SandboxConfig>) { apply(message) { $0 } }
+
+    func apply<Config>(_ message: WidgetEngineMessage<Config>, configuration: (Config) -> SandboxConfig) {
         switch message {
         case .prewarm: prewarm()
-        case let .start(html, config): start(html: html, config: config)
+        case let .start(html, config): start(html: html, config: configuration(config))
         case let .event(json): event(json)
         case let .activationEvent(json, gesture): activationEvent(json, gesture: gesture)
         case let .frame(time): frame(time)

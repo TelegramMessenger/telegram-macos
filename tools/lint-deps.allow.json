@@ -79,6 +79,7 @@
   "WalletUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WebAppUI -> FeatureNavigation": "Uses typed feature navigation actions or one of their input and result types.",
   "WidgetEngineContract -> LoomWireBytes": "Read and write the widget wire format with the shared little-endian helpers",
+  "WidgetEngineContract -> PlatformServices": "Describes the widget helper's operations and messages for the shared isolated transport",
   "loomc-telegram -> LoomDeveloperClient": "The shipped Loom CLI serves stdio MCP and connects dev commands to the local workspace",
   "loomc-telegram -> LoomCompilerServer": "loom skin-check runs the app's skin compiler and validation so a skin the app would refuse fails at pack time",
   "TelegramCoreBackend -> LoomTelegramAPI": "Implements the LoomTelegramAPI backend protocols (reads, writes, app data) over TelegramCore",

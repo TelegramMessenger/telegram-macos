@@ -83,8 +83,9 @@ public struct IsolatedReader {
     }
 
     public mutating func string(maximum: Int) throws -> String {
-        guard let value = String(data: try slice(maximum: maximum), encoding: .utf8) else { throw IsolatedFailureCode.malformedInput }
-        return value
+        let bytes = try slice(maximum: maximum)
+        guard let value = String(data: bytes, encoding: .utf8) else { throw IsolatedFailureCode.malformedInput }
+        return value.utf8.count == bytes.count ? value : "\u{feff}" + value
     }
 
     public mutating func optional<T>(_ read: (inout IsolatedReader) throws -> T) throws -> T? {
