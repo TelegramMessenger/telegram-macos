@@ -153,9 +153,10 @@ struct ClientBubble {
 
         let entities = message.textEntitiesAttribute?.entities ?? []
         for case let .CustomEmoji(_, id) in entities.map(\.type) { media.custom(id, message) }
-        var paragraphs = ClientParagraph.read(message, side: side, allowsLinks: !incoming || !hidesIncomingLinks)
+        let allowsLinks = !incoming || !hidesIncomingLinks
+        var paragraphs = ClientParagraph.read(message, side: side, allowsLinks: allowsLinks)
         let label = item != nil ? nil : labels.media(message) ?? (paragraphs.isEmpty && message.text.isEmpty ? labels.text("ChatList.UnsupportedMessage") : nil)
-        if let label { paragraphs.insert(ClientParagraph(runs: [ClientRun(text: label, weight: "medium", color: "palette.textBubble_" + side)]), at: 0) }
+        if let label { paragraphs.insert(ClientParagraph.media(label, message: message, side: side, allowsLinks: allowsLinks), at: 0) }
         let blocks = paragraphs.map { $0.measure(screen, $0.kind == .plain ? limit : limit - 24) }
 
         let stamp = ClientRun(text: labels.clock(message.timestamp), size: 11, color: "palette.grayTextBubble_" + side), clock = ceil(size(stamp).width)

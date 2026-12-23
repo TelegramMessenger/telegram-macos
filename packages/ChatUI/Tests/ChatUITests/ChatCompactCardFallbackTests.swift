@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCore
 import InlineStickerLayer
 import InputView
@@ -6,7 +6,8 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import LoomAppKit; import FoundationUtils; import Colors
+import PlatformServices
+import Colors
 import XCTest
 @testable import ChatCompactRows
 @testable import ChatUI
@@ -95,21 +96,15 @@ final class ChatCompactContactCardTests: XCTestCase {
         let msg = message(contact)
         let name = ChatCompactContactCard.displayName(contact)
         return ChatCompactContactCard.build(contact: contact, message: msg, peer: ChatCompactContactCard.cardPeer(contact, name: name, message: msg),
-                                            color: .init(main: PlatformColor(.systemBlue), secondary: nil, tertiary: nil), textColor: .black)
-    }
-
-    private func hasLink(_ text: NSAttributedString) -> Bool {
-        var found = false
-        text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length), options: []) { value, _, _ in if value != nil { found = true } }
-        return found
+                                            color: .init(main: Platform.current.application.systemColor(.blue, appearance: nil)), textColor: .black)
     }
 
     func testContactCardFieldsTruncationPeerResolutionAndActions() throws {
         let noPhone = try XCTUnwrap(build(.init(firstName: "Ada", lastName: "Lovelace", phoneNumber: "", peerId: contactId, vCardData: nil)))
-        XCTAssertTrue(noPhone.phone == nil && noPhone.phoneWidth == 0 && noPhone.name.attributedString.string == "Ada Lovelace" && noPhone.actionText != nil && noPhone.contentSize.width > 70)
+        XCTAssertTrue(noPhone.phone == nil && noPhone.phoneWidth == 0 && noPhone.name.value.string == "Ada Lovelace" && noPhone.actionText != nil && noPhone.contentSize.width > 70)
         let blank = try XCTUnwrap(build(.init(firstName: "", lastName: "", phoneNumber: "", peerId: contactId, vCardData: nil)))
-        XCTAssertTrue(blank.phone == nil && !blank.name.attributedString.string.isEmpty)
-        XCTAssertEqual(try XCTUnwrap(build(.init(firstName: "", lastName: "", phoneNumber: "+15550100", peerId: nil, vCardData: nil))).name.attributedString.string.filter(\.isNumber), "15550100")
+        XCTAssertTrue(blank.phone == nil && !blank.name.value.string.isEmpty)
+        XCTAssertEqual(try XCTUnwrap(build(.init(firstName: "", lastName: "", phoneNumber: "+15550100", peerId: nil, vCardData: nil))).name.value.string.filter(\.isNumber), "15550100")
 
         let long = try XCTUnwrap(build(.init(firstName: String(repeating: "Wolfeschlegelstein", count: 6), lastName: "Hausen", phoneNumber: "+155501000000000000000000000000000000", peerId: contactId, vCardData: nil)))
         let fitted = try XCTUnwrap(long.fitted(blockWidth: 200))
@@ -119,7 +114,7 @@ final class ChatCompactContactCardTests: XCTestCase {
 
         let shared = TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: contactId, vCardData: nil)
         let standard = try XCTUnwrap(build(shared))
-        XCTAssertTrue(standard.name.host.lines.count == 1 && !hasLink(standard.name.attributedString) && (standard.name.attributedString.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor) == standard.color.main.nsColor)
+        XCTAssertTrue(standard.name.host.lines.count == 1 && standard.name.value.linkRuns.isEmpty && standard.name.value.color(at: 0) == standard.color.main)
 
         let right = ChatCompactRowGeometry.Right(date: CGSize(width: 50, height: 12), state: CGSize(width: 14, height: 12), read: nil)
         func height(_ first: String) throws -> CGFloat {
@@ -140,6 +135,6 @@ final class ChatCompactContactCardTests: XCTestCase {
         let vcard = TelegramMediaContact(firstName: "Card", lastName: "Only", phoneNumber: "+15550122", peerId: nil, vCardData: "BEGIN:VCARD\nEND:VCARD")
         let vcardCard = try XCTUnwrap(build(vcard))
         XCTAssertTrue(ChatCompactContactCard.handles(message(vcard)) && ChatCompactContactCard.cardPeer(vcard, name: "Card Only", message: message(vcard)).id.id._internalGetInt64Value() == 0)
-        XCTAssertTrue(vcardCard.actionText == ChatCompactRows.L.chat.viewContact && !hasLink(vcardCard.name.attributedString))
+        XCTAssertTrue(vcardCard.actionText == ChatCompactRows.L.chat.viewContact && vcardCard.name.value.linkRuns.isEmpty)
     }
 }

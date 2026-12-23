@@ -56,21 +56,56 @@ struct ClientParagraph {
 
         let attribute = message.webpagePreviewAttribute
         let target = attribute?.isSafe == true ? content.url : ClientLink.masked + content.url
-        func line(_ value: String?, _ limit: Int) -> String? {
-            guard let value else { return nil }
-            let text = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if text.isEmpty { return nil }
-            return text.count > limit ? String(text.prefix(limit)) + "…" : text
-        }
         let site = line(content.websiteName, 64) ?? host
         let title = line(content.title, 128) ?? line(content.author, 128)
-        let body = line(content.text, 300)
-        let ink = "palette.textBubble_" + side
-        var runs = [ClientRun(text: site, weight: "medium", link: target, color: "palette.linkBubble_" + side)]
-        if let title, title != site { runs.append(ClientRun(text: "\n" + title, weight: "semibold", link: target, color: ink)) }
-        if let body, body != title, body != site { runs.append(ClientRun(text: "\n" + body, link: target, color: ink)) }
-        paragraphs.insert(ClientParagraph(kind: .preview, runs: runs), at: attribute?.leadingPreview == true ? 0 : paragraphs.count)
+        let card = preview(site, title: title, body: line(content.text, 300), side: side, link: target)
+        paragraphs.insert(card, at: attribute?.leadingPreview == true ? 0 : paragraphs.count)
         return paragraphs
+    }
+
+    private static func line(_ value: String?, _ limit: Int) -> String? {
+        guard let value else { return nil }
+        let text = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if text.isEmpty { return nil }
+        return text.count > limit ? String(text.prefix(limit)) + "…" : text
+    }
+
+    private static func preview(_ heading: String, title: String?, body: String?, side: String, link: String = "") -> ClientParagraph {
+        let ink = "palette.textBubble_" + side
+        var runs = [ClientRun(text: heading, weight: "medium", link: link, color: link.isEmpty ? ink : "palette.linkBubble_" + side)]
+        if let title, title != heading { runs.append(ClientRun(text: "\n" + title, weight: "semibold", link: link, color: ink)) }
+        if let body, body != title, body != heading { runs.append(ClientRun(text: "\n" + body, link: link, color: ink)) }
+        return ClientParagraph(kind: .preview, runs: runs)
+    }
+
+    static func media(_ label: String, message: Message, side: String, allowsLinks: Bool) -> ClientParagraph {
+        let fallback = ClientParagraph(runs: [ClientRun(text: label, weight: "medium", color: "palette.textBubble_" + side)])
+        guard message.media.count == 1, message.adAttribute == nil, !message.containsSecretMedia else { return fallback }
+        if let contact = message.media.first as? TelegramMediaContact {
+            let name = line(contact.firstName + " " + contact.lastName, 128)
+            let number = contact.phoneNumber
+            let phone = number.utf8.count <= 64 && number.contains(where: { $0.isASCII && $0.isNumber }) ? formatPhoneNumber(number) : nil
+            guard name != nil || phone != nil else { return fallback }
+            var link = ""
+            if allowsLinks, let id = contact.peerId, let user = message.peers[id] as? TelegramUser,
+               !user.isDeleted, user.restrictionText(platform: "all", contentSettings: .default) == nil {
+                link = ClientLink.peer + String(id.toInt64())
+            }
+            return preview(label, title: name ?? phone, body: phone, side: side, link: link)
+        }
+        if let map = message.media.first as? TelegramMediaMap, map.liveBroadcastingTimeout == nil,
+           (-90 ... 90).contains(map.latitude), (-180 ... 180).contains(map.longitude) {
+            let title = line(map.venue?.title, 128)
+            let address = line(map.venue?.address, 256) ?? map.address.flatMap { place in
+                line([place.street, place.city, place.state, place.country].compactMap { line($0, 64) }.joined(separator: ", "), 256)
+            }
+            let empty = map.latitude == 0 && map.longitude == 0 && map.accuracyRadius == nil && map.heading == nil
+            let position = empty ? nil : String(format: "%.6f, %.6f", map.latitude, map.longitude)
+            let details = [address == title ? nil : address, position].compactMap { $0 }.joined(separator: "\n")
+            guard title != nil || !details.isEmpty else { return fallback }
+            return preview(label, title: title, body: details.isEmpty ? nil : details, side: side)
+        }
+        return fallback
     }
 
     static func read(_ text: String, _ entities: [MessageTextEntity], side: String) -> [ClientParagraph] {
