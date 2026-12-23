@@ -63,9 +63,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 26 | [@v0id-core](https://github.com/v0id-core) | 293 | Regular | 18 | 0 | 13 |
 | 27 | [@markovvii](https://github.com/markovvii) | 256 | Regular | 8 | 1 | 112 |
 | 28 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 250 | Regular | 11 | 1 | 90 |
-| 29 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
-| 30 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
-| 31 | [@scarexx](https://github.com/scarexx) | 215 | Regular | 5 | 0 | 90 |
+| 29 | [@scarexx](https://github.com/scarexx) | 240 | Regular | 6 | 0 | 90 |
+| 30 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
+| 31 | [@fondton](https://github.com/fondton) | 220 | Regular | 13 | 0 | 50 |
 | 32 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 206 | Regular | 33 | 1 | 9 |
 | 33 | [@synt2x](https://github.com/synt2x) | 200 | Regular | 18 | 0 | 3 |
 | 34 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 192 | Regular | 6 | 2 | 58 |
