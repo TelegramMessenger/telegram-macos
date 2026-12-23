@@ -19,6 +19,23 @@ final class AIFloatingPhysicsTests: XCTestCase {
         XCTAssertNil(physics.target)
     }
 
+    func testCatchingAThrowAndReleasingWithoutMovingDoesNotCarryTheOldVelocity() throws {
+        var physics = AIFloatingPhysics(position: CGPoint(x: -700, y: 400))
+        physics.beginDrag()
+        physics.drag(to: CGPoint(x: -680, y: 400), dt: 0.1)
+        physics.release(in: screen, size: size, margin: 16)
+        for _ in 0 ..< 6 {
+            physics.step(dt: 1.0 / 60.0)
+        }
+        let caught = physics.position
+        XCTAssertGreaterThan(physics.velocity.length, 1)
+
+        physics.beginDrag()
+        physics.release(in: screen, size: size, margin: 16)
+
+        XCTAssertEqual(try XCTUnwrap(physics.target), caught)
+    }
+
     func testReleaseStopsInsideTheSecondaryScreenAtBothFrameRates() {
         for fps in [60, 120] {
             var physics = AIFloatingPhysics(position: CGPoint(x: -700, y: 400))

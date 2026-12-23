@@ -30,6 +30,7 @@ struct AIFloatingPhysics: Equatable {
     mutating func beginDrag() {
         isDragging = true
         target = nil
+        velocity = .zero
     }
 
     mutating func drag(to point: CGPoint, dt: CGFloat) {
