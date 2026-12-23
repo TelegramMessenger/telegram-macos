@@ -78,10 +78,11 @@ final class ClientAccount: LoomAppDataBackend {
         })
     }
 
+    private(set) lazy var polls = ClientPolls(engine, labels: labels, voters: sample ? ClientSample.voters(account.postbox, own: account.peerId) : nil)
     private lazy var invites = ClientInviteLinks(account, engine: engine, avatars: avatars, sample: sample)
 
     func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if let signal = invites.read(request.fields) {
+        if let signal = invites.read(request.fields) ?? polls.read(request.fields) {
             let disposable = (signal |> deliverOnMainQueue).start(next: emit)
             return { disposable.dispose() }
         }
@@ -128,6 +129,8 @@ final class ClientAccount: LoomAppDataBackend {
             return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.GlobalAutoremoveTimeout()) |> map { ["seconds": .int(Int($0 ?? 0))] }
         case .blockedPeers: return blockedPeers()
         case .languages: return preferences.languages()
+        case .locale: return .single(["language": .string(ClientLanguage.system.identifier)])
+        case .countries: return .single(ClientPhone.list)
         case .notificationPreferences: return notifications()
         case let .config(key):
             if sample, key == "autoarchive_setting_available" { return .single(.bool(true)) }
@@ -298,6 +301,7 @@ final class ClientAccount: LoomAppDataBackend {
 
     func perform(_ request: LoomActionRequest, _ call: LoomCall) {
         func run<T, E>(_ signal: Signal<T, E>) { let _ = signal.start() }
+        if polls.perform(request.fields, call) { return }
         switch request.fields {
         case let .openSection(id, _): pages?.section(id)
         case let .openSectionScreen(screen): if let screen { pages?.section(screen: screen) }

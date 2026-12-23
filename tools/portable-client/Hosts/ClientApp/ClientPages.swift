@@ -214,6 +214,8 @@ final class ClientPages {
 
     func choose(_ items: [Value], _ done: @escaping (Value) -> Void) { app.choose(items, done) }
 
+    func toast(_ text: String) { app.toast(text) }
+
     func unavailable() { app.ask(ClientDialog(text: labels.text("UserInfo.Entries.Unavailable"), single: true)) { _ in } }
 
     private var title: String {

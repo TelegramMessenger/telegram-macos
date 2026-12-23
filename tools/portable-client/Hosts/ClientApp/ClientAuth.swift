@@ -34,14 +34,28 @@ enum ClientPhone {
         self.countries = countries
         let locale = ClientLanguage.system.locale
         return .list(countries.map { country in
-            let test = country.countryCodes.first?.code == "999"
-            let name = test ? country.name : country.id == "FT" ? anonymous : locale.localizedString(forRegionCode: country.id) ?? country.name
-            let flag = country.id.count == 2 && country.id != "FT" && !test ? String(String.UnicodeScalarView(country.id.uppercased().unicodeScalars.compactMap { UnicodeScalar(0x1f1a5 + $0.value) })) : ""
+            let name = isTest(country) ? country.name : country.id == "FT" ? anonymous : locale.localizedString(forRegionCode: country.id) ?? country.name
             return ["id": .string(country.id), "name": .string(name), "sortName": .string(name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: locale)), "englishName": .string(country.name),
-                    "hidden": .bool(country.hidden), "flag": .string(flag), "codes": .list(country.countryCodes.map { code in
-                        ["code": .string(code.code), "patterns": .list(code.patterns.map(Value.string)), "prefixes": .list(code.prefixes.map(Value.string))]
-                    })]
+                    "hidden": .bool(country.hidden), "flag": .string(flag(country)), "codes": codes(country)]
         })
+    }
+
+    static var list: Value {
+        .list(countries.map { country in
+            ["id": .string(country.id), "name": .string(country.name), "localizedName": country.localizedName.map(Value.string) ?? .null, "hidden": .bool(country.hidden),
+             "flag": .string(country.hidden ? "" : flag(country)), "countryCodes": codes(country)]
+        })
+    }
+
+    private static func isTest(_ country: Country) -> Bool { country.countryCodes.first?.code == "999" }
+
+    private static func flag(_ country: Country) -> String {
+        guard country.id.count == 2, country.id != "FT", !isTest(country) else { return "" }
+        return String(String.UnicodeScalarView(country.id.uppercased().unicodeScalars.compactMap { UnicodeScalar(0x1f1a5 + $0.value) }))
+    }
+
+    private static func codes(_ country: Country) -> Value {
+        .list(country.countryCodes.map { ["code": .string($0.code), "patterns": .list($0.patterns.map(Value.string)), "prefixes": .list($0.prefixes.map(Value.string))] })
     }
 }
 

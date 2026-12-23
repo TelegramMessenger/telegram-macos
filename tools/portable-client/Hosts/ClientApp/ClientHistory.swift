@@ -34,6 +34,7 @@ protocol ClientHistoryDelegate: AnyObject {
     func historyRemoved(_ history: ClientHistory)
     func history(_ history: ClientHistory, react reaction: MessageReaction.Reaction, to message: Message)
     func history(_ history: ClientHistory, vote answers: [Data], in message: Message, _ failed: @escaping () -> Void)
+    func history(_ history: ClientHistory, voters id: MessageId)
     func history(_ history: ClientHistory, wait poll: TelegramMediaPoll)
     func history(_ history: ClientHistory, press button: ReplyMarkupButton, in message: Message)
     func history(_ history: ClientHistory, keyboard message: Message?)
@@ -219,7 +220,7 @@ final class ClientHistory {
         return settings
     }
 
-    private static func copyProtected(_ user: CachedUserData?) -> Bool {
+    static func copyProtected(_ user: CachedUserData?) -> Bool {
         let flags = user?.flags ?? []
         return flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled)
     }
@@ -256,7 +257,7 @@ final class ClientHistory {
         advance()
     }
 
-    private static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
+    static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
         (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
     }
 
@@ -593,7 +594,9 @@ final class ClientHistory {
                 layout()
             case let .send(picked): vote(picked, in: message)
             }
-        case let .submit(id): if let message = message(id), let poll = poll(message), poll.canSend { vote(poll.vote.picked, in: message) }
+        case let .submit(id):
+            guard let message = message(id), let poll = poll(message) else { return }
+            if poll.canSend { vote(poll.vote.picked, in: message) } else if poll.showsVoters { delegate?.history(self, voters: id) }
         }
     }
 

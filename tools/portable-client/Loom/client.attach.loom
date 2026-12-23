@@ -1,0 +1,7 @@
+import "./chat.input.attach.menu.logic.loom"
+
+state items = []
+
+on menu(facts) { items = attachmentMenu(facts, []).rows }
+
+VStack {}

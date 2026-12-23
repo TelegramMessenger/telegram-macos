@@ -398,8 +398,7 @@ final class ClientMain {
         guard let place, header.writable, header.attachable, !header.isClosed, !offersStart else { return }
         guard drafts[place]?.edit == nil else { return notice("Chat.Edit.Attach.Error") }
         if let files { return attachments.add(files, to: place, asPhotos: true) }
-        let choices: [Value] = [["title": .string(labels.text("InputAttach.Popover.Photo")), "icon": "menu_shared_media", "id": "photo"], ["title": .string(labels.text("InputAttach.Popover.File")), "icon": "menu_file", "id": "file"]]
-        app.choose(choices) { [weak self] in self?.attachments.choose(for: place, asPhotos: $0.asString == "photo") }
+        offerAttachments(to: place) { [weak self] in self?.attachments.choose(for: place, asPhotos: $0) }
     }
 
     private func refused(_ reason: Attachments.Refusal, _ place: PeerAndThreadId) {

@@ -225,7 +225,7 @@ struct NewPollState: Equatable {
         let question = textState.trimmed.textInputState()
         let effectiveCountries: [String] = self.limitByCountry ? self.countries : []
         return TelegramMediaPoll(
-            pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: arc4random64()),
+            pollId: MediaId(namespace: Namespaces.Media.LocalPoll, id: Int64.random(in: .min ... .max)),
             publicity: mode.publicity,
             kind: mode.kind,
             text: question.inputText,

@@ -266,9 +266,9 @@ struct ClientBubble {
             let footer = ballot.footer, width = ceil(size(footer).width)
             top += 7
             texts.append(["k": "total", "s": [footer.value(footer.text)], "x": number(x + ((content - width) / 2).rounded()), "y": number(top), "f": ["block": "total"]])
-            if poll.needsButton {
+            if poll.needsButton || poll.showsVoters {
                 regions.append(ClientRegion(frame: CGRect(x: x, y: top - 6, width: content, height: 28), action: .submit(message.id)))
-                if poll.canSend { actions.append((footer.text, .submit(message.id))) }
+                if poll.canSend || poll.showsVoters { actions.append((footer.text, .submit(message.id))) }
             }
             top += 16
         }
@@ -411,6 +411,7 @@ struct ClientBubble {
             return (name, name.measure(screen, limit - Self.lead))
         }
         let footer = poll.needsButton ? ClientRun(text: labels.text("Chat.Poll.SubmitVote"), weight: "medium", color: poll.canSend ? "palette.linkBubble_" + side : "palette.grayTextBubble_" + side)
+            : poll.showsVoters ? ClientRun(text: labels.text("ChatPoll.ViewVotes_other", poll.total), weight: "medium", color: "palette.linkBubble_" + side)
             : ClientRun(text: labels.votes(poll), size: 12, color: "palette.grayTextBubble_" + side)
         let width = ceil(size(footer).width), whole = max(names.map { ceil($0.1.size.width) + Self.lead }.max() ?? 0, 220, min(limit, width + room * 2))
         return Ballot(names: names, footer: footer, line: width + room * 2 <= limit ? width + room - 12 : limit, width: whole)

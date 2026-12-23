@@ -33,64 +33,9 @@ extension LoomAppDataAccountBackend {
         })
     }
 
-    final class PollVoterPages {
-        let results: PollResultsContext, poll: TelegramMediaPoll
-        var options: [Data: PollResultsOptionState] = [:], canCopy = false
-        init(results: PollResultsContext, poll: TelegramMediaPoll) { (self.results, self.poll) = (results, poll) }
-        func load(_ option: String) {
-            guard let id = Data(base64Encoded: option), let state = options[id], state.canLoadMore, !state.isLoadingMore else { return }
-            results.loadMore(optionOpaqueIdentifier: id)
-        }
-        func copy(_ field: String, using copyText: (String, [MessageTextEntity]) -> Void) {
-            guard canCopy else { return }
-            if field == "question" { copyText(poll.text, poll.textEntities) } else if let id = Data(base64Encoded: field), let item = poll.options.first(where: { $0.opaqueIdentifier == id }) {
-                copyText(item.text, item.entities)
-            }
-        }
-        func update(question: Value) -> LoomAppDataUpdate {
-            var peers: [Peer] = [], pages: [String: Value] = [:]
-            for vote in poll.results.voters ?? [] where (vote.count ?? 0) > 0 {
-                guard let option = options[vote.opaqueIdentifier] else { continue }
-                let voters = option.peers.compactMap { voter -> Value? in
-                    guard let raw = voter.peer.peer else { return nil }
-                    peers.append(raw)
-                    let peer = EnginePeer(raw)
-                    return ["id": .peerKey(peer.id), "name": .string(LoomTelegramReadHooks.current.peerDisplayTitle(raw)),
-                        "date": .integer(voter.date), "scam": .bool(peer.isScam), "fake": .bool(peer.isFake),
-                        "verified": .bool(peer.isVerified), "premium": .bool(peer.isPremium),
-                        "emojiStatus": .bool(peer.emojiStatus != nil), "leftVerified": .bool(peer.verificationIconFileId != nil)]
-                }
-                pages[vote.opaqueIdentifier.base64EncodedString()] = ["count": option.count.map(Value.int) ?? .null, "loaded": .bool(option.hasLoadedOnce),
-                    "loading": .bool(option.isLoadingMore), "canLoadMore": .bool(option.canLoadMore), "voters": .list(voters)]
-            }
-            return LoomAppDataUpdate(["question": question, "canCopy": .bool(canCopy), "pages": .record(pages), "now": .int(Int(Date().timeIntervalSince1970))], native: peers)
-        }
-    }
     func pollVoters(_ id: MessageId) -> AppDataSignal {
-        engine.data.get(EngineItem.Messages.Message(id: id)) |> deliverOnMainQueue |> mapToSignal { [weak self] message -> AppDataSignal in
-            guard let self, let message = message?._asMessage(),
-                  let poll = message.media.lazy.compactMap({ $0 as? TelegramMediaPoll }).first else { return .single(.emptyUpdate) }
-            let quiz: Bool
-            if case .quiz = poll.kind { quiz = true } else { quiz = false }
-            let ballot: [Value] = poll.options.map { option in
-                let votes = poll.results.voters?.first { $0.opaqueIdentifier == option.opaqueIdentifier }?.count
-                return ["id": .string(option.opaqueIdentifier.base64EncodedString()), "text": .string(option.text),
-                        "entities": self.hooks.entityRecords(option.entities, [:]), "votes": .optionalInt(votes)]
-            }
-            let question: Value = ["text": .string(poll.text), "entities": self.hooks.entityRecords(poll.textEntities, [:]),
-                "options": .list(ballot), "quiz": .bool(quiz), "total": .optionalInt(poll.results.totalVoters)]
-            let pages = PollVoterPages(results: self.engine.messages.pollResults(messageId: id, poll: poll), poll: poll), protected = self.hooks.isCopyProtected
-            let permission = self.engine.data.subscribe(EngineItem.Peer.RenderedPeer(id: id.peerId), EngineItem.Peer.CachedData(id: id.peerId)) |> map { rendered, data in
-                let peer = rendered?.peer?._asPeer() ?? message.peers[id.peerId]
-                return !message.flags.contains(.CopyProtected) && peer.map { !protected($0, data) } == true
-            }
-            self.voterPages[id] = pages
-            let options: Signal<[Data: PollResultsOptionState], NoError> = .single([:]) |> then(pages.results.state |> map(\.options))
-            return combineLatest(options, permission) |> deliverOnMainQueue |> map { states, allowed in
-                (pages.options, pages.canCopy) = (states, allowed)
-                return pages.update(question: question)
-            } |> afterDisposed { [weak self] in Queue.mainQueue().justDispatch { if self?.voterPages[id] === pages { self?.voterPages.removeValue(forKey: id) } } }
-        }
+        PollVoterPages.observe(id, engine: engine, title: { LoomTelegramReadHooks.current.peerDisplayTitle($0) }, entities: { [hooks] in hooks.entityRecords($0, [:]) }, isCopyProtected: hooks.isCopyProtected,
+            opened: { [weak self] in self?.voterPages[id] = $0 }, closed: { [weak self] pages in if self?.voterPages[id] === pages { self?.voterPages.removeValue(forKey: id) } })
     }
     public func pollComposer(peerId: PeerId, preset: Value, attachments: AppValueSignal, prepared: @escaping (String) -> Media?,
         start: @escaping (String, Disposable) -> Void, progress: @escaping (String, Float) -> Void,
