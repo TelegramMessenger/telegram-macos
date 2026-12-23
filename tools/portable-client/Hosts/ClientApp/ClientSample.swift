@@ -193,7 +193,7 @@ enum ClientSample {
             + ([own] + [people[1], people[3], people[4]]).map { .member(id: $0.peer.id, invitedBy: people[0].peer.id, invitedAt: now, rank: nil) }, version: 1)
         transaction.updatePeerCachedData(peerIds: [group.id, people[0].peer.id]) { id, _ -> CachedPeerData? in
             if id == group.id { return CachedGroupData().withUpdatedAbout("Layouts, spacing and colours for every screen.").withUpdatedParticipants(members) }
-            return CachedUserData().withUpdatedAbout("Type, grids and long walks").withUpdatedBirthday(TelegramBirthday(day: 14, month: 5, year: nil))
+            return CachedUserData().withUpdatedCanPinMessages(true).withUpdatedAbout("Type, grids and long walks").withUpdatedBirthday(TelegramBirthday(day: 14, month: 5, year: nil))
         }
         let presences = [own] + people
         transaction.updatePeerPresencesInternal(presences: Dictionary(uniqueKeysWithValues: presences.map { ($0.peer.id, TelegramUserPresence(status: $0.online ? .present(until: now + 86_400) : seen[$0.peer.id.id._internalGetInt64Value()].map { .present(until: now - $0) } ?? .recently(isHidden: false), lastActivity: $0.online ? now : now - 3_600)) }), merge: { $1 })

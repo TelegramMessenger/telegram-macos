@@ -19,6 +19,7 @@ struct ClientChatHeader {
     var isClosed = false
     var isBot = false
     var isEmpty = false
+    var pinnable = false
 }
 
 protocol ClientHistoryDelegate: AnyObject {
@@ -167,6 +168,7 @@ final class ClientHistory {
             self?.header.filesBanned = Self.isBanned(peerViewMainPeer(view), .banSendFiles)
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
+            self?.header.pinnable = Self.canPin(view, labels)
             if let topic {
                 self?.hasTopic = true
                 self?.header.enter(topic, of: peerViewMainPeer(view), settings: view.notificationSettings)
@@ -258,6 +260,15 @@ final class ClientHistory {
 
     private static func isBanned(_ peer: Peer?, _ right: TelegramChatBannedRightsFlags) -> Bool {
         (peer as? TelegramChannel).map { $0.hasBannedPermission(right) != nil } ?? (peer as? TelegramGroup)?.hasBannedPermission(right) ?? false
+    }
+
+    private static func canPin(_ view: PeerView, _ labels: ClientLabels) -> Bool {
+        switch peerViewMainPeer(view) {
+        case let channel as TelegramChannel:
+            return canSendMessagesToPeer(EnginePeer(channel)) && (channel.hasPermission(.pinMessages) || (!labels.isGroup(channel) && channel.hasPermission(.editAllMessages)))
+        case let group as TelegramGroup: return !isBanned(group, .banPinMessages)
+        default: return view.peerId == labels.account || (view.cachedData as? CachedUserData)?.canPinMessages == true
+        }
     }
 
     private func present() { delegate?.history(self, header: header) }
