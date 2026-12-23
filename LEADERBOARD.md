@@ -35,9 +35,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 6965 | Legend | 136 | 32 | 3450 |
-| 2 🥈 | [@idkemty](https://github.com/idkemty) | 6169 | Legend | 292 | 18 | 289 |
-| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 5194 | Legend | 528 | 17 | 61 |
+| 1 🥇 | [@akamevsworld](https://github.com/akamevsworld) | 6985 | Legend | 138 | 32 | 3450 |
+| 2 🥈 | [@idkemty](https://github.com/idkemty) | 6204 | Legend | 294 | 18 | 289 |
+| 3 🥉 | [@kremnyi](https://github.com/kremnyi) | 5305 | Legend | 532 | 17 | 61 |
 | 4 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3284 | Legend | 38 | 18 | 2130 |
 | 5 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 3232 | Legend | 61 | 27 | 1285 |
 | 6 | [@Stognushenko12](https://github.com/Stognushenko12) | 2122 | Legend | 59 | 21 | – |
@@ -55,9 +55,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@farmneft](https://github.com/farmneft) | 577 | Core | 7 | 4 | 346 |
 | 19 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 559 | Core | 14 | 4 | 199 |
 | 20 | [@Devilumen](https://github.com/Devilumen) | 537 | Core | 15 | 5 | 3 |
-| 21 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
-| 22 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 523 | Core | 8 | 3 | 314 |
-| 23 | [@scarexx](https://github.com/scarexx) | 486 | Core | 10 | 3 | 136 |
+| 21 | [@scarexx](https://github.com/scarexx) | 536 | Core | 11 | 4 | 136 |
+| 22 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
+| 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 523 | Core | 8 | 3 | 314 |
 | 24 | [@lincoln-study](https://github.com/lincoln-study) | 464 | Core | 11 | 5 | 50 |
 | 25 | [@letmehateu](https://github.com/letmehateu) | 446 | Core | 20 | 4 | – |
 | 26 | [@zetgame123](https://github.com/zetgame123) | 428 | Core | 24 | 2 | 140 |
@@ -135,18 +135,18 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 98 | [@hycosi](https://github.com/hycosi) | 35 | Newcomer | 2 | 0 | – |
 | 99 | [@govbss-spec](https://github.com/govbss-spec) | 34 | Newcomer | 2 | 0 | 6 |
 | 100 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 34 | Newcomer | 2 | 0 | 6 |
-| 101 | [@maximlafe](https://github.com/maximlafe) | 31 | Newcomer | 2 | 0 | 3 |
-| 102 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 31 | Newcomer | 2 | 0 | 3 |
-| 103 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
-| 104 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
-| 105 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
-| 106 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
-| 107 | [@le-sanzhar](https://github.com/le-sanzhar) | 28 | Newcomer | 1 | 0 | 3 |
-| 108 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
-| 109 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 110 | [@egoritak](https://github.com/egoritak) | 25 | Newcomer | 1 | 0 | – |
-| 111 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
-| 112 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
+| 101 | [@githuber632](https://github.com/githuber632) | 31 | Newcomer | 8 | 0 | – |
+| 102 | [@maximlafe](https://github.com/maximlafe) | 31 | Newcomer | 2 | 0 | 3 |
+| 103 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 31 | Newcomer | 2 | 0 | 3 |
+| 104 | [@kesha1225](https://github.com/kesha1225) | 29 | Newcomer | 5 | 0 | – |
+| 105 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
+| 106 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
+| 107 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
+| 108 | [@le-sanzhar](https://github.com/le-sanzhar) | 28 | Newcomer | 1 | 0 | 3 |
+| 109 | [@0443n](https://github.com/0443n) | 26 | Newcomer | 4 | 0 | – |
+| 110 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
+| 111 | [@egoritak](https://github.com/egoritak) | 25 | Newcomer | 1 | 0 | – |
+| 112 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 113 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
 | 114 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 21 | Newcomer | 1 | 0 | 18 |
 | 115 | [@pliseroid-glitch](https://github.com/pliseroid-glitch) | 20 | Newcomer | 2 | 0 | – |
