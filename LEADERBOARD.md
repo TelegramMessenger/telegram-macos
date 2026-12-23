@@ -42,7 +42,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 5 | [@null-nick](https://github.com/null-nick) | 1540 | Legend | 89 | 12 | 6 |
 | 6 | [@TysikGG](https://github.com/TysikGG) | 1504 | Legend | 60 | 10 | 150 |
 | 7 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 1058 | Legend | 18 | 5 | 587 |
-| 8 | [@akamevsworld](https://github.com/akamevsworld) | 937 | Legend | 28 | 1 | 492 |
+| 8 | [@akamevsworld](https://github.com/akamevsworld) | 940 | Legend | 28 | 1 | 495 |
 | 9 | [@DanyXC01](https://github.com/DanyXC01) | 752 | Legend | 26 | 4 | – |
 | 10 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 11 | [@yakushevhk](https://github.com/yakushevhk) | 601 | Legend | 47 | 1 | 168 |
@@ -56,7 +56,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 19 | [@Devilumen](https://github.com/Devilumen) | 357 | Core | 13 | 3 | 23 |
 | 20 | [@Alkury](https://github.com/Alkury) | 333 | Core | 19 | 2 | 9 |
 | 21 | [@oviron](https://github.com/oviron) | 321 | Core | 22 | 3 | 3 |
-| 22 | [@set-night](https://github.com/set-night) | 294 | Regular | 16 | 0 | 50 |
+| 22 | [@set-night](https://github.com/set-night) | 319 | Core | 17 | 0 | 50 |
 | 23 | [@atvrd](https://github.com/atvrd) | 293 | Regular | 24 | 0 | 27 |
 | 24 | [@v0id-core](https://github.com/v0id-core) | 250 | Regular | 15 | 0 | – |
 | 25 | [@MAKSIM496](https://github.com/MAKSIM496) | 221 | Regular | 42 | 0 | – |
