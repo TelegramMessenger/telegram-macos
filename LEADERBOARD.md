@@ -158,3 +158,5 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 121 | [@daniil161ru](https://github.com/daniil161ru) | 3 | Newcomer | 1 | 0 | – |
 | 122 | [@pepelaz1](https://github.com/pepelaz1) | 3 | Newcomer | 1 | 0 | – |
 | 123 | [@speech115](https://github.com/speech115) | 3 | Newcomer | 1 | 0 | – |
+| 124 | [@escloseeysss](https://github.com/escloseeysss) | 3 | Newcomer | 1 | 0 | – |
+| 125 | [@Sdravstvuite](https://github.com/Sdravstvuite) | 3 | Newcomer | 1 | 0 | – |
