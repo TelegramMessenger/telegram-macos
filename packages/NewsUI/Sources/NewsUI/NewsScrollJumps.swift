@@ -234,26 +234,8 @@ final class NewsScrollJumpProbe {
         return view.glidePath(of: scroll)
     }
 
-    private static func glideShownY(_ content: CALayer, keys: [String], at time: CFTimeInterval) -> CGFloat? {
-        guard keys == [LoomView.glideAnimationKey], let glide = content.glide, glide.isAdditive, glide.duration > 0 else { return nil }
-        let progress = min(max((content.convertTime(time, from: nil) - glide.begin) / glide.duration, 0), 1)
-        var index = 0
-        while index + 1 < glide.offsets.count, glide.times[index + 1] <= progress { index += 1 }
-        return content.position.y + glide.offsets[index]
-    }
-
     private static func offset(_ path: LoomGlidePath, at time: CFTimeInterval) -> CGFloat {
-        let local = path.content.convertTime(time, from: nil)
-        let times = path.times
-        guard let first = times.first, local >= first, let last = path.offsets.last else { return path.offsets.first ?? 0 }
-        if local >= times[times.count - 1] { return last }
-        var lo = 0
-        var hi = times.count - 1
-        while hi - lo > 1 {
-            let mid = (lo + hi) / 2
-            if times[mid] <= local { lo = mid } else { hi = mid }
-        }
-        return path.offsets[lo]
+        NewsGlide.offset(times: path.times, offsets: path.offsets, at: path.content.convertTime(time, from: nil)) ?? 0
     }
 
     func activeDescription() -> String? {
@@ -302,8 +284,10 @@ final class NewsScrollJumpProbe {
         let time = ProcessInfo.processInfo.systemUptime
         var visual = offset
         if let content = view.scrollContentLayers(of: scroll).first, let keys = content.animationKeys(), !keys.isEmpty {
-            if let shown = NewsScrollJumpProbe.glideShownY(content, keys: keys, at: time) {
-                visual = -shown
+            if keys == [LoomView.glideAnimationKey], let glide = content.glide, glide.isAdditive,
+               let delta = NewsGlide.delta(times: glide.times, offsets: glide.offsets, begin: glide.begin,
+                                           duration: glide.duration, at: content.convertTime(time, from: nil)) {
+                visual = -(content.position.y + delta)
             } else if let presented = content.presentation() {
                 visual = -presented.position.y
             }

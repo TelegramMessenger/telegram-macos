@@ -1,23 +1,24 @@
 import Foundation
 import Colors; import FoundationUtils
 import LoomUI
+import LoomAppKit
 import SceneKit
 import SwiftSignalKit
+import SceneSimulation
+import PlatformServices
 
-func rad2deg(_ number: Float) -> Float {
-    return number * 180.0 / .pi
-}
-
-public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
+public class PremiumRotatingSceneView {
     class var sceneName: String { "star2" }
 
     public let sceneView: SCNView
     private let tapDelay = MetaDisposable()
     private let sceneDisposable = MetaDisposable()
     private let appearanceDelay = MetaDisposable()
-    private var previousAngle: Float = 0.0
-    private var didSetReady = false
+    private var previousAngle: CGFloat = 0.0
+    private var driver: LoomSceneDriver?
     private var starHidden: Bool?
+    private var displayOptions: PlatformObservation?
+    private var playback = PremiumScenePlayback()
 
     public var sceneBackground: PlatformColor = .clear {
         didSet {
@@ -26,6 +27,7 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     }
 
     deinit {
+        displayOptions?.cancel()
         appearanceDelay.dispose()
         tapDelay.dispose()
         sceneDisposable.dispose()
@@ -34,90 +36,60 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     public required init(frame: CGRect) {
         self.sceneView = SCNView(frame: frame)
         self.sceneView.backgroundColor = .clear
-        super.init()
         sceneView.wantsLayer = true
         sceneView.autoresizingMask = [.width, .height]
         sceneView.layer?.masksToBounds = false
-        self.sceneDisposable.set(BundledScene.load(Self.sceneName, apply: { [weak self] scene in
-            self?.apply(scene)
-        }))
-        sceneView.addGestureRecognizer(NSPanGestureRecognizer(target: self, action: #selector(self.handlePan(_:))))
-        sceneView.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(self.handleTap(_:))))
+        driver = LoomSceneDriver(view: sceneView, ready: { [weak self] in self?.refreshMotion(rendered: true) }, tap: { [weak self] offset, width, frame in
+            self?.handleTap(offset: offset, width: width, frame: frame)
+        }, drag: { [weak self] event, tap in self?.handlePan(event, tap: tap) })
+        displayOptions = Platform.current.accessibility.observeDisplayOptions { [weak self] in
+            DispatchQueue.main.async { self?.refreshMotion(rendered: false) }
+        }
+        sceneDisposable.set(BundledScene.load(Self.sceneName, apply: { [weak self] scene in self?.apply(scene) }))
     }
 
     private var star: SCNNode? {
         return self.sceneView.scene?.rootNode.childNode(withName: "star", recursively: false)
     }
 
-    @objc private func handleTap(_ gesture: NSGestureRecognizer) {
-        guard let node = self.star else {
-            return
-        }
-        var left = true
-        if let view = gesture.view {
-            let point = gesture.location(in: view)
-            let distanceFromCenter = abs(point.x - view.bounds.midX) * view.frame.width / max(1, view.bounds.width)
-            if distanceFromCenter > 60.0 {
-                return
-            }
-            if point.x > view.bounds.midX {
-                left = false
-            }
-        }
+    private func handleTap(offset: CGFloat, width: CGFloat, frame: CGFloat) {
+        guard !Platform.current.accessibility.reduceMotion, let node = star,
+              let angle = PremiumMotion.tap(offset: offset, width: width, frameWidth: frame) else { return }
         if node.animationKeys.contains("tapRotate") {
-            self.playAppearanceAnimation(velocity: nil, mirror: left, explode: true)
+            self.playAppearanceAnimation(velocity: nil, mirror: angle < 0, explode: true)
             return
         }
         let initial = node.rotation
-        let target = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: left ? -0.6 : 0.6)
-        let animation = CASpringAnimation(keyPath: "rotation")
-        animation.fromValue = NSValue(scnVector4: initial)
-        animation.toValue = NSValue(scnVector4: target)
-        animation.duration = 0.25
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        animation.fillMode = .forwards
-        node.addAnimation(animation, forKey: "tapRotate")
+        let target = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: angle)
+        LoomSceneDriver.rotate(node, key: "tapRotate", from: initial, to: target, duration: PremiumMotion.tapDuration)
         node.rotation = target
-        tapDelay.set((Signal<NoValue, NoError>.complete() |> delay(0.25, queue: .mainQueue())).start(completed: {
+        tapDelay.set((Signal<NoValue, NoError>.complete() |> delay(PremiumMotion.tapDuration, queue: .mainQueue())).start(completed: {
             node.rotation = initial
-            let springAnimation = CASpringAnimation(keyPath: "rotation")
-            springAnimation.fromValue = NSValue(scnVector4: target)
-            springAnimation.toValue = NSValue(scnVector4: SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: 0.0))
-            springAnimation.mass = 1.0
-            springAnimation.stiffness = 21.0
-            springAnimation.damping = 5.8
-            springAnimation.duration = springAnimation.settlingDuration * 0.8
-            node.addAnimation(springAnimation, forKey: "tapRotate")
+            guard !Platform.current.accessibility.reduceMotion else { return }
+            LoomSceneDriver.rotate(node, key: "tapRotate", from: target, to: SCNVector4(x: 0, y: 1, z: 0, w: 0),
+                                   spring: PremiumMotion.spring(speed: nil))
         }))
     }
 
-    @objc private func handlePan(_ gesture: NSPanGestureRecognizer) {
-        guard let node = self.star else {
+    private func handlePan(_ event: LoomSceneDriver.Drag, tap: () -> Void) {
+        guard !Platform.current.accessibility.reduceMotion, let node = self.star else {
             return
         }
         node.removeAnimation(forKey: "rotate", blendOutDuration: 0.1)
         node.removeAnimation(forKey: "tapRotate", blendOutDuration: 0.1)
-        switch gesture.state {
+        switch event {
         case .began:
+            tapDelay.set(nil)
             self.previousAngle = 0.0
-        case .changed:
-            let translation = gesture.translation(in: gesture.view?.superview)
-            let x = Float(translation.x)
-            let y = Float(-translation.y)
-            let anglePan = sqrt(pow(x, 2) + pow(y, 2)) * Float.pi / 180.0
-            self.previousAngle = anglePan
-            node.rotation = SCNVector4(x: CGFloat(-y), y: CGFloat(x), z: 0, w: CGFloat(anglePan))
-        case .ended:
-            if self.previousAngle == 0 {
-                handleTap(gesture)
-                return
-            }
-            let velocity = gesture.velocity(in: gesture.view?.superview)
-            let smallAngle = self.previousAngle < .pi / 2 && self.previousAngle > -.pi / 2 && abs(velocity.x) < 200
-            self.playAppearanceAnimation(velocity: velocity.x, smallAngle: smallAngle, explode: !smallAngle && abs(velocity.x) > 600)
-            node.rotation = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: 0.0)
-        default:
-            break
+        case let .moved(translation):
+            previousAngle = PremiumMotion.drag(translation)
+            node.rotation = SCNVector4(x: translation.y, y: translation.x, z: 0, w: previousAngle)
+        case let .ended(velocity):
+            if previousAngle == 0 { tap(); return }
+            let release = PremiumMotion.release(angle: previousAngle, velocity: velocity)
+            playAppearanceAnimation(velocity: velocity, smallAngle: release.reset, explode: release.burst)
+        case .cancelled:
+            node.rotation = SCNVector4(x: 0, y: 1, z: 0, w: 0)
         }
     }
 
@@ -132,59 +104,34 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
         }
         self.sceneView.preferredFramesPerSecond = 120
         self.sceneView.isJitteringEnabled = true
-        self.sceneView.scene = scene
-        self.sceneView.delegate = self
+        scene.isPaused = Platform.current.accessibility.reduceMotion
+        sceneView.delegate = driver
+        sceneView.scene = scene
     }
 
-    public func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
-        if !self.didSetReady {
-            self.didSetReady = true
-            self.setupGradientAnimation()
-            self.setupShineAnimation()
-            self.playAppearanceAnimation(explode: true)
+    private func refreshMotion(rendered: Bool) {
+        guard let scene = sceneView.scene else { return }
+        let reduced = Platform.current.accessibility.reduceMotion
+        scene.isPaused = reduced
+        if rendered && reduced { setupShine(reduced: true) }
+        guard playback.shouldStart(rendered: rendered, reduced: reduced) else { return }
+        setupShine(reduced: false)
+        if let diffuse = star?.geometry?.materials.first?.diffuse {
+            let gradient = PremiumMotion.gradient
+            LoomSceneDriver.scroll(diffuse, key: "gradient", offset: gradient.offset, duration: gradient.duration)
         }
+        playAppearanceAnimation(explode: true)
     }
 
-    private func setupGradientAnimation() {
-        guard let node = self.star, let diffuse = node.geometry?.materials.first?.diffuse else {
-            return
-        }
-        let initial = diffuse.contentsTransform
-        let animation = CABasicAnimation(keyPath: "contentsTransform")
-        animation.duration = 4.5
-        animation.fromValue = NSValue(scnMatrix4: initial)
-        animation.toValue = NSValue(scnMatrix4: SCNMatrix4Translate(initial, -0.35, 0.35, 0))
-        animation.timingFunction = CAMediaTimingFunction(name: .linear)
-        animation.autoreverses = true
-        animation.repeatCount = .infinity
-        diffuse.addAnimation(animation, forKey: "gradient")
+    func setupShine(reduced: Bool) {
+        guard let material = star?.geometry?.materials.first else { return }
+        addShimmer(material.emission, coin: false, reduced: reduced)
+        if #available(macOS 14.0, *) { material.metalness.intensity = 0.2 }
     }
 
-    func setupShineAnimation() {
-        guard let node = self.star, let material = node.geometry?.materials.first else {
-            return
-        }
-        Self.addShimmer(to: material.emission, delay: 0.6, period: 3.0)
-        if #available(macOS 14.0, *) {
-            material.metalness.intensity = 0.2
-        }
-    }
-
-    static func addShimmer(to emission: SCNMaterialProperty, delay: CFTimeInterval, period: CFTimeInterval) {
-        let initial = emission.contentsTransform
-        let animation = CABasicAnimation(keyPath: "contentsTransform")
-        animation.fillMode = .forwards
-        animation.fromValue = NSValue(scnMatrix4: initial)
-        animation.toValue = NSValue(scnMatrix4: SCNMatrix4Translate(initial, -1.6, 0.0, 0.0))
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        animation.beginTime = delay
-        animation.duration = 0.9
-        let group = CAAnimationGroup()
-        group.animations = [animation]
-        group.beginTime = 1.0
-        group.duration = period
-        group.repeatCount = .infinity
-        emission.addAnimation(group, forKey: "shimmer")
+    func addShimmer(_ emission: SCNMaterialProperty, coin: Bool, reduced: Bool) {
+        guard let shine = PremiumMotion.shimmer(coin: coin, reduced: reduced) else { return }
+        LoomSceneDriver.scroll(emission, key: "shimmer", offset: shine.offset, duration: shine.duration, cycle: shine.cycle)
     }
 
     public func showStar() {
@@ -198,43 +145,31 @@ public class PremiumRotatingSceneView: NSObject, SCNSceneRendererDelegate {
     }
 
     private func playAppearanceAnimation(velocity: CGFloat? = nil, smallAngle: Bool = false, mirror: Bool = false, explode: Bool = false) {
-        guard let scene = self.sceneView.scene, let node = self.star else {
+        guard !Platform.current.accessibility.reduceMotion, let scene = sceneView.scene, let node = star else {
             return
         }
         if explode, let node = scene.rootNode.childNode(withName: "swirl", recursively: false), let particles = scene.rootNode.childNode(withName: "particles", recursively: false) {
             let particleSystem = particles.particleSystems?.first
             particleSystem?.particleColorVariation = SCNVector4(0.15, 0.2, 0.35, 0.3)
-            particleSystem?.particleVelocity = 2.2
-            particleSystem?.birthRate = 4.5
-            particleSystem?.particleLifeSpan = 2.0
-            node.physicsField?.isActive = true
+            func setBurst(_ active: Bool) {
+                let values = PremiumMotion.particles(burst: active)
+                particleSystem?.particleVelocity = values.speed
+                particleSystem?.birthRate = values.rate
+                particleSystem?.particleLifeSpan = values.lifetime
+                node.physicsField?.isActive = active
+            }
+            setBurst(true)
             appearanceDelay.set((Signal<NoValue, NoError>.complete() |> delay(1.0, queue: .mainQueue())).start(completed: {
-                node.physicsField?.isActive = false
-                particles.particleSystems?.first?.birthRate = 1.2
-                particleSystem?.particleVelocity = 1.65
-                particleSystem?.particleLifeSpan = 4.0
+                setBurst(false)
             }))
         }
         let from = node.presentation.rotation
         node.removeAnimation(forKey: "tapRotate")
-        var toValue: Float = smallAngle ? 0.0 : .pi * 2.0
-        if let velocity = velocity, !smallAngle && abs(velocity) > 200 && velocity < 0.0 {
-            toValue *= -1
-        }
-        if mirror {
-            toValue *= -1
-        }
-        let to = SCNVector4(x: 0.0, y: 1.0, z: 0.0, w: CGFloat(toValue))
-        let distance = rad2deg(Float(to.w - from.w))
-        let springAnimation = CASpringAnimation(keyPath: "rotation")
-        springAnimation.fromValue = NSValue(scnVector4: from)
-        springAnimation.toValue = NSValue(scnVector4: to)
-        springAnimation.mass = 1.0
-        springAnimation.stiffness = 21.0
-        springAnimation.damping = 5.8
-        springAnimation.duration = springAnimation.settlingDuration * 0.75
-        springAnimation.initialVelocity = velocity.flatMap { abs($0 / CGFloat(distance)) } ?? 1.7
-        node.addAnimation(springAnimation, forKey: "rotate")
+        tapDelay.set(nil)
+        node.rotation = SCNVector4(x: 0, y: 1, z: 0, w: 0)
+        let spin = PremiumMotion.spin(from: from.w, velocity: velocity, reset: smallAngle, mirror: mirror)
+        let to = SCNVector4(x: 0, y: 1, z: 0, w: spin.angle)
+        LoomSceneDriver.rotate(node, key: "rotate", from: from, to: to, spring: PremiumMotion.spring(speed: spin.speed))
     }
 
     public func playAgain() {
@@ -255,13 +190,9 @@ public final class PremiumStarSceneView: PremiumRotatingSceneView {
 
 public final class GoldenStarSceneView: PremiumRotatingSceneView {
     static func goldTexture() -> CGImage? {
-        let gradient = CAGradientLayer()
-        gradient.bounds = CGRect(x: 0, y: 0, width: 256, height: 256)
-        gradient.startPoint = CGPoint(x: 0, y: 0)
-        gradient.endPoint = CGPoint(x: 1, y: 1)
-        gradient.colors = [PlatformColor(rgb: 0xe57d02), PlatformColor(rgb: 0xf09903), PlatformColor(rgb: 0xf9b004), PlatformColor(rgb: 0xfdd219)].map { $0.cgColor }
-        gradient.locations = [0, 0.25, 0.5, 0.75]
-        return LoomLayerSnapshot.image(of: gradient, native: (System.backingScale, deviceColorSpace))
+        LoomSceneDriver.gradient(size: CGSize(width: 256, height: 256),
+            colors: PremiumMotion.gold.map { PlatformColor(rgb: $0).cgColor }, locations: [0, 0.25, 0.5, 0.75],
+            scale: System.backingScale, space: deviceColorSpace)
     }
 
     override func prepare(_ scene: SCNScene) {
@@ -287,19 +218,7 @@ public final class GoldenStarSceneView: PremiumRotatingSceneView {
         particleSystem.particleIntensityVariation = 0.05
         particleSystem.particleColor = color.nsColor
         particleSystem.particleColorVariation = variation
-        if let propertyControllers = particleSystem.propertyControllers, let sizeController = propertyControllers[.size], let colorController = propertyControllers[.color] {
-            let animation = CAKeyframeAnimation()
-            if let existing = colorController.animation as? CAKeyframeAnimation {
-                animation.keyTimes = existing.keyTimes
-                animation.values = existing.values?.compactMap { ($0 as? NSColor)?.alphaComponent } ?? []
-            } else {
-                animation.values = [0.0, 1.0, 1.0, 0.0]
-            }
-            particleSystem.propertyControllers = [
-                .size: sizeController,
-                .opacity: SCNParticlePropertyController(animation: animation)
-            ]
-        }
+        LoomSceneDriver.preserveOpacity(particleSystem, fallback: [0, 1, 1, 0])
     }
 }
 
@@ -309,24 +228,31 @@ public final class PremiumCoinSceneView: PremiumRotatingSceneView {
         case affiliate
     }
 
-    public var mode: Mode = .business
+    public var mode: Mode = .business {
+        didSet { if let scene = sceneView.scene { configureCoin(scene) } }
+    }
 
     override class var sceneName: String { "coin" }
 
-    override func setupShineAnimation() {
-        guard let star = self.sceneView.scene?.rootNode.childNode(withName: "star", recursively: false) else {
-            return
-        }
+    override func prepare(_ scene: SCNScene) {
+        super.prepare(scene)
+        configureCoin(scene)
+    }
+
+    private func configureCoin(_ scene: SCNScene) {
+        guard let star = scene.rootNode.childNode(withName: "star", recursively: false) else { return }
         for node in star.childNodes {
-            guard let material = node.geometry?.materials.first else {
-                return
-            }
-            material.metalness.intensity = ["Business", "Affiliate", "Plane"].contains(node.name) ? 0.1 : 0.3
-            Self.addShimmer(to: material.emission, delay: 1.1, period: 4.0)
+            let style = PremiumMotion.coinMaterial(name: node.name, business: mode == .business)
+            if let hidden = style.hidden { node.isHidden = hidden }
+            node.geometry?.materials.first?.metalness.intensity = style.metalness
         }
-        let visibleLogo = mode == .business ? "Business" : "Affiliate"
-        for node in star.childNodes where ["Business", "Affiliate"].contains(node.name) {
-            node.isHidden = node.name != visibleLogo
+    }
+
+    override func setupShine(reduced: Bool) {
+        guard let star = sceneView.scene?.rootNode.childNode(withName: "star", recursively: false) else { return }
+        for node in star.childNodes {
+            guard let material = node.geometry?.materials.first else { continue }
+            addShimmer(material.emission, coin: true, reduced: reduced)
         }
     }
 }

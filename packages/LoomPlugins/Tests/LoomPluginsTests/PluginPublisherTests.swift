@@ -1,4 +1,4 @@
-import CryptoKit
+import ContentDigest
 import Foundation
 import LoomCompiler
 import LoomCompilerXPC
@@ -26,9 +26,9 @@ final class PluginPublisherTests: XCTestCase {
         return root
     }
 
-    private func repository(_ root: URL, key: Curve25519.Signing.PublicKey) -> LoomPluginRepository {
+    private func repository(_ root: URL, key: Data) -> LoomPluginRepository {
         LoomPluginRepository(base: URL(string: "https://raw.githubusercontent.com/TelegramMessenger/Loom-plugins/main/")!,
-                             verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key.rawRepresentation])) { url, limit, done in
+                             verify: LoomPluginPackage.ed25519(keys: [LoomPluginInstallTrust.publisherKeyID: key])) { url, limit, done in
             done(Result {
                 let data = try Data(contentsOf: root.appendingPathComponent(String(url.path.dropFirst("/TelegramMessenger/Loom-plugins/main/".count))))
                 XCTAssertLessThanOrEqual(data.count, limit)
@@ -64,12 +64,12 @@ final class PluginPublisherTests: XCTestCase {
         let publicText = try LoomPluginPublisher.keygen(folder)
         let privateURL = folder.appendingPathComponent(LoomPluginPublisher.privateKeyFile)
         let key = try LoomPluginPublisher.privateKey(at: privateURL)
-        XCTAssertEqual(key.publicKey.rawRepresentation.base64EncodedString(), publicText)
+        XCTAssertEqual(key.publicKey.base64EncodedString(), publicText)
         let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: privateURL.path)[.posixPermissions] as? Int)
         XCTAssertEqual(mode & 0o777, 0o600)
         XCTAssertThrowsError(try LoomPluginPublisher.keygen(folder))
 
-        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)
         let repo = try XCTUnwrap(LoomPluginRepository(baseURL: base, trust: trust))
         XCTAssertEqual(repo.link(pluginID).absoluteString, base.absoluteString + "plugins/\(pluginID)")
 
@@ -77,13 +77,13 @@ final class PluginPublisherTests: XCTestCase {
         let report = try LoomPluginPublisher(repository: root, key: key, compile: compile).publish()
         XCTAssertTrue(report.indexWritten && report.published.isEmpty)
         XCTAssertEqual(try entries(repository(root, key: key.publicKey)), [])
-        XCTAssertThrowsError(try entries(repository(root, key: Curve25519.Signing.PrivateKey().publicKey)))
+        XCTAssertThrowsError(try entries(repository(root, key: Ed25519.SigningKey().publicKey)))
         XCTAssertFalse(try LoomPluginPublisher(repository: root, key: key, compile: compile).publish().indexWritten)
     }
 
     func testPublishedPackagesAndIndexVerifyThroughTheAppRepository() throws {
         let root = try repositoryWithFixture()
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
         let report = try LoomPluginPublisher(repository: root, key: key, compile: compile).publish()
         XCTAssertEqual(report.published, ["\(pluginID) 1.0.0"])
         XCTAssertTrue(report.indexWritten)
@@ -99,7 +99,7 @@ final class PluginPublisherTests: XCTestCase {
         XCTAssertEqual(package.manifest.id, pluginID)
         XCTAssertEqual(package.digest, listed.first?.digest)
 
-        let stranger = repository(root, key: Curve25519.Signing.PrivateKey().publicKey)
+        let stranger = repository(root, key: Ed25519.SigningKey().publicKey)
         XCTAssertThrowsError(try entries(stranger))
         XCTAssertThrowsError(try install(XCTUnwrap(listed.first), from: stranger))
 
@@ -148,7 +148,7 @@ final class PluginPublisherTests: XCTestCase {
         let text = try String(contentsOf: manifest, encoding: .utf8)
         try text.replacingOccurrences(of: "\"Check a service status endpoint.\"", with: "\"Check ${STATUS_TOKEN} status.\"")
             .write(to: manifest, atomically: true, encoding: .utf8)
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
         XCTAssertThrowsError(try LoomPluginPublisher(repository: root, key: key, compile: compile).publish()) {
             XCTAssertTrue($0.localizedDescription.contains("${STATUS_TOKEN}"), $0.localizedDescription)
         }
@@ -193,7 +193,7 @@ final class PluginPublisherTests: XCTestCase {
                 """.utf8).write(to: source.appendingPathComponent("plugin.json"))
         }
         try Data("VStack {\n    Text(\"Assets\")\n}\n".utf8).write(to: source.appendingPathComponent("documents/main.loom"))
-        let key = Curve25519.Signing.PrivateKey()
+        let key = Ed25519.SigningKey()
 
         try writeManifest(modelHash: String(repeating: "0", count: 64))
         XCTAssertThrowsError(try LoomPluginPublisher(repository: root, key: key, compile: compile).publish()) {
@@ -216,7 +216,7 @@ final class PluginPublisherTests: XCTestCase {
         XCTAssertNotNil(package.importedSounds["tick.m4a"])
         XCTAssertEqual(package.importedModels["koi.glb"], try LoomPluginPublisher.importModel(glb, "glb", ""))
 
-        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey.rawRepresentation)
+        let trust = LoomPluginInstallTrust(publisherKey: key.publicKey)
         let registry = try LoomPluginRegistry(pluginTestRoot: root.appendingPathComponent("installed"),
                                               verifier: trust.verifier, requireTrustedInstall: true, compile: compile)
         let plan = try registry.prepare(package, replaceGrants: true)

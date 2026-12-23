@@ -4,6 +4,7 @@ mod audio;
 mod pictures;
 mod store;
 mod video;
+mod webm;
 
 use audio::Audio;
 use pictures::{Gif, Sticker};
@@ -16,6 +17,7 @@ use std::{
 };
 use store::{Missing, Reader, Store};
 use video::{Frame, Video};
+use webm::Webm;
 
 const MAX_PLAYERS: usize = 64;
 const MAX_WHOLE: u64 = 40 << 20;
@@ -28,6 +30,7 @@ enum Picture {
     Sticker(Box<Sticker>),
     Gif(Gif),
     Video(Box<Video>),
+    Webm(Box<Webm>),
 }
 
 struct Opened {
@@ -89,6 +92,9 @@ impl Player {
         if head.starts_with(b"GIF8") {
             return still(Picture::Gif(Gif::open(&self.store.whole(MAX_WHOLE)?, self.edge)?));
         }
+        if head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+            return still(Picture::Webm(Box::new(Webm::open(&self.store.whole(webm::MAX_FILE)?, self.edge, self.fps)?)));
+        }
         if head.get(4..8) == Some(b"ftyp") {
             let mp4 = Mp4::read(Reader::new(&self.store), self.store.size()).ok()?;
             let picture = Video::open(&mp4, self.edge, self.fps).map(|video| Picture::Video(Box::new(video)));
@@ -106,6 +112,7 @@ impl Opened {
             Some(Picture::Sticker(sticker)) => (sticker.size, sticker.duration()),
             Some(Picture::Gif(gif)) => (gif.size, gif.duration),
             Some(Picture::Video(video)) => (video.size, video.duration),
+            Some(Picture::Webm(webm)) => (webm.size, webm.duration),
             None => ((0, 0), 0),
         };
         let mut out = Vec::new();
@@ -121,12 +128,14 @@ impl Opened {
             Picture::Sticker(sticker) => sticker.size,
             Picture::Gif(gif) => gif.size,
             Picture::Video(video) => video.size,
+            Picture::Webm(webm) => webm.size,
         };
         let bytes = size.0 as usize * size.1 as usize * 4;
         let count = (count.clamp(1, MAX_FRAMES) as usize).min(MAX_BATCH / bytes.max(1)).max(1);
         let (frames, ended) = match self.picture.as_mut()? {
             Picture::Sticker(sticker) => sticker.frames(from, count)?,
             Picture::Gif(gif) => gif.frames(from, count),
+            Picture::Webm(webm) => webm.frames(from, count)?,
             Picture::Video(video) => match video.frames(store, from, count) {
                 video::Step::Frames(frames, ended) => (frames, ended),
                 video::Step::Missing => return store.missing().map(Reply::Missing),

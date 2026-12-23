@@ -77,7 +77,7 @@ component ProxyRow(server, last) {
             ) : (
                 server.availability == "available" ? l10n("ProxySettings.Item.Available", str(parseInt(server.seconds * 1000))) : (
                     server.availability == "checking" ? l10n("ProxySettings.Item.Checking") : (
-                        server.kind == "web" ? l10n("ProxySettings.Web.NotTested") : l10n("ProxySettings.Item.NeverConnected")
+                        server.kind == "web" && server.availability != "unavailable" ? l10n("ProxySettings.Web.NotTested") : l10n("ProxySettings.Item.NeverConnected")
                     )
                 )
             )

@@ -58,6 +58,8 @@ state headerTooltip = nil
 state giftTooltipShown = false
 state giftIntroRan = false
 state giftOrbit = false
+state avatarLight = nil
+state cardRadius = 0
 state headerBusy = ""
 state headerAsking = false
 state headerPending = -1
@@ -948,7 +950,7 @@ ZStack(alignment: .topLeading) {
                 let colored = profileBackdrop != nil || topicBackdrop != nil
                 if header != nil && row.media == header.media {
                     ZStack(alignment: .topLeading) {
-                        ProfileHeader(row: header, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit,
+                        ProfileHeader(row: header, balanceLifted: balanceLifted, presentation: headerPresentation, avatar: headerPulledAvatar(pageScrolledAvatar(pageResolvedAvatar(headerAvatar, expandedPhoto, avatarVideo)), avatarPullProgress), pills: headerPills, topicBackdrop: topicBackdrop, tooltip: headerGiftTooltipRecord(), overlays: headerOverlays, busy: headerBusy, pending: headerPending, colored: colored, giftOrbit: giftOrbit, avatarLight: avatarLight,
                                       dropping: headerDropping, photoHovered: photoHovered, release: ["from": headerPullReleaseFrom, "run": headerPullReleaseRun],
                                       morph: ["closing": headerPhotoClosing && headerAvatar.expanded != true, "openAt": headerPhotoOpenAt, "closeAt": headerPhotoCloseAt,
                                               "from": headerPhotoFrom, "to": headerAvatar == nil ? nil : headerPhotoRect(headerAvatar), "last": headerPhotoLast], corners: headerCorners)
@@ -1030,7 +1032,9 @@ ZStack(alignment: .topLeading) {
                        visible: hasPinned || headerOverlays).aboveNatives()
     }
     if giftOrbit && header != nil {
-        GiftOrbitPlane(plane: "front").fillWidth().fillHeight().aboveNatives()
+        ProfileCornerFrame(topRadius: cardRadius, bottomRadius: cardRadius, curve: "continuous") {
+            GiftOrbitPlane(plane: "front").fillWidth().fillHeight()
+        }.fillWidth().fillHeight().aboveNatives()
     }
     ZStack {}.frame(width: 0, height: 0).accessibility(role: "none")
         .onChange(of: [pageScroll, headerAvatar.expanded == true, avatarToggling]) { headerScrollRules() }

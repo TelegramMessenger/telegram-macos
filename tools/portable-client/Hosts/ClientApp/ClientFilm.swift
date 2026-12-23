@@ -72,7 +72,7 @@ final class ClientFilm {
             guard let self, self.generation == generation else { return }
             self.isAsking = false
             guard let batch, batch.ended || !batch.frames.isEmpty else {
-                self.hasFailed = self.frames.isEmpty
+                self.hasFailed = self.loops || self.frames.isEmpty
                 return loom_host_redraw()
             }
             self.take(batch.frames, ended: batch.ended, info)

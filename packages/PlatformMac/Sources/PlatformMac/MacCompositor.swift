@@ -7,6 +7,7 @@ final class MacCompositor: PlatformCompositor {
         if let animated { CATransaction.setDisableActions(!animated) }
     }
 
+    func afterAnimations(_ action: @escaping () -> Void) { CATransaction.setCompletionBlock(action) }
     func commit() { CATransaction.commit() }
     func flush() { CATransaction.flush() }
     func openImplicit() { CATransaction.setDisableActions(CATransaction.disableActions()) }

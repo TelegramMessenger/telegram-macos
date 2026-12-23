@@ -76,6 +76,7 @@ let package = Package(
             .linkedLibrary("propsys", .when(platforms: [.windows])),
             .linkedFramework("AudioToolbox", .when(platforms: [.macOS])),
             .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+            .linkedFramework("Security", .when(platforms: [.macOS])),
             .linkedLibrary("ws2_32", .when(platforms: [.windows])),
             .linkedLibrary("userenv", .when(platforms: [.windows])),
             .linkedLibrary("ntdll", .when(platforms: [.windows])),
@@ -174,7 +175,7 @@ let package = Package(
         module("DarwinDirStat"),
         module("Reachability", ["SwiftSignalKit"]),
         module("MurMurHash32", ["MurMurHashC"]),
-        module("WebProxyTransport", [commonCrypto, "CryptoUtils", "SwiftSignalKit"]),
+        module("WebProxyTransport", ["ClientNative", commonCrypto]),
         module("NetworkPrimitives", ["ClientNative", commonCrypto, "CryptoUtils", "EncryptionProvider"]),
         module("ManagedFile", ["SwiftSignalKit"]),
         module("RangeSet"),
@@ -190,7 +191,7 @@ let package = Package(
             "Reachability", "Emoji", "FlatBuffers", "FlatSerialization", "EncryptionProvider", "MediaPreuploadRegistry", "SimBindRules", "LeanSyncCoreC",
         ], settings: api),
         module("MTProtoRustEngineMapping"),
-        module("MTProtoRustEngine", ["TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "WebProxyTransport", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
+        module("MTProtoRustEngine", ["ClientNative", "TelegramCore", "SwiftSignalKit", "NetworkPrimitives", "MTProtoEngineFFI", "MTProtoRustEngineMapping"]),
         module("ClientSession", ["ClientPlatform", "TelegramCore", "Postbox", "SwiftSignalKit", "MTProtoRustEngine", "EncryptionProvider"]),
         .executableTarget(name: "ClientProbe", dependencies: ["ClientSession", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation"], path: "Sources/ClientProbe", swiftSettings: portable),
         loom("LoomPortableSIMD"),
@@ -225,10 +226,12 @@ let package = Package(
         ),
         module("ClientDownloads", ["PlatformServices", "Postbox", "SwiftSignalKit"]),
         .testTarget(name: "ClientDownloadsTests", dependencies: ["ClientDownloads", "PlatformServices", "Postbox", "SwiftSignalKit"], path: "Sources/ClientDownloadsTests", swiftSettings: portable),
+        module("ClientUploads", ["ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"]),
+        .testTarget(name: "ClientUploadsTests", dependencies: ["ClientUploads", "ImageDecodeIsolated", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore"], path: "Sources/ClientUploadsTests", swiftSettings: portable),
         .executableTarget(
             name: "ClientApp",
             dependencies: [
-                "ClientDownloads", "ClientSession", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
+                "ClientDownloads", "ClientSession", "ClientUploads", "ClientNative", "ClientPlatform", "CLoomHost", "LoomTelegramAPI", "TelegramCore", "Postbox", "SwiftSignalKit", "PortableFoundation",
                 "LoomCore", "LoomCompiler", "ImageDecodeIsolated", "MediaPlayback", "IsolatedProcess", "PlatformServices",
             ],
             path: "Sources/ClientApp",
@@ -240,7 +243,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ClientAppTests",
-            dependencies: ["ClientApp", "ClientPlatform", "ImageDecodeIsolated", "PlatformServices", "Postbox", "TelegramCore", "PortableFoundation"],
+            dependencies: ["ClientApp", "ClientPlatform", "ImageDecodeIsolated", "LoomCompiler", "LoomCore", "PlatformServices", "Postbox", "SwiftSignalKit", "TelegramCore", "PortableFoundation"],
             path: "Sources/ClientAppTests",
             swiftSettings: portable
         ),

@@ -11,6 +11,11 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 mtproto-ffi = { path = "../engine/crates/mtproto-ffi" }
+mtproto-core = { path = "../engine/crates/mtproto-core" }
+mio = { version = "=1.2.2", features = ["os-poll", "net"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "=0.7.1"
+base64 = "=0.22.1"
 aes = { version = "=0.8.4", features = ["zeroize"] }
 cipher = "0.4"
 md-5 = "0.10"
@@ -26,6 +31,10 @@ qrcodegen = "=1.8.0"
 cpal = "=0.16.0"
 safer-ffi = { version = "0.1", default-features = false, features = ["std"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+mtproto-engine = { path = "../engine/crates/mtproto-engine" }
+mtproto-testserver = { path = "../engine/crates/mtproto-testserver" }
 
 [profile.release]
 opt-level = 3

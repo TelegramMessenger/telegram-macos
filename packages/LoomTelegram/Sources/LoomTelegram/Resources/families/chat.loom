@@ -2650,11 +2650,15 @@ component HeaderStoryRingChatTitleStoryStroke(r, p) {
         .gradient(colors: p.colors, angle: 90)
         .frame(width: r.size, height: r.size)
         .mask {
-            Path(p.path)
-                .border("#FFFFFFFF", p.lw)
-                .lineCap("round")
-                .frame(width: p.w, height: p.h)
-                .margin(leading: p.x, top: p.y)
+            ZStack(alignment: .topLeading) {
+                Path(p.path)
+                    .border("#FFFFFFFF", p.lw)
+                    .lineCap("round")
+                    .frame(width: p.w, height: p.h)
+                    .margin(leading: p.x, top: p.y)
+                    .id("avatar.ring." + p.k + ".path")
+            }
+                .frame(width: r.size, height: r.size)
         }
 }
 component ChatHeaderStoryRing(r, loading) {

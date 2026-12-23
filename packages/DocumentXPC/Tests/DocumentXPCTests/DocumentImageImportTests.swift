@@ -30,6 +30,16 @@ final class DocumentImageImportTests: XCTestCase {
         XCTAssertEqual(loaded?.size, result.size)
     }
 
+    func testQueueUsesTheGivenDecoderForAnyImageType() {
+        let importer = DocumentImageImport<String>(bitmap: { $0.first == 1 ? "bitmap" : nil }) { _, completion in
+            completion("rendered")
+            return DocumentCancellation()
+        }
+        XCTAssertEqual(awaitCallback { importer.load(.data(Data([1])), completion: $0) }, "bitmap")
+        XCTAssertEqual(awaitCallback { importer.load(.data(Data([2])), completion: $0) }, "rendered")
+        XCTAssertNil(awaitCallback { importer.load(.read { nil }, completion: $0) })
+    }
+
     func testCancelAdmissionBoundsAndFileSourceIsolation() throws {
         let submitted = expectation(description: "service"), cancelled = expectation(description: "cancel")
         let late = expectation(description: "late callback suppressed"); late.isInverted = true
@@ -82,7 +92,7 @@ final class DocumentImageImportTests: XCTestCase {
             let native = try XCTUnwrap(NSImage(contentsOf: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             let importer = DocumentImageImport { _, completion in XCTFail("Decoded bitmaps must not enter parser"); completion(nil); return DocumentCancellation() }
             let delivered = expectation(description: "bitmap imports"); delivered.expectedFulfillmentCount = 2
-            for source in [DocumentImageImport.Source.file(file), .data(bytes)] {
+            for source in [DocumentImageImport<NSImage>.Source.file(file), .data(bytes)] {
                 importer.load(source) { image in
                     XCTAssertEqual(image?.size, CGSize(width: size.0, height: size.1))
                     let raster = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)

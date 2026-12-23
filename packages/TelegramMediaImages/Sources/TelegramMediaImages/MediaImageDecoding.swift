@@ -1,39 +1,34 @@
 import Foundation
-import ImageIO
 import ImageDecodeXPC
 import LoomUI; import FoundationUtils
 
 func decodeMediaThumbnail(_ data: Data?, identity: String? = nil, maxPixelSize: Int = 150) -> CGImage? {
-    guard let data, let source = remoteImageSourceCreateWithData(data as CFData, nil, sourceIdentity: identity) else {
+    guard let data, !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
+          maxPixelSize >= 1, maxPixelSize <= ImageDecodeLimits.maximumSide else {
         return nil
     }
-    let options: [String: Any] = [kCGImageSourceThumbnailMaxPixelSize as String: maxPixelSize as NSNumber]
-    return remoteImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    var options = ImageDecodeOptions(maxPixelSize: maxPixelSize, thumbnail: true, transform: false)
+    options.sourceIdentity = identity
+    return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
 public func decodeMediaImage(_ data: Data, identity: String? = nil, complete: Bool, maxPixelSize: CGFloat, transform: Bool = false) -> CGImage? {
-    var options: [String: Any] = [kCGImageSourceThumbnailMaxPixelSize as String: maxPixelSize as NSNumber]
-    if transform {
-        options[kCGImageSourceCreateThumbnailWithTransform as String] = true as NSNumber
+    guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
+          maxPixelSize.isFinite, maxPixelSize >= 1, maxPixelSize <= CGFloat(ImageDecodeLimits.maximumSide) else {
+        return nil
     }
-    let source: RemoteImageSource
-    if complete {
-        guard let created = remoteImageSourceCreateWithData(data as CFData, nil, sourceIdentity: identity) else {
-            return nil
-        }
-        source = created
-    } else {
-        source = remoteImageSourceCreateIncremental(nil)
-        remoteImageSourceUpdateData(source, data as CFData, false)
-    }
-    return remoteImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    var options = ImageDecodeOptions(maxPixelSize: Int(maxPixelSize), thumbnail: true, transform: transform, incremental: !complete)
+    options.sourceIdentity = complete ? identity : nil
+    return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
 public func decodeFullMediaImage(_ data: Data, identity: String? = nil) -> CGImage? {
-    guard let source = remoteImageSourceCreateWithData(data as CFData, nil, sourceIdentity: identity) else {
+    guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes else {
         return nil
     }
-    return remoteImageSourceCreateImageAtIndex(source, 0, nil)
+    var options = ImageDecodeOptions(thumbnail: false, transform: false)
+    options.sourceIdentity = identity
+    return ImageDecodeClient.shared.decodeSynchronously(data, options: options)?.image
 }
 
 func decodeDisplayImage(_ data: ImageRenderData, fitting size: CGSize, scale: CGFloat, transform: Bool = false) -> CGImage? {

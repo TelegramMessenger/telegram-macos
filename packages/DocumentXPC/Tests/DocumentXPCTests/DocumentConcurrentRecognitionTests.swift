@@ -26,7 +26,7 @@ final class DocumentConcurrentRecognitionTests: XCTestCase {
             let marker = DocumentMarker(DocumentLimits.makeBoard()!)!
             marker.value = DocumentLimits.boardSlotIdle
             let watchdog = DocumentWatchdog(limit: 2, terminate: { XCTFail("Unexpected timeout") })
-            let requests = DocumentParser.recognitionRequests(progress: nil)
+            let requests = DocumentParser.recognitionRequests()
             var guardError: Error?
             watchdog.guarded(marker: marker) {
                 do {
@@ -61,7 +61,7 @@ final class DocumentConcurrentRecognitionTests: XCTestCase {
         let textFailed = expectation(description: "text failure"), qrStarted = expectation(description: "QR using image")
         let completed = DispatchSemaphore(value: 0), releaseQR = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
-            let requests = DocumentParser.recognitionRequests(progress: nil)
+            let requests = DocumentParser.recognitionRequests()
             var textCalls = 0
             do {
                 try DocumentParser.performRecognitionRequests(mode: .textAndQR, text: requests.text, qr: requests.qr, performQR: { _ in
@@ -82,7 +82,7 @@ final class DocumentConcurrentRecognitionTests: XCTestCase {
         XCTAssertEqual(completed.wait(timeout: .now() + 1), .success)
 
         onBackground {
-            let requests = DocumentParser.recognitionRequests(progress: nil)
+            let requests = DocumentParser.recognitionRequests()
             var textCalls = 0
             let qrCalled = DispatchSemaphore(value: 0)
             try DocumentParser.performRecognitionRequests(mode: .textAndQR, text: requests.text, qr: requests.qr, performQR: { batch in
@@ -100,7 +100,7 @@ final class DocumentConcurrentRecognitionTests: XCTestCase {
 
     func testProductionHandlersSingleModesMainThreadAndBatchScheduling() throws {
         XCTAssertTrue(Thread.isMainThread)
-        let requests = DocumentParser.recognitionRequests(progress: nil)
+        let requests = DocumentParser.recognitionRequests()
         var mainCalls = 0
         try DocumentParser.performRecognitionRequests(mode: .textAndQR, text: requests.text, qr: requests.qr, performQR: { _ in XCTFail("Main thread spawned worker") }, perform: { batch in
             mainCalls += 1

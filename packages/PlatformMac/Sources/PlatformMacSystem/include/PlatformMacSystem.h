@@ -11,4 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)setCaptureExclusion:(CGRect)rect windowNumber:(NSInteger)windowNumber;
 @end
 
+@interface MacPreviewTransition : NSObject
+- (nullable id)transitionImage;
+@end
+
 NS_ASSUME_NONNULL_END

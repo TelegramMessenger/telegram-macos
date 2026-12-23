@@ -1,7 +1,5 @@
 import Foundation
 import AVFoundation
-import IOSurface
-import ImageIO
 import MediaDecodeXPC
 
 struct MediaDecodeMetadataProbe {

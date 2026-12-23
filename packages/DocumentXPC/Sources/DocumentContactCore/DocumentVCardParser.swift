@@ -222,7 +222,7 @@ public enum DocumentVCardParser {
     }
 
     private static func customLabel(_ property: VCardProperty, _ labels: [String: String]) -> String? {
-        guard let group = property.group, let label = labels[group], !label.hasPrefix("_$!<") else { return nil }
+        guard let group = property.group, let label = labels[group], !label.isEmpty else { return nil }
         return label
     }
 
@@ -309,7 +309,7 @@ public enum DocumentVCardParser {
     private static func phoneLabel(_ property: VCardProperty) -> String {
         let types = Set(property.types.map { $0.uppercased() })
         if types.contains("IPHONE") { return "iPhone" }
-        if types.contains("CELL") { return "_$!<Mobile>!$_" }
+        if types.contains("CELL") || types.contains("MOBILE") { return "_$!<Mobile>!$_" }
         if types.contains("PAGER") { return "_$!<Pager>!$_" }
         if types.contains("MAIN") { return "_$!<Main>!$_" }
         if types.contains("FAX") && types.contains("HOME") { return "_$!<HomeFAX>!$_" }
@@ -337,6 +337,7 @@ public enum DocumentVCardParser {
         if types.contains("HOME") { return "_$!<Home>!$_" }
         if types.contains("WORK") { return "_$!<Work>!$_" }
         if types.contains("OTHER") { return "_$!<Other>!$_" }
+        if let custom = property.types.first(where: { !["INTERNET", "PREF", "HOMEPAGE"].contains($0.uppercased()) }) { return custom }
         return "_$!<HomePage>!$_"
     }
 

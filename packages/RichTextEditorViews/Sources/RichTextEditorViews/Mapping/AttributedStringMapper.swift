@@ -283,6 +283,7 @@ private func editorFont(_ value: Any?) -> NSFont {
     (value as? NSFont) ?? NSFont.systemFont(ofSize: 16)
 }
 
+@available(macOS 12, *)
 extension NSFont {
     fileprivate var hasColorGlyphs: Bool { fontDescriptor.symbolicTraits.contains(.init(rawValue: 1 << 13)) }
 

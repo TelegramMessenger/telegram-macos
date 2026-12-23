@@ -16,7 +16,7 @@ public enum Ed25519 {
         return EdwardsPoint.base.multiplied(by: response, adding: key.negated, multipliedBy: challenge).words == commitment
     }
 
-    private static func littleEndianWords(_ bytes: ArraySlice<UInt8>) -> [UInt64] {
+    static func littleEndianWords(_ bytes: ArraySlice<UInt8>) -> [UInt64] {
         stride(from: bytes.startIndex, to: bytes.endIndex, by: 8).map { start in
             bytes[start..<start + 8].reversed().reduce(0) { $0 << 8 | UInt64($1) }
         }
@@ -26,26 +26,52 @@ public enum Ed25519 {
         scalar.reversed().lexicographicallyPrecedes(order.reversed())
     }
 
-    private static func reduced(_ wide: [UInt64]) -> [UInt64] {
-        var remainder = [UInt64](repeating: 0, count: 4)
-        for bit in wide.bitsFromTop {
-            var carry: UInt64 = bit ? 1 : 0
+    static func reduced(_ wide: [UInt64]) -> [UInt64] {
+        var remainder = [UInt64](repeating: 0, count: 4), difference = remainder
+        for bit in (0..<wide.count * 64).reversed() {
+            var carry = wide[bit / 64] >> UInt64(bit % 64) & 1
             for index in 0..<4 {
                 (remainder[index], carry) = (remainder[index] << 1 | carry, remainder[index] >> 63)
             }
-            guard !precedesOrder(remainder) else { continue }
-            var borrow = false
+            var borrow: UInt64 = 0
             for index in 0..<4 {
                 let (partial, below) = remainder[index].subtractingReportingOverflow(order[index])
-                let (difference, belowBorrow) = partial.subtractingReportingOverflow(borrow ? 1 : 0)
-                (remainder[index], borrow) = (difference, below || belowBorrow)
+                let (word, belowBorrow) = partial.subtractingReportingOverflow(borrow)
+                difference[index] = word
+                borrow = (below ? 1 : 0) | (belowBorrow ? 1 : 0)
+            }
+            let keepsRemainder = 0 &- borrow
+            for index in 0..<4 {
+                remainder[index] = remainder[index] & keepsRemainder | difference[index] & ~keepsRemainder
             }
         }
         return remainder
     }
+
+    static func product(_ left: [UInt64], _ right: [UInt64], adding term: [UInt64]) -> [UInt64] {
+        var result = term + [0, 0, 0, 0]
+        for row in 0..<4 {
+            var carry: UInt64 = 0
+            for column in 0..<4 {
+                let product = left[row].multipliedFullWidth(by: right[column])
+                let (partial, over) = result[row + column].addingReportingOverflow(product.low)
+                let (word, overCarry) = partial.addingReportingOverflow(carry)
+                result[row + column] = word
+                carry = product.high &+ (over ? 1 : 0) &+ (overCarry ? 1 : 0)
+            }
+            var index = row + 4
+            while index < 8 {
+                let (word, over) = result[index].addingReportingOverflow(carry)
+                result[index] = word
+                carry = over ? 1 : 0
+                index += 1
+            }
+        }
+        return reduced(result)
+    }
 }
 
-private struct EdwardsPoint {
+struct EdwardsPoint {
     static let identity = EdwardsPoint(x: .zero, y: .one, z: .one, t: .zero)
     static let base = EdwardsPoint(words: [0x6666666666666658] + [UInt64](repeating: 0x6666666666666666, count: 3))!
 
@@ -95,6 +121,15 @@ private struct EdwardsPoint {
         let z = halfZ + halfZ
         let e = sums - differences, f = z - t, g = z + t, h = sums + differences
         return EdwardsPoint(x: e * f, y: g * h, z: f * g, t: e * h)
+    }
+
+    func multiplied(bySecret scalar: [UInt64]) -> EdwardsPoint {
+        (0..<256).reversed().reduce(.identity) { sum, bit in
+            let doubled = sum + sum, added = doubled + self
+            let mask = 0 &- (scalar[bit / 64] >> UInt64(bit % 64) & 1)
+            return EdwardsPoint(x: doubled.x.replaced(by: added.x, where: mask), y: doubled.y.replaced(by: added.y, where: mask),
+                                z: doubled.z.replaced(by: added.z, where: mask), t: doubled.t.replaced(by: added.t, where: mask))
+        }
     }
 
     func multiplied(by scalar: [UInt64], adding other: EdwardsPoint, multipliedBy otherScalar: [UInt64]) -> EdwardsPoint {

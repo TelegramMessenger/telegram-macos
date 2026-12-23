@@ -23,6 +23,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public var sounds: PlatformSounds { feedback }
     public let notifications: PlatformNotifications = MacNotifications()
     public let filePanels: PlatformFilePanels = MacFilePanels()
+    public var filePreviews: PlatformFilePreviews? { MacFilePreviews.shared }
     public let sharing: PlatformSharing = MacSharing()
     public let mediaControls: PlatformMediaControls = MacMediaControls()
     public let capturePermissions: PlatformCapturePermissions = MacCapturePermissions()
@@ -35,6 +36,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let formulaFonts: PlatformFormulaFonts = MacFormulaFonts.shared
     public let geocoder: PlatformGeocoder = MacGeocoder()
     public let passkeys: PlatformPasskeys = MacPasskeys()
+    public let store: PlatformStore? = MacStore()
     public let network: PlatformNetwork = MacNetwork()
     public var biometricsAvailable: Bool { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) }
     public let compositor: PlatformCompositor = MacCompositor()
@@ -75,7 +77,11 @@ extension NotificationCenter {
 
 func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
-extension NSWindow: @retroactive PlatformWindow {
+public protocol MacSnapshotWindow: PlatformWindow {
+    var frame: CGRect { get }
+}
+
+extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }
@@ -87,7 +93,48 @@ extension NSWindow: @retroactive PlatformWindow {
     @discardableResult public func setCaptureExclusion(_ rect: CGRect?) -> Bool { MacSystem.setCaptureExclusion(rect ?? .null, windowNumber: windowNumber) }
 }
 
-extension NSView: @retroactive PlatformHost {
+public protocol MacSnapshotHost: PlatformHost {
+    var layer: CALayer? { get }
+    var alphaValue: CGFloat { get set }
+    var snapshotScale: CGFloat { get }
+    func attachSnapshotLayer(_ layer: CALayer)
+    func hideSnapshotChildren()
+    func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+                                            prepareFallback: (() -> Void)?) -> CGImage?
+}
+
+extension NSView: @retroactive PlatformHost, MacSnapshotHost {
+    public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
+    public func attachSnapshotLayer(_ overlay: CALayer) {
+        wantsLayer = true
+        layer?.addSublayer(overlay)
+    }
+    public func hideSnapshotChildren() { subviews.forEach { $0.isHidden = true } }
+    public func transitionImage<Host: PlatformHost>(capture: (Host, CGRect) -> CGImage?, fallback: (Host) -> CGImage?,
+                                            prepareFallback: (() -> Void)?) -> CGImage? {
+        guard let host = self as? Host, !self.bounds.isEmpty else { return nil }
+        layoutSubtreeIfNeeded()
+        displayIfNeeded()
+        let rect = self.bounds
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        let image: CGImage
+        if let captured = capture(host, rect) {
+            image = captured
+        } else {
+            prepareFallback?()
+            guard let cached = fallback(host) else { return nil }
+            image = cached
+        }
+        guard let radius = layer?.cornerRadius, radius > 0 else { return image }
+        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let corner = radius * CGFloat(image.width) / rect.width
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: corner, cornerHeight: corner, transform: nil))
+        context.clip()
+        context.draw(image, in: bounds)
+        return context.makeImage()
+    }
+
     public var hostWindow: PlatformWindow? { window }
     public func deliver(_ event: PlatformInputEvent) {
         guard let event = event as? NSEvent else { return }

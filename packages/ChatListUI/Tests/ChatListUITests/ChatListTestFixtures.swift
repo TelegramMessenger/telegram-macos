@@ -1,6 +1,5 @@
 import Foundation
 import TelegramUtils
-import CoreGraphics
 import FoundationUtils
 import LoomAppKit; import Colors
 import Postbox

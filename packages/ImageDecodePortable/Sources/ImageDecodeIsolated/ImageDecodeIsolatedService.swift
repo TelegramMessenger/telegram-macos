@@ -84,11 +84,11 @@ public extension IsolatedOperation {
 }
 
 public extension IsolatedHelper {
-    static let imageDecode = IsolatedHelper(name: "ImageDecodeHelper", operations: [.imageDecode])
+    static let imageDecode = IsolatedHelper(name: "ImageDecodeHelper", operations: [.imageDecode, .photoEncode])
 }
 
 public final class ImageDecodeIsolatedClient {
-    private let service: () -> IsolatedService
+    let service: () -> IsolatedService
 
     public init(service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.imageDecode) }) {
         self.service = service

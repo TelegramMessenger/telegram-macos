@@ -1,5 +1,5 @@
 import ImageDecodeXPC
-import Cocoa
+import Foundation
 import PlatformServices
 import LoomUI
 import SwiftSignalKit
@@ -12,20 +12,20 @@ func qrStudioTintKey(_ color: PlatformColor?) -> String {
 }
 
 private let qrStudioPhasedFrames = NSMapTable<NSString, QrStudioExportSticker>.strongToWeakObjects()
-private let qrStudioPhasedEpoch = CACurrentMediaTime()
+private let qrStudioPhasedEpoch = ProcessInfo.processInfo.systemUptime
 
 private extension QrStudioExportSticker {
-    func play(on layer: CALayer, key: String, group: Int, epoch: Double, paused: Bool, first: Bool) {
+    func play(on layer: SimpleLayer, key: String, group: Int, epoch: Double, paused: Bool, first: Bool) {
         let plan = qrStudioMotion("frames", .int(frames.count), .double(period), .int(group), .int(qrStudioPhaseGroupCount),
-            .double(epoch), .double(CACurrentMediaTime()), .bool(paused), .bool(first))
+            .double(epoch), .double(ProcessInfo.processInfo.systemUptime), .bool(paused), .bool(first))
         LoomHostedKeyframes.sequence(plan, frames: frames, on: layer, key: key)
     }
 }
 
 private final class QrStudioPhaseMember {
-    weak var layer: CALayer?
+    weak var layer: SimpleLayer?
     let group: Int
-    init(layer: CALayer, group: Int) { self.layer = layer; self.group = group }
+    init(layer: SimpleLayer, group: Int) { self.layer = layer; self.group = group }
 }
 
 final class QrStudioPhasedAnimation {
@@ -101,7 +101,7 @@ final class QrStudioPhasedAnimation {
         }
     }
 
-    private func apply(_ layer: CALayer, group: Int, startsFromFirstFrame: Bool = false) {
+    private func apply(_ layer: SimpleLayer, group: Int, startsFromFirstFrame: Bool = false) {
         guard let frames = self.frames, !frames.frames.isEmpty else {
             layer.contents = self.firstFrame
             return
@@ -109,14 +109,14 @@ final class QrStudioPhasedAnimation {
         frames.play(on: layer, key: Self.animationKey, group: group, epoch: qrStudioPhasedEpoch, paused: isPaused, first: startsFromFirstFrame)
     }
 
-    func attach(_ layer: CALayer, group: Int) {
+    func attach(_ layer: SimpleLayer, group: Int) {
         let key = ObjectIdentifier(layer)
         if let current = self.members[key], current.layer === layer, current.group == group { return }
         self.members[key] = QrStudioPhaseMember(layer: layer, group: group)
         self.apply(layer, group: group)
     }
 
-    func detach(_ layer: CALayer) {
+    func detach(_ layer: SimpleLayer) {
         guard self.members.removeValue(forKey: ObjectIdentifier(layer)) != nil else { return }
         layer.removeAnimation(forKey: Self.animationKey)
     }
@@ -163,7 +163,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
     private func apply(_ sticker: QrStudioExportSticker) {
         self.sticker = sticker
         qrStudioNoActions {
-            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: CACurrentMediaTime(), paused: false, first: false)
+            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: ProcessInfo.processInfo.systemUptime, paused: false, first: false)
         }
     }
 }

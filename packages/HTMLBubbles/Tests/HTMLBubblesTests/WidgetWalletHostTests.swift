@@ -12,11 +12,6 @@ final class WidgetWalletHostTests: NovaTestCase {
         func feedSlots(in rect: CGRect) -> [WidgetFeedSlot] { slots }
     }
 
-    private func pump(until condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(10)
-        while Date() < deadline, !condition() { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-    }
-
     private func withHost(preview: Bool = false, _ check: (HTMLBubbleState, WidgetHost) throws -> Void) throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

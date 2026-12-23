@@ -1,4 +1,5 @@
-import Foundation; import CoreGraphics
+import Foundation
+import PeerInfoLayout
 import PlatformServices
 import SwiftSignalKit
 import Postbox
@@ -19,9 +20,9 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
     static let communityNext = prefix + "communityNext"
     let agentIcons = AgentIconDelivery()
     private var themeKey: ObjectIdentifier?
-    private var actionImages: [String: CGImage] = [:]
-    private var cache: [String: CGImage] = [:]
-    private static let shared = Atomic<(accent: String, images: [String: CGImage])>(value: ("", [:]))
+    private var actionImages: [String: LoomPixelImage] = [:]
+    private var cache: [String: LoomPixelImage] = [:]
+    private static let shared = Atomic<(accent: String, images: [String: LoomPixelImage])>(value: ("", [:]))
     private weak var context: (any AccountContextProtocol)?
     private var inlineStickers: [Int64: (item: InlineStickerItem, textColor: PlatformColor)] = [:]
     private var profileLabelTint: PlatformColor?
@@ -88,7 +89,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         updateMap()
     }
 
-    func inlineMedia(_ id: String, size: CGSize, tint: CGColor) -> LoomInlineMedia? {
+    func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard size.width > 10, size.height > 0, let context, let fileId = Int64(id),
               let sticker = inlineStickers[fileId], let emoji = sticker.item.customEmojiAttribute else { return nil }
         let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
@@ -101,7 +102,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         name.hasPrefix(Self.prefix)
     }
 
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if name == Self.communityNext {
             update(theme.icons[.generalNext], false)
             return nil
@@ -152,30 +153,21 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         return nil
     }
 
-    static func upright(_ image: CGImage) -> CGImage? {
-        guard let data = image.dataProvider?.data as Data?, let space = image.colorSpace else { return image }
-        let row = image.bytesPerRow
-        let input = [UInt8](data)
-        guard row > 0, input.count / row >= image.height else { return image }
-        var flipped = [UInt8](repeating: 0, count: input.count)
-        for y in 0 ..< image.height {
-            let source = (image.height - 1 - y) * row
-            flipped.replaceSubrange(y * row ..< y * row + row, with: input[source ..< source + row])
-        }
-        guard let provider = CGDataProvider(data: Data(flipped) as CFData) else { return image }
-        return CGImage(width: image.width, height: image.height, bitsPerComponent: image.bitsPerComponent, bitsPerPixel: image.bitsPerPixel,
-                       bytesPerRow: row, space: space, bitmapInfo: image.bitmapInfo, provider: provider, decode: nil,
-                       shouldInterpolate: image.shouldInterpolate, intent: image.renderingIntent) ?? image
+    static func upright(_ image: LoomPixelImage) -> LoomPixelImage? {
+        let source = PlatformImage(image)
+        guard let pixels = source.pixels else { return image }
+        let rows = PeerInfoPixelRows.reversed(pixels.premultipliedRGBA, rowBytes: source.width * 4)
+        return PlatformImage(width: source.width, height: source.height, pixels: PlatformPixels(premultipliedRGBA: rows, colorSpace: pixels.colorSpace))?.cgImage ?? image
     }
 
-    private func loadAgentIcon(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    private func loadAgentIcon(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let fields = name.dropFirst(Self.agentIconPrefix.count).split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
         guard fields.count == 4, let fileId = Int64(fields[0]), fileId != 0,
               let emoji = (context as? LoomUIContextProviding)?.loomImages else { update(nil, false); return nil }
         return emoji.loadImage("emoji:\(fileId)", size: size, scale: scale, update: update)
     }
 
-    private func loadMap(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (CGImage?, Bool) -> Void) -> LoomImageRequest? {
+    private func loadMap(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         guard let row = locationRow, name == Self.mapName(row) else { return nil }
         let radius = row.arguments?.corners.topLeft ?? 0
         let options = LoomImageOptions(topLeft: radius, topRight: radius, bottomLeft: radius, bottomRight: radius)
@@ -190,7 +182,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         })])
     }
 
-    static func image(_ key: String) -> CGImage? {
+    static func image(_ key: String) -> LoomPixelImage? {
         let accent = PeerInfoLoomRowsItem.hex(theme.colors.accent)
         if let image = shared.with({ $0.accent == accent ? $0.images[key] : nil }) { return image }
         guard let image = make(key) else { return nil }
@@ -202,7 +194,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         return image
     }
 
-    static func make(_ key: String) -> CGImage? {
+    static func make(_ key: String) -> LoomPixelImage? {
         let parts = key.split(separator: ".").map(String.init)
         guard parts.count == 2 else { return nil }
         let color: PlatformColor = parts[1] == "white" ? .white : theme.colors.accent
@@ -214,11 +206,11 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
         }
     }
 
-    private static let sizes = Atomic<[String: NSSize]>(value: [:])
+    private static let sizes = Atomic<[String: CGSize]>(value: [:])
 
-    static func size(_ key: String) -> NSSize {
+    static func size(_ key: String) -> CGSize {
         if let size = sizes.with({ $0[key] }) { return size }
-        let size = image(key + ".accent").map { NSMakeSize(CGFloat($0.width) / System.backingScale, CGFloat($0.height) / System.backingScale) } ?? .zero
+        let size = image(key + ".accent").map { $0.pointSize(scale: System.backingScale) } ?? .zero
         _ = sizes.modify { $0.merging([key: size]) { _, new in new } }
         return size
     }

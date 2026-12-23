@@ -139,7 +139,53 @@ final class Ed25519Tests: XCTestCase {
         XCTAssertTrue(Ed25519.isValidSignature(parts[0], for: parts[1], publicKey: parts[2]))
     }
 
+    func testSigningReproducesThePublishedSignatures() throws {
+        let seeds = ["9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+                     "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+                     "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+                     "833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42"]
+        for (seed, vector) in zip(seeds, Self.published) {
+            let key = try XCTUnwrap(Ed25519.SigningKey(rawRepresentation: data(seed)), vector.name)
+            XCTAssertEqual(key.publicKey, data(vector.key), vector.name)
+            XCTAssertEqual(key.signature(for: data(vector.message)), data(vector.commitment + vector.response), vector.name)
+        }
+    }
+
+    func testCreatedKeysDifferAndSurviveTheirRawForm() throws {
+        let first = Ed25519.SigningKey(), second = Ed25519.SigningKey()
+        XCTAssertNotEqual(first.rawRepresentation, second.rawRepresentation)
+        XCTAssertEqual(first.rawRepresentation.count, Ed25519.SigningKey.byteCount)
+        let message = Data("plugin".utf8), signature = first.signature(for: message)
+        let restored = try XCTUnwrap(Ed25519.SigningKey(rawRepresentation: first.rawRepresentation))
+        XCTAssertEqual(restored.publicKey, first.publicKey)
+        XCTAssertEqual(restored.signature(for: message), signature)
+        XCTAssertTrue(Ed25519.isValidSignature(signature, for: message, publicKey: first.publicKey))
+        XCTAssertFalse(Ed25519.isValidSignature(signature, for: message, publicKey: second.publicKey))
+    }
+
+    func testSigningKeyRefusesOtherLengthsAndReadsSlices() throws {
+        let raw = Data(1...32)
+        for malformed in [Data(), raw.prefix(31), raw + [0], raw + raw] {
+            XCTAssertNil(Ed25519.SigningKey(rawRepresentation: malformed), "\(malformed.count) bytes")
+        }
+        let message = Data("slice".utf8)
+        let slice = try XCTUnwrap(Ed25519.SigningKey(rawRepresentation: (Data([9, 9]) + raw).dropFirst(2)))
+        XCTAssertEqual(slice.rawRepresentation, raw)
+        XCTAssertEqual(slice.signature(for: (Data([7]) + message).dropFirst()), Ed25519.SigningKey(rawRepresentation: raw)?.signature(for: message))
+    }
+
     #if canImport(CryptoKit)
+    func testKeysAndSignaturesAreInterchangeableWithCryptoKit() throws {
+        guard #available(macOS 10.15, *) else { throw XCTSkip("CryptoKit needs macOS 10.15") }
+        for length in 0..<200 {
+            let ours = Ed25519.SigningKey(), message = Data((0..<length).map { _ in UInt8.random(in: 0...255) })
+            let theirs = try Curve25519.Signing.PrivateKey(rawRepresentation: ours.rawRepresentation)
+            XCTAssertEqual(theirs.publicKey.rawRepresentation, ours.publicKey)
+            XCTAssertTrue(theirs.publicKey.isValidSignature(ours.signature(for: message), for: message))
+            XCTAssertTrue(Ed25519.isValidSignature(try theirs.signature(for: message), for: message, publicKey: ours.publicKey))
+        }
+    }
+
     func testRandomSignaturesMatchCryptoKit() throws {
         guard #available(macOS 10.15, *) else { throw XCTSkip("CryptoKit needs macOS 10.15") }
         for round in 0..<200 {

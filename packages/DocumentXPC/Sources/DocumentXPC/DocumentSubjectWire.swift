@@ -1,4 +1,4 @@
-import CoreGraphics; import Foundation
+import BoundedMemory; import Foundation
 import IOSurface
 import DocumentRecords
 

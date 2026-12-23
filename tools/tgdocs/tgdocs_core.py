@@ -8,7 +8,7 @@ from array import array
 
 sys.dont_write_bytecode = True
 
-INDEX_VERSION = 15
+INDEX_VERSION = 16
 PAGE_BYTES = 8000
 DEFAULT_BUDGET = 3500
 HOW_DOC = "docs/HOW_TO.md"
@@ -60,7 +60,7 @@ def read_text(path):
         return None
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
-    return data.decode("utf-8", "replace")
+    return data.decode("utf-8-sig", "replace")
 
 
 def mtime(path):
@@ -315,7 +315,7 @@ def markdown_sections(text, base_id, path, kind, prior, topic=None):
         body = "\n".join(block["lines"]).strip("\n")
         if not body.strip():
             continue
-        if block["heading"] and len(body.strip()) <= len(block["heading"]) + 6:
+        if block["heading"] and not any(line.strip() for line in block["lines"][1:]):
             continue
         if block["heading"]:
             base_slug = slug = github_slug(block["heading"]) or "section"
@@ -807,7 +807,14 @@ def show_path_candidates(path):
         relative = os.path.relpath(os.path.join(ROOT, path), ROOT)
     except ValueError:
         return (path,)
-    return path, relative, relative.replace(os.sep, "/")
+    candidates = (path, relative, relative.replace(os.sep, "/"))
+    if os.name == "nt" and relative.lower().endswith(".md") and not relative.startswith(".." + os.sep):
+        try:
+            canonical = os.path.realpath(os.path.join(ROOT, relative), strict=True)
+            return candidates + (rel(canonical),)
+        except (OSError, ValueError):
+            pass
+    return candidates
 
 
 def command_show(args, as_json):

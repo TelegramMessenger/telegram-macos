@@ -1,4 +1,6 @@
 use client_playback::answer;
+use flate2::read::GzDecoder;
+use std::io::Read;
 
 const BLOCK: usize = 256 << 10;
 
@@ -136,8 +138,142 @@ fn plays_a_sticker_at_its_size() {
 }
 
 #[test]
+fn plays_a_video_sticker_with_its_alpha() {
+    let data = include_bytes!("media/sticker.webm");
+    assert_eq!(open(data, 7, 128), Some([101, 75, 1_000_000, 0]));
+    let (ended, starts, pixels) = frames(data, 7, 0, 32).unwrap();
+    assert_eq!((ended, starts.len(), &starts[..3]), (true, 30, &[0, 33_000, 67_000][..]));
+    let mut straight = Vec::new();
+    GzDecoder::new(&include_bytes!("media/sticker.rgba.gz")[..]).read_to_end(&mut straight).unwrap();
+    let middle = &pixels[15 * straight.len()..][..straight.len()];
+    let mut error = 0;
+    for (pixel, source) in middle.chunks_exact(4).zip(straight.chunks_exact(4)) {
+        assert_eq!(pixel[3], source[3]);
+        error += (0..3).map(|channel| (u32::from(pixel[channel]) * 255).abs_diff(u32::from(source[channel]) * u32::from(source[3]))).sum::<u32>();
+    }
+    assert!(error / 255 < 101 * 75 * 3 / 2, "{error}");
+    assert!(middle.chunks_exact(4).any(|pixel| pixel == [0; 4]) && middle.chunks_exact(4).any(|pixel| pixel[3] == 128));
+    assert_eq!(frames(data, 7, 0, 32).unwrap().2, pixels);
+    assert_eq!(frames(data, 7, 480_000, 1).unwrap(), (false, vec![500_000], middle.to_vec()));
+}
+
+#[test]
+fn plays_a_video_emoji_that_changes_size() {
+    let data = include_bytes!("media/emoji.webm");
+    assert_eq!(open(data, 8, 50), Some([50, 50, 999_000, 0]));
+    let (ended, starts, pixels) = frames(data, 8, 0, 32).unwrap();
+    assert_eq!((ended, starts.len(), pixels.len()), (true, 30, 30 * 50 * 50 * 4));
+    assert!(starts.windows(2).all(|pair| pair[1] - pair[0] > 30_000));
+    assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 255));
+}
+
+fn element(id: &[u8], body: &[u8]) -> Vec<u8> {
+    [id, &(body.len() as u64 | 1 << 56).to_be_bytes(), body].concat()
+}
+
+fn webm(width: u16, blocks: &[(u16, u8, &[u8])]) -> Vec<u8> {
+    let video = [element(&[0xb0], &width.to_be_bytes()), element(&[0xba], &[64])].concat();
+    let track = [element(&[0xd7], &[1]), element(&[0x86], b"V_VP9"), element(&[0xe0], &video)].concat();
+    let mut out = [element(&[0x1a, 0x45, 0xdf, 0xa3], &[]), element(&[0x16, 0x54, 0xae, 0x6b], &element(&[0xae], &track))].concat();
+    for (time, flags, packet) in blocks {
+        out.extend(element(&[0x1f, 0x43, 0xb6, 0x75], &[element(&[0xe7], &time.to_be_bytes()), element(&[0xa3], &[&[0x81, 0, 0, *flags], *packet].concat())].concat()));
+    }
+    out
+}
+
+fn places(data: &[u8], code: &[u8]) -> Vec<usize> {
+    data.windows(code.len()).enumerate().filter(|(_, part)| *part == code).map(|(at, _)| at).collect()
+}
+
+fn opens(data: &[u8]) -> bool {
+    let info = open(data, 91, 64);
+    answer(&request(6, 91, &[]));
+    info.is_some()
+}
+
+#[test]
+fn plays_a_flagged_sticker_without_alpha_as_opaque() {
+    let mut data = include_bytes!("media/sticker.webm").to_vec();
+    let additions = places(&data, &[0x75, 0xa1]);
+    assert_eq!(additions.len(), 30);
+    data[additions[7]] = 0x74;
+    assert!(!opens(&data));
+    additions.iter().for_each(|at| data[*at] = 0x74);
+    assert_eq!(open(&data, 9, 64), Some([64, 47, 1_000_000, 0]));
+    let (ended, starts, pixels) = frames(&data, 9, 0, 32).unwrap();
+    assert_eq!((ended, starts.len()), (true, 30));
+    assert!(pixels.chunks_exact(4).all(|pixel| pixel[3] == 255));
+}
+
+#[test]
+fn fails_at_a_damaged_frame_and_without_a_picture() {
+    let data = include_bytes!("media/sticker.webm");
+    let picture = &data[places(data, &[0x49, 0x83, 0x42])[0] - 1..places(data, &[0x75, 0xa1])[0]];
+    let damaged = webm(101, &[(0, 0, picture), (33, 0, &[0x86, 0, 0, 2])]);
+    assert_eq!(open(&damaged, 93, 101), Some([101, 64, 66_000, 0]));
+    assert_eq!(frames(&damaged, 93, 0, 1).unwrap().1, [0]);
+    assert!(frames(&damaged, 93, 1, 1).is_none() && frames(&damaged, 93, 1, 1).is_none());
+    let repeated = webm(101, &[(0, 0, picture), (33, 0, &[&[0x88, 0x82, 0x49, 0x83, 0x42, 0x0f, 0xff, 0xff, 0xff, 0xf0], picture].concat())]);
+    assert!(open(&repeated, 96, 101).is_some());
+    let (ended, starts, pixels) = frames(&repeated, 96, 0, 4).unwrap();
+    assert_eq!((ended, starts), (true, vec![0, 33_000]));
+    assert_eq!(pixels[..pixels.len() / 2], pixels[pixels.len() / 2..]);
+    let hidden = webm(101, &[(0, 0, &[&[0x80], &picture[1..]].concat())]);
+    assert!(open(&hidden, 94, 101).is_some() && frames(&hidden, 94, 0, 1).is_none());
+    let mut instant = webm(101, &[(0, 0, picture)]);
+    instant.splice(12..12, element(&[0x15, 0x49, 0xa9, 0x66], &[element(&[0x2a, 0xd7, 0xb1], &[3, 232]), element(&[0x44, 0x89], &1f32.to_be_bytes())].concat()));
+    assert_eq!(open(&instant, 95, 101), Some([101, 64, 20_000, 0]));
+    assert_eq!(frames(&instant, 95, 0, 4).unwrap().1, [0]);
+}
+
+#[test]
+fn refuses_hostile_webm() {
+    let (repeat, large) = (&[0x88][..], &[0x82, 0x49, 0x83, 0x42, 0, 0x1f, 0xf0, 0x1f, 0xf0][..]);
+    assert!(opens(&webm(512, &[(0, 0, repeat); 900])));
+    assert!(!opens(&webm(512, &[(0, 0, repeat); 901])));
+    assert!(!opens(&webm(513, &[(0, 0, repeat)])));
+    assert!(!opens(&webm(0, &[(0, 0, repeat)])));
+    assert!(!opens(&webm(64, &[])));
+    assert!(!opens(&webm(64, &[(0, 4, repeat)])));
+    assert!(opens(&webm(64, &[(0, 0, repeat), (5_000, 0, repeat)])));
+    assert!(!opens(&webm(64, &[(0, 0, repeat), (10_001, 0, repeat)])));
+    assert!(!opens(&webm(64, &[(1, 0, repeat), (0, 0, repeat)])));
+    assert!(opens(&webm(64, &[(0, 0, large); 128])));
+    assert!(!opens(&webm(64, &[(0, 0, large); 129])));
+    assert!(!opens(&webm(64, &[(0, 0, &[0x82, 0x49, 0x83, 0x42, 0x0f, 0xff, 0xff, 0xff, 0xf0])])));
+    let heavy = vec![0x88; (1 << 20) + 1];
+    assert!(!opens(&webm(64, &[(0, 0, &heavy)])));
+    assert!(opens(&webm(64, &[(0, 0, &heavy[1..]); 3])));
+    assert!(!opens(&webm(64, &[(0, 0, &heavy[1..]); 4])));
+
+    let data = include_bytes!("media/sticker.webm");
+    for end in (4..data.len()).step_by(61) {
+        if open(&data[..end], 92, 64).is_some() {
+            assert!(frames(&data[..end], 92, 0, 32).is_some());
+        }
+        answer(&request(6, 92, &[]));
+    }
+    assert!(!opens(&data[..data.len() / 2]) && !opens(&data[..data.len() - 1]));
+    let headers = places(data, &[0x49, 0x83, 0x42]);
+    assert_eq!(headers.len(), 2);
+    for at in headers {
+        let mut data = data.to_vec();
+        data[at + 3] |= 15;
+        assert!(!opens(&data));
+    }
+}
+
+#[test]
 fn refuses_damaged_input() {
-    for (index, source) in [&include_bytes!("media/tone.mp4")[..], include_bytes!("media/voice.ogg"), include_bytes!("media/count.gif"), include_bytes!("media/tone.mp3")].into_iter().enumerate() {
+    let sources: [&[u8]; 6] = [
+        include_bytes!("media/tone.mp4"),
+        include_bytes!("media/voice.ogg"),
+        include_bytes!("media/count.gif"),
+        include_bytes!("media/tone.mp3"),
+        include_bytes!("media/sticker.webm"),
+        include_bytes!("media/emoji.webm"),
+    ];
+    for (index, source) in sources.into_iter().enumerate() {
         for seed in 0..40usize {
             let mut data = source[..source.len() - source.len() * (seed % 4) / 5].to_vec();
             for step in 0..12 {

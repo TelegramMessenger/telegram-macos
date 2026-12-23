@@ -1,7 +1,11 @@
 import Foundation
-import ImageIO
 import BoundedMemory
 import ImageDecodeTransportNative
+
+enum RemoteImageOption {
+    static let maxPixelSize = "kCGImageSourceThumbnailMaxPixelSize"
+    static let transform = "kCGImageSourceCreateThumbnailWithTransform"
+}
 
 public final class RemoteImageSource {
     fileprivate struct ProbeMetadata {
@@ -83,13 +87,13 @@ public final class RemoteImageSource {
         lock.unlock()
         let dictionary = options as? [String: Any] ?? [:]
         var request = ImageDecodeOptions()
-        if let value = dictionary[kCGImageSourceThumbnailMaxPixelSize as String] as? NSNumber {
+        if let value = dictionary[RemoteImageOption.maxPixelSize] as? NSNumber {
             guard value.doubleValue.isFinite, value.doubleValue >= 1, value.doubleValue <= Double(ImageDecodeLimits.maximumSide) else { return nil }
             request.maxPixelSize = value.intValue
         }
         request.frameIndex = index
         request.thumbnail = thumbnail
-        request.transform = thumbnail && (dictionary[kCGImageSourceCreateThumbnailWithTransform as String] as? NSNumber)?.boolValue == true
+        request.transform = thumbnail && (dictionary[RemoteImageOption.transform] as? NSNumber)?.boolValue == true
         request.incremental = incremental
         request.probeOnly = probe
         request.sourceIdentity = sourceIdentity

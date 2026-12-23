@@ -1,5 +1,5 @@
+import Foundation
 import CoreText
-import Vision
 import DocumentXPC
 
 final class DocumentServiceWarmup {
@@ -44,7 +44,7 @@ final class DocumentServiceWarmup {
     }
 
     @available(macOS 14.0, *)
-    func prepareSubject(register: (([VNRequest]) -> Void)? = nil) -> Bool {
+    func prepareSubject(register: (([() -> Void]) -> Void)? = nil) -> Bool {
         if subjectReady { return true }
         let side = 128
         guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return false }

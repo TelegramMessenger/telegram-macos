@@ -224,3 +224,24 @@ extension XCTestCase {
         wait(for: [done], timeout: timeout)
     }
 }
+
+extension DocumentImageImport where Image == NSImage {
+    convenience init(render: @escaping (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation) {
+        let types = Set(NSBitmapImageRep.imageUnfilteredFileTypes().map { $0.lowercased() })
+        self.init(bitmap: Self.bitmap, isBitmapFile: { types.contains($0.pathExtension.lowercased()) }, render: render)
+    }
+
+    convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient) {
+        self.init(faviconSize: faviconSize, scale: scale, allowSVG: allowSVG, client: client, bitmap: Self.bitmap) { value in
+            value.makeImage().map { NSImage(cgImage: $0, size: value.size) }
+        }
+    }
+
+    private static func bitmap(_ data: Data) -> NSImage? {
+        NSBitmapImageRep(data: data).map { representation in
+            let image = NSImage(size: representation.size)
+            image.addRepresentation(representation)
+            return image
+        }
+    }
+}

@@ -111,6 +111,8 @@ test "a segmented ring keeps seen and unseen passes while loading" {
     expect(element("avatar.ring.seen").frame.width == 32)
     expect(element("avatar.ring.unseen").frame.width == 32)
     expect(element("avatar.ring.loading").frame.width == 32)
+    expect(abs(element("avatar.ring.unseen.path").frame.x - element("avatar.ring.unseen").frame.x - 1) < 0.01)
+    expect(abs(element("avatar.ring.unseen.path").frame.y - element("avatar.ring.unseen").frame.y - 1.0749) < 0.01)
 }
 
 test "measured title and status use the captured native positions" {

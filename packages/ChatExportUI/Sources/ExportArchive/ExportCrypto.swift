@@ -1,5 +1,5 @@
+import ContentDigest
 import Foundation
-import CommonCrypto
 
 struct ExportKeys {
     let encryption: [UInt8]
@@ -17,19 +17,15 @@ enum ExportCrypto {
     static let maximumChunkSize = 1 << 30
 
     static func deriveKeys(password: String, salt: [UInt8], iterations: Int) throws -> ExportKeys {
-        let passwordBytes = Array(password.precomposedStringWithCanonicalMapping.utf8).map { CChar(bitPattern: $0) }
+        let passwordBytes = Array(password.precomposedStringWithCanonicalMapping.utf8)
         guard !passwordBytes.isEmpty, !salt.isEmpty, iterations > 0, iterations <= Int(UInt32.max) else {
             throw ExportArchiveError.invalidPassword
         }
-        var derived = [UInt8](repeating: 0, count: 32)
+        var derived = ExportMAC(key: passwordBytes).stretch(salt: salt, iterations: iterations)
         defer {
             for index in derived.indices {
                 derived[index] = 0
             }
-        }
-        let status = CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), passwordBytes, passwordBytes.count, salt, salt.count, CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), UInt32(iterations), &derived, derived.count)
-        guard status == Int32(kCCSuccess) else {
-            throw ExportArchiveError.crypto(status)
         }
         return ExportKeys(encryption: expand(master: derived, label: encryptionKeyLabel), authentication: expand(master: derived, label: authenticationKeyLabel))
     }
@@ -55,36 +51,23 @@ enum ExportCrypto {
     }
 
     static func ctr(key: [UInt8], iv: [UInt8], input: [UInt8], count: Int) throws -> [UInt8] {
-        precondition(count >= 0 && count <= input.count && iv.count == ivLength && key.count == kCCKeySizeAES256)
+        precondition(count >= 0 && count <= input.count && iv.count == ivLength && key.count == AES256.keyLength)
         guard count > 0 else {
             return []
         }
-        var cryptor: CCCryptorRef?
-        var status = CCCryptorCreateWithMode(CCOperation(kCCEncrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding), iv, key, key.count, nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE), &cryptor)
-        guard status == Int32(kCCSuccess), let cryptor = cryptor else {
-            throw ExportArchiveError.crypto(status)
-        }
-        defer {
-            CCCryptorRelease(cryptor)
-        }
         var output = [UInt8](repeating: 0, count: count)
-        var moved = 0
-        status = CCCryptorUpdate(cryptor, input, count, &output, output.count, &moved)
-        guard status == Int32(kCCSuccess), moved == count else {
-            throw ExportArchiveError.crypto(status)
+        guard AES256.applyCounterMode(key: key, counter: iv, input: input, count: count, output: &output) else {
+            throw ExportArchiveError.crypto(-1)
         }
         return output
     }
 
     static func hmac(key: [UInt8], _ parts: [MessagePart]) -> [UInt8] {
-        var context = CCHmacContext()
-        CCHmacInit(&context, CCHmacAlgorithm(kCCHmacAlgSHA256), key, key.count)
+        var mac = ExportMAC(key: key)
         for part in parts where part.count > 0 {
-            CCHmacUpdate(&context, part.bytes, part.count)
+            mac.update(part.count == part.bytes.count ? part.bytes : Array(part.bytes[0 ..< part.count]))
         }
-        var mac = [UInt8](repeating: 0, count: tagLength)
-        CCHmacFinal(&context, &mac)
-        return mac
+        return mac.finalize()
     }
 
     static func header(exportId: [UInt8], fileId: [UInt8], index: Int, isLast: Bool) -> [UInt8] {

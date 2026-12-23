@@ -1,5 +1,5 @@
-import CoreServices; import Foundation
-import ImageIO
+import Foundation
+import ImageDecodeTransportNative
 import PlatformServices
 
 public func isPDFImport(_ data: Data) -> Bool {
@@ -29,7 +29,7 @@ public func isolatedImage(data: Data, client: ImageDecodeClient = .shared, compl
     DispatchQueue.global(qos: .userInitiated).async { importedImage(data, client: client, completion: completion) }
 }
 
-private let importableImageTypes = (CGImageSourceCopyTypeIdentifiers() as? [String] ?? []) + ["com.adobe.pdf", "public.svg-image"]
+private var importableImageTypes: [String] { Platform.current.application.readableImageTypes + ["com.adobe.pdf", "public.svg-image"] }
 let preferredImageTypeIdentifiers = ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"]
 
 private func imagePasteboardType(_ pasteboard: PlatformPasteboardReading) -> PlatformPasteboardType? {
@@ -38,8 +38,9 @@ private func imagePasteboardType(_ pasteboard: PlatformPasteboardReading) -> Pla
 }
 
 public func isImportableImageFile(_ url: URL) -> Bool {
-    guard url.isFileURL, let type = UTTypeCreatePreferredIdentifierForTag(kUTTagClassFilenameExtension, url.pathExtension as CFString, nil)?.takeRetainedValue() else { return false }
-    return importableImageTypes.contains { UTTypeConformsTo(type, $0 as CFString) }
+    let application = Platform.current.application
+    guard url.isFileURL, let type = application.typeIdentifier(forFileExtension: url.pathExtension) else { return false }
+    return importableImageTypes.contains { application.typeIdentifier(type, conformsTo: $0) }
 }
 
 private func imagePasteboardURL(_ pasteboard: PlatformPasteboardReading) -> URL? {

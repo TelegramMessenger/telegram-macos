@@ -1,4 +1,4 @@
-import CoreGraphics
+import BoundedMemory
 import Foundation
 import DocumentMessages
 import DocumentRecords

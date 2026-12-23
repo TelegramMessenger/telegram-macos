@@ -13,8 +13,6 @@ import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
 import ImageIO
-import CoreMedia
-import AVFoundation
 
 internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32, size: NSSize, scale: CGFloat) -> CGImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
@@ -292,29 +290,18 @@ private func isolatedThumbnailRepresentation(path: String, size: CGSize, type: C
 }
 
 private func fetchCachedVideoFirstFrameRepresentation(resource: MediaResource, resourceData: MediaResourceData) -> Signal<CachedMediaResourceRepresentationResult, FetchVideoFirstFrameError> {
+    let size = CGSize(width: 800, height: 800)
     if requiresIsolatedVideoThumbnail(resource) {
-        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: CGSize(width: 800, height: 800), type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
+        return isolatedThumbnailRepresentation(path: resourceData.storagePath, size: size, type: kUTTypeJPEG, quality: 0.6, identity: resource.id.stringRepresentation)
     }
     return Signal { subscriber in
-        do {
-            let asset = mediaBoxAsset(path: resourceData.storagePath, pathExtension: "mov")
-            let imageGenerator = AVAssetImageGenerator(asset: asset)
-            imageGenerator.maximumSize = CGSize(width: 800.0, height: 800.0)
-            imageGenerator.appliesPreferredTrackTransform = true
-            
-            let fullSizeImage = try imageGenerator.copyCGImage(at: CMTime(seconds: 0.0, preferredTimescale: asset.duration.timescale), actualTime: nil)
-            
-            if let path = writeCachedImageFile(fullSizeImage, type: kUTTypeJPEG, quality: 0.6) {
-                subscriber.putNext(.temporaryPath(path))
-                subscriber.putCompletion()
-            } else {
-                subscriber.putError(.generic)
-                subscriber.putCompletion()
-            }
-        } catch {
+        if let frame = mediaBoxFirstFrame(path: resourceData.storagePath, maximumSize: size),
+           let path = writeCachedImageFile(frame, type: kUTTypeJPEG, quality: 0.6) {
+            subscriber.putNext(.temporaryPath(path))
+        } else {
             subscriber.putError(.generic)
-            subscriber.putCompletion()
         }
+        subscriber.putCompletion()
         return EmptyDisposable
     } |> runOn(cacheThreadPool)
 }

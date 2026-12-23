@@ -1,6 +1,5 @@
 import Cocoa
 import PlatformMac
-import QuartzCore
 import simd
 
 struct ChatNeuralFrame {

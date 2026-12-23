@@ -1,5 +1,6 @@
 import LoomUI
 import LoomTelegram
+import LoomCore
 import HostedRows
 import InputDataUI
 import PlatformServices
@@ -14,15 +15,6 @@ enum PeerInfoNavigationFade {
         let child = LoomChildDocument(document: document, trust: .app, context: context, configure: { $0.backgroundToken = "clear" })
         child.hitPolicy = .none
         view.childDocuments[name] = child
-    }
-}
-
-enum PeerInfoAvatarScale {
-    static func transform(_ scale: CGFloat, size: CGSize, anchorPoint: CGPoint) -> CGAffineTransform {
-        guard scale != 1 else { return .identity }
-        let dx = (0.5 - anchorPoint.x) * size.width
-        let dy = (0.5 - anchorPoint.y) * size.height
-        return CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale).translatedBy(x: -dx, y: -dy)
     }
 }
 
@@ -59,7 +51,7 @@ struct PeerInfoCardAppearance: Equatable {
         )
     }
 
-    private func rowTheme(text: PlatformColor = .white, accent: PlatformColor? = nil, unselected: CGImage = theme.icons[.chatToggleUnselected], selected: CGImage = theme.icons[.chatToggleSelected]) -> PeerInfoRowTheme {
+    private func rowTheme(text: PlatformColor = .white, accent: PlatformColor? = nil, unselected: LoomPixelImage = theme.icons[.chatToggleUnselected], selected: LoomPixelImage = theme.icons[.chatToggleSelected]) -> PeerInfoRowTheme {
         PeerInfoRowTheme(
             backgroundColor: fill,
             grayForeground: highlight,

@@ -1,7 +1,7 @@
-import AppKit
 import DocumentRecords
+import Foundation
 
-public final class DocumentImageImport {
+public final class DocumentImageImport<Image> {
     public enum Source {
         case data(Data)
         case file(URL)
@@ -18,18 +18,16 @@ public final class DocumentImageImport {
     private final class Work {
         let source: Source
         let lifetime: DocumentCancellation
-        let completion: (NSImage?) -> Void
+        let completion: (Image?) -> Void
         var request: DocumentCancellation?
         var released = false
 
-        init(source: Source, lifetime: DocumentCancellation, completion: @escaping (NSImage?) -> Void) {
+        init(source: Source, lifetime: DocumentCancellation, completion: @escaping (Image?) -> Void) {
             self.source = source
             self.lifetime = lifetime
             self.completion = completion
         }
     }
-
-    static let bitmapFileExtensions = Set(NSBitmapImageRep.imageUnfilteredFileTypes().map { $0.lowercased() })
 
     private let queue = DispatchQueue(label: "org.telegram.Document.image-import", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private let lock = NSLock()
@@ -38,21 +36,23 @@ public final class DocumentImageImport {
     private var admittedBytes = 0
     private var pending: [Work] = []
     private var active: Work?
-    private let render: (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation
+    private let bitmap: (Data) -> Image?
+    private let isBitmapFile: (URL) -> Bool
+    private let render: (Data, @escaping (Image?) -> Void) -> DocumentCancellation
 
-    public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared) {
-        self.init { data, completion in
+    public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared, bitmap: @escaping (Data) -> Image?, preview: @escaping (DocumentImagePreview) -> Image?) {
+        self.init(bitmap: bitmap) { data, completion in
             let input = DocumentFaviconInput(data: data, size: faviconSize, scale: scale, allowSVG: allowSVG)
             return client.parseNativeValue(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: .favicon, decode: { bytes -> DocumentImagePreview? in
-                guard let preview = DocumentWire.decode(DocumentImagePreview.self, data: bytes), preview.isValid else { return nil }
-                return preview
-            }, completion: { preview in
-                completion(preview.flatMap { value in value.makeImage().map { NSImage(cgImage: $0, size: value.size) } })
-            })
+                guard let value = DocumentWire.decode(DocumentImagePreview.self, data: bytes), value.isValid else { return nil }
+                return value
+            }, completion: { completion($0.flatMap(preview)) })
         }
     }
 
-    init(render: @escaping (Data, @escaping (NSImage?) -> Void) -> DocumentCancellation) {
+    init(bitmap: @escaping (Data) -> Image?, isBitmapFile: @escaping (URL) -> Bool = { _ in false }, render: @escaping (Data, @escaping (Image?) -> Void) -> DocumentCancellation) {
+        self.bitmap = bitmap
+        self.isBitmapFile = isBitmapFile
         self.render = render
     }
 
@@ -61,7 +61,7 @@ public final class DocumentImageImport {
         active?.request?.cancel()
     }
 
-    public func load(_ source: Source, completion: @escaping (NSImage?) -> Void) {
+    public func load(_ source: Source, completion: @escaping (Image?) -> Void) {
         lock.lock()
         let lifetime = self.lifetime
         let accepted = source.cost <= DocumentLimits.maximumInputBytes && admittedCount < DocumentLimits.maximumQueued && source.cost <= DocumentLimits.maximumPendingBytes - admittedBytes
@@ -129,12 +129,10 @@ public final class DocumentImageImport {
             } else { data = nil }
         }
         guard let data, !data.isEmpty, data.count <= DocumentLimits.maximumInputBytes else { finish(work, image: nil); return }
-        if let representation = NSBitmapImageRep(data: data) {
-            let image = NSImage(size: representation.size)
-            image.addRepresentation(representation)
+        if let image = bitmap(data) {
             finish(work, image: image)
         } else {
-            if case let .file(url) = work.source, Self.bitmapFileExtensions.contains(url.pathExtension.lowercased()) {
+            if case let .file(url) = work.source, isBitmapFile(url) {
                 finish(work, image: nil)
                 return
             }
@@ -148,7 +146,7 @@ public final class DocumentImageImport {
         }
     }
 
-    private func finish(_ work: Work, image: NSImage?) {
+    private func finish(_ work: Work, image: Image?) {
         guard active === work else { return }
         active = nil
         DispatchQueue.main.async { [weak self] in

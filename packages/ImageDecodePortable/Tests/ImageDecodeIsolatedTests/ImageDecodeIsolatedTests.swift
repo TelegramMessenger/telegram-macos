@@ -17,7 +17,13 @@ final class ImageDecodeIsolatedTests: XCTestCase {
     }
 
     private func client(_ answer: ((IsolatedHelperRequest) -> HeadlessIsolatedHelpers.Answer)? = nil) -> ImageDecodeIsolatedClient {
-        let core = ImageDecodeHelperCore(decoder: { [unowned self] in solid($0, $1) })
+        let core = ImageDecodeHelperCore(decoder: { [unowned self] in solid($0, $1) }, photo: { input, edge in
+            switch String(decoding: input, as: UTF8.self) {
+            case "photo": return EncodedPhoto(width: edge, height: 9, jpeg: Self.jpeg).map { .success($0) } ?? .failure(.internalError)
+            case "huge photo": return .failure(.resourceLimit)
+            default: return .failure(.unsupportedInput)
+            }
+        })
         helpers.handle(IsolatedHelper.imageDecode.name) { request, reply in
             if let answer { return reply(answer(request)) }
             switch core.answer(request) {
@@ -82,6 +88,39 @@ final class ImageDecodeIsolatedTests: XCTestCase {
         XCTAssertEqual(decode(client { _ in reply(width: 2, height: 2, bytes: 15) }, "2x2", edge: 8).failure, .rejected(.internalError))
         XCTAssertEqual(decode(client { _ in reply(width: 0, height: 2, bytes: 0) }, "2x2", edge: 8).failure, .rejected(.internalError))
         XCTAssertEqual(decode(client { _ in .crash }, "2x2", edge: 8).failure?.isLost, true)
+    }
+
+    private static let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 0xFF, 0xD9])
+
+    private func photo(_ client: ImageDecodeIsolatedClient, _ input: String, edge: Int = 1280) -> Result<EncodedPhoto, IsolatedServiceError> {
+        let done = expectation(description: "photo")
+        var outcome: Result<EncodedPhoto, IsolatedServiceError>?
+        client.photo(Data(input.utf8), maximumEdge: edge) {
+            outcome = $0
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 5)
+        return outcome ?? .failure(.cancelled)
+    }
+
+    func testEncodesPhotosInTheHelper() throws {
+        let photo = try photo(client(), "photo", edge: 640).get()
+        XCTAssertEqual([photo.width, photo.height], [640, 9])
+        XCTAssertEqual(photo.jpeg, Self.jpeg)
+        XCTAssertEqual(self.photo(client(), "a document").failure, .rejected(.unsupportedInput))
+        XCTAssertEqual(self.photo(client(), "huge photo").failure, .rejected(.resourceLimit))
+        XCTAssertEqual(self.photo(client(), "").failure, .invalidRequest)
+        XCTAssertEqual(self.photo(client(), "photo", edge: ImageDecodeRequest.maximumEdge + 1).failure, .invalidRequest)
+    }
+
+    func testRefusesPhotosFromACompromisedHelper() throws {
+        let good = try XCTUnwrap(EncodedPhoto(width: 8, height: 8, jpeg: Self.jpeg)).encode()
+        XCTAssertNotNil(photo(client { _ in .unchecked(good) }, "photo", edge: 8).success)
+        XCTAssertEqual(photo(client { _ in .unchecked(good) }, "photo", edge: 7).failure, .invalidReply)
+        for bad in [good.dropLast(), Data(count: 8) + Self.jpeg, good.prefix(8) + Data("GIF89a".utf8)] {
+            XCTAssertEqual(photo(client { _ in .unchecked(bad) }, "photo", edge: 8).failure, .invalidReply)
+        }
+        XCTAssertEqual(photo(client { _ in .unchecked(good + Data(count: EncodedPhoto.maximumBytes)) }, "photo", edge: 8).failure?.isLost, true)
     }
 
     func testWritesAPNGWithStraightAlpha() throws {

@@ -1,7 +1,6 @@
 import Foundation
 import AVFoundation
 import CoreImage
-import IOSurface
 import MediaDecodeXPC
 import MediaDecodeFFmpeg
 import MediaDecodeTransport
