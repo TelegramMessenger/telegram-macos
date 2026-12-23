@@ -60,10 +60,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 23 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 697 | Legend | 14 | 4 | 314 |
 | 24 | [@alemxaknazarov](https://github.com/alemxaknazarov) | 684 | Legend | 17 | 5 | 199 |
 | 25 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 26 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
-| 27 | [@markovvii](https://github.com/markovvii) | 603 | Legend | 23 | 2 | 121 |
-| 28 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
-| 29 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 601 | Legend | 18 | 2 | 77 |
+| 26 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 639 | Legend | 19 | 2 | 77 |
+| 27 | [@Sspozi](https://github.com/Sspozi) | 634 | Legend | 19 | 6 | – |
+| 28 | [@markovvii](https://github.com/markovvii) | 603 | Legend | 23 | 2 | 121 |
+| 29 | [@zetgame123](https://github.com/zetgame123) | 601 | Legend | 32 | 2 | 143 |
 | 30 | [@v0id-core](https://github.com/v0id-core) | 551 | Core | 26 | 4 | 16 |
 | 31 | [@Jiniys05](https://github.com/Jiniys05) | 526 | Core | 19 | 1 | – |
 | 32 | [@c1osed1](https://github.com/c1osed1) | 524 | Core | 23 | 2 | – |
