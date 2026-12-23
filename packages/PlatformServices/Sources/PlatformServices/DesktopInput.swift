@@ -219,6 +219,10 @@ public final class DesktopInput: PlatformInput {
         max(0, host.pressedMouseButtons)
     }
 
+    public func latinCharacter(forKeyCode keyCode: UInt16) -> String? {
+        DesktopKeyCharacters.latin(keyCode, layouts: (host as? DesktopKeyLayoutHost)?.keyLayouts ?? [])
+    }
+
     public func postEvent(_ event: PlatformInputEvent, atStart: Bool) {
         guard let event = event as? DesktopInputEvent else { return }
         host.postEvent(event, atStart: atStart)
