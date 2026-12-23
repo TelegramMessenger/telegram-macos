@@ -62,6 +62,12 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(pasteboard.string(forType: .html), "<em>plain</em>")
     }
 
+    func testHTMLOffsetsIncludeTerminatingNUL() {
+        let data = Data("Version:0.9\r\nStartHTML:0000000055\r\nEndHTML:0000000064\r\n<b>x</b>\0".utf8)
+        XCTAssertEqual(WindowsClipboardCodec.decodeHTML(data), "<b>x</b>")
+        XCTAssertNil(WindowsClipboardCodec.decodeHTML(data.dropLast()))
+    }
+
     func testConcealedPasswordEmitsWindowsPrivacyMarkersAtomically() {
         pasteboard.clearContents()
         pasteboard.declareTypes([.string, .concealed])
@@ -153,6 +159,27 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertNil(pasteboard.filePaths)
     }
 
+    func testDropFilesRequiresCompleteHeaderAndTerminatedPaths() {
+        var data = Data(count: 20)
+        data[0] = 20
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data.dropLast()), [])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data), [])
+        data.append(contentsOf: "C:\\a\0D:\\b".utf8)
+        XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data), ["C:\\a"])
+        for offset in [19, data.count, data.count + 1] {
+            data[0] = UInt8(offset)
+            XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(data), [])
+        }
+        var wide = Data(data.prefix(20))
+        wide[0] = 20
+        wide[16] = 1
+        wide.append(WindowsClipboardCodec.encodeUnicodeText("C:\\a"))
+        wide.append(WindowsClipboardCodec.encodeUnicodeText("D:\\b"))
+        for missing in 1...3 {
+            XCTAssertEqual(WindowsClipboardCodec.decodeDropFiles(wide.dropLast(missing)), ["C:\\a"])
+        }
+    }
+
     func testCopyImageAndWriteFileURLsWithImage() throws {
         let pixels = PlatformPixels(premultipliedRGBA: Data([
             255, 0, 0, 255,
@@ -222,6 +249,39 @@ final class WindowsPasteboardTests: XCTestCase {
         writeUInt32LE(0x0000_00FF, at: 48, in: &badMasks)
         badMasks.append(contentsOf: [0, 0, 0, 255])
         XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(badMasks))
+    }
+
+    func testMalformedDIBHeadersAndPixels() {
+        var dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 0)
+        dib.append(contentsOf: [1, 2, 3, 255])
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.prefix(39)))
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.dropLast()))
+        for (offset, value) in [(0, 41), (0, 124), (4, 0), (8, 0), (8, 0x8000_0000),
+                                (4, 8193), (12, 0x0020_0002), (12, 0x0010_0001), (16, 1), (32, 257)] {
+            var bad = dib
+            writeUInt32LE(UInt32(value), at: offset, in: &bad)
+            XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(bad), "offset \(offset), value \(value)")
+        }
+        let oversized = makeDIBHeader(size: 40, width: 4096, height: 4097, bitCount: 32, compression: 0)
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(oversized))
+    }
+
+    func testAlphaBitfieldsRequireFourCompleteDisjointContiguousMasks() {
+        var dib = makeDIBHeader(size: 40, width: 1, height: 1, bitCount: 32, compression: 6)
+        dib.append(Data(count: 16))
+        for index in 0..<4 { dib[40 + index * 5] = 255 }
+        dib.append(contentsOf: [200, 100, 50, 128])
+        XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib),
+                       PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [100, 50, 25, 128]))
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.prefix(55)))
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.dropLast()))
+        for (index, value) in [(40, 0), (40, 5), (52, 1), (55, 0), (55, 5), (14, 24)] {
+            var bad = dib
+            bad[index] = UInt8(value)
+            XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(bad))
+        }
+        dib[16] = 3
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib.prefix(51)))
     }
 
     func testURLFormatAndWriteFailureHandling() {

@@ -1,6 +1,9 @@
 import InAppSettings
 import LocalAnimations
+import LoomCompiler
 import LoomCore
+import LoomTelegram
+import LoomUI
 import Postbox
 import TelegramCore
 import XCTest
@@ -64,5 +67,49 @@ final class SidebarUITests: XCTestCase {
         for missing: Value? in [.string("999"), .string("abc"), .null, nil] { XCTAssertNil(session.entry(missing)) }
         XCTAssertEqual(["edit", "editFolders", "addChats", "markRead", "mute", "unmute", "share", "delete"].map(SidebarMenuAction.init(rawValue:)), [.edit, .editFolders, .addChats, .markRead, .mute, .unmute, .share, .delete])
         XCTAssertNil(SidebarMenuAction(rawValue: "rename"))
+    }
+
+    func testFolderSelectionFrameAndDropArtwork() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sidebar.folders", withExtension: "loomb", subdirectory: "Loom"))
+        let document = try Document(data: LoomScreenBuild.binary(at: url, profile: .telegram))
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = LoomTelegramLibraries.registry()
+        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 80, height: 700), trust: .app, startsSources: false)
+        let session = LeftSidebarSession(), work = filter(2), shared = filter(3, shared: true)
+        func check(_ tabs: [ChatListFilter], _ selected: String, _ expected: ChatListFilter?) throws {
+            session.state = SidebarState(tabs: tabs, selectedFilterId: -1)
+            let rows: [Value] = tabs.map { tab in
+                .record(["id": .string(String(tab.sidebarId)), "title": .string("Folder"), "icon": .string(""), "all": .bool(tab.isAllChats),
+                         "shared": .bool(tab.data?.isShared == true), "iw": .int(36), "ih": .int(30), "unread": .int(0)])
+            }
+            XCTAssertTrue(view.handle("update", [["rows": .list(rows), "selectedId": .string(selected), "scale": .int(2), "premium": .bool(true)]]))
+            let frame = session.selectedFolderFrame(in: view)
+            XCTAssertEqual(frame?.0, expected)
+            if let expected {
+                let row = try XCTUnwrap(view.element(id: "folder.\(expected.sidebarId)"))
+                XCTAssertEqual(frame?.1, view.convert(view.renderedFrame(row), to: nil))
+            }
+            let targets = session.folderDropTargets(in: view)
+            XCTAssertEqual(targets.map { $0.1 }, tabs.map { "folder.\($0.sidebarId)" })
+            for (tab, id, parts) in targets {
+                let icon = try XCTUnwrap(view.renderedImage(ofElement: parts[0], scale: 2)?.image)
+                let title = try XCTUnwrap(view.renderedImage(ofElement: parts[2], scale: 2)?.image)
+                let art = try XCTUnwrap(SidebarFolderDropArtwork(id: id, view: view) { [icon, nil, title] })
+                XCTAssertEqual(art.selected, tab == expected)
+                XCTAssertNotNil(art.images[0].0)
+                XCTAssertNotNil(art.images[0].2)
+                XCTAssertEqual(art.images[0].1 === icon, art.selected)
+                XCTAssertEqual(art.images[2].1 === title, art.selected)
+                XCTAssertEqual(art.images[2].0 === title, !art.selected)
+                XCTAssertTrue(art.images[2].0 === art.images[2].2)
+            }
+        }
+        try check([.allChats, work, shared], "-1", .allChats)
+        try check([.allChats, work, shared], "2", work)
+        try check([.allChats, shared, work], "2", work)
+        try check([.allChats, shared], "2", nil)
+        let snapshot = try XCTUnwrap(view.renderedImage(ofElement: "folder.icon.-1", scale: 2)?.image)
+        XCTAssertNil(SidebarFolderDropArtwork(id: "folder.2", view: view) { [snapshot, nil, snapshot] })
+        try check([.allChats, shared], "3", shared)
     }
 }

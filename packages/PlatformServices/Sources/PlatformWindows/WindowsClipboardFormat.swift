@@ -209,16 +209,18 @@ public enum WindowsClipboardCodec {
 
     public static func decodeHTML(_ data: Data) -> String? {
         guard !data.isEmpty, data.count <= maxTextBytes else { return nil }
-        var bytes = Array(data)
-        while bytes.last == 0 {
-            bytes.removeLast()
+        let bytes = Array(data)
+        func trimmed(_ range: Range<Int>) -> ArraySlice<UInt8> {
+            var slice = bytes[range]
+            while slice.last == 0 { slice.removeLast() }
+            return slice
         }
-        guard !bytes.isEmpty else { return nil }
         let headerLimit = min(bytes.count, 4_096)
         let probe = String(decoding: bytes[..<headerLimit], as: UTF8.self)
         let hasVersion = probe.lowercased().hasPrefix("version:")
         guard hasVersion else {
-            return String(bytes: bytes, encoding: .utf8)
+            let html = trimmed(bytes.indices)
+            return html.isEmpty ? nil : String(bytes: html, encoding: .utf8)
         }
         var startHTML: Int?
         var endHTML: Int?
@@ -253,10 +255,10 @@ public enum WindowsClipboardCodec {
             }
         }
         if let start = startFragment, let end = endFragment, start <= end, end <= bytes.count {
-            return String(bytes: bytes[start..<end], encoding: .utf8)
+            return String(bytes: trimmed(start..<end), encoding: .utf8)
         }
         if let start = startHTML, let end = endHTML, start <= end, end <= bytes.count {
-            let htmlSlice = Array(bytes[start..<end])
+            let htmlSlice = Array(trimmed(start..<end))
             if let fragment = extractFragmentMarkers(from: htmlSlice) {
                 return String(bytes: fragment, encoding: .utf8)
             }
@@ -311,11 +313,12 @@ public enum WindowsClipboardCodec {
                 var units: [UInt16] = []
                 while cursor + 1 < bytes.count {
                     let unit = UInt16(bytes[cursor]) | (UInt16(bytes[cursor + 1]) << 8)
-                    cursor += 2
                     if unit == 0 { break }
                     units.append(unit)
+                    cursor += 2
                 }
-                if units.isEmpty { break }
+                guard !units.isEmpty, cursor + 1 < bytes.count else { break }
+                cursor += 2
                 let raw = String(decoding: units, as: UTF16.self)
                 appendValidatedPath(raw, to: &paths, seen: &seen)
             }
@@ -325,11 +328,11 @@ public enum WindowsClipboardCodec {
                 while cursor < bytes.count && bytes[cursor] != 0 {
                     cursor += 1
                 }
-                if cursor == start { break }
+                guard cursor > start, cursor < bytes.count else { break }
                 if let raw = String(bytes: bytes[start..<cursor], encoding: .utf8) {
                     appendValidatedPath(raw, to: &paths, seen: &seen)
                 }
-                if cursor < bytes.count { cursor += 1 }
+                cursor += 1
             }
         }
         return paths
@@ -417,27 +420,25 @@ public enum WindowsClipboardCodec {
         let compression = readUInt32LE(bytes, at: 16)
         let colorsUsed = readUInt32LE(bytes, at: 32)
         guard planes == 1, bitCount == 24 || bitCount == 32 else { return nil }
-        guard compression == 0 || (compression == 3 && bitCount == 32) else { return nil }
+        let alphaBitfields = compression == 6 && headerSize == 40
+        guard compression == 0 || ((compression == 3 || alphaBitfields) && bitCount == 32) else { return nil }
 
         var pixelOffset = headerSize
         var redMask: UInt32 = 0x00FF_0000
         var greenMask: UInt32 = 0x0000_FF00
         var blueMask: UInt32 = 0x0000_00FF
         var alphaMask: UInt32 = 0
-        if compression == 3 {
+        if compression != 0 {
             if headerSize == 40 {
-                guard pixelOffset + 12 <= bytes.count else { return nil }
-                redMask = readUInt32LE(bytes, at: 40)
-                greenMask = readUInt32LE(bytes, at: 44)
-                blueMask = readUInt32LE(bytes, at: 48)
-                pixelOffset += 12
-            } else {
-                redMask = readUInt32LE(bytes, at: 40)
-                greenMask = readUInt32LE(bytes, at: 44)
-                blueMask = readUInt32LE(bytes, at: 48)
-                if headerSize >= 56 {
-                    alphaMask = readUInt32LE(bytes, at: 52)
-                }
+                pixelOffset += alphaBitfields ? 16 : 12
+                guard pixelOffset <= bytes.count else { return nil }
+            }
+            redMask = readUInt32LE(bytes, at: 40)
+            greenMask = readUInt32LE(bytes, at: 44)
+            blueMask = readUInt32LE(bytes, at: 48)
+            if pixelOffset >= 56 {
+                alphaMask = readUInt32LE(bytes, at: 52)
+                if alphaBitfields && alphaMask == 0 { return nil }
             }
             guard redMask != 0, greenMask != 0, blueMask != 0,
                   (redMask & greenMask) == 0, (redMask & blueMask) == 0, (greenMask & blueMask) == 0,
