@@ -125,11 +125,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 88 | [@MakStashkevich](https://github.com/MakStashkevich) | 100 | Contributor | 5 | 0 | – |
 | 89 | [@gar28502-cyber](https://github.com/gar28502-cyber) | 84 | Contributor | 6 | 0 | – |
 | 90 | [@goufon](https://github.com/goufon) | 81 | Contributor | 2 | 1 | 3 |
-| 91 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
-| 92 | [@lickovan2](https://github.com/lickovan2) | 75 | Contributor | 2 | 1 | – |
-| 93 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
-| 94 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 72 | Contributor | 3 | 0 | 6 |
-| 95 | [@H6Whub](https://github.com/H6Whub) | 70 | Contributor | 5 | 0 | 12 |
+| 91 | [@H6Whub](https://github.com/H6Whub) | 80 | Contributor | 6 | 0 | 12 |
+| 92 | [@alexanderpavlov01-cyber](https://github.com/alexanderpavlov01-cyber) | 76 | Contributor | 12 | 0 | 26 |
+| 93 | [@lickovan2](https://github.com/lickovan2) | 75 | Contributor | 2 | 1 | – |
+| 94 | [@citr00n](https://github.com/citr00n) | 75 | Contributor | 9 | 0 | 13 |
+| 95 | [@Anton-Pankratov](https://github.com/Anton-Pankratov) | 72 | Contributor | 3 | 0 | 6 |
 | 96 | [@Hqzdev](https://github.com/Hqzdev) | 66 | Contributor | 5 | 1 | – |
 | 97 | [@niikmynick](https://github.com/niikmynick) | 65 | Contributor | 6 | 1 | – |
 | 98 | [@escloseeysss](https://github.com/escloseeysss) | 64 | Contributor | 6 | 0 | 24 |
