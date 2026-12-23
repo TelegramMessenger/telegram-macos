@@ -318,6 +318,27 @@ final class InAppPurchaseManagerTests: XCTestCase {
         Logger.setSharedLogger(logger)
     }
 
+    func testEveryPendingPurchasePurposeRoundTrips() throws {
+        let purposes: [PendingInAppPurchaseState.Purpose] = [
+            .subscription,
+            .upgrade,
+            .restore,
+            .gift(peerId: EnginePeer.Id(10)),
+            .giftCode(peerIds: [EnginePeer.Id(20), EnginePeer.Id(21)], boostPeer: EnginePeer.Id(22), text: "gift", entities: nil),
+            .giveaway(boostPeer: EnginePeer.Id(11), additionalPeerIds: [EnginePeer.Id(31), EnginePeer.Id(32)], countries: ["US"], onlyNewSubscribers: true, showWinners: true, prizeDescription: "prize", randomId: 41, untilDate: 51),
+            .stars(count: 100, peerId: nil),
+            .starsGift(peerId: EnginePeer.Id(12), count: 200),
+            .starsGiveaway(stars: 50, boostPeer: EnginePeer.Id(13), additionalPeerIds: [], countries: [], onlyNewSubscribers: false, showWinners: false, prizeDescription: nil, randomId: 42, untilDate: 52, users: 3),
+        ]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        for purpose in purposes {
+            let encoded = try encoder.encode(purpose)
+            let decoded = try JSONDecoder().decode(PendingInAppPurchaseState.Purpose.self, from: encoded)
+            XCTAssertEqual(try encoder.encode(decoded), encoded)
+        }
+    }
+
     func testRedeliveriesWhileTheReceiptIsBeingAssignedNeitherResendNorCancelIt() {
         let harness = Harness()
         harness.loadProducts([annual])
