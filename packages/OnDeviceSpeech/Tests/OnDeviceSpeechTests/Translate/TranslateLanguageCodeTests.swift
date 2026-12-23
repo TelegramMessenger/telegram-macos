@@ -7,13 +7,14 @@ final class TranslateLanguageCodeTests: XCTestCase {
         return Translate.codes.contains(where: { $0.code.contains(code) })
     }
 
-    func testTheInstalledPlatformDetectsTheLanguage() {
+    func testEveryPlatformDetectsTheLanguage() {
         let text = "Сегодня очень хорошая погода, и мы идём гулять в парк."
         let previous = Platform.current
         defer { Platform.install(previous) }
         XCTAssertEqual(Translate.detectLanguage(for: text), "ru")
         Platform.install(Platform.headless())
-        XCTAssertNil(Translate.detectLanguage(for: text))
+        XCTAssertEqual(Translate.detectLanguage(for: text), "ru")
+        XCTAssertNil(Translate.detectLanguage(for: "12:30"))
     }
 
     func testRegionalInterfaceLanguageIsNotATranslationTarget() {
