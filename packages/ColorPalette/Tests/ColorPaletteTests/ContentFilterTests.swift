@@ -114,7 +114,15 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertEqual(image.pixels, source)
     }
 
+    func testZeroSaturationStillAppliesTintToEachChannel() {
+        var pixels: [UInt8] = [0, 0, 255, 255, 0, 255, 0, 255, 128, 0, 0, 128]
+        ContentFilter(saturation: 0, tint: 0xff0000).applyBGRA(&pixels, width: 3, height: 1, bytesPerRow: 12)
+        XCTAssertEqual(pixels, [0, 0, 76, 255, 0, 0, 150, 255, 0, 0, 15, 128])
+    }
+
     func testMalformedImageStorageIsNotFiltered() {
+        let invalid = PlatformImage(width: 1, height: 1, scale: .infinity, storage: PlatformImage.empty.storage)
+        XCTAssertEqual(ContentFilter.monochrome.apply(to: invalid), invalid)
         for width in [2, Int.max, Int.max / 4] {
             let image = PlatformImage(width: width, height: 2, storage: PlatformImage.empty.storage)
             XCTAssertEqual(ContentFilter.monochrome.apply(to: image), image)

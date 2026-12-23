@@ -84,7 +84,7 @@ public struct ContentFilter: Hashable, Codable {
     }
 
     public func apply(to image: PlatformImage) -> PlatformImage {
-        guard !isIdentity, image.width > 0, image.height > 0 else { return image }
+        guard !isIdentity, image.width > 0, image.height > 0, image.scale.isFinite, image.scale > 0 else { return image }
         let row = image.width.multipliedReportingOverflow(by: 4)
         let size = row.partialValue.multipliedReportingOverflow(by: image.height)
         guard !row.overflow, !size.overflow, let source = image.pixels, source.premultipliedRGBA.count == size.partialValue else { return image }
@@ -106,16 +106,20 @@ public struct ContentFilter: Hashable, Codable {
         let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
         guard !end.overflow, end.partialValue <= pixels.count else { return }
         let weights = coefficients(channels: channels).map { Int32($0) }
+        let gray = saturation == 0 && tint == nil
         for row in 0 ..< height {
             var index = row * bytesPerRow
             for _ in 0 ..< width {
                 let first = Int32(pixels[index])
                 let second = Int32(pixels[index + 1])
                 let third = Int32(pixels[index + 2])
-                for destination in 0 ..< 3 {
-                    let sum = first * weights[destination] + second * weights[4 + destination] + third * weights[8 + destination]
-                    pixels[index + destination] = ContentFilter.channel(sum)
+                func channel(_ destination: Int) -> UInt8 {
+                    Self.channel(first &* weights[destination] &+ second &* weights[4 + destination] &+ third &* weights[8 + destination])
                 }
+                let value = channel(0)
+                pixels[index] = value
+                pixels[index + 1] = gray ? value : channel(1)
+                pixels[index + 2] = gray ? value : channel(2)
                 index += 4
             }
         }
