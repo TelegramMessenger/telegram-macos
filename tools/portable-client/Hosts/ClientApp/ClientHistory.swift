@@ -21,7 +21,7 @@ struct ClientChatHeader {
 protocol ClientHistoryDelegate: AnyObject {
     func history(_ history: ClientHistory, header: ClientChatHeader)
     func history(_ history: ClientHistory, open peerId: PeerId)
-    func history(_ history: ClientHistory, menu message: Message)
+    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool)
     func history(_ history: ClientHistory, press file: ClientItem)
     func history(_ history: ClientHistory, visit link: String)
     func history(_ history: ClientHistory, command text: String)
@@ -93,18 +93,18 @@ final class ClientHistory {
                 return true
             }
             guard name == "drawnRow", let self else { return false }
-            let target: MessageId?
+            let tile: MessageId?
             switch arguments[1].asString {
             case "action":
                 guard arguments.count > 2, let index = arguments[2].asInt, let row = self.rows.first(where: { $0.key == key }),
                       row.tiles.indices.contains(index) else { return true }
-                target = row.tiles[index].id
+                tile = row.tiles[index].id
             case "menu":
                 let hit = self.row(at: self.screen.pressedAt)
-                target = hit.flatMap { $0.row.key == key ? $0.row.tile(at: $0.local) : nil } ?? self.messages[key]
+                tile = hit.flatMap { $0.row.key == key ? $0.row.tile(at: $0.local) : nil }
             default: return true
             }
-            if let message = target.flatMap(self.message) { self.delegate?.history(self, menu: message) }
+            if let message = (tile ?? self.messages[key]).flatMap(self.message) { self.delegate?.history(self, menu: message, asGroup: tile == nil) }
             return true
         }
         screen.opened = { [weak self] in self?.visit($0) }
@@ -119,8 +119,7 @@ final class ClientHistory {
             self?.header.isSlow = (peerViewMainPeer(view) as? TelegramChannel)?.isRestrictedBySlowmode ?? false
             self?.header.muted = (view.notificationSettings as? TelegramPeerNotificationSettings)?.isMuted ?? false
             self?.present()
-            let flags = (view.cachedData as? CachedUserData)?.flags ?? []
-            self?.protect(flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled))
+            self?.protect(Self.copyProtected(view.cachedData as? CachedUserData))
         }))
         let postbox = account.postbox
         disposables.add((account.peerInputActivities(peerId: PeerActivitySpace(peerId: peerId, category: .global))
@@ -141,6 +140,40 @@ final class ClientHistory {
     }
 
     func message(_ id: MessageId) -> Message? { entries.first { $0.message.id == id }?.message }
+
+    private func album(_ id: MessageId) -> [MessageId] {
+        rows.first { $0.tiles.contains { $0.id == id } }?.tiles.map(\.id) ?? []
+    }
+
+    func forwardTargets(_ id: MessageId, asGroup: Bool) -> [MessageId] {
+        let group = asGroup ? album(id) : []
+        let ids = group.isEmpty ? [id] : group
+        return Self.canForward(ids, from: peerId, protected: media.protected.contains(peerId), lookup: message) ? ids : []
+    }
+
+    private static func copyProtected(_ user: CachedUserData?) -> Bool {
+        let flags = user?.flags ?? []
+        return flags.contains(.copyProtectionEnabled) || flags.contains(.myCopyProtectionEnabled)
+    }
+
+    static func canForward(_ ids: [MessageId], from peerId: PeerId, protected: Bool, lookup: (MessageId) -> Message?) -> Bool {
+        guard !protected, peerId.namespace != Namespaces.Peer.SecretChat, !ids.isEmpty else { return false }
+        return ids.allSatisfy { id in
+            guard id.peerId == peerId, id.namespace == Namespaces.Message.Cloud, let message = lookup(id) else { return false }
+            return message.adAttribute == nil && !ClientMedia.restricted(message) && !message.containsSecretMedia
+                && !message.flags.contains(.Failed) && !message.flags.contains(.Unsent)
+        }
+    }
+
+    func albumPhotos(containing id: MessageId) -> [ClientItem] {
+        guard peerId.namespace != Namespaces.Peer.SecretChat else { return [] }
+        var seen = Set<MessageId>()
+        return album(id).compactMap { target in
+            guard target.peerId == peerId, seen.insert(target).inserted, let message = message(target), message.adAttribute == nil,
+                  let item = media.describe(message), item.kind == .photo, !item.isGuarded, !item.isUploading, item.original != nil else { return nil }
+            return item
+        }
+    }
 
     private func message(_ key: Int) -> Message? { messages[key].flatMap(message) }
 
@@ -202,10 +235,20 @@ final class ClientHistory {
         if later != nil { load(around: .upperBound) }
     }
 
-    func forward(_ ids: [MessageId]) {
-        let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: nil, grouping: .auto, attributes: [], correlationId: nil) }
-        let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
-        goal = .bottom
+    func forward(_ ids: [MessageId], failed: @escaping () -> Void) {
+        guard let source = ids.first?.peerId else { return }
+        let check = account.postbox.transaction { transaction -> Bool in
+            let user = transaction.getPeerCachedData(peerId: source) as? CachedUserData
+            return Self.canForward(ids, from: source, protected: Self.copyProtected(user)) { transaction.getMessage($0) }
+        }
+        let _ = (check |> deliverOnMainQueue).start(next: { [weak self, account, peerId] allowed in
+            guard allowed else { return failed() }
+            let messages = ids.map { EnqueueMessage.forward(source: $0, threadId: nil, grouping: ids.count > 1 ? .auto : .none, attributes: [], correlationId: nil) }
+            let _ = enqueueMessages(account: account, peerId: peerId, messages: messages).start()
+            guard let self else { return }
+            self.goal = .bottom
+            if self.later != nil, !self.loading { self.load(around: .upperBound) }
+        })
     }
 
     func type(_ active: Bool) {

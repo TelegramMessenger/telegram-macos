@@ -207,6 +207,86 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(server.requests, 1)
     }
 
+    func testAlbumPicksOneFolderAndSavesRepeatedPhotosWithoutOverwriting() throws {
+        let photo = DownloadSource(report, name: "photo.jpg", fetch: source.fetch)
+        let previous = root.appendingPathComponent("photo.jpg")
+        try Data([42]).write(to: previous)
+        saver.savePhotos([photo, photo]) { true }
+        XCTAssertEqual(desktop.folders.count, 1)
+        let request = try XCTUnwrap(desktop.folders.first)
+        XCTAssertTrue(request.canChooseDirectories)
+        XCTAssertFalse(request.canChooseFiles)
+        XCTAssertFalse(request.allowsMultipleSelection)
+        XCTAssertEqual(server.requests, 0)
+        desktop.choose?(.chosen([root]))
+        wait("a single fetch") { server.active == 1 }
+        server.send(content, at: 0, end: true)
+        wait("one notice for both photos") { stored == [root] }
+        XCTAssertEqual(server.requests, 1)
+        XCTAssertEqual(bytes(previous), Data([42]))
+        for suffix in 1 ... 2 { XCTAssertEqual(bytes(root.appendingPathComponent("photo (\(suffix)).jpg")), content) }
+        XCTAssertTrue(desktop.requests.isEmpty)
+    }
+
+    func testCancelledOrStaleAlbumCannotStartDownloading() {
+        var available = false
+        let photos = [source, source]
+        saver.savePhotos(photos) { available }
+        XCTAssertTrue(desktop.folders.isEmpty)
+        available = true
+        saver.savePhotos(photos) { available }
+        desktop.choose?(.cancelled)
+        settle()
+        saver.savePhotos(photos) { available }
+        available = false
+        desktop.choose?(.chosen([root]))
+        settle()
+        XCTAssertEqual(desktop.folders.count, 2)
+        XCTAssertEqual(server.requests, 0)
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertTrue(notices.isEmpty)
+    }
+
+    func testAlbumDoesNotPublishTheFirstPhotoIfTheSecondFailsOrAccessChanges() throws {
+        let local = Document("local", size: 2), directory = root.appendingPathComponent("album", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        box.storeResourceData(local.id, data: Data([1, 2]), synchronous: true)
+        let photos = [DownloadSource(local, name: "local.jpg", fetch: box.fetchedResource(local, parameters: nil)), source]
+        var available = true
+        for attempt in 1 ... 2 {
+            saver.savePhotos(photos) { available }
+            desktop.choose?(.chosen([directory]))
+            wait("the other photo is requested") { server.requests == attempt && server.active == 1 }
+            if attempt == 1 {
+                server.fail()
+                wait("one failure for the batch") { failures.first is Downloads.Interrupted }
+            } else {
+                available = false
+                server.send(content, at: 0, end: true)
+                wait("download settled") { downloads.state(report) == .local }
+            }
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+            XCTAssertEqual(notices.count, 1)
+        }
+    }
+
+    func testAlbumRollsBackWhenPermissionIsLostBetweenWrites() throws {
+        let directory = root.appendingPathComponent("album", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        box.storeResourceData(report.id, data: content, synchronous: true)
+        var revoked = false
+        let first = directory.appendingPathComponent("report_.pdf")
+        saver.savePhotos([source, source]) {
+            if FileManager.default.fileExists(atPath: first.path) { revoked = true }
+            return !revoked
+        }
+        desktop.choose?(.chosen([directory]))
+        wait("writer rolls back and cleans staging") {
+            revoked && (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) == []
+        }
+        XCTAssertTrue(notices.isEmpty)
+    }
+
     func testRowsThatLeaveTheChatKeepOnlyRunningDownloads() {
         let other = Document("other", size: 10)
         XCTAssertEqual(downloads.state(other), .remote)
@@ -254,6 +334,8 @@ private final class FakeDesktop: PlatformWorkspace, PlatformFilePanels, Platform
     var revealed: [URL] = []
     var answer = PlatformPanelResult<URL>.cancelled
     var requests: [PlatformSavePanelRequest] = []
+    var folders: [PlatformOpenPanelRequest] = []
+    var choose: ((PlatformPanelResult<[URL]>) -> Void)?
 
     func activateFileViewerSelecting(_ urls: [URL]) { revealed += urls }
 
@@ -263,7 +345,11 @@ private final class FakeDesktop: PlatformWorkspace, PlatformFilePanels, Platform
         return self
     }
 
-    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel { self }
+    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
+        folders.append(request)
+        choose = completion
+        return self
+    }
     func cancel() {}
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
     var frontmostApplication: PlatformRunningApplication? { nil }

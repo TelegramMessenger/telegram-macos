@@ -29,15 +29,16 @@ final class ClientAlbumTests: XCTestCase {
                                  videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: attributes, alternativeRepresentations: [])
     }
 
-    private func openPairs(_ sample: SampleApp, _ items: [Media], caption: Int = 0, separate: Bool = false) throws -> (Screen, Int, [Message]) {
+    private func openPairs(_ sample: SampleApp, _ items: [Media], caption: Int = 0, separate: Bool = false, groupSize: Int = 2, protected: Set<Int> = [], forwardingDisabled: Set<Int> = []) throws -> (Screen, Int, [Message]) {
         let peer = ClientSample.user(42, "Robin Fisher").peer
         let ids = items.indices.map { MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: Int32($0 + 1)) }
         let messages = try XCTUnwrap(first(sample.account.postbox.transaction { transaction -> [Message] in
             transaction.updatePeersInternal([peer]) { $1 }
             let stored = items.indices.map { index -> StoreMessage in
                 let media = [items[index]]
-                return StoreMessage(id: ids[index], customStableId: nil, globallyUniqueId: nil, groupingKey: Int64(123 + index / 2), threadId: nil, timestamp: 1_700_000_000, flags: [.Incoming],
-                                    tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: index == caption ? "Lake" : "", attributes: [], media: media)
+                return StoreMessage(id: ids[index], customStableId: nil, globallyUniqueId: nil, groupingKey: Int64(123 + index / groupSize), threadId: nil, timestamp: 1_700_000_000, flags: protected.contains(index) ? [.Incoming, .CopyProtected] : [.Incoming],
+                                    tags: ClientSampleChannels.tags(media), globalTags: [], localTags: [], forwardInfo: nil, authorId: peer.id, text: index == caption ? "Lake" : "",
+                                    attributes: forwardingDisabled.contains(index) ? [EphemeralMessageAttribute(receiverId: 42, isForwardingDisabled: true)] : [], media: media)
             }
             ClientSample.keep(stored, in: peer.id, last: Int32(stored.count), transaction)
             return ids.compactMap { transaction.getMessage($0) }
@@ -50,7 +51,7 @@ final class ClientAlbumTests: XCTestCase {
         try sample.settle("album history") { sample.app.screens["history"]?.value("rows").asList?.contains { $0.fields?["k"]?.asInt == key } == true }
         let history = try XCTUnwrap(sample.app.screens["history"])
         let rows = try XCTUnwrap(history.value("rows").asList)
-        let expected = separate ? keys : keys.indices.filter { $0.isMultiple(of: 2) }.map { keys[$0] }
+        let expected = separate ? keys : keys.indices.filter { $0.isMultiple(of: groupSize) }.map { keys[$0] }
         XCTAssertEqual(rows.compactMap { $0.fields?["k"]?.asInt }.filter(keys.contains), expected)
         return (history, key, messages)
     }
@@ -92,6 +93,84 @@ final class ClientAlbumTests: XCTestCase {
         try reply(sample, expecting: clip + ", Lake")
         XCTAssertEqual(history.emitted?("drawnRow", [.int(key), "action", 0]), true)
         try reply(sample, expecting: image)
+    }
+
+    func testSaveAllCountsOnlyTheUnprotectedPhotosInTheSelectedRow() throws {
+        let sample = try SampleApp(self), photo = try photo(sample, "photo.jpg"), clip = try video(sample)
+        let (history, key, messages) = try openPairs(sample, [photo, clip, photo, photo, clip, photo], groupSize: 3, protected: [5])
+        let window = try XCTUnwrap(sample.app.window)
+        func menu(_ row: Int, _ tile: Int) throws -> [String] {
+            XCTAssertEqual(history.emitted?("drawnRow", [.int(row), "action", .int(tile)]), true)
+            let items = try XCTUnwrap(window.value("menu").asList)
+            _ = window.emitted?("menuClosed", [])
+            return items.compactMap { $0.fields?["id"]?.asString }
+        }
+        let first = try menu(key, 1)
+        XCTAssertTrue(first.contains("saveAllPhotos"))
+        XCTAssertTrue(first.contains("saveFile"))
+        XCTAssertTrue(try menu(key, 0).contains("saveImage"))
+        let second = Int(messages[3].stableId)
+        XCTAssertFalse(try menu(second, 1).contains("saveAllPhotos"))
+        XCTAssertFalse(try menu(second, 2).contains("saveImage"))
+    }
+
+    func testMenuInTheGutterStillTargetsOneTile() {
+        let peer = ClientSample.user(42, "Robin Fisher").peer.id
+        let first = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 1)
+        let second = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 2)
+        let row = ClientRow(key: 1, data: .null, height: 110, tiles: [
+            (CGRect(x: 0, y: 0, width: 100, height: 80), first),
+            (CGRect(x: 102, y: 0, width: 100, height: 80), second),
+        ])
+        XCTAssertEqual(row.tile(at: CGPoint(x: 101, y: 40)), first)
+        XCTAssertEqual(row.tile(at: CGPoint(x: 103, y: 40)), second)
+        XCTAssertNil(row.tile(at: CGPoint(x: 50, y: 90)))
+    }
+
+    func testForwardRequiresEverySourceToStillBeAvailable() throws {
+        let sample = try SampleApp(self), photo = try photo(sample, "photo.png")
+        let (_, _, messages) = try openPairs(sample, [photo, try video(sample)])
+        let ids = messages.map(\.id)
+        var current = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) })
+        func allowed(_ protected: Bool) -> Bool {
+            ClientHistory.canForward(ids, from: ids[0].peerId, protected: protected) { current[$0] }
+        }
+        XCTAssertTrue(allowed(false))
+        XCTAssertFalse(allowed(true))
+        current[ids[1]] = nil
+        XCTAssertFalse(allowed(false))
+    }
+
+    func testForwardUsesTheWholeAlbumFromItsCaptionAndOneItemFromATile() throws {
+        let sample = try SampleApp(self), photo = try photo(sample, "photo.png"), clip = try video(sample)
+        let (history, key, messages) = try openPairs(sample, [photo, clip, photo, clip, photo, photo], caption: 1, protected: [3], forwardingDisabled: [5])
+        let window = try XCTUnwrap(sample.app.window), strings = sample.app.strings
+        func forward(_ key: Int, tile: Int? = nil) throws -> Bool {
+            let action: [Value] = tile.map { [.int(key), "action", .int($0)] } ?? [.int(key), "menu"]
+            XCTAssertEqual(history.emitted?("drawnRow", action), true)
+            let items = try XCTUnwrap(window.value("menu").asList)
+            guard let index = items.firstIndex(where: { $0.fields?["id"]?.asString == "forward" }) else {
+                _ = window.emitted?("menuClosed", [])
+                return false
+            }
+            XCTAssertEqual(window.emitted?("menuPick", [.int(index)]), true)
+            return true
+        }
+        let photos = try XCTUnwrap(strings.formatted("PeerInfo.MediaList.Photos", [1]))
+        let videos = try XCTUnwrap(strings.formatted("PeerInfo.MediaList.Videos", [1]))
+        XCTAssertTrue(try forward(key))
+        XCTAssertEqual(window.value("forwarding").asString, photos + ", " + videos)
+        _ = window.emitted?("forwardClosed", [])
+        XCTAssertTrue(try forward(key, tile: 1))
+        XCTAssertEqual(window.value("forwarding").asString, strings.localized("Chat.List.Video") + ", Lake")
+        _ = window.emitted?("forwardClosed", [])
+        let second = Int(messages[2].stableId)
+        XCTAssertFalse(try forward(second))
+        XCTAssertFalse(try forward(second, tile: 1))
+        XCTAssertFalse(try forward(Int(messages[4].stableId)))
+        XCTAssertFalse(try forward(Int(messages[4].stableId), tile: 1))
+        XCTAssertTrue(try forward(second, tile: 0))
+        XCTAssertEqual(window.value("forwarding").asString, strings.localized("Chat.List.Photo"))
     }
 
     func testSameVideoInTwoMessagesHasIndependentMenusAndPlayback() throws {

@@ -253,7 +253,7 @@ final class ClientMain {
                 }
                 history.send(parts, reply: draft.reply)
             }
-            if !draft.forward.isEmpty { history.forward(draft.forward) }
+            if !draft.forward.isEmpty { history.forward(draft.forward) { [weak self] in self?.failed() } }
         }
         drafts[peerId] = nil
         history.type(false)
@@ -323,13 +323,34 @@ extension ClientMain: ClientHistoryDelegate {
         }
     }
 
-    func history(_ history: ClientHistory, menu message: Message) {
-        let peer = message.peers[message.id.peerId], facts = messageFacts(message, peer)
-        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage"]
-        app.choose(menus.items("chat.message.menu", facts, supported: supported)) { [weak self] in self?.perform(ClientMenus.name($0), message) }
+    func history(_ history: ClientHistory, menu message: Message, asGroup: Bool) {
+        let photos = history.albumPhotos(containing: message.id)
+        let forward = history.forwardTargets(message.id, asGroup: asGroup)
+        let facts = messageFacts(message, message.peers[message.id.peerId], groupPhotos: photos.count, canForward: !forward.isEmpty)
+        let supported: Set<String> = ["reply", "copyLayout", "copyLink", "edit", "pin", "forward", "delete", "saveFile", "saveImage", "saveAllPhotos"]
+        app.choose(menus.items("chat.message.menu", facts, supported: supported)) { [weak self, weak history] in
+            guard let self else { return }
+            let action = ClientMenus.name($0)
+            if action == "forward" {
+                guard let history, self.history === history, !forward.isEmpty, history.forwardTargets(message.id, asGroup: asGroup) == forward else { return }
+                self.forwarding = forward
+                let preview = forward.count > 1 ? self.labels.album(photos: photos.count, videos: forward.count - photos.count) : self.labels.preview(message)
+                self.app.show(["forwarding": .string(preview.replacingOccurrences(of: "\n", with: " "))])
+                return
+            }
+            guard action == "saveAllPhotos" else { return self.perform(action, message) }
+            let sources = photos.compactMap(self.media.source)
+            guard sources.count == photos.count else { return }
+            self.saver.savePhotos(sources) { [weak self, weak history] in
+                guard let history, self?.history === history else { return false }
+                return history.albumPhotos(containing: message.id).elementsEqual(photos) {
+                    $0.message == $1.message && $0.key == $1.key && $0.original?.resource.id == $1.original?.resource.id
+                }
+            }
+        }
     }
 
-    private func messageFacts(_ message: Message, _ peer: Peer?) -> [String: Value] {
+    private func messageFacts(_ message: Message, _ peer: Peer?, groupPhotos: Int, canForward: Bool) -> [String: Value] {
         let own = message.author?.id == account.peerId, cloud = message.id.namespace == Namespaces.Message.Cloud
         let service = labels.service(message) != nil, channel = peer as? TelegramChannel, post: Bool = { if case .broadcast? = channel?.info { return true } else { return false } }()
         let guarded = media.isProtected(message), item = media.item(message)
@@ -341,7 +362,7 @@ extension ClientMain: ClientHistoryDelegate {
             "linkKind": cloud && channel != nil ? "channel" : .null, "protected": .bool(guarded), "textLayout": .bool(!message.text.isEmpty), "textCopyAllowed": true, "knownPlainPeer": true,
             "canEdit": .bool(editable), "peerAlive": true, "sameChat": true, "mode": "history", "chatMode": "history", "pinned": .bool(message.tags.contains(.pinned)),
             "pinRule": .string(!cloud || !pins ? "" : channel != nil ? "channel" : peer is TelegramGroup ? "group" : peer?.id == account.peerId ? "self" : "user"),
-            "forward": cloud && !guarded ? ["submenu": false] : .null, "canDelete": .bool(deletable(message, peer)), "translations": [:], "untranslated": [], "emojiPacks": 0, "groupPhotos": 0, "views": 0,
+            "forward": canForward ? ["submenu": false] : .null, "canDelete": .bool(deletable(message, peer)), "translations": [:], "untranslated": [], "emojiPacks": 0, "groupPhotos": .int(groupPhotos), "views": 0,
             "media": item.map { $0.isGuarded || $0.kind == .sticker } ?? true ? .null : ["kind": item?.kind == .photo ? "image" : "file"],
             "failed": .bool(message.flags.contains(.Failed)), "unsent": .bool(message.flags.contains(.Unsent)), "sending": .bool(message.flags.contains(.Sending)),
         ]
@@ -381,9 +402,6 @@ extension ClientMain: ClientHistoryDelegate {
             let update: PinnedMessageUpdate = message.tags.contains(.pinned) ? .clear(id: id) : .pin(id: id, silent: true, forThisPeerOnlyIfPossible: false)
             let _ = (engine.messages.requestUpdatePinnedMessage(peerId: id.peerId, update: update) |> deliverOnMainQueue).start(error: { [weak self] _ in self?.failed() })
         case "saveFile", "saveImage": if let source = media.item(message).flatMap(media.source) { saver.saveAs(source) }
-        case "forward":
-            forwarding = [id]
-            app.show(["forwarding": .string(labels.preview(message).replacingOccurrences(of: "\n", with: " "))])
         case "delete":
             let peer = message.peers[id.peerId], shared = revocable(message, peer), channel = peer is TelegramChannel
             let dialog = ClientDialog(text: app.strings.formatted("Chat.Confirm.DeleteMessages1", [1]) ?? "", ok: labels.text("Message.Context.Delete"), cancel: labels.text("Alert.Cancel"),
