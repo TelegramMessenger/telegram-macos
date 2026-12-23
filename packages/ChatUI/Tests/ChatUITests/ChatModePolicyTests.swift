@@ -1,4 +1,4 @@
-import AppKit; import Postbox; import TelegramCore; import LoomAppKit; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
+import Foundation; import Postbox; import TelegramCore; import LoomAppKit; import FoundationUtils; import Colors; import Localization; import XCTest; import InputDataUI; import ChatModeTypes
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -14,7 +14,7 @@ extension ChatHistoryMediaModeTests {
         ChatController<MediaModeTestContext>.binding(switchInline)?.switchInlineReturn = nil; XCTAssertFalse(switchInline.removeAfterDisapper)
     }
     func testChatListReplacesRootInstantlyWhileInChatLinkPushesAndPopsWithTransition() throws {
-        let context = try sharedCardAccount(), window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        let context = try sharedCardAccount(), window = UITestBootstrap.window(size: CGSize(width: 800, height: 600), deferred: false)
         let first = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(10)).toInt64()))]) as! LoomScreenController, second = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(11)).toInt64()))]) as! LoomScreenController, linked = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(12)).toInt64())), "additional": .bool(true)]) as! LoomScreenController
         let h1 = LoomScreenHost(), h2 = LoomScreenHost(), hLink = LoomScreenHost()
         var styles: [ViewControllerStyle] = []

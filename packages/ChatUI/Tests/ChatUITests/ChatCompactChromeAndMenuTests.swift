@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import ChatCompactRows
 import ChatModeTypes
 import InlineStickerLayer
@@ -27,7 +27,7 @@ final class ChatCompactChromeAndMenuTests: XCTestCase {
 
     func testRichBodyStrokesOnlyDomainLinks() throws {
         let text = ChatTextSpans("mono abc def and #tag", color: .white, font: .systemFont(ofSize: 13),
-                                 styles: [(NSRange(location: 17, length: 4), PlatformColor(.systemBlue), nil, "#tag")])
+                                 styles: [(NSRange(location: 17, length: 4), PlatformColor(0x007aff), nil, "#tag")])
         for isDomain in [false, true] {
             let body = try XCTUnwrap(ChatCompactRichBody(text, width: 300, selectText: PlatformColor(0x0000ff), strokeLinks: true, mayItems: false, spoilerColor: PlatformColor(white: 0.5, alpha: 1),
                                                          spoilerRevealed: false, interactions: TextViewInteractions(isDomainLink: { _, _ in isDomain })))
