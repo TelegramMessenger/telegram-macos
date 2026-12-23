@@ -1,5 +1,4 @@
 import XCTest
-import AppKit
 import Vision
 @testable import DocumentServer
 import DocumentXPC

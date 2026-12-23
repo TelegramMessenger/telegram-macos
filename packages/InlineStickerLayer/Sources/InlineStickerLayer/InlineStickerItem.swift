@@ -7,7 +7,7 @@ import Postbox
 import InputView
 import LottiePlayer
 
-public final class InlineStickerItem : NSObject {
+public final class InlineStickerItem {
 
     public enum Source : ValueEquatable {
         case attribute(TextInputTextCustomEmojiAttribute)
@@ -42,7 +42,6 @@ public final class InlineStickerItem : NSObject {
     public init(source: Source, playPolicy: LottiePlayPolicy? = nil) {
         self.source = source
         self.playPolicy = playPolicy
-        super.init()
     }
 }
 
