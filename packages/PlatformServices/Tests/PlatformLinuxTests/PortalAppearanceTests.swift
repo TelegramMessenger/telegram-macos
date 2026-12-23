@@ -109,6 +109,27 @@ final class PortalAppearanceTests: XCTestCase {
         XCTAssertEqual(displayChanges, 2)
     }
 
+    func testCancellingAnObserverCanReleaseAnotherObservation() {
+        let bus = Bus()
+        let appearance = make(bus)
+        bus.reply(nil)
+
+        func makeObserver() -> PlatformObservation? {
+            let nested = appearance.observeAppearance {}
+            return appearance.observeAppearance { withExtendedLifetime(nested) {} }
+        }
+
+        let observer = makeObserver()
+        let cancelled = expectation(description: "nested appearance observation cancelled")
+        DispatchQueue.global().async {
+            observer?.cancel()
+            cancelled.fulfill()
+        }
+        withExtendedLifetime(appearance) {
+            wait(for: [cancelled], timeout: 2)
+        }
+    }
+
     func testNotifiesOncePerRealChangeAndHonorsCancellation() {
         let bus = Bus()
         let appearance = make(bus)
