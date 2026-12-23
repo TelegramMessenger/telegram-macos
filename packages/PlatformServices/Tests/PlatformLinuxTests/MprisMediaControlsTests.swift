@@ -51,8 +51,8 @@ final class MprisMediaControlsTests: XCTestCase {
         }
     }
 
-    private func publish(_ title: String = "Song", artist: String? = "Artist", state: PlatformNowPlaying.State = .playing, duration: Double = 60, elapsed: Double = 0, rate: Double = 1) {
-        controls.publish(PlatformNowPlaying(title: title, artist: artist, kind: .audio, state: state, duration: duration, elapsed: elapsed, rate: rate))
+    private func publish(_ title: String = "Song", artist: String? = "Artist", state: PlatformNowPlaying.State = .playing, duration: Double = 60, elapsed: Double = 0, rate: Double = 1, trackIdentity: UUID? = nil) {
+        controls.publish(PlatformNowPlaying(title: title, artist: artist, kind: .audio, state: state, duration: duration, elapsed: elapsed, rate: rate, trackIdentity: trackIdentity))
     }
 
     private func send(_ event: MprisEvent) -> [PlatformMediaCommand] {
@@ -129,6 +129,29 @@ final class MprisMediaControlsTests: XCTestCase {
         XCTAssertEqual(bus.player?.metadata.trackID, "/org/telegram/desktop/track/2")
         publish("Next", duration: 61)
         XCTAssertEqual(bus.player?.metadata.trackID, "/org/telegram/desktop/track/2")
+    }
+
+    func testIdenticalMetadataWithDifferentIdentitiesRejectsTheOldSetPosition() throws {
+        controls.setAvailable(.seek)
+        publish(trackIdentity: UUID())
+        let first = try XCTUnwrap(bus.player?.metadata.trackID)
+        publish(trackIdentity: UUID())
+        let second = try XCTUnwrap(bus.player?.metadata.trackID)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(bus.takeCalls(), ["export", "update Metadata"])
+        XCTAssertEqual(send(.setPosition(trackID: first, position: 2_000_000)), [])
+        XCTAssertEqual(send(.setPosition(trackID: second, position: 2_000_000)), [.seek(2)])
+    }
+
+    func testExplicitIdentitySurvivesSeekAndMetadataChanges() throws {
+        let identity = UUID()
+        publish(trackIdentity: identity)
+        let track = try XCTUnwrap(bus.player?.metadata.trackID)
+        publish(elapsed: 12, trackIdentity: identity)
+        XCTAssertEqual(bus.player?.metadata.trackID, track)
+        publish("Renamed", artist: "Updated", duration: 61, elapsed: 12, trackIdentity: identity)
+        XCTAssertEqual(bus.player?.metadata.trackID, track)
+        XCTAssertEqual(bus.takeCalls(), ["export", "seeked 12000000", "update Metadata"])
     }
 
     func testANewTrackThatResumesPartwayReportsItsPosition() {
