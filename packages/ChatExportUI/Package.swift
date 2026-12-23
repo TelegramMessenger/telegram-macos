@@ -67,13 +67,8 @@ let package = Package(
 #if !os(macOS)
 package.platforms = nil
 package.products = []
-#if os(Linux)
 package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate")]
 package.targets = [exportArchive, exportArchiveTests, chatExportUI, chatExportUITests]
-#else
-package.dependencies = []
-package.targets = [chatExportUI, chatExportUITests]
-#endif
 
 chatExportUI.dependencies = []
 chatExportUI.plugins = nil
