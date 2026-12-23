@@ -157,6 +157,13 @@ enum StoryCreationSurface {
     }
 }
 
+private func storyVideoLocation(_ asset: AVAsset) -> StoryCreationSourceLocation? {
+    let metadata = asset.availableMetadataFormats.lazy.flatMap { asset.metadata(forFormat: $0) }
+    return StoryCreationSourceLocation.video(metadata.filter {
+        $0.commonKey == .commonKeyLocation || $0.identifier == .quickTimeMetadataLocationISO6709 || $0.identifier == .quickTimeUserDataLocationISO6709
+    }.map { $0.stringValue })
+}
+
 private func makeStoryAudioMix(tracks: [AVAssetTrack], volume: Float) -> AVMutableAudioMix {
     let mix = AVMutableAudioMix()
     mix.inputParameters = tracks.map { track in
@@ -1548,13 +1555,13 @@ private final class StoryCreationSession {
                         ?? StoryCreationRendering.videoPreview(composition.asset, composition: composition.video)
                     return image.map { Source(file: file, frame: $0, videoDuration: retainedCollage.duration, collage: retainedCollage, rawCollage: composition) }
                 }
-            } else if let photo = StoryCreationRendering.readPhoto(file.url) {
-                source = Source(file: file, frame: photo, videoDuration: nil, location: adjustments.sourceLocation ?? StoryCreationSourceLocation.photo(at: file.url))
+            } else if let photo = StoryCreationRendering.photoResult(file.url), let frame = photo.image {
+                source = Source(file: file, frame: frame, videoDuration: nil, location: adjustments.sourceLocation ?? StoryCreationSourceLocation(photoProperties: photo.properties))
             } else {
                 let asset = AVURLAsset(url: file.url)
                 let duration = asset.duration.seconds
                 if duration.isFinite, duration > 0, let frame = StoryCreationRendering.videoPreview(asset, at: adjustments.coverTime ?? 0) ?? StoryCreationRendering.videoPreview(asset) {
-                    source = Source(file: file, frame: frame, videoDuration: duration, location: adjustments.sourceLocation ?? StoryCreationSourceLocation.video(asset), videoStart: asset.tracks(withMediaType: .video).first?.timeRange.start.seconds ?? 0)
+                    source = Source(file: file, frame: frame, videoDuration: duration, location: adjustments.sourceLocation ?? storyVideoLocation(asset), videoStart: asset.tracks(withMediaType: .video).first?.timeRange.start.seconds ?? 0)
                 }
             }
             source?.imported = imported

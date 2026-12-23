@@ -20,6 +20,13 @@ struct StoryCreationSourceLocation: Codable, Equatable {
         self.init(latitude: latitude, longitude: longitude, latitudeRef: gps["LatitudeRef"] as? String, longitudeRef: gps["LongitudeRef"] as? String)
     }
 
+    static func video(_ values: some Sequence<String?>) -> Self? {
+        for case let value? in values {
+            if let location = Self(iso6709: value) { return location }
+        }
+        return nil
+    }
+
     init?(iso6709: String) {
         let value = iso6709.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.first == "+" || value.first == "-",
