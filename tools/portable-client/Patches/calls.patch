@@ -1,0 +1,94 @@
+--- a/tg_owt/src/call/payload_type_picker.cc
++++ b/tg_owt/src/call/payload_type_picker.cc
+@@ -406,7 +406,7 @@
+ RTCError RtpHeaderExtensionRecorder::AddMapping(RtpHeaderExtensionId id,
+                                                 absl::string_view uri,
+                                                 bool encrypt) {
+-  auto it = uri_to_id_.find(std::pair{uri, encrypt});
++  auto it = uri_to_id_.find(std::pair{std::string(uri), encrypt});
+   if (it != uri_to_id_.end()) {
+     if (it->second != id) {
+       RTC_HISTOGRAM_BOOLEAN(
+@@ -429,7 +429,7 @@
+ RTCErrorOr<RtpHeaderExtensionId> RtpHeaderExtensionRecorder::LookupId(
+     absl::string_view uri,
+     bool encrypt) const {
+-  auto it = uri_to_id_.find(std::pair{uri, encrypt});
++  auto it = uri_to_id_.find(std::pair{std::string(uri), encrypt});
+   if (it == uri_to_id_.end()) {
+     return RTCError(RTCErrorType::INVALID_PARAMETER,
+                     "No ID found for extension");
+--- a/tg_owt/src/call/rtp_config.cc
++++ b/tg_owt/src/call/rtp_config.cc
+@@ -254,7 +254,7 @@
+   stream_config.raw_payload = raw_payload;
+   if (!rtx.ssrcs.empty()) {
+     RTC_DCHECK_EQ(ssrcs.size(), rtx.ssrcs.size());
+-    auto& stream_config_rtx = stream_config.rtx.emplace();
++    auto& stream_config_rtx = stream_config.rtx.emplace(RtpStreamConfig::Rtx());
+     stream_config_rtx.ssrc = rtx.ssrcs[index];
+     stream_config_rtx.payload_type = rtx.payload_type;
+   }
+--- a/tg_owt/src/modules/audio_processing/echo_detector/mean_variance_estimator.cc
++++ b/tg_owt/src/modules/audio_processing/echo_detector/mean_variance_estimator.cc
+@@ -26,8 +26,8 @@
+   mean_ = (1.f - kAlpha) * mean_ + kAlpha * value;
+   variance_ =
+       (1.f - kAlpha) * variance_ + kAlpha * (value - mean_) * (value - mean_);
+-  RTC_DCHECK(isfinite(mean_));
+-  RTC_DCHECK(isfinite(variance_));
++  RTC_DCHECK(std::isfinite(mean_));
++  RTC_DCHECK(std::isfinite(variance_));
+ }
+ 
+ float MeanVarianceEstimator::std_deviation() const {
+--- a/tg_owt/src/modules/audio_processing/echo_detector/normalized_covariance_estimator.cc
++++ b/tg_owt/src/modules/audio_processing/echo_detector/normalized_covariance_estimator.cc
+@@ -31,8 +31,8 @@
+   covariance_ =
+       (1.f - kAlpha) * covariance_ + kAlpha * (x - x_mean) * (y - y_mean);
+   normalized_cross_correlation_ = covariance_ / (x_sigma * y_sigma + .0001f);
+-  RTC_DCHECK(isfinite(covariance_));
+-  RTC_DCHECK(isfinite(normalized_cross_correlation_));
++  RTC_DCHECK(std::isfinite(covariance_));
++  RTC_DCHECK(std::isfinite(normalized_cross_correlation_));
+ }
+ 
+ void NormalizedCovarianceEstimator::Clear() {
+--- a/tg_owt/src/modules/video_capture/linux/pipewire_session.cc
++++ b/tg_owt/src/modules/video_capture/linux/pipewire_session.cc
+@@ -50,7 +50,8 @@
+ 
+ // Checks that the pod matches the expected type and is large enough to hold it.
+ static bool SpaValueIsType(const spa_pod* val, uint32_t type) {
+-  return val->type == type && val->size >= spa_pod_type_size(type);
++  return val->type == type &&
++         val->size >= (type == SPA_TYPE_Fraction ? sizeof(spa_fraction) : sizeof(uint32_t));
+ }
+ 
+ VideoType PipeWireRawFormatToVideoType(uint32_t id) {
+--- a/tg_owt/src/rtc_base/ssl_stream_adapter.h
++++ b/tg_owt/src/rtc_base/ssl_stream_adapter.h
+@@ -129,7 +129,7 @@
+   static std::unique_ptr<SSLStreamAdapter> Create(
+       std::unique_ptr<StreamInterface> stream,
+       absl::AnyInvocable<void(SSLHandshakeError)> handshake_error,
+-      nullptr_t /*field_trials*/) {
++      std::nullptr_t /*field_trials*/) {
+     return Create(std::move(stream), std::move(handshake_error));
+   }
+ 
+--- a/tg_owt/src/third_party/sframe/src/src/crypto_openssl11.cpp
++++ b/tg_owt/src/third_party/sframe/src/src/crypto_openssl11.cpp
+@@ -113,9 +113,11 @@
+     // https://doi.org/10.6028/NIST.SP.800-131Ar2
+     static const auto fips_min_hmac_key_len = 14;
+     SFRAME_VALUE_OR_RETURN(key_size, checked_int(key.size()));
++#if OPENSSL_VERSION_NUMBER < 0x30000000L
+     if (FIPS_mode() != 0 && key_size < fips_min_hmac_key_len) {
+       HMAC_CTX_set_flags(ctx.get(), EVP_MD_CTX_FLAG_NON_FIPS_ALLOW);
+     }
++#endif
+ 
+     // Guard against sending nullptr to HMAC_Init_ex
+     const auto* key_data = key.data();

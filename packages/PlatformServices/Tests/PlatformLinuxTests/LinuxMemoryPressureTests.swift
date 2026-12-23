@@ -97,6 +97,38 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertEqual(read(path, "oom_kill 2\n"), [.warning, .critical, .warning, .critical])
     }
 
+    func testLegacyMemoryControllerWithoutStalls() {
+        observe(withPortal: false)
+        files[Self.system] = nil
+        files["/proc/self/cgroup"] = "5:memory:/user.slice/chat:1\n"
+        files["/proc/self/mountinfo"] = "42 31 0:37 /user.slice/chat:1 /sys/fs/cgroup/memory ro master:26 - cgroup cgroup rw,memory\n"
+        let base = "/sys/fs/cgroup/memory/memory."
+        files[base + "oom_control"] = "oom_kill_disable 0\nunder_oom 0\noom_kill 2\n"
+        XCTAssertEqual(read(base + "failcnt", "8\n"), [])
+        XCTAssertEqual(read(base + "failcnt", "9\n"), [.warning])
+        XCTAssertEqual(read(base + "oom_control", "under_oom 0\noom_kill 3\n"), [.warning, .critical])
+    }
+
+    func testUnifiedStallsWithUnchangedLegacyCounters() {
+        files["/proc/self/cgroup"] = "0::/user.slice/app-telegram.scope\n5:memory:/chat\n"
+        files["/proc/self/mountinfo"] = """
+        35 31 0:34 /user.slice /sys/fs/cgroup/unified\\040mount rw - cgroup2 cgroup2 rw
+        36 31 0:35 / /sys/fs/cgroup/memory rw - cgroup cgroup rw,memory
+        """
+        let app = "/sys/fs/cgroup/unified mount/app-telegram.scope/memory.pressure"
+        files["/sys/fs/cgroup/memory/chat/memory.failcnt"] = "8\n"
+        files["/sys/fs/cgroup/memory/chat/memory.oom_control"] = "under_oom 0\noom_kill 2\n"
+        XCTAssertEqual(read(app, stall(some: "0.00", full: "0.00")), [])
+        XCTAssertEqual(read(app, stall(some: "5.00", full: "0.00")), [.warning])
+    }
+
+    func testLegacyOOMIsCurrentEvenOnTheFirstPoll() {
+        files["/proc/self/cgroup"] = "0::/other\n5:memory:/chat\n"
+        files["/proc/meminfo"] = "MemTotal: 16000 kB\nMemAvailable: 15000 kB\n"
+        let path = "/sys/fs/cgroup/memory/chat/memory.oom_control"
+        for _ in 0 ..< 10 { XCTAssertEqual(read(path, "under_oom 1\n"), [.critical]) }
+    }
+
     func testGroupChangeStartsNewCountersAndStrongerStallsWin() {
         XCTAssertEqual(read("/sys/fs/cgroup/user.slice/app-telegram.scope/memory.events.local", "high 0\n"), [])
         files["/proc/self/cgroup"] = "0::/other\n"

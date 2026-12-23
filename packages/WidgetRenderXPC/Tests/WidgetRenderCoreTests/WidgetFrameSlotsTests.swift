@@ -13,6 +13,35 @@ final class WidgetFrameSlotsTests: XCTestCase {
         return slots.free { inUse.contains($0) }
     }
 
+    func testBlockedUpdateSurvivesUntilASlotIsReclaimed() {
+        var slots = ring()
+        XCTAssertEqual(slots.decide(changed: false, available: 0), .draw(0))
+        _ = slots.send(0)
+        _ = slots.send(1)
+        XCTAssertEqual(slots.decide(changed: false, available: nil), .unchanged)
+        XCTAssertEqual(slots.decide(changed: true, available: nil), .blocked)
+        XCTAssertTrue(slots.pending)
+        XCTAssertEqual(slots.skipped, 1)
+        XCTAssertTrue(slots.acknowledge(2))
+        let available = free(slots)
+        XCTAssertEqual(slots.decide(changed: false, available: available), .draw(0))
+        _ = slots.send(0)
+        XCTAssertFalse(slots.pending)
+        XCTAssertEqual(slots.rendered, 3)
+    }
+
+    func testInvalidationAndResizeForceAnUnchangedLayerToDraw() {
+        var slots = ring()
+        _ = slots.send(0)
+        XCTAssertEqual(slots.decide(changed: false, available: 1), .unchanged)
+        slots.invalidate()
+        XCTAssertEqual(slots.decide(changed: false, available: 1), .draw(1))
+        _ = slots.send(1)
+        slots.reset(count: 2)
+        XCTAssertEqual(slots.decide(changed: false, available: 0), .draw(0))
+        XCTAssertEqual(slots.rendered, 2)
+    }
+
     func testAcknowledgedFrameStaysShownUntilTheNextOne() {
         var slots = ring()
         XCTAssertEqual(slots.send(0), 1)

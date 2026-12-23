@@ -22,6 +22,7 @@ public protocol PlatformServicing: AnyObject {
     var capturePermissions: PlatformCapturePermissions { get }
     var captureProtection: PlatformCaptureProtection { get }
     var captureDevices: PlatformCaptureDevices { get }
+    func makeCameraSession(uniqueID: String) -> PlatformCameraSession?
     var location: PlatformLocation { get }
     var userVerification: PlatformUserVerification { get }
     var application: PlatformApplication { get }
@@ -118,6 +119,7 @@ public extension PlatformServicing {
     var codeSigning: PlatformCodeSigning { UnsignedCode() }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { nil }
     var captureDevices: PlatformCaptureDevices { UnavailableCaptureDevices() }
+    func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
     func distanceString(meters: Double) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()
@@ -173,9 +175,11 @@ public enum Platform {
                                 webViews: PlatformWebViews? = nil,
                                 workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
                                 notifications: PlatformNotifications? = nil, filePanels: PlatformFilePanels? = nil,
-                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil) -> PlatformServicing {
+                                appearance: PlatformAppearanceSource? = nil, input: PlatformInput? = nil,
+                                capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil) -> PlatformServicing {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
-                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input)
+                         notifications: notifications, filePanels: filePanels, appearance: appearance, input: input,
+                         capturePermissions: capturePermissions, cameraSession: cameraSession)
     }
 
     public static func install(_ services: PlatformServicing) {

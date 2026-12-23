@@ -3752,6 +3752,20 @@
  mod video;
  
  use flate2::read::GzDecoder;
+@@ -293,6 +294,13 @@
+     get(id).map_or(0, |m| m.starts.len() as u32)
+ }
+
++#[ffi_export]
++pub fn loom_media_frame_start(id: u64, index: u32) -> f64 {
++    get(id)
++        .and_then(|m| m.starts.get(index as usize).copied())
++        .map_or(f64::NAN, |start| start as f64 / SECOND as f64)
++}
++
+ #[ffi_export]
+ pub fn loom_media_duration(id: u64) -> f64 {
+     get(id).map_or(0.0, |m| m.duration as f64 / SECOND as f64)
 --- a/host/media/src/photo.rs
 +++ b/host/media/src/photo.rs
 @@ -0,0 +1,212 @@

@@ -52,6 +52,82 @@ final class LinuxCaptureDevicesTests: XCTestCase {
 
     private var cameras: [String] { devices.cameras(includingMuxed: true).map { "\($0.uniqueID) = \($0.localizedName)" } }
 
+    private final class Host: LinuxCameraHost {
+        var opened = [String]()
+        var selected = [UInt32?]()
+        var nodes = [UInt32]()
+        var failure: PlatformCameraFailure?
+        var useV4L2 = false
+        var send: ((PlatformCameraEvent) -> Void)?
+        var closed = 0
+
+        func openPipeWireCamera(uniqueID: String, videoNode: UInt32?, receive: @escaping (PlatformCameraEvent) -> Void) -> LinuxCameraConnection {
+            opened.append(uniqueID)
+            selected.append(videoNode)
+            if let failure { return .failed(failure) }
+            if useV4L2 { return .useV4L2 }
+            send = receive
+            return .connected(PlatformBlockObservation { [weak self] in self?.closed += 1 })
+        }
+
+        func openV4L2Camera(node: UInt32, receive: @escaping (PlatformCameraEvent) -> Void) -> PlatformObservation? {
+            nodes.append(node)
+            send = receive
+            return PlatformBlockObservation { [weak self] in self?.closed += 1 }
+        }
+    }
+
+    func testPipeWireForwardsTheSelectedCameraAndNeverRetriesARefusalViaV4L2() throws {
+        let id = "\(usb)/camera"
+        try addNode(2, "Webcam", at: id)
+        let host = Host(), permissions = HeadlessCapturePermissions()
+        let session = devices.makeCameraSession(uniqueID: id, permissions: permissions, host: host)
+        var events: [PlatformCameraEvent] = []
+        session.start { events.append($0) }
+        XCTAssertTrue(host.opened.isEmpty)
+        permissions.statuses[.video] = .granted
+        host.failure = .permissionDenied
+        session.start { events.append($0) }
+        XCTAssertEqual(host.opened, [id])
+        XCTAssertEqual(host.selected, [2])
+        XCTAssertTrue(host.nodes.isEmpty)
+        XCTAssertEqual(events, [.failed(.permissionDenied), .failed(.permissionDenied)])
+        host.failure = nil
+        session.start { events.append($0) }
+        let frame = try XCTUnwrap(PlatformVideoFrame(width: 2, height: 1, look: .init(turn: .quarter), planes: [21, 22, 90, 100]))
+        host.send?(.frame(frame, timestampNanoseconds: 44))
+        host.send?(.failed(.deviceRemoved))
+        host.send?(.frame(frame, timestampNanoseconds: 55))
+        XCTAssertEqual(Array(events.dropFirst(2)), [.frame(frame, timestampNanoseconds: 44), .failed(.deviceRemoved)])
+        XCTAssertEqual(host.closed, 1)
+        XCTAssertTrue(host.nodes.isEmpty)
+    }
+
+    func testV4L2ResolvesTheCaptureNodeAtStartAndNeverUsesAnArbitraryPath() throws {
+        let id = "\(usb)/camera"
+        try addNode(3, "Camera", at: id, index: 1)
+        try addNode(8, "Camera", at: id)
+        let host = Host(), permissions = HeadlessCapturePermissions(statuses: [.video: .granted])
+        host.useV4L2 = true
+        let session = devices.makeCameraSession(uniqueID: id, permissions: permissions, host: host)
+        try FileManager.default.removeItem(at: root.appendingPathComponent("sys/class/video4linux/video8"))
+        var events: [PlatformCameraEvent] = []
+        session.start { events.append($0) }
+        XCTAssertTrue(host.nodes.isEmpty)
+        try addNode(10, "Camera", at: id)
+        session.start { events.append($0) }
+        XCTAssertEqual(host.nodes, [10])
+        let frame = try XCTUnwrap(PlatformVideoFrame(width: 1, height: 1, planes: [1, 2, 3]))
+        host.send?(.frame(frame, timestampNanoseconds: 0))
+        session.stop()
+        let other = devices.makeCameraSession(uniqueID: "/dev/video10", permissions: permissions, host: host)
+        other.start { events.append($0) }
+        XCTAssertEqual(events, [.failed(.deviceRemoved), .frame(frame, timestampNanoseconds: 0), .failed(.deviceRemoved)])
+        XCTAssertEqual(host.nodes, [10])
+        XCTAssertEqual(host.selected, [nil, 10, nil])
+        XCTAssertEqual(host.closed, 1)
+    }
+
     func testWithoutDevicesTheListsAreEmpty() throws {
         for folder in [root, root.appendingPathComponent("missing")] {
             let devices = LinuxCaptureDevices(root: folder)

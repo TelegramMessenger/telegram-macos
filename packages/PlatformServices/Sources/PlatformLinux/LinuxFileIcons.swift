@@ -100,7 +100,7 @@ enum LinuxFileIcons {
 
         func names(for type: String) -> [String] {
             guard Self.validType(type) else { return ["unknown"] }
-            let mime = canonical(type)
+            let mime = canonical(type), mediaIcon = String(mime.prefix { $0 != "/" }) + "-x-generic"
             var queue = [mime], visited: Set = [mime], index = 0
             var names: [String] = [], seen = Set<String>()
             func append(_ name: String?) {
@@ -111,14 +111,14 @@ enum LinuxFileIcons {
                 index += 1
                 append(icons[current])
                 append(current.replacingOccurrences(of: "/", with: "-"))
-                append(generic[current])
+                append(generic[current] ?? (current == mime && mediaIcon != "application-x-generic" ? mediaIcon : nil))
                 for parent in parents[current] ?? [] {
                     if queue.count >= 128 { break }
                     let next = canonical(parent)
                     if visited.insert(next).inserted { queue.append(next) }
                 }
             }
-            append(String(mime.prefix { $0 != "/" }) + "-x-generic")
+            append(mediaIcon)
             append("unknown")
             return names
         }

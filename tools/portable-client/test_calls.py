@@ -1,0 +1,128 @@
+import hashlib
+import io
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import calls
+
+SIGNATURES = """// loop.h
+void pw_loop_destroy(pw_loop *loop);
+pw_loop * pw_loop_new(const spa_dict *props);
+void pw_init(int *argc, char **argv[]);
+const char* pw_get_library_version();
+int pw_stream_connect(pw_stream *stream, enum pw_direction direction, const spa_pod **params);
+"""
+
+
+class CallsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def known(self, arch, machine="x86_64"):
+        with patch.object(calls.platform, "machine", return_value=machine), patch.object(calls.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"):
+            return calls.values(arch, 8)
+
+    def archive(self):
+        path = self.folder / "lib-1.2.tar.gz"
+        with tarfile.open(path, "w:gz") as contents:
+            member = tarfile.TarInfo("lib-1.2/lib.c")
+            member.size = 5
+            contents.addfile(member, io.BytesIO(b"int a"))
+        return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_version_and_checksum_come_from_the_script_for_macos(self):
+        script = self.folder / "build.sh"
+        script.write_text('SCRIPT_DIR="$1"\nMINIMUM="10.13"\nLIB_VERSION="1.2.3"\nSOURCE_ARCHIVE="lib-${LIB_VERSION}.tar.gz"\nSOURCE_ARCHIVE_SHA256="ab12"\n')
+        with patch.dict(calls.PINS, {"openssl": script}):
+            self.assertEqual(calls.pinned("openssl"), ("1.2.3", "ab12"))
+        version, checksum = calls.pinned("openssl")
+        self.assertEqual(hashlib.sha256((calls.DOWNLOADS["openssl"] / f"openssl-{version}.tar.gz").read_bytes()).hexdigest(), checksum)
+
+    def test_unpacks_only_the_pinned_archive(self):
+        archive, checksum = self.archive()
+        with self.assertRaisesRegex(SystemExit, "lib-1.2.tar.gz is not the archive"):
+            calls.unpack(archive, "0" * 64, self.folder / "lib")
+        self.assertFalse((self.folder / "lib").exists())
+        calls.unpack(archive, checksum, self.folder / "lib")
+        self.assertEqual((self.folder / "lib/lib.c").read_bytes(), b"int a")
+
+    def test_commands_are_complete_for_both_architectures(self):
+        for arch, machine in calls.MACHINES.items():
+            known = self.known(arch)
+            for name in calls.RECIPES:
+                for command in calls.commands(name, known):
+                    self.assertFalse([part for part in command if "{" in part or "None" in part], command)
+            self.assertIn(f"CC=clang-18 --target={machine}-linux-gnu", calls.commands("openh264", known)[0])
+            self.assertIn(f"-DCMAKE_C_COMPILER_TARGET={machine}-linux-gnu", calls.commands("jpeg", known)[0])
+            self.assertIn(f"--cc=clang-18 --target={machine}-linux-gnu", calls.commands("ffmpeg", known)[0])
+
+    def test_only_a_foreign_architecture_needs_the_emulator(self):
+        for arch, machine, emulator in (("x64", "x86_64", ""), ("arm64", "x86_64", "/usr/bin/qemu-aarch64-static"), ("arm64", "aarch64", ""), ("x64", "aarch64", "/usr/bin/qemu-x86_64-static")):
+            self.assertIn(f"-DCMAKE_CROSSCOMPILING_EMULATOR={emulator}", self.known(arch, machine)["toolchain"].split())
+
+    def test_flags_of_the_caller_stay_out(self):
+        with patch.dict(os.environ, {"PATH": "/bin", "CFLAGS": "-g", "MAKEFLAGS": "-n", "SOURCE_DATE_EPOCH": "0"}, clear=True):
+            environment = calls.clean_environment(self.folder, self.known("arm64"))
+        self.assertEqual(environment["PATH"], "/bin")
+        self.assertFalse({"CFLAGS", "MAKEFLAGS"} & set(environment))
+        self.assertGreater(int(environment["SOURCE_DATE_EPOCH"]), 0)
+        self.assertEqual(environment["PKG_CONFIG_LIBDIR"], "/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig")
+
+    def test_names_the_missing_packages(self):
+        missing = {"nasm", "ld.lld-18", "qemu-aarch64-static", "qemu-x86_64-static"}
+        with patch.object(calls.platform, "machine", return_value="x86_64"), patch.object(calls.shutil, "which", side_effect=lambda name: None if name in missing else name):
+            for arch, packages in (("x64", "install lld-18 nasm$"), ("arm64", "install lld-18 nasm qemu-user-static$")):
+                with self.assertRaisesRegex(SystemExit, packages):
+                    calls.check(arch)
+
+    def test_refuses_missing_submodules_and_other_commits(self):
+        with patch.dict(calls.DOWNLOADS, {"opus": self.folder / "opus"}), patch.object(calls.shutil, "which", return_value="tool"), patch.object(calls, "run") as run:
+            run.return_value.stdout = " cb21 submodules/tg_owt (cb21)\n 15d8 submodules/tgcalls (15d8)\n"
+            with self.assertRaisesRegex(SystemExit, "check out submodules/telegram-ios"):
+                calls.check("x64")
+            (self.folder / "opus").mkdir()
+            calls.check("x64")
+            for state in "+-":
+                run.return_value.stdout = f" cb21 submodules/tg_owt (cb21)\n{state}15d8 submodules/tgcalls\n"
+                with self.assertRaisesRegex(SystemExit, "git submodule update --init -- submodules/tg_owt submodules/tgcalls"):
+                    calls.check("x64")
+
+    def test_pipewire_is_called_through_pointers(self):
+        text = calls.pipewire_stubs(SIGNATURES)
+        self.assertNotIn("@", text)
+        self.assertEqual(text.count("load(library, "), 5)
+        self.assertEqual(text.count(" &&\n"), 4)
+        self.assertIn("pw_loop * (*pw_loop_new_pointer)(const spa_dict *props);\n", text)
+        self.assertIn("void pw_init(int *argc, char **argv[]) {\n    return pw_init_pointer(argc, argv);\n}\n", text)
+        self.assertIn("const char* pw_get_library_version() {\n    return pw_get_library_version_pointer();\n}\n", text)
+        self.assertIn("    return pw_stream_connect_pointer(stream, direction, params);\n", text)
+        self.assertIn('load(library, "pw_stream_connect", pw_stream_connect_pointer);', text)
+
+    @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
+    def test_a_finished_build_can_be_moved(self):
+        for target in calls.HEADERS.values():
+            (self.folder / "one/build" / target).mkdir(parents=True, exist_ok=True)
+        calls.link_headers(self.folder / "one")
+        (self.folder / "one").rename(self.folder / "two")
+        for name in calls.HEADERS:
+            self.assertTrue((self.folder / "two/include" / name).is_dir(), name)
+
+    def test_a_failed_library_names_its_log(self):
+        (self.folder / "source").mkdir()
+        (self.folder / "build").mkdir()
+        with patch.dict(calls.TREES, {"vpx": self.folder / "source"}), patch.object(calls, "run", side_effect=subprocess.CalledProcessError(1, "make")):
+            with self.assertRaisesRegex(SystemExit, "vpx failed, see .*vpx.log$"):
+                calls.build("vpx", self.folder, self.known("x64"), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

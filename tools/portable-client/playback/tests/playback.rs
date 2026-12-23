@@ -394,6 +394,22 @@ fn plays_a_gif() {
 }
 
 #[test]
+fn a_gif_without_a_usable_delay_plays_at_ten_frames_a_second() {
+    let source = include_bytes!("media/count.gif");
+    let delays = places(source, &[0x21, 0xf9, 4]);
+    assert_eq!(delays.len(), 10);
+    for (id, hundredths, spacing) in [(50, 0u16, 100_000), (51, 1, 100_000), (52, 2, 20_000), (53, 5, 50_000)] {
+        let mut data = source.to_vec();
+        for at in &delays {
+            data[at + 4..at + 6].copy_from_slice(&hundredths.to_le_bytes());
+        }
+        assert_eq!(open(&data, id, 32).unwrap()[2], 10 * spacing, "a delay of {hundredths}");
+        assert_eq!(frames(&data, id, 0, 32).unwrap().1, (0..10).map(|index| index * spacing).collect::<Vec<_>>());
+        answer(&request(6, id, &[])).unwrap();
+    }
+}
+
+#[test]
 fn plays_a_sticker_at_its_size() {
     let data = include_bytes!("../../../../Resources/tgs/duck_empty.tgs");
     let info = open(data, 6, 80).unwrap();
@@ -595,6 +611,34 @@ fn decode_all_audio(data: &[u8], id: u64, from: u64, chunk_frames: u32) -> (u64,
         }
     }
     (first_start.unwrap(), rate, channels, pcm)
+}
+
+fn surround_wav(frame: [i16; 6]) -> Vec<u8> {
+    let sound = frame.map(i16::to_le_bytes).concat().repeat(4800);
+    let format = [&1u16.to_le_bytes()[..], &6u16.to_le_bytes(), &48_000u32.to_le_bytes(), &576_000u32.to_le_bytes(), &12u16.to_le_bytes(), &16u16.to_le_bytes()].concat();
+    let body = [b"WAVEfmt ", &16u32.to_le_bytes()[..], &format, b"data", &(sound.len() as u32).to_le_bytes(), &sound].concat();
+    [b"RIFF", &(body.len() as u32).to_le_bytes()[..], &body].concat()
+}
+
+#[test]
+fn surround_sound_is_mixed_into_two_channels() {
+    let cases = [
+        ([10_000, 0, 0, 0, 0, 0], [4142, 0]),
+        ([0, 10_000, 0, 0, 0, 0], [0, 4142]),
+        ([0, 0, 10_000, 0, 0, 0], [2929, 2929]),
+        ([0, 0, 0, 10_000, 0, 0], [0, 0]),
+        ([0, 0, 0, 0, 10_000, 0], [2929, 0]),
+        ([0, 0, 0, 0, 0, 10_000], [0, 2929]),
+        ([i16::MAX; 6], [i16::MAX; 2]),
+    ];
+    for (id, (frame, expected)) in (60..).zip(cases) {
+        let data = surround_wav(frame);
+        open(&data, id, 160).unwrap();
+        let (_, rate, channels, pcm) = decode_all_audio(&data, id, 0, 960);
+        assert_eq!((rate, channels, pcm.len()), (48_000, 2, 4800 * 4));
+        assert!(pcm.as_chunks::<4>().0.iter().all(|pair| *pair == expected.map(i16::to_le_bytes).concat()[..]), "{frame:?} became {:?}", &pcm[..4]);
+        answer(&request(6, id, &[])).unwrap();
+    }
 }
 
 #[test]

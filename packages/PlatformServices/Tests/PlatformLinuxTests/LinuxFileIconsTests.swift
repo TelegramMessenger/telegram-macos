@@ -102,6 +102,25 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertEqual(input.names(in: theme, database: database), ["text-a", "text-x-generic", "unknown"])
     }
 
+    func testMediaKeepsItsOwnGenericIconAheadOfItsParentTypes() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mime = root.appendingPathComponent("mime")
+        try FileManager.default.createDirectory(at: mime, withIntermediateDirectories: true)
+        let parents = "audio/ogg application/ogg\nimage/svg+xml application/xml\napplication/vnd.android.package-archive application/java-archive\n"
+        try Data(parents.utf8).write(to: mime.appendingPathComponent("subclasses"))
+        let generic = "application/ogg:video-x-generic\napplication/xml:text-html\napplication/java-archive:package-x-generic\n"
+        try Data(generic.utf8).write(to: mime.appendingPathComponent("generic-icons"))
+        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path, "XDG_DATA_DIRS": "/none"], home: "/none")
+        for name in ["audio-x-generic", "image-x-generic", "video-x-generic", "text-html", "package-x-generic", "application-x-generic"] {
+            theme.entries[name] = [LinuxThemeIcon(identifier: name, pixels: 32...32)]
+        }
+        for (type, icon) in [("audio/ogg", "audio-x-generic"), ("image/svg+xml", "image-x-generic"), ("application/vnd.android.package-archive", "package-x-generic")] {
+            theme.mime = type
+            XCTAssertEqual(LinuxFileIcons.image(for: .fileExtension("x"), size: size, theme: theme, database: database) { icon, _ in icon.identifier }, icon)
+        }
+    }
+
     func testMalformedMIMECannotSupplyAnIconPath() {
         for mime in [nil, "../bad/path", "text/", "image/../../x", "image/png\0"] {
             theme.mime = mime

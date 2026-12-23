@@ -18,3 +18,21 @@ public enum DocumentLimits {
         validDimensions(width: width, height: height) && bytesPerRow >= width * 4 && bytesPerRow <= maximumPixelBytes / height
     }
 }
+
+public struct DocumentPixelLayout {
+    public let stripRows: Int
+    public let surfaceBytes: Int
+    public let scratchBytes: Int
+
+    public init?(width: Int, height: Int, bytesPerRow: Int, pageSize: Int) {
+        guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: bytesPerRow),
+              (1 ... DocumentLimits.maximumPixelBytes).contains(pageSize) else { return nil }
+        func allocation(rows: Int) -> Int {
+            ((bytesPerRow * rows - 1) / pageSize + 1) * pageSize
+        }
+        stripRows = min(64, height)
+        surfaceBytes = allocation(rows: height)
+        guard surfaceBytes <= DocumentLimits.maximumPixelBytes else { return nil }
+        scratchBytes = allocation(rows: stripRows)
+    }
+}
