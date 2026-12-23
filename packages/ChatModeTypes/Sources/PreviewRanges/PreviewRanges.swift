@@ -2,6 +2,11 @@ package struct PreviewDeletion {
     package let removed: Range<Int>
     private let sourceBounds: Range<Int>
 
+    package static func offsets(location: Int, length: Int) -> Range<Int> {
+        let (end, overflow) = location.addingReportingOverflow(max(0, length))
+        return location..<(overflow ? Int.max : end)
+    }
+
     package init?(_ range: Range<Int>, utf16Count: Int) {
         sourceBounds = 0..<utf16Count
         removed = range.clamped(to: sourceBounds)
