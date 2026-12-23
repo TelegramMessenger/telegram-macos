@@ -61,6 +61,21 @@ class LintPortableTests(unittest.TestCase):
         self.write(FEATURE, "import Foundation; import AppKit\nimport Colors;@preconcurrency import WebKit // ; import UIKit\n")
         self.assertEqual(lint.scan(self.root), {FEATURE: ["AppKit", "WebKit"]})
 
+    def test_multiline_and_escaped_module_names(self):
+        self.write(FEATURE, """import
+    AppKit
+import class /* type
+    name */ Cocoa.NSView
+import `WebKit`
+import struct
+    `CoreGraphics`.CGPoint
+import `UIKitExtras`
+// import
+AVKit.run()
+""")
+        self.assertEqual(lint.scan(self.root), {FEATURE: ["AppKit", "Cocoa", "WebKit"]})
+        self.assertEqual(lint.scan_drawing(self.root), {FEATURE: {"CoreGraphics": 1}})
+
     def test_platform_layers_tests_manifests_the_engine_and_the_app_are_exempt(self):
         for path in ("packages/PlatformMac/Sources/PlatformMac/A.swift", "packages/PlatformIOS/Sources/PlatformIOS/A.swift",
                      "packages/LoomAppKit/Sources/LoomAppKit/A.swift", "packages/Loom/Sources/LoomUI/A.swift",
