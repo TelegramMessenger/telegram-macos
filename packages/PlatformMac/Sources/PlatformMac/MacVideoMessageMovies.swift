@@ -261,8 +261,8 @@ final class MacVideoFileExport: PlatformVideoFileExport {
         guard let asset = request.asset as? AVAsset, let composition = request.composition as? AVVideoComposition,
               let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality),
               session.supportedFileTypes.contains(.mp4) else { return nil }
-        let start = CMTime(seconds: request.start, preferredTimescale: 1000)
-        let end = CMTime(seconds: request.end, preferredTimescale: 1000)
+        let start = CMTime(value: request.startTime.ticks, timescale: request.startTime.timescale)
+        let end = CMTime(value: request.endTime.ticks, timescale: request.endTime.timescale)
         guard start.isNumeric, end.isNumeric, end > start else { return nil }
         session.outputFileType = .mp4
         session.shouldOptimizeForNetworkUse = true
@@ -354,10 +354,10 @@ final class MacVideoEditSession: PlatformVideoEditSession {
         return layer
     }
 
-    func seek(seconds: Double, end: Double) {
+    func seek(time: PlatformVideoTime, end: PlatformVideoTime) {
         stop()
-        item.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 1000)
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+        item.forwardPlaybackEndTime = CMTime(value: end.ticks, timescale: end.timescale)
+        player.seek(to: CMTime(value: time.ticks, timescale: time.timescale), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func play(progress: @escaping (Double) -> Void, ended: @escaping () -> Void) {
@@ -380,7 +380,7 @@ final class MacVideoEditSession: PlatformVideoEditSession {
         }
     }
 
-    func thumbnail(composition: AnyObject, seconds: Double, maximumSize: CGSize) -> PlatformImage? {
+    func thumbnail(composition: AnyObject, time: PlatformVideoTime, maximumSize: CGSize) -> PlatformImage? {
         guard let composition = composition as? AVVideoComposition else { return nil }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.maximumSize = maximumSize
@@ -388,7 +388,7 @@ final class MacVideoEditSession: PlatformVideoEditSession {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         generator.videoComposition = composition
-        guard let image = try? generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 1000), actualTime: nil) else { return nil }
+        guard let image = try? generator.copyCGImage(at: CMTime(value: time.ticks, timescale: time.timescale), actualTime: nil) else { return nil }
         return PlatformImage(image)
     }
 
