@@ -322,6 +322,28 @@ final class WindowsApplicationTests: XCTestCase {
         XCTAssertEqual(calls.count, 3)
     }
 
+    func testANewTaskbarButtonSendsTheCurrentBadgeAgain() {
+        var calls: [WindowsBadgeNotification] = []
+        var replies: [WindowsTaskbarBadge.Completion] = []
+        let badge = WindowsTaskbarBadge(badgeUpdater: { action, done in
+            calls.append(action)
+            replies.append(done)
+        })
+        badge.update("3")
+        XCTAssertEqual(calls, [.update(xml: "<badge value=\"3\"/>")])
+        badge.taskbarButtonCreated()
+        XCTAssertEqual(calls, [.update(xml: "<badge value=\"3\"/>"), .update(xml: "<badge value=\"3\"/>")])
+        guard replies.count == 2 else { return XCTFail() }
+        replies[0](true)
+        badge.flush()
+        XCTAssertEqual(calls.count, 2)
+        replies[1](true)
+        badge.flush()
+        XCTAssertEqual(calls.count, 2)
+        badge.taskbarButtonCreated()
+        XCTAssertEqual(calls.count, 3)
+    }
+
     func testSynchronousFailureDrainsLatestUpdateWithoutNestedCalls() {
         weak var active: WindowsTaskbarBadge?
         var sending = false

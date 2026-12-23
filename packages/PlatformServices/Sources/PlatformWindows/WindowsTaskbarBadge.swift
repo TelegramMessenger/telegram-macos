@@ -27,6 +27,7 @@ public final class WindowsTaskbarBadge {
     private let send: Send
     private var active: Attempt?
     private var delivering = false
+    private var resend = false
     private var applied: Int32?
     private var desired: Int32 = 0
     public private(set) var label: String?
@@ -54,11 +55,25 @@ public final class WindowsTaskbarBadge {
         flush()
     }
 
+    public func taskbarButtonCreated() {
+        active = nil
+        applied = nil
+        resend = true
+        flush()
+    }
+
     public func flush() {
         guard !delivering else { return }
         delivering = true
-        defer { delivering = false }
+        defer {
+            delivering = false
+            if resend {
+                resend = false
+                flush()
+            }
+        }
         while active == nil && applied != desired {
+            resend = false
             let attempt = Attempt()
             let value = desired
             active = attempt
