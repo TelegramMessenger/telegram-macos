@@ -128,9 +128,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 91 | [@c4tn0ir](https://github.com/c4tn0ir) | 29 | Newcomer | 5 | 0 | – |
 | 92 | [@Shilmoon](https://github.com/Shilmoon) | 28 | Newcomer | 2 | 0 | – |
 | 93 | [@morodima465-droid](https://github.com/morodima465-droid) | 28 | Newcomer | 7 | 0 | – |
-| 94 | [@BayDACK777](https://github.com/BayDACK777) | 26 | Newcomer | 3 | 0 | 3 |
-| 95 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
-| 96 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 25 | Newcomer | 1 | 0 | – |
+| 94 | [@andrewpozdnakov7-jpg](https://github.com/andrewpozdnakov7-jpg) | 28 | Newcomer | 1 | 0 | 3 |
+| 95 | [@BayDACK777](https://github.com/BayDACK777) | 26 | Newcomer | 3 | 0 | 3 |
+| 96 | [@chentyke](https://github.com/chentyke) | 25 | Newcomer | 1 | 0 | – |
 | 97 | [@robotandrey](https://github.com/robotandrey) | 23 | Newcomer | 3 | 0 | – |
 | 98 | [@githuber632](https://github.com/githuber632) | 21 | Newcomer | 7 | 0 | – |
 | 99 | [@veniamin-tsaryuk-kowalt](https://github.com/veniamin-tsaryuk-kowalt) | 21 | Newcomer | 6 | 0 | 3 |
