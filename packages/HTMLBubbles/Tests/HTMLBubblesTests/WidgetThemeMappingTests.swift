@@ -1,5 +1,5 @@
+import Foundation
 import Colors; import XCTest
-import Cocoa
 import WidgetSandbox
 import TelegramTheme
 import ColorPalette

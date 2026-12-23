@@ -3,6 +3,7 @@ import TelegramLinks
 import FoundationUtils
 import Strings
 import MapKit
+import PlatformServices
 import AVFoundation
 import ApiCredentials
 import AppAnalytics
@@ -802,5 +803,38 @@ private extension LoomAppSpeechLanguage.State {
         case .downloaded: self = .downloaded
         case .updateAvailable: self = .updateAvailable
         }
+    }
+}
+
+func makeStorySearchMapHost(coordinate: PlatformCoordinate, appearance: NSAppearance?) -> LoomHostProvider {
+    StorySearchMap(coordinate: coordinate, appearance: appearance)
+}
+
+private final class StorySearchMap: NSObject, LoomHostProvider, MKMapViewDelegate {
+    private let map = MKMapView(frame: NSRect(x: 0, y: 0, width: 350, height: 200))
+    private let pin = MKPointAnnotation()
+
+    var nativeHost: LoomHost { map }
+
+    init(coordinate: PlatformCoordinate, appearance: NSAppearance?) {
+        super.init()
+        pin.coordinate = CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        map.appearance = appearance
+        map.showsBuildings = false
+        map.showsUserLocation = true
+        map.showsZoomControls = true
+        map.register(LocationPinAnnotationView.self, forAnnotationViewWithReuseIdentifier: LocationPinAnnotationView.reuseIdentifier)
+        map.focusVenue(at: pin.coordinate)
+        map.delegate = self
+        map.addAnnotation(pin)
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        map.setAccessibilityLabel(element.style.accessibilityLabel)
+    }
+
+    func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
+        guard annotation === pin else { return nil }
+        return mapView.dequeueReusableAnnotationView(withIdentifier: LocationPinAnnotationView.reuseIdentifier, for: annotation)
     }
 }
