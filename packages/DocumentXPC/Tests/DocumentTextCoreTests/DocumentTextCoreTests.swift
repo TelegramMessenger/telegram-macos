@@ -369,7 +369,7 @@ final class DocumentTextCoreTests: XCTestCase {
         let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
         for (source, expected) in [
             ("[Plain](https://example.org/path)", "Plain (example.org)"),
-            (#"[A](https://example.org/a\(b\)c\\d\ae\)"#, "A (example.org)"),
+            (#"[A](https://example.org/a\(b\)c\\d\ae\))"#, "A (example.org)"),
             (#"[B](https://example.org/a\\\b)"#, "B (example.org)"),
             (#"[C](https://a\(b\).example.org/)"#, "C (a(b).example.org)"),
             (#"[D](https://example.org/trailing\)"#, "D (example.org)"),
