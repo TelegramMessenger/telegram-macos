@@ -107,6 +107,255 @@ test "other location pickers keep their original controls" {
     expect(!element("mapLayer").exists)
 }
 
+test "a send waiting for the first fix sends the real location" {
+    tap("current")
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 0)
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "will"]])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], "venue": nil]], count: 1)
+}
+
+test "a denied location drops the waiting send instead of sending the map center" {
+    handle("confirmed", args: [nil])
+    handle("mapEvent", args: [["event": "denied", "latitude": 37.5, "longitude": -122.2, "request": true]])
+    expectCall("ui.done", count: 0)
+    expect(state("pending") == nil && state("selected") == false)
+    expect(currentTitle() == thisTitle())
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "moving the map drops a send waiting for the user location" {
+    handle("confirmed", args: [nil])
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    expectCall("ui.done", count: 0)
+    expect(state("pending") == nil && currentTitle() == thisTitle())
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a click that moved the pointer sends the real location and never the map center" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("confirmed", args: [nil])
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], "venue": nil]], count: 1)
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    expectCall("ui.done", count: 1)
+}
+
+test "a new fix does not replace a pin the user placed" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    tap("current")
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a story send from the open list ignores the pin when the map closes the list" {
+    set(destination: "story")
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("toggleNearby")
+    handle("confirmed", args: [nil])
+    handle("mapEvent", args: [["event": "collapse", "latitude": 37.5, "longitude": -122.2]])
+    expectCall("locationPicker.storyVenue", count: 0)
+    expect(state("pending") == nil)
+}
+
+test "sending the pin while the map still moves sends where it settles" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 0)
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a business address confirmed before the map settles is still set" {
+    set(destination: "business", initialFocus: ["latitude": -33.86, "longitude": 151.21])
+    handle("confirmed", args: [nil])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": -33.86, "longitude": 151.21]])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": -33.86, "longitude": 151.21, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a denial during the payment question sends nothing until the pin is chosen" {
+    tap("current")
+    expectCall("locationPicker.confirm", args: ["confirmed", nil], count: 1)
+    handle("mapEvent", args: [["event": "denied", "latitude": 37.5, "longitude": -122.2, "request": true]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 0)
+    expect(state("pending") == nil && state("selected") == false && currentTitle() == thisTitle())
+    tap("current")
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a map moved during the payment question sends nothing" {
+    tap("current")
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 0)
+}
+
+test "a pin replaced by the user location during the payment question sends nothing" {
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    tap("current")
+    handle("mapEvent", args: [["event": "locate"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 0)
+}
+
+test "a cancelled payment question does not affect the next choice" {
+    tap("current")
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    tap("current")
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "an unchanged choice is sent once after two clicks" {
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "will"]])
+    tap("current")
+    tap("current")
+    handle("confirmed", args: [nil])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], "venue": nil]], count: 1)
+}
+
+test "a venue from the open list is sent even if location is denied meanwhile" {
+    set(mode: "expanded", venues: ["loading": false, "query": "", "items": []], venueRows: [["id": "v1", "title": "Corner Cafe", "address": "1 Sample Street", "type": "food", "message": "mapLocation", "color": "#f7943f"]])
+    tap("v1")
+    expectCall("locationPicker.confirm", args: ["confirmed", "v1"], count: 1)
+    handle("mapEvent", args: [["event": "denied", "latitude": 37.5, "longitude": -122.2, "request": true]])
+    handle("confirmed", args: ["v1"])
+    expectCall("ui.done", args: [["kind": "location", "location": nil, "venue": "v1"]], count: 1)
+}
+
+test "a business address chosen before the map settles survives the confirmation" {
+    set(destination: "business", initialFocus: ["latitude": -33.86, "longitude": 151.21])
+    tap("current")
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": -33.86, "longitude": 151.21]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": -33.86, "longitude": 151.21, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a story location is resolved without a payment question" {
+    set(destination: "story")
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "will"]])
+    tap("current")
+    expectCall("locationPicker.confirm", count: 0)
+    expectCall("locationPicker.storyVenue", args: ["storyResolved", ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], nil], count: 1)
+}
+
+test "a venue is sent even if the list closes during the payment question" {
+    set(mode: "expanded", userLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], expandedLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], venues: ["loading": false, "query": "", "items": []], venueRows: [["id": "v1", "title": "Corner Cafe", "address": "1 Sample Street", "type": "food", "message": "mapLocation", "color": "#f7943f"]])
+    tap("v1")
+    handle("mapEvent", args: [["event": "collapse", "latitude": 37.5, "longitude": -122.2]])
+    handle("confirmed", args: ["v1"])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], "venue": "v1"]], count: 1)
+}
+
+test "a pin moved during the payment question is not sent until it is chosen again" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    tap("current")
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 38.5, "longitude": -121.2]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 0)
+    tap("current")
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 38.5, "longitude": -121.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a pin that stays in place is sent even if location is denied meanwhile" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    tap("current")
+    handle("mapEvent", args: [["event": "denied", "latitude": 37.5, "longitude": -122.2, "request": true]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "a moving pin that settles during the payment question is sent" {
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    tap("current")
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": nil]], count: 1)
+}
+
+test "opening the nearby list drops a send waiting for the pin" {
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("confirmed", args: [nil])
+    set(venues: ["loading": false, "query": "", "items": []])
+    handle("toggleNearby")
+    expectCall("ui.done", count: 0)
+    expect(state("pending") == nil)
+}
+
+test "the close button drops a waiting send" {
+    tap("current")
+    handle("confirmed", args: [nil])
+    tap("dismiss")
+    expectCall("ui.done", args: [nil], count: 1)
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "will"]])
+    expectCall("ui.done", count: 1)
+}
+
+test "closing the window drops a waiting send and an open payment question" {
+    tap("current")
+    handle("confirmed", args: [nil])
+    tap("current")
+    handle("close")
+    expectCall("ui.done", args: [nil], count: 1)
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", count: 1)
+}
+
+test "a second payment question replaces the first waiting send" {
+    tap("current")
+    handle("confirmed", args: [nil])
+    tap("current")
+    handle("mapEvent", args: [["event": "user", "latitude": 52.52, "longitude": 13.405, "accuracy": 12]])
+    handle("mapEvent", args: [["event": "will"]])
+    expectCall("ui.done", count: 0)
+    handle("confirmed", args: [nil])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], "venue": nil]], count: 1)
+}
+
+test "a venue is sent even if the map moves during the payment question" {
+    set(mode: "expanded", userLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], expandedLocation: ["latitude": 52.52, "longitude": 13.405, "accuracy": 12], venues: ["loading": false, "query": "", "items": []], venueRows: [["id": "v1", "title": "Corner Cafe", "address": "1 Sample Street", "type": "food", "message": "mapLocation", "color": "#f7943f"]])
+    tap("v1")
+    handle("mapEvent", args: [["event": "collapse", "latitude": 37.5, "longitude": -122.2]])
+    handle("mapEvent", args: [["event": "drag"]])
+    handle("mapEvent", args: [["event": "will"]])
+    handle("mapEvent", args: [["event": "did", "latitude": 37.5, "longitude": -122.2]])
+    handle("confirmed", args: ["v1"])
+    expectCall("ui.done", args: [["kind": "location", "location": ["latitude": 37.5, "longitude": -122.2, "accuracy": 0], "venue": "v1"]], count: 1)
+}
+
 test "venue colors match base Swift fixtures for empty, known categories and sub-categories" {
     set(venueResult: [
         "loading": false,

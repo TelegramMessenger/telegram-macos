@@ -11,6 +11,7 @@ public protocol PlatformServicing: AnyObject {
     var speech: PlatformSpeech { get }
     var notifications: PlatformNotifications { get }
     var mapSnapshots: PlatformMapSnapshots { get }
+    func makeMapView(accessibilityLabel: String) -> PlatformMapView?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
@@ -86,6 +87,7 @@ public extension PlatformServicing {
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
     func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
+    func makeMapView(accessibilityLabel: String) -> PlatformMapView? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }

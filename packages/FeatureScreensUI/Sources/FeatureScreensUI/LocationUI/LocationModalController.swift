@@ -5,7 +5,6 @@ import LoomAppKit; import FoundationUtils
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
-import MapKit
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -34,8 +33,8 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
     private let select: (TelegramMediaMap) -> Void, story: ((MediaArea.Venue, String, String?) -> Void)?
     private var venues: [String: LoomLocationVenue] = [:], exactChoice: LoomLocationVenue?, cityChoice: LoomLocationVenue?
     private var storyResult: (venue: LoomLocationVenue, country: String?)?
-    private weak var mapView: LocationPickerMap?
-    private var pendingFocus: ((LocationPickerMap) -> Void)?
+    private weak var mapView: LocationMapControl?
+    private var pendingFocus: LocationMapControl.Focus?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
@@ -62,10 +61,10 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
         }
         screen.meta["analytics"] = .string((destination == .chat ? AnalyticsScreen.chatAttachLocation : .appLocationPicker).rawValue)
         screen.media = { [weak self] element, changed in
-            guard let self, element.style.image.hasPrefix(LocationPickerMap.prefix) else { return nil }
-            let map = LocationPickerMap(session: self, accessibilityLabel: element.style.accessibilityLabel, changed: changed)
-            mapView = map
-            return map
+            guard let self, element.style.image.hasPrefix(LocationMapControl.prefix), let map = Platform.current.makeMapView(accessibilityLabel: element.style.accessibilityLabel) else { return nil }
+            let control = LocationMapControl(map, focus: pendingFocus, changed: changed)
+            (mapView, pendingFocus) = (control, nil)
+            return control
         }
     }
 
@@ -82,7 +81,8 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
             if let venueId = fields["venue"].flatMap({ $0 == .null ? nil : $0.text }) {
                 guard let v = venues[venueId] else { return }
                 picked = (v.latitude, v.longitude, mapVenue(v))
-            } else if let c = fields["location"].flatMap(CLLocationCoordinate2D.init(loomValue:)) { picked = (c.latitude, c.longitude, nil) } else { return }
+            } else if case let .record(point)? = fields["location"], let latitude = point["latitude"]?.asDouble, let longitude = point["longitude"]?.asDouble,
+                      let c = PlatformCoordinate(latitude: latitude, longitude: longitude) { picked = (c.latitude, c.longitude, nil) } else { return }
             select(TelegramMediaMap(latitude: picked.latitude, longitude: picked.longitude, heading: nil, accuracyRadius: nil, venue: picked.venue, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil))
         case "story":
             guard let story, let r = storyResult, let title = fields["title"]?.asString else { return }
@@ -95,10 +95,9 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
         }
     }
     func locationFocus(latitude: Double?, longitude: Double?, span: Double, animated: Bool) {
-        let coord = latitude.flatMap { lat in longitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } }
-        if let mapView, mapView.isLaidOut { mapView.focus(coord, span: span, animated: animated) } else { pendingFocus = { $0.focus(coord, span: span, animated: animated) } }
+        let focus = (latitude.flatMap { lat in longitude.flatMap { PlatformCoordinate(latitude: lat, longitude: $0) } }, span, animated)
+        if let mapView { mapView.focus(focus) } else { pendingFocus = focus }
     }
-    func mapDidLayout(_ map: LocationPickerMap) { guard let apply = pendingFocus else { return }; pendingFocus = nil; apply(map) }
     func locationZoom(factor: Double) { mapView?.zoom(factor) }
     func locationConfirmSend(_ invoke: @escaping () -> Void) { confirm(invoke) }
     func locationMergeVenues(_ venues: [String: LoomLocationVenue]) { self.venues.merge(venues) { $1 } }
@@ -106,80 +105,75 @@ final class LocationPickerHost: LoomLocationPickerHost, LoomBoundLibrary {
     func locationSetStoryResult(_ result: LoomLocationVenue, country: String?) { storyResult = (result, country) }
 }
 
-final class LocationPickerMap: NSObject, LoomNativeControl, MKMapViewDelegate {
+final class LocationMapControl: LoomHostedControl {
+    typealias Focus = (coordinate: PlatformCoordinate?, span: Double, animated: Bool)
     static let prefix = "locationPicker:"
-    private let map = MKMapView(), changed: (Value) -> Void, requestDisposable = MetaDisposable()
-    private weak var host: LocationPickerHost?, handlerWindow: Window?
-    private var mode: String?, pinY: CGFloat = 0, dragReported = false, frameObserver: NSObjectProtocol?
-    var view: NSView { map }
-    var isLaidOut: Bool { !map.bounds.isEmpty }
+    private let map: PlatformMapView, changed: (Value) -> Void, requestDisposable = MetaDisposable()
+    private weak var handlerWindow: Window?
+    private var mode: String?, pinY: CGFloat = 0, dragStartsOnMap = false, pendingFocus: Focus?, layout: PlatformObservation?
 
-    init(session: LocationPickerHost, accessibilityLabel: String, changed: @escaping (Value) -> Void) {
-        (self.host, self.changed) = (session, changed)
-        super.init()
-        map.mapType = .standard; (map.isZoomEnabled, map.isScrollEnabled) = (true, true)
-        map.showsZoomControls = false; map.wantsLayer = true; map.delegate = self; map.setAccessibilityLabel(accessibilityLabel)
-        map.postsFrameChangedNotifications = true
-        frameObserver = NotificationCenter.default.addObserver(forName: MKMapView.frameDidChangeNotification, object: map, queue: nil) { [weak self] _ in self?.mapFrameChanged() }
+    init?(_ map: PlatformMapView, focus: Focus? = nil, changed: @escaping (Value) -> Void) {
+        guard let host = map.host as? LoomHost else { return nil }
+        (self.map, self.changed, pendingFocus) = (map, changed, focus)
+        super.init(host)
+        map.onEvent = { [weak self] in self?.handle($0) }
+        layout = map.host.observeLayout { [weak self] in self?.mapFrameChanged() }
         requestDisposable.set((requestUserLocation() |> deliverOnMainQueue).start(next: { [weak self] _ in self?.map.showsUserLocation = true }, error: { [weak self] _ in self?.reportDenied(request: true) }))
     }
-    deinit {
-        frameObserver.map(NotificationCenter.default.removeObserver)
-        requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self); map.showsUserLocation = false; map.delegate = nil
-    }
+    deinit { layout?.cancel(); requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self) }
 
     private func mapFrameChanged() {
-        installHandlers(map.window as? Window)
-        if isLaidOut { host?.mapDidLayout(self) }
+        installHandlers(map.host.hostWindow as? Window)
+        if let pendingFocus { focus(pendingFocus) }
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         let parts = element.style.image.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
-        guard parts.count == 6, let pinY = Double(parts[4]), ["map", "satellite", "hybrid"].contains(parts[2]) else { return }
-        let mapType: MKMapType = switch parts[2] { case "map": .standard; case "satellite": .satellite; case "hybrid": .hybrid; default: map.mapType }
-        if map.mapType != mapType { map.mapType = mapType }
-        (mode, self.pinY) = (parts[0], pinY)
-        installHandlers(map.window as? Window)
+        guard parts.count == 6, let pinY = Double(parts[4]), let style = PlatformMapStyle(rawValue: parts[2]) else { return }
+        (map.style, mode, self.pinY) = (style, parts[0], pinY)
+        installHandlers(map.host.hostWindow as? Window)
+        (map.host.parentHost as? LoomView)?.onWindowChange = { [weak self] change in
+            if case let .attachment(window) = change { self?.installHandlers(window as? Window) }
+        }
     }
     private func installHandlers(_ window: Window?) {
         if handlerWindow === window { return }
         handlerWindow?.removeAllHandlers(for: self); handlerWindow = window
         guard let window else { return }
         window.set(mouseHandler: { [weak self] _ -> KeyHandlerResult in
-            guard let self, !self.dragReported else { return .rejected }
-            self.dragReported = true; self.report("drag"); return .rejected
+            guard let self, self.dragStartsOnMap else { return .rejected }
+            self.dragStartsOnMap = false; self.report("drag"); return .rejected
         }, with: self, for: .mouseDragged, priority: .modal)
         let collapse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in
             guard let self else { return .rejected }
-            if event.kind == .mouseDown { self.dragReported = false }
-            if self.mode == "expanded", let hit = self.map.window?.contentView?.hitTest(event.locationInWindow), hit === self.map || hit.isDescendant(of: self.map) { self.report("collapse", pin: true) }
+            if event.kind == .mouseDown { self.dragStartsOnMap = self.contains(event) }
+            if self.mode == "expanded", self.contains(event) { self.report("collapse", pin: true) }
             return .rejected
         }
         window.set(mouseHandler: collapse, with: self, for: .mouseDown, priority: .modal)
         window.set(mouseHandler: collapse, with: self, for: .scroll, priority: .modal)
     }
+    private func contains(_ event: PlatformInputEvent) -> Bool { map.host.hostWindow?.host(at: event.locationInWindow)?.isWithin(map.host) == true }
     private func report(_ event: String, _ fields: [String: Value] = [:], pin: Bool = false) {
         var record = fields; record["event"] = .string(event)
         if pin {
-            let point = NSMakePoint(floor(map.bounds.midX), map.isFlipped ? pinY : map.bounds.height - pinY)
-            let c = map.convert(point, toCoordinateFrom: map)
-            record["latitude"] = .double(c.latitude); record["longitude"] = .double(c.longitude)
+            let bounds = map.host.bounds, c = map.coordinate(at: CGPoint(x: floor(bounds.midX), y: map.host.isFlipped ? pinY : bounds.height - pinY))
+            record["latitude"] = (c?.latitude).loomValue; record["longitude"] = (c?.longitude).loomValue
         }
         DispatchQueue.main.async { [weak self] in self?.changed(.record(record)) }
     }
     private func reportDenied(request: Bool) { report("denied", ["request": .bool(request)], pin: true) }
-    func zoom(_ factor: Double) {
-        guard isLaidOut, let camera = map.camera.copy() as? MKMapCamera else { return }
-        camera.altitude *= factor; map.setCamera(camera, animated: true)
+    func zoom(_ factor: Double) { map.zoom(by: factor) }
+    func focus(_ focus: Focus) {
+        pendingFocus = map.host.bounds.isEmpty ? focus : nil
+        if pendingFocus == nil { map.focus(focus.coordinate, span: focus.span, animated: focus.animated) }
     }
-    func focus(_ coordinate: CLLocationCoordinate2D?, span: Double, animated: Bool) {
-        map.setRegion(MKCoordinateRegion(center: coordinate ?? map.userLocation.coordinate, span: MKCoordinateSpan(latitudeDelta: span, longitudeDelta: span)), animated: animated)
+    private func handle(_ event: PlatformMapEvent) {
+        switch event {
+        case let .userLocation(fix): report("user", ["latitude": .double(fix.latitude), "longitude": .double(fix.longitude), "accuracy": .double(fix.accuracy)])
+        case .regionWillChange: report("will")
+        case .regionDidChange: report("did", pin: true)
+        case .locationDenied: reportDenied(request: false)
+        }
     }
-    func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
-        guard let l = userLocation.location else { return }
-        report("user", ["latitude": .double(l.coordinate.latitude), "longitude": .double(l.coordinate.longitude), "accuracy": .double(l.horizontalAccuracy)])
-    }
-    func mapView(_ mapView: MKMapView, regionWillChangeAnimated animated: Bool) { report("will") }
-    func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) { report("did", pin: true) }
-    func mapView(_ mapView: MKMapView, didFailToLocateUserWithError error: Error) { if "\(error)".contains("Code=1") { reportDenied(request: false) } }
 }
