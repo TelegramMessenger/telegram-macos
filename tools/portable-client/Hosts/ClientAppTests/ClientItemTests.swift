@@ -28,6 +28,24 @@ final class ClientItemTests: XCTestCase {
         }
     }
 
+    func testOnlyTheOriginalStillTakesInlineInkAsItLoads() throws {
+        func source(_ id: Int64) -> ClientResource {
+            let resource = LocalFileMediaResource(fileId: id)
+            return ClientResource(resource: resource, reference: .standalone(resource: resource), type: id == 1 ? .sticker : .image, peerId: nil)
+        }
+        let original = source(1), preview = source(2), tiny = ClientImage(), picture = ClientImage(), ink = Ink(0, 0, 1)
+        var item = ClientItem(kind: .sticker, key: "emoji", size: .zero, still: preview, original: original, isSingleColor: true)
+        XCTAssertNil(item.stillFrame(nil, thumbnail: nil, tint: ink))
+        let placeholder = try XCTUnwrap(item.stillFrame(nil, thumbnail: tiny, tint: ink))
+        XCTAssertTrue(placeholder.image === tiny)
+        XCTAssertNil(placeholder.tint)
+        XCTAssertNil(try XCTUnwrap(item.stillFrame(picture, thumbnail: tiny, tint: ink)).tint)
+        item.still = original
+        let loaded = try XCTUnwrap(item.stillFrame(picture, thumbnail: tiny, tint: ink))
+        XCTAssertTrue(loaded.image === picture)
+        XCTAssertEqual(loaded.tint, ink)
+    }
+
     func testInlineEmojiKeepsItsGlyphUntilTheCustomFrameDraws() {
         for glyph in ["💎", "🧑🏽‍💻", "❤️", "🇮🇹", "1️⃣", "two words"] {
             var run = ClientRun(text: glyph, spoiler: true, color: "text")

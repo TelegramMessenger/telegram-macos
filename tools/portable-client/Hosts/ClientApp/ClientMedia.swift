@@ -44,6 +44,11 @@ struct ClientItem {
 
     func inlineTint(_ ink: Ink?) -> Ink? { isSingleColor ? ink : nil }
 
+    func stillFrame(_ image: ClientImage?, thumbnail: @autoclosure () -> ClientImage?, tint: Ink?) -> (image: ClientImage, tint: Ink?)? {
+        if let image { return (image, still?.type == .sticker ? tint : nil) }
+        return thumbnail().map { ($0, nil) }
+    }
+
     mutating func shrink(to width: CGFloat) {
         guard size.width > width else { return }
         size = CGSize(width: width, height: max(40, (size.height * width / size.width).rounded()))
@@ -316,8 +321,9 @@ final class ClientMedia {
         if let player, player.film.draw(canvas, rect, radii, at: Int64(player.position * 1_000_000)) { return true }
         if item.isLooping, item.bytes <= Self.loopLimit, let motion = item.motion,
            films.draw("\(item.key) \(Int(edge))", canvas, rect, radii, tint: tint, open: { pictures.file(motion).flatMap { Self.session($0, edge: edge) } }) { return true }
-        guard let image = item.still.flatMap({ pictures.image($0, edge: edge) }) ?? item.tiny.flatMap(pictures.tiny) else { return false }
-        image.draw(canvas, rect, radii, tint: tint)
+        let image = item.still.flatMap { pictures.image($0, edge: edge) }
+        guard let frame = item.stillFrame(image, thumbnail: item.tiny.flatMap(pictures.tiny), tint: tint) else { return false }
+        frame.image.draw(canvas, rect, radii, tint: frame.tint)
         return true
     }
 
